@@ -1,5 +1,5 @@
 ---
-status: complete
+status: diagnosed
 phase: 100-game-page-without-the-menu
 source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21]
 authored_by: 100-10
@@ -161,53 +161,137 @@ blocked: 0
   reason: "User reported: pass, but i want tile to be at the top (rather than 3rd row)"
   severity: cosmetic
   test: 1
-  artifacts: []
-  missing: []
+  root_cause: "Design change, not a defect. GamePage/index.tsx:540-591 renders art band -> .gameMeta -> .titleRow (h1 + heart) -> LibraryRow, from the 008 A' layout / sketch 012 order. Operator decided 2026-11-22: title row moves directly under the art band (option B) — art band -> title row + heart -> LibraryRow -> meta -> notices -> About; pure JSX reorder inside .mainInfoBody (keeps -18px overlap, padding, art_logo opacity:0 h1 behaviour)."
+  artifacts:
+    - path: "src/frontend/screens/Game/GamePage/index.tsx"
+      issue: "title row block lines 577-583 sits after .gameMeta"
+    - path: "src/frontend/screens/Game/GamePage/__tests__/gamePageActionDock.test.ts"
+      issue: "L6 order test (144-156) pins meta-before-title"
+  missing:
+    - "Reorder .mainInfoBody children to title row, LibraryRow, then .gameMeta"
+    - "Rewrite the L6 order test"
+    - "Update sketch-findings game-page reference for the new order"
+  debug_session: .planning/debug/leftcard-title-top-and-optimistic-switches.md
 - gap_id: G-100-8
   truth: "On an installed GOG game with cloud saves (Balrum, macOS native), Sync now ▾ and Open saves folder are enabled and work"
   status: failed
   reason: "User reported: fail: Balrum sync now and open save folder visible, but greyed out"
   severity: major
   test: 8
-  artifacts: []
-  missing: []
+  root_cause: "cloudSavesPathMissing() (cloudSync.ts:51-64) treats an unpopulated gogSaves / savesPath as missing and disables Sync now, Open saves folder and the Auto-sync switch, but the per-game save path is only ever computed and persisted when the operator opens ⚙ → Cloud Saves Sync (SyncSaves/gog.tsx:50-72, legendary.tsx:49-67). executeCloudSync already resolves the default path on demand, but the UI gate makes that branch unreachable. Pre-existing predicate, exposed by Phase 100 removing the off-by-default quick-sync toggle (D-03)."
+  artifacts:
+    - path: "src/frontend/screens/Game/GamePage/actions/cloudSync.ts"
+      issue: "cloudSavesPathMissing treats never-resolved as missing"
+    - path: "src/frontend/screens/Game/GamePage/components/CloudSavesSync.tsx"
+      issue: "applies pathMissing to Sync now, menu items and Open saves folder (90-94, 197, 216, 246)"
+    - path: "src/frontend/screens/Game/GamePage/components/InstallTab/IntegrationRows.tsx"
+      issue: "same predicate disables Auto-sync saves (95-99)"
+  missing:
+    - "Resolve the default save path on demand (getDefaultSavePath) for Sync now and Open saves folder; disable only when resolution returns nothing"
+    - "Same for Legendary savesPath and the auto-sync gate"
+    - "Tests for gogSaves [] and savesPath '' with the on-demand resolve"
+  debug_session: .planning/debug/gog-cloud-saves-buttons-disabled.md
 - gap_id: G-100-9
   truth: "A sideloaded game's page lays out like any other: the left card art is sized normally (no scroll), and the right panel shows the Install tab rows (no Verify, no Move, Edit details, Uninstall…)"
   status: failed
   reason: "User reported: fail: left info panel has giant gamelib graphic (requiring scroll).  Right Panel is empty (and very small)"
   severity: major
   test: 9
-  artifacts: []
-  missing: []
+  root_cause: "StoreLogos has no sideload entry and falls back to an unsized 1024x1024 gamelib-icon.png <img>; the game page's badge sizing rules (GamePage/index.css:543, :738) only match `.store-icon > svg`, so the img renders at natural size in .gameMeta. It overflows the left card (scroll) and, because .gameConfigContainer is grid 3fr 2fr without minmax(0,…), sets the left track's min-content to ~1024px, starving the right panel to 0-106px. Pre-existing since a2b83da71 (2026-06-28); Install tab rows do render."
+  artifacts:
+    - path: "src/frontend/components/UI/StoreLogos/index.tsx"
+      issue: "sideload branch emits unsized 1024px img"
+    - path: "src/frontend/screens/Game/GamePage/index.css"
+      issue: "badge size rules only cover > svg (543, 738); grid 3fr 2fr lacks minmax(0, …)"
+    - path: "src/frontend/screens/Game/GamePage/components/LeftCard/StoreBadgeLink.tsx"
+      issue: "plain .store-icon badge for sideload with no size"
+  missing:
+    - "Size the badge img on the game page (28px, object-fit contain) like the svg rule"
+    - "Harden the grid with minmax(0, 3fr) minmax(0, 2fr) or min-width: 0 on .mainInfoWrapper"
+    - "CSS spec asserting the badge img has a size rule"
+    - "Re-run UAT test 9's behavioural half after the fix"
+  debug_session: .planning/debug/sideload-game-page-layout-broken.md
 - gap_id: G-100-11
   truth: "Turning off the macOS Applications shortcut switch removes the shortcut without a macOS prompt for Desktop folder access"
   status: failed
   reason: "User reported: was on, flipped off, got a macOS message about needing access to desktop, said yes, then got OS toast saying application shortcut removed"
   severity: minor
   test: 11
-  artifacts: []
-  missing: []
+  root_cause: "On macOS the Applications shortcut switch uses the same addShortcut/removeShortcut path as the global addDesktopShortcuts setting (on in the operator's config): removeShortcuts (shortcuts.ts:250) rm()s ~/Desktop/<title>.app first with no setting guard, and the first Desktop write from com.gamelib.shell raised the TCC Desktop-folder prompt (no NSDesktopFolderUsageDescription). Pre-existing since 435e5c52c / 17c29b80f / e922e5286; Phase 100 only added a label ('Applications shortcut') that hides the Desktop link."
+  artifacts:
+    - path: "src/backend/shortcuts/shortcuts/shortcuts.ts"
+      issue: "darwin remove rm()s the Desktop link unconditionally (250); add links Desktop when addDesktopShortcuts (188, 345); macDesktopShortcutPresent (375)"
+    - path: "src/backend/sidecar/shortcutsFlowRegistration.ts"
+      issue: "hadDesktopItem snapshot (308) and shortcutsExistOnDisk (187) look at Desktop"
+    - path: "src/frontend/screens/Game/GamePage/components/InstallTab/IntegrationRows.tsx"
+      issue: "label 'Applications shortcut' omits the Desktop link (79)"
+    - path: "src-tauri/tauri.macos.conf.json"
+      issue: "no NSDesktopFolderUsageDescription"
+  missing:
+    - "Touch ~/Desktop on macOS only when GameLib recorded making a link or addDesktopShortcuts is on"
+    - "Make the switch label honest when the Desktop link is included"
+    - "Add NSDesktopFolderUsageDescription"
+    - "Report a denied Desktop removal so Retry works; log 'Desktop shortcut removed' only when something existed"
+  debug_session: .planning/debug/mac-app-shortcut-remove-desktop-prompt.md
 - gap_id: G-100-11b
   truth: "Switch rows (shortcut, Show in Steam, Runs for me) move to the new position immediately in a pending style with Adding…/Removing…, settle when the backend answers, and snap back with red text and Retry on failure — amends D-12's wait-for-the-backend-before-moving behaviour, which left the switch still for 2-3 s"
   status: failed
   reason: "User reported: clicked on switch and it throbed but did not move, then after 2-3 secs moved and toast appeared. you seem to think that is the best UX option? — operator approved the optimistic-with-revert design on 2026-11-22"
   severity: minor
   test: 11
-  artifacts: []
-  missing: []
+  root_cause: "Design change. Switch `checked` is backend-confirmed state in three drivers (hasShortcuts in shortcutsToggle.ts:63 / IntegrationRows.tsx:173; addedToSteam in useSteamShortcut.ts:51-54; runsForMe slice in RunsForMeToggle.tsx:41-49); busy only drives the pulse and the Adding…/Removing… aside, so the knob cannot move until the 2-3 s invoke answers. The wait-then-flip rule is D-01 via sketch §4 and 100-RESEARCH Pattern 3 (the gap's D-12 citation is wrong: D-12 is the failure shape only). Operator approved optimistic-with-revert 2026-11-22."
+  artifacts:
+    - path: "src/frontend/screens/Game/GamePage/actions/shortcutsToggle.ts"
+      issue: "checked set only from the invoke answer"
+    - path: "src/frontend/screens/Game/GamePage/actions/useSteamShortcut.ts"
+      issue: "addedToSteam set only after the invoke"
+    - path: "src/frontend/screens/Game/GamePage/components/RunsForMeToggle.tsx"
+      issue: "slice written after the invoke; no busyLabel"
+    - path: "src/frontend/screens/Game/GamePage/actions/__tests__/shortcutsToggle.test.ts"
+      issue: "pins wait-then-flip and never-calls-setHasShortcuts"
+  missing:
+    - "Pending target overlay per driver: checked = pending ?? confirmed, cleared in the existing finally; contradiction/rejection reverts with setFailed"
+    - "Keep busyLabel derived from the confirmed value; give Runs for me a busy label"
+    - "Pure optimisticChecked helper with tests; rework the pinning tests"
+    - "Treat invoke timeout like CR-02 still-running rather than snapping back"
+    - "Record the amendment against D-01 §4 / Pattern 3 and update UAT item 11 expected"
+  debug_session: .planning/debug/leftcard-title-top-and-optimistic-switches.md
 - gap_id: G-100-12
   truth: "In the nord light theme the game page's + Category popover (confirmed by the operator) has readable text: not black text on a dark grey surface"
   status: failed
   reason: "User reported: pass, note nord light that dialog is dark grey with black test, so faily unreadable"
   severity: cosmetic
   test: 12
-  artifacts: []
-  missing: []
+  root_cause: ".categoryPopover (LeftCard/index.css:111-121) paints background var(--navbar-background) with color var(--text-default) — two surface families. In nord-light (the only light theme) the navbar stays dark (#4c566a) while body text is near-black (#20242c): 2.11:1 text, 1.52:1 hint, 1.87:1 input border. The Phase 100 theme-token spec never measured the popover and the D-15 walk used only dark themes."
+  artifacts:
+    - path: "src/frontend/screens/Game/GamePage/components/LeftCard/index.css"
+      issue: "popover uses --navbar-background with --text-default (111-145)"
+    - path: "src/frontend/components/UI/NavShell/__tests__/themeTokens.test.ts"
+      issue: "Phase 100 block has no .categoryPopover case"
+  missing:
+    - "Change .categoryPopover background to var(--modal-background)"
+    - "Add a every-theme contrast case for popover text, hint and input border"
+    - "Add nord-light to the D-15 theme walk in UAT"
+  debug_session: .planning/debug/nord-light-category-popover-unreadable.md
 - gap_id: G-100-20
   truth: "On an installed Epic game (SOMA, 21 GB, macOS), Move… → confirm opens the folder picker and the move then runs (test 6's Move worked on GOG Balrum, now under ~/Games/testmove)"
   status: failed
   reason: "User reported: fail: clicking on move, get the confirmation dialog, but then no file explorer opens."
   severity: major
   test: 20
-  artifacts: []
-  missing: []
+  root_cause: "Not Epic- or Phase-100-specific: rpc_dialog_open (src-tauri/src/dialogs.rs:161) calls tauri-plugin-dialog blocking_pick_folder() without set_parent, so rfd attaches the NSOpenPanel sheet to NSApp.mainWindow / windows.firstObject; after the Epic login left a hidden webview window and the main window lost key/main status, the sheet was attached to a non-visible window, never shown, never completed. blocking_pick_folder has no timeout and dialog_open/openDialog are unbounded, so `await openDialog` in onMoveInstallYesClick hangs silently (busy look is driven by is.moving, so nothing shows). Observed in unified log + CGWindowList."
+  artifacts:
+    - path: "src-tauri/src/dialogs.rs"
+      issue: "rpc_dialog_open passes no parent window"
+    - path: "src/backend/host/dialogs.ts"
+      issue: "showOpenDialog does not raiseMainWindowIfHiddenByGameLib and logs nothing"
+    - path: "src/frontend/screens/Game/GamePage/actions/useInstallLocationActions.ts"
+      issue: "await openDialog unbounded; Move busy look only from is.moving"
+    - path: "src/frontend/screens/Game/GamePage/components/InstallTab/LocationRow.tsx"
+      issue: "busy state ignores moveRow.phase"
+  missing:
+    - "Pass the main window as explicit parent (or use rfd's parentless runModal path) in rpc_dialog_open; raise/show the main window first"
+    - "Destroy or never parent to the hidden login webview window"
+    - "Log dialog_open present/return in the shell"
+    - "Drive the Location row busy look from the row phase too, so a stuck picker is visible"
+  debug_session: .planning/debug/epic-move-no-folder-picker.md
