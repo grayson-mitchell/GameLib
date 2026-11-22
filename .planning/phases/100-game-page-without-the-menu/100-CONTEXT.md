@@ -38,6 +38,7 @@ place of a UI-SPEC.md.
   failure; state flips only on the backend's answer), and the footer. Its "What to Avoid" list is
   binding (no ⋮ "just for one thing", no flipping labels, no control swapped for a spinner, no
   destructive action in the footer, no filled chips for user categories, no hard-coded colours).
+  Amended after UAT by D-23 (left card order) and D-24 (switch rows move at once).
 - **D-02:** `.claude/skills/sketch-findings-gamelib/references/game-settings-dialog.md` "Additions
   from 012" is the contract for the ⚙ changes (Logs tab after Advanced with session picker / Copy /
   Open folder / monospace log box, plus a "Game log → Open the Logs tab" link in Advanced →
@@ -116,6 +117,22 @@ place of a UI-SPEC.md.
   (`--color-primary`/`--on-primary`/`--color-border-strong` are sketch-only). The switch track uses
   `--accent` (as `ToggleSwitch` does). `--fav` does not exist yet: add it to every theme block in
   `themes.scss` with a contrast spec in `themeTokens.test.ts` (corrects D-15's "defined per theme").
+
+### Gap-closure decisions (2026-11-22, operator, during 100-HUMAN-UAT)
+- **D-23:** Left card order (gap G-100-1). The title row (h1 + Favourite heart) moves directly under
+  the art band: art band → title row + heart → LibraryRow (chips, + Category, Hide) → `.gameMeta`
+  (store badge, developer, date, genres, engine) → notices → About. It stays inside
+  `.mainInfoBody`, so the -18px overlap on the art band, the padding and the art_logo `opacity: 0`
+  h1 are unchanged. LibraryRow travels with the title. Supersedes the 008/010/012 head order
+  (meta, then title) that D-01 bound; the sketch reference is amended to follow the code.
+- **D-24:** Switch rows move at once (gap G-100-11b, approved by the operator). Shortcuts, Show in
+  Steam and Runs for me move to the requested position on click, pulse with their busy aside while
+  pending, settle on the backend's answer, and snap back with the D-12 failure (red text + Retry)
+  when the call rejects or the answer contradicts the request. The confirmed value still comes only
+  from the backend's answer. An invoke timeout is not a failure (the CR-02 shape): the row stops
+  pending and re-reads the backend's state. Amends D-01 §4 (sketch `game-page.md` §4, "state flips
+  only on the backend's answer") and 100-RESEARCH Pattern 3. D-12 itself (the failure shape) is
+  unchanged; the UAT gap's citation of D-12 for the wait-then-flip rule is corrected here.
 
 ### Claude's Discretion
 - Exact component split (e.g. a shared `FactRow` / `SwitchRow` component), file layout, and how the
