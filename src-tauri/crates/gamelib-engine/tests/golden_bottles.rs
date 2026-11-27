@@ -921,8 +921,9 @@ fn run_steps(ctx: &EngineCtx, op: &str, steps: &[Value], profile: &Profile) -> V
                 .get_engine_selection(step["key"].as_str().unwrap_or_default())
                 .map_or(Value::Null, |s| serde_json::to_value(s).unwrap()),
             ("registry", _) => {
+                // The TS registry logged no clear, so the replay of its op passes no log (261128-acl).
                 ctx.registry
-                    .clear_engine_selection(step["key"].as_str().unwrap_or_default());
+                    .clear_engine_selection(None, step["key"].as_str().unwrap_or_default());
                 Value::Null
             }
             other => panic!("unsupported step {other:?}"),

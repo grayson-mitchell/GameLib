@@ -435,7 +435,9 @@ impl Step<'_> {
 
     /// `dropEngineSelection` and the overlay clear: nothing a refused launch registered stays.
     fn refuse(&mut self) -> SelectReply {
-        self.ctx.registry.clear_engine_selection_quiet(&self.key);
+        self.ctx
+            .registry
+            .clear_engine_selection_quiet(self.ctx.log.as_deref(), &self.key);
         self.ctx
             .launch_settings
             .clear_launch_overlay_context(&self.key);
@@ -1017,13 +1019,15 @@ pub fn arm_engine_launch_deadline(
 
 /// `endEngineLaunch`: releases everything a launch held (the process watch, the overlay context, the
 /// deadline, the ledger entry and the registry selection) when the launcher exits. The registry is
-/// cleared quietly, as every op the sidecar starts does: its reply is the sidecar view's own update.
+/// cleared quietly (no change hook), as every op the sidecar starts does: its reply is the sidecar view's
+/// own update. A real clear still writes its one `selection cleared` line through `ctx.log` (261128-acl).
 pub fn end_engine_launch(ctx: &EngineCtx, key: &str) {
     ctx.launch_state.stop_watcher(key);
     ctx.launch_settings.clear_launch_overlay_context(key);
     deadline::cancel(ctx, key, deadline::CancelReason::LauncherExited);
     let bottle = ctx.launch_state.take_ledger_bottle(key);
-    ctx.registry.clear_engine_selection_quiet(key);
+    ctx.registry
+        .clear_engine_selection_quiet(ctx.log.as_deref(), key);
     if let Some(bottle) = bottle {
         ctx.ledger.mark_game_stopped(&bottle, key);
     }
