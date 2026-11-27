@@ -309,6 +309,8 @@ pub mod testing {
         sync_saves: Result<(), String>,
         presence_defined: bool,
         persist_defined: bool,
+        /// What a defined `persistBottleWineVersion` answers once its call and event are recorded.
+        persist_reply: Result<(), HookError>,
         update_gog: Result<(), String>,
         wine_write: Result<(), HookError>,
         /// The title the TS handler's own lines carry.
@@ -331,6 +333,7 @@ pub mod testing {
                 sync_saves: Ok(()),
                 presence_defined: false,
                 persist_defined: false,
+                persist_reply: Ok(()),
                 update_gog: Ok(()),
                 wine_write: Ok(()),
                 line_title: String::new(),
@@ -412,6 +415,16 @@ pub mod testing {
         /// The store defines `persistBottleWineVersion` (the Steam store does).
         pub fn with_persist_bottle_wine_version(mut self, defined: bool) -> RecordingHooks {
             self.persist_defined = defined;
+            self
+        }
+
+        /// The defined `persistBottleWineVersion` answers `reply` once its call and hook event are recorded, and an
+        /// `Err` is the fixed word of a TS call that threw (quick 261128-dt7).
+        pub fn with_persist_bottle_wine_version_reply(
+            mut self,
+            reply: Result<(), HookError>,
+        ) -> RecordingHooks {
+            self.persist_reply = reply;
             self
         }
 
@@ -667,7 +680,7 @@ pub mod testing {
             });
             let answer = if self.persist_defined {
                 self.hook_event("persistBottleWineVersion", runner.as_str(), vec![wine]);
-                Ok(())
+                self.persist_reply
             } else {
                 Err(HookError("unavailable"))
             };

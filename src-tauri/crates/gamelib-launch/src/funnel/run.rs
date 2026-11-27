@@ -20,8 +20,10 @@
 //! Every line the funnel writes to `gamelib.log` is the TS's fixed text, with the app name and title the TS line
 //! already carried. A hook, step or script failure is a category word (T-88.3-09, T-88.2-14), never an error
 //! text: the TS handler behind a hook writes its own error line, and a rejection the TS let escape the launch
-//! (a rejected before or after script, a failed Wine check or GOG playtime post, a failed engine step) answers
-//! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed).
+//! (a rejected before or after script, a failed GOG playtime post, a failed engine step) answers
+//! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed). A
+//! failed Wine check, wine-settings write or bottle-wine persist still answers its `launch:<what>:<word>` but now
+//! ends like a failed engine step (quick 261128-dt7).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -159,6 +161,15 @@ fn release_display_sleep(ctx: &LaunchCtx) {
     if let Some(shell) = &ctx.shell {
         shell.wake_lock_stop(id);
     }
+}
+
+/// The end of a launch that stops after the blocker and the per-game log began and before the game starts: the
+/// blocker is given back, the frontend gets `done` and the log is closed, in the order the engine step's catch
+/// used (87-73 RF2, quick 261128-dt7).
+fn end_before_launch(ctx: &LaunchCtx, app_name: &str, runner: RunnerName, log: &mut LaunchLog) {
+    release_display_sleep(ctx);
+    send_status(ctx, app_name, runner, "done");
+    log.close();
 }
 
 /// `releaseEngine`: a release that fails (the app is quitting) must not replace the launch's own result or error.
@@ -453,9 +464,7 @@ async fn lead(
         Ok(answer) => answer,
         Err(word) => {
             // A launch whose engine step failed ends here: its status and its blocker end with it (87-73, RF2).
-            release_display_sleep(ctx);
-            send_status(ctx, &app_name, runner, "done");
-            log.close();
+            end_before_launch(ctx, &app_name, runner, &mut log);
             return Err(format!("launch:engine-step:{word}"));
         }
     };
@@ -476,9 +485,7 @@ async fn lead(
         }
     }
     if matches!(step, EngineStep::Refused(_)) {
-        release_display_sleep(ctx);
-        send_status(ctx, &app_name, runner, "done");
-        log.close();
+        end_before_launch(ctx, &app_name, runner, &mut log);
         return Ok(LaunchStatus::Abort);
     }
     // Only a `use` is released after the launch; the key outlives the match.
@@ -497,71 +504,87 @@ async fn lead(
 
     // Check that Wine is valid when the game is not native. An engine-controlled launch skips this: the engine
     // step already validated its Wine, and the check's self-heal would persist a derived or fallback engine into
-    // `wineVersion` (D-08). A check that fails to answer escapes the launch with nothing released, as in the TS.
+    // `wineVersion` (D-08). A check, wine-settings write or bottle-wine persist that fails ends the launch as a
+    // failed engine step does (quick 261128-dt7), where the TS let it escape with nothing released. No engine
+    // release is added to that end: the block runs only when no engine controls the launch, so `release_key` is
+    // `None` and there is no selection to release.
     if !facts.is_native && !engine_controlled {
-        let runner_arg = Runner::parse(runner.as_str()).map(RunnerArg);
-        let args = CheckWineArgs {
-            app_name: app_name.clone(),
-            runner: runner_arg.ok_or_else(|| "launch:wine-check:runner".to_string())?,
-            wine_version: settings.get("wineVersion").cloned().unwrap_or(Value::Null),
-            verbose_logs: truthy(settings.get("verboseLogs")),
-            disable_logs: facts.global.disable_logs,
-        };
-        let check = steps
-            .check_wine(ctx, args, &host.wine)
-            .await
-            .map_err(|word| format!("launch:wine-check:{word}"))?;
-        for entry in &check.log {
-            log.write_entry(entry.level, &entry.parts);
-        }
-        let wine = check
-            .wine_version
-            .as_ref()
-            .and_then(|wine| serde_json::to_value(wine).ok());
-        let global = check
-            .global_wine_version
-            .as_ref()
-            .and_then(|wine| serde_json::to_value(wine).ok());
-        if global.is_some() || wine.is_some() {
-            // The global write came first in the TS: the default wine was set when it was downloaded.
-            let write = WineSettingsWrite {
-                global,
-                game: wine.clone().filter(|_| check.persist_game_wine),
+        let checked: Result<bool, Failure> = async {
+            let runner_arg = Runner::parse(runner.as_str()).map(RunnerArg);
+            let args = CheckWineArgs {
+                app_name: app_name.clone(),
+                runner: runner_arg.ok_or_else(|| "launch:wine-check:runner".to_string())?,
+                wine_version: settings.get("wineVersion").cloned().unwrap_or(Value::Null),
+                verbose_logs: truthy(settings.get("verboseLogs")),
+                disable_logs: facts.global.disable_logs,
             };
-            hooks
-                .wine_settings_write(&app_name, write)
+            let check = steps
+                .check_wine(ctx, args, &host.wine)
                 .await
-                .map_err(|e| format!("launch:wine-settings-write:{}", e.0))?;
-        }
-        if let (Some(wine), Some(object)) = (wine, settings.as_object_mut()) {
-            // The in-place change of `gameSettings.wineVersion` (a recorded quirk), for everything after.
-            object.insert("wineVersion".to_string(), wine);
-        }
-        if !check.ok {
-            let name = settings
-                .pointer("/wineVersion/name")
-                .map_or_else(|| "undefined".to_string(), super::log::stringify_log_value);
-            ctx.log_sink.general(
-                Prefix::Backend,
-                Level::Error,
-                &format!("Was not possible to launch using {name}"),
-            );
-            release_display_sleep(ctx);
-            send_status(ctx, &app_name, runner, "done");
-            log.close();
-            return Ok(LaunchStatus::Error);
-        }
+                .map_err(|word| format!("launch:wine-check:{word}"))?;
+            for entry in &check.log {
+                log.write_entry(entry.level, &entry.parts);
+            }
+            let wine = check
+                .wine_version
+                .as_ref()
+                .and_then(|wine| serde_json::to_value(wine).ok());
+            let global = check
+                .global_wine_version
+                .as_ref()
+                .and_then(|wine| serde_json::to_value(wine).ok());
+            if global.is_some() || wine.is_some() {
+                // The global write came first in the TS: the default wine was set when it was downloaded.
+                let write = WineSettingsWrite {
+                    global,
+                    game: wine.clone().filter(|_| check.persist_game_wine),
+                };
+                hooks
+                    .wine_settings_write(&app_name, write)
+                    .await
+                    .map_err(|e| format!("launch:wine-settings-write:{}", e.0))?;
+            }
+            if let (Some(wine), Some(object)) = (wine, settings.as_object_mut()) {
+                // The in-place change of `gameSettings.wineVersion` (a recorded quirk), for everything after.
+                object.insert("wineVersion".to_string(), wine);
+            }
+            if !check.ok {
+                return Ok(false);
+            }
 
-        // A Steam bottle game's own store never reads the game config the self-heal wrote to, so its re-persist is
-        // a hook (`persistBottleWineVersion?.()`); a store that defines none answers `unavailable`.
-        let persisted = hooks
-            .persist_bottle_wine_version(
-                runner,
-                &app_name,
-                settings.get("wineVersion").cloned().unwrap_or(Value::Null),
-            )
-            .await;
-        escaped(persisted, "persist-bottle-wine")?;
+            // A Steam bottle game's own store never reads the game config the self-heal wrote to, so its
+            // re-persist is a hook (`persistBottleWineVersion?.()`); a store that defines none answers
+            // `unavailable`.
+            let persisted = hooks
+                .persist_bottle_wine_version(
+                    runner,
+                    &app_name,
+                    settings.get("wineVersion").cloned().unwrap_or(Value::Null),
+                )
+                .await;
+            escaped(persisted, "persist-bottle-wine")?;
+            Ok(true)
+        }
+        .await;
+        match checked {
+            Err(text) => {
+                end_before_launch(ctx, &app_name, runner, &mut log);
+                return Err(text);
+            }
+            Ok(false) => {
+                let name = settings
+                    .pointer("/wineVersion/name")
+                    .map_or_else(|| "undefined".to_string(), super::log::stringify_log_value);
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Error,
+                    &format!("Was not possible to launch using {name}"),
+                );
+                end_before_launch(ctx, &app_name, runner, &mut log);
+                return Ok(LaunchStatus::Error);
+            }
+            Ok(true) => {}
+        }
     }
 
     // The before script, the second `launching`, the launch and the presence call. Anything that fails here

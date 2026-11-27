@@ -24,10 +24,18 @@
 //!   crosses into Rust), so the replay's recording hooks write them to the tape.
 //! - `release-warning-is-a-fixed-word`: the TS warning for an engine release that failed printed
 //!   `String(error)`; the Rust line carries the fixed word of the step (`rejected`).
+//! - `wine-check-failure-ends-like-an-engine-step-failure`: the TS let a rejected Wine check escape with nothing
+//!   released; the Rust funnel ends it like a failed engine step (quick 261128-dt7), so the golden case whose
+//!   check rejects gains the four release events of the engine-throws golden.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
 //! before it writes its own event.
+//!
+//! Three tests script a failure the TS recorder never reached (a Wine check, a wine-settings write and a
+//! bottle-wine persist that fail). Quick 261128-dt7 made those end the way the engine step's failure does, so each
+//! is compared against the golden's own prefix and the engine-throws release tail. These are not golden cases and
+//! use no delta.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -42,7 +50,7 @@ use gamelib_launch::funnel::shell::testing::RecordingShell;
 use gamelib_launch::funnel::steps::testing::RecordingSteps;
 use gamelib_launch::funnel::{run::run_launch, FunnelHost, LaunchParams};
 use gamelib_launch::hooks::testing::RecordingHooks;
-use gamelib_launch::hooks::{LaunchFacts, LaunchHookReply};
+use gamelib_launch::hooks::{HookError, LaunchFacts, LaunchHookReply};
 use gamelib_launch::runner::RunnerName;
 use serde_json::{json, Value};
 
@@ -113,6 +121,15 @@ struct Replay {
 }
 
 fn replay(case: &Value, used: &Used) -> Replay {
+    replay_with(case, used, |hooks| hooks)
+}
+
+/// `replay`, with `adjust` applied to the recording hooks just before they are installed.
+fn replay_with(
+    case: &Value,
+    used: &Used,
+    adjust: impl FnOnce(RecordingHooks) -> RecordingHooks,
+) -> Replay {
     let s = &case["scenario"];
     let runner = runner_of(s["runner"].as_str().unwrap());
     let app_name = s["appName"].as_str().unwrap().to_string();
@@ -239,6 +256,7 @@ fn replay(case: &Value, used: &Used) -> Replay {
             engine.online.store(false, Ordering::SeqCst);
         }));
     }
+    hooks = adjust(hooks);
     let ctx = ctx.with_hooks(Arc::new(hooks));
 
     let params = LaunchParams {
@@ -296,7 +314,7 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
         used.lock().unwrap().insert(delta);
     };
     let events = read_json(&golden_dir().join("expected").join(id).join("events.json"));
-    events
+    let mut events: Vec<Value> = events
         .as_array()
         .expect("events.json is a list")
         .iter()
@@ -334,7 +352,28 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
             }
             Some(event)
         })
-        .collect()
+        .collect();
+    // A Wine check that rejected ended the TS launch there, with nothing released; Rust ends it like a failed
+    // engine step (quick 261128-dt7). No log line claimed the rotation before the check in such a case.
+    if let Some(app_name) = events
+        .last()
+        .filter(|e| {
+            e["channel"] == "launch_check_wine_before_launch" && e.get("rejected").is_some()
+        })
+        .map(|e| e["args"][0]["appName"].clone())
+    {
+        note("wine-check-failure-ends-like-an-engine-step-failure");
+        for mut event in release_tail(true) {
+            // The tail is the engine-throws golden's: it names that game, this launch's is `app_name`.
+            if event["kind"] == "frontend" {
+                event["args"][0]["appName"] = app_name.clone();
+            } else if event["kind"] == "gameLog" {
+                event["target"]["appName"] = app_name.clone();
+            }
+            events.push(event);
+        }
+    }
+    events
 }
 
 /// The golden's result with a rejected Play's message taken out (`rejection-text-is-a-fixed-word`).
@@ -533,4 +572,109 @@ fn every_delta_has_a_reason_of_its_own() {
             "deltas.json documents {name}"
         );
     }
+}
+
+fn case_named(id: &str) -> Value {
+    cases()
+        .into_iter()
+        .find(|c| case_id(c) == id)
+        .unwrap_or_else(|| panic!("{id} is not a case of cases.json"))
+}
+
+/// The four events a launch that ends before the game starts writes after its last step: the engine-throws golden's
+/// own, with the per-game log's rotation as the case left it (`rotate` is true only when no line claimed it).
+fn release_tail(rotate: bool) -> Vec<Value> {
+    let id = "funnel--engine-throws-releases-the-blocker-and-rethrows";
+    let events = expected_events(id, &Arc::default());
+    let cut = events
+        .iter()
+        .position(|e| e["channel"] == "engine_launch_select")
+        .expect("the golden has its engine step");
+    let mut tail = events[cut + 1..].to_vec();
+    assert_eq!(tail.len(), 4, "the release tail is four events: {tail:?}");
+    assert_eq!(tail[3]["kind"], "gameLog");
+    tail[3]["rotate"] = json!(rotate);
+    tail
+}
+
+/// A replayed failure: everything before the failing event is the golden's, then the release tail, then nothing.
+fn assert_ends_like_a_failed_engine_step(
+    base: &str,
+    got: &Replay,
+    is_failing_event: impl Fn(&Value) -> bool,
+    rotate: bool,
+    text: &str,
+) {
+    let want = expected_events(base, &Arc::default());
+    let cut = got
+        .events
+        .iter()
+        .position(is_failing_event)
+        .unwrap_or_else(|| {
+            panic!(
+                "no failing event in
+{}",
+                pretty(&got.events)
+            )
+        });
+    assert_eq!(
+        got.events[..cut],
+        want[..cut],
+        "the pre-launch work of {base}"
+    );
+    assert_eq!(
+        got.events[cut + 1..],
+        release_tail(rotate),
+        "after the failing event of {base}
+--- got
+{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "rejected": text })]);
+}
+
+#[test]
+fn a_wine_check_that_fails_to_answer_ends_like_a_failed_engine_step() {
+    let base = "funnel--engine-skip-wine-check-runs";
+    let mut case = case_named(base);
+    case["scenario"]["rust"]["launch_check_wine_before_launch"] =
+        json!({ "rejects": "launch_check_wine_before_launch is down" });
+    let got = replay(&case, &Arc::default());
+    assert_ends_like_a_failed_engine_step(
+        base,
+        &got,
+        |e| e["channel"] == "launch_check_wine_before_launch",
+        true,
+        "launch:wine-check:rejected",
+    );
+}
+
+#[test]
+fn a_wine_settings_write_that_fails_ends_like_a_failed_engine_step() {
+    let base = "funnel--wine-check-heals-and-persists";
+    let got = replay_with(&case_named(base), &Arc::default(), |hooks| {
+        hooks.with_wine_settings_write(Err(HookError("rejected")))
+    });
+    assert_ends_like_a_failed_engine_step(
+        base,
+        &got,
+        |e| e["kind"] == "gameConfig" && e["member"] == "setSetting",
+        false,
+        "launch:wine-settings-write:rejected",
+    );
+}
+
+#[test]
+fn a_bottle_wine_persist_that_fails_ends_like_a_failed_engine_step() {
+    let base = "funnel--persist-bottle-wine-version-hook";
+    let got = replay_with(&case_named(base), &Arc::default(), |hooks| {
+        hooks.with_persist_bottle_wine_version_reply(Err(HookError("rejected")))
+    });
+    assert_ends_like_a_failed_engine_step(
+        base,
+        &got,
+        |e| e["kind"] == "hook" && e["hook"] == "persistBottleWineVersion",
+        false,
+        "launch:persist-bottle-wine:rejected",
+    );
 }
