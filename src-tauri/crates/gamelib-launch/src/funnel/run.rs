@@ -20,12 +20,13 @@
 //! Every line the funnel writes to `gamelib.log` is the TS's fixed text, with the app name and title the TS line
 //! already carried. A hook, step or script failure is a category word (T-88.3-09, T-88.2-14), never an error
 //! text: the TS handler behind a hook writes its own error line, and a rejection the TS let escape the launch
-//! (a rejected after script, a failed GOG playtime post, a failed engine step) answers
+//! (a failed GOG playtime post, a failed engine step) answers
 //! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed). A
 //! failed Wine check, wine-settings write or bottle-wine persist still answers its `launch:<what>:<word>` but now
 //! ends like a failed engine step (quick 261128-dt7). A before script that cannot be started still answers
 //! `launch:script:before-failed` but now ends, after the engine release, like a failed engine step (quick
-//! 261128-dt8).
+//! 261128-dt8). An after script that cannot be started is no longer a rejection: the funnel logs a fixed warning,
+//! closes the game's log and runs the rest of the tail, and the Play answers as the game ended (quick 261128-dt9).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -272,7 +273,8 @@ fn launch_script_args(
 
 /// `runBeforeLaunchScript` / `runAfterLaunchScript`: a game with no script of this stage is a no-op; otherwise the
 /// `Running script ...` line goes to the game's log and the script runs through the step. `Err` is a script that
-/// could not be started (the TS rejected the launch with it).
+/// could not be started: the before stage ends the launch with it, the after stage is logged and the tail runs
+/// (quick 261128-dt9).
 #[allow(clippy::too_many_arguments)]
 async fn run_launch_script(
     ctx: &LaunchCtx,
@@ -713,7 +715,9 @@ async fn lead(
         });
     }
 
-    // The `finally` of the launch promise: the after script, then the log's end, then the engine release.
+    // The `finally` of the launch promise: the after script, then the log's end, then the engine release. An after
+    // script that cannot be started is logged and the rest of the tail runs (quick 261128-dt9); the TS skipped the
+    // log's close and rejected the launch with the tail undone (D-20).
     let after = run_launch_script(
         ctx,
         steps,
@@ -729,13 +733,17 @@ async fn lead(
     .await;
     // The game and its after script are over: the record has nothing left to prove (88.3-07).
     session.finish();
-    if after.is_ok() {
-        log.close();
-    }
-    release_engine(ctx, steps, release_key.as_deref());
     if after.is_err() {
-        return Err("launch:script:after-failed".to_string());
+        ctx.log_sink.general(
+            Prefix::Backend,
+            Level::Warning,
+            &format!(
+                "The after script of {title} ({app_name}) could not be started; finishing the launch without it"
+            ),
+        );
     }
+    log.close();
+    release_engine(ctx, steps, release_key.as_deref());
 
     // `await command` resolved when the game process exited, so its duration is a play signal. Steam is skipped:
     // its launch promise tracks a steam:// hand-off, not the game.

@@ -30,6 +30,9 @@
 //! - `before-script-failure-ends-the-launch`: the TS let a before script that could not be started escape after the
 //!   engine release, with the blocker held, no `done` and the log open; Rust ends it like a failed engine step
 //!   (quick 261128-dt8), so the one golden case that stops at its before script gains the release tail.
+//! - `after-script-failure-runs-the-tail`: the TS let an after script that could not be started skip the log's end
+//!   and the whole tail; Rust logs a warning and runs it (quick 261128-dt9), so the replay gives the one case that
+//!   stops there the warning, `End of log`, the tail of `funnel--engine-skip-wine-check-runs` and its `done`.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
@@ -65,6 +68,13 @@ const FUNNEL_FLOOR: usize = 59;
 
 /// The tracer.
 const TRACER: &str = "funnel--native-legendary-plain";
+
+/// The recorded case whose scenario matches `funnel--after-script-rejects` in every fact the tail reads, so its tail
+/// is the tail that case now runs (quick 261128-dt9).
+const FULL_TAIL_CASE: &str = "funnel--engine-skip-wine-check-runs";
+
+/// The per-game log's closing line.
+const END_OF_LOG: &str = "============= End of log =============";
 
 fn golden_dir() -> std::path::PathBuf {
     fixtures().join("golden/funnel")
@@ -311,6 +321,32 @@ fn replay_with(
     }
 }
 
+/// The last event that is neither a bus event nor the engine release is an after `script` event: the launch stopped
+/// at its after script. Works on the raw and the filtered list alike.
+fn stops_at_after_script(events: &[Value]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find(|e| e["kind"] != "bus" && e["channel"] != "engine_launch_end")
+        .is_some_and(|e| e["kind"] == "script" && e["when"] == "after")
+}
+
+/// The warning an after script that could not be started leaves in `gamelib.log`.
+fn after_script_warning(id: &str) -> Value {
+    let case = case_named(id);
+    let s = &case["scenario"];
+    json!({
+        "kind": "log",
+        "level": "warning",
+        "prefix": "Backend",
+        "text": format!(
+            "The after script of {} ({}) could not be started; finishing the launch without it",
+            s["title"].as_str().unwrap(),
+            s["appName"].as_str().unwrap()
+        ),
+    })
+}
+
 /// The golden's events with what the deltas drop or reshape taken out; each delta applied is noted in `used`.
 fn expected_events(id: &str, used: &Used) -> Vec<Value> {
     let note = |delta: &'static str| {
@@ -392,11 +428,44 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
             .any(|e| e["kind"] == "gameLog" && e["rotate"] == json!(true));
         events.extend(release_tail(!rotated));
     }
+    // An after script that could not be started skipped the log's end and the whole tail in the TS; Rust logs it and
+    // runs the tail (quick 261128-dt9). The tail is the one of the recorded case with the same scenario, read through
+    // this function so a later delta reaches it too.
+    if stops_at_after_script(&events) {
+        note("after-script-failure-runs-the-tail");
+        let at = events
+            .iter()
+            .position(|e| e["kind"] == "script" && e["when"] == "after")
+            .expect("the golden has its after script");
+        let released = events.split_off(at + 1);
+        let sibling = expected_events(FULL_TAIL_CASE, used);
+        let end = sibling
+            .iter()
+            .position(|e| e["kind"] == "gameLog" && e["raw"] == END_OF_LOG)
+            .unwrap_or_else(|| panic!("{FULL_TAIL_CASE} has no End of log event"));
+        let rotated = events
+            .iter()
+            .any(|e| e["kind"] == "gameLog" && e["rotate"] == json!(true));
+        let mut end_of_log = sibling[end].clone();
+        end_of_log["rotate"] = json!(!rotated);
+        events.push(after_script_warning(id));
+        events.push(end_of_log);
+        events.extend(released);
+        events.extend(sibling[end + 1..].iter().cloned());
+    }
     events
 }
 
 /// The golden's result with a rejected Play's message taken out (`rejection-text-is-a-fixed-word`).
 fn expected_plays(id: &str, used: &Used) -> Vec<Value> {
+    // A launch the TS stopped at its after script answers as the game ended in Rust (quick 261128-dt9).
+    let recorded = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+    if stops_at_after_script(recorded.as_array().expect("events.json is a list")) {
+        used.lock()
+            .unwrap()
+            .insert("after-script-failure-runs-the-tail");
+        return expected_plays(FULL_TAIL_CASE, used);
+    }
     let result = read_json(&golden_dir().join("expected").join(id).join("result.json"));
     result["plays"]
         .as_array()
@@ -737,4 +806,147 @@ fn a_bottle_wine_persist_that_fails_ends_like_a_failed_engine_step() {
         false,
         "launch:persist-bottle-wine:rejected",
     );
+}
+
+#[test]
+fn a_rejected_after_script_is_logged_and_the_tail_runs() {
+    let id = "funnel--after-script-rejects";
+    let case = case_named(id);
+    let sibling = case_named(FULL_TAIL_CASE);
+    // The tail is borrowed from the sibling, so every fact the tail reads has to match.
+    for (a, b, what) in [
+        (
+            &case["scenario"]["runner"],
+            &sibling["scenario"]["runner"],
+            "runner",
+        ),
+        (
+            &case["scenario"]["appName"],
+            &sibling["scenario"]["appName"],
+            "appName",
+        ),
+        (
+            &case["scenario"]["title"],
+            &sibling["scenario"]["title"],
+            "title",
+        ),
+        (
+            &case["scenario"]["native"],
+            &sibling["scenario"]["native"],
+            "native",
+        ),
+        (
+            &case["scenario"]["platform"],
+            &sibling["scenario"]["platform"],
+            "platform",
+        ),
+        (
+            &case["scenario"]["isCLINoGui"],
+            &sibling["scenario"]["isCLINoGui"],
+            "isCLINoGui",
+        ),
+        (
+            &case["scenario"]["online"],
+            &sibling["scenario"]["online"],
+            "online",
+        ),
+        (
+            &case["scenario"]["tsStore"],
+            &sibling["scenario"]["tsStore"],
+            "tsStore",
+        ),
+        (
+            &case["scenario"]["globalSettings"],
+            &sibling["scenario"]["globalSettings"],
+            "globalSettings",
+        ),
+        (
+            &case["scenario"]["gameSettings"]["autoSyncSaves"],
+            &sibling["scenario"]["gameSettings"]["autoSyncSaves"],
+            "gameSettings.autoSyncSaves",
+        ),
+        (
+            &case["scenario"]["hooks"]["presence"],
+            &sibling["scenario"]["hooks"]["presence"],
+            "hooks.presence",
+        ),
+        (
+            &case["scenario"]["hooks"]["launch"],
+            &sibling["scenario"]["hooks"]["launch"],
+            "hooks.launch",
+        ),
+        (
+            &case["scenario"]["sessionMs"],
+            &sibling["scenario"]["sessionMs"],
+            "sessionMs",
+        ),
+        (
+            &case["scenario"]["rust"]["info_recent_add"],
+            &sibling["scenario"]["rust"]["info_recent_add"],
+            "rust.info_recent_add",
+        ),
+        (
+            &case["scenario"]["installPath"],
+            &sibling["scenario"]["installPath"],
+            "installPath",
+        ),
+        (
+            &case["scenario"]["installPlatform"],
+            &sibling["scenario"]["installPlatform"],
+            "installPlatform",
+        ),
+    ] {
+        assert_eq!(a, b, "{id} and {FULL_TAIL_CASE} differ in {what}");
+    }
+
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+    let s = got
+        .events
+        .iter()
+        .position(|e| e["kind"] == "script" && e["when"] == "after")
+        .unwrap_or_else(|| panic!("no after script in\n{}", pretty(&got.events)));
+    let want = expected_events(id, &used);
+    assert_eq!(got.events[..=s], want[..=s], "the recorded prefix of {id}");
+    assert_eq!(
+        got.events[s + 1],
+        json!({
+            "kind": "log",
+            "level": "warning",
+            "prefix": "Backend",
+            "text": "The after script of Alpha (alpha) could not be started; finishing the launch without it",
+        }),
+        "the warning, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.events[s + 2]["kind"], "gameLog");
+    assert_eq!(got.events[s + 2]["raw"], END_OF_LOG);
+    assert_eq!(got.events[s + 2]["rotate"], json!(false));
+    assert_eq!(got.events[s + 3]["channel"], "engine_launch_end");
+    assert_eq!(
+        got.events[s + 3]["args"],
+        json!([{ "key": "legendary:alpha" }])
+    );
+
+    let sibling_events = expected_events(FULL_TAIL_CASE, &used);
+    let end = sibling_events
+        .iter()
+        .position(|e| e["kind"] == "gameLog" && e["raw"] == END_OF_LOG)
+        .expect("the sibling closes its log");
+    let tail = &got.events[s + 4..];
+    assert_eq!(
+        tail,
+        &sibling_events[end + 1..],
+        "the tail of {FULL_TAIL_CASE}\n--- got\n{}",
+        pretty(&got.events)
+    );
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "appState" && e["member"] == "wakeLock.stop"));
+    let last = tail.last().expect("the tail has events");
+    assert_eq!(last["kind"], "frontend");
+    assert_eq!(last["args"][0]["status"], "done");
+
+    // The Play answers as the game ended, not as a rejection.
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
 }
