@@ -3,7 +3,9 @@
 //! `cmd /c winepath -u|-w <path>` runs through the wine command core with the `runinprefix` verb and its own
 //! logging off, so the spawn is a Helper of `gamelib-wine` (D-21) and the whole environment is the core's. The
 //! answer is the trimmed stdout; an empty answer logs one fixed line and is returned as the empty string, which
-//! the caller treats as "no such path". 88.2's runner `getWinePath` calls this same function.
+//! the caller treats as "no such path". 88.2's runner `getWinePath` calls this same function. [`wine_path_answer`] is
+//! the same spawn without that line, for the one caller that reports an empty answer itself (the GOG Galaxy
+//! dummy, quick 261128-a20).
 
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
 use gamelib_wine::wine_cmd::env::GameSettingsView;
@@ -33,10 +35,9 @@ impl PathVariant {
 /// standard error (which can name a profile path) are never logged (T-88.1-12).
 const NO_WINE_PATH: &str = "Couldn't get wine path";
 
-/// `getWinePath`: `path` as `variant` names it, through `winepath` in the prefix `settings` name. Answers the
-/// trimmed output, `""` when `winepath` printed nothing (the wine could not run, or the path is unknown), with
-/// the fixed [`NO_WINE_PATH`] error line.
-pub async fn get_wine_path(
+/// The same `winepath` spawn as [`get_wine_path`], with no log line: the trimmed output, `""` when `winepath`
+/// printed nothing. For a caller that reports an empty answer itself (the GOG Galaxy dummy, quick 261128-a20).
+pub(crate) async fn wine_path_answer(
     ctx: &LaunchCtx,
     settings: &GameSettingsView,
     path: &str,
@@ -55,7 +56,20 @@ pub async fn get_wine_path(
         ..WineCommandArgs::default()
     };
     let result = run_wine_command(&ctx.wine, args, host).await;
-    let answer = result.stdout.trim().to_string();
+    result.stdout.trim().to_string()
+}
+
+/// `getWinePath`: `path` as `variant` names it, through `winepath` in the prefix `settings` name. Answers the
+/// trimmed output, `""` when `winepath` printed nothing (the wine could not run, or the path is unknown), with
+/// the fixed [`NO_WINE_PATH`] error line.
+pub async fn get_wine_path(
+    ctx: &LaunchCtx,
+    settings: &GameSettingsView,
+    path: &str,
+    variant: PathVariant,
+    host: &WineHost,
+) -> String {
+    let answer = wine_path_answer(ctx, settings, path, variant, host).await;
     if answer.is_empty() {
         if let Some(log) = ctx.engine.log.as_ref() {
             log.error(NO_WINE_PATH);

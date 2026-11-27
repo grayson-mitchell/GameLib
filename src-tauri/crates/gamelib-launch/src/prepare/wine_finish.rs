@@ -2,9 +2,9 @@
 //!
 //! In the TypeScript order it runs the known fix's `installFixes` when the begin step added the game to the
 //! prefix, applies the tier-2 profile registry, reads the tier-1 env (unless the caller's store merges its
-//! own), resolves the tier-2 overlay env, logs the known-fix env line, installs the GOG Galaxy dummy, puts the
-//! DXVK family in a wine-type wine's prefix, downloads the EAC and BattlEye runtimes when online and absent,
-//! builds the wine env and arms the engine's launch deadline. The reply is `{ success, envVars, knownFixEnv, log }`
+//! own), resolves the tier-2 overlay env, logs the known-fix env line, installs the GOG Galaxy dummy (an empty
+//! `winepath` answer skips it with one warning), puts the DXVK family in a wine-type wine's prefix, downloads the
+//! EAC and BattlEye runtimes when online and absent, builds the wine env and arms the engine's launch deadline. The reply is `{ success, envVars, knownFixEnv, log }`
 //! with `envVars` the wine env with the known-fix env merged over it.
 //!
 //! The store-setup hook between the halves stays TypeScript (D-30, D-26 interim): the adapter (88.1-15) runs it
@@ -35,7 +35,7 @@ use serde_json::Value;
 use super::deps::{DeadlineRequest, OverlayEnvRequest, PrepareDeps};
 use super::install_fixes::{install_fixes, FixGame};
 use super::launch::{LogEntry, RunnerArg};
-use super::wine_path::{get_wine_path, PathVariant};
+use super::wine_path::{wine_path_answer, PathVariant};
 use crate::builders::env::setup_wine_env_vars;
 use crate::builders::known_fix_env::known_fix_env;
 use crate::ctx::LaunchCtx;
@@ -98,6 +98,11 @@ const GALAXY_COMMUNICATION_WIN_PATH: &str =
 /// paths).
 const GALAXY_DUMMY_FAILED: &str = "Failed to install GalaxyCommunication dummy into the prefix";
 
+/// The warning logged when `winepath` answered nothing for the GOG dummy, so the step is skipped (quick
+/// 261128-a20). Fixed text: the path asked about and winepath's own output can name the profile (T-88.1-12).
+const GALAXY_DUMMY_SKIPPED: &str =
+    "Skipped the GalaxyCommunication dummy: winepath gave no path for it in the prefix";
+
 /// The process-env keys an overlay's env is resolved against (T-88-33): every target env var of the catalogue
 /// plus `GST_PLUGIN_PATH_1_0`, and only those that are set. The rest of the environment never crosses.
 fn overlay_base_env(host: &gamelib_wine::wine_cmd::WineHost) -> BTreeMap<String, String> {
@@ -144,14 +149,15 @@ fn error(ctx: &LaunchCtx, line: &str) {
 }
 
 /// Puts the GOG Galaxy dummy service in the prefix when it is not there: `winepath` for where it belongs, the
-/// bundled `GalaxyCommunication.exe` copied there, then `sc create` for the service. `Err` is any step that
-/// failed; the caller logs one fixed line and goes on.
+/// bundled `GalaxyCommunication.exe` copied there, then `sc create` for the service. An empty `winepath` answer
+/// names no destination, so the step is skipped with one fixed warning and answers `Ok` (quick 261128-a20). `Err`
+/// is any other step that failed; the caller logs one fixed line and goes on.
 async fn install_galaxy_dummy(
     ctx: &LaunchCtx,
     view: &GameSettingsView,
     host: &ToolsHost,
 ) -> Result<(), ()> {
-    let destination = get_wine_path(
+    let destination = wine_path_answer(
         ctx,
         view,
         GALAXY_COMMUNICATION_WIN_PATH,
@@ -159,9 +165,12 @@ async fn install_galaxy_dummy(
         &host.wine,
     )
     .await;
-    // An empty answer is a path the copy could not be made to (T-88.1-33): the TS tried and failed.
+    // An empty answer names no destination, so the step is skipped with one warning (quick 261128-a20,
+    // `golden/prepare_wine/deltas.json`) where the TS copied to `''` and logged two errors. The answer is still
+    // used as a destination only when it is non-empty (T-88.1-33).
     if destination.is_empty() {
-        return Err(());
+        warn(ctx, GALAXY_DUMMY_SKIPPED);
+        return Ok(());
     }
     let destination = Path::new(&destination);
     if destination.exists() {
@@ -298,7 +307,8 @@ pub async fn prepare_wine_finish(
         });
     }
 
-    // The GOG Galaxy dummy service: a failure is one fixed line, and the launch goes on.
+    // The GOG Galaxy dummy service: an empty winepath answer skips it with one warning, a failure is one fixed
+    // line, and the launch goes on.
     if args.is_gog && args.comet_support != Some(false) {
         let dummy = install_galaxy_dummy(ctx, &view, host).await;
         if dummy.is_err() {
@@ -365,4 +375,219 @@ pub async fn prepare_wine_finish(
         known_fix_env,
         log,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::process::SpecOutput;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths};
+    use gamelib_engine::testing::{RecordingLog, ScriptedSpecRunner};
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use gamelib_wine::ctx::WineCtx;
+    use serde_json::json;
+
+    /// A launch context over a fake HOME whose wine commands are answered by `runner`.
+    fn ctx_over(
+        home: &FakeHome,
+        runner: Arc<ScriptedSpecRunner>,
+    ) -> (LaunchCtx, Arc<RecordingLog>) {
+        let log = Arc::new(RecordingLog::new());
+        let root = home.root().to_path_buf();
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                Platform::Linux,
+                EnginePaths {
+                    tools_path: root.join("tools"),
+                    user_data: root.join("data"),
+                    app_folder: root.join("app"),
+                    user_home: root.clone(),
+                    temp: root.join("tmp"),
+                },
+                Shutdown::new(),
+            )
+            .with_proc(runner)
+            .with_log(log.clone()),
+        );
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "t",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(gamelib_info::ctx::InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            gamelib_info::ctx::Platform::Linux,
+            gamelib_info::ctx::InfoPaths {
+                app_folder: root.join("app"),
+                user_data: root.join("app"),
+                temp: root.join("tmp"),
+                public_dir: None,
+            },
+            "t".to_string(),
+            Shutdown::new(),
+            Arc::new(gamelib_info::http::ReqwestHttp::new()),
+        ));
+        (LaunchCtx::new(engine, knownfix, wine, info), log)
+    }
+
+    /// A wine that exists and a prefix a wine would call complete, so the command goes straight to the spawn,
+    /// and a public dir holding the bundled `GalaxyCommunication.exe`.
+    fn lay_out(home: &FakeHome) {
+        let wine = home.root().join("wine/bin/wine");
+        std::fs::create_dir_all(wine.parent().unwrap()).unwrap();
+        for bin in ["wine", "wineserver"] {
+            let path = wine.with_file_name(bin);
+            std::fs::write(&path, "").unwrap();
+            #[cfg(unix)]
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+        for dir in ["wine/lib64", "wine/lib"] {
+            std::fs::create_dir_all(home.root().join(dir)).unwrap();
+        }
+        let prefix = home.root().join("prefix");
+        for dir in ["dosdevices", "drive_c"] {
+            std::fs::create_dir_all(prefix.join(dir)).unwrap();
+        }
+        for file in ["system.reg", "user.reg", "userdef.reg"] {
+            std::fs::write(prefix.join(file), "").unwrap();
+        }
+        let bundled = home.root().join("public/bin/x64/win32");
+        std::fs::create_dir_all(&bundled).unwrap();
+        std::fs::write(bundled.join("GalaxyCommunication.exe"), b"dummy-bytes").unwrap();
+    }
+
+    fn settings(home: &FakeHome) -> GameSettingsView {
+        let root = home.root().to_string_lossy().into_owned();
+        serde_json::from_value(json!({
+            "winePrefix": format!("{root}/prefix"),
+            "wineVersion": {
+                "bin": format!("{root}/wine/bin/wine"),
+                "name": "Wine",
+                "type": "wine",
+                "wineserver": format!("{root}/wine/bin/wineserver"),
+                "lib": format!("{root}/wine/lib64"),
+                "lib32": format!("{root}/wine/lib"),
+            },
+        }))
+        .unwrap()
+    }
+
+    fn host_over(home: &FakeHome) -> ToolsHost {
+        ToolsHost {
+            public_dir: Some(home.root().join("public")),
+            ..ToolsHost::default()
+        }
+    }
+
+    fn run<T>(future: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(future)
+    }
+
+    fn winepath_argv() -> [&'static str; 5] {
+        [
+            "cmd",
+            "/c",
+            "winepath",
+            "-u",
+            "C:\\ProgramData\\GOG.com\\Galaxy\\redists\\GalaxyCommunication.exe",
+        ]
+    }
+
+    #[test]
+    fn an_empty_winepath_answer_skips_the_dummy_with_one_warning() {
+        let home = FakeHome::new("galaxy-dummy-");
+        lay_out(&home);
+        let program = home
+            .root()
+            .join("wine/bin/wine")
+            .to_string_lossy()
+            .into_owned();
+        let runner = Arc::new(ScriptedSpecRunner::new(Vec::new()).on(
+            &program,
+            &winepath_argv(),
+            SpecOutput {
+                code: Some(0),
+                ..SpecOutput::default()
+            },
+        ));
+        let (ctx, log) = ctx_over(&home, runner.clone());
+        let view = settings(&home);
+        let host = host_over(&home);
+        let answer = run(install_galaxy_dummy(&ctx, &view, &host));
+        assert_eq!(answer, Ok(()));
+        assert_eq!(
+            log.lines(),
+            vec![("warn", GALAXY_DUMMY_SKIPPED.to_string())]
+        );
+        assert_eq!(runner.spawns().len(), 1);
+        assert!(runner.unscripted().is_empty());
+        assert!(!home.root().join("prefix/drive_c/ProgramData").exists());
+    }
+
+    #[test]
+    fn a_winepath_answer_copies_the_dummy_and_creates_the_service() {
+        let home = FakeHome::new("galaxy-dummy-");
+        lay_out(&home);
+        let program = home
+            .root()
+            .join("wine/bin/wine")
+            .to_string_lossy()
+            .into_owned();
+        let destination = home
+            .root()
+            .join("prefix/drive_c/ProgramData/GOG.com/Galaxy/redists/GalaxyCommunication.exe");
+        let runner = Arc::new(
+            ScriptedSpecRunner::new(Vec::new())
+                .on(
+                    &program,
+                    &winepath_argv(),
+                    SpecOutput {
+                        code: Some(0),
+                        stdout: format!("{}\n", destination.to_string_lossy()),
+                        ..SpecOutput::default()
+                    },
+                )
+                .on(
+                    &program,
+                    &[
+                        "sc",
+                        "create",
+                        "GalaxyCommunication",
+                        "binpath=C:\\ProgramData\\GOG.com\\Galaxy\\redists\\GalaxyCommunication.exe",
+                    ],
+                    SpecOutput {
+                        code: Some(0),
+                        ..SpecOutput::default()
+                    },
+                ),
+        );
+        let (ctx, log) = ctx_over(&home, runner.clone());
+        let view = settings(&home);
+        let host = host_over(&home);
+        let answer = run(install_galaxy_dummy(&ctx, &view, &host));
+        assert_eq!(answer, Ok(()));
+        assert_eq!(std::fs::read(&destination).unwrap(), b"dummy-bytes");
+        let spawns = runner.spawns();
+        assert_eq!(spawns.len(), 2);
+        assert_eq!(spawns[0].argv, winepath_argv());
+        assert_eq!(spawns[1].argv[..2], ["sc", "create"]);
+        assert!(runner.unscripted().is_empty());
+        assert!(log.lines().is_empty());
+    }
 }
