@@ -27,6 +27,9 @@
 //! - `wine-check-failure-ends-like-an-engine-step-failure`: the TS let a rejected Wine check escape with nothing
 //!   released; the Rust funnel ends it like a failed engine step (quick 261128-dt7), so the golden case whose
 //!   check rejects gains the four release events of the engine-throws golden.
+//! - `before-script-failure-ends-the-launch`: the TS let a before script that could not be started escape after the
+//!   engine release, with the blocker held, no `done` and the log open; Rust ends it like a failed engine step
+//!   (quick 261128-dt8), so the one golden case that stops at its before script gains the release tail.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
@@ -373,6 +376,22 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
             events.push(event);
         }
     }
+    // A before script that could not be started ended the TS launch after the engine release with nothing else
+    // released; Rust ends it like a failed engine step (quick 261128-dt8), after that release. Every golden whose
+    // before script runs has a later `launching`, so the stopped one is the one whose last event other than the
+    // engine release is its before `script` event. Both games are `alpha`, so the tail needs no renaming.
+    let stopped_at_before_script = events
+        .iter()
+        .rev()
+        .find(|e| e["channel"] != "engine_launch_end")
+        .is_some_and(|e| e["kind"] == "script" && e["when"] == "before");
+    if stopped_at_before_script {
+        note("before-script-failure-ends-the-launch");
+        let rotated = events
+            .iter()
+            .any(|e| e["kind"] == "gameLog" && e["rotate"] == json!(true));
+        events.extend(release_tail(!rotated));
+    }
     events
 }
 
@@ -631,6 +650,47 @@ fn assert_ends_like_a_failed_engine_step(
         pretty(&got.events)
     );
     assert_eq!(got.plays, vec![json!({ "rejected": text })]);
+}
+
+#[test]
+fn a_rejected_before_script_ends_like_a_failed_engine_step() {
+    let id = "funnel--before-script-rejects-releases-engine";
+    let got = replay(&case_named(id), &Arc::default());
+    let cut = got
+        .events
+        .iter()
+        .position(|e| e["channel"] == "engine_launch_end")
+        .unwrap_or_else(|| {
+            panic!(
+                "no engine release in
+{}",
+                pretty(&got.events)
+            )
+        });
+    let script = got
+        .events
+        .iter()
+        .position(|e| e["kind"] == "script" && e["when"] == "before")
+        .expect("the before script ran");
+    assert!(script < cut, "the engine release follows the before script");
+    let want = expected_events(id, &Arc::default());
+    assert_eq!(
+        got.events[..=cut],
+        want[..=cut],
+        "the recorded prefix of {id}"
+    );
+    assert_eq!(
+        got.events[cut + 1..],
+        release_tail(false),
+        "after the engine release of {id}
+--- got
+{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.plays,
+        vec![json!({ "rejected": "launch:script:before-failed" })]
+    );
 }
 
 #[test]

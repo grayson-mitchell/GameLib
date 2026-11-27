@@ -20,10 +20,12 @@
 //! Every line the funnel writes to `gamelib.log` is the TS's fixed text, with the app name and title the TS line
 //! already carried. A hook, step or script failure is a category word (T-88.3-09, T-88.2-14), never an error
 //! text: the TS handler behind a hook writes its own error line, and a rejection the TS let escape the launch
-//! (a rejected before or after script, a failed GOG playtime post, a failed engine step) answers
+//! (a rejected after script, a failed GOG playtime post, a failed engine step) answers
 //! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed). A
 //! failed Wine check, wine-settings write or bottle-wine persist still answers its `launch:<what>:<word>` but now
-//! ends like a failed engine step (quick 261128-dt7).
+//! ends like a failed engine step (quick 261128-dt7). A before script that cannot be started still answers
+//! `launch:script:before-failed` but now ends, after the engine release, like a failed engine step (quick
+//! 261128-dt8).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -587,8 +589,10 @@ async fn lead(
         }
     }
 
-    // The before script, the second `launching`, the launch and the presence call. Anything that fails here
-    // releases the engine selection ("must not outlive a launch that never got going") and escapes.
+    // The before script, the second `launching`, the launch and the presence call. A before script that cannot be
+    // started releases the engine selection ("must not outlive a launch that never got going") and then ends the
+    // launch as a failed engine step does (quick 261128-dt8), where the TS let it escape with the blocker held, no
+    // `done` and the log open.
     if run_launch_script(
         ctx,
         steps,
@@ -605,6 +609,7 @@ async fn lead(
     .is_err()
     {
         release_engine(ctx, steps, release_key.as_deref());
+        end_before_launch(ctx, &app_name, runner, &mut log);
         return Err("launch:script:before-failed".to_string());
     }
 
