@@ -736,15 +736,17 @@ async fn lead(
         }
     };
 
-    // D-31: the quit's kill ended this game. Its play time was recorded at the kill and its record says so; the
-    // after script is owed to the next start, and nothing unbounded (a script, a network call) runs inside the
-    // exit budget. The rest of the tail is what is bounded and local.
+    // D-31: the quit's kill ended this game, and its play time was recorded at the kill. When the game has an after
+    // script, its record says `quitKilled` and the script is owed to the next start. When it has none, the kill
+    // removed the record, as `finish` would, and nothing is owed (quick 261128-dth). Nothing unbounded (a script, a
+    // network call) runs inside the exit budget. The rest of the tail is what is bounded and local.
     if session.quit_killed() {
-        ctx.log_sink.general(
-            Prefix::Backend,
-            Level::Info,
-            &format!("{title} ({app_name}) was ended by the quit; its after script is owed to the next start"),
-        );
+        let line = if session.owes_after_script() {
+            format!("{title} ({app_name}) was ended by the quit; its after script is owed to the next start")
+        } else {
+            format!("{title} ({app_name}) was ended by the quit")
+        };
+        ctx.log_sink.general(Prefix::Backend, Level::Info, &line);
         log.close();
         release_engine(ctx, steps, release_key.as_deref());
         release_display_sleep(ctx);
@@ -908,7 +910,8 @@ fn recent_add(
 }
 
 /// Begins the launch's session (88.3-07): the facts its record carries, and the quit hook that records the play
-/// time at the kill and rewrites the record as `quitKilled` (D-31).
+/// time at the kill. The hook then rewrites the record as `quitKilled` when it owes an after script, or removes it
+/// when it owes none (D-31, quick 261128-dth).
 pub(crate) fn begin_session(
     ctx: &LaunchCtx,
     runner: RunnerName,

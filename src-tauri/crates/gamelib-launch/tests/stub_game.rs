@@ -1225,9 +1225,91 @@ async fn quit_kill_through_the_funnel_records_playtime_and_owes_the_after_script
         !ran_the_after_script(&steps),
         "the after script ran at the quit"
     );
-    assert!(lock(&recorded.general)
-        .iter()
-        .any(|line| line.contains("was ended by the quit")));
+    let general = lock(&recorded.general).clone();
+    assert_eq!(
+        general
+            .iter()
+            .filter(|line| line.ends_with(
+                "(stubapp) was ended by the quit; its after script is owed to the next start"
+            ))
+            .count(),
+        1,
+        "{general:?}"
+    );
+    assert!(ctx.flights.is_empty() && ctx.sessions.is_empty());
+}
+
+/// A launch with no after script owes nothing at the quit's kill: its record is removed at the kill, its play
+/// time is recorded there, and its line makes no owed claim (quick 261128-dth).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn quit_kill_through_the_funnel_of_a_game_with_no_after_script_removes_its_record() {
+    let home = FakeHome::new("stub-game-quitfunnel-noscript-");
+    let recorded = Arc::new(Recorded::default());
+    let (ctx, hooks, steps) = funnel_ctx_with(
+        &home,
+        &recorded,
+        60_000,
+        serde_json::json!({ "verboseLogs": true }),
+        false,
+    );
+    let mut strays = Strays(Vec::new());
+    let path = stub_record_path(&home);
+
+    let run = {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { run_launch(&ctx, funnel_params(), &FunnelHost::default()).await })
+    };
+    wait_async("the game to publish its pid", || {
+        recorded_pids(&hooks.pids_file(0), 1).is_some()
+    })
+    .await;
+    strays.add(game_pid(&hooks, 0));
+    // A game with no after script writes a record that owes none.
+    assert!(wait_for_record(&path).after_script.is_none());
+
+    let t0 = now_ms();
+    let killed = ctx.registry.kill_all(&ctx.engine.shutdown).await;
+    let t1 = now_ms();
+    assert_eq!(killed, 1);
+
+    let status = tokio::time::timeout(LIMIT, run)
+        .await
+        .expect("the funnel answers after the quit-kill")
+        .expect("task");
+    assert!(status.is_ok(), "the funnel answered: {status:?}");
+    assert!(
+        !probe::is_alive(game_pid(&hooks, 0)),
+        "the quit ended the game"
+    );
+
+    assert!(
+        !path.exists(),
+        "a quit-kill that owes no after script removes the record at the kill"
+    );
+    let played = last_played(&home).expect("play time is recorded at the kill");
+    assert!(
+        iso_string(t0) <= played && played <= iso_string(t1),
+        "{played} not between the two instants around the kill"
+    );
+    assert!(
+        !ran_the_after_script(&steps),
+        "the after script ran at the quit"
+    );
+    let general = lock(&recorded.general).clone();
+    assert_eq!(
+        general
+            .iter()
+            .filter(|line| line.ends_with("(stubapp) was ended by the quit"))
+            .count(),
+        1,
+        "{general:?}"
+    );
+    assert!(
+        !general
+            .iter()
+            .any(|line| line.contains("after script is owed")),
+        "{general:?}"
+    );
     assert!(ctx.flights.is_empty() && ctx.sessions.is_empty());
 }
 
