@@ -1,0 +1,26 @@
+{
+  "case": "library--refreshinstalled--third-party-only",
+  "fn": "refreshInstalled",
+  "seed": "third-party-only",
+  "calls": [
+    {
+      "call": "refreshInstalled()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "ThirdOnly",
+        {
+          "app_name": "ThirdOnly",
+          "platform": "Windows"
+        }
+      ]
+    ],
+    "allGames": []
+  }
+}

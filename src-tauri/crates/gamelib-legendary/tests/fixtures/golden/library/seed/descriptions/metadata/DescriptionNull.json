@@ -1,0 +1,46 @@
+{
+  "app_name": "DescriptionNull",
+  "app_title": "Description Null",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "DescriptionNull",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": null,
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "DescriptionNull",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "DescriptionNull-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "DescriptionNull",
+        "id": "DescriptionNull-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Description Null",
+    "unsearchable": false,
+    "shortDescription": null
+  }
+}

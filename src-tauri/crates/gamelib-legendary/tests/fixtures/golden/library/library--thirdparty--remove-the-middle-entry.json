@@ -1,0 +1,21 @@
+{
+  "case": "library--thirdparty--remove-the-middle-entry",
+  "fn": "thirdParty",
+  "seed": "third-party-three",
+  "calls": [
+    {
+      "call": "removeInstalledGame(ThirdB)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdA\",\"Windows\"],[\"ThirdC\",\"Linux\"]]"
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "case": "library--loadfile--install-size-zero",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "install-size-zero",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleWin\")",
+      "result": {
+        "app_name": "OracleWin",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Oracle Win is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/oracle-win"
+        },
+        "folder_name": "OracleWin",
+        "install": {
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/OracleWin",
+          "install_size": "0",
+          "is_dlc": false,
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "is_installed": true,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "save_path": null,
+        "title": "Oracle Win",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/oracle-win"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "OracleWin",
+        {
+          "app_name": "OracleWin",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Win is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-win"
+          },
+          "folder_name": "OracleWin",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/OracleWin",
+            "install_size": "0",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Win",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-win"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OracleWin",
+        {
+          "app_name": "OracleWin",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleWin-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/OracleWin",
+          "install_size": 0,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Win",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleWin"
+    ]
+  }
+}

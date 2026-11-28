@@ -1,0 +1,91 @@
+{
+  "case": "library--loadfile--mobile-mixed-kept",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "mobile",
+  "calls": [
+    {
+      "call": "getGameInfo(\"MobileMixed\")",
+      "result": {
+        "app_name": "MobileMixed",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Mobile Mixed is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/mobile-mixed"
+        },
+        "folder_name": "MobileMixed",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Mobile Mixed",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/mobile-mixed"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "MobileMixed",
+        {
+          "app_name": "MobileMixed",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Mobile Mixed is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/mobile-mixed"
+          },
+          "folder_name": "MobileMixed",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Mobile Mixed",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/mobile-mixed"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "MobileAndroid",
+      "MobileBoth",
+      "MobileEmptyRelease",
+      "MobileIos",
+      "MobileMixed",
+      "MobileNoPlatform"
+    ]
+  }
+}

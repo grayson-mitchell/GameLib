@@ -1,0 +1,31 @@
+{
+  "case": "library--loadfile--dlc-main-game-without-release-info-throws",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "dlc",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleDlcBaseNoReleaseInfo\")",
+      "threw": "TypeError: Cannot read properties of undefined (reading '0')"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "No platforms info for OracleDlcBaseNoReleaseInfo"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "OracleBase",
+      "OracleDlc",
+      "OracleDlcBaseNoReleaseInfo",
+      "OracleDlcNoBasePlatform",
+      "OracleDlcOwn"
+    ]
+  }
+}

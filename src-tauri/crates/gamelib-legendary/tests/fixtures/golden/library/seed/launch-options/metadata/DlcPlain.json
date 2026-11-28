@@ -1,0 +1,45 @@
+{
+  "app_name": "DlcPlain",
+  "app_title": "Dlc Plain",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "DlcPlain",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Dlc Plain is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "DlcPlain",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "DlcPlain-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "DlcPlain",
+        "id": "DlcPlain-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Dlc Plain",
+    "unsearchable": false
+  }
+}

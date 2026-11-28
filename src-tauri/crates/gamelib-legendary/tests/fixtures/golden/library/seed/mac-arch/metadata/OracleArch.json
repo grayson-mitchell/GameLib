@@ -1,0 +1,46 @@
+{
+  "app_name": "OracleArch",
+  "app_title": "Oracle Arch",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "OracleArch",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle Arch is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "OracleArch",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "OracleArch-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "OracleArch",
+        "id": "OracleArch-release-id",
+        "platform": [
+          "Mac",
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle Arch",
+    "unsearchable": false
+  }
+}

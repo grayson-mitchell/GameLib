@@ -1,0 +1,88 @@
+{
+  "case": "library--loadfile--art-logo-only",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "art-logo-only",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ArtLogo\")",
+      "result": {
+        "app_name": "ArtLogo",
+        "art_cover": "fallback",
+        "art_logo": "https://cdn.oracle.invalid/logo.jpg",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Art Logo is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/art-logo"
+        },
+        "folder_name": "ArtLogo",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Art Logo",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/art-logo"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ArtLogo",
+        {
+          "app_name": "ArtLogo",
+          "art_cover": "fallback",
+          "art_logo": "https://cdn.oracle.invalid/logo.jpg",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Art Logo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/art-logo"
+          },
+          "folder_name": "ArtLogo",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Art Logo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/art-logo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ArtLogo"
+    ]
+  }
+}

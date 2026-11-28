@@ -1,0 +1,40 @@
+{
+  "CloudMacInstalledMac": {
+    "app_name": "CloudMacInstalledMac",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "CloudMacInstalledMac-egl-guid",
+    "executable": "CloudMacInstalledMac.app",
+    "install_path": "/Applications/Oracle Games/Cloud Mac Installed Mac",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Mac",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Cloud Mac Installed Mac",
+    "version": "1.0.0"
+  },
+  "CloudMacAttributeInstalledWindows": {
+    "app_name": "CloudMacAttributeInstalledWindows",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "CloudMacAttributeInstalledWindows-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/CloudMacAttributeInstalledWindows",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Cloud Mac Attribute Installed Windows",
+    "version": "1.0.0"
+  }
+}

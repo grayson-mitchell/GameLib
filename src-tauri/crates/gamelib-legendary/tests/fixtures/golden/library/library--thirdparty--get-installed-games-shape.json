@@ -1,0 +1,37 @@
+{
+  "case": "library--thirdparty--get-installed-games-shape",
+  "fn": "thirdParty",
+  "seed": "third-party-two",
+  "calls": [
+    {
+      "call": "getInstalledGames()",
+      "result": [
+        [
+          "ThirdA",
+          {
+            "app_name": "ThirdA",
+            "platform": "Windows"
+          }
+        ],
+        [
+          "ThirdB",
+          {
+            "app_name": "ThirdB",
+            "platform": "Mac"
+          }
+        ]
+      ]
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdA\",\"Windows\"],[\"ThirdB\",\"Mac\"]]"
+  }
+}

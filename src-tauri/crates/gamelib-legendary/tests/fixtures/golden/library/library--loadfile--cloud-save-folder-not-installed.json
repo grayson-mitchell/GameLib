@@ -1,0 +1,135 @@
+{
+  "case": "library--loadfile--cloud-save-folder-not-installed",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "cloud-save",
+  "calls": [
+    {
+      "call": "getGameInfo(\"CloudWindows\")",
+      "result": {
+        "app_name": "CloudWindows",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": true,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Cloud Windows is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/cloud-windows"
+        },
+        "folder_name": "CloudWindows",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "{AppData}/Oracle/Saved",
+        "title": "Cloud Windows",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/cloud-windows"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "CloudWindows",
+        {
+          "app_name": "CloudWindows",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": true,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Cloud Windows is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/cloud-windows"
+          },
+          "folder_name": "CloudWindows",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "{AppData}/Oracle/Saved",
+          "title": "Cloud Windows",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/cloud-windows"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "CloudMacInstalledMac",
+        {
+          "app_name": "CloudMacInstalledMac",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "CloudMacInstalledMac-egl-guid",
+          "executable": "CloudMacInstalledMac.app",
+          "install_path": "/Applications/Oracle Games/Cloud Mac Installed Mac",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Cloud Mac Installed Mac",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "CloudMacAttributeInstalledWindows",
+        {
+          "app_name": "CloudMacAttributeInstalledWindows",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "CloudMacAttributeInstalledWindows-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/CloudMacAttributeInstalledWindows",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Cloud Mac Attribute Installed Windows",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "CloudMacAttributeInstalledWindows",
+      "CloudMacAttributeNotInstalled",
+      "CloudMacInstalledMac",
+      "CloudNone",
+      "CloudWindows"
+    ]
+  }
+}

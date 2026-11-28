@@ -1,0 +1,86 @@
+{
+  "case": "library--loadfile--art-cover-only",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "art-cover-only",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ArtCover\")",
+      "result": {
+        "app_name": "ArtCover",
+        "art_cover": "https://cdn.oracle.invalid/wide.jpg",
+        "art_square": "https://cdn.oracle.invalid/wide.jpg",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Art Cover is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/art-cover"
+        },
+        "folder_name": "ArtCover",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Art Cover",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/art-cover"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ArtCover",
+        {
+          "app_name": "ArtCover",
+          "art_cover": "https://cdn.oracle.invalid/wide.jpg",
+          "art_square": "https://cdn.oracle.invalid/wide.jpg",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Art Cover is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/art-cover"
+          },
+          "folder_name": "ArtCover",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Art Cover",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/art-cover"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ArtCover"
+    ]
+  }
+}

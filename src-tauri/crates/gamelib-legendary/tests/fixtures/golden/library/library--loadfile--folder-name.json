@@ -1,0 +1,155 @@
+{
+  "case": "library--loadfile--folder-name",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "folder-name",
+  "calls": [
+    {
+      "call": "getGameInfo(\"FolderCustom\")",
+      "result": {
+        "app_name": "FolderCustom",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Folder Custom is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/folder-custom"
+        },
+        "folder_name": "Custom Folder",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Folder Custom",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/folder-custom"
+      }
+    },
+    {
+      "call": "getGameInfo(\"FolderDefault\")",
+      "result": {
+        "app_name": "FolderDefault",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Folder Default is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/folder-default"
+        },
+        "folder_name": "FolderDefault",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Folder Default",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/folder-default"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "FolderCustom",
+        {
+          "app_name": "FolderCustom",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Folder Custom is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/folder-custom"
+          },
+          "folder_name": "Custom Folder",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Folder Custom",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/folder-custom"
+        }
+      ],
+      [
+        "FolderDefault",
+        {
+          "app_name": "FolderDefault",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Folder Default is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/folder-default"
+          },
+          "folder_name": "FolderDefault",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Folder Default",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/folder-default"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "FolderCustom",
+      "FolderDefault"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "Iris": {
+    "app_name": "Iris",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "Iris-egl-guid",
+    "executable": "Iris.app",
+    "install_path": "/Applications/Oracle Games/Phoenix Point",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Mac",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": "/qop/OLD-stale-save-path",
+    "title": "Phoenix Point",
+    "version": "1.0.0"
+  }
+}

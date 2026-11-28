@@ -1,0 +1,129 @@
+{
+  "case": "library--installstate--true-reloads-with-the-installed-entry",
+  "fn": "installState",
+  "seed": "install-state",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleState\")",
+      "result": false
+    },
+    {
+      "call": "refreshInstalled()"
+    },
+    {
+      "call": "installState(\"OracleState\", true)"
+    },
+    {
+      "call": "getGameInfo(\"OracleState\")",
+      "result": {
+        "app_name": "OracleState",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Oracle State is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/oracle-state"
+        },
+        "folder_name": "OracleState",
+        "install": {
+          "executable": "OracleState.app",
+          "install_path": "/Applications/Oracle Games/Oracle State",
+          "install_size": "117.74 MiB",
+          "is_dlc": false,
+          "version": "1.0.0",
+          "platform": "Mac"
+        },
+        "is_installed": true,
+        "namespace": "oracle-namespace",
+        "is_mac_native": true,
+        "save_folder": "",
+        "save_path": null,
+        "title": "Oracle State",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/oracle-state"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "OracleState",
+        {
+          "app_name": "OracleState",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle State is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-state"
+          },
+          "folder_name": "OracleState",
+          "install": {
+            "executable": "OracleState.app",
+            "install_path": "/Applications/Oracle Games/Oracle State",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle State",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-state"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OracleState",
+        {
+          "app_name": "OracleState",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleState-egl-guid",
+          "executable": "OracleState.app",
+          "install_path": "/Applications/Oracle Games/Oracle State",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle State",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleState"
+    ]
+  }
+}

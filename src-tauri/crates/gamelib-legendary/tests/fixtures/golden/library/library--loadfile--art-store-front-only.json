@@ -1,0 +1,86 @@
+{
+  "case": "library--loadfile--art-store-front-only",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "art-store-front-only",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ArtStore\")",
+      "result": {
+        "app_name": "ArtStore",
+        "art_cover": "fallback",
+        "art_square": "https://cdn.oracle.invalid/store-front.jpg",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Art Store is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/art-store"
+        },
+        "folder_name": "ArtStore",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Art Store",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/art-store"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ArtStore",
+        {
+          "app_name": "ArtStore",
+          "art_cover": "fallback",
+          "art_square": "https://cdn.oracle.invalid/store-front.jpg",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Art Store is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/art-store"
+          },
+          "folder_name": "ArtStore",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Art Store",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/art-store"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ArtStore"
+    ]
+  }
+}

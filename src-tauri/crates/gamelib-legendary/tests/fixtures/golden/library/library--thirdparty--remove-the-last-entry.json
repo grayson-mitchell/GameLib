@@ -1,0 +1,21 @@
+{
+  "case": "library--thirdparty--remove-the-last-entry",
+  "fn": "thirdParty",
+  "seed": "third-party-three",
+  "calls": [
+    {
+      "call": "removeInstalledGame(ThirdC)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdA\",\"Windows\"],[\"ThirdB\",\"Mac\"]]"
+  }
+}

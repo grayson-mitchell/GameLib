@@ -1,0 +1,24 @@
+{
+  "case": "library--loadfile--release-info-missing-throws",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "metadata-unusable",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleNoRelease\")",
+      "threw": "TypeError: Cannot read properties of undefined (reading 'every')"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "OracleBroken",
+      "OracleNoCategories",
+      "OracleNoMetadataKey",
+      "OracleNoRelease"
+    ]
+  }
+}

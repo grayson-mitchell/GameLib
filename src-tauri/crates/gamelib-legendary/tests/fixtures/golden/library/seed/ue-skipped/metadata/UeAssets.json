@@ -1,0 +1,42 @@
+{
+  "app_name": "UeAssets",
+  "app_title": "Ue Assets",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "UeAssets",
+    "categories": [
+      {
+        "path": "assets"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Ue Assets is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "UeAssets",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "UeAssets-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "UeAssets",
+        "id": "UeAssets-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Ue Assets",
+    "unsearchable": false
+  }
+}

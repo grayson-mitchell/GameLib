@@ -1,0 +1,45 @@
+{
+  "app_name": "MobileIos",
+  "app_title": "Mobile Ios",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "MobileIos",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Mobile Ios is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "MobileIos",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "MobileIos-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "MobileIos",
+        "id": "MobileIos-release-id",
+        "platform": [
+          "iOS"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Mobile Ios",
+    "unsearchable": false
+  }
+}

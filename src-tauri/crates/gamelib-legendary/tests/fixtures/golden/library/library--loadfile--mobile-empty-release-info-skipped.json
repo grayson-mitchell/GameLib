@@ -1,0 +1,25 @@
+{
+  "case": "library--loadfile--mobile-empty-release-info-skipped",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "mobile",
+  "calls": [
+    {
+      "call": "getGameInfo(\"MobileEmptyRelease\")"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "MobileAndroid",
+      "MobileBoth",
+      "MobileEmptyRelease",
+      "MobileIos",
+      "MobileMixed",
+      "MobileNoPlatform"
+    ]
+  }
+}

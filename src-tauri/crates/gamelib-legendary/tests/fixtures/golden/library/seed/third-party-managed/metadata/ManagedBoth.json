@@ -1,0 +1,54 @@
+{
+  "app_name": "ManagedBoth",
+  "app_title": "Managed Both",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "ManagedBoth",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {
+      "ThirdPartyManagedApp": {
+        "type": "STRING",
+        "value": "ubisoftconnect"
+      },
+      "ThirdPartyManagedProvider": {
+        "type": "STRING",
+        "value": "Origin"
+      }
+    },
+    "description": "Managed Both is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "ManagedBoth",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "ManagedBoth-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "ManagedBoth",
+        "id": "ManagedBoth-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Managed Both",
+    "unsearchable": false
+  }
+}

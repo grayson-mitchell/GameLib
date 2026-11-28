@@ -1,0 +1,24 @@
+{
+  "case": "library--refreshinstalled--null-json-logs-and-is-empty",
+  "fn": "refreshInstalled",
+  "seed": "installed-null",
+  "calls": [
+    {
+      "call": "refreshInstalled()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Corrupted installed.json file, cannot load installed games TypeError: Cannot convert undefined or null to object"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

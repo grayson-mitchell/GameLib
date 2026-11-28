@@ -1,0 +1,27 @@
+{
+  "case": "library--thirdparty--remove-from-an-absent-file-writes-an-empty-list",
+  "fn": "thirdParty",
+  "seed": "normal-game",
+  "calls": [
+    {
+      "call": "removeInstalledGame(ThirdA)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Failed to read third-party-installed.json: Error: ENOENT: no such file or directory, open '<CONFIG>/third-party-installed.json'"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[]"
+  }
+}

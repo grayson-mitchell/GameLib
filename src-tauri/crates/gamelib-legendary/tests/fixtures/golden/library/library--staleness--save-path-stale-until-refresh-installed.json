@@ -1,0 +1,91 @@
+{
+  "case": "library--staleness--save-path-stale-until-refresh-installed",
+  "fn": "getGameInfo (forceReload)",
+  "seed": "staleness-save-path",
+  "calls": [
+    {
+      "call": "getGameInfo(\"Iris\", true) after installed.json changed",
+      "result": "/qop/OLD-stale-save-path"
+    },
+    {
+      "call": "refreshInstalled()"
+    },
+    {
+      "call": "getGameInfo(\"Iris\", true) after refreshInstalled",
+      "result": "/qop/NEW-fresh-save-path"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "Iris",
+        {
+          "app_name": "Iris",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": true,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Phoenix Point is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/phoenix-point"
+          },
+          "folder_name": "Iris",
+          "install": {
+            "executable": "Iris.app",
+            "install_path": "/Applications/Oracle Games/Phoenix Point",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "~/Library/Application Support/PhoenixPoint",
+          "save_path": "/qop/NEW-fresh-save-path",
+          "title": "Phoenix Point",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/phoenix-point"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "Iris",
+        {
+          "app_name": "Iris",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "Iris-egl-guid",
+          "executable": "Iris.app",
+          "install_path": "/Applications/Oracle Games/Phoenix Point",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": "/qop/NEW-fresh-save-path",
+          "title": "Phoenix Point",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "Iris"
+    ]
+  }
+}

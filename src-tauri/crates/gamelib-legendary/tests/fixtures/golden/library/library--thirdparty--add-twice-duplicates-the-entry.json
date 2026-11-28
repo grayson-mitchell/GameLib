@@ -1,0 +1,24 @@
+{
+  "case": "library--thirdparty--add-twice-duplicates-the-entry",
+  "fn": "thirdParty",
+  "seed": "third-party-one",
+  "calls": [
+    {
+      "call": "addInstalledGame(ThirdA, Windows)"
+    },
+    {
+      "call": "addInstalledGame(ThirdA, Windows)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdA\",\"Windows\"],[\"ThirdA\",\"Windows\"],[\"ThirdA\",\"Windows\"]]"
+  }
+}

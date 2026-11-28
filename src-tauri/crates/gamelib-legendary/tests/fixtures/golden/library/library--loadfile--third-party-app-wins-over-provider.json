@@ -1,0 +1,95 @@
+{
+  "case": "library--loadfile--third-party-app-wins-over-provider",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "third-party-managed",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ManagedBoth\")",
+      "result": {
+        "app_name": "ManagedBoth",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Both is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-both"
+        },
+        "folder_name": "ManagedBoth",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Both",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "ubisoftconnect",
+        "isEAManaged": false,
+        "isUbisoftManaged": true,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-both"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ManagedBoth",
+        {
+          "app_name": "ManagedBoth",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Both is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-both"
+          },
+          "folder_name": "ManagedBoth",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Both",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "ubisoftconnect",
+          "isEAManaged": false,
+          "isUbisoftManaged": true,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-both"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ManagedBoth",
+      "ManagedEaApp",
+      "ManagedEmptyApp",
+      "ManagedOrigin",
+      "ManagedOther",
+      "ManagedProvider",
+      "ManagedUbisoft",
+      "ManagedUbisoftCased"
+    ]
+  }
+}

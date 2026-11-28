@@ -1,0 +1,46 @@
+{
+  "app_name": "MobileBoth",
+  "app_title": "Mobile Both",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "MobileBoth",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Mobile Both is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "MobileBoth",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "MobileBoth-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "MobileBoth",
+        "id": "MobileBoth-release-id",
+        "platform": [
+          "Android",
+          "iOS"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Mobile Both",
+    "unsearchable": false
+  }
+}

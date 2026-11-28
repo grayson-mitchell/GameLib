@@ -1,0 +1,24 @@
+{
+  "case": "library--refreshinstalled--corrupted-file-logs-and-is-empty",
+  "fn": "refreshInstalled",
+  "seed": "installed-corrupted",
+  "calls": [
+    {
+      "call": "refreshInstalled()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Corrupted installed.json file, cannot load installed games SyntaxError: <JSON parse error>"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

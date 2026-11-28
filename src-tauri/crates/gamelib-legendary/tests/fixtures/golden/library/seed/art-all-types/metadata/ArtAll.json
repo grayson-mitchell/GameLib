@@ -1,0 +1,82 @@
+{
+  "app_name": "ArtAll",
+  "app_title": "Art All",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "ArtAll",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Art All is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "ArtAll",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "ArtAll-catalog-id",
+    "keyImages": [
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBox",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/wide.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBoxTall",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/tall.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselStoreFrontTall",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/store-front.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBoxLogo",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/logo.jpg",
+        "width": 1
+      }
+    ],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "ArtAll",
+        "id": "ArtAll-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Art All",
+    "unsearchable": false
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "case": "library--thirdparty--add-appends-to-the-file",
+  "fn": "thirdParty",
+  "seed": "third-party-two",
+  "calls": [
+    {
+      "call": "addInstalledGame(ThirdC, Linux)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdA\",\"Windows\"],[\"ThirdB\",\"Mac\"],[\"ThirdC\",\"Linux\"]]"
+  }
+}

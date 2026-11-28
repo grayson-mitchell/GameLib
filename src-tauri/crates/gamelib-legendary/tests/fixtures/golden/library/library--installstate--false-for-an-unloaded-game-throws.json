@@ -1,0 +1,44 @@
+{
+  "case": "library--installstate--false-for-an-unloaded-game-throws",
+  "fn": "installState",
+  "seed": "normal-game",
+  "calls": [
+    {
+      "call": "installState(\"OracleNormal\", false)",
+      "threw": "TypeError: Cannot set properties of undefined (setting 'is_installed')"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleNormal-egl-guid",
+          "executable": "OracleNormal.app",
+          "install_path": "/Applications/Oracle Games/Oracle Normal",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Normal",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleNormal"
+    ]
+  }
+}

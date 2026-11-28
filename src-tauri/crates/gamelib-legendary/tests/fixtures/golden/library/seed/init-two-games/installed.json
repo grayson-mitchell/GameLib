@@ -1,0 +1,21 @@
+{
+  "OracleOne": {
+    "app_name": "OracleOne",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "OracleOne-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/OracleOne",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Oracle One",
+    "version": "1.0.0"
+  }
+}

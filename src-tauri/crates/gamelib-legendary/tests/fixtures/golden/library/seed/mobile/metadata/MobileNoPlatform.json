@@ -1,0 +1,42 @@
+{
+  "app_name": "MobileNoPlatform",
+  "app_title": "Mobile No Platform",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "MobileNoPlatform",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Mobile No Platform is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "MobileNoPlatform",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "MobileNoPlatform-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "MobileNoPlatform",
+        "id": "x-release"
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Mobile No Platform",
+    "unsearchable": false
+  }
+}

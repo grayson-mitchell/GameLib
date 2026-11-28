@@ -1,0 +1,88 @@
+{
+  "case": "library--loadfile--art-first-match-wins",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "art-first-match-wins",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ArtFirst\")",
+      "result": {
+        "app_name": "ArtFirst",
+        "art_cover": "https://cdn.oracle.invalid/first-wide.jpg",
+        "art_logo": "https://cdn.oracle.invalid/first-logo.jpg",
+        "art_square": "https://cdn.oracle.invalid/first-tall.jpg",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Art First is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/art-first"
+        },
+        "folder_name": "ArtFirst",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Art First",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/art-first"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ArtFirst",
+        {
+          "app_name": "ArtFirst",
+          "art_cover": "https://cdn.oracle.invalid/first-wide.jpg",
+          "art_logo": "https://cdn.oracle.invalid/first-logo.jpg",
+          "art_square": "https://cdn.oracle.invalid/first-tall.jpg",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Art First is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/art-first"
+          },
+          "folder_name": "ArtFirst",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Art First",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/art-first"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ArtFirst"
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "case": "library--refreshinstalled--third-party-appended-last-wins",
+  "fn": "refreshInstalled",
+  "seed": "third-party-appended",
+  "calls": [
+    {
+      "call": "refreshInstalled()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "InstalledA",
+        {
+          "app_name": "InstalledA",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "InstalledA-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/InstalledA",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Installed A",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "InstalledB",
+        {
+          "app_name": "InstalledB",
+          "platform": "Linux"
+        }
+      ],
+      [
+        "ThirdC",
+        {
+          "app_name": "ThirdC",
+          "platform": "Windows"
+        }
+      ]
+    ],
+    "allGames": []
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "case": "library--loadfile--dlc-base-game-has-no-platform",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "dlc",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleDlcNoBasePlatform\")",
+      "result": {
+        "app_name": "OracleDlcNoBasePlatform",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Oracle Dlc No Base Platform is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/oracle-dlc-no-base-platform"
+        },
+        "folder_name": "OracleDlcNoBasePlatform",
+        "install": {
+          "install_size": "0",
+          "is_dlc": true
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Oracle Dlc No Base Platform",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/oracle-dlc-no-base-platform"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "No platforms info for OracleDlcNoBasePlatform"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "OracleDlcNoBasePlatform",
+        {
+          "app_name": "OracleDlcNoBasePlatform",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Dlc No Base Platform is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-dlc-no-base-platform"
+          },
+          "folder_name": "OracleDlcNoBasePlatform",
+          "install": {
+            "install_size": "0",
+            "is_dlc": true
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Dlc No Base Platform",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-dlc-no-base-platform"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "OracleBase",
+      "OracleDlc",
+      "OracleDlcBaseNoReleaseInfo",
+      "OracleDlcNoBasePlatform",
+      "OracleDlcOwn"
+    ]
+  }
+}

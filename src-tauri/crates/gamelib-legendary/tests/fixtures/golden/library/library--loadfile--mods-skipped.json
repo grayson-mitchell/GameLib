@@ -1,0 +1,90 @@
+{
+  "case": "library--loadfile--mods-skipped",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "mods-skipped",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleMod\")"
+    },
+    {
+      "call": "getGameInfo(\"OracleGame\")",
+      "result": {
+        "app_name": "OracleGame",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Oracle Game is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/oracle-game"
+        },
+        "folder_name": "OracleGame",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Oracle Game",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/oracle-game"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "OracleGame",
+        {
+          "app_name": "OracleGame",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Game is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-game"
+          },
+          "folder_name": "OracleGame",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Game",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-game"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "OracleGame",
+      "OracleMod"
+    ]
+  }
+}

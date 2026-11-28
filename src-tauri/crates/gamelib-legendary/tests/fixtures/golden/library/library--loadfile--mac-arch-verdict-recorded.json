@@ -1,0 +1,121 @@
+{
+  "case": "library--loadfile--mac-arch-verdict-recorded",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "mac-arch",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleArch\")",
+      "result": {
+        "app_name": "OracleArch",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Oracle Arch is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/oracle-arch"
+        },
+        "folder_name": "OracleArch",
+        "install": {
+          "executable": "OracleArch.app",
+          "install_path": "/Applications/Oracle Games/Oracle Arch",
+          "install_size": "117.74 MiB",
+          "is_dlc": false,
+          "version": "1.0.0",
+          "platform": "Mac"
+        },
+        "is_installed": true,
+        "namespace": "oracle-namespace",
+        "is_mac_native": true,
+        "save_folder": "",
+        "save_path": null,
+        "title": "Oracle Arch",
+        "canRunOffline": false,
+        "mac_arch": "32",
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/oracle-arch"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "OracleArch",
+        {
+          "app_name": "OracleArch",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Arch is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-arch"
+          },
+          "folder_name": "OracleArch",
+          "install": {
+            "executable": "OracleArch.app",
+            "install_path": "/Applications/Oracle Games/Oracle Arch",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Arch",
+          "canRunOffline": false,
+          "mac_arch": "32",
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-arch"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OracleArch",
+        {
+          "app_name": "OracleArch",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleArch-egl-guid",
+          "executable": "OracleArch.app",
+          "install_path": "/Applications/Oracle Games/Oracle Arch",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Arch",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleArch"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "case": "library--loadgamesinaccount--no-metadata-folder",
+  "fn": "loadGamesInAccount",
+  "seed": "installed-two-apps",
+  "calls": [
+    {
+      "call": "loadGamesInAccount()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

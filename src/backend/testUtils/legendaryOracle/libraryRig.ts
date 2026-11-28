@@ -50,7 +50,7 @@ export interface LibraryRigOptions {
   online?: boolean
   /** The legendary runner script; absent means any runner call is unscripted. */
   script?: readonly RunnerScriptStep[]
-  /** Runs once the rig exists, before the case (seed a store, say). */
+  /** Runs once the rig exists, before the case (seed a store, say); its store writes are not recorded. */
   setup?: (rig: LibraryRig) => void | Promise<void>
 }
 
@@ -238,6 +238,8 @@ export async function withLibraryRig<T>(
     }
     try {
       await options.setup?.(rig)
+      // What setup wrote (a seeded cache) is the case's input, not something the code under test did.
+      storeWrites.length = 0
       return await fn(rig)
     } finally {
       restoreLogs()

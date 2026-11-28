@@ -1,0 +1,27 @@
+{
+  "case": "library--thirdparty--add-to-a-corrupt-file-overwrites-it",
+  "fn": "thirdParty",
+  "seed": "third-party-corrupt",
+  "calls": [
+    {
+      "call": "addInstalledGame(ThirdNew, Mac)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Failed to read third-party-installed.json SyntaxError: <JSON parse error>"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdNew\",\"Mac\"]]"
+  }
+}

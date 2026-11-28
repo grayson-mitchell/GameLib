@@ -1,0 +1,232 @@
+{
+  "case": "library--getlaunchoptions--dlc-metadata-missing-warns-and-is-skipped",
+  "fn": "getLaunchOptions",
+  "seed": "launch-options",
+  "calls": [
+    {
+      "call": "getLaunchOptions(\"LaunchBase\")",
+      "result": []
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "debug",
+      "prefix": "Legendary",
+      "text": "Using cached install info"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Failed to load DLC metadata for DlcNoMetadata (base game is LaunchBase): Error: ENOENT: no such file or directory, open '<CONFIG>/metadata/DlcNoMetadata.json'"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "LaunchBase",
+        {
+          "app_name": "LaunchBase",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Launch Base is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/launch-base"
+          },
+          "folder_name": "LaunchBase",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/LaunchBase",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Launch Base",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/launch-base"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "LaunchBase",
+        {
+          "app_name": "LaunchBase",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "LaunchBase-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/LaunchBase",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Launch Base",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "LaunchManaged",
+        {
+          "app_name": "LaunchManaged",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "LaunchManaged-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/LaunchManaged",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Launch Managed",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "DlcExec",
+        {
+          "app_name": "DlcExec",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "DlcExec-egl-guid",
+          "executable": "Editor.exe",
+          "install_path": "/Games/Oracle/DlcExec",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Dlc Exec",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "DlcExecWithArgs",
+        {
+          "app_name": "DlcExecWithArgs",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "DlcExecWithArgs-egl-guid",
+          "executable": "Editor.exe",
+          "install_path": "/Games/Oracle/DlcExecWithArgs",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Dlc Exec With Args",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "DlcArgs",
+        {
+          "app_name": "DlcArgs",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "DlcArgs-egl-guid",
+          "executable": "",
+          "install_path": "/Games/Oracle/DlcArgs",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Dlc Args",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "DlcPlain",
+        {
+          "app_name": "DlcPlain",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "DlcPlain-egl-guid",
+          "executable": "",
+          "install_path": "/Games/Oracle/DlcPlain",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Dlc Plain",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "DlcNoMetadata",
+        {
+          "app_name": "DlcNoMetadata",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "DlcNoMetadata-egl-guid",
+          "executable": "",
+          "install_path": "/Games/Oracle/DlcNoMetadata",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Dlc No Metadata",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "DlcArgs",
+      "DlcExecWithArgs",
+      "DlcPlain",
+      "LaunchBase",
+      "LaunchManaged",
+      "LaunchNotInstalled"
+    ]
+  }
+}

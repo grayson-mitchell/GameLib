@@ -1,0 +1,21 @@
+{
+  "case": "library--thirdparty--remove-the-only-entry",
+  "fn": "thirdParty",
+  "seed": "third-party-one",
+  "calls": [
+    {
+      "call": "removeInstalledGame(ThirdA)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[]"
+  }
+}

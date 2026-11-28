@@ -1,0 +1,55 @@
+{
+  "app_name": "ArtCover",
+  "app_title": "Art Cover",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "ArtCover",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Art Cover is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "ArtCover",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "ArtCover-catalog-id",
+    "keyImages": [
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBox",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/wide.jpg",
+        "width": 1
+      }
+    ],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "ArtCover",
+        "id": "ArtCover-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Art Cover",
+    "unsearchable": false
+  }
+}

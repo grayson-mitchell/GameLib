@@ -1,0 +1,145 @@
+{
+  "case": "library--loadfile--cloud-save-folder-mac-ignored-when-installed-windows",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "cloud-save",
+  "calls": [
+    {
+      "call": "getGameInfo(\"CloudMacAttributeInstalledWindows\")",
+      "result": {
+        "app_name": "CloudMacAttributeInstalledWindows",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Cloud Mac Attribute Installed Windows is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/cloud-mac-attribute-installed-windows"
+        },
+        "folder_name": "CloudMacAttributeInstalledWindows",
+        "install": {
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/CloudMacAttributeInstalledWindows",
+          "install_size": "117.74 MiB",
+          "is_dlc": false,
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "is_installed": true,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "save_path": null,
+        "title": "Cloud Mac Attribute Installed Windows",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/cloud-mac-attribute-installed-windows"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "CloudMacAttributeInstalledWindows",
+        {
+          "app_name": "CloudMacAttributeInstalledWindows",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Cloud Mac Attribute Installed Windows is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/cloud-mac-attribute-installed-windows"
+          },
+          "folder_name": "CloudMacAttributeInstalledWindows",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/CloudMacAttributeInstalledWindows",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Cloud Mac Attribute Installed Windows",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/cloud-mac-attribute-installed-windows"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "CloudMacInstalledMac",
+        {
+          "app_name": "CloudMacInstalledMac",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "CloudMacInstalledMac-egl-guid",
+          "executable": "CloudMacInstalledMac.app",
+          "install_path": "/Applications/Oracle Games/Cloud Mac Installed Mac",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Cloud Mac Installed Mac",
+          "version": "1.0.0"
+        }
+      ],
+      [
+        "CloudMacAttributeInstalledWindows",
+        {
+          "app_name": "CloudMacAttributeInstalledWindows",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "CloudMacAttributeInstalledWindows-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/CloudMacAttributeInstalledWindows",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Cloud Mac Attribute Installed Windows",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "CloudMacAttributeInstalledWindows",
+      "CloudMacAttributeNotInstalled",
+      "CloudMacInstalledMac",
+      "CloudNone",
+      "CloudWindows"
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "app_name": "ManagedUbisoft",
+  "app_title": "Managed Ubisoft",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "ManagedUbisoft",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {
+      "ThirdPartyManagedApp": {
+        "type": "STRING",
+        "value": "ubisoftconnect"
+      }
+    },
+    "description": "Managed Ubisoft is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "ManagedUbisoft",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "ManagedUbisoft-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "ManagedUbisoft",
+        "id": "ManagedUbisoft-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Managed Ubisoft",
+    "unsearchable": false
+  }
+}

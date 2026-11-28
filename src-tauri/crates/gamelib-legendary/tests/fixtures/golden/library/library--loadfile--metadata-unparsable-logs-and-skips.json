@@ -1,0 +1,29 @@
+{
+  "case": "library--loadfile--metadata-unparsable-logs-and-skips",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "metadata-unusable",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleBroken\")"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to parse metadata for OracleBroken: SyntaxError: <JSON parse error>"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "OracleBroken",
+      "OracleNoCategories",
+      "OracleNoMetadataKey",
+      "OracleNoRelease"
+    ]
+  }
+}

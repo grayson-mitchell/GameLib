@@ -1,0 +1,68 @@
+{
+  "app_name": "OracleWithDlc",
+  "app_title": "Oracle With Dlc",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "OracleWithDlc",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle With Dlc is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "OracleWithDlc",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "OracleWithDlc-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "OracleWithDlc",
+        "id": "OracleWithDlc-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle With Dlc",
+    "unsearchable": false,
+    "dlcItemList": [
+      {
+        "releaseInfo": [
+          {
+            "appId": "DlcOne"
+          }
+        ]
+      },
+      {
+        "releaseInfo": [
+          {
+            "appId": "DlcTwo"
+          },
+          {
+            "appId": "DlcTwoSecond"
+          }
+        ]
+      },
+      {
+        "releaseInfo": []
+      },
+      {}
+    ]
+  }
+}

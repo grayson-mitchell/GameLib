@@ -1,0 +1,23 @@
+{
+  "case": "library--loadgamesinaccount--filenames",
+  "fn": "loadGamesInAccount",
+  "seed": "metadata-dir-files",
+  "calls": [
+    {
+      "call": "loadGamesInAccount()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "",
+      "OracleA",
+      "OracleB",
+      "dotted.app.name"
+    ]
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "case": "library--loadfile--third-party-provider-fallback",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "third-party-managed",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ManagedProvider\")",
+      "result": {
+        "app_name": "ManagedProvider",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Provider is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-provider"
+        },
+        "folder_name": "ManagedProvider",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Provider",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "Origin",
+        "isEAManaged": true,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-provider"
+      }
+    },
+    {
+      "call": "getGameInfo(\"ManagedEmptyApp\")",
+      "result": {
+        "app_name": "ManagedEmptyApp",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Empty App is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-empty-app"
+        },
+        "folder_name": "ManagedEmptyApp",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Empty App",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "The EA App",
+        "isEAManaged": true,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-empty-app"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ManagedEmptyApp",
+        {
+          "app_name": "ManagedEmptyApp",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Empty App is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-empty-app"
+          },
+          "folder_name": "ManagedEmptyApp",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Empty App",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "The EA App",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-empty-app"
+        }
+      ],
+      [
+        "ManagedProvider",
+        {
+          "app_name": "ManagedProvider",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Provider is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-provider"
+          },
+          "folder_name": "ManagedProvider",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Provider",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "Origin",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-provider"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ManagedBoth",
+      "ManagedEaApp",
+      "ManagedEmptyApp",
+      "ManagedOrigin",
+      "ManagedOther",
+      "ManagedProvider",
+      "ManagedUbisoft",
+      "ManagedUbisoftCased"
+    ]
+  }
+}

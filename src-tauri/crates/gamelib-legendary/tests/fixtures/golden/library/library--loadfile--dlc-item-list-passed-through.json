@@ -1,0 +1,132 @@
+{
+  "case": "library--loadfile--dlc-item-list-passed-through",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "dlc-item-list",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleWithDlc\")",
+      "result": {
+        "app_name": "OracleWithDlc",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Oracle With Dlc is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/oracle-with-dlc"
+        },
+        "dlcList": [
+          {
+            "releaseInfo": [
+              {
+                "appId": "DlcOne"
+              }
+            ]
+          },
+          {
+            "releaseInfo": [
+              {
+                "appId": "DlcTwo"
+              },
+              {
+                "appId": "DlcTwoSecond"
+              }
+            ]
+          },
+          {
+            "releaseInfo": []
+          },
+          {}
+        ],
+        "folder_name": "OracleWithDlc",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Oracle With Dlc",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/oracle-with-dlc"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "OracleWithDlc",
+        {
+          "app_name": "OracleWithDlc",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle With Dlc is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-with-dlc"
+          },
+          "dlcList": [
+            {
+              "releaseInfo": [
+                {
+                  "appId": "DlcOne"
+                }
+              ]
+            },
+            {
+              "releaseInfo": [
+                {
+                  "appId": "DlcTwo"
+                },
+                {
+                  "appId": "DlcTwoSecond"
+                }
+              ]
+            },
+            {
+              "releaseInfo": []
+            },
+            {}
+          ],
+          "folder_name": "OracleWithDlc",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle With Dlc",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-with-dlc"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "OracleWithDlc"
+    ]
+  }
+}

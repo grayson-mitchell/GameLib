@@ -1,0 +1,24 @@
+{
+  "case": "library--loadfile--metadata-key-missing-throws",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "metadata-unusable",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleNoMetadataKey\")",
+      "threw": "TypeError: Cannot destructure property 'namespace' of 'metadata' as it is undefined."
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "OracleBroken",
+      "OracleNoCategories",
+      "OracleNoMetadataKey",
+      "OracleNoRelease"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "case": "library--refreshinstalled--absent-file-is-empty",
+  "fn": "refreshInstalled",
+  "seed": "installed-absent",
+  "calls": [
+    {
+      "call": "refreshInstalled()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

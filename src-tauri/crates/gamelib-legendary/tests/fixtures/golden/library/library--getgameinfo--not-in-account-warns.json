@@ -1,0 +1,49 @@
+{
+  "case": "library--getgameinfo--not-in-account-warns",
+  "fn": "getGameInfo",
+  "seed": "normal-game",
+  "calls": [
+    {
+      "call": "getGameInfo(\"NotInAccount\")"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game NotInAccount was not found in library"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleNormal-egl-guid",
+          "executable": "OracleNormal.app",
+          "install_path": "/Applications/Oracle Games/Oracle Normal",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Normal",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleNormal"
+    ]
+  }
+}

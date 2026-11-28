@@ -1,0 +1,100 @@
+{
+  "app_name": "ArtFirst",
+  "app_title": "Art First",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "ArtFirst",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Art First is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "ArtFirst",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "ArtFirst-catalog-id",
+    "keyImages": [
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "OfferImageWide",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/first-wide.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBox",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/second-wide.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBoxTall",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/first-tall.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "OfferImageTall",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/second-tall.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBoxLogo",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/first-logo.jpg",
+        "width": 1
+      },
+      {
+        "height": 1,
+        "md5": "oracle",
+        "size": 1,
+        "type": "DieselGameBoxLogo",
+        "uploadedDate": "2020-01-01T00:00:00.000Z",
+        "url": "https://cdn.oracle.invalid/second-logo.jpg",
+        "width": 1
+      }
+    ],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "ArtFirst",
+        "id": "ArtFirst-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Art First",
+    "unsearchable": false
+  }
+}

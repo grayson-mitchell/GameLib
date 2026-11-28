@@ -1,0 +1,21 @@
+{
+  "OracleWin": {
+    "app_name": "OracleWin",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "OracleWin-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/OracleWin",
+    "install_size": 0,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Oracle Win",
+    "version": "1.0.0"
+  }
+}

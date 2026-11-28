@@ -1,0 +1,27 @@
+{
+  "case": "library--refreshinstalled--array-json-is-keyed-by-index",
+  "fn": "refreshInstalled",
+  "seed": "installed-array",
+  "calls": [
+    {
+      "call": "refreshInstalled()"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "0",
+        1
+      ],
+      [
+        "1",
+        "two"
+      ]
+    ],
+    "allGames": []
+  }
+}

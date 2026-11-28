@@ -1,0 +1,54 @@
+{
+  "app_name": "OracleDlc",
+  "app_title": "Oracle Dlc",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "OracleDlc",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle Dlc is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "OracleDlc",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "OracleDlc-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "OracleDlc",
+        "id": "OracleDlc-release-id"
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle Dlc",
+    "unsearchable": false,
+    "mainGameItem": {
+      "id": "OracleBase-catalog-id",
+      "releaseInfo": [
+        {
+          "appId": "OracleBase",
+          "id": "OracleBase-release-id",
+          "platform": [
+            "Mac"
+          ]
+        }
+      ]
+    }
+  }
+}

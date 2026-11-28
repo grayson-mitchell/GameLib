@@ -1,0 +1,21 @@
+{
+  "case": "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
+  "fn": "thirdParty",
+  "seed": "third-party-two",
+  "calls": [
+    {
+      "call": "removeInstalledGame(NotThere)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdA\",\"Windows\"]]"
+  }
+}

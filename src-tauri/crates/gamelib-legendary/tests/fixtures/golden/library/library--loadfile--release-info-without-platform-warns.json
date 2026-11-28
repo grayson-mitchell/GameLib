@@ -1,0 +1,97 @@
+{
+  "case": "library--loadfile--release-info-without-platform-warns",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "mobile",
+  "calls": [
+    {
+      "call": "getGameInfo(\"MobileNoPlatform\")",
+      "result": {
+        "app_name": "MobileNoPlatform",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Mobile No Platform is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/mobile-no-platform"
+        },
+        "folder_name": "MobileNoPlatform",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Mobile No Platform",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/mobile-no-platform"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "No platforms info for MobileNoPlatform"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "MobileNoPlatform",
+        {
+          "app_name": "MobileNoPlatform",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Mobile No Platform is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/mobile-no-platform"
+          },
+          "folder_name": "MobileNoPlatform",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Mobile No Platform",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/mobile-no-platform"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "MobileAndroid",
+      "MobileBoth",
+      "MobileEmptyRelease",
+      "MobileIos",
+      "MobileMixed",
+      "MobileNoPlatform"
+    ]
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "case": "library--loadfile--third-party-ubisoft-managed",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "third-party-managed",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ManagedUbisoft\")",
+      "result": {
+        "app_name": "ManagedUbisoft",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Ubisoft is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-ubisoft"
+        },
+        "folder_name": "ManagedUbisoft",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Ubisoft",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "ubisoftconnect",
+        "isEAManaged": false,
+        "isUbisoftManaged": true,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-ubisoft"
+      }
+    },
+    {
+      "call": "getGameInfo(\"ManagedUbisoftCased\")",
+      "result": {
+        "app_name": "ManagedUbisoftCased",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Ubisoft Cased is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-ubisoft-cased"
+        },
+        "folder_name": "ManagedUbisoftCased",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Ubisoft Cased",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "UbisoftConnect",
+        "isEAManaged": false,
+        "isUbisoftManaged": true,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-ubisoft-cased"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ManagedUbisoft",
+        {
+          "app_name": "ManagedUbisoft",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Ubisoft is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-ubisoft"
+          },
+          "folder_name": "ManagedUbisoft",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Ubisoft",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "ubisoftconnect",
+          "isEAManaged": false,
+          "isUbisoftManaged": true,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-ubisoft"
+        }
+      ],
+      [
+        "ManagedUbisoftCased",
+        {
+          "app_name": "ManagedUbisoftCased",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Ubisoft Cased is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-ubisoft-cased"
+          },
+          "folder_name": "ManagedUbisoftCased",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Ubisoft Cased",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "UbisoftConnect",
+          "isEAManaged": false,
+          "isUbisoftManaged": true,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-ubisoft-cased"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ManagedBoth",
+      "ManagedEaApp",
+      "ManagedEmptyApp",
+      "ManagedOrigin",
+      "ManagedOther",
+      "ManagedProvider",
+      "ManagedUbisoft",
+      "ManagedUbisoftCased"
+    ]
+  }
+}

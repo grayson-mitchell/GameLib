@@ -1,0 +1,57 @@
+{
+  "app_name": "OracleDlcOwn",
+  "app_title": "Oracle Dlc Own",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "OracleDlcOwn",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle Dlc Own is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "OracleDlcOwn",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "OracleDlcOwn-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "OracleDlcOwn",
+        "id": "OracleDlcOwn-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle Dlc Own",
+    "unsearchable": false,
+    "mainGameItem": {
+      "id": "OracleBase-catalog-id",
+      "releaseInfo": [
+        {
+          "appId": "OracleBase",
+          "id": "OracleBase-release-id",
+          "platform": [
+            "Mac"
+          ]
+        }
+      ]
+    }
+  }
+}

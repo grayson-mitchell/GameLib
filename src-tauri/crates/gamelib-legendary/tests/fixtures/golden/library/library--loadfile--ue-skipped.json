@@ -1,0 +1,36 @@
+{
+  "case": "library--loadfile--ue-skipped",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "ue-skipped",
+  "calls": [
+    {
+      "call": "getGameInfo(\"UeNamespace\")"
+    },
+    {
+      "call": "getGameInfo(\"UeAssets\")"
+    },
+    {
+      "call": "getGameInfo(\"UeAssetFormat\")"
+    },
+    {
+      "call": "getGameInfo(\"UePlugins\")"
+    },
+    {
+      "call": "getGameInfo(\"UeProjects\")"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "UeAssetFormat",
+      "UeAssets",
+      "UeNamespace",
+      "UePlugins",
+      "UeProjects"
+    ]
+  }
+}

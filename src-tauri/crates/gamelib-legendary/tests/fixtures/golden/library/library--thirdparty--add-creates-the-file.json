@@ -1,0 +1,21 @@
+{
+  "case": "library--thirdparty--add-creates-the-file",
+  "fn": "thirdParty",
+  "seed": "normal-game",
+  "calls": [
+    {
+      "call": "addInstalledGame(ThirdNew, Windows)"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"ThirdNew\",\"Windows\"]]"
+  }
+}

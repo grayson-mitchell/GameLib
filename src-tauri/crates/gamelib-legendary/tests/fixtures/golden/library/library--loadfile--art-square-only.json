@@ -1,0 +1,86 @@
+{
+  "case": "library--loadfile--art-square-only",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "art-square-only",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ArtSquare\")",
+      "result": {
+        "app_name": "ArtSquare",
+        "art_cover": "https://cdn.oracle.invalid/tall.jpg",
+        "art_square": "https://cdn.oracle.invalid/tall.jpg",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Art Square is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/art-square"
+        },
+        "folder_name": "ArtSquare",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Art Square",
+        "canRunOffline": false,
+        "isEAManaged": false,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/art-square"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ArtSquare",
+        {
+          "app_name": "ArtSquare",
+          "art_cover": "https://cdn.oracle.invalid/tall.jpg",
+          "art_square": "https://cdn.oracle.invalid/tall.jpg",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Art Square is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/art-square"
+          },
+          "folder_name": "ArtSquare",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Art Square",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/art-square"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ArtSquare"
+    ]
+  }
+}

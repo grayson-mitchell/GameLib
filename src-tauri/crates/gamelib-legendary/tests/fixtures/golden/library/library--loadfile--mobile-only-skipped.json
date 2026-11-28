@@ -1,0 +1,31 @@
+{
+  "case": "library--loadfile--mobile-only-skipped",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "mobile",
+  "calls": [
+    {
+      "call": "getGameInfo(\"MobileAndroid\")"
+    },
+    {
+      "call": "getGameInfo(\"MobileIos\")"
+    },
+    {
+      "call": "getGameInfo(\"MobileBoth\")"
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "MobileAndroid",
+      "MobileBoth",
+      "MobileEmptyRelease",
+      "MobileIos",
+      "MobileMixed",
+      "MobileNoPlatform"
+    ]
+  }
+}

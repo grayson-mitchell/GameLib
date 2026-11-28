@@ -1,0 +1,51 @@
+{
+  "app_name": "OracleDlcNoBasePlatform",
+  "app_title": "Oracle Dlc No Base Platform",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "OracleDlcNoBasePlatform",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle Dlc No Base Platform is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "OracleDlcNoBasePlatform",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "OracleDlcNoBasePlatform-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "OracleDlcNoBasePlatform",
+        "id": "x-release"
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle Dlc No Base Platform",
+    "unsearchable": false,
+    "mainGameItem": {
+      "id": "OracleBase-catalog-id",
+      "releaseInfo": [
+        {
+          "appId": "OracleBase",
+          "id": "OracleBase-release-id"
+        }
+      ]
+    }
+  }
+}

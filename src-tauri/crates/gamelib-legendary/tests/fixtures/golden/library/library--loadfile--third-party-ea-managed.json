@@ -1,0 +1,165 @@
+{
+  "case": "library--loadfile--third-party-ea-managed",
+  "fn": "getGameInfo (loadFile)",
+  "seed": "third-party-managed",
+  "calls": [
+    {
+      "call": "getGameInfo(\"ManagedOrigin\")",
+      "result": {
+        "app_name": "ManagedOrigin",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Origin is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-origin"
+        },
+        "folder_name": "ManagedOrigin",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Origin",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "Origin",
+        "isEAManaged": true,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-origin"
+      }
+    },
+    {
+      "call": "getGameInfo(\"ManagedEaApp\")",
+      "result": {
+        "app_name": "ManagedEaApp",
+        "art_cover": "fallback",
+        "art_square": "fallback",
+        "cloud_save_enabled": false,
+        "developer": "Oracle Studio",
+        "extra": {
+          "about": {
+            "description": "Managed Ea App is a made-up catalog entry.",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "storeUrl": "https://www.epicgames.com/store/product/managed-ea-app"
+        },
+        "folder_name": "ManagedEaApp",
+        "install": {
+          "install_size": "0",
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "namespace": "oracle-namespace",
+        "is_mac_native": false,
+        "save_folder": "",
+        "title": "Managed Ea App",
+        "canRunOffline": false,
+        "thirdPartyManagedApp": "The EA App",
+        "isEAManaged": true,
+        "isUbisoftManaged": false,
+        "is_linux_native": false,
+        "runner": "legendary",
+        "store_url": "https://www.epicgames.com/store/product/managed-ea-app"
+      }
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "ManagedEaApp",
+        {
+          "app_name": "ManagedEaApp",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Ea App is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-ea-app"
+          },
+          "folder_name": "ManagedEaApp",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Ea App",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "The EA App",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-ea-app"
+        }
+      ],
+      [
+        "ManagedOrigin",
+        {
+          "app_name": "ManagedOrigin",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Managed Origin is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/managed-origin"
+          },
+          "folder_name": "ManagedOrigin",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Managed Origin",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "Origin",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/managed-origin"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "ManagedBoth",
+      "ManagedEaApp",
+      "ManagedEmptyApp",
+      "ManagedOrigin",
+      "ManagedOther",
+      "ManagedProvider",
+      "ManagedUbisoft",
+      "ManagedUbisoftCased"
+    ]
+  }
+}
