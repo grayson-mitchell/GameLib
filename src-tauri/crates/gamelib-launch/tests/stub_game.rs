@@ -839,11 +839,17 @@ impl ManagerHooks for StubGameHooks {
         _runner: RunnerName,
         app_name: &str,
     ) -> BoxFuture<Result<LaunchFacts, HookError>> {
+        // The game's own `verboseLogs` switch: on unless its settings say otherwise.
+        let verbose = self
+            .settings
+            .get("verboseLogs")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
         let facts: LaunchFacts = serde_json::from_value(serde_json::json!({
             "gameInfo": { "title": app_name, "install": {} },
             "settings": self.settings,
             "isNative": true,
-            "verboseLogs": true,
+            "verboseLogs": verbose,
         }))
         .expect("the facts read");
         Box::pin(async move { Ok(facts) })
@@ -1124,6 +1130,10 @@ async fn a_funnel_launch_writes_its_record_and_removes_it_at_the_end() {
     assert_eq!(record.app_name, "stubapp");
     assert_eq!(record.state, RecordState::Running);
     assert_eq!(record.killed_at_ms, None);
+    assert!(
+        record.capture_offset.is_some(),
+        "the game's output goes to its log, so the record tracks the tail's offset"
+    );
     assert!(record.start_playing_at_ms >= record.launch_started_at_ms);
     #[cfg(unix)]
     {
@@ -1146,6 +1156,43 @@ async fn a_funnel_launch_writes_its_record_and_removes_it_at_the_end() {
         .filter(|name| name.ends_with(".json") || name.contains(".tmp-"))
         .collect();
     assert!(left.is_empty(), "left behind: {left:?}");
+}
+
+/// T-261128-vqs-02: a launch whose game log is off writes its record without an offset, so a re-adoption never
+/// resumes output into a log the player turned off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_funnel_launch_with_its_game_log_off_records_no_capture_offset() {
+    let home = FakeHome::new("stub-game-record-logoff-");
+    let recorded = Arc::new(Recorded::default());
+    let (ctx, hooks, _steps) = funnel_ctx_with(
+        &home,
+        &recorded,
+        1_500,
+        serde_json::json!({ "verboseLogs": false }),
+        false,
+    );
+    let mut strays = Strays(Vec::new());
+    let path = stub_record_path(&home);
+
+    let run = {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { run_launch(&ctx, funnel_params(), &FunnelHost::default()).await })
+    };
+    wait_async("the game to publish its pid", || {
+        recorded_pids(&hooks.pids_file(0), 1).is_some()
+    })
+    .await;
+    strays.add(game_pid(&hooks, 0));
+
+    let record = wait_for_record(&path);
+    assert_eq!(record.state, RecordState::Running);
+    assert_eq!(record.capture_offset, None);
+    let status = tokio::time::timeout(LIMIT, run)
+        .await
+        .expect("the launch settles")
+        .expect("task");
+    assert_eq!(status, Ok(LaunchStatus::Done));
+    assert!(!path.exists());
 }
 
 /// A game-class run that no funnel session owns writes no record.
@@ -1537,6 +1584,10 @@ async fn force_quit_survival_then_re_adopt() {
     strays.add(game);
     assert_eq!(record.pid, game, "the record names the stub game");
     assert!(record.after_script.is_some(), "the record owes the script");
+    // The game keeps writing, and the live tail keeps the record's offset current (the first advance at once).
+    wait_until("the record to carry a capture offset above 0", || {
+        read_record(&path).is_ok_and(|r| r.capture_offset > Some(0))
+    });
 
     // The process that ran the funnel dies without any chance to clean up.
     shell.kill().expect("kill the stand-in shell");
@@ -1546,6 +1597,12 @@ async fn force_quit_survival_then_re_adopt() {
         "the game died with the stand-in shell"
     );
     assert!(path.exists(), "the record outlives the shell");
+    // What the crashed shell had handed to the game's log: where a resumed tail must start.
+    let offset = read_record(&path)
+        .expect("the record")
+        .capture_offset
+        .expect("the record tracks an offset");
+    assert!(offset > 0);
     // The capture file outlives it too: a re-adoption may resume from it.
     let capture = capture_file(&user_data, RunnerName::Sideload, "stubapp");
     assert!(capture.exists(), "the capture file outlives the shell");
@@ -1574,19 +1631,25 @@ async fn force_quit_survival_then_re_adopt() {
         (summary[0].pid, summary[0].stamp),
         (game, Some(record.stamp))
     );
-    // One fixed line in the game's own log, appended with no rotation; the capture file is not tailed.
+    // One fixed line in the game's own log, appended with no rotation: the capture is resumed.
     let lines = lock(&recorded.lines).clone();
     assert_eq!(
         lines,
         vec![(
-            gamelib_launch::game::readopt::RE_ADOPTED_LINE.to_string(),
+            gamelib_launch::game::readopt::RE_ADOPTED_RESUMED_LINE.to_string(),
             false
         )]
     );
+    // The observer (the renderer's output) is not fed after a re-adoption: only the log is.
     assert!(
         lock(&recorded.chunks).is_empty(),
-        "the capture file was tailed"
+        "the observer was fed the resumed output"
     );
+    // The bytes the capture holds from the recorded offset on, as of now: the resumed log starts with them.
+    let from_offset = {
+        let bytes = std::fs::read(&capture).expect("the capture file");
+        String::from_utf8_lossy(&bytes[offset as usize..]).into_owned()
+    };
     assert!(!marker.exists(), "the after script ran at adoption");
 
     // The game ends by itself: play time, the after script, the record and the registry entry.
@@ -1608,6 +1671,16 @@ async fn force_quit_survival_then_re_adopt() {
     assert!(
         lock(&recorded.lines).iter().all(|(_, rotate)| !rotate),
         "no line claimed a rotation"
+    );
+    // The raw entries before the end marker are the capture from the recorded offset on, drained before its
+    // removal: they start with what the file held right after adoption.
+    let raw = lock(&recorded.raw).clone();
+    let (last, before) = raw.split_last().expect("the log ends with a marker");
+    assert_eq!(last, gamelib_launch::funnel::log::END_OF_LOG);
+    let resumed = before.concat();
+    assert!(
+        resumed.starts_with(&from_offset),
+        "the resumed log does not start at the recorded offset: {resumed:?} vs {from_offset:?}"
     );
 }
 

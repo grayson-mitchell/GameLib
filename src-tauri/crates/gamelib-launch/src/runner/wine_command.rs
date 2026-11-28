@@ -485,12 +485,22 @@ async fn run_game(
         return Ran::SpawnFailed("the game's run was not registered".to_string());
     };
     // A funnel launch leaves its record before this run waits on anything (88.3-07, D-08).
-    let session = record::record_game_spawn(ctx, &entry);
+    // The offset is tracked only when the output goes to the game's own launch log (this arm has no sanitizer).
+    let session = record::record_game_spawn(ctx, &entry, &|target| {
+        lock(&shared.targets).writes_to(target)
+    });
+    let mut keeper = record::CaptureOffsetKeeper::new(session, 0);
 
     let (done, finished) = watch::channel(false);
     // Both of a game's streams share the capture file: every chunk read from it is stdout.
     let mut chunk = shared.sink();
-    let tail = capture::tail(&path, 0, move |text| chunk(Pipe::Stdout, text), finished);
+    let tail = capture::tail(
+        &path,
+        0,
+        move |text| chunk(Pipe::Stdout, text),
+        |offset| keeper.report(ctx, offset),
+        finished,
+    );
     let token = ctx.engine.shutdown.token();
     let wait = async {
         // The leader gone with the group alive: the members are kept in the record (Pitfall 10).
@@ -512,8 +522,11 @@ async fn run_game(
     };
     let (_, ended) = tokio::join!(tail, wait);
     match ended {
-        // GameLib is going away; the game is left running.
-        Ended::Shutdown => Ran::Shutdown,
+        // GameLib is going away; the game is left running. The record keeps the offset the tail reached.
+        Ended::Shutdown => {
+            keeper.flush(ctx);
+            Ran::Shutdown
+        }
         Ended::Finished(status) => {
             // The tail has drained the file to its end and the game is over: nothing can re-adopt it.
             capture::discard_capture(ctx, &path);

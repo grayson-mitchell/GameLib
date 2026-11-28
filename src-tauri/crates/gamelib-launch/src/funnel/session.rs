@@ -70,6 +70,10 @@ struct Inner {
 #[derive(Default)]
 pub struct LaunchSessions {
     inner: Mutex<Inner>,
+    /// Held by every rewrite of a session's kept record from taking its snapshot to writing it, so a stale
+    /// snapshot never lands over a newer one (the keeper's offset over the quit-kill's `quitKilled`, D-31).
+    /// Always taken before the table's own lock, and never with a game handle lock held by its holder.
+    record_writes: Mutex<()>,
 }
 
 impl LaunchSessions {
@@ -164,6 +168,32 @@ impl LaunchSessions {
         }
         record.members = members;
         Some((state.facts.record_path.clone(), record.clone()))
+    }
+
+    /// Moves the record's capture offset forward to `offset`, answering the path and the record to write. `None`
+    /// when no record is kept, the quit-kill has it, the record tracks no offset (`None` is not 0: the launch's
+    /// output did not go to the game's log), or `offset` is not larger than the one kept.
+    pub fn replace_capture_offset(
+        &self,
+        id: SessionId,
+        offset: u64,
+    ) -> Option<(PathBuf, LaunchRecord)> {
+        let mut inner = lock(&self.inner);
+        let state = inner.sessions.get_mut(&id.0)?;
+        if state.quit_killed {
+            return None;
+        }
+        let record = state.record.as_mut()?;
+        if !record.capture_offset.is_some_and(|kept| offset > kept) {
+            return None;
+        }
+        record.capture_offset = Some(offset);
+        Some((state.facts.record_path.clone(), record.clone()))
+    }
+
+    /// The lock every rewrite of a kept record holds from its snapshot to its write (see the field).
+    pub fn lock_record_writes(&self) -> MutexGuard<'_, ()> {
+        lock(&self.record_writes)
     }
 
     /// Marks the record quit-killed at `killed_at_ms`, answering the path and the record to write.
@@ -299,6 +329,55 @@ mod tests {
         assert_eq!(sessions.for_run("wine", "alpha"), None);
         drop(legendary);
         assert_eq!(sessions.for_run("legendary", "alpha"), None);
+    }
+
+    fn kept_record(offset: Option<u64>) -> LaunchRecord {
+        LaunchRecord {
+            version: crate::game::record::RECORD_VERSION,
+            runner: "sideload".to_string(),
+            app_name: "alpha".to_string(),
+            pid: 4242,
+            stamp: 99,
+            pgid: 4242,
+            members: Vec::new(),
+            launch_started_at_ms: 1,
+            start_playing_at_ms: 2,
+            state: crate::game::record::RecordState::Running,
+            killed_at_ms: None,
+            after_script: None,
+            capture_offset: offset,
+        }
+    }
+
+    #[test]
+    fn a_session_rewrites_its_record_for_a_capture_offset_only_when_it_tracks_one() {
+        let sessions = Arc::new(LaunchSessions::new());
+        // No record kept.
+        let bare = sessions.begin(facts(RunnerName::Sideload, "alpha"));
+        assert!(sessions.replace_capture_offset(bare.id(), 5).is_none());
+        // A record that tracks no offset (None is not 0).
+        sessions.set_record(bare.id(), kept_record(None));
+        assert!(sessions.replace_capture_offset(bare.id(), 5).is_none());
+        // One that tracks an offset moves forward, and only forward.
+        let tracked = sessions.begin(facts(RunnerName::Sideload, "beta"));
+        sessions.set_record(tracked.id(), kept_record(Some(0)));
+        let (path, record) = sessions
+            .replace_capture_offset(tracked.id(), 5)
+            .expect("moves");
+        assert_eq!(path, PathBuf::from("/nowhere/record.json"));
+        assert_eq!(record.capture_offset, Some(5));
+        assert!(sessions.replace_capture_offset(tracked.id(), 5).is_none());
+        assert!(sessions.replace_capture_offset(tracked.id(), 4).is_none());
+        // A later member rewrite keeps the offset.
+        let member = RecordMember { pid: 1, stamp: 2 };
+        let (_, record) = sessions
+            .replace_members(tracked.id(), vec![member])
+            .expect("members");
+        assert_eq!(record.capture_offset, Some(5));
+        assert_eq!(record.members, vec![member]);
+        // The quit-kill has the record: the offset no longer moves it.
+        sessions.quit_killed("sideload", "beta");
+        assert!(sessions.replace_capture_offset(tracked.id(), 9).is_none());
     }
 
     #[test]

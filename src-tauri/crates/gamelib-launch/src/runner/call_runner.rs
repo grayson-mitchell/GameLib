@@ -603,11 +603,21 @@ impl Run {
             return failed_to_run(&self.safe_command, "the game's run was not registered");
         };
         // A funnel launch leaves its record before this run waits on anything (88.3-07, D-08).
-        let session = record::record_game_spawn(&self.ctx, &entry);
+        // The offset is tracked only when the output goes, unsanitized, to the game's own launch log.
+        let session = record::record_game_spawn(&self.ctx, &entry, &|target| {
+            self.log_sanitizer.is_none() && lock(&self.targets).writes_to(target)
+        });
+        let mut keeper = record::CaptureOffsetKeeper::new(session, 0);
 
         let (done, finished) = watch::channel(false);
         let mut chunk = self.chunk_sink();
-        let tail = capture::tail(&path, 0, move |text| chunk(Pipe::Stdout, text), finished);
+        let tail = capture::tail(
+            &path,
+            0,
+            move |text| chunk(Pipe::Stdout, text),
+            |offset| keeper.report(&self.ctx, offset),
+            finished,
+        );
         let token = self.ctx.engine.shutdown.token();
         let wait = async {
             // The leader gone with the group alive: the members are kept in the record (Pitfall 10).
@@ -625,15 +635,17 @@ impl Run {
 
         let status = match ended {
             Ended::Finished(status) => status,
-            // GameLib is going away; the reply is dropped and the game is left running.
+            // GameLib is going away; the reply is dropped and the game is left running. The tail has drained,
+            // and the record keeps the offset it reached for the re-adoption.
             Ended::Shutdown => {
+                keeper.flush(&self.ctx);
                 return ExecResult {
                     stdout: String::new(),
                     stderr: String::new(),
                     full_command: self.safe_command.clone(),
                     error: None,
                     abort: Some(true),
-                }
+                };
             }
         };
         // Reached only on `Ended::Finished`: the tail has drained the file to its end and the game is over,

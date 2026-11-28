@@ -105,6 +105,12 @@ impl LogTargets {
         self.outs.is_empty()
     }
 
+    /// Whether an enabled out of this call has `target`: what a call that must know whether it writes to one
+    /// log (a game's own launch log) asks. A disabled hand-off was dropped by [`LogTargets::resolve`].
+    pub fn writes_to(&self, target: &LogTarget) -> bool {
+        self.outs.iter().any(|out| &out.target == target)
+    }
+
     /// One batch per target, each holding the entries `entries_for` builds for it, with the rotation
     /// claimed on the target's first batch only.
     pub fn batches<F>(&mut self, mut entries_for: F) -> Vec<TargetBatch>

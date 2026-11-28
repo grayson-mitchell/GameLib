@@ -7,7 +7,11 @@
 //!
 //! **One writer.** [`record_game_spawn`] is the only function that builds a [`LaunchRecord`] for a spawn; both
 //! game arms (`call_runner`'s and `wine_command`'s) call it. It never fails the launch: a record that cannot be
-//! written is one fixed `gamelib.log` line.
+//! written is one fixed `gamelib.log` line. It gives the record `captureOffset: 0` only when the run writes,
+//! unsanitized, to the game's own launch log (the caller says so); [`CaptureOffsetKeeper`] then keeps the offset
+//! current as the run's tail reads, at most once per [`CAPTURE_OFFSET_PERIOD`]. Every rewrite of a session's kept
+//! record ([`refresh_members`], [`mark_quit_killed`], the keeper's) takes its snapshot and writes it under one
+//! lock, so a stale snapshot never lands over a newer one.
 //!
 //! **Files (T-88.3-15, RESEARCH V12).** A write creates the temp sibling with `create_new` and mode 0600, syncs it
 //! and renames it over the target, and refuses a symlink at the target or at the `launches` folder. A read takes a
@@ -21,7 +25,9 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
+use gamelib_core::paths::LogTarget;
 use gamelib_log::{Level, Prefix};
 use gamelib_proc::adopt::{snapshot_members, Member};
 use gamelib_proc::probe;
@@ -30,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use super::capture::launch_file_stem;
 use super::registry::GameEntry;
 use crate::ctx::LaunchCtx;
+use crate::funnel::log::launch_log_target;
 use crate::funnel::session::SessionId;
 use crate::runner::script::ScriptRunArgs;
 use crate::runner::RunnerName;
@@ -41,6 +48,11 @@ pub const RECORD_VERSION: u32 = 2;
 
 /// The oldest record format this build still reads (a game running across the upgrade is still re-adopted).
 pub const OLDEST_RECORD_VERSION: u32 = 1;
+
+/// How often a tail's progress is written to the record: the first advance at once, then at most one rewrite per
+/// period, so a chatty game costs about one rewrite every 5 s and a silent one none. After a crash the resumed
+/// log can repeat at most about this much output.
+pub const CAPTURE_OFFSET_PERIOD: Duration = Duration::from_secs(5);
 
 /// The largest record the reader accepts (and the writer produces).
 pub const RECORD_MAX_BYTES: u64 = 64 * 1024;
@@ -322,7 +334,15 @@ fn warn(ctx: &LaunchCtx, text: &str) {
 /// before the run waits on anything. A run with no session writes nothing. Never fails the launch: a record
 /// that cannot be written is one fixed line, and a record too large to hold the after-script is written
 /// without it (the line says so).
-pub fn record_game_spawn(ctx: &LaunchCtx, entry: &GameEntry) -> Option<SessionId> {
+///
+/// `logs_to` says whether this run writes (unsanitized) to a log target. The record tracks a capture offset
+/// only when it writes to the game's own launch log, so a resumed tail writes only where the live run did and
+/// never into a log the player turned off.
+pub fn record_game_spawn(
+    ctx: &LaunchCtx,
+    entry: &GameEntry,
+    logs_to: &dyn Fn(&LogTarget) -> bool,
+) -> Option<SessionId> {
     let id = ctx.sessions.for_run(&entry.ids.runner, &entry.ids.key)?;
     ctx.sessions.attach_entry(id, entry.id);
     let facts = ctx.sessions.facts(id)?;
@@ -345,7 +365,9 @@ pub fn record_game_spawn(ctx: &LaunchCtx, entry: &GameEntry) -> Option<SessionId
         state: RecordState::Running,
         killed_at_ms: None,
         after_script: facts.after_script.clone(),
-        capture_offset: None,
+        capture_offset: launch_log_target(&facts.app_name, facts.runner)
+            .is_some_and(|target| logs_to(&target))
+            .then_some(0),
     };
     let mut written = write_atomic(&facts.record_path, &record);
     if written == Err(RecordError::TooLarge) && record.after_script.is_some() {
@@ -367,6 +389,7 @@ pub fn record_game_spawn(ctx: &LaunchCtx, entry: &GameEntry) -> Option<SessionId
 /// record when the set differs from the one last kept. Called every group poll, so the writes are bounded by
 /// the number of times the member set changes.
 pub fn refresh_members(ctx: &LaunchCtx, id: SessionId, entry: &GameEntry) {
+    let _writes = ctx.sessions.lock_record_writes();
     let Some(record) = ctx.sessions.record(id) else {
         return;
     };
@@ -384,11 +407,117 @@ pub fn refresh_members(ctx: &LaunchCtx, id: SessionId, entry: &GameEntry) {
 
 /// The quit's kill ended the session's game at `killed_at_ms`: the record says `quitKilled` and when.
 pub fn mark_quit_killed(ctx: &LaunchCtx, id: SessionId, killed_at_ms: u64) {
+    let _writes = ctx.sessions.lock_record_writes();
     let Some((path, record)) = ctx.sessions.quit_killed_record(id, killed_at_ms) else {
         return;
     };
     if let Err(e) = write_atomic(&path, &record) {
         warn(ctx, &format!("Launch record not updated ({})", e.word()));
+    }
+}
+
+/// Writes a session's capture offset into its kept record: under the record write lock, the snapshot and the
+/// write together. `false` when the write failed (one fixed line); `true` otherwise, including when the session
+/// tracks no offset and nothing was written.
+fn keep_capture_offset(ctx: &LaunchCtx, id: SessionId, offset: u64) -> bool {
+    let _writes = ctx.sessions.lock_record_writes();
+    let Some((path, record)) = ctx.sessions.replace_capture_offset(id, offset) else {
+        return true;
+    };
+    match write_atomic(&path, &record) {
+        Ok(()) => true,
+        Err(e) => {
+            warn(ctx, &format!("Launch record not updated ({})", e.word()));
+            false
+        }
+    }
+}
+
+/// Keeps a launch record's `captureOffset` current for one tail: told every offset the tail reaches
+/// ([`CaptureOffsetKeeper::report`]), it writes the first advance at once and after that at most once per
+/// [`CAPTURE_OFFSET_PERIOD`], noting a report that is not yet due. [`CaptureOffsetKeeper::flush`] writes the
+/// noted one now: used where a tail ends with the game still running. After a failed write it writes nothing
+/// more for the run, so an unwritable folder costs one line per run, not one every period. It only acts for a
+/// session whose kept record tracks an offset (`LaunchSessions::replace_capture_offset`). Monotonic
+/// [`Instant`]s are its clock. It starts no task and holds no timer: every report arrives on the tail's loop.
+#[derive(Debug)]
+pub struct CaptureOffsetKeeper {
+    session: Option<SessionId>,
+    /// The offset last written, or the one the tail started from.
+    written: u64,
+    /// The newest offset reported and not yet written.
+    noted: Option<u64>,
+    last_write: Option<Instant>,
+    quiet: bool,
+}
+
+impl CaptureOffsetKeeper {
+    /// A keeper for `session` (`None`: a run no funnel session owns, which keeps nothing) whose tail starts at
+    /// `start`.
+    pub fn new(session: Option<SessionId>, start: u64) -> CaptureOffsetKeeper {
+        CaptureOffsetKeeper {
+            session,
+            written: start,
+            noted: None,
+            last_write: None,
+            quiet: false,
+        }
+    }
+
+    /// The decision, with the clock handed in: the offset to write now, if any. An offset that has not grown
+    /// past the one written is never due; the first advance is due at once; the rest wait out the period and
+    /// are noted meanwhile.
+    fn due(&mut self, offset: u64, now: Instant) -> Option<u64> {
+        if self.quiet || offset <= self.written {
+            return None;
+        }
+        let due = match self.last_write {
+            None => true,
+            Some(at) => now.saturating_duration_since(at) >= CAPTURE_OFFSET_PERIOD,
+        };
+        if !due {
+            self.noted = Some(offset);
+            return None;
+        }
+        self.written = offset;
+        self.noted = None;
+        self.last_write = Some(now);
+        Some(offset)
+    }
+
+    /// The noted offset, once: what [`CaptureOffsetKeeper::flush`] writes.
+    fn take_noted(&mut self) -> Option<u64> {
+        if self.quiet {
+            return None;
+        }
+        let offset = self.noted.take()?;
+        self.written = offset;
+        Some(offset)
+    }
+
+    fn write(&mut self, ctx: &LaunchCtx, offset: u64) {
+        if let Some(id) = self.session {
+            if !keep_capture_offset(ctx, id, offset) {
+                self.quiet = true;
+            }
+        }
+    }
+
+    /// The tail has reached `offset`.
+    pub fn report(&mut self, ctx: &LaunchCtx, offset: u64) {
+        if self.session.is_none() {
+            return;
+        }
+        if let Some(offset) = self.due(offset, Instant::now()) {
+            self.write(ctx, offset);
+        }
+    }
+
+    /// Writes the noted offset now.
+    pub fn flush(&mut self, ctx: &LaunchCtx) {
+        if let Some(offset) = self.take_noted() {
+            self.write(ctx, offset);
+        }
     }
 }
 
@@ -513,5 +642,40 @@ mod tests {
         record.runner = "x".repeat(RECORD_MAX_BYTES as usize);
         assert_eq!(write_atomic(&path, &record), Err(RecordError::TooLarge));
         assert!(!dir.path().join("launches").exists());
+    }
+
+    #[test]
+    fn the_offset_keeper_writes_at_once_then_at_most_once_a_period() {
+        let t0 = Instant::now();
+        let mut keeper = CaptureOffsetKeeper::new(Some(SessionId(0)), 0);
+        // Nothing grew: nothing is due.
+        assert_eq!(keeper.due(0, t0), None);
+        // The first advance is due at once.
+        assert_eq!(keeper.due(10, t0), Some(10));
+        // A second advance a second later is not due and is noted.
+        assert_eq!(keeper.due(25, t0 + Duration::from_secs(1)), None);
+        assert_eq!(keeper.due(30, t0 + Duration::from_secs(2)), None);
+        // An unchanged offset is never due, even long after.
+        assert_eq!(keeper.due(10, t0 + Duration::from_secs(60)), None);
+        // One a period after the last write is due.
+        assert_eq!(keeper.due(40, t0 + CAPTURE_OFFSET_PERIOD), Some(40));
+        // Flush answers the noted offset once, then nothing.
+        assert_eq!(keeper.due(50, t0 + CAPTURE_OFFSET_PERIOD), None);
+        assert_eq!(keeper.take_noted(), Some(50));
+        assert_eq!(keeper.take_noted(), None);
+        assert_eq!(keeper.due(50, t0 + CAPTURE_OFFSET_PERIOD * 3), None);
+        // A failed write silences the keeper.
+        keeper.quiet = true;
+        assert_eq!(keeper.due(99, t0 + CAPTURE_OFFSET_PERIOD * 9), None);
+        keeper.noted = Some(99);
+        assert_eq!(keeper.take_noted(), None);
+    }
+
+    #[test]
+    fn a_keeper_starts_from_the_offset_its_tail_starts_from() {
+        let t0 = Instant::now();
+        let mut keeper = CaptureOffsetKeeper::new(Some(SessionId(0)), 7);
+        assert_eq!(keeper.due(7, t0), None);
+        assert_eq!(keeper.due(12, t0), Some(12));
     }
 }

@@ -301,9 +301,17 @@ pub fn resumable_capture(
 /// Reads `path` from `offset` on, handing each read (up to [`TAIL_READ_CHUNK`] bytes) to `on_chunk`, and
 /// polls every [`TAIL_POLL`] for more. When `done` turns true (or its sender is dropped) it drains what is
 /// left, to the end of the file, and returns the offset it reached. Dropping the future stops the tail.
-pub async fn tail<F>(path: &Path, offset: u64, on_chunk: F, mut done: watch::Receiver<bool>) -> u64
+/// `on_offset` is told how far the handed-on text reaches into the file (see [`tail_file`]).
+pub async fn tail<F, G>(
+    path: &Path,
+    offset: u64,
+    on_chunk: F,
+    on_offset: G,
+    mut done: watch::Receiver<bool>,
+) -> u64
 where
     F: FnMut(&str),
+    G: FnMut(u64),
 {
     let mut closed = false;
     let file = loop {
@@ -320,7 +328,7 @@ where
             }
         }
     };
-    tail_file(file, offset, on_chunk, |_| {}, done).await
+    tail_file(file, offset, on_chunk, on_offset, done).await
 }
 
 /// [`tail`] over a file already opened (a re-adopted game's, through [`open_resumable`]). `on_offset` is told
@@ -513,6 +521,7 @@ mod tests {
                 &task_path,
                 0,
                 move |text| sink.lock().unwrap().push_str(text),
+                |_| {},
                 done_rx,
             )
             .await
@@ -536,7 +545,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let (done_tx, done_rx) = watch::channel(false);
         done_tx.send(true).expect("done");
-        let end = tail(&dir.path().join("never"), 7, |_| {}, done_rx).await;
+        let end = tail(&dir.path().join("never"), 7, |_| {}, |_| {}, done_rx).await;
         assert_eq!(end, 7);
     }
 
