@@ -1297,7 +1297,13 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             ));
         }
         let parts = want["parts"].as_array().cloned().unwrap_or_default();
-        let parts = reduced_want_parts(want["level"].as_str().unwrap_or_default(), &parts);
+        let level_text = want["level"].as_str().unwrap_or_default();
+        let parts = if is_game {
+            // `general-log-launch-form`: a game-class line is the launch form, derived from the case input.
+            launch_want_parts(level_text, &parts, launch_shape(case)?)
+        } else {
+            reduced_want_parts(level_text, &parts)
+        };
         let level_ok = level.as_str().to_lowercase() == want["level"].as_str().unwrap_or_default();
         let prefix_ok = prefix.as_str() == want["prefix"].as_str().unwrap_or_default();
         let text_ok = if want["level"] == "error" {
@@ -1371,28 +1377,79 @@ fn verbatim_events(mut events: Value) -> Value {
     events
 }
 
-/// The recorded parts of one general line under the `general-log-paths-and-env-reduced` delta: the command
-/// the TS logged, reduced by the test-side oracle. A line that holds no command is returned as recorded.
-fn reduced_want_parts(level: &str, parts: &[Value]) -> Vec<Value> {
+/// The recorded parts of one general line with its command rewritten by `reduce`. A line that holds no command is
+/// returned as recorded.
+fn map_command_parts(level: &str, parts: &[Value], reduce: impl Fn(&str) -> String) -> Vec<Value> {
     let text = |index: usize| parts.get(index).and_then(Value::as_str);
     let mut out = parts.to_vec();
     if text(0) == Some("Abort command") && parts.len() == 2 {
         if let Some(cmd) = text(1).and_then(|t| t.strip_prefix('"')?.strip_suffix('"')) {
-            out[1] = Value::String(format!("\"{}\"", log_oracle::reduce_recorded_command(cmd)));
+            out[1] = Value::String(format!("\"{}\"", reduce(cmd)));
         }
     } else if level == "error" {
         if parts.len() >= 3 {
             if let Some(cmd) = text(2).and_then(|t| t.strip_prefix('"')?.strip_suffix("\":")) {
-                out[2] =
-                    Value::String(format!("\"{}\":", log_oracle::reduce_recorded_command(cmd)));
+                out[2] = Value::String(format!("\"{}\":", reduce(cmd)));
             }
         }
     } else if parts.len() == 2 {
         if let Some(cmd) = text(1) {
-            out[1] = Value::String(log_oracle::reduce_recorded_command(cmd));
+            out[1] = Value::String(reduce(cmd));
         }
     }
     out
+}
+
+/// The recorded parts of one general line under the `general-log-paths-and-env-reduced` delta: the command
+/// the TS logged, reduced by the test-side oracle. A line that holds no command is returned as recorded.
+fn reduced_want_parts(level: &str, parts: &[Value]) -> Vec<Value> {
+    map_command_parts(level, parts, log_oracle::reduce_recorded_command)
+}
+
+/// What a game-class case's launch form is built from: the runner's bin and the non-empty caller parts, both read
+/// from the case input (never from the recorded line, which holds the argument line the form drops).
+#[derive(Clone, Copy)]
+struct LaunchShape<'a> {
+    runner_bin: &'a str,
+    part_count: usize,
+}
+
+/// The launch shape of a game-class case. Every call of the case must agree, or the case cannot be compared
+/// line by line and says so.
+fn launch_shape(case: &Case) -> Result<LaunchShape<'_>, String> {
+    fn shape_of(call: &CaseCall) -> LaunchShape<'_> {
+        LaunchShape {
+            runner_bin: call.runner.bin.as_str(),
+            part_count: call.command_parts.iter().filter(|p| !p.is_empty()).count(),
+        }
+    }
+    let first = case
+        .calls
+        .first()
+        .map(shape_of)
+        .ok_or_else(|| format!("{}: a game case with no call", case.id))?;
+    for call in &case.calls {
+        let other = shape_of(call);
+        if other.runner_bin != first.runner_bin || other.part_count != first.part_count {
+            return Err(format!(
+                "{}: the calls of a game case differ in runner or part count",
+                case.id
+            ));
+        }
+    }
+    Ok(first)
+}
+
+/// The recorded parts of one general line under the `general-log-launch-form` delta (quick 261129-21r): the
+/// command is the launch form, with the env names taken from the recorded line's leading `NAME=value` words.
+fn launch_want_parts(level: &str, parts: &[Value], shape: LaunchShape<'_>) -> Vec<Value> {
+    map_command_parts(level, parts, |cmd| {
+        log_oracle::launch_form(
+            shape.runner_bin,
+            shape.part_count,
+            &log_oracle::recorded_env_names(cmd),
+        )
+    })
 }
 
 /// The number of recorded runner lines the delta changes (pinned: a different count means the oracle's rules or
@@ -1436,6 +1493,44 @@ fn the_general_log_delta_reduces_the_recorded_runner_lines() {
         log_oracle::reduce_recorded_command("gog download app-gog --path /games"),
         "gog download app-gog --path /games"
     );
+}
+
+/// The number of recorded command-bearing general lines in game-class cases that the `general-log-launch-form`
+/// delta rewrites: 40 lines in the 24 `runner.call.launch` cases, every one of which logs a command (the
+/// `<prefix>:` line, `Abort command` and `Error running command`). A different count means the form's rules or the
+/// recordings moved.
+const LAUNCH_FORM_RUNNER_LINES: usize = 40;
+
+#[test]
+fn the_launch_form_delta_rewrites_the_recorded_game_lines() {
+    let mut changed = 0usize;
+    let mut cases = 0usize;
+    for case in load_cases() {
+        if case.direct.is_some() || class_of(&case.call_site) != "game" {
+            continue;
+        }
+        let shape = launch_shape(&case).expect("a game case has one launch shape");
+        let path = fixtures()
+            .join("golden/runner/expected")
+            .join(&case.id)
+            .join("events.json");
+        let events = read_json(&path);
+        let mut in_case = 0usize;
+        for event in events.as_array().cloned().unwrap_or_default() {
+            let parts = event["parts"].as_array().cloned().unwrap_or_default();
+            let level = event["level"].as_str().unwrap_or_default();
+            if launch_want_parts(level, &parts, shape) != parts {
+                in_case += 1;
+            }
+        }
+        changed += in_case;
+        cases += usize::from(in_case > 0);
+    }
+    assert_eq!(
+        changed, LAUNCH_FORM_RUNNER_LINES,
+        "recorded game-class runner lines changed ({cases} cases)"
+    );
+    assert_eq!(cases, 24, "game-class cases holding a changed line");
 }
 
 #[test]
@@ -1516,6 +1611,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "game-merged-streams",
         "general-log-paths-and-env-reduced",
         "powershell-verbatim-literals",
+        "general-log-launch-form",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");

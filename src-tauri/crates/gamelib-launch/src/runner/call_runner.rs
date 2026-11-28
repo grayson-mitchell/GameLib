@@ -14,7 +14,9 @@
 //!   with `Game Output:` when an app name is found; every chunk then goes to each writer. The writers
 //!   (and the result's `fullCommand`) get [`get_runner_call_without_credentials`]'s output. The general
 //!   log (`gamelib.log`, which is uploadable) gets the general-log form instead: the runner and deep
-//!   absolute arguments by file name, the env as names only (`general_log_command`, quick 261127-u6h).
+//!   absolute arguments by file name, the env as names only (`general_log_command`, quick 261127-u6h). A
+//!   game-class run (a launch) gets the launch form: the runner by file name, `args=<redacted N>` and the env
+//!   names, no argument text at all (`launch_log_command`, quick 261129-21r and its todo).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -316,7 +318,8 @@ pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<Strin
     command
 }
 
-/// The general-log form of a runner command (`gamelib.log`, which is uploadable): credentials redacted on
+/// The general-log form of a helper-class runner command (`gamelib.log`, which is uploadable; a game-class run gets
+/// [`launch_log_command`] instead): credentials redacted on
 /// the unwrapped arguments by exact element, the runner named by its file name, every deep absolute
 /// argument reduced to its file name, and the env the caller added shown as the names of the variables whose
 /// value differs from GameLib's own, appended as ` (env: NAME, NAME)`. On the PowerShell branch the
@@ -349,10 +352,48 @@ fn general_log_command(
         *word = quote_if_necessary(word);
     }
     let mut command = words.join(" ");
+    push_env_names(&mut command, env, own_env);
+    command
+}
+
+/// The count wording of a command line whose arguments are not written: `args=<redacted N>`. It is the 87-61
+/// engine-log redactor's rule-4 shape (`engine_log.rs`, `EngineLineRedactor::redact`), so a launch line reads like an
+/// engine line.
+pub(crate) fn redacted_argument_count(count: usize) -> String {
+    format!("args=<redacted {count}>")
+}
+
+/// Appends ` (env: NAME, NAME)`, the names of the caller's variables whose value differs from GameLib's own.
+fn push_env_names(
+    command: &mut String,
+    env: &[(String, String)],
+    own_env: &BTreeMap<String, String>,
+) {
     let names = changed_env_names(env, own_env);
     if !names.is_empty() {
         command.push_str(&format!(" (env: {})", names.join(", ")));
     }
+}
+
+/// The launch form of a command line (`gamelib.log`, which is uploadable), for a game-class run (quick 261129-21r,
+/// the todo `launch-command-log-line-carries-the-raw-home-path-and-env`): the runner by file name, the arguments
+/// as `args=<redacted N>` (N the non-empty caller parts) and the env names, as [`general_log_command`] writes
+/// them. No argument text is left, so no home path can be: the Proton or umu `--wrapper` value is one element that
+/// opens with a quote and a typed launcher argument can hold a path anywhere, which no whole-element reduction
+/// catches. On the PowerShell branch the line names the runner, not `powershell`, because no argument shape is
+/// left to show.
+fn launch_log_command(
+    runner_path: &str,
+    part_count: usize,
+    env: &[(String, String)],
+    own_env: &BTreeMap<String, String>,
+) -> String {
+    let mut command = format!(
+        "{} {}",
+        quote_if_necessary(file_name_of(runner_path)),
+        redacted_argument_count(part_count)
+    );
+    push_env_names(&mut command, env, own_env);
     command
 }
 
@@ -810,13 +851,22 @@ pub async fn call_runner(
     let safe_command =
         get_runner_call_without_credentials(&parts, &args.env.0, &host.env, &full_runner_path);
 
-    let general_command = general_log_command(
-        &general_parts,
-        &general_runner_path,
-        use_powershell,
-        &args.env.0,
-        &host.env,
-    );
+    let general_command = if args.spawn_class == SpawnClassArg::Game {
+        launch_log_command(
+            &general_runner_path,
+            general_parts.len(),
+            &args.env.0,
+            &host.env,
+        )
+    } else {
+        general_log_command(
+            &general_parts,
+            &general_runner_path,
+            use_powershell,
+            &args.env.0,
+            &host.env,
+        )
+    };
 
     let prefix = format!(
         "{}:",
@@ -1102,6 +1152,48 @@ mod tests {
         assert_eq!(got, expected);
         assert!(!got.contains("s3cret"), "{got}");
         assert!(!got.contains("/home/u"), "{got}");
+    }
+
+    #[test]
+    fn a_launch_names_the_runner_counts_the_arguments_and_lists_env_names() {
+        let got = launch_log_command(RUNNER, 6, &caller_env(), &own_env());
+        assert_eq!(got, "legendary args=<redacted 6> (env: LANG)");
+        assert!(!got.contains("/home/u"), "{got}");
+    }
+
+    #[test]
+    fn a_launch_line_carries_no_home_path_whatever_the_arguments_hold() {
+        // The element a Proton launch carries: a quote first, so it is not a path to a whole-element reduction.
+        let proton = "\"/home/u/.steam/compatibilitytools.d/GE-Proton9/proton\" waitforexitandrun";
+        let words = parts(&["launch", "app", "--wrapper", proton, "--", "-username=u"]);
+        let got = launch_log_command(RUNNER, words.len(), &caller_env(), &own_env());
+        assert_eq!(got, "legendary args=<redacted 6> (env: LANG)");
+        assert!(!got.contains("/home/u") && !got.contains("Proton"), "{got}");
+    }
+
+    #[test]
+    fn a_launch_runner_name_with_a_space_is_quoted() {
+        let got = launch_log_command("/opt/my tools/run it", 0, &[], &own_env());
+        assert_eq!(got, "\"run it\" args=<redacted 0>");
+    }
+
+    #[test]
+    fn a_launch_with_no_changed_env_has_no_env_suffix() {
+        let got = launch_log_command(
+            RUNNER,
+            2,
+            &[("SAME".to_string(), "1".to_string())],
+            &own_env(),
+        );
+        assert_eq!(got, "legendary args=<redacted 2>");
+    }
+
+    #[test]
+    fn a_launch_counts_the_non_empty_caller_parts() {
+        let words = ["launch", "", "app", ""];
+        let non_empty = words.iter().filter(|w| !w.is_empty()).count();
+        let got = launch_log_command(RUNNER, non_empty, &[], &own_env());
+        assert_eq!(got, "legendary args=<redacted 2>");
     }
 
     #[test]

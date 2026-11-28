@@ -72,9 +72,9 @@ pub fn reduce_recorded_paths(text: &str) -> String {
     out
 }
 
-/// The recorded command with its leading env words (`NAME=value`) taken off and their names appended as
-/// ` (env: A, B)`, and every deep path in the rest reduced.
-pub fn reduce_recorded_command(cmd: &str) -> String {
+/// The recorded command split into its leading env words' names and the rest: the `NAME=value` words at the
+/// front, a value being one word or a `"`-quoted run that ends at a `"` followed by a space or the end.
+fn split_recorded_env(cmd: &str) -> (Vec<String>, &str) {
     let mut names: Vec<String> = Vec::new();
     let mut rest = cmd;
     loop {
@@ -104,9 +104,39 @@ pub fn reduce_recorded_command(cmd: &str) -> String {
         names.push(rest[..name_len].to_string());
         rest = value[value_len..].trim_start_matches(' ');
     }
+    (names, rest)
+}
+
+/// The recorded command with its leading env words (`NAME=value`) taken off and their names appended as
+/// ` (env: A, B)`, and every deep path in the rest reduced.
+pub fn reduce_recorded_command(cmd: &str) -> String {
+    let (names, rest) = split_recorded_env(cmd);
     let mut out = reduce_recorded_paths(rest);
     if !names.is_empty() {
         out.push_str(&format!(" (env: {})", names.join(", ")));
+    }
+    out
+}
+
+/// The names of the env words a recorded command leads with.
+pub fn recorded_env_names(cmd: &str) -> Vec<String> {
+    split_recorded_env(cmd).0
+}
+
+/// The launch form of a game-class command line (quick 261129-21r): the runner by its last path segment (quoted
+/// when it holds a space and is not already quoted), `args=<redacted N>` with N the non-empty caller parts, and
+/// ` (env: A, B)` when the caller changed variables. Derived from the case input here, never from the recorded
+/// text, which holds the argument line the form drops.
+pub fn launch_form(runner_bin: &str, part_count: usize, env_names: &[String]) -> String {
+    let name = last_segment(runner_bin);
+    let name = if name.contains(' ') && !(name.starts_with('"') && name.ends_with('"')) {
+        format!("\"{name}\"")
+    } else {
+        name.to_string()
+    };
+    let mut out = format!("{name} args=<redacted {part_count}>");
+    if !env_names.is_empty() {
+        out.push_str(&format!(" (env: {})", env_names.join(", ")));
     }
     out
 }
@@ -158,6 +188,22 @@ fn the_oracle_reduces_a_recorded_command() {
     assert_eq!(
         reduce_recorded_command("A=\"a b\" B=2 <HOME>/Games/Game/game.exe -flag"),
         "game.exe -flag (env: A, B)"
+    );
+}
+
+#[test]
+fn the_oracle_writes_the_launch_form() {
+    assert_eq!(
+        launch_form("legendary", 2, &["LANG".to_string()]),
+        "legendary args=<redacted 2> (env: LANG)"
+    );
+    assert_eq!(
+        launch_form("/opt/a b/run it", 0, &[]),
+        "\"run it\" args=<redacted 0>"
+    );
+    assert_eq!(
+        recorded_env_names("A=\"a b\" B=2 <HOME>/Games/Game/game.exe -flag"),
+        vec!["A".to_string(), "B".to_string()]
     );
 }
 
