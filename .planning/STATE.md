@@ -6,10 +6,10 @@ current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
 status: executing
 stopped_at: Completed 88.3-21-PLAN.md
-last_updated: "2026-11-28T09:12:28.920Z"
+last_updated: "2026-11-28T09:21:14.414Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: 79193792c6014dafa67a43bc9f15f54fa8956a95
+state_head: 7924dc74c10fbd6a6f604a1f6571d7e4f46dc01b
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 22 of 22
 Status: Ready to execute
-Last activity: 2026-11-28 - Completed quick task 261128-twz: Epic status check: an unlisted service logs a warning and answers online, no offline notification
+Last activity: 2026-11-28 - Completed quick task 261128-uwy: Close the stale runWineCommand wrappers-shift todo: the TS runner is gone and the adapter and Rust never touch the caller's list
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1458,6 +1458,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-tot | checkWineBeforeLaunch lets a rejected wine discovery escape as a raw rejection instead of treating it as no wine found | 2026-11-28 | 95836a275, 7b5c9ec42, 6bb732800 | — | [261128-tot-checkwinebeforelaunch-lets-a-rejected-wi](./quick/261128-tot-checkwinebeforelaunch-lets-a-rejected-wi/) |
 | 261128-u6z | GOG library refreshes twice back to back when the connection returns after an offline launch (Epic and Amazon fixed too) | 2026-11-28 | c5179c813 | — | [261128-u6z-gog-library-refreshes-twice-back-to-back](./quick/261128-u6z-gog-library-refreshes-twice-back-to-back/) |
 | 261128-twz | Epic status check: an unlisted service logs a warning and answers online, no offline notification | 2026-11-28 | 8f07d1f98, c5179c813, d759cc645 | — | [261128-twz-epic-status-check-no-offline-notificatio](./quick/261128-twz-epic-status-check-no-offline-notificatio/) |
+| 261128-uwy | Close the stale runWineCommand wrappers-shift todo: the TS runner is gone and the adapter and Rust never touch the caller's list | 2026-11-28 | 7924dc74c | — | [261128-uwy-close-the-stale-runwinecommand-wrappers-](./quick/261128-uwy-close-the-stale-runwinecommand-wrappers-/) |
 
 ## Deferred Items
 
