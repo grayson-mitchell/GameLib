@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "88.3"
-current_phase_name: Launch funnel, re-adoption and the live gate
-status: verifying
-stopped_at: Completed 88.3-22-PLAN.md
-last_updated: "2026-11-28T18:40:45.324Z"
-last_activity: 2026-11-28
-last_activity_desc: Phase 88.3 execution started
-state_head: fa17534f3c6beedd13439c8f8f0d2d6cf13e8ec7
+current_phase: 89
+current_phase_name: Steam library state
+status: executing
+stopped_at: Completed 89-01-PLAN.md
+last_updated: "2026-11-28T22:48:17.409Z"
+last_activity: 2026-11-29
+last_activity_desc: Phase 89 execution started
+state_head: 16d83a5d26fd7ef76c68ed75e9a233fbaf373430
 progress:
   total_phases: 26
   completed_phases: 23
-  total_plans: 349
+  total_plans: 344
   completed_plans: 531
   percent: 88
 ---
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-25)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 88.3 — Launch funnel, re-adoption and the live gate
+**Current focus:** Phase 89 — Steam library state
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
-Plan: 22 of 22
-Status: Phase complete — ready for verification
-Last activity: 2026-11-28 - Completed quick task 261128-vqs: Resume log capture for a re-adopted game from its capture file
+Phase: 89 (Steam library state) — EXECUTING
+Plan: 2 of 21
+Status: Ready to execute
+Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -599,6 +599,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 88.3 P20 | ~40min | 2 tasks | 12 files |
 | Phase 88.3 P21 | ~3h (CI and release waits) | 3 tasks | 5 files |
 | Phase 88.3 P22 | ~95min live run + scoring | 3 tasks | 6 files |
+| Phase 89 P01 | 35 min | 2 tasks | 68 files |
 
 ## Accumulated Context
 
@@ -1351,6 +1352,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 88.3]: 88.3-20: windowsExeNameFromCommand is a twin in launchrust/raise.ts (deletedBy 96), pinned by golden/window_raise name vectors; settleLaunchStatus is scheduled for 98 with launchRun
 - [Phase 88.3]: 88.3-21: pushed head P' 703112588 (origin/main merged onto P in a separate worktree, one clippy-ratchet fix); three-OS CI green (rust-test.yml run 46124286666, attempt 2 after two non-88.3 timing flakes); signed Phase 88 build v0.14.0 (release-tauri.yml run 46127186829, release/v0.14.0 at 3c74ced18) has designated requirement 68d712d0... equal to 0.13.2's, Gate (88.3): pending; local main not integrated with origin (diverged)
 - [Phase 88.3]: 88.3-22: item 2 of 88-HUMAN-UAT scored issue, not pass, because Esc at the quit dialog does nothing on macOS (R88F1); SVC-03 left unmarked until it is fixed
+- [Phase 89]: 89-01: oracle step shape records files (parsed) and fileSha256 (exact bytes); platform injected as macOS on every host; cases.json is the compare-mode case list so the Phase 80 corpus can be deleted
 
 ### Pending Todos
 
@@ -1662,8 +1664,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T18:40:39.841Z
-Stopped at: Completed 88.3-22-PLAN.md
+Last session: 2026-11-28T22:48:11.591Z
+Stopped at: Completed 89-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

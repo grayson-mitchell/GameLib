@@ -1198,11 +1198,11 @@ Plans:
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
   4. `steamPollEventRegistration.ts` and the TS poll remnants and their sidecar registrations are deleted in this phase
 
-**Plans:** 21 plans in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
+**Plans:** 1/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 
 Plans:
 **Wave 1**
-- [ ] 89-01-PLAN.md — golden harness and golden/poll_events, recorded from the TS handler
+- [x] 89-01-PLAN.md — golden harness and golden/poll_events, recorded from the TS handler
 - [ ] 89-02-PLAN.md — close Phase 80 A-WR-01/A-WR-02 with the missing tests; file the D-09 and IN-04 todos
 - [ ] 89-03-PLAN.md — one test seam for every Steam test write to the library
 

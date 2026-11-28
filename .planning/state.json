@@ -566,22 +566,22 @@
     {
       "number": "88.1",
       "name": "Launch builders and prepare steps",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "88.2",
       "name": "Command runner and game processes",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "88.3",
       "name": "Launch funnel, re-adoption and the live gate",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "89",
       "name": "Steam library state",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "90",
@@ -662,7 +662,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 35 of 51 · 88% · executing"
+    "reason": "Phase 36 of 51 · 88% · executing"
   },
-  "updated_at": "2026-11-28T02:07:13.025Z"
+  "updated_at": "2026-11-28T22:47:53.186Z"
 }
