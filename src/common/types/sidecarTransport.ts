@@ -1494,7 +1494,8 @@ export const RUST_LAUNCH_SETUP_WRAPPERS = 'launch_setup_wrappers' as const
 /**
  * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the tier-1 known-fix env of a game, reached through
  * `getKnownFixesEnvVariables` in `launchrust/builders.ts`. `launch_known_fix_env` takes `[appName, runner]` and
- * answers the fix's `envVariables` as the file holds them (`{}` when there is none). A disk read, so it stays inside
+ * answers the fix's `envVariables` as an object of string values (numbers and booleans as their `String()` text, anything
+ * else dropped with a warning; `{}` when there is none; quick 261129-cn8). A disk read, so it stays inside
  * the 60 s `RUST_INVOKE_TIMEOUT_MS`.
  */
 export const RUST_LAUNCH_KNOWN_FIX_ENV = 'launch_known_fix_env' as const

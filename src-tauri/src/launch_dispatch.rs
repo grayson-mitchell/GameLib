@@ -716,8 +716,9 @@ fn known_fix_env_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Va
 }
 
 /// The `launch_known_fix_env` `rustInvoke` arm (the managers' `getKnownFixesEnvVariables` shim, 88.1-07): the
-/// game's tier-1 `envVariables` as the file holds them, `{}` when there is none. A disk read, so the sidecar keeps
-/// it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
+/// game's tier-1 `envVariables` as an object of string values (numbers and booleans as their `String()` text, anything
+/// else dropped with a warning), `{}` when there is none (quick 261129-cn8). A disk read, so the sidecar keeps it
+/// inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
 pub(crate) fn rpc_launch_known_fix_env(args: &[Value]) -> Result<Value, String> {
     known_fix_env_over(launch_ctx(), args)
 }
