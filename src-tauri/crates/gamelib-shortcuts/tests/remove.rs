@@ -6,6 +6,12 @@
 //! write replays against its recorded D-29 delta in `deltas.json`: the item stays where it was and is
 //! reported refused, and every other item is removed exactly as the TS removed it.
 //!
+//! The 3 `*-created-both-reserved-con` cases (quick 261129-cn1) replay against `stem-deltas.json`: a title
+//! that sanitizes to nothing names its files by the app name, where the TS wrote a stem-less `.app`,
+//! `.desktop` or `.lnk`. The case seeds the TS's tree with those names renamed `conapp.<ext>`
+//! (`tests/common`), and the removal is compared against the TS's own `after`, empty.
+//! `the_remove_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing` holds the set to the inputs.
+//!
 //! Every case builds a fresh `FakeHome`. The Windows cases run through the same pure removal over a layout
 //! of real temp folders (a Windows path is a backslash string, which a Unix host cannot walk); the
 //! `.lnk` files the goldens record as marker text are seeded as UTF-16LE, which is how a real `.lnk`
@@ -26,12 +32,14 @@ use gamelib_shortcuts::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
 use gamelib_shortcuts::exists::shortcut_path_present;
 use gamelib_shortcuts::mac::{link_desktop, write_mac_app};
 use gamelib_shortcuts::notice;
+use gamelib_shortcuts::paths::shortcut_stem;
 use gamelib_shortcuts::remove::{plan, remove_shortcut_files, Planned, Shortcut};
-use gamelib_shortcuts::sanitize::sanitize_filename;
 use gamelib_shortcuts::testing::RecordingUi;
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use serde_json::{json, Value};
+
+mod common;
 
 fn golden_dir(slice: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -50,7 +58,7 @@ fn portable(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Every case of the remove slice by id, held to its manifest: the directory matches the count and
+/// Every case of the remove slice (not the manifest or either delta file) by id, held to its manifest: the directory matches the count and
 /// clears the floor.
 fn remove_cases() -> BTreeMap<String, Value> {
     let manifest: Value = serde_json::from_str(
@@ -66,7 +74,11 @@ fn remove_cases() -> BTreeMap<String, Value> {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        if !name.ends_with(".json") || name == "MANIFEST.json" || name == "deltas.json" {
+        if !name.ends_with(".json")
+            || name == "MANIFEST.json"
+            || name == "deltas.json"
+            || name == common::STEM_DELTAS
+        {
             continue;
         }
         let text = fs::read_to_string(&path).expect("a golden is readable");
@@ -246,15 +258,24 @@ fn entries(case: &Value, side: &str) -> Vec<Value> {
 /// built from real temp folders, the way the oracle's profile is laid out.
 fn planned_for(platform: Platform, profile: &Profile, input: &Value) -> Planned {
     let title = input["title"].as_str().expect("title");
+    let app_name = input["appName"].as_str().expect("appName");
     if platform != Platform::Windows {
-        return plan(platform, &profile.paths, title, None);
+        return plan(platform, &profile.paths, title, app_name, None);
     }
     let registry_desktop = input["registryDesktop"].as_bool().unwrap_or(false);
-    windows_layout(profile, title, registry_desktop)
+    windows_layout(profile, title, app_name, registry_desktop)
 }
 
-fn windows_layout(profile: &Profile, title: &str, registry_desktop: bool) -> Planned {
-    let name = format!("{}.lnk", sanitize_filename(title));
+/// The Windows plan over real temp folders. Its file name follows the one rule the crate applies
+/// ([`shortcut_stem`]: the title, else the app name), not a second copy of it.
+fn windows_layout(
+    profile: &Profile,
+    title: &str,
+    app_name: &str,
+    registry_desktop: bool,
+) -> Planned {
+    let stem = shortcut_stem(title, app_name).expect("a file name");
+    let name = format!("{stem}.lnk");
     let desktop_root = profile.root().join("Desktop");
     let menu_root = profile
         .root()
@@ -301,7 +322,14 @@ fn paths_of(items: &[PathBuf]) -> BTreeSet<PathBuf> {
 }
 
 /// Replays one removal case. `Ok(true)` when the host could not seed it and it was skipped.
-fn replay(id: &str, case: &Value, deltas: &Value) -> Result<bool, String> {
+fn replay(
+    id: &str,
+    case: &Value,
+    deltas: &Value,
+    stem: &BTreeMap<String, String>,
+) -> Result<bool, String> {
+    // A stem case seeds and expects the TS's tree with its stem-less names written `<appName>.<ext>`.
+    let case = &common::with_stem_delta(id, case, stem);
     let profile = Profile::new();
     let platform = platform_of(case);
     let before = entries(case, "before");
@@ -389,13 +417,14 @@ fn replay(id: &str, case: &Value, deltas: &Value) -> Result<bool, String> {
 fn every_removal_golden_replays_with_its_recorded_delta() {
     let cases = remove_cases();
     let deltas = deltas();
+    let stem = common::stem_deltas("remove");
     let (mut replayed, mut skipped, mut refusing, mut failures) = (0usize, 0usize, 0usize, vec![]);
     for (id, case) in &cases {
         // The `addclear-` goldens are the add side, replayed below as the same proof seen from removal.
         if id.starts_with("addclear-") {
             continue;
         }
-        match replay(id, case, &deltas) {
+        match replay(id, case, &deltas, &stem) {
             Ok(true) => skipped += 1,
             Ok(false) => {
                 replayed += 1;
@@ -421,6 +450,27 @@ fn every_removal_golden_replays_with_its_recorded_delta() {
     // Every recorded D-29 delta belongs to a golden of this slice, and each removal case with one refuses.
     for id in deltas.as_object().expect("deltas is an object").keys() {
         assert!(cases.contains_key(id), "delta for an unknown case {id}");
+    }
+}
+
+/// The stem deltas are the removal cases whose title sanitizes to nothing, and removing one empties the
+/// tree the renamed TS case seeded: the proof still holds for the app-name files, which carry GameLib's marker.
+#[test]
+fn the_remove_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
+    let cases = remove_cases();
+    let stem = common::stem_deltas("remove");
+    common::assert_stem_delta_set("remove", &cases, &stem);
+    for id in stem.keys() {
+        let case = &cases[id];
+        assert_eq!(
+            entries(case, "after").len(),
+            0,
+            "{id}: the TS left something, so the stem case does not prove a full removal"
+        );
+        assert!(
+            common::with_stem_delta(id, case, &stem) != *case,
+            "{id}: the stem delta changed nothing"
+        );
     }
 }
 
@@ -462,15 +512,21 @@ fn the_add_side_goldens_are_the_same_proof_seen_from_removal() {
 fn the_windows_plan_is_the_layout_the_replay_builds() {
     let profile = Profile::new();
     let desktop = profile.root().join("Desktop");
-    let planned = plan(
-        Platform::Windows,
-        &profile.paths,
-        "Plain Game",
-        Some(&desktop),
-    );
-    assert_eq!(planned, windows_layout(&profile, "Plain Game", true));
-    let no_registry = plan(Platform::Windows, &profile.paths, "Plain Game", None);
-    assert_eq!(no_registry, windows_layout(&profile, "Plain Game", false));
+    for (title, app_name) in [("Plain Game", "plainapp"), ("CON", "conapp")] {
+        let planned = plan(
+            Platform::Windows,
+            &profile.paths,
+            title,
+            app_name,
+            Some(&desktop),
+        );
+        assert_eq!(planned, windows_layout(&profile, title, app_name, true));
+        let no_registry = plan(Platform::Windows, &profile.paths, title, app_name, None);
+        assert_eq!(
+            no_registry,
+            windows_layout(&profile, title, app_name, false)
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -527,7 +583,7 @@ fn strings(value: &Value) -> BTreeSet<String> {
 /// A GameLib bundle and its Desktop link, written by the real writers. `None` when this host cannot make
 /// the link (and this is not CI).
 fn gamelib_bundle_and_link(profile: &Profile, title: &str, with_link: bool) -> Option<Planned> {
-    let planned = plan(Platform::Mac, &profile.paths, title, None);
+    let planned = plan(Platform::Mac, &profile.paths, title, "plainapp", None);
     write_mac_app(
         &profile.paths,
         title,
@@ -728,7 +784,13 @@ async fn linux_removes_its_two_files_keeps_a_foreign_one_and_says_which() {
     use gamelib_shortcuts::linux::write_desktop_file;
     let profile = Profile::new();
     let (ctx, ui) = ctx_for(&profile, Platform::Linux);
-    let planned = plan(Platform::Linux, &profile.paths, "Plain Game", None);
+    let planned = plan(
+        Platform::Linux,
+        &profile.paths,
+        "Plain Game",
+        "plainapp",
+        None,
+    );
     let (desktop, menu) = (
         planned.desktop.expect("desktop").path,
         planned.menu.expect("menu").path,
@@ -782,6 +844,7 @@ async fn windows_reads_the_registry_desktop_and_removes_only_proven_lnk_files() 
         Platform::Windows,
         &profile.paths,
         "Plain Game",
+        "plainapp",
         Some(&desktop_dir),
     );
     let (desktop, menu) = (

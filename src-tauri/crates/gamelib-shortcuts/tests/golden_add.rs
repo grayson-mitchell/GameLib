@@ -8,6 +8,13 @@
 //! Windows goldens every PowerShell spawn (program, argv, stdin script, environment, timeout) and the
 //! outcome (resolved, or rejected with the TS's message).
 //!
+//! Quick 261129-cn1: a title that `sanitize_filename` reduces to nothing (`CON`, `...`, none) names its files by
+//! the game's sanitized app name, where the TS wrote a stem-less `.app`, `.desktop` or `.lnk`. The 16 text
+//! cases and the 4 `lnk-` cases of that kind replay against `stem-deltas.json` (`tests/common`): the TS case
+//! with every stem-less name written `<appName>.<ext>`, after the text delta where there is one. Each set is
+//! held to the cases' own titles, and `two_games_whose_titles_sanitize_to_nothing_keep_separate_shortcuts`
+//! drives the add, exists and remove ops for two such games and shows neither deletes the other's files.
+//!
 //! The Windows paths are strings with backslashes, so on a Unix host a Windows shortcut is a file whose NAME
 //! holds the backslashes, directly under the fake home: the replay maps the golden's synthetic registry
 //! Desktop (`Z:\GameLibOracle\Desktop`) and `<APPDATA>` onto the profile and compares the rest unchanged.
@@ -38,6 +45,8 @@ use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use serde_json::{json, Value};
 
+mod common;
+
 fn golden_dir(slice: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -55,7 +64,7 @@ fn portable(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Every case of a slice by id, held to its manifest: the directory matches the count and clears the floor.
+/// Every case of a slice (not the manifest or either delta file) by id, held to its manifest: the directory matches the count and clears the floor.
 fn slice_cases(slice: &str) -> BTreeMap<String, Value> {
     let manifest: Value = serde_json::from_str(
         &fs::read_to_string(golden_dir(slice).join("MANIFEST.json")).expect("a manifest"),
@@ -70,7 +79,11 @@ fn slice_cases(slice: &str) -> BTreeMap<String, Value> {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        if !name.ends_with(".json") || name == "MANIFEST.json" || name == "deltas.json" {
+        if !name.ends_with(".json")
+            || name == "MANIFEST.json"
+            || name == "deltas.json"
+            || name == common::STEM_DELTAS
+        {
             continue;
         }
         let text = fs::read_to_string(&path).expect("a golden is readable");
@@ -485,7 +498,9 @@ fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
 /// One text case through the op. `Ok(true)` when the host could not make the Desktop link and the case was
 /// skipped.
 async fn replay_text(id: &str, case: &Value) -> Result<bool, String> {
-    let case = &with_text_delta(id, case);
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("text"));
+    let case = &common::with_stem_delta(id, &with_text_delta(id, case), stem);
     let profile = Profile::new();
     let platform = match case["platform"].as_str().expect("platform") {
         "darwin" => Platform::Mac,
@@ -725,6 +740,9 @@ fn seed_install(profile: &Profile, kind: Option<&str>) -> Option<Install> {
 
 /// One Windows add golden through the op. Checks every PowerShell spawn and the outcome.
 async fn replay_windows(id: &str, case: &Value) -> Result<usize, String> {
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("windows"));
+    let case = &common::with_stem_delta(id, case, stem);
     let profile = Profile::new();
     let input = &case["input"];
     let app_data = profile
@@ -908,6 +926,24 @@ async fn every_windows_add_golden_replays_through_the_op() {
     assert!(spawns >= 60, "only {spawns} PowerShell spawns");
 }
 
+/// The `lnk-` stem deltas are the cases whose title sanitizes to nothing, computed from the goldens' own
+/// inputs (the windows slice's `reg-` family has no title and is not a shortcut case).
+#[test]
+fn the_lnk_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
+    let lnk: BTreeMap<String, Value> = slice_cases("windows")
+        .into_iter()
+        .filter(|(_, case)| case["family"].as_str() == Some("lnk"))
+        .collect();
+    let stem = common::stem_deltas("windows");
+    common::assert_stem_delta_set("windows", &lnk, &stem);
+    for id in stem.keys() {
+        assert!(
+            common::with_stem_delta(id, &lnk[id], &stem) != lnk[id],
+            "{id}: the stem delta changed nothing"
+        );
+    }
+}
+
 // ------------------------------------------------------------------------- the named twins of the TS tests
 
 /// The Windows rig: a recording PowerShell that exits `code` (creating the `.lnk` when it exits 0), over a
@@ -947,11 +983,12 @@ fn win_rig(code: i32, shell_exe: Option<PathBuf>) -> WinRig {
 
 impl WinRig {
     /// `(desktop .lnk, start menu .lnk)` for `title`.
-    fn files(&self, title: &str) -> (PathBuf, PathBuf) {
+    fn files(&self, title: &str, app_name: &str) -> (PathBuf, PathBuf) {
         let (desktop, menu) = shortcut_files(
             Platform::Windows,
             &self.ctx.paths,
             title,
+            app_name,
             Some(&self.desktop_dir),
         );
         (desktop.expect("a Desktop path"), menu.expect("a menu path"))
@@ -973,14 +1010,16 @@ impl WinRig {
 }
 
 const OUTCOME_TITLE: &str = "Outcome Test Game";
+const OUTCOME_APP: &str = "outcome-test-app";
 const STEAM_TITLE: &str = "Steam Shortcut Test";
+const STEAM_APP: &str = "230070";
 
 fn outcome_game() -> Value {
-    game_json(OUTCOME_TITLE, "outcome-test-app", "legendary")
+    game_json(OUTCOME_TITLE, OUTCOME_APP, "legendary")
 }
 
 fn steam_game() -> Value {
-    game_json(STEAM_TITLE, "230070", "steam")
+    game_json(STEAM_TITLE, STEAM_APP, "steam")
 }
 
 fn as_strings(paths: &[PathBuf]) -> BTreeSet<String> {
@@ -1008,8 +1047,8 @@ fn mac_rig() -> (Profile, ShortcutsCtx, Arc<RecordingUi>) {
     (profile, ctx, ui)
 }
 
-fn mac_files(profile: &Profile, title: &str) -> (PathBuf, PathBuf) {
-    let (desktop, menu) = shortcut_files(Platform::Mac, &profile.paths, title, None);
+fn mac_files(profile: &Profile, title: &str, app_name: &str) -> (PathBuf, PathBuf) {
+    let (desktop, menu) = shortcut_files(Platform::Mac, &profile.paths, title, app_name, None);
     (desktop.expect("desktop"), menu.expect("menu"))
 }
 
@@ -1034,7 +1073,13 @@ const MAC_URL: &str = "gamelib://launch?appName=outcome-test-app&runner=legendar
 #[tokio::test]
 async fn linux_rejects_when_the_desktop_entry_cannot_be_written() {
     let (profile, ctx, _) = linux_rig();
-    let (desktop, menu) = shortcut_files(Platform::Linux, &profile.paths, OUTCOME_TITLE, None);
+    let (desktop, menu) = shortcut_files(
+        Platform::Linux,
+        &profile.paths,
+        OUTCOME_TITLE,
+        OUTCOME_APP,
+        None,
+    );
     let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
     // The Desktop folder is absent (the TS does not create it); the applications folder is there.
     fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
@@ -1059,7 +1104,13 @@ async fn linux_rejects_when_the_desktop_entry_cannot_be_written() {
 #[tokio::test]
 async fn linux_writes_both_entries_when_both_folders_exist() {
     let (profile, ctx, _) = linux_rig();
-    let (desktop, menu) = shortcut_files(Platform::Linux, &profile.paths, OUTCOME_TITLE, None);
+    let (desktop, menu) = shortcut_files(
+        Platform::Linux,
+        &profile.paths,
+        OUTCOME_TITLE,
+        OUTCOME_APP,
+        None,
+    );
     let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("desktop dir");
     fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
@@ -1084,15 +1135,20 @@ fn win32_shortcut_files_have_no_desktop_path_without_a_registry_folder_and_use_i
         app_data: Some(PathBuf::from("C:\\Users\\u\\AppData\\Roaming")),
         ..ShortcutPaths::default()
     };
-    let (none, menu) = shortcut_files(Platform::Windows, &paths, OUTCOME_TITLE, None);
+    let (none, menu) = shortcut_files(Platform::Windows, &paths, OUTCOME_TITLE, OUTCOME_APP, None);
     assert_eq!(none, None);
     let want_menu = PathBuf::from(format!(
         "C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\{OUTCOME_TITLE}.lnk"
     ));
     assert_eq!(menu, Some(want_menu.clone()));
     let registry = Path::new("D:\\GameLibTest\\Desktop");
-    let (desktop, same_menu) =
-        shortcut_files(Platform::Windows, &paths, OUTCOME_TITLE, Some(registry));
+    let (desktop, same_menu) = shortcut_files(
+        Platform::Windows,
+        &paths,
+        OUTCOME_TITLE,
+        OUTCOME_APP,
+        Some(registry),
+    );
     assert_eq!(
         desktop,
         Some(PathBuf::from(format!(
@@ -1119,7 +1175,7 @@ async fn win32_rejects_when_powershell_fails_to_write_the_lnk() {
 async fn win32_registry_lookup_fails_writes_only_the_start_menu_lnk_and_rejects_naming_the_desktop()
 {
     let rig = win_rig(0, None);
-    let (_, menu) = rig.files(OUTCOME_TITLE);
+    let (_, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &rig.ctx,
@@ -1143,7 +1199,7 @@ async fn win32_registry_lookup_fails_writes_only_the_start_menu_lnk_and_rejects_
 async fn win32_registry_lookup_fails_but_no_desktop_shortcut_was_requested_resolves_with_the_start_menu_lnk_only(
 ) {
     let rig = win_rig(0, None);
-    let (_, menu) = rig.files(OUTCOME_TITLE);
+    let (_, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &rig.ctx,
@@ -1161,7 +1217,7 @@ async fn win32_registry_lookup_fails_but_no_desktop_shortcut_was_requested_resol
 async fn win32_writes_the_desktop_and_start_menu_lnk_through_powershell_with_paths_in_env_never_a_shell(
 ) {
     let rig = win_rig(0, None);
-    let (desktop, menu) = rig.files(OUTCOME_TITLE);
+    let (desktop, menu) = rig.files(OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &rig.ctx,
@@ -1196,7 +1252,13 @@ async fn win32_writes_the_desktop_and_start_menu_lnk_through_powershell_with_pat
 #[tokio::test]
 async fn linux_both_desktop_files_exec_the_steam_gamelib_url() {
     let (profile, ctx, _) = linux_rig();
-    let (desktop, menu) = shortcut_files(Platform::Linux, &profile.paths, STEAM_TITLE, None);
+    let (desktop, menu) = shortcut_files(
+        Platform::Linux,
+        &profile.paths,
+        STEAM_TITLE,
+        STEAM_APP,
+        None,
+    );
     let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("desktop dir");
     fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
@@ -1215,7 +1277,7 @@ async fn linux_both_desktop_files_exec_the_steam_gamelib_url() {
 #[tokio::test]
 async fn win32_both_lnk_writes_pass_the_steam_url_as_one_quoted_explorer_argument() {
     let rig = win_rig(0, None);
-    let (desktop, menu) = rig.files(STEAM_TITLE);
+    let (desktop, menu) = rig.files(STEAM_TITLE, STEAM_APP);
 
     add_with_desktop(
         &rig.ctx,
@@ -1328,7 +1390,7 @@ async fn win32_with_no_install_path_and_a_shell_exe_the_icon_is_the_shell_exe() 
 #[tokio::test]
 async fn darwin_writes_run_sh_with_the_quoted_steam_url_and_an_iconless_plist() {
     let (profile, ctx, _) = mac_rig();
-    let (_, app) = mac_files(&profile, STEAM_TITLE);
+    let (_, app) = mac_files(&profile, STEAM_TITLE, STEAM_APP);
 
     add_with_desktop(&ctx, add_args(steam_game(), true, true, true, false), None).await;
 
@@ -1373,7 +1435,7 @@ fn a_legendary_game_is_still_registered_as_a_non_steam_game() {
 #[test]
 fn darwin_shortcut_files_are_distinct_desktop_and_applications_app_paths() {
     let (profile, _, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, "X");
+    let (desktop, menu) = mac_files(&profile, "X", "app");
     assert_eq!(desktop, profile.root().join("Desktop").join("X.app"));
     assert_eq!(menu, profile.root().join("Applications").join("X.app"));
     assert_ne!(desktop, menu);
@@ -1382,7 +1444,7 @@ fn darwin_shortcut_files_are_distinct_desktop_and_applications_app_paths() {
 #[tokio::test]
 async fn darwin_menu_add_with_the_desktop_toggle_off_writes_applications_only() {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1404,7 +1466,7 @@ async fn darwin_menu_add_with_the_desktop_toggle_on_writes_one_bundle_and_a_desk
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1433,7 +1495,7 @@ async fn darwin_install_add_with_only_the_desktop_toggle_on_writes_the_applicati
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1468,7 +1530,7 @@ async fn darwin_a_legacy_real_desktop_bundle_gamelib_wrote_is_replaced_by_the_li
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     // The 261026-clh era: a real bundle on the Desktop, written by GameLib.
     add_with_desktop(
         &ctx,
@@ -1496,7 +1558,7 @@ async fn darwin_a_legacy_real_desktop_bundle_gamelib_wrote_is_replaced_by_the_li
 async fn darwin_a_real_desktop_bundle_gamelib_cannot_prove_it_wrote_is_refused_not_replaced() {
     // The TS replaced this (an empty run.sh): D-22 refuses, the bundle in Applications is still written.
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     fs::create_dir_all(desktop.join("Contents").join("MacOS")).expect("their bundle");
     fs::write(run_sh(&desktop), "").expect("their run.sh");
 
@@ -1527,7 +1589,7 @@ async fn darwin_a_dangling_desktop_link_to_the_bundle_is_replaced_by_a_link_to_t
         return;
     }
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("Desktop");
     // A stale link from an earlier add: it names the bundle's own path, which is gone.
     assert!(link_to(&menu, &desktop));
@@ -1551,7 +1613,7 @@ async fn darwin_a_dangling_desktop_link_elsewhere_is_refused_not_replaced() {
     }
     // The TS replaced this (`gone-261026-ctm.app`): D-22 refuses a link GameLib cannot prove it made.
     let (profile, ctx, _) = mac_rig();
-    let (desktop, _) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, _) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     fs::create_dir_all(desktop.parent().expect("a parent")).expect("Desktop");
     let elsewhere = profile
         .root()
@@ -1573,7 +1635,7 @@ async fn darwin_a_dangling_desktop_link_elsewhere_is_refused_not_replaced() {
 #[tokio::test]
 async fn darwin_install_add_with_both_toggles_off_writes_nothing_and_resolves() {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1590,7 +1652,7 @@ async fn darwin_install_add_with_both_toggles_off_writes_nothing_and_resolves() 
 async fn darwin_a_failed_desktop_link_rejects_naming_the_path_and_the_applications_bundle_is_still_written(
 ) {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     // ~/Desktop as a regular file makes the Desktop item impossible.
     let desktop_dir = desktop.parent().expect("a parent").to_path_buf();
     fs::write(&desktop_dir, "").expect("a file where the folder should be");
@@ -1611,7 +1673,7 @@ async fn darwin_a_failed_desktop_link_rejects_naming_the_path_and_the_applicatio
 #[tokio::test]
 async fn darwin_a_failed_applications_write_rejects_naming_both_paths_and_creates_no_link() {
     let (profile, ctx, _) = mac_rig();
-    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
     let apps_dir = menu.parent().expect("a parent").to_path_buf();
     fs::write(&apps_dir, "").expect("a file where the folder should be");
 
@@ -1719,7 +1781,7 @@ async fn a_macos_bundle_is_not_written_when_the_executable_it_would_launch_is_un
     let (mut profile, _, _) = mac_rig();
     profile.paths.shell_exe = PathBuf::new();
     let (ctx, _) = profile.ctx(Platform::Mac);
-    let (_, menu) = mac_files(&profile, OUTCOME_TITLE);
+    let (_, menu) = mac_files(&profile, OUTCOME_TITLE, OUTCOME_APP);
 
     let out = add_with_desktop(
         &ctx,
@@ -1759,6 +1821,80 @@ async fn the_dispatch_validates_the_game_before_writing_anything() {
     assert_eq!(done["failed"], json!([]));
     assert_eq!(done["existsAfter"], json!(true));
     assert_eq!(done["written"].as_array().map(Vec::len), Some(2));
+}
+
+/// Quick 261129-cn1: two games whose titles sanitize to nothing (`CON`, `...`) name their files by their app
+/// names, so they never share one stem-less `.desktop`. Added through the dispatch, looked up by `exists` and
+/// removed one at a time, the other's files and its `exists` answer survive.
+#[tokio::test]
+async fn two_games_whose_titles_sanitize_to_nothing_keep_separate_shortcuts() {
+    let (profile, ctx, _) = linux_rig();
+    let desktop_dir = profile.paths.linux_desktop();
+    let apps_dir = profile.root().join(".local/share/applications");
+    fs::create_dir_all(&desktop_dir).expect("Desktop");
+    fs::create_dir_all(&apps_dir).expect("applications");
+
+    let games = [("CON", "conapp"), ("...", "dotsapp")];
+    let call = |op: &'static str, args: Value| {
+        let ctx = &ctx;
+        async move { gamelib_shortcuts::dispatch(op, &[args], ctx).await }
+    };
+    for (title, app) in games {
+        let added = call(
+            "shortcuts_add",
+            json!({
+                "game": game_json(title, app, "legendary"),
+                "settings": { "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false },
+                "notify": false
+            }),
+        )
+        .await
+        .expect("an add outcome");
+        assert_eq!(added["failed"], json!([]), "{title}");
+        assert_eq!(
+            added["written"].as_array().map(Vec::len),
+            Some(2),
+            "{title}"
+        );
+    }
+
+    let names = |dir: &Path| -> BTreeSet<String> {
+        fs::read_dir(dir)
+            .expect("a readable folder")
+            .map(|e| {
+                e.expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
+    };
+    let want: BTreeSet<String> = ["conapp.desktop", "dotsapp.desktop"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(names(&desktop_dir), want, "Desktop");
+    assert_eq!(names(&apps_dir), want, "applications");
+
+    let exists = |title: &'static str, app: &'static str| {
+        let args = json!({ "appName": app, "runner": "legendary", "title": title });
+        call("shortcuts_exist", args)
+    };
+    for (title, app) in games {
+        assert_eq!(exists(title, app).await, Ok(json!(true)), "{title}");
+    }
+
+    let removed = call(
+        "shortcuts_remove",
+        json!({ "game": game_json("...", "dotsapp", "legendary"), "notify": false }),
+    )
+    .await;
+    assert!(removed.is_ok(), "{removed:?}");
+    let left: BTreeSet<String> = ["conapp.desktop".to_string()].into();
+    assert_eq!(names(&desktop_dir), left, "Desktop after the remove");
+    assert_eq!(names(&apps_dir), left, "applications after the remove");
+    assert_eq!(exists("CON", "conapp").await, Ok(json!(true)));
+    assert_eq!(exists("...", "dotsapp").await, Ok(json!(false)));
 }
 
 /// Phase 94 plan 22: the store managers' path (`notify: false`) rejects on a partial failure with the TS's own

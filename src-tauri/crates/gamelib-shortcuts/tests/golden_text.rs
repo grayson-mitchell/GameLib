@@ -12,9 +12,9 @@
 //! refuses (FND-02, D-22), so those cases replay against the recorded delta: the item is left and
 //! the Desktop link is reported refused.
 //!
-//! Two groups of cases replay against a recorded delta (`golden/text/deltas.json`) instead of the TS bytes
-//! alone, each the TS bytes with one substitution applied ([`with_text_delta`]), never against bytes typed
-//! here; no recorded case file is edited:
+//! Three groups of cases replay against a recorded delta instead of the TS bytes alone, each the TS bytes with
+//! one substitution applied, never against bytes typed here; no recorded case file is edited. The first two
+//! are in `golden/text/deltas.json` ([`with_text_delta`]):
 //!
 //! - the 8 darwin apostrophe cases: the TS writes `'` raw inside the single-quoted launch URL of `run.sh`,
 //!   which closes the quotes early (quick 261128-9fj). The Rust writes it `%27`;
@@ -25,12 +25,19 @@
 //!
 //! The delta set is held to the cases' own inputs by `the_text_deltas_are_exactly_the_cases_the_rust_rewrites`.
 //!
+//! The third group is in `golden/text/stem-deltas.json` (quick 261129-cn1, `tests/common`): a title that
+//! sanitizes to nothing (`CON`, `...`, none at all) names its files by the sanitized app name, where the TS
+//! wrote a stem-less `.app` or `.desktop`. Those 16 cases replay with every stem-less name in their recorded
+//! paths and Desktop link target written `<appName>.<ext>`, after the text delta above, and
+//! `the_text_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing` holds the set to the inputs.
+//!
 //! A host that cannot make symlinks (a Windows account without the privilege) compares everything
 //! but the link and says so on stderr; on CI that is a panic, not a skip.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use gamelib_shortcuts::ctx::{Platform, ShortcutPaths};
 use gamelib_shortcuts::launch_url::launch_url;
@@ -39,6 +46,8 @@ use gamelib_shortcuts::mac::{link_desktop, write_mac_app, DesktopRefused};
 use gamelib_shortcuts::paths::shortcut_files;
 use gamelib_testutil::FakeHome;
 use serde_json::Value;
+
+mod common;
 
 fn golden_dir(slice: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -52,7 +61,7 @@ fn on_ci() -> bool {
     std::env::var_os("CI").is_some()
 }
 
-/// Every `*.json` case in a slice (not the manifest or the deltas), by id.
+/// Every `*.json` case in a slice (not the manifest or either delta file), by id.
 fn load_cases(slice: &str, prefix: &str) -> BTreeMap<String, Value> {
     let mut cases = BTreeMap::new();
     for entry in fs::read_dir(golden_dir(slice)).expect("the slice directory exists") {
@@ -64,6 +73,7 @@ fn load_cases(slice: &str, prefix: &str) -> BTreeMap<String, Value> {
         if !name.ends_with(".json")
             || name == "MANIFEST.json"
             || name == "deltas.json"
+            || name == common::STEM_DELTAS
             || !name.starts_with(prefix)
         {
             continue;
@@ -370,6 +380,17 @@ fn text_deltas() -> BTreeMap<String, String> {
     serde_json::from_str(&text).expect("deltas.json is an object from case id to reason")
 }
 
+/// The recorded stem deltas of the text slice, read once for the whole test binary.
+fn text_stem_deltas() -> &'static BTreeMap<String, String> {
+    static DELTAS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    DELTAS.get_or_init(|| common::stem_deltas("text"))
+}
+
+/// The case the Rust is expected to reproduce: the text delta applied first, then the stem delta.
+fn expected_case(id: &str, case: &Value) -> Value {
+    common::with_stem_delta(id, &with_text_delta(id, case), text_stem_deltas())
+}
+
 /// The golden's macOS `run.sh` entry.
 fn run_sh_entry(case: &Value) -> &Value {
     case["tree"]["Applications"]
@@ -525,7 +546,7 @@ fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
 /// One macOS text case: what `addShortcuts` does on darwin, then the tree comparison. Returns
 /// whether the Desktop symlink could not be made on this host (and was therefore not compared).
 fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
-    let case = &with_text_delta(id, case);
+    let case = &expected_case(id, case);
     let profile = Profile::new();
     let input = &case["input"];
     let title = input["title"].as_str().expect("title");
@@ -536,7 +557,8 @@ fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
     let menu_wanted = setting(input, "addStartMenuShortcuts");
     let icon = icon_for(&profile, input, app_name);
 
-    let (desktop_file, menu_file) = shortcut_files(Platform::Mac, &profile.paths, title, None);
+    let (desktop_file, menu_file) =
+        shortcut_files(Platform::Mac, &profile.paths, title, app_name, None);
     let (desktop_file, menu_file) = (desktop_file.expect("desktop"), menu_file.expect("menu"));
     let mut link_skipped = false;
     let mut bundle_written = false;
@@ -580,7 +602,7 @@ fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
 
 /// One Linux text case: what `addShortcuts` does on linux, then the tree comparison.
 fn replay_linux(id: &str, case: &Value) -> Result<bool, String> {
-    let case = &with_text_delta(id, case);
+    let case = &expected_case(id, case);
     let profile = Profile::new();
     let input = &case["input"];
     let title = input["title"].as_str().expect("title");
@@ -598,7 +620,8 @@ fn replay_linux(id: &str, case: &Value) -> Result<bool, String> {
         ))
     });
 
-    let (desktop_file, menu_file) = shortcut_files(Platform::Linux, &profile.paths, title, None);
+    let (desktop_file, menu_file) =
+        shortcut_files(Platform::Linux, &profile.paths, title, app_name, None);
     let (desktop_file, menu_file) = (desktop_file.expect("desktop"), menu_file.expect("menu"));
     if setting(input, "addDesktopShortcuts") || from_menu {
         write_desktop_file(
@@ -879,6 +902,23 @@ fn the_text_deltas_are_exactly_the_cases_the_rust_rewrites() {
     }
 }
 
+/// The stem deltas are the cases whose title sanitizes to nothing (`...`, `CON`, `aux.txt`, none), computed
+/// from the goldens' own inputs, and a delta applied to a case renames at least one path in it.
+#[test]
+fn the_text_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
+    let cases = text_cases();
+    let deltas = text_stem_deltas();
+    common::assert_stem_delta_set("text", &cases, deltas);
+    for (id, case) in &cases {
+        let expected = expected_case(id, case);
+        assert_eq!(
+            expected != with_text_delta(id, case),
+            deltas.contains_key(id),
+            "{id}: the stem delta must change exactly the delta cases"
+        );
+    }
+}
+
 /// The Windows `.lnk` goldens carry the percent-encoded URL the TS built for each hostile name:
 /// the encoder is held to them here as well.
 #[test]
@@ -972,12 +1012,14 @@ fn an_unproven_desktop_item_is_left_and_reported_refused() {
         if !seed(&profile, &before) {
             continue;
         }
-        let (desktop_file, menu_file) = shortcut_files(Platform::Mac, &profile.paths, title, None);
+        let app_name = input["appName"].as_str().expect("appName");
+        let (desktop_file, menu_file) =
+            shortcut_files(Platform::Mac, &profile.paths, title, app_name, None);
         let (desktop_file, menu_file) = (desktop_file.expect("desktop"), menu_file.expect("menu"));
         write_mac_app(
             &profile.paths,
             title,
-            input["appName"].as_str().expect("appName"),
+            app_name,
             "legendary",
             &profile.paths.shell_exe,
             None,

@@ -11,9 +11,18 @@
 //! literally, so `reg-sz-keeps-percent-literal` also replays with its data plus `\10%`, and a gate fails
 //! when a recorded REG_SZ with a percent sign has no delta or a delta names anything else.
 //!
+//! `golden/paths/deltas.json` and `golden/exists/deltas.json` (quick 261129-cn1) record the one answer the
+//! Rust changes on purpose: a title that `sanitize_filename` reduces to nothing (`CON`, `...`) names its files
+//! by the game's sanitized app name, where the TS joined the empty name into a stem-less `.desktop`, `.lnk` or
+//! `.app` that two such games then shared. The recorded case files stay as the TS wrote them (its oracle was
+//! deleted in 94-24), the delta case replays against the new answer, and every other case replays against the
+//! TS's while being given a different app name, which proves the fallback fires only on an empty stem. A gate
+//! holds each delta set equal to the cases whose recorded name sanitizes to nothing. The downstream slices
+//! (`text`, `windows`, `remove`) carry their own `stem-deltas.json`, replayed in their own tests.
+//!
 //! Every case builds a fresh `FakeHome`, so nothing reads or writes the operator's real profile.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -31,6 +40,10 @@ use serde_json::Value;
 
 /// The Desktop folder the oracle's registry answered; nothing is ever created under it.
 const REGISTRY_DESKTOP: &str = "Z:\\GameLibOracle\\Desktop";
+
+/// The app name a case that is not a stem delta is replayed with. It must never reach a path: a title that
+/// survives sanitizing names its own files.
+const REPLAY_APP_NAME: &str = "replayapp";
 
 fn golden_dir(slice: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -119,7 +132,11 @@ fn load(slice: &str) -> Cases {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        if !name.ends_with(".json") || name == "MANIFEST.json" || name == "deltas.json" {
+        if !name.ends_with(".json")
+            || name == "MANIFEST.json"
+            || name == "deltas.json"
+            || name == "stem-deltas.json"
+        {
             continue;
         }
         let text = fs::read_to_string(&path).expect("a golden is readable");
@@ -267,10 +284,83 @@ fn same_path(platform: Platform, got: &Path, want: &str) -> bool {
     }
 }
 
+/// The stem deltas recorded beside a slice (`golden/<slice>/deltas.json`, quick 261129-cn1): case id to its
+/// reason and the answer the Rust gives on purpose. Only `paths` and `exists` keep theirs in `deltas.json`.
+fn recorded_deltas(slice: &str) -> BTreeMap<String, Value> {
+    let text = fs::read_to_string(golden_dir(slice).join("deltas.json"))
+        .unwrap_or_else(|e| panic!("{slice}/deltas.json: {e}"));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("{slice}/deltas.json is not an object of cases: {e}"))
+}
+
+/// A path split at its last `/` or `\`: the parent with its separator, and the file name.
+fn split_last_separator(path: &str) -> (&str, &str) {
+    path.split_at(path.rfind(['/', '\\']).map_or(0, |at| at + 1))
+}
+
+const STEM_DELTA_REASON: &str = "quick 261129-cn1:";
+
+/// The `paths` deltas are exactly the cases whose recorded name sanitizes to nothing, computed from the
+/// goldens' own `sanitized` field and not from the code under test, and each is the recorded path with the
+/// file name carrying the app name.
+#[test]
+fn the_paths_deltas_are_exactly_the_cases_whose_name_sanitizes_to_nothing() {
+    let slice = load("paths");
+    let deltas = recorded_deltas("paths");
+    let want: BTreeSet<&String> = slice
+        .cases
+        .iter()
+        .filter(|(_, case)| case["sanitized"].as_str() == Some(""))
+        .map(|(id, _)| id)
+        .collect();
+    assert!(
+        !want.is_empty(),
+        "no recorded paths case sanitizes to nothing"
+    );
+    assert_eq!(deltas.keys().collect::<BTreeSet<_>>(), want);
+    for (id, delta) in &deltas {
+        let reason = delta["reason"].as_str().unwrap_or_default();
+        assert!(
+            reason.starts_with(STEM_DELTA_REASON),
+            "{id}: reason {reason:?}"
+        );
+        let app = delta["appName"].as_str().unwrap_or_default();
+        assert!(!app.is_empty(), "{id}: an empty appName");
+        assert_eq!(
+            sanitize_filename(app),
+            app,
+            "{id}: appName is not a file name"
+        );
+        for key in ["desktop", "menu"] {
+            let (recorded, new) = (&slice.cases[id][key], &delta[key]);
+            match (recorded.as_str(), new.as_str()) {
+                (None, None) => {
+                    assert!(
+                        recorded.is_null() && new.is_null(),
+                        "{id}: {key} kinds differ"
+                    );
+                }
+                (Some(recorded), Some(new)) => {
+                    let (recorded_parent, recorded_name) = split_last_separator(recorded);
+                    let (new_parent, new_name) = split_last_separator(new);
+                    assert_eq!(new_parent, recorded_parent, "{id}: {key} parent");
+                    assert_eq!(
+                        new_name,
+                        format!("{app}{recorded_name}"),
+                        "{id}: {key} name"
+                    );
+                }
+                other => panic!("{id}: {key} is null in only one of the two: {other:?}"),
+            }
+        }
+    }
+}
+
 #[test]
 fn paths_replay_every_shortcut_files_golden() {
     let slice = load("paths");
     slice.assert_floor("paths");
+    let deltas = recorded_deltas("paths");
     let mut failures = Vec::new();
     for (id, case) in &slice.cases {
         let platform = platform_of(case["platform"].as_str().expect("platform"));
@@ -278,11 +368,21 @@ fn paths_replay_every_shortcut_files_golden() {
         let profile = Profile::new();
         let registry = case["windowsRegistry"].as_bool().unwrap_or(false);
         let windows_desktop = registry.then(|| PathBuf::from(REGISTRY_DESKTOP));
-        let (desktop, menu) =
-            shortcut_files(platform, &profile.paths, &title, windows_desktop.as_deref());
+        // A delta case replays against the recorded new answer and its own app name; every other case against
+        // the TS's, given an app name that must never reach a path.
+        let delta = deltas.get(id);
+        let app_name = delta.map_or(REPLAY_APP_NAME, |d| d["appName"].as_str().expect("appName"));
+        let (desktop, menu) = shortcut_files(
+            platform,
+            &profile.paths,
+            &title,
+            app_name,
+            windows_desktop.as_deref(),
+        );
+        let recorded = delta.unwrap_or(case);
         for (what, got, want) in [
-            ("desktop", desktop, &case["desktop"]),
-            ("menu", menu, &case["menu"]),
+            ("desktop", desktop, &recorded["desktop"]),
+            ("menu", menu, &recorded["menu"]),
         ] {
             match (got, want.as_str()) {
                 (None, None) => {}
@@ -374,9 +474,13 @@ fn seed(
 async fn exists_replays_every_shortcuts_exist_golden() {
     let slice = load("exists");
     slice.assert_floor("exists");
+    let deltas = recorded_deltas("exists");
+    let paths_slice = load("paths");
     let mut failures = Vec::new();
     let mut replayed = 0usize;
     for (id, case) in &slice.cases {
+        let delta = deltas.get(id);
+        let app_name = delta.map_or(REPLAY_APP_NAME, |d| d["appName"].as_str().expect("appName"));
         let platform = platform_of(case["platform"].as_str().expect("platform"));
         let registry = case["windowsRegistry"].as_bool().unwrap_or(false);
         let title = case["input"]["title"].as_str();
@@ -398,8 +502,13 @@ async fn exists_replays_every_shortcuts_exist_golden() {
         );
 
         if let Some(title) = title.filter(|t| !t.is_empty()) {
-            let (desktop_file, menu_file) =
-                shortcut_files(platform, &profile.paths, title, windows_desktop.as_deref());
+            let (desktop_file, menu_file) = shortcut_files(
+                platform,
+                &profile.paths,
+                title,
+                app_name,
+                windows_desktop.as_deref(),
+            );
             let menu_file = menu_file.expect("every platform has a menu path");
             let case = ExistsCase {
                 platform,
@@ -423,12 +532,39 @@ async fn exists_replays_every_shortcuts_exist_golden() {
             platform,
             &profile.paths,
             title,
+            app_name,
             windows_desktop.as_deref(),
             &present,
         );
         replayed += 1;
         if got != want {
             failures.push(format!("{id}: {got} want {want}"));
+        }
+        // A delta case also proves the TS's stem-less files no longer count: with only the paths the TS
+        // recorded present (a spy, nothing on disk), the answer is the delta's `stemlessExists`.
+        if let Some(delta) = delta {
+            let recorded = &paths_slice.cases[delta["pathsCase"].as_str().expect("pathsCase")];
+            let mut stemless = Vec::new();
+            if desktop != "none" {
+                stemless.push(profile.fill(recorded["desktop"].as_str().expect("a desktop path")));
+            }
+            if menu == "present" {
+                stemless.push(profile.fill(recorded["menu"].as_str().expect("a menu path")));
+            }
+            assert!(!stemless.is_empty(), "{id}: no stem-less path to offer");
+            let spy = |path: &Path| stemless.iter().any(|p| same_path(platform, path, p));
+            let got = shortcuts_exist_at(
+                platform,
+                &profile.paths,
+                title,
+                app_name,
+                windows_desktop.as_deref(),
+                &spy,
+            );
+            let want = delta["stemlessExists"].as_bool().expect("stemlessExists");
+            if got != want {
+                failures.push(format!("{id}: stem-less files answered {got} want {want}"));
+            }
         }
     }
     assert!(
@@ -442,6 +578,66 @@ async fn exists_replays_every_shortcuts_exist_golden() {
         "only {replayed} of {} exists cases replayed",
         slice.cases.len()
     );
+}
+
+/// The `exists` deltas are exactly the cases whose non-empty title sanitizes to nothing (`sanitize_filename`
+/// is pinned separately by `golden/sanitize`), each pointing at the `paths` golden that holds the TS's
+/// stem-less paths for the same platform, title and registry answer.
+#[test]
+fn the_exists_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
+    let slice = load("exists");
+    let paths_slice = load("paths");
+    let deltas = recorded_deltas("exists");
+    let want: BTreeSet<&String> = slice
+        .cases
+        .iter()
+        .filter(|(_, case)| {
+            case["input"]["title"]
+                .as_str()
+                .is_some_and(|title| !title.is_empty() && sanitize_filename(title).is_empty())
+        })
+        .map(|(id, _)| id)
+        .collect();
+    assert!(
+        !want.is_empty(),
+        "no recorded exists case sanitizes to nothing"
+    );
+    assert_eq!(deltas.keys().collect::<BTreeSet<_>>(), want);
+    for (id, delta) in &deltas {
+        let reason = delta["reason"].as_str().unwrap_or_default();
+        assert!(
+            reason.starts_with(STEM_DELTA_REASON),
+            "{id}: reason {reason:?}"
+        );
+        let app = delta["appName"].as_str().unwrap_or_default();
+        assert!(!app.is_empty(), "{id}: an empty appName");
+        assert_eq!(
+            sanitize_filename(app),
+            app,
+            "{id}: appName is not a file name"
+        );
+        assert_eq!(delta["stemlessExists"], false, "{id}: stemlessExists");
+        let paths_id = delta["pathsCase"].as_str().unwrap_or_default();
+        let recorded = paths_slice
+            .cases
+            .get(paths_id)
+            .unwrap_or_else(|| panic!("{id}: pathsCase {paths_id} is not a paths golden"));
+        let case = &slice.cases[id];
+        assert_eq!(recorded["platform"], case["platform"], "{id}: platform");
+        assert_eq!(
+            recorded["input"]["title"], case["input"]["title"],
+            "{id}: title"
+        );
+        assert_eq!(
+            recorded["windowsRegistry"].as_bool().unwrap_or(false),
+            case["windowsRegistry"].as_bool().unwrap_or(false),
+            "{id}: registry answer"
+        );
+        assert_eq!(
+            recorded["sanitized"], "",
+            "{id}: the paths case is stem-less"
+        );
+    }
 }
 
 /// `reg.exe`'s answer for `Desktop`, in the format the parser reads.
