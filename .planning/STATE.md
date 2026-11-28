@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-07-PLAN.md
-last_updated: "2026-11-28T19:50:58.607Z"
+stopped_at: Completed 91-08-PLAN.md
+last_updated: "2026-11-28T20:08:07.000Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 91 execution started
-state_head: f5ed874be53c6f9474c84b85d0bfb2671c0141fb
+state_head: a0b3d614f0ca0804760e491cd1c7362d8fd39abe
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 8 of 20
+Plan: 9 of 20
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -604,6 +604,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P05 | 14 min | 2 tasks | 8 files |
 | Phase 91 P04 | 45 min | 2 tasks | 51 files |
 | Phase 91 P07 | 25 min | 2 tasks | 62 files |
+| Phase 91 P08 | 55 min | 3 tasks | 276 files |
 
 ## Accumulated Context
 
@@ -1363,6 +1364,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-05: major_outage and the literal major are offline (D-27), as the delta epic-status-major-outage-is-offline; the Epic status replay lives in tests/utils_pieces.rs, not golden_launch.rs; the live response holds no outage so major_outage rests on the documented Statuspage enum
 - [Phase 91]: 91-04: lifecycle captured in one scratch profile; aborted install runs after the final uninstall; launch dry-run uses --wine /usr/bin/true to reach the auth parameters; EOS mutations stay synthetic
 - [Phase 91]: 91-07: golden/progress records each piece's text with the events it caused, so the Rust replay needs no fragmentation code; a split-mid-line piece loses the value (0 emits) and is kept as recorded (D-20)
+- [Phase 91]: 91-08: library seeds are synthetic config trees built by the test and checked byte for byte in compare mode; the manifest-less `info` retry runs four times, not three (D-20); the staleness cases have short ids because the first title's slug is 309 characters
 
 ### Pending Todos
 
@@ -1671,8 +1673,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T19:50:42.411Z
-Stopped at: Completed 91-07-PLAN.md
+Last session: 2026-11-28T20:07:50.000Z
+Stopped at: Completed 91-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
