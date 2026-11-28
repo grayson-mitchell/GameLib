@@ -5795,3 +5795,101 @@ describe('the tray recent-games feed is Rust-only (Phase 86 plan 09, D-08)', () 
     )
   })
 })
+
+describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, never rfd (88-HUMAN-UAT item 2, R88F1)', () => {
+  // rfd's parentless macOS message box is an out-of-process CFUserNotification. It binds Esc to a
+  // button titled "Cancel" only, so a box with custom labels (the quit confirm's No/Yes) beeps on Esc
+  // and stays open. 74-26 moved the THREE-button launch prompt to an in-process NSAlert with an Esc
+  // monitor but gated that on the third label, which left the TWO-button quit confirm on rfd. This
+  // pins the shape that closed it: rfd's custom-label constructors are reachable only off macOS, and
+  // the macOS branch takes every label set, with no label-count condition. The live half (Esc closes
+  // the real quit dialog, no beep) cannot run in CI; it is 88-HUMAN-UAT item 2.
+  const MACOS = '#[cfg(target_os = "macos")]'
+  const NOT_MACOS = '#[cfg(not(target_os = "macos"))]'
+
+  /** What is wrong with a `rpc_dialog_message` body, as plain sentences; empty means the shape holds. */
+  function customLabelBoxProblems(body: string): string[] {
+    const problems: string[] = []
+    const macos = body.indexOf(MACOS)
+    const notMacos = body.indexOf(NOT_MACOS)
+    if (macos < 0) problems.push('no macOS-gated branch')
+    if (notMacos < 0) problems.push('no non-macOS-gated branch')
+    if (macos < 0 || notMacos < 0) return problems
+    // The macOS branch is the text from its gate to the non-macOS gate (it is written first).
+    const macosBranch = body.slice(macos, notMacos)
+    if (macos > notMacos)
+      problems.push('the macOS branch is not written before the non-macOS one')
+    if (!macosBranch.includes('show_button_alert_macos('))
+      problems.push('the macOS branch does not show an in-process NSAlert')
+    if (
+      /\bif let Some\(|\bif labels\.len\(\)|\bmatch label2\b/.test(macosBranch)
+    )
+      problems.push(
+        'the macOS branch is conditional on the label count, so one count falls through to rfd'
+      )
+    // rfd's custom-label constructors may only follow the non-macOS gate.
+    const ctor = /MessageButtons::(?:OkCancelCustom|YesNoCancelCustom)/g
+    for (const m of body.matchAll(ctor)) {
+      if (m.index < notMacos)
+        problems.push(
+          `${m[0]} is reachable on macOS (before the non-macOS gate)`
+        )
+    }
+    return problems
+  }
+
+  const realBody = (): string =>
+    readTopLevelFnBody(
+      loadMainRsCode(readTauriShellProductionFile('dialogs.rs')),
+      'rpc_dialog_message',
+      10
+    )
+
+  test('the shipped rpc_dialog_message sends every macOS custom-label box to the NSAlert', () => {
+    expect(customLabelBoxProblems(realBody())).toEqual([])
+  })
+
+  test('the guard bites: the pre-fix shape (NSAlert only for three labels, rfd for two) is reported', () => {
+    const preFix = [
+      `    ${MACOS}`,
+      '    if let Some(l2) = &label2 {',
+      '        let labels = [label0.clone(), label1.clone(), l2.clone()];',
+      '        show_three_button_alert_macos(mtm, &title, &message, level, &labels);',
+      '        return Ok(Value::Null);',
+      '    }',
+      '    let buttons = match &label2 {',
+      '        Some(l2) => rfd::MessageButtons::YesNoCancelCustom(a, b, l2.clone()),',
+      '        None => rfd::MessageButtons::OkCancelCustom(a, b),',
+      '    };',
+      `    ${NOT_MACOS}`,
+      '    let choice = { three_button_choice(&r, &l) };'
+    ].join('\n')
+    const problems = customLabelBoxProblems(preFix)
+    expect(problems.length).toBeGreaterThan(0)
+    expect(problems.join('\n')).toContain('conditional on the label count')
+    expect(problems.join('\n')).toContain('reachable on macOS')
+    expect(problems.join('\n')).toContain('does not show an in-process NSAlert')
+  })
+
+  test('the guard bites: a macOS branch that drops the NSAlert, or an rfd constructor before the gate, is reported', () => {
+    const noAlert = [
+      `    ${MACOS}`,
+      '    let choice = { 0u8 };',
+      `    ${NOT_MACOS}`,
+      '    let choice = { rfd::MessageButtons::OkCancelCustom(a, b) };'
+    ].join('\n')
+    expect(customLabelBoxProblems(noAlert)).toContain(
+      'the macOS branch does not show an in-process NSAlert'
+    )
+    const rfdFirst = [
+      '    let b = rfd::MessageButtons::OkCancelCustom(a, b);',
+      `    ${MACOS}`,
+      '    let choice = { show_button_alert_macos(mtm, &t, &m, l, &labels) };',
+      `    ${NOT_MACOS}`,
+      '    let choice = { 0u8 };'
+    ].join('\n')
+    expect(customLabelBoxProblems(rfdFirst).join('\n')).toContain(
+      'reachable on macOS'
+    )
+  })
+})

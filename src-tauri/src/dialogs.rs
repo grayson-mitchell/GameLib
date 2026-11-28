@@ -11,6 +11,9 @@ use super::*;
 /// backend; `Ok` is also accepted as buttons[0] in case a backend reports the first button
 /// generically. Everything else -- `Cancel` above all, which is what a dismissal yields -- is
 /// `None`, so the caller falls back to its declared `cancelId` instead of guessing a button.
+// rfd message-box path only (Windows/Linux); macOS shows an NSAlert. Still unit-tested on every
+// OS, so unused (not dead) on macOS.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) fn two_button_choice(
     result: &rfd::MessageDialogResult,
     label0: &str,
@@ -29,6 +32,9 @@ pub(crate) fn two_button_choice(
 /// 0/1 for backends that report standard variants for custom buttons. `Ok` is deliberately NOT
 /// mapped: on a three-button box it can only come from a fallback, and a fallback must never
 /// pick a button for the user -- the TS host maps `None` to the caller's `cancelId`.
+// rfd message-box path only (Windows/Linux); macOS shows an NSAlert. Still unit-tested on every
+// OS, so unused (not dead) on macOS.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) fn three_button_choice(
     result: &rfd::MessageDialogResult,
     labels: &[String; 3],
@@ -66,16 +72,18 @@ pub(crate) fn is_bare_escape(key_code: u16, modifier_bits: usize) -> bool {
     key_code == 53 && modifier_bits & CHORD_MASK == 0
 }
 
-/// macOS three-button prompt as an in-process `NSAlert` (see `rpc_dialog_message`). Must run on
-/// the main thread. A scoped local key monitor turns a bare Esc into a dismissal; it is removed
-/// before this returns.
+/// macOS two- or three-button prompt as an in-process `NSAlert` (see `rpc_dialog_message`). Must
+/// run on the main thread. A scoped local key monitor turns a bare Esc into a dismissal; it is
+/// removed before this returns. `labels` is the buttons in order: the first is the default
+/// (Return), and an `NSAlert` binds Esc only to a button titled "Cancel", never to custom labels,
+/// which is why the monitor is needed for every box this shows.
 #[cfg(target_os = "macos")]
-fn show_three_button_alert_macos(
+fn show_button_alert_macos(
     mtm: objc2::MainThreadMarker,
     title: &str,
     message: &str,
     level: rfd::MessageLevel,
-    labels: &[String; 3],
+    labels: &[String],
 ) -> Option<u8> {
     use objc2_app_kit::{NSAlert, NSAlertStyle, NSApplication, NSEvent, NSEventMask};
     use objc2_foundation::NSString;
@@ -225,9 +233,10 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
 // Phase 33 Plan 03 (D-06): an optional 2-element `buttons` array renders a real
 // two-button confirm (`OkCancelCustom`) instead of the OK-only default. A 3-element array
 // renders `YesNoCancelCustom` (Phase 74 gap closure); a dismissal or unrecognised result is
-// `null`, never index 0. On macOS the three-button prompt is an in-process NSAlert (rfd's
-// parentless macOS path is an out-of-process CFUserNotification with no Esc for custom
-// labels); Esc is a dismissal (null), never an index.
+// `null`, never index 0. On macOS the two- and three-button prompts are an in-process NSAlert
+// (rfd's parentless macOS path is an out-of-process CFUserNotification with no Esc for custom
+// labels, which left Esc beeping on the two-button quit confirm until it joined the three-button
+// launch prompt on the NSAlert path); Esc is a dismissal (null), never an index.
 //
 // Returns the chosen button's index (`0` / `1`), or `null` when the dialog was
 // DISMISSED (Esc / window close) without a button -- platformApi maps `null` to the
@@ -236,7 +245,7 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
 // dismissal AND for buttons[1], so Esc on Windows/Linux resolved as buttons[1] -- the
 // destructive "Yes" for `askForceUninstall` and `handleExit`.
 //
-// The two-button case calls `rfd` directly, NOT the plugin's
+// On Windows and Linux the two-button case calls `rfd` directly, NOT the plugin's
 // `blocking_show_with_result()`: tauri-plugin-dialog 2.7.2's
 // `desktop::show_message_dialog` unconditionally remaps rfd's `Cancel` to
 // `Custom(<second label>)` for `OkCancelCustom` (a workaround for GTK), so through the
@@ -271,48 +280,53 @@ pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Valu
         // The plugin's own `From<MessageDialogKind> for rfd::MessageLevel`, so the
         // level matches what the OK-only path below renders.
         let level: rfd::MessageLevel = kind.into();
+        // rfd's parentless macOS path is an out-of-process CFUserNotification with no Esc for
+        // custom labels, so on macOS every custom-label prompt, two buttons (the quit confirm)
+        // as much as three (the launch prompt), is an in-process NSAlert with a scoped Esc
+        // monitor. rfd's message box is reached only on Windows and Linux.
         #[cfg(target_os = "macos")]
-        if let Some(l2) = &label2 {
-            // rfd's parentless macOS path is an out-of-process CFUserNotification with no Esc
-            // for custom labels, so three-button prompts use an in-process NSAlert instead.
-            let labels = [label0.clone(), label1.clone(), l2.clone()];
+        let choice = {
+            let mut labels = vec![label0, label1];
+            labels.extend(label2);
             let (tx, rx) = mpsc_channel::<Option<u8>>();
             app.run_on_main_thread(move || {
                 let choice = match objc2::MainThreadMarker::new() {
-                    Some(mtm) => {
-                        show_three_button_alert_macos(mtm, &title, &message, level, &labels)
-                    }
+                    Some(mtm) => show_button_alert_macos(mtm, &title, &message, level, &labels),
                     None => None,
                 };
                 let _ = tx.send(choice);
             })
             .map_err(|e| e.to_string())?;
-            let choice = rx.recv().map_err(|e| e.to_string())?;
-            return Ok(choice.map_or(Value::Null, Value::from));
-        }
-        let buttons = match &label2 {
-            Some(l2) => {
-                rfd::MessageButtons::YesNoCancelCustom(label0.clone(), label1.clone(), l2.clone())
-            }
-            None => rfd::MessageButtons::OkCancelCustom(label0.clone(), label1.clone()),
+            rx.recv().map_err(|e| e.to_string())?
         };
-        let (tx, rx) = mpsc_channel::<rfd::MessageDialogResult>();
-        app.run_on_main_thread(move || {
-            let shown = rfd::AsyncMessageDialog::new()
-                .set_title(&title)
-                .set_description(&message)
-                .set_level(level)
-                .set_buttons(buttons)
-                .show();
-            thread::spawn(move || {
-                let _ = tx.send(tauri::async_runtime::block_on(shown));
-            });
-        })
-        .map_err(|e| e.to_string())?;
-        let result = rx.recv().map_err(|e| e.to_string())?;
-        let choice = match label2 {
-            Some(l2) => three_button_choice(&result, &[label0, label1, l2]),
-            None => two_button_choice(&result, &label0, &label1),
+        #[cfg(not(target_os = "macos"))]
+        let choice = {
+            let buttons = match &label2 {
+                Some(l2) => rfd::MessageButtons::YesNoCancelCustom(
+                    label0.clone(),
+                    label1.clone(),
+                    l2.clone(),
+                ),
+                None => rfd::MessageButtons::OkCancelCustom(label0.clone(), label1.clone()),
+            };
+            let (tx, rx) = mpsc_channel::<rfd::MessageDialogResult>();
+            app.run_on_main_thread(move || {
+                let shown = rfd::AsyncMessageDialog::new()
+                    .set_title(&title)
+                    .set_description(&message)
+                    .set_level(level)
+                    .set_buttons(buttons)
+                    .show();
+                thread::spawn(move || {
+                    let _ = tx.send(tauri::async_runtime::block_on(shown));
+                });
+            })
+            .map_err(|e| e.to_string())?;
+            let result = rx.recv().map_err(|e| e.to_string())?;
+            match label2 {
+                Some(l2) => three_button_choice(&result, &[label0, label1, l2]),
+                None => two_button_choice(&result, &label0, &label1),
+            }
         };
         return Ok(choice.map_or(Value::Null, Value::from));
     }
