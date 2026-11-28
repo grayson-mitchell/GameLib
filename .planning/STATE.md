@@ -6,10 +6,10 @@ current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
 status: executing
 stopped_at: Completed 88.3-20-PLAN.md
-last_updated: "2026-11-28T08:53:47.396Z"
+last_updated: "2026-11-28T09:03:57.171Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: 15b7dab1a7efc11010a46145ce99f39a31af8a6c
+state_head: c5179c8137428ce392109741554606534b23d434
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 21 of 22
 Status: Executing Phase 88.3
-Last activity: 2026-11-28 - Completed quick task 261128-tot: checkWineBeforeLaunch lets a rejected wine discovery escape as a raw rejection instead of treating it as no wine found
+Last activity: 2026-11-28 - Completed quick task 261128-u6z: GOG library refreshes twice back to back when the connection returns after an offline launch (Epic and Amazon fixed too)
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1454,6 +1454,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-t0m | macOS shortcut add refuses a same-named `~/Applications/<title>.app` GameLib did not write (`MacAppRefused`, named in `refused`/`failed`, fixed-words log line) and replaces GameLib's own (proved by `is_gamelib_bundle`, removed by `clear_proven`, rewritten). Delta vs TS recorded in mac.rs/add.rs/golden_add.rs module docs. Todo closed; follow-ups filed (presence check reads foreign item as GameLib's; Linux/Windows writers overwrite foreign files). | 2026-11-28 | 14928d118, d002688b4, 6e469b79e, 0c35b55bf, 5219b815c | gamelib-shortcuts 209 passed / 0 failed / 1 ignored; fmt, clippy 1.99.1 -D warnings, planning-gates 12/12 green | [261128-t0m-refuse-or-replace-an-existing-same-named](./quick/261128-t0m-refuse-or-replace-an-existing-same-named/) |
 | 261128-thg | A non-string gamescope setting fails the whole launch prepare instead of that one flag | 2026-11-28 | 89677919e | — | [261128-thg-a-non-string-gamescope-setting-fails-the](./quick/261128-thg-a-non-string-gamescope-setting-fails-the/) |
 | 261128-tot | checkWineBeforeLaunch lets a rejected wine discovery escape as a raw rejection instead of treating it as no wine found | 2026-11-28 | 95836a275, 7b5c9ec42, 6bb732800 | — | [261128-tot-checkwinebeforelaunch-lets-a-rejected-wi](./quick/261128-tot-checkwinebeforelaunch-lets-a-rejected-wi/) |
+| 261128-u6z | GOG library refreshes twice back to back when the connection returns after an offline launch (Epic and Amazon fixed too) | 2026-11-28 | c5179c813 | — | [261128-u6z-gog-library-refreshes-twice-back-to-back](./quick/261128-u6z-gog-library-refreshes-twice-back-to-back/) |
 
 ## Deferred Items
 
