@@ -1303,6 +1303,22 @@ const flattenGlue = (glue: readonly GlueRow[]): SurvivorRow[] =>
     g.exports.map((name) => ({ file: g.file, name, deletedBy: g.deletedBy }))
   )
 
+/** The glue rows whose file the glue table does not list (WR-11: the gate and its self-test run this one predicate). */
+const strayGlueFiles = (
+  glue: readonly GlueRow[],
+  files: readonly string[]
+): GlueRow[] => glue.filter((g) => !files.includes(g.file))
+
+/** The glue rows that give no real reason (under 40 characters once trimmed). */
+const glueWithoutReason = (glue: readonly GlueRow[]): GlueRow[] =>
+  glue.filter((g) => g.reason.trim().length < 40)
+
+/** The glue rows whose deletion phase is outside the allowed set. */
+const glueOutsideAllowedPhases = (
+  glue: readonly GlueRow[],
+  phases: readonly number[]
+): GlueRow[] => glue.filter((g) => !phases.includes(g.deletedBy))
+
 /**
  * Both directions over everything Phase 88 leaves in TypeScript: every value export of the shim files is a schedule row (or the
  * `register*` helper a row names) or a glue export; every glue-only file's exports are all glue; and no schedule row or glue
@@ -1353,17 +1369,15 @@ describe('launchSurvivors', () => {
 
   it('every glue row is in a listed file, gives a reason and names a deletion phase from 90.2, 92, 96, 97 or 98', () => {
     expect(
-      LAUNCH_GLUE.filter((g) => !LAUNCH_GLUE_FILES.includes(g.file)).map(
-        (g) => g.file
-      )
+      strayGlueFiles(LAUNCH_GLUE, LAUNCH_GLUE_FILES).map((g) => g.file)
     ).toEqual([])
     expect(
-      LAUNCH_GLUE.filter((g) => g.reason.trim().length < 40).map(
+      glueWithoutReason(LAUNCH_GLUE).map(
         (g) => `${g.file}: ${g.exports.join(',')}`
       )
     ).toEqual([])
     expect(
-      LAUNCH_GLUE.filter((g) => !LAUNCH_GLUE_DELETED_BY.includes(g.deletedBy))
+      glueOutsideAllowedPhases(LAUNCH_GLUE, LAUNCH_GLUE_DELETED_BY)
         .map((g) => `${g.file}: ${String(g.deletedBy)}`)
         .sort()
     ).toEqual([])
@@ -1486,14 +1500,20 @@ describe('launchSurvivors', () => {
 
     it('self-test: a glue row in a file the table does not list, and a glue phase outside the allowed set, are found', () => {
       const stray = glue('src/backend/strayGlue.ts', ['x'])
+      const listed = glue(glueFile, ['x'])
+      // The same predicates the gate runs, over a planted row each.
+      expect(strayGlueFiles([stray, listed], LAUNCH_GLUE_FILES)).toEqual([
+        stray
+      ])
       expect(
-        [stray].filter((g) => !LAUNCH_GLUE_FILES.includes(g.file))
-      ).toHaveLength(1)
-      expect(
-        [{ ...stray, deletedBy: 88.3 }].filter(
-          (g) => !LAUNCH_GLUE_DELETED_BY.includes(g.deletedBy)
+        glueOutsideAllowedPhases(
+          [{ ...stray, deletedBy: 88.3 }, stray],
+          LAUNCH_GLUE_DELETED_BY
         )
-      ).toHaveLength(1)
+      ).toEqual([{ ...stray, deletedBy: 88.3 }])
+      expect(
+        glueWithoutReason([{ ...stray, reason: ' too short ' }, stray])
+      ).toEqual([{ ...stray, reason: ' too short ' }])
       expect(rowsDueIn([row(shim, 'a', 88.3)], 88.3)).toHaveLength(1)
     })
 
