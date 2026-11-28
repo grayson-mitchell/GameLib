@@ -28,7 +28,7 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::process::{BoxFuture, LineSink, ProcSpec, SpecOutput, SpecRunner};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_shortcuts::add::{add_with_desktop, steam_registration_wanted, AddArgs, AddOutcome};
-use gamelib_shortcuts::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
+use gamelib_shortcuts::ctx::{Platform, ShortcutPaths, ShortcutsCtx, ShortcutsLog};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
 use gamelib_shortcuts::launch_url::launch_url;
 use gamelib_shortcuts::notice;
@@ -1564,6 +1564,134 @@ async fn darwin_a_failed_applications_write_rejects_naming_both_paths_and_create
 }
 
 // ------------------------------------------------------------------- beyond the twins: the op's contract
+
+/// A log sink that keeps every line.
+#[derive(Default)]
+struct Lines(Mutex<Vec<String>>);
+
+impl ShortcutsLog for Lines {
+    fn line(&self, text: &str) {
+        self.0.lock().expect("the log").push(text.to_string());
+    }
+}
+
+/// The TS (and this port before quick 261128-t0m) created the `.app` folders over whatever stood at the
+/// Applications path and overwrote `Info.plist` and `run.sh`, keeping every other file. Quick 261128-t0m
+/// refuses an existing bundle GameLib cannot prove it wrote: it is named in `refused` and `failed`, nothing
+/// in it is touched, and no Desktop link is made. No recorded golden seeds an Applications bundle, so this
+/// is a Rust-only case, not a twin.
+#[tokio::test]
+async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is_refused_and_left_untouched(
+) {
+    const FOREIGN_PLIST: &str = "<plist/>\n";
+    const FOREIGN_RUN_SH: &str = "#!/bin/bash\necho foreign\n";
+    for seed in ["foreign run.sh", "no run.sh", "a regular file"] {
+        let (profile, ctx, ui) = mac_rig();
+        let log = Arc::new(Lines::default());
+        let ctx = ctx.with_log(log.clone());
+        let (desktop, menu) = mac_files(&profile, OUTCOME_TITLE);
+        fs::create_dir_all(menu.parent().expect("Applications")).expect("Applications");
+        match seed {
+            "foreign run.sh" => {
+                fs::create_dir_all(menu.join("Contents").join("MacOS")).expect("their bundle");
+                fs::create_dir_all(menu.join("Contents").join("Resources")).expect("their assets");
+                fs::write(menu.join("Contents").join("Info.plist"), FOREIGN_PLIST)
+                    .expect("their plist");
+                fs::write(run_sh(&menu), FOREIGN_RUN_SH).expect("their run.sh");
+                fs::write(
+                    menu.join("Contents").join("Resources").join("their.icns"),
+                    "their icon",
+                )
+                .expect("their icon");
+            }
+            "no run.sh" => {
+                fs::create_dir_all(menu.join("Contents").join("MacOS")).expect("their bundle");
+                fs::write(menu.join("Contents").join("Info.plist"), FOREIGN_PLIST)
+                    .expect("their plist");
+                fs::write(
+                    menu.join("Contents").join("MacOS").join("their-binary"),
+                    "their binary",
+                )
+                .expect("their binary");
+            }
+            _ => fs::write(&menu, "not a bundle").expect("a file at the bundle path"),
+        }
+        let before = snapshot(profile.root(), "Applications");
+        assert!(!before.is_empty(), "{seed}: something is seeded");
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), true, true, false, true),
+            None,
+        )
+        .await;
+
+        let bundle = menu.to_string_lossy().into_owned();
+        assert_eq!(
+            snapshot(profile.root(), "Applications"),
+            before,
+            "{seed}: untouched"
+        );
+        assert_eq!(out.refused, vec![bundle.clone()], "{seed}");
+        assert!(
+            out.failed.iter().any(|f| f.starts_with(&bundle)
+                && f.contains("is not a GameLib shortcut and was left in place")),
+            "{seed}: {:?}",
+            out.failed
+        );
+        assert!(out.written.is_empty(), "{seed}: {:?}", out.written);
+        assert!(
+            fs::symlink_metadata(&desktop).is_err(),
+            "{seed}: no Desktop item"
+        );
+        assert_eq!(
+            ui.notices(),
+            vec![(
+                "Shortcuts".to_string(),
+                notice::ADD_FAILED.default.to_string()
+            )],
+            "{seed}"
+        );
+        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
+        // (presence, not ownership). Filed as
+        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        let lines = log.0.lock().expect("the log").clone();
+        assert!(
+            lines.contains(
+                &"shortcuts add: an existing Applications bundle GameLib did not write was left in place"
+                    .to_string()
+            ),
+            "{seed}: {lines:?}"
+        );
+        let root = profile.root().to_string_lossy().into_owned();
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(&root) && !l.contains(OUTCOME_TITLE)),
+            "{seed}: a log line holds a path or a title: {lines:?}"
+        );
+
+        // A store manager's add rejects with the same named refusal.
+        let args = json!({
+            "game": outcome_game(),
+            "settings": { "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false },
+            "notify": false
+        });
+        let rejected = gamelib_shortcuts::dispatch("shortcuts_add", &[args], &ctx)
+            .await
+            .expect_err("a store manager's refused add rejects");
+        assert!(
+            rejected.starts_with("Could not write shortcuts: ")
+                && rejected.contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {rejected}"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Applications"),
+            before,
+            "{seed}: still untouched"
+        );
+    }
+}
 
 #[tokio::test]
 async fn a_dlc_writes_nothing_and_answers_from_the_disk() {
