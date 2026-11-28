@@ -13,6 +13,7 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::{dispatch, dispatch_sync, CLI_ONLY_OPS, OPS, TEST_OPS};
+use gamelib_proc::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
@@ -20,19 +21,22 @@ use serde_json::{json, Value};
 
 /// A `LaunchCtx` rooted in `root`, built the way `gamelib-launch-cli` builds one: nothing reads the real profile.
 fn launch_ctx(root: &Path, shutdown: Shutdown) -> Arc<LaunchCtx> {
-    let engine = Arc::new(EngineCtx::new(
-        Arc::new(StoreHost::new()),
-        Arc::new(SystemClock),
-        EnginePlatform::Linux,
-        EnginePaths {
-            app_folder: root.to_path_buf(),
-            user_data: root.to_path_buf(),
-            tools_path: root.join("tools"),
-            user_home: root.join("home"),
-            temp: root.join("temp"),
-        },
-        shutdown,
-    ));
+    let engine = Arc::new(
+        EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            EnginePlatform::Linux,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            shutdown,
+        )
+        .with_proc(Arc::new(SpecProcRunner)),
+    );
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
         None,
@@ -211,4 +215,252 @@ fn building_a_context_spawns_and_waits_on_nothing() {
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
     assert!(!ctx.snap);
     assert_eq!(ctx.platform, Platform::Linux);
+}
+
+/// The stub binary replayed through the real runner (`call_runner` over a `SpawnClass::Helper` child).
+#[cfg(feature = "harness")]
+mod stub {
+    use super::*;
+    use gamelib_core::process::Pipe;
+    use gamelib_launch::runner::call_runner::{
+        call_runner, run_abort, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
+    };
+    use gamelib_launch::runner::stream::OutputSink;
+    use gamelib_launch::runner::RunnerName;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    const STUB: &str = env!("CARGO_BIN_EXE_gamelib-legendary-stub");
+
+    fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Records what the observer sees, per pipe.
+    #[derive(Default)]
+    struct Recorder {
+        chunks: Mutex<Vec<(Pipe, String)>>,
+    }
+
+    impl Recorder {
+        fn text(&self, pipe: Pipe) -> String {
+            lock(&self.chunks)
+                .iter()
+                .filter(|(p, _)| *p == pipe)
+                .map(|(_, t)| t.as_str())
+                .collect()
+        }
+    }
+
+    impl OutputSink for Recorder {
+        fn chunk(&self, pipe: Pipe, text: &str) {
+            lock(&self.chunks).push((pipe, text.to_string()));
+        }
+    }
+
+    fn write_case(dir: &Path, chunks: &Value, meta: &Value) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("chunks.json"), chunks.to_string()).unwrap();
+        std::fs::write(dir.join("meta.json"), meta.to_string()).unwrap();
+    }
+
+    fn host(home: &FakeHome) -> RunnerHost {
+        let mut env: BTreeMap<String, String> = home
+            .env()
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string_lossy().into_owned()))
+            .collect();
+        // What a child needs to start at all; nothing of the real profile.
+        for key in ["PATH", "SystemRoot"] {
+            if let Ok(value) = std::env::var(key) {
+                env.insert(key.to_string(), value);
+            }
+        }
+        RunnerHost {
+            env,
+            path: String::new(),
+        }
+    }
+
+    fn call_args(case: &Path, record: &Path, config: &Path, abort_id: &str) -> RunnerCallArgs {
+        let env = [
+            ("GAMELIB_LEGENDARY_STUB_CASE", case),
+            ("GAMELIB_LEGENDARY_STUB_RECORD", record),
+            ("LEGENDARY_CONFIG_PATH", config),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string_lossy().into_owned()))
+        .collect();
+        RunnerCallArgs {
+            stream_id: String::new(),
+            command_parts: vec!["list".into(), "--json".into()],
+            runner: RunnerProps {
+                name: RunnerName::Legendary,
+                bin: STUB.into(),
+                dir: None,
+                log_prefix: "Legendary".into(),
+            },
+            env: gamelib_launch::runner::call_runner::EnvList(env),
+            wrappers: Vec::new(),
+            log_message_prefix: None,
+            log_targets: Vec::new(),
+            log_sanitizer: None,
+            abort_id: Some(abort_id.into()),
+            track_key: None,
+            cwd: None,
+            skip_error_handler: true,
+            observe: true,
+            spawn_class: SpawnClassArg::Helper,
+        }
+    }
+
+    async fn run(
+        ctx: &LegendaryCtx,
+        args: RunnerCallArgs,
+        home: &FakeHome,
+        sink: Arc<Recorder>,
+    ) -> ExecResult {
+        call_runner(&ctx.launch, args, &host(home), sink).await
+    }
+
+    #[tokio::test]
+    async fn a_case_is_replayed_to_each_pipe_with_its_exit_code_and_a_record() {
+        let home = FakeHome::new("legendary-stub-");
+        let ctx = ctx(&home);
+        let tmp = tempfile::tempdir().unwrap();
+        let case = tmp.path().join("case");
+        let chunks = json!([
+            { "pipe": "stdout", "text": "[cli] INFO: first line\n", "delayMs": 1 },
+            { "pipe": "stderr", "text": "[Core] WARN: a warning\n", "delayMs": 0 },
+            { "pipe": "stdout", "text": "Progress: 50.00%\r\n", "delayMs": 1000 },
+        ]);
+        write_case(
+            &case,
+            &chunks,
+            &json!({ "source": "synthetic", "exit": { "code": 3, "signal": null } }),
+        );
+        let record = tmp.path().join("record.json");
+        let config = home.root().join("legendaryConfig").join("legendary");
+        let sink = Arc::new(Recorder::default());
+        let started = Instant::now();
+        let result = run(
+            &ctx,
+            call_args(&case, &record, &config, "stub-replay"),
+            &home,
+            sink.clone(),
+        )
+        .await;
+
+        // A recorded delay is capped, so a long one costs nothing.
+        assert!(started.elapsed() < Duration::from_secs(20));
+        // Each pipe's text is the in-order concatenation of that pipe's chunks, CRLF included.
+        assert_eq!(
+            sink.text(Pipe::Stdout),
+            "[cli] INFO: first line\nProgress: 50.00%\r\n"
+        );
+        assert_eq!(sink.text(Pipe::Stderr), "[Core] WARN: a warning\n");
+        assert_eq!(result.error.as_deref(), Some("Process exited with code 3"));
+        assert_eq!(result.abort, None);
+
+        let recorded: Value =
+            serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+        assert_eq!(recorded["argv"], json!(["list", "--json"]));
+        assert_eq!(
+            recorded["legendaryConfigPath"],
+            json!(config.to_string_lossy())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_zero_exit_is_a_clean_result() {
+        let home = FakeHome::new("legendary-stub-");
+        let ctx = ctx(&home);
+        let tmp = tempfile::tempdir().unwrap();
+        let case = tmp.path().join("case");
+        write_case(
+            &case,
+            &json!([{ "pipe": "stdout", "text": "done\n", "delayMs": 0 }]),
+            &json!({ "exit": { "code": 0, "signal": null } }),
+        );
+        let record = tmp.path().join("record.json");
+        let config = home.root().join("cfg");
+        let sink = Arc::new(Recorder::default());
+        let result = run(
+            &ctx,
+            call_args(&case, &record, &config, "stub-clean"),
+            &home,
+            sink.clone(),
+        )
+        .await;
+        assert_eq!(result.error, None, "{result:?}");
+        assert_eq!(sink.text(Pipe::Stdout), "done\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_recorded_signal_is_raised_on_the_stub() {
+        let home = FakeHome::new("legendary-stub-");
+        let ctx = ctx(&home);
+        let tmp = tempfile::tempdir().unwrap();
+        let case = tmp.path().join("case");
+        write_case(
+            &case,
+            &json!([{ "pipe": "stderr", "text": "dying\n", "delayMs": 0 }]),
+            &json!({ "exit": { "code": null, "signal": "SIGTERM" } }),
+        );
+        let record = tmp.path().join("record.json");
+        let config = home.root().join("cfg");
+        let result = run(
+            &ctx,
+            call_args(&case, &record, &config, "stub-signal"),
+            &home,
+            Arc::new(Recorder::default()),
+        )
+        .await;
+        assert_eq!(
+            result.error.as_deref(),
+            Some("Process terminated with signal SIGTERM")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_held_stub_is_ended_by_run_abort() {
+        let home = FakeHome::new("legendary-stub-");
+        let ctx = ctx(&home);
+        let tmp = tempfile::tempdir().unwrap();
+        let case = tmp.path().join("case");
+        write_case(
+            &case,
+            &json!([{ "pipe": "stdout", "text": "working\n", "delayMs": 0 }]),
+            &json!({ "hold": true, "exit": { "code": 0, "signal": null } }),
+        );
+        let record = tmp.path().join("record.json");
+        let config = home.root().join("cfg");
+        let args = call_args(&case, &record, &config, "stub-hold");
+        let launch = ctx.launch.clone();
+        let home_ref = &home;
+        let sink = Arc::new(Recorder::default());
+        let call = run(&ctx, args, home_ref, sink.clone());
+        let abort = async {
+            // The stub writes its record first, so the file shows the child is running and the abort
+            // table holds the call's entry.
+            for _ in 0..400 {
+                if record.exists() && !sink.text(Pipe::Stdout).is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            assert!(
+                run_abort(&launch, "stub-hold"),
+                "the call was not registered"
+            );
+        };
+        let started = Instant::now();
+        let (result, ()) = tokio::join!(call, abort);
+        assert_eq!(result.abort, Some(true), "{result:?}");
+        assert_eq!(result.error, None);
+        assert!(started.elapsed() < Duration::from_secs(20));
+        assert_eq!(sink.text(Pipe::Stdout), "working\n");
+    }
 }
