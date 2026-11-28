@@ -22,5 +22,32 @@
       }
     ],
     "reason": "The TS line names the wine installation and interpolates the two library paths, which print as the word 'undefined' when unset. The Rust note logs fixed text through the engine log, which never carries a wine name or a path (T-88.1-12), so the line keeps its first and last sentence and drops the name and the 'Missing undefined and/or undefined!' middle. The level (error), the platform it fires on (Linux, never macOS) and the env map are unchanged."
+  },
+  {
+    "id": "wrappers-pairwise-010",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {
+      "error": "The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again."
+    },
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape setupWrappers, so the launch failed with no hint of which setting caused it. The Rust names the setting: the 1-based row of the wrapper command and what is wrong with its arguments, in fixed text that never carries the arguments or the wrapper path. prepareLaunch refuses the same launch first with that text as its failureReason, which the managers show in the Launch aborted dialog. The shlex-split-* rows keep npm shlex's own messages: split itself is unchanged."
+  },
+  {
+    "id": "wrappers-pairwise-012",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {
+      "error": "The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again."
+    },
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape setupWrappers, so the launch failed with no hint of which setting caused it. The Rust names the setting: the 1-based row of the wrapper command and what is wrong with its arguments, in fixed text that never carries the arguments or the wrapper path. prepareLaunch refuses the same launch first with that text as its failureReason, which the managers show in the Launch aborted dialog. The shlex-split-* rows keep npm shlex's own messages: split itself is unchanged."
+  },
+  {
+    "id": "wrappers-pairwise-018",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {
+      "error": "The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again."
+    },
+    "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape setupWrappers, so the launch failed with no hint of which setting caused it. The Rust names the setting: the 1-based row of the wrapper command and what is wrong with its arguments, in fixed text that never carries the arguments or the wrapper path. prepareLaunch refuses the same launch first with that text as its failureReason, which the managers show in the Launch aborted dialog. The shlex-split-* rows keep npm shlex's own messages: split itself is unchanged."
   }
 ]

@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use super::deps::PrepareDeps;
 use super::settings_log::{filter_game_settings_for_log, js_truthy};
 use crate::builders::gamescope::{build_gamescope_command, GamescopeSettings};
+use crate::builders::wrappers::{check_wrapper_options, WrapperVariable};
 use crate::ctx::LaunchCtx;
 
 /// A runner name, one of the closed set of five.
@@ -296,6 +297,26 @@ pub async fn prepare_launch(
     )])]));
 
     let offline = Some(offline_mode);
+    let failed = |reason: String, log: Vec<LogEntry>| PrepareLaunchReply {
+        success: false,
+        failure_reason: Some(reason),
+        log,
+        ..PrepareLaunchReply::default()
+    };
+
+    // A wrapper command whose arguments do not split would make `setupWrappers` reject, on every platform
+    // and after the game's prefix work, with no hint of which row. Refuse it here, naming the row (quick
+    // 261129-adw). A list that is absent, null or of another shape is not checked: `launch_setup_wrappers`
+    // keeps answering `bad-args` for it, so this adds no new failure class.
+    if let Some(options) = settings
+        .get("wrapperOptions")
+        .and_then(|list| serde_json::from_value::<Vec<WrapperVariable>>(list.clone()).ok())
+    {
+        if let Err(unreadable) = check_wrapper_options(&options) {
+            return Ok(failed(unreadable.message(), log));
+        }
+    }
+
     // If we are not on Linux, we can return here.
     if platform != Platform::Linux {
         return Ok(PrepareLaunchReply {
@@ -310,13 +331,6 @@ pub async fn prepare_launch(
     let mut mango_hud_command: Vec<String> = Vec::new();
     let mut game_mode_bin: Option<String> = None;
     let mut game_scope_command: Vec<String> = Vec::new();
-    let failed = |reason: String, log: Vec<LogEntry>| PrepareLaunchReply {
-        success: false,
-        failure_reason: Some(reason),
-        log,
-        ..PrepareLaunchReply::default()
-    };
-
     if settings_flag(settings, "showMangohud") && !host.steam_deck_game_mode {
         let Some(bin) = deps.search_on_path("mangohud") else {
             let mut reason =

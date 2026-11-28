@@ -1061,7 +1061,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_wrappers_op_answers_the_list_and_the_recorded_quote_error() {
+    async fn the_wrappers_op_answers_the_list_and_a_quote_error_naming_the_row() {
         let home = FakeHome::new("launch-lib-");
         let ctx = ctx(&home);
         let got = dispatch(
@@ -1094,7 +1094,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             err,
-            "launch_setup_wrappers:Got EOF while in a quoted string"
+            "launch_setup_wrappers:The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again."
         );
     }
 
@@ -1324,6 +1324,49 @@ mod tests {
         );
         assert!(refused.get("offlineMode").is_none());
         assert!(!refused["log"].as_array().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_prepare_op_refuses_a_wrapper_argument_it_cannot_split_naming_the_row() {
+        let home = FakeHome::new("launch-lib-");
+        let ctx = ctx(&home);
+        let wrappers = |second_args: &str| {
+            prepare_args(json!({"settings": {
+                "offlineMode": false,
+                "wrapperOptions": [
+                    {"exe": "nice", "args": "-n 5"},
+                    {"exe": "/home/someone/bin/wrap", "args": second_args},
+                ],
+            }}))
+        };
+        let refused = dispatch(
+            "launch_prepare",
+            &[wrappers("--opt \"secret-arg"), json!({})],
+            &ctx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(refused["success"], json!(false));
+        assert_eq!(
+            refused["failureReason"],
+            json!("The arguments of wrapper command 2 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again.")
+        );
+        assert!(!refused["log"].as_array().unwrap().is_empty());
+        // The refusal text never carries the typed arguments or the wrapper path. (The log's own "Game
+        // Settings:" line shows the settings, as it always has, so the check is on the reason alone.)
+        let reason = refused["failureReason"].as_str().unwrap();
+        assert!(!reason.contains("secret-arg"), "{reason}");
+        assert!(!reason.contains("--opt"), "{reason}");
+        assert!(!reason.contains("/home/someone"), "{reason}");
+
+        let launched = dispatch(
+            "launch_prepare",
+            &[wrappers("--opt \"secret-arg\""), json!({})],
+            &ctx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(launched["success"], json!(true));
     }
 
     #[tokio::test]
