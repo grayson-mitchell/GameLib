@@ -482,6 +482,25 @@ describe('LogWriter facade over the forwarder', () => {
       expect(rotates[0]).toBe(true)
     })
 
+    it('a claimed rotation handed back to the forwarder is no longer reported as claimed (WR-09)', async () => {
+      const { index, LogWriter } = load()
+      const writeStringFirst = new LogWriter(GAME, false, {
+        rotationOwed: true
+      })
+      await expect(
+        writeStringFirst.writeString(Promise.reject(new Error('x')))
+      ).rejects.toThrow('x')
+      expect(writeStringFirst.rotationClaimed).toBe(false)
+      const structuredFirst = new LogWriter(
+        { ...GAME, appName: 'Other Game' } as LogFrameTarget,
+        false,
+        { rotationOwed: true }
+      )
+      await structuredFirst.logInfo(Promise.reject(new Error('y')))
+      await index.flushLogForwarder()
+      expect(structuredFirst.rotationClaimed).toBe(false)
+    })
+
     it('a facade that writes nothing leaves the rotation unclaimed', async () => {
       const { LogWriter } = load()
       const w = new LogWriter(GAME, false, { rotationOwed: true })

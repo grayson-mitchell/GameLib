@@ -105,7 +105,10 @@ export default class LogWriter {
     return this.#target
   }
 
-  /** Whether this writer claimed a rotation (its first accepted entry, or a hand-off): read-only, never resets. */
+  /**
+   * Whether this writer holds a claimed rotation (its first accepted entry, or a hand-off): read-only. It goes back to
+   * false only when the claiming entry never reached a frame and the rotation was handed back to the forwarder.
+   */
   public get rotationClaimed(): boolean {
     return this.#rotationClaimed
   }
@@ -116,6 +119,15 @@ export default class LogWriter {
     this.#rotatePending = false
     if (rotate) this.#rotationClaimed = true
     return rotate
+  }
+
+  /**
+   * The claimed rotation did not reach a frame (its Promise message rejected): the forwarder owes it again and this
+   * writer no longer reports having claimed it, so the answer to the funnel follows what reached a frame (WR-09).
+   */
+  #giveRotationBack(): void {
+    oweLogRotation(this.#target)
+    this.#rotationClaimed = false
   }
 
   /**
@@ -164,8 +176,9 @@ export default class LogWriter {
     const link = this.#tail
       .then(() => message)
       .then(send, (error: unknown) => {
-        // The entry never reaches a frame, so its rotation is not spent: the next write carries it.
-        if (rotate) oweLogRotation(this.#target)
+        // The entry never reaches a frame, so its rotation is not spent: the next write carries it. The claim
+        // goes back with it, so a hand-off reports `rotationClaimed` false and Rust rotates (WR-09).
+        if (rotate) this.#giveRotationBack()
         throw error
       })
     // The chain survives a rejected message; the caller of THIS write still sees the rejection.
@@ -234,7 +247,7 @@ export default class LogWriter {
               logLine(this.#target, rotate, level, prefix, text, at)
             },
             () => {
-              if (rotate) oweLogRotation(this.#target)
+              if (rotate) this.#giveRotationBack()
             }
           )
       )
