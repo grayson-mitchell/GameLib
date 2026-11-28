@@ -4,13 +4,15 @@
  * Windows only: every describe is skipped elsewhere, so the ubuntu CI never runs this file.
  * Real temp files, an injected recording spawnAsync; no module is mocked and nothing is spawned.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { initHeadless } from 'backend/logger'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import setup, { type SetupDeps } from '../setup'
+import GOGGame from '../games'
+import type { GOGManagerDeps } from '../library'
 import { deriveGogPaths } from '../constants'
 
 const winDescribe = process.platform === 'win32' ? describe : describe.skip
@@ -63,8 +65,12 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function build(): { deps: SetupDeps; calls: SpawnCall[] } {
+  function build(opts: { codes?: number[] } = {}): {
+    deps: SetupDeps
+    calls: SpawnCall[]
+  } {
     const calls: SpawnCall[] = []
+    const codes = [...(opts.codes ?? [])]
     const info = {
       app_name: ID,
       title: 'Some Game',
@@ -86,7 +92,8 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
       appRuntime: { events: { emit: () => undefined } },
       spawnAsync: (command: string, args: string[]) => {
         calls.push({ command, args })
-        return Promise.resolve({ code: 0, stdout: '', stderr: '' })
+        const code = codes.shift() ?? 0
+        return Promise.resolve({ code, stdout: '', stderr: code ? 'x' : '' })
       }
     } as unknown as SetupDeps
     return { deps, calls }
@@ -102,7 +109,9 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   it('runs the interpreter and both redists under one elevated spawn', async () => {
     const { deps, calls } = build()
 
-    await setup(deps, ID)
+    await expect(setup(deps, ID)).resolves.toEqual({
+      failedElevatedSteps: 0
+    })
 
     expect(calls).toHaveLength(1)
     expect(calls[0]?.command).toBe('powershell')
@@ -126,7 +135,9 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   it('queues only the interpreter step when redists are skipped, and elevates it directly', async () => {
     const { deps, calls } = build()
 
-    await setup(deps, ID, undefined, false)
+    await expect(setup(deps, ID, undefined, false)).resolves.toEqual({
+      failedElevatedSteps: 0
+    })
 
     expect(calls).toHaveLength(1)
     const args = calls[0]?.args as string[]
@@ -135,4 +146,137 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     expect(args[3]).toContain('scriptinterpreter.exe')
     expect(args[3]).toContain('-Verb RunAs')
   })
+
+  it('resolves the failed count when the elevated launch exits non-zero', async () => {
+    const { deps, calls } = build({ codes: [1] })
+
+    await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 1 })
+
+    expect(calls).toHaveLength(1)
+  })
 })
+
+winDescribe(
+  '261129-21q GOGGame.install reports a declined setup prompt as a failed install',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'gamelib-gog-install-declined-'))
+    const paths = createTestAppPaths(root)
+    const { gogdlConfigPath, gogRedistPath } = deriveGogPaths(paths)
+    const gamesRoot = join(root, 'games')
+    const installPath = join(gamesRoot, 'Some Game')
+
+    beforeAll(() => {
+      initHeadless()
+      mkdirSync(installPath, { recursive: true })
+      mkdirSync(join(gogdlConfigPath, 'manifests'), { recursive: true })
+      mkdirSync(join(gogRedistPath, '__redist', 'ISI'), { recursive: true })
+      writeFileSync(
+        join(gogdlConfigPath, 'manifests', ID),
+        JSON.stringify({
+          version: 2,
+          scriptInterpreter: true,
+          dependencies: [],
+          products: [{ productId: ID }]
+        })
+      )
+      writeFileSync(
+        join(gogRedistPath, '__redist', 'ISI', 'scriptinterpreter.exe'),
+        'x'
+      )
+      writeFileSync(
+        join(gogRedistPath, '.gogdl-redist-manifest'),
+        JSON.stringify({ depots: [] })
+      )
+    })
+
+    afterAll(() => {
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    it('resolves error, drops the installed record and keeps the files', async () => {
+      let installed: { appName: string }[] = []
+      let refreshed = 0
+      const sent: [string, unknown][] = []
+      const spawns: string[][] = []
+      const info: Record<string, unknown> = {
+        app_name: ID,
+        title: 'Some Game',
+        folder_name: 'Some Game',
+        is_installed: false,
+        install: { is_dlc: false }
+      }
+      const deps = {
+        paths,
+        config: { getSettings: () => ({}) },
+        onlineMonitor: { isOnline: () => true },
+        gogRuntime: {
+          credentials: {
+            getFresh: () =>
+              Promise.resolve({
+                access_token: 't',
+                refresh_token: 'r',
+                expires_in: 3600,
+                loginTime: Date.now(),
+                user_id: 'u',
+                username: 'n'
+              })
+          },
+          resumeBaselines: { clearResumeBaseline: () => undefined }
+        },
+        stores: {
+          gog: {
+            privateBranchesStore: { get: () => '' },
+            installedGamesStore: {
+              get: () => installed,
+              set: (_key: string, value: { appName: string }[]) => {
+                installed = value
+              }
+            }
+          }
+        },
+        libraryManagers: {
+          gog: {
+            runRunnerCommand: () => Promise.resolve({ stdout: '', stderr: '' }),
+            getInstallInfo: () =>
+              Promise.resolve({
+                game: { version: '1.0', buildId: '42' },
+                manifest: { versionEtag: 'e' }
+              }),
+            getGameInfo: () => info,
+            refreshInstalled: () => {
+              refreshed++
+            }
+          }
+        },
+        gameConfigs: { get: () => ({ config: {} }) },
+        sendFrontendMessage: (channel: string, payload: unknown) => {
+          sent.push([channel, payload])
+        },
+        appRuntime: { events: { emit: () => undefined } },
+        spawnAsync: (_command: string, args: string[]) => {
+          spawns.push(args)
+          return Promise.resolve({ code: 1, stdout: '', stderr: 'x' })
+        }
+      } as unknown as GOGManagerDeps
+
+      const result = await new GOGGame(ID, deps).install({
+        path: gamesRoot,
+        platformToInstall: 'Windows',
+        installLanguage: 'en-US',
+        installDlcs: []
+      })
+
+      expect(result.status).toBe('error')
+      expect(typeof result.error).toBe('string')
+      expect(spawns).toHaveLength(1)
+      expect(installed.some((entry) => entry.appName === ID)).toBe(false)
+      expect(info.is_installed).toBe(false)
+      expect(info.install).toEqual({ is_dlc: false })
+      expect(refreshed).toBeGreaterThan(0)
+      expect(sent.some(([channel]) => channel === 'pushGameToLibrary')).toBe(
+        true
+      )
+      expect(existsSync(installPath)).toBe(true)
+    })
+  }
+)
