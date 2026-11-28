@@ -4,6 +4,10 @@
 //! The file is `<app_folder>/launches/<runner>-<appName>.out`, created by GameLib (mode 0600 on unix) and
 //! truncated before the game is spawned. The game's two streams share the one file, so a chunk read from
 //! it cannot be told apart by pipe: the runner reports every chunk as stdout.
+//!
+//! Lifecycle: created and truncated before the spawn; kept while the game can still be re-adopted (a
+//! GameLib crash, a run dropped by the shutdown token with the game left running, a re-adopted game that
+//! is still running); removed once the tail has drained it and the game is over ([`discard_capture`]).
 
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -11,6 +15,8 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::watch;
+
+use gamelib_log::{Level, Prefix};
 
 use crate::ctx::LaunchCtx;
 use crate::runner::RunnerName;
@@ -59,6 +65,30 @@ pub fn capture_path(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) -> Path
 /// [`capture_file_labelled`] under the context's app folder.
 pub fn capture_path_labelled(ctx: &LaunchCtx, label: &str, name: &str) -> PathBuf {
     capture_file_labelled(&ctx.engine.paths.app_folder, label, name)
+}
+
+/// Removes a capture file once its game is over and its tail has drained it. A regular file only: a
+/// missing path is already done, and a symlink or a folder at the path is refused and left alone (never
+/// followed, never recursive).
+pub fn remove_capture(path: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_file() => std::fs::remove_file(path),
+        Ok(_) => Err(io::ErrorKind::InvalidInput.into()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// [`remove_capture`] that never fails the caller: a file that could not be removed is one fixed line in
+/// `gamelib.log`, carrying the error kind and no path, name, pid or captured text.
+pub fn discard_capture(ctx: &LaunchCtx, path: &Path) {
+    if let Err(e) = remove_capture(path) {
+        ctx.log_sink.general(
+            Prefix::Backend,
+            Level::Warning,
+            &format!("Game output file not removed ({})", e.kind()),
+        );
+    }
 }
 
 /// Creates the capture file's folder and the file itself, empty: an earlier run's output is truncated away
@@ -203,6 +233,37 @@ mod tests {
             path.parent(),
             Some(Path::new("/app").join("launches").as_path())
         );
+    }
+
+    #[test]
+    fn a_drained_capture_is_removed_and_only_a_regular_file_is() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("gog-x.out");
+        std::fs::write(&path, "output").expect("write");
+        remove_capture(&path).expect("removes a regular file");
+        assert!(!path.exists());
+        remove_capture(&path).expect("a missing path is already done");
+        // A folder at the path is refused, not removed.
+        let folder = dir.path().join("gog-folder.out");
+        std::fs::create_dir(&folder).expect("folder");
+        assert_eq!(
+            remove_capture(&folder).expect_err("refused").kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert!(folder.is_dir());
+        #[cfg(unix)]
+        {
+            let victim = dir.path().join("victim.txt");
+            std::fs::write(&victim, b"keep").expect("victim");
+            let link = dir.path().join("gog-link.out");
+            std::os::unix::fs::symlink(&victim, &link).expect("symlink");
+            assert_eq!(
+                remove_capture(&link).expect_err("refused").kind(),
+                io::ErrorKind::InvalidInput
+            );
+            assert_eq!(std::fs::read(&victim).expect("victim"), b"keep");
+            assert!(link.symlink_metadata().is_ok());
+        }
     }
 
     #[test]

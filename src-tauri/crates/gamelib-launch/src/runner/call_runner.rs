@@ -585,7 +585,11 @@ impl Run {
         };
         let handle = match self.ctx.game_spawner.spawn(&spawn) {
             Ok(handle) => handle,
-            Err(e) => return self.classify_failure(&format!("spawn {}: {e}", self.program), false),
+            Err(e) => {
+                // No game exists, so the empty file the spawn was to fill has nothing to keep for.
+                capture::discard_capture(&self.ctx, &path);
+                return self.classify_failure(&format!("spawn {}: {e}", self.program), false);
+            }
         };
         self.output.spawned(handle.pid);
         let id = self.ctx.registry.register_game(
@@ -632,6 +636,10 @@ impl Run {
                 }
             }
         };
+        // Reached only on `Ended::Finished`: the tail has drained the file to its end and the game is over,
+        // so nothing can re-adopt it and nothing reads the file again. A shutdown, a dropped run or a crash
+        // never gets here, and the file stays for the re-adoption.
+        capture::discard_capture(&self.ctx, &path);
         let joined = format!(
             "{}{}",
             lock(&self.stdout).trimmed(),

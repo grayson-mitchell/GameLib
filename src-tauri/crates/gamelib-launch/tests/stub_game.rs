@@ -296,25 +296,17 @@ async fn launch_tails_output_and_waits_for_the_grandchild() {
         "runnerSpawned names the leader"
     );
 
-    // The capture file: private, and holding the 20 lines (stdout and stderr share it).
+    // The capture file is gone: the run drained it to its end (the sink and the log writer below hold
+    // every line, so the drain happened) and then removed it.
     let capture = capture_file(
         &home.root().join(".config").join("GameLib"),
         RunnerName::Sideload,
         "launch-tail",
     );
-    assert_eq!(
-        std::fs::read_to_string(&capture).expect("capture file"),
-        expected_lines(20)
+    assert!(
+        !capture.exists(),
+        "a finished game run must remove its capture file"
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&capture)
-            .expect("meta")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600, "the capture file must be 0600");
-    }
 
     // The sink saw the same bytes, in order, and the window (the result) holds them.
     let streamed: String = lock(&recorded.chunks)
@@ -422,6 +414,15 @@ fn parent_sigkill_leaves_the_game_running() {
         file_len(&capture) > before
     });
     assert!(probe::is_alive(game[0]) && probe::is_alive(game[1]));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&capture)
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "the capture file must be 0600");
+    }
 
     // Another process ends the tree, with the stamp probed at launch.
     let stamp = stamp.expect("the game's start stamp");
@@ -432,6 +433,11 @@ fn parent_sigkill_leaves_the_game_running() {
     wait_until("the game and its child to end", || {
         !probe::is_alive(game[0]) && !probe::is_alive(game[1])
     });
+    // Nothing in GameLib ran after the crash, so the file is left for a re-adoption.
+    assert!(
+        capture.exists(),
+        "a crash must leave the capture file in place"
+    );
 }
 
 /// Starts the stub game as a game-class call on its own task and waits until it is registered, its pids are
@@ -521,6 +527,16 @@ async fn quit_kill_ends_the_game_tree_and_reads_as_abort() {
     let result = finished(run).await;
     assert_eq!(result.error, None, "a kill is not an error: {result:?}");
     assert_eq!(result.abort, Some(true));
+    // The game is over and the tail drained: its capture file is gone.
+    assert!(
+        !capture_file(
+            &home.root().join(".config").join("GameLib"),
+            RunnerName::Sideload,
+            "quit-kill"
+        )
+        .exists(),
+        "a game ended by the quit's kill must not leave its capture file"
+    );
     assert_eq!(
         dispatch("launch_games_running", &[], &ctx).await,
         Ok(serde_json::json!(false))
@@ -536,6 +552,38 @@ async fn quit_kill_ends_the_game_tree_and_reads_as_abort() {
         .shutdown
         .drain(Duration::from_millis(50))
         .is_empty());
+}
+
+/// A run dropped by the shutdown token stops tailing and signals nothing: the game keeps running and its
+/// capture file stays, for a re-adoption to find.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_run_dropped_by_the_shutdown_keeps_its_capture_file() {
+    let home = FakeHome::new("stub-game-keep-capture-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let mut strays = Strays(Vec::new());
+    let (run, game) = start_game(&ctx, &recorded, &home, "keep-capture", &mut strays).await;
+    let capture = capture_file(
+        &home.root().join(".config").join("GameLib"),
+        RunnerName::Sideload,
+        "keep-capture",
+    );
+    wait_async("the game to write its capture file", || {
+        file_len(&capture) > 0
+    })
+    .await;
+
+    ctx.engine.shutdown.token().cancel();
+    let result = finished(run).await;
+    assert_eq!(result.abort, Some(true), "a shutdown reads as an abort");
+    assert!(
+        probe::is_alive(game[0]),
+        "the shutdown must leave the game running"
+    );
+    assert!(
+        capture.exists(),
+        "a run dropped by the shutdown must keep the capture file"
+    );
 }
 
 /// The TS filter: a runner or key that matches nothing ends nothing and leaves the game running; the game's
