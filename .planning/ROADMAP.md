@@ -1191,7 +1191,7 @@ Plans:
 **Goal**: Steam library state, game sessions and update detection live in one Rust owner, and the TypeScript poll event machinery is gone.
 **Requirements**: STM-01
 **Depends on**: Phase 88.3
-**Research flag**: Needs deeper research (Phase 80 open warnings A-WR-01, A-WR-02 and the poison-event cap resolved first or inside)
+**Research flag**: Done (`89-RESEARCH.md`; Phase 80 warnings A-WR-01 and A-WR-02 closed in 89-02, the poison-event cap retires with the outbox, D-08)
 **Success Criteria** (what must be TRUE):
   1. The Steam library, installed state, game sessions and update-available badges update live in the UI with no TypeScript state owner
   2. The Phase 80 state-event handler, the outbox/ack/seq code and the `polls=ts` fallback are deleted from the repo

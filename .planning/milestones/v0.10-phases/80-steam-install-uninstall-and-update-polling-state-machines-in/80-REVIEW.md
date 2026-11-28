@@ -552,3 +552,36 @@ _Reviewed: 2026-11-16T09:36:47Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
 
+
+## Closure (Phase 89, 2026-11-28)
+
+Phase 89 plan 89-02 closes the two warnings the re-review left open and files the findings that survive.
+
+**A-WR-01 (a nested or trailing-separator *other* manifest is not detected): closed.** Fixed by `c4a444479` (the other
+manifests' installdir is reduced to its top-level folder under `common/`, and an unparseable one counts as a conflict).
+89-02 checked it against the review's full case list and added the cases no test named, in
+`src-tauri/crates/gamelib-steampoll/tests/acf_copies_security.rs`:
+`keeps_shared_dir_when_other_installdir_has_dot_segment`, `case_differing_other_spelling_is_a_conflict` (macOS and
+Windows), `case_differing_other_spelling_is_distinct_on_linux`, `trailing_dot_or_space_is_distinct_on_unix`,
+`nul_in_other_installdir_is_a_conflict` and `alternate_data_stream_form_is_a_conflict`. Each passed against the existing
+code with no production change. The older tests (`keeps_shared_dir_when_other_installdir_is_nested`, `..._with_backslash`,
+`..._has_trailing_separator`, `..._has_dot_prefix`, `..._has_trailing_dot_or_space` on Windows, `..._is_unparseable`)
+already covered the rest.
+
+**A-WR-02 (`stop()` racing between `start()`'s unlock and `register` orphans a poller): closed.** Fixed by `4a4100057`
+(the running poll registers inside `start()`'s state lock and keeps its token for `stop()`), pinned by
+`start_racing_stop_on_other_threads_never_orphans_a_poller` in `tests/running.rs` (28 passed at closure). No interleave
+case is missing.
+
+**Findings filed as todos** (all in `.planning/todos/pending/`):
+
+| Finding | Todo |
+| --- | --- |
+| A-IN-01 | `2026-11-28-steampoll-remove-file-result-ignored.md` |
+| A-IN-02 | `2026-11-28-steampoll-dead-canon-root-parent-check.md` |
+| A-IN-04 | `2026-11-28-steampoll-pending-outcome-take-before-retarget-guard.md` |
+| A-IN-05 | `2026-11-28-steampoll-cli-enables-testing-feature.md` |
+| IN-03 | `2026-11-28-cancelled-running-poll-emits-after-stop.md` |
+| IN-04 | `2026-11-28-steampoll-installdir-case-fold-ignores-unicode-normalization.md` |
+
+IN-01, IN-02 and A-IN-03 (the outbox log growth and the replay skip) retire with the outbox (Phase 89 D-08).

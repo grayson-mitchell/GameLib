@@ -72,7 +72,8 @@ metadata fetch path and its limiter (D-05, Phase 90); the bridge (95–97).
 - **D-07:** **A-WR-01 and A-WR-02 are verified, then closed.** Both were fixed after the re-review
   was written: `c4a444479` (other manifests' installdir reduced to the top-level folder; test in
   `gamelib-steampoll/tests/acf_copies_security.rs`) and `4a4100057` (running poll registered
-  inside `start()`'s state lock; 8-thread barrier test in `tests/install_loop.rs`). The TS bottle
+  inside `start()`'s state lock; pinned by `start_racing_stop_on_other_threads_never_orphans_a_poller`
+  in `tests/running.rs` (corrected 2026-11-28 by 89-02)). The TS bottle
   path is guarded by C/EXTRA-01 (`gameUninstall.ts` refuses a nested installdir). Research checks
   each fix against the review's full case list: `Studio/GameB`, `Studio/`, `.\Studio`, the
   Windows `Studio.`/`Studio ` forms, and the start/stop interleave. Any missing case is added as a
