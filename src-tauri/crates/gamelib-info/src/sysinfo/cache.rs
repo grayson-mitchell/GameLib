@@ -204,4 +204,72 @@ mod tests {
         assert_eq!(cpu(third), "b");
         assert_eq!(fetches.load(Ordering::SeqCst), 2);
     }
+
+    #[tokio::test]
+    async fn a_forced_read_that_is_not_kept_does_not_replace_the_kept_value() {
+        let cache = SystemInfoCache::new();
+        assert_eq!(cpu(cache.get(true, async { Ok(info("a")) }).await), "a");
+        let forced = cache
+            .get_keeping(false, async { Ok((info("b"), false)) })
+            .await;
+        assert_eq!(cpu(forced), "b");
+        let fetches = AtomicUsize::new(0);
+        let later = cache
+            .get(true, async {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Ok(info("c"))
+            })
+            .await;
+        assert_eq!(cpu(later), "a");
+        assert_eq!(fetches.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_waiter_on_a_read_that_is_not_kept_gets_its_value() {
+        let cache = Arc::new(SystemInfoCache::new());
+        let (gate, open) = tokio::sync::oneshot::channel::<()>();
+        let (started, leader_started) = tokio::sync::oneshot::channel::<()>();
+        let leader = {
+            let cache = Arc::clone(&cache);
+            tokio::spawn(async move {
+                cache
+                    .get_keeping(true, async {
+                        let _ = started.send(());
+                        let _ = open.await;
+                        Ok((info("a"), false))
+                    })
+                    .await
+            })
+        };
+        leader_started.await.unwrap();
+        let waiter_fetches = Arc::new(AtomicUsize::new(0));
+        let waiter = {
+            let cache = Arc::clone(&cache);
+            let fetches = Arc::clone(&waiter_fetches);
+            tokio::spawn(async move {
+                cache
+                    .get(true, async move {
+                        fetches.fetch_add(1, Ordering::SeqCst);
+                        Ok(info("own"))
+                    })
+                    .await
+            })
+        };
+        // Let the waiter reach the in-flight read before the leader finishes.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        gate.send(()).unwrap();
+        let both = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            (leader.await.unwrap(), waiter.await.unwrap())
+        })
+        .await
+        .expect("both reads finished");
+        assert_eq!(cpu(both.0), "a");
+        assert_eq!(cpu(both.1), "a");
+        assert_eq!(waiter_fetches.load(Ordering::SeqCst), 0);
+        // Not kept: the next read fetches.
+        assert_eq!(
+            cpu(cache.get(true, async { Ok(info("next")) }).await),
+            "next"
+        );
+    }
 }

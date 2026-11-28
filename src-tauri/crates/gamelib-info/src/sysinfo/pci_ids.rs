@@ -131,7 +131,10 @@ async fn lookup_key(
 }
 
 /// `lookupDeviceString`: with both subsystem ids, the sub-id name first, then the plain one, written
-/// back under the sub-id key so the next run does not ask again.
+/// back under the sub-id key so the next run does not ask again. The write-back happens only after a
+/// definite no-answer for the sub-id key, never after a sub-id lookup that failed or was cut off by the
+/// deadline: the deadline makes cut-off sub-id lookups common for the second and later GPUs, and saving
+/// the generic name there would pin it under the sub-id key for the 7-day cache life.
 pub async fn lookup_device_string(
     caches: &PciCaches,
     resolver: &dyn TxtResolver,
@@ -157,7 +160,10 @@ pub async fn lookup_device_string(
     let plain = lookup_key(&caches.device, resolver, &plain_key, deadline).await?;
     Ok(match plain {
         TxtAnswer::Found(name) => {
-            caches.device.set(&sub_key, Json::Str(name.clone()))?;
+            // Only a definite no-answer for the sub-id key saves the plain name under it.
+            if sub == TxtAnswer::NoAnswer {
+                caches.device.set(&sub_key, Json::Str(name.clone()))?;
+            }
             TxtAnswer::Found(name)
         }
         TxtAnswer::Failed => TxtAnswer::Failed,
@@ -427,6 +433,88 @@ mod tests {
                 Script::Found("Advanced Micro Devices, Inc. [AMD/ATI]"),
             ),
         ]);
+        let result = named(
+            &caches,
+            &resolver,
+            vec![gpu("73bf", None)],
+            Duration::from_secs(1),
+        )
+        .await;
+        assert!(result.gpus.is_empty());
+        assert!(result.complete);
+    }
+
+    const AMD: &str = "Advanced Micro Devices, Inc. [AMD/ATI]";
+
+    #[tokio::test]
+    async fn a_failed_sub_id_lookup_is_not_written_back_but_a_missing_one_is() {
+        let sub_key = "5678_1234_73bf_1002";
+        for (sub, saved) in [(Script::Failed, false), (Script::NoAnswer, true)] {
+            let home = FakeHome::new("pci-ids-");
+            let ctx = info_ctx(&home);
+            let caches = PciCaches::open(&ctx).unwrap();
+            let resolver = Scripted::new(&[
+                ("5678.1234.73bf.1002", sub),
+                ("73bf.1002", Script::Found("Navi 21")),
+                ("1002", Script::Found(AMD)),
+            ]);
+            let result = named(
+                &caches,
+                &resolver,
+                vec![gpu("73bf", Some(("1234", "5678")))],
+                Duration::from_secs(1),
+            )
+            .await;
+            assert_eq!(result.gpus.len(), 1);
+            assert_eq!(result.gpus[0].device_string, "Navi 21");
+            assert!(result.complete);
+            assert_eq!(
+                cached_name(&caches.device, sub_key),
+                saved.then(|| "Navi 21".to_string())
+            );
+            // The plain name itself is always remembered.
+            assert_eq!(
+                cached_name(&caches.device, "73bf_1002"),
+                Some("Navi 21".to_string())
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn cached_names_still_name_a_gpu_after_the_deadline() {
+        let home = FakeHome::new("pci-ids-");
+        let ctx = info_ctx(&home);
+        let caches = PciCaches::open(&ctx).unwrap();
+        caches
+            .device
+            .set("73a0_1002", Json::Str("Navi 22".into()))
+            .unwrap();
+        caches.vendor.set("1002", Json::Str(AMD.into())).unwrap();
+        let resolver = Scripted::new(&[
+            ("73bf.1002", Script::Hang),
+            ("1002", Script::Hang),
+            ("73a0.1002", Script::Hang),
+        ]);
+        // GPU 1 has no device name cached and uses up the deadline; GPU 2 has both names cached.
+        let gpus = vec![gpu("73bf", None), gpu("73a0", None)];
+        let result = named(&caches, &resolver, gpus, Duration::from_millis(300)).await;
+        assert_eq!(result.gpus.len(), 1);
+        assert_eq!(result.gpus[0].gpu.device_id, "73a0");
+        assert_eq!(result.gpus[0].device_string, "Navi 22");
+        assert_eq!(result.gpus[0].vendor_string, AMD);
+        assert!(!result.complete);
+        assert_eq!(
+            resolver.asked(),
+            vec!["73bf.1002.pci.id.ucw.cz".to_string()]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_definite_no_answer_keeps_the_naming_complete_beside_a_failed_lookup() {
+        let home = FakeHome::new("pci-ids-");
+        let ctx = info_ctx(&home);
+        let caches = PciCaches::open(&ctx).unwrap();
+        let resolver = Scripted::new(&[("73bf.1002", Script::NoAnswer), ("1002", Script::Failed)]);
         let result = named(
             &caches,
             &resolver,
