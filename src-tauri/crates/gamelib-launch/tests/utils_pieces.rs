@@ -1423,3 +1423,50 @@ fn a_shutdown_while_the_wine_change_question_is_open_ends_the_op_and_releases_th
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].title, "Wine not found!");
 }
+
+#[test]
+fn a_shutdown_while_the_wine_change_question_is_open_is_a_no_and_the_launch_is_not_continued() {
+    // The todo's second half: the question itself watches the token, so a shutdown is a dismissal, which is "No".
+    let rig = CheckRig::new(Platform::Linux, Vec::new());
+    let (ctx, dialogs) = unanswered_context(&rig);
+    let host = WineHost::default();
+    let (deps, args) = wine_change_question_inputs(&ctx, &host);
+    let token = ctx.engine.shutdown.token();
+
+    let (reply, ()) = runtime().block_on(async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(
+                check_wine_before_launch(&ctx, &deps, args, &host),
+                cancel_once_asked(&dialogs, token),
+            )
+        })
+        .await
+        .expect("the question did not end within 10 s of the shutdown")
+    });
+
+    let reply = reply.unwrap();
+    assert!(!reply.ok);
+    assert!(reply.wine_version.is_none() && !reply.persist_game_wine);
+    assert_eq!(dialogs.asked().len(), 1);
+    let timeline = rig.timeline.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(
+        timeline.contains(&"log:info:User canceled the launch".to_string()),
+        "{timeline:?}"
+    );
+}
+
+#[test]
+fn once_shutdown_has_begun_no_question_is_shown_and_no_window_is_raised() {
+    let rig = CheckRig::new(Platform::Linux, vec![Some(0)]);
+    rig.ctx.engine.shutdown.token().cancel();
+    let buttons = ["Yes".to_string(), "No".to_string()];
+    let answer = runtime().block_on(gamelib_launch::prepare::dialogs::ask(
+        &rig.ctx, "t", "m", &buttons,
+    ));
+    assert_eq!(answer, None);
+    // The scripted Yes was never consumed, and nothing reached the dialog or the window.
+    assert!(rig.dialogs.asked().is_empty());
+    assert!(!rig.ui.events().contains(&UiEvent::RaiseMainWindow));
+    let timeline = rig.timeline.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(!timeline.contains(&"dialog".to_string()), "{timeline:?}");
+}

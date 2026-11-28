@@ -2725,6 +2725,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_launch_dialog_is_shown_on_a_thread_of_its_own_and_never_blocks_the_caller() {
+        let (name_tx, name_rx) = std::sync::mpsc::channel::<Option<String>>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let future = ask_on_own_thread(move || {
+            name_tx
+                .send(thread::current().name().map(str::to_string))
+                .ok();
+            // A closure run inline on the caller would answer `Some(9)` here, after the timeout.
+            match release_rx.recv_timeout(Duration::from_secs(10)) {
+                Ok(()) => Some(0),
+                Err(_) => Some(9),
+            }
+        });
+        // The caller got its future back while the box is still waiting for an answer.
+        let name = name_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the dialog closure never ran");
+        assert_eq!(name.as_deref(), Some(DIALOG_THREAD_NAME));
+        assert_ne!(
+            name.as_deref(),
+            thread::current().name(),
+            "the box was shown on the caller's thread"
+        );
+        release_tx.send(()).unwrap();
+        assert_eq!(block_on(future), Some(0));
+    }
+
+    #[test]
+    fn a_launch_dialog_thread_that_ends_without_answering_is_a_dismissal() {
+        // A box that could not be shown (here a panic on its thread) is never read as "Yes".
+        let answer = block_on(ask_on_own_thread(|| panic!("the box could not be shown")));
+        assert_eq!(answer, None);
+    }
+
     /// What a scripted invoke saw: the channel, its arguments and the name of the thread it ran on.
     type Seen = Arc<Mutex<Vec<(String, Vec<Value>, Option<String>)>>>;
 
