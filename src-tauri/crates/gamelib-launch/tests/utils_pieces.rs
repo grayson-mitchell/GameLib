@@ -16,6 +16,10 @@
 //! - `epic-status-major-outage-is-offline` (quick 261129-21o): the TS counted only the literal `major` as
 //!   offline, so a `major_outage` component answered online. Rust answers offline with the notification. The 3
 //!   `-status-major_outage` cases are compared against that answer in place of the recorded one.
+//! - `epic-status-absent-component-warns` (quick 261129-21o): the TS showed the offline notification for a
+//!   service the page does not list, then answered online. Rust answers online with no notification and one
+//!   fixed warning. The 5 absent cases (4 `isOffline`, 1 `check`) are compared against that in place of the
+//!   recorded notification (`check`: callback `absent` in place of `notify`).
 //!
 //! A count floor lives in this file, so editing the JSON alone cannot lower the bar, and an empty case list
 //! fails.
@@ -93,6 +97,9 @@ const FIXED_TEXT_DELTA: &str = "epic-status-log-fixed-text";
 
 /// quick 261129-21o: a `major_outage` component is offline (the TS answered online).
 const MAJOR_OUTAGE_DELTA: &str = "epic-status-major-outage-is-offline";
+
+/// quick 261129-21o: an absent component warns once and shows no notification (the TS notified).
+const ABSENT_DELTA: &str = "epic-status-absent-component-warns";
 
 /// Every delta reason this quick adds opens with this prefix.
 const QUICK_PREFIX: &str = "quick 261129-21o:";
@@ -322,6 +329,7 @@ fn asked(data: &Value, service: &str) -> Asked {
 fn delta_of(asked: &Asked) -> Option<&'static str> {
     match asked {
         Asked::Status(Some(status)) if status == "major_outage" => Some(MAJOR_OUTAGE_DELTA),
+        Asked::Absent => Some(ABSENT_DELTA),
         _ => None,
     }
 }
@@ -457,6 +465,34 @@ fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> 
         deltas_used.insert(MAJOR_OUTAGE_DELTA);
         return finish_requests(id, &rig, &dir, online);
     }
+    if delta == Some(ABSENT_DELTA) {
+        // The recorded golden holds the TS answer the delta replaces: online, one notification, no log line.
+        let title = format!("{service} offline");
+        if want != json!(false)
+            || golden_notifications(&events) != [(title, OFFLINE_BODY.to_string())]
+            || !golden_log_lines(&events).is_empty()
+        {
+            return Err(format!(
+                "{id}: the golden no longer holds the TS answer the delta replaces"
+            ));
+        }
+        // The wording is this test's own copy, so the replay checks it independently of `absent_line`.
+        let line = format!("The Epic status page does not list {service}, treating it as online");
+        let lines = rig.log.lines();
+        if got
+            || !shown_notifications(id, &rig).is_empty()
+            || lines.len() != 1
+            || lines[0].0 != "warn"
+            || lines[0].1 != line
+        {
+            return Err(format!(
+                "{id}: absent want false + no notification + one warn {line:?}, got {got} {:?} {lines:?}",
+                shown_notifications(id, &rig)
+            ));
+        }
+        deltas_used.insert(ABSENT_DELTA);
+        return finish_requests(id, &rig, &dir, online);
+    }
     if want != json!(got) {
         return Err(format!("{id}: result want {want} got {got}"));
     }
@@ -561,6 +597,7 @@ fn callback_name(callback: &Callback) -> &'static str {
         Callback::Notify => "notify",
         Callback::Unreachable => "onUnreachable",
         Callback::Error(_) => "onError",
+        Callback::Absent => "absent",
     }
 }
 
@@ -577,15 +614,20 @@ fn recorded_pair(
             offline: true,
             callback: Some(Callback::Notify),
         },
+        ABSENT_DELTA => Check {
+            offline: false,
+            callback: Some(Callback::Absent),
+        },
         other => panic!("{id}: no replay rule for the delta {other}"),
     };
     if check != want {
         return Err(format!("{id}: delta {delta} want {want:?} got {check:?}"));
     }
     deltas_used.insert(delta);
+    // The recorded TS pair: the major outage answered online with no callback, an absent component notified.
     Ok(Check {
         offline: false,
-        callback: None,
+        callback: (delta == ABSENT_DELTA).then_some(Callback::Notify),
     })
 }
 
@@ -691,7 +733,7 @@ fn every_golden_epic_status_case_replays() {
         .keys()
         .map(String::as_str)
         .collect();
-    let all = BTreeSet::from([FIXED_TEXT_DELTA, MAJOR_OUTAGE_DELTA]);
+    let all = BTreeSet::from([FIXED_TEXT_DELTA, MAJOR_OUTAGE_DELTA, ABSENT_DELTA]);
     assert_eq!(
         documented, all,
         "deltas.json documents exactly the deltas this replay applies"
@@ -702,10 +744,9 @@ fn every_golden_epic_status_case_replays() {
             "a delta without a reason of its own is not documented"
         );
     }
-    assert!(deltas[MAJOR_OUTAGE_DELTA]
-        .as_str()
-        .unwrap()
-        .starts_with(QUICK_PREFIX));
+    for delta in [MAJOR_OUTAGE_DELTA, ABSENT_DELTA] {
+        assert!(deltas[delta].as_str().unwrap().starts_with(QUICK_PREFIX));
+    }
     assert_eq!(deltas_used, all);
 }
 
@@ -731,6 +772,18 @@ fn the_epic_status_deltas_name_exactly_the_cases_they_change() {
     .map(String::from)
     .collect();
     assert_eq!(taking(MAJOR_OUTAGE_DELTA), majors);
+    let absent: BTreeSet<String> = [
+        "epic-epic-games-store-component-absent",
+        "epic-fortnite-component-absent",
+        "epic-rocket-league-component-absent",
+        "epic-epic-games-store-components-empty",
+        "epicServiceStatus--checkepicserviceoffline-notifies-and-returns-false-when-the-component-is-absent",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(taking(ABSENT_DELTA), absent);
+    assert!(taking(ABSENT_DELTA).is_disjoint(&taking(MAJOR_OUTAGE_DELTA)));
 
     // Every recorded notification is `<service> offline` with the catalogue body.
     for case in cases {
