@@ -3,7 +3,7 @@ status: complete
 phase: 88-launch-pipeline
 source: [88-CONTEXT.md D-05 D-08 D-09 D-16 D-17 D-27 D-29 D-30 D-31]
 authored_by: 88-01
-run_by: "the 88.3 live-gate plan (named when 88.3 is planned; never 88-01)"
+run_by: 88.3-22
 started:
 updated: 2026-11-28T07:22:21.091Z
 ---
@@ -13,8 +13,9 @@ Rust spawns it, a game survives a GameLib crash and is re-adopted, a graceful qu
 known fix plus the pre and post scripts apply on a real launch). It was authored by plan 88-01 on 2026-11-25, at `main`
 `b74b86393`, before any Phase 88 code plan runs, and is run only by the 88.3 live-gate plan, never by its author
 (live-gate-contract-authoring standing rule D-E). The gate is macOS only (D-16): Windows and Linux are covered by the golden
-replay, the three-OS stub-game smoke (88.2 and 88.3) and the real-title checks that ride with Phase 99. Nothing in this file has
-run. Every row whose Rust emitter does not exist yet is CONDITIONAL and carries "re-check: the 88.3 live-gate plan, Task 1".
+replay, the three-OS stub-game smoke (88.2 and 88.3) and the real-title checks that ride with Phase 99. At authoring nothing in this
+file had run and every Required-literals row was conditional on code a later plan wrote. 88.3-22 Task 1 re-checked every row at the
+gate build's source and resolved it (`## Pre-run re-check`); the amendments it made are marked "amended by 88.3-22".
 
 The gate touches real bottles, save folders and per-game settings. Nothing below edits any of them without a `ditto` copy first
 (P3) and a restore step after the item that changed them. The operator names every title in P5; Claude never picks a bottle,
@@ -32,7 +33,9 @@ save or script to change.
 - **Phase 88 build (every item):** the signed and notarized Phase 88 build that the 88.3 plan builds from a version-bumped
   release branch (as 85-19, 86-26, 87-59 and 87-68 did) and records in `.planning/phases/88-launch-pipeline/88-VALIDATION.md`
   under its own signed-builds heading. Check it with `codesign -dv --verbose=4 /Applications/GameLib.app` and
-  `spctl -a -vv /Applications/GameLib.app` after the install.
+  `spctl -a -vv /Applications/GameLib.app` after the install. At the 88.3-22 run the build is the signed v0.14.0 that 88.3-21
+  records under `## Signed builds (88.3)` in `88-VALIDATION.md` (the `Gate (88.3):` line, copied under `## Pre-run re-check`), and the
+  baseline is the installed signed 0.13.2 (87-78).
 - **The two identities must match** (same Authority chain, same TeamIdentifier, same designated requirement), so the Keychain ACL,
   the entitlements and the bottle markers the baseline wrote apply to the Phase 88 build unchanged.
 - A dev build (`pnpm tauri:dev`, which uses the dev vault and never exercises the signed app's entitlements, its real `wine`
@@ -122,7 +125,7 @@ expected: On the signed Phase 88 build, a native macOS game (GOG or Epic), a Win
 result: pass. Run 2026-11-28 on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build. Native macOS: SOMA (Epic via legendary). Its per-game log has the launch header (`Native? true`, install folder, system info) and Soma's own output, and its play time was recorded when it ended (by GameLib's Quit, item 3). CrossOver: Caravan SandWitch (Amazon via nile), `engine=crossover build=26.3.0.39832 reason=cx-healthy`. It was closed from in-game; the log has the header, the game output and the end marker, and `lastPlayed` moved to the exit. Staging: the same title pinned to `Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)` (`reason=override`), played 18:07:50 to 18:13:34, `totalPlayed` went from 7 to 12, and `lastPlayed` moved to the exit. Each launch's record in `launches/` was removed at the exit. An Amazon id holds dots, so its `timestamp.json` entry is nested under `amzn1 → adg → product`, as the TS store wrote it before.
 
 ### 2. Single flight and quit
-expected: A second Play while the first is launching (a `gamelib://launch/<runner>/<appName>` link opened during the launch) produces one game process and the single-flight joiner line in `gamelib.log`; quitting GameLib with the game running shows the pending-operations dialog, No (cancelId 0, and Esc) keeps GameLib and the game running, Yes kills the game's whole tree through gamelib-proc inside the 5 s exit budget, playtime is recorded at the kill (D-31), and the after-launch script runs at the next GameLib boot, not at quit.
+expected: A second Play while the first is launching (a `gamelib://launch/<runner>/<appName>` link opened during the launch) produces one game process and the single-flight joiner line in `gamelib.log`; quitting GameLib with the game running shows the pending-operations dialog, No (cancelId 0, and Esc) keeps GameLib and the game running, Yes kills the game's whole tree through gamelib-proc before the exit stage starts (88.2-25), and the exit then finishes inside its own 5 s budget (amended by 88.3-22: the kill is not inside that budget), playtime is recorded at the kill (D-31), and the after-launch script runs at the next GameLib boot, not at quit.
 result: pass. Run 2026-11-28 on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build, with SOMA (legendary) and a marker after-launch script. A `gamelib://launch?appName=Emu&runner=legendary` link was relayed through the single-instance socket while SOMA's launch was in flight (the game already running). `gamelib.log` printed `Launch of Emu (legendary) already in progress; joining it (WR-03)` and one Soma process stayed. At Cmd+Q the pending-operations dialog appeared; No kept GameLib and Soma running. At the second Cmd+Q, Yes ended Soma: the quit was handed over at 18:19:52 and Soma was killed at 18:19:56, a window that includes the time to click Yes. `totalPlayed` went from 7 to 9 and `lastPlayed` was set to the kill, the record read `quitKilled` with the after script, and the marker file did not exist. The next boot wrote `launch re-adoption: 0 adopted, 0 removed, 1 owed scripts, 0 skipped`, the marker was written at 18:20:42, and the record was removed. Follow-up todo: the dialog's wording ("There are pending operations, are you sure?") does not say that a game is running or that Yes closes it.
 
 ### 3. Force Quit survival and re-adopt
@@ -201,22 +204,22 @@ transcript for an app log line.
 ## Required literals
 
 Sinks are `gamelib.log` unless stated. The literals below are the ones the items score. At authoring (HEAD `b74b86393`) no Rust
-emitter of any of them exists: the single-flight line exists only as the TypeScript one, and the re-adopted line, the quit
-dialog's game-running condition and the capture-file output do not exist at all. Every row is therefore CONDITIONAL, and the 88.3
-live-gate plan, Task 1, re-greps each literal at the shipped Phase 88 code, names its emitter and sink, and resolves the row
-(REACHABLE, REACHABLE as amended, or IMPOSSIBLE, which is amended and never scored). No row may carry a URL, query, header,
+emitter of any of them existed, so every row was conditional on code a later plan wrote. 88.3-22 Task 1 re-grepped each row at the
+gate build's source (`release/v0.14.0` = `703112588` plus the version bump; every path and line below is at `703112588`), named its
+emitter and sink, and resolved it (REACHABLE, REACHABLE as amended, or IMPOSSIBLE, which is amended and never scored). The
+resolutions, with the chain each line takes to its file, are in `## Pre-run re-check`. No row may carry a URL, query, header,
 token, account name or profile path (prohibition 1); each is fixed text through the `EngineLog` redactor.
 
-| Literal | Emitter at authoring | Sink | Status |
+| Literal | Emitter at the gate build | Sink | Status |
 |---|---|---|---|
-| the single-flight joiner line, today `Launch of <appName> (<runner>) already in progress; joining it (WR-03)` | `launchEventCallback`'s `onJoin`, `src/backend/launcher.ts:519-522` (TS, `logInfo`, `[Backend]`) | `gamelib.log` | CONDITIONAL: a Rust emitter replaces it in 88.3 (D-04); re-check: the 88.3 live-gate plan, Task 1 |
-| the re-adopted line (the session was re-adopted, no further output captured) | none (new in 88.3, D-08 and D-09) | the game's per-game log, `games/<appName>_<runner>/launch.log` | CONDITIONAL: also decides whether the line lands in the file the game was launched into or in a rotated one; re-check: the 88.3 live-gate plan, Task 1 |
-| the quit dialog's game-running text (`box.quit.title` Exit, `cancelId: 0`, buttons No and Yes) | `createQuitHandler`'s `handleExit`, `src/backend/quitHandler.ts:35-67` (TS; the dialog shows only for `isLocked`, `isRunning` or `isBridgeHosting` at authoring) | none: a system dialog scored by the operator seeing it and reporting its text; the matching `gamelib.log` line, if any, is named by re-check | CONDITIONAL: the game-running condition is new in 88.2 (D-27); re-check: the 88.3 live-gate plan, Task 1 |
-| the capture-file output in the per-game log (the game's own stdout and stderr lines, tailed by Rust) | none (new in 88.2, D-29; today the TS runner pipes the child's output) | the game's per-game log | CONDITIONAL: the lines are the game's own, so the game must print something at start (the operator names such a title); re-check: the 88.3 live-gate plan, Task 1 |
-| the per-game log header, the lines from `Launching` and `Game Settings:` onward | `launcher.ts:716` and `:768` (TS) | the game's per-game log | CONDITIONAL: Rust writes the per-game log from 88.3 (D-29); re-check: the 88.3 live-gate plan, Task 1 |
-| the known-fix lines (the fix applied, the overlay installed or present, the exe override named relative) | `knownFixLaunch.ts` and `knownFixOverlays.ts` (TS, `logInfo`/`logWarning`) | `gamelib.log` | CONDITIONAL: Rust emitters from sub-phase 88; the exe-override line names the relative override only; re-check: the 88.3 live-gate plan, Task 1 |
-| the pre-launch and after-launch script lines (the script ran, its marker line) | `runBeforeLaunchScript` and `runAfterLaunchScript` in `launcher.ts` (TS) | the game's per-game log, plus `script-order.txt` as the ordering proof | CONDITIONAL: Rust runs the scripts from 88.3; the ordering proof does not depend on a log literal; re-check: the 88.3 live-gate plan, Task 1 |
-| `refused a store write:` and `store frame rejected` (each must be ABSENT; playtime is written through the same store host) | `src-tauri/src/store_dispatch.rs` and `src-tauri/src/store_native.rs` per the 87 gate | `gamelib.log` as `[Shell]` | CONDITIONAL: 87's re-check confirmed the presence case logs; the 88.3 re-check confirms it still does at the shipped code |
+| the single-flight joiner line `Launch of <appName> (<runner>) already in progress; joining it (WR-03)` | Rust, `gamelib-launch` `funnel/run.rs:73` (`ctx.log_sink.general(Prefix::Backend, Level::Info, ...)`, the Enter::Join arm of `run_launch`) | `gamelib.log` as `[Backend]` | REACHABLE: the same text as the TS line it replaced (88.3-04, D-04) |
+| the re-adopted line `GameLib restarted while this game was running and has re-adopted it. No further output of this session is captured.` (and the boot's count line `launch re-adoption: <n> adopted, <n> removed, <n> owed scripts, <n> skipped`) | Rust, `game/readopt.rs:73-74` (the constant) written at `:388-390` through `LaunchLog::open_appending` (forced, never rotates); the count line is `launch_dispatch.rs:1106` (`shell_log`) | the line: the game's per-game log, `games/<appName>_<runner>/launch.log`, appended to the file the game was launched into, so the launch header stays readable above it; the count line: `gamelib.log` as `[Shell]` | REACHABLE as amended: the count line is added as the boot-side evidence (it reports counts only; the per-game line is the scored one). A per-game line lands even with verbose logs off (it is forced) |
+| the quit dialog's game-running text: title `Exit`, message `There are pending operations, are you sure?` (the generic text: no game-specific wording exists at this build), buttons No and Yes, `cancelId: 0` | `createQuitHandler`'s `handleExit`, `src/backend/quitHandler.ts:51-53` (the condition adds `isGameRunning`) and `:63-75`; `isGameRunning` is wired at `src/backend/sidecar/bootstrap.ts:1902` to the Rust `launch_games_running` arm | none: a system dialog scored by the operator seeing it and reporting its text and buttons; there is no `gamelib.log` line for it | REACHABLE as amended: the scored observation is that the dialog appears with a game running and that No, Esc and Yes behave as item 2 says; its wording is not scored as game-specific (a wording todo is open) |
+| the capture-file output in the per-game log (the game's own stdout and stderr lines, tailed by Rust) | Rust, `runner/call_runner.rs:569-605` (`capture::tail` into the chunk sink), the capture file `launches/<runner>-<appName>.out` (`game/capture.rs`) | the game's per-game log | REACHABLE as amended: written only when the title's Verbose logs setting is on (a disabled log writer drops it), and the lines are the game's own, so the game must print something at start; the operator names such a title and turns Verbose logs on for each gate title (Advanced tab) before launch 1 |
+| the per-game log header: `Launching "<title>" (<runner>)`, `Native? <bool>`, `Game Settings:` onward, and the funnel's `Launching <title> (<appName>)` | Rust, `prepare/launch.rs:223-226` and `:279`, `funnel/run.rs:363` (`LaunchLog::write_entry`) | the game's per-game log | REACHABLE as amended: with Verbose logs off the log carries only the two `IMPORTANT: Logs are disabled` lines (`funnel/run.rs:418`), so item 1's header half is `blocked` for a title with it off |
+| the known-fix lines: `Known fix for '<appName>': known-fix launchArgs <json>, exeOverride <relative name or none>`, `known-fix env applied: <KEY>=<value> (<source>); ...`, `Known fix for '<appName>': overlay <id> already installed, verified` | Rust, `gamelib-knownfix`: `launch.rs:189`, `overlay/env.rs:269`, `overlay/install.rs:439`, through the engine log (`ShellEngineLog`, the home and account redactor) | `gamelib.log` as `[Shell]` (the TS twins in `launchrust/knownFixTwins.ts` carry the same text as `[Backend]`; score the text and name the prefix seen) | REACHABLE as amended: the exe-override line names the relative override only; the overlay line is the verified-present form when the overlay is already installed, and an install line otherwise |
+| the pre-launch and after-launch script lines: `Running script <stage> <title> (<script path>)` and the script's own marker output | Rust, `funnel/run.rs:282` (the `Running script` line) and `runner/script.rs` (output chunks raw to the game's log) | the game's per-game log (the script path appears there, so a result records it as a `~` path); no `gamelib.log` line is written for a script run | REACHABLE as amended: both are written only with Verbose logs on; the ordering proof is `script-order.txt`, which does not depend on a log literal |
+| `refused a store write:` and `store frame rejected` (each must be ABSENT; playtime is written through the same store host) | `src-tauri/src/store_dispatch.rs:432` (`WARN: store frame rejected: <reason>`) and `src-tauri/src/store_native.rs:423` (`WARN: native <channel> refused a store write: <kind>`) | `gamelib.log` as `[Shell]` | REACHABLE: the presence case still logs at the gate build (the emitters are present and `store_dispatch.rs:1657` pins the line), and `funnel/playtime.rs` writes through the store host |
 
 ## Structural Reachability Review
 
@@ -347,6 +350,90 @@ Each gesture was traced to the component that renders its control, in the state 
 - Anti-cheat at launch: covered by goldens and Rust tests (no macOS-visible path found at authoring).
 - `online_monitor.ts`, `connectivityNow.ts` and `gamedetails/` are not ported by Phase 88 (the funnel reads `EngineCtx.online`);
   nothing here scores connectivity.
+- The Wine window raiser (88.3-13, `gamelib-launch` `raise.rs`) is a documented non-gate (amended by 88.3-22). Its callers are the
+  Steam bridge's bottle monitor (`steam/bottleProcessMonitor.ts:330`) and the sideload launch (`storeManagerCommon/games.ts:206`);
+  Epic, GOG and Amazon launches (the runners of the P5 titles) do not call it, and no bridge or sideloaded title is a gate title.
+  Nothing here scores a raise. A window that does not come to the front is recorded as an observation only.
+
+## Pre-run re-check
+
+Run by 88.3-22 Task 1 on 2026-11-28, before any launch of the signed Phase 88 build. Read-only: nothing was launched, installed,
+copied, edited or restored on the operator's profile, bottles, saves or settings, and `/Applications/GameLib.app` is still the signed
+0.13.2 build. The checks are `git show` and `git grep` at the gate build's source, `codesign -dv`, `PlistBuddy` and `pgrep`. Nothing
+was run from the working tree: local `main` has diverged from origin (other sessions' quick tasks), so every literal below was read
+at `703112588`, not at the working tree's head.
+
+### Gate build identity
+
+The line below is copied verbatim from `88-VALIDATION.md` under `## Signed builds (88.3)`, "### Phase 88 build (88.3-21)". Its status
+is `pending`, not `blocked`, so the run proceeds on the signed build.
+
+Gate (88.3): pending (identities match: signed Phase 88 build v0.14.0, run 46127186829, `release/v0.14.0` at 3c74ced18 = main 703112588 + the version bump, same Identifier, Developer ID leaf, TeamIdentifier S7U223QWXJ and designated requirement sha256 68d712d0... as 0.13.2, 0.13.1, 0.13.0 and Phase 86; notarized and stapled; contains the 88.3 code, `launch_readopted_announce` present where 0.13.2 has none)
+
+- Source under test: `release/v0.14.0` at `3c74ced18bdb5487ab2af1d82d2173f6d838b661` (confirmed on origin by `git ls-remote`), whose
+  parent chain is main `703112588` plus the version-bump commit (88.3-21 records that only package.json, Cargo.toml, tauri.conf.json
+  and the shell's Cargo.lock entry differ). Every path and line number below is at `703112588`.
+- Installed now (read-only): `/Applications/GameLib.app` `CFBundleShortVersionString` = `0.13.2`, `Identifier=com.gamelib.shell`,
+  `TeamIdentifier=S7U223QWXJ`, `Authority=Developer ID Application: grayson mitchell (S7U223QWXJ)`,
+  `CDHash=edf24f35b2e8062cc92161803261c4281501a255` (87-78's 0.13.2, the baseline). `launch_readopted_announce` occurs 0 times in
+  its `gamelib-shell`, as 88.3-21 recorded. The v0.14.0 build's `CDHash` is `8687e3e16c2b8ebbd23ab3aae6aff35b921d398a`
+  (88.3-21's record); P8 of the run re-reads it after the install. No GameLib process was running at the check
+  (`pgrep -fl 'gamelib-shell|GameLib\.app'` printed nothing).
+- The draft release `GameLib v0.14.0` (tag `v0.14.0`) is not published: the operator installs the `.app` from its assets (the
+  aarch64 `app.tar.gz` or `dmg`, sha256 values in 88.3-21's record) over `/Applications/GameLib.app`.
+
+### Prior results on a dev build do not count
+
+Items 1 to 4 already carry results from an earlier session (commits `15e83d028`, `a1e08b920`, `137376b93`, `5cb816c95`,
+`4431091ea`), each recorded as run "on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build". Under D-30 a
+dev build scores every item `blocked` and nothing stands in for the signed build, so those results are evidence of the dev build
+only. They stay in the items until 88.3-22 Task 3 rewrites each from the signed run; the Summary block and `status` below still
+show that dev run until then. What the dev run left unexercised, and so owed on the signed build, is in the list below.
+
+### Literal rows, resolved
+
+Each row of `## Required literals` was re-grepped at `703112588`. The chain for the lines Rust writes through the funnel's log
+sink is `ctx.log_sink.general(prefix, level, msg)` -> `GamelibLogSink` -> `gamelib_log::log` -> `gamelib.log` (`Prefix::Backend`
+prints `[Backend]`); the engine-log chain is `ctx.engine.log` -> `ShellEngineLog` -> redactor -> `shell_log_at` -> `gamelib.log` as
+`[Shell]`; the per-game chain is `LaunchLog` -> `submit` -> `gamelib_log::submit` -> `games/<appName>_<runner>/launch.log`
+(`gamelib-core` `paths.rs:260`).
+
+| Row | Item | Resolution | Exact literal and evidence |
+|---|---|---|---|
+| single-flight joiner line | 2 | REACHABLE | `Launch of {app} ({runner}) already in progress; joining it (WR-03)` at `funnel/run.rs:73`, `Prefix::Backend`, `Level::Info`, in the `Enter::Join` arm decided before the first await; `gamelib.log` as `[Backend]`. The Steam-bridge TS variants (`launchDispatch.ts:123`, `gameBridgeLaunchGate.ts:48`) read differently and are not scored |
+| re-adopted line | 3 | REACHABLE as amended | text at `game/readopt.rs:73-74`, written at `:388-390` by `LaunchLog::open_appending` (`funnel/log.rs`: forced, rotation never claimed), so it lands in the per-game log the game was launched into and the header stays readable. Amended: the boot's count line `launch re-adoption: N adopted, N removed, N owed scripts, N skipped` (`launch_dispatch.rs:1106`, `[Shell]`) is added as boot-side evidence |
+| quit dialog game-running condition | 2 | REACHABLE as amended | `quitHandler.ts:51-53` adds `isGameRunning` (a failed read counts as running) to the dialog's condition; the wiring is `sidecar/bootstrap.ts:1902` -> `launch_games_running`. The message is the generic `box.quit.message` (`There are pending operations, are you sure?`), title `Exit`, `cancelId: 0` (`:63-75`). Amended: the wording is observed, not scored as game-specific |
+| capture-file output | 1 | REACHABLE as amended | `call_runner.rs:569-605`: the capture file is created, the tail's chunks go to the chunk sink as stdout. Amended: written only with the title's Verbose logs on (a disabled writer is dropped at `LogTargets::resolve`); the title must print at start |
+| per-game log header | 1 | REACHABLE as amended | `Launching "<title>" (<runner>)` and `Native? <bool>` at `prepare/launch.rs:223-226`, `Game Settings:` at `:279`, the funnel's own `Launching <title> (<app>)` at `funnel/run.rs:363`. Amended: with Verbose logs off the log holds only the two `IMPORTANT: Logs are disabled` lines (`funnel/run.rs:418`) |
+| known-fix lines | 4 | REACHABLE as amended | `knownfix` crate: `known-fix launchArgs ..., exeOverride <relative or none>` (`launch.rs:189`, the relative name is printed, `none` for a rejected override), `known-fix env applied: ...` (`overlay/env.rs:269`), `overlay <id> already installed, verified` (`overlay/install.rs:439`), all with the `Known fix for '<appName>'` label where it has one, through the engine log: `gamelib.log` as `[Shell]`. Amended: the prefix is `[Shell]`, not the TS `[Backend]` |
+| script lines | 4 | REACHABLE as amended | `Running script <stage> <title> (<path>)` at `funnel/run.rs:282` to the per-game log; the script's output chunks go raw to that log (`runner/script.rs`), and `script.rs` writes no `gamelib.log` line at all. Amended: both need Verbose logs on; the ordering is scored from `script-order.txt` |
+| **ABSENT** `refused a store write:` and `store frame rejected` | all | REACHABLE | `WARN: store frame rejected: {reason}` at `store_dispatch.rs:432` (pinned by `:1657`) and `WARN: native {channel} refused a store write: {kind}` at `store_native.rs:423`, both `[Shell]`; playtime goes through the store host (`funnel/playtime.rs`), so a refused write would log. Presence case still logs |
+
+No row is IMPOSSIBLE. The absence of captured output after re-adoption (item 3) stays an observation, not scored (Test 4).
+
+### UI gestures and flows re-traced
+
+| Item | Flow traced at `703112588` | Resolution |
+|---|---|---|
+| 2 double Play | `gamelib://launch?appName=<app>&runner=<runner>` -> `protocol.ts` `handleLaunch` (`:155`, the new-style params URL read at `:170-176`; `is_installed` required) -> `deps.launcher.launchEventCallback` -> `launchrust/launcher.ts:141` `launchRun` -> the `launch_run` rustInvoke -> `run_launch`'s `Enter::Join` while the first Play's flight is held | REACHABLE. A link for a title with no `arg` or `altExe` shows no confirmation dialog; one with either does, so the gate's link carries neither. The link can only be opened while the first launch's flight is held (Play pressed, until the game exits) |
+| 2 quit | the macOS app menu Quit or ⌘Q -> `createQuitHandler.handleExit` -> the dialog -> `response === 0` returns; otherwise `killTrackedRust` (the Rust Yes kill) then `abortAll` and exit | REACHABLE. The Yes kill ends the tree before the exit stage starts, which is why item 2's wording was amended |
+| 3 reopen | boot: `main.rs:1962` `launch_dispatch::start_readoption()` (a `launch-readopt` thread, bounded to 2 s and 64 records) registers each proved game; the renderer's `frontendReady` -> `appShellFlowRegistration.ts:585` `announceReadoptedGames` -> `launch_readopted_announce` -> the registry re-sends `Playing` | REACHABLE. The status is announced after the renderer is listening, so the card is read after the window is up. The announce also runs on a renderer reload |
+
+### Live re-check owed
+
+What the dev-build run did not exercise, or that a signed run can only show:
+
+1. Every item on the signed v0.14.0 build installed over 0.13.2 (the dev results do not count).
+2. Item 3 on a CrossOver title (the dev run used a native Epic game): the Wine loader exits about a second after launch, and the
+   re-adopted game is the recorded member or session, not the leader pid.
+3. Item 3's after-launch script at the game's exit after a re-adoption (the dev title had none), and item 2's after-script at the next boot.
+4. Verbose logs on for every gate title before launch 1; the header, capture and script rows are `blocked` for a title with it off.
+5. The Staging half under `no-crossover.sb` on the signed app, and the `gamelib://` scheme claimed by one bundle only (P9).
+6. Item 4's exe override on a title whose runner honours it: nile (Amazon) has no `--override-exe`, so an override on an Amazon
+   title stops the game starting (the dev run's todo). The exe-override half is scored on a legendary or GOG title, or recorded
+   as the tier-1 env and overlay halves only, with the gap named.
+7. The quit dialog's wording is the generic pending-operations text (a todo is open); the gate scores that it appears and that No,
+   Esc and Yes act as item 2 says.
 
 ## Summary
 
