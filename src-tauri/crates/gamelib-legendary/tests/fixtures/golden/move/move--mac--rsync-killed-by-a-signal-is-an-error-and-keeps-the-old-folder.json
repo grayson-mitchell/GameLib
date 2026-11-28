@@ -1,0 +1,162 @@
+{
+  "case": "move--mac--rsync-killed-by-a-signal-is-an-error-and-keeps-the-old-folder",
+  "flow": "moveInstall",
+  "seed": "game-installed",
+  "platform": "mac",
+  "input": {
+    "oldInstallPath": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+    "processScript": [
+      {
+        "command": "rsync",
+        "argv": [
+          "--version"
+        ],
+        "result": {
+          "code": 0,
+          "stdout": "rsync  version 3.2.7  protocol version 31\n"
+        }
+      }
+    ],
+    "spawnScript": [
+      {
+        "command": "rsync",
+        "result": {
+          "code": null,
+          "stderr": ""
+        }
+      }
+    ],
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "moveInstall(\"<HOME>/Moved\")",
+      "result": {
+        "status": "error",
+        "error": ""
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "spawnCalls": [
+    {
+      "command": "rsync",
+      "args": [
+        "--archive",
+        "--compress",
+        "--no-human-readable",
+        "--remove-source-files",
+        "--info=name,progress",
+        "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2/",
+        "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2"
+      ]
+    }
+  ],
+  "processCalls": [
+    {
+      "command": "rsync",
+      "args": [
+        "--version"
+      ],
+      "timeoutMs": 5000
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Moving Our Free World Demo to <HOME>/Moved"
+    },
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "moving command (gnu): rsync --archive --compress --no-human-readable --remove-source-files --info=name,progress /Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2/ <HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2 "
+    },
+    {
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: "
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Error moving Our Free World Demo to <HOME>/Moved "
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

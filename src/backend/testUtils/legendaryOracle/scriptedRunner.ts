@@ -373,7 +373,8 @@ export function createScriptedSpawnAsync(
     const { step } = entry
     if (step.transcript === undefined) {
       return {
-        code: step.result?.code ?? 0,
+        // A null code is a child ended by a signal: it must stay null, not become a clean exit.
+        code: step.result?.code === undefined ? 0 : step.result.code,
         stdout: step.result?.stdout ?? '',
         stderr: step.result?.stderr ?? ''
       }

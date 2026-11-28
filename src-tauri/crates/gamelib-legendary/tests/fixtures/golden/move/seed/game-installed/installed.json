@@ -1,0 +1,21 @@
+{
+  "a65a0afe57db4cd1ae1d3f38e5c536a2": {
+    "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Our Free World Demo",
+    "version": "1.0.0"
+  }
+}

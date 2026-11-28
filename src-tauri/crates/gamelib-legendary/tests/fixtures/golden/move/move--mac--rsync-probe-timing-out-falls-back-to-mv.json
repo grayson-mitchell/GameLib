@@ -1,0 +1,173 @@
+{
+  "case": "move--mac--rsync-probe-timing-out-falls-back-to-mv",
+  "flow": "moveInstall",
+  "seed": "game-installed",
+  "platform": "mac",
+  "input": {
+    "oldInstallPath": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+    "processScript": [
+      {
+        "command": "rsync",
+        "argv": [
+          "--version"
+        ],
+        "result": {
+          "code": null,
+          "timedOut": true
+        }
+      }
+    ],
+    "spawnScript": [
+      {
+        "command": "mv",
+        "result": {
+          "code": 0
+        }
+      }
+    ],
+    "runnerScript": [
+      {
+        "subcommand": "move",
+        "transcript": "move-skip-move"
+      }
+    ]
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "moveInstall(\"<HOME>/Moved\")",
+      "result": {
+        "status": "done"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "move",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "<HOME>/Moved",
+        "--skip-move"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [
+    {
+      "command": "mv",
+      "args": [
+        "-f",
+        "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2"
+      ]
+    }
+  ],
+  "processCalls": [
+    {
+      "command": "rsync",
+      "args": [
+        "--version"
+      ],
+      "timeoutMs": 5000
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Moving Our Free World Demo to <HOME>/Moved"
+    },
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error: rsync --version timed out"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

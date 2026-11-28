@@ -35,6 +35,7 @@ import {
   type LegendaryGoldenOptions
 } from '../harness'
 import {
+  createScriptedProcessRunner,
   createScriptedRunner,
   createScriptedRustInvoke,
   createScriptedSpawnAsync
@@ -449,6 +450,34 @@ describe('createScriptedSpawnAsync and createScriptedRustInvoke', () => {
       'unscripted spawnAsync call: tool ["-x"]'
     )
     expect(spawn.calls.map((call) => call.args)).toEqual([['-v'], ['-x']])
+  })
+
+  it('spawnAsync keeps a null code (a child ended by a signal) null', async () => {
+    const spawn = createScriptedSpawnAsync([
+      { command: 'tool', result: { code: null } }
+    ])
+    await expect(spawn('tool', [])).resolves.toMatchObject({ code: null })
+  })
+
+  it('runner.run answers a step, rejects a throwing step and any other call naming it', async () => {
+    const runner = createScriptedProcessRunner([
+      { command: 'probe', argv: ['--version'], result: { stdout: 'v2' } },
+      { command: 'broken', throws: 'spawn broken ENOENT' }
+    ])
+    await expect(
+      runner.run('probe', ['--version'], { timeoutMs: 5 })
+    ).resolves.toMatchObject({ code: 0, stdout: 'v2', timedOut: false })
+    await expect(runner.run('broken', [])).rejects.toThrow(
+      'spawn broken ENOENT'
+    )
+    await expect(runner.run('other', ['-x'])).rejects.toThrow(
+      'unscripted process runner call: other ["-x"]'
+    )
+    expect(runner.calls).toEqual([
+      { command: 'probe', args: ['--version'], timeoutMs: 5 },
+      { command: 'broken', args: [] },
+      { command: 'other', args: ['-x'] }
+    ])
   })
 
   it('spawnAsync delivers a transcript to its observer', async () => {

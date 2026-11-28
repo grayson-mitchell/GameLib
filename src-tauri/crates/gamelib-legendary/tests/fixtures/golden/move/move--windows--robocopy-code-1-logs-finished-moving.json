@@ -1,0 +1,238 @@
+{
+  "case": "move--windows--robocopy-code-1-logs-finished-moving",
+  "flow": "moveInstall",
+  "seed": "game-installed",
+  "platform": "windows",
+  "input": {
+    "oldInstallPath": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+    "processScript": [],
+    "spawnScript": [
+      {
+        "command": "robocopy",
+        "transcript": {
+          "caseId": "robocopy-progress-exit-1",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stdout",
+              "text": "\t    New File  \t\t 12.0 m\t"
+            },
+            {
+              "pipe": "stdout",
+              "text": "C:\\Games\\Oracle\\data\\pak0.bin"
+            },
+            {
+              "pipe": "stdout",
+              "text": "\n  0.0%\r  25%\r  100%\r"
+            },
+            {
+              "pipe": "stdout",
+              "text": "C:\\Games\\Oracle\\data\\pak1.bin"
+            }
+          ]
+        }
+      }
+    ],
+    "runnerScript": [
+      {
+        "subcommand": "move",
+        "transcript": "move-skip-move"
+      }
+    ]
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "moveInstall(\"<HOME>/Moved\")",
+      "result": {
+        "status": "done"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "move",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "<HOME>/Moved",
+        "--skip-move"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [
+    {
+      "command": "robocopy",
+      "args": [
+        "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "/MOVE",
+        "/MIR",
+        "/NJH",
+        "/NJS",
+        "/NDL"
+      ]
+    }
+  ],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "moving",
+        "progress": {
+          "percent": 0,
+          "file": "",
+          "bytes": "",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "moving",
+        "progress": {
+          "percent": 0,
+          "file": "C:\\Games\\Oracle\\data\\pak0.bin",
+          "bytes": "",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "moving",
+        "progress": {
+          "percent": 0,
+          "file": "C:\\Games\\Oracle\\data\\pak0.bin",
+          "bytes": "",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "moving",
+        "progress": {
+          "percent": 0,
+          "file": "C:\\Games\\Oracle\\data\\pak1.bin",
+          "bytes": "",
+          "eta": ""
+        }
+      }
+    }
+  ],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Moving Our Free World Demo to <HOME>/Moved"
+    },
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Finished Moving Our Free World Demo"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "<HOME>/Moved/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}
