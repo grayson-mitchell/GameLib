@@ -1,8 +1,7 @@
 /**
  * The case lists of the known-fix overlay oracle (88-06, D-03, D-11, D-14). Not a test:
- * `knownFixOverlay.oracle.test.ts` builds each slice's `cases.json` from this module in write mode and
- * compares the committed file against it in compare mode, so the lists the Rust replay (88-10) reads and
- * the lists that were recorded cannot drift.
+ * `knownFixOverlay.oracle.test.ts`, which built each slice's `cases.json` from this module, was deleted in
+ * 88-16. The lists here are kept in step with `cases.json` by hand; the Rust replay (88-10) reads `cases.json`.
  *
  * Two slices:
  *
@@ -132,30 +131,25 @@ function gz(parts: Buffer[], tail = true): Buffer {
 }
 
 /**
- * The hostile archive of the TS install test, as that test builds it: the header run `0ustar\0` + `00`
- * is written at offset 156, so the magic field at 257 stays zero and the reader refuses it for its magic,
- * never reaching the `../x` name. Kept as found (D-20); `hostileDotdotArchive` is the same attack with a
- * correct header, so the path check is what refuses it.
+ * A well-formed ustar archive whose one entry is named `../x`. The reader passes its checksum, magic and
+ * typeflag, so the path check is what refuses it. It is the archive of the case titled "refuses a hostile
+ * archive whose sha matches the pin".
  */
-export function hostileTsShapeArchive(): Buffer {
-  const h = Buffer.alloc(512)
-  h.write('../x', 0, 'ascii')
-  h.write('0000644\0', 100, 'ascii')
-  h.write('0000000\0', 108, 'ascii')
-  h.write('0000000\0', 116, 'ascii')
-  h.write('00000000001\0', 124, 'ascii')
-  h.write('00000000000\0', 136, 'ascii')
-  h.write('        ', 148, 'ascii')
-  h.write('0ustar\0' + '00', 156, 'ascii')
-  let sum = 0
-  for (const b of h) sum += b
-  h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 'ascii')
-  return gz([h, Buffer.alloc(512, 0x78)])
-}
-
-/** A well-formed ustar archive whose one entry is named `../x`. */
 export function hostileDotdotArchive(): Buffer {
   return gz(entry({ name: '../x', size: 1 }, Buffer.alloc(512, 0x78)))
+}
+
+/**
+ * The same header as `hostileDotdotArchive` with the ustar magic and version left zero: the reader refuses it
+ * for its magic before it reads the name. It is the archive of `outcome-hostile-archive-without-ustar-magic`.
+ */
+export function hostileNoMagicArchive(): Buffer {
+  return gz(
+    entry(
+      { name: '../x', size: 1, magic: '\0\0\0\0\0\0', version: '\0\0' },
+      Buffer.alloc(512, 0x78)
+    )
+  )
 }
 
 const A = Buffer.from('hello')
@@ -442,13 +436,13 @@ export type FetchKind =
   | 'reject'
   | 'never'
   | 'wrong-bytes'
-  | 'hostile-ts-shape'
+  | 'hostile-no-magic'
   | 'hostile-dotdot'
 export type PinKind =
   | 'good'
   | 'zero-sha'
   | 'size-plus-one'
-  | 'hostile-ts-shape'
+  | 'hostile-no-magic'
   | 'hostile-dotdot'
 export type DamageKind =
   | 'extra-in-plugin-subdir'
@@ -641,7 +635,7 @@ export function buildInstallCases(): InstallCase[] {
       ensure('ok', { pins: 'size-plus-one' })
     ]),
     IT('refuses a hostile archive whose sha matches the pin', [
-      ensure('hostile-ts-shape', { pins: 'hostile-ts-shape' })
+      ensure('hostile-dotdot', { pins: 'hostile-dotdot' })
     ]),
     IT('fails open when the fetch rejects', [ensure('reject')]),
     IT('times out a fetch that never settles', [ensure('never')]),
@@ -679,8 +673,8 @@ export function buildInstallCases(): InstallCase[] {
       steps: [ensure('never', { abort: true })]
     },
     {
-      id: 'outcome-hostile-archive-with-a-real-dotdot-entry',
-      steps: [ensure('hostile-dotdot', { pins: 'hostile-dotdot' })]
+      id: 'outcome-hostile-archive-without-ustar-magic',
+      steps: [ensure('hostile-no-magic', { pins: 'hostile-no-magic' })]
     },
     {
       id: 'outcome-invalid-overlay-id',
