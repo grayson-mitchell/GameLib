@@ -1859,6 +1859,52 @@ async fn the_dispatch_rejects_a_failed_write_for_a_store_manager_and_resolves_it
     );
 }
 
+/// A re-add over a bundle GameLib proves it wrote removes it and writes it fresh (quick 261128-t0m): the TS
+/// kept every file it did not overwrite, so a `shortcut.icns` from an earlier add, or any other leftover,
+/// survived into an iconless bundle. Held to the recorded fresh-add tree: `diff_tree` reports every path
+/// written outside the golden, so a stale file fails it.
+#[tokio::test]
+async fn darwin_an_existing_applications_bundle_gamelib_wrote_is_replaced_with_no_stale_file_left()
+{
+    let cases = slice_cases("text");
+    let case = &cases["darwin-plain-legendary-menu-only"];
+    let input = &case["input"];
+    let app_name = input["appName"].as_str().expect("appName");
+    let profile = Profile::new();
+    let (ctx, _) = profile.ctx(Platform::Mac);
+    let bundle = profile.root().join("Applications").join("Plain Game.app");
+
+    // GameLib's own bundle, written by the op with an icon.
+    seed_icon(&profile, app_name);
+    let first = add_with_desktop(&ctx, golden_args(input, json!({}), false), None).await;
+    assert!(first.failed.is_empty(), "{:?}", first.failed);
+    fs::remove_file(profile.paths.icon_folder.join(format!("{app_name}.jpg")))
+        .expect("drop the seeded icon");
+    let icns = bundle
+        .join("Contents")
+        .join("Resources")
+        .join("shortcut.icns");
+    let stale = bundle
+        .join("Contents")
+        .join("Resources")
+        .join("stale-from-an-earlier-add.txt");
+    fs::write(&stale, "stale").expect("a stale file");
+    assert!(gamelib_shortcuts::proof::is_gamelib_bundle(&bundle));
+    assert!(icns.exists() && stale.exists(), "the precondition");
+
+    let outcome = add_with_desktop(&ctx, golden_args(input, json!({}), false), None).await;
+
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+    assert!(outcome.refused.is_empty());
+    assert_eq!(outcome.written, vec![bundle.to_string_lossy().into_owned()]);
+    let golden = case["tree"]["Applications"].as_array().expect("a tree");
+    assert_eq!(
+        diff_tree(&profile, "Applications", golden),
+        Vec::<String>::new()
+    );
+    assert!(snapshot(profile.root(), "Desktop").is_empty());
+}
+
 // ----------------------------------------------------------------------- the twin guard
 
 /// Every `it('...')` title in the TS outcome test, mapped to the Rust twin here. A title with no row, or a
