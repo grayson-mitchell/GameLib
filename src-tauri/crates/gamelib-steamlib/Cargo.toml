@@ -1,0 +1,37 @@
+[package]
+name = "gamelib-steamlib"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free owner of the Steam library state (Phase 89, STM-01). It depends on the polls' host seam
+# (`Notification`), the store owner and the cache view, and nothing depends on it except the shell: the
+# polls feed the owner, never the reverse.
+gamelib-core = { path = "../gamelib-core" }
+gamelib-store = { path = "../gamelib-store" }
+gamelib-info = { path = "../gamelib-info" }
+gamelib-steampoll = { path = "../gamelib-steampoll" }
+# Library entries are held in insertion order keyed by appId. `gamelib_store::json::Obj` is not the
+# container for that: its `insert_js` puts an integer-like key (every Steam appId) into a sorted prefix,
+# the way a JS object does, but the TS holds a `Map`, whose order is insertion order. Already locked
+# (gamelib-store), so no new crate enters the tree.
+indexmap = "2"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
+serde_json = "1"
+
+[dev-dependencies]
+gamelib-testutil = { path = "../gamelib-testutil" }
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros", "test-util"] }
+# The goldens carry the sha256 of the exact file bytes. Already locked (gamelib-info and others hash with it).
+sha2 = "0.10"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

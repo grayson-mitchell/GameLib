@@ -47,6 +47,9 @@ gamelib-safety = { path = "crates/gamelib-safety" }
 gamelib-steamfiles = { path = "crates/gamelib-steamfiles" }
 # Phase 80: Tauri-free install/uninstall/running poll state machines behind the steampoll_* arms.
 gamelib-steampoll = { path = "crates/gamelib-steampoll" }
+# Phase 89: Tauri-free Steam library state owner. Depends on gamelib-steampoll, gamelib-store, gamelib-info
+# and gamelib-core; the shell is the only crate that depends on it.
+gamelib-steamlib = { path = "crates/gamelib-steamlib" }
 gamelib-i18n = { path = "crates/gamelib-i18n" }
 # Phase 79: Tauri-free Rust Steam CM client (replaces steam-user / steam-session).
 gamelib-steamcm = { path = "crates/gamelib-steamcm" }
@@ -496,6 +499,7 @@ members = [
   "crates/gamelib-steamcm-cli",
   "crates/gamelib-steampoll",
   "crates/gamelib-steampoll-cli",
+  "crates/gamelib-steamlib",
   "crates/gamelib-i18n",
   "crates/gamelib-safety",
   "crates/gamelib-testutil",

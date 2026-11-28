@@ -1907,6 +1907,7 @@ dependencies = [
  "gamelib-shortcuts",
  "gamelib-steamcm",
  "gamelib-steamfiles",
+ "gamelib-steamlib",
  "gamelib-steampoll",
  "gamelib-store",
  "gamelib-testutil",
@@ -2011,6 +2012,23 @@ dependencies = [
  "gamelib-steamfiles",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "gamelib-steamlib"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-info",
+ "gamelib-steampoll",
+ "gamelib-store",
+ "gamelib-testutil",
+ "indexmap 2.14.0",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
