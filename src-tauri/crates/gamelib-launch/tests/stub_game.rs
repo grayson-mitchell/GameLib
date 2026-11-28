@@ -795,7 +795,6 @@ impl ManagerHooks for StubGameHooks {
             "gameInfo": { "title": app_name, "install": {} },
             "settings": self.settings,
             "isNative": true,
-            "verboseLogs": true,
         }))
         .expect("the facts read");
         Box::pin(async move { Ok(facts) })

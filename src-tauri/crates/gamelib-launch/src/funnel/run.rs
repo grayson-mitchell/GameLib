@@ -10,7 +10,7 @@
 //! rest): a missing install folder (the question, `done`, `abort`); the cloud-saves download and upload (the
 //! upload is announced by `syncing-saves` alone, with no `done` before it, quick 261128-dtb); the
 //! hide-window rule; the display-sleep blocker, started once per context and stopped on every end that began
-//! after its start (87-73 RF2); the per-game log and its two forced warnings; every answer of the engine step
+//! after its start (87-73 RF2); the per-game log and its two forced warnings (both follow the game settings' `verboseLogs`, quick 261128-dtd); every answer of the engine step
 //! (a refused, a thrown and a `use` whose overlay replaces the settings for everything after, and whose key is
 //! released after the after-script, a failed release logged and never replacing the result); the Wine check,
 //! only when the game is not native and no engine controls the launch, with its two `wineVersion` writes;
@@ -429,14 +429,20 @@ async fn lead(
         }
     }
 
+    // The game's settings own `verboseLogs` (quick 261128-dtd). It decides the per-game log, its two forced warnings,
+    // the Wine check's game-log lines and, through `launch_script_args`, the scripts' verbose flag. An engine overlay
+    // copies every stored key and adds only the wine keys, so it carries the same value. The TS opened the log with
+    // the game config store's `verboseLogs`, read separately: a game whose two reads disagreed got the warnings over
+    // a log that was written, or a disabled log with no warning (D-20).
+    let verbose_logs = truthy(settings.get("verboseLogs"));
     let mut log = LaunchLog::open(
         Arc::clone(&ctx.log_sink),
         &app_name,
         runner,
         facts.global.disable_logs,
-        facts.verbose_logs,
+        verbose_logs,
     );
-    if !truthy(settings.get("verboseLogs")) {
+    if !verbose_logs {
         log.write_line(
             Level::Warning,
             Prefix::General,
@@ -525,7 +531,7 @@ async fn lead(
                 app_name: app_name.clone(),
                 runner: runner_arg.ok_or_else(|| "launch:wine-check:runner".to_string())?,
                 wine_version: settings.get("wineVersion").cloned().unwrap_or(Value::Null),
-                verbose_logs: truthy(settings.get("verboseLogs")),
+                verbose_logs,
                 disable_logs: facts.global.disable_logs,
             };
             let check = steps

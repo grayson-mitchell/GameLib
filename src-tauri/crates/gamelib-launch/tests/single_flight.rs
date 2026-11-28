@@ -148,7 +148,6 @@ impl ManagerHooks for GateHooks {
             "gameInfo": { "title": app_name, "install": {} },
             "settings": self.settings,
             "isNative": true,
-            "verboseLogs": self.settings["verboseLogs"],
         }))
         .expect("scenario settings read as launch facts");
         Box::pin(async move { Ok(facts) })
@@ -691,7 +690,6 @@ fn a_leader_whose_launch_hook_never_answers_releases_on_shutdown() {
             "gameInfo": { "title": "Alpha", "install": {} },
             "settings": facts_json(),
             "isNative": true,
-            "verboseLogs": true,
         }))
         .unwrap()))
         .with_launch_pending();

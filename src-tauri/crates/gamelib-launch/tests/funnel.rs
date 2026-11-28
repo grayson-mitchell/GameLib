@@ -53,7 +53,9 @@
 //! use no delta. One more test scripts a rejected GOG playtime post over `funnel--pairwise-05` to show the save upload
 //! still runs, compared against that golden's own tail. Two more give the save download, the engine step and the
 //! before script wall time through `preLaunchMs` over `funnel--pairwise-05`: one shows the play time counts from the
-//! launch hook (quick 261128-dtc), the other that the GOG post does too. Both compare against that golden.
+//! launch hook (quick 261128-dtc), the other that the GOG post does too. Both compare against that golden. Two tests (quick 261128-dtd) pin that the game's settings own `verboseLogs`: one
+//! sets the TS recorder's second store against them in both directions over the tracer, the other checks that no
+//! recorded case has the two disagree, which is why the decision needs no delta.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -224,8 +226,7 @@ fn replay_with(
     if let Some(platform) = s.get("installPlatform") {
         install.insert("platform".into(), platform.clone());
     }
-    // What the managers answer: the TS `getGameInfo`, `getSettings`, `isNative`, the game config's
-    // `verboseLogs`, the global settings.
+    // What the managers answer: the TS `getGameInfo`, `getSettings`, `isNative` and the global settings.
     let facts: LaunchFacts = serde_json::from_value(json!({
         "gameInfo": {
             "app_name": app_name,
@@ -235,7 +236,6 @@ fn replay_with(
         },
         "settings": s["gameSettings"],
         "isNative": s["native"],
-        "verboseLogs": s["gameConfigSettings"]["verboseLogs"],
         "global": s["globalSettings"],
         "cliNoGui": s["isCLINoGui"],
     }))
@@ -1450,6 +1450,66 @@ fn the_stored_total_rounds_the_session_to_the_nearest_minute() {
             "a session of {session_ms} ms, in
 {}",
             pretty(&got.events)
+        );
+    }
+}
+
+/// The `text` of each per-game log line of a transcript, in order.
+fn game_log_texts(events: &[Value]) -> Vec<Value> {
+    events
+        .iter()
+        .filter(|e| e["kind"] == "gameLog")
+        .map(|e| e["text"].clone())
+        .collect()
+}
+
+#[test]
+fn the_game_settings_alone_decide_the_per_game_log_and_its_warnings() {
+    // `gameConfigSettings` is the TS recorder's second store. Quick 261128-dtd made the game's settings the only
+    // owner of `verboseLogs`, so the second store is set against them here and must decide nothing.
+    let mut off = case_named(TRACER);
+    off["scenario"]["gameSettings"]["verboseLogs"] = json!(false);
+    off["scenario"]["gameConfigSettings"]["verboseLogs"] = json!(true);
+    let used: Used = Arc::default();
+    let got = replay(&off, &used);
+    let warnings = expected_events("funnel--pairwise-04", &used);
+    assert_eq!(
+        game_log_texts(&got.events),
+        game_log_texts(&warnings),
+        "settings off, game config on: the two forced warnings and nothing else, in\n{}",
+        pretty(&got.events)
+    );
+    assert!(
+        !got.events
+            .iter()
+            .any(|e| e["kind"] == "gameLog" && e["raw"] == END_OF_LOG),
+        "a disabled log has no End of log, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+
+    let mut on = case_named(TRACER);
+    on["scenario"]["gameSettings"]["verboseLogs"] = json!(true);
+    on["scenario"]["gameConfigSettings"]["verboseLogs"] = json!(false);
+    let used: Used = Arc::default();
+    let got = replay(&on, &used);
+    let want = expected_events(TRACER, &used);
+    if let Some(difference) = first_difference(&got.events, &want) {
+        panic!("settings on, game config off: {difference}");
+    }
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn no_recorded_case_reads_two_different_verbose_logs() {
+    for case in cases() {
+        let s = &case["scenario"];
+        assert_eq!(
+            s["gameSettings"]["verboseLogs"],
+            s["gameConfigSettings"]["verboseLogs"],
+            "{}: a recorded case where the game's settings and the game config disagree on verboseLogs needs a \
+             delta, now that the game's settings own the key (quick 261128-dtd)",
+            case_id(&case)
         );
     }
 }
