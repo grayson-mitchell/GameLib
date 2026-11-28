@@ -19,6 +19,7 @@ import { initHeadless } from 'backend/logger'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import { createRunnerSpawnAsync } from 'backend/testUtils/runnerSpawnAsync'
 import { createRealRunner } from 'backend/testUtils/realRunner'
+import { toPowerShellLiteral } from 'backend/utils/powershellLiteral'
 import {
   MAX_BATCH_STATEMENT_CHARS,
   batchStatement,
@@ -29,7 +30,6 @@ import {
   runElevatedSteps,
   runElevatedStepsWithRetry,
   startProcessStatement,
-  toPowerShellLiteral,
   toPowerShellPathLiteral,
   toWindowsArgument,
   type ElevatedStep
@@ -358,9 +358,14 @@ winDescribe('261120-uzn real PowerShell round trip (not elevated)', () => {
   // A name with a space, an apostrophe and a wildcard-looking [x].
   const folder = mkdtempSync(join(tmpdir(), "gl o'brien [x] "))
 
+  const markerFolders: string[] = []
+
   afterAll(() => {
     harness.dispose()
     rmSync(folder, { recursive: true, force: true })
+    for (const extra of markerFolders) {
+      rmSync(extra, { recursive: true, force: true })
+    }
   })
 
   it('delivers every argument verbatim, resolves a bracketed working directory and runs no injected code', async () => {
@@ -395,6 +400,75 @@ winDescribe('261120-uzn real PowerShell round trip (not elevated)', () => {
     expect(recorded.args).toEqual(probeArgs)
     expect(recorded.cwd).toBe(folder)
     expect(existsSync(marker)).toBe(false)
+  })
+  it('a U+2019 payload cannot close the literal: no injected statement runs and argv arrives verbatim', async () => {
+    const probe = join(folder, 'probe.js')
+    const out = join(folder, 'out.json')
+    const markerFolder = mkdtempSync(join(tmpdir(), 'gl-marker-'))
+    markerFolders.push(markerFolder)
+    const marker = join(markerFolder, 'marker.txt')
+    writeFileSync(probe, PROBE)
+    const probeArgs = [
+      `\u2019; New-Item -ItemType File -Path \u2019${marker}\u2019; #`,
+      'it\u2019s'
+    ]
+    const step: ElevatedStep = {
+      filePath: process.execPath,
+      args: [probe, out, ...probeArgs],
+      workingDirectory: folder
+    }
+
+    const res = await spawnAsync(
+      'powershell',
+      powershellCommandArgs(startProcessStatement(step, { elevate: false })),
+      { windowsHide: true }
+    )
+
+    // Asserted before out.json is read, so a RED names the injection, not a missing file.
+    expect(existsSync(marker)).toBe(false)
+    expect(res.code).toBe(0)
+    const recorded = JSON.parse(readFileSync(out, 'utf8')) as {
+      args: string[]
+      cwd: string
+    }
+    expect(recorded.args).toEqual(probeArgs)
+  })
+
+  it('a probe and working directory whose names hold all four typographic quotes arrive verbatim', async () => {
+    const smartFolder = mkdtempSync(
+      join(tmpdir(), 'gl o\u2019brien \u2018x\u2019 \u201Ay\u201B ')
+    )
+    markerFolders.push(smartFolder)
+    const probe = join(smartFolder, 'probe.js')
+    const out = join(smartFolder, 'out.json')
+    writeFileSync(probe, PROBE)
+    const probeArgs = [
+      'a\u2018b',
+      'a\u2019b',
+      'a\u201Ab',
+      'a\u201Bb',
+      'say \u201Chi\u201D',
+      'it\u2019s \u2018all\u2019 \u201Aof\u201B them'
+    ]
+    const step: ElevatedStep = {
+      filePath: process.execPath,
+      args: [probe, out, ...probeArgs],
+      workingDirectory: smartFolder
+    }
+
+    const res = await spawnAsync(
+      'powershell',
+      powershellCommandArgs(startProcessStatement(step, { elevate: false })),
+      { windowsHide: true }
+    )
+
+    expect(res.code).toBe(0)
+    const recorded = JSON.parse(readFileSync(out, 'utf8')) as {
+      args: string[]
+      cwd: string
+    }
+    expect(recorded.args).toEqual(probeArgs)
+    expect(recorded.cwd).toBe(smartFolder)
   })
 })
 

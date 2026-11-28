@@ -305,6 +305,26 @@ describe('clientSetup.ts', () => {
       expect(filePath.slice(1, -1).replaceAll("''", '')).not.toContain("'")
     })
 
+    it('261129-adq: a typographic apostrophe in the installer path is doubled too, so the literal cannot close early', async () => {
+      mockedExistsSync.mockReturnValue(true)
+
+      await startGuidedClientInstall({
+        ...setupDeps,
+        paths: {
+          steamSupportPath:
+            '/Users/Jane O\u2019Brien/AppData/Roaming/gamelib/steam_store'
+        }
+      })
+
+      const [, spawnedArgs] = mockedSpawnAsync.mock.calls[0]
+      const filePath: string = spawnedArgs[spawnedArgs.indexOf('-FilePath') + 1]
+      expect(filePath).toContain('Jane O\u2019\u2019Brien')
+      const quotes = ["'", '\u2018', '\u2019', '\u201A', '\u201B']
+      let inner = filePath.slice(1, -1)
+      for (const quote of quotes) inner = inner.replaceAll(quote + quote, '')
+      for (const quote of quotes) expect(inner).not.toContain(quote)
+    })
+
     it('D-10/T-21-20: the Windows launch passes no wait, argument-list or silent/quiet flag', async () => {
       mockedExistsSync.mockReturnValue(true)
 
