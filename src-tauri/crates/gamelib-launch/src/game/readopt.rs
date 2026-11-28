@@ -25,12 +25,19 @@
 //! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time and marked the
 //! record `quitKilled`, so the tail only says so and leaves the record for the next start.
 //!
-//! **Not captured (D-09).** A re-adopted game's output is not tailed any more: the game's log gains one fixed line
-//! saying so, appended with no rotation. Its capture file stays on disk while the game runs, and is removed once
-//! the game is proved over: a running record whose game is gone or not ours, a `quitKilled` record, and the exit
-//! watch after `finish_session` (not when the watch ends on the shutdown token, since the game runs on).
-//! `.planning/todos/pending/2026-11-27-resume-log-capture-for-a-re-adopted-game-from-its-capture-file.md`
-//! owns the idea of resuming from the capture file; a resumed tail must drain it before the watch's removal.
+//! **Resumed capture (D-09, D-29).** A re-adopted game keeps writing to its private capture file. When its record
+//! carries a `captureOffset` (the live run's tail had been writing to the game's own launch log) and the capture
+//! file passes `capture::open_resumable`'s checks (exactly one candidate file, a regular file of ours at mode
+//! 0600, never a symlink, at least the offset long), the exit watch tails it from that offset into the game's log
+//! through the same append-only writer as the re-adopted line, and the log gains [`RE_ADOPTED_RESUMED_LINE`].
+//! Otherwise (no offset, or a check failed) the game's log gains [`RE_ADOPTED_LINE`], the D-09 fallback, nothing is
+//! tailed, and a refusal also costs one `gamelib.log` line of fixed words. The file is read on the handle that
+//! passed the checks. The resumed tail drains the file to its end after the game is proved over and before the
+//! watch removes it (the live arms' order); it keeps the record's offset current as the live run did, and when
+//! the shutdown token stops it first it stops at once with no drain, flushes the offset it reached, and leaves
+//! the record and the file for the next start. The file is removed once the game is proved over: a running
+//! record whose game is gone or not ours, a `quitKilled` record, and the exit watch after `finish_session` (not
+//! when the watch ends on the shutdown token, since the game runs on).
 //!
 //! Every line written to `gamelib.log` is fixed text: a count, a word, never a path, a pid or a record's content.
 
@@ -43,7 +50,7 @@ use gamelib_proc::adopt::{identify, AdoptProof, Identity, Member};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
-use super::capture::{capture_files_of_launch, discard_capture};
+use super::capture::{capture_files_of_launch, discard_capture, resumable_capture, tail_file};
 use super::end::GROUP_POLL;
 use super::record::{
     is_ours_regular_file, read_record, record_path, remove_record, LaunchRecord, RecordError,
@@ -73,7 +80,12 @@ pub const READOPT_SCRIPT_LIMIT: Duration = Duration::from_secs(5 * 60);
 /// record is read.
 const ENUMERATE_LIMIT: usize = 1024;
 
-/// The one line a re-adopted game's own log gains (D-09): fixed, naming no path.
+/// The one line a re-adopted game's own log gains when its capture is resumed: fixed, naming no path, pid or name.
+pub const RE_ADOPTED_RESUMED_LINE: &str =
+    "GameLib restarted while this game was running and has re-adopted it. Capture of this session's output resumed; the last few seconds before the restart may appear twice.";
+
+/// The one line a re-adopted game's own log gains when its capture is not resumed (D-09): the fallback, fixed,
+/// naming no path.
 pub const RE_ADOPTED_LINE: &str =
     "GameLib restarted while this game was running and has re-adopted it. No further output of this session is captured.";
 
@@ -402,9 +414,31 @@ fn adopt(
         .register_adopted(ids, ctx.engine.clock.now_ms(), proof);
     ctx.sessions.attach_entry(session.id(), entry);
 
-    // D-09: one line, appended to the log the crashed GameLib was writing.
+    // D-09: one line, appended to the log the crashed GameLib was writing. The resume is decided first: the line
+    // says which of the two happened.
     let mut log = LaunchLog::open_appending(ctx.log_sink.clone(), &app_name, runner);
-    log.write_line(Level::Info, Prefix::General, RE_ADOPTED_LINE, true);
+    let resume = record.capture_offset.and_then(|offset| {
+        match resumable_capture(&ctx.engine.paths.app_folder, runner, &app_name, offset) {
+            Ok(file) => Some((file, offset)),
+            Err(why) => {
+                general(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "Game output of a re-adopted launch not resumed ({})",
+                        why.word()
+                    ),
+                );
+                None
+            }
+        }
+    });
+    let line = if resume.is_some() {
+        RE_ADOPTED_RESUMED_LINE
+    } else {
+        RE_ADOPTED_LINE
+    };
+    log.write_line(Level::Info, Prefix::General, line, true);
 
     // Pitfall 9: a renderer that is already listening hears of it at once; otherwise `announce` will.
     if ctx.frontend_ready.load(Ordering::SeqCst) {
@@ -413,7 +447,7 @@ fn adopt(
 
     let (ctx, host) = (ctx.clone(), host.clone());
     handle.spawn(async move {
-        watch(ctx, host, runner, entry, session, record, log).await;
+        watch(ctx, host, runner, entry, session, record, log, resume).await;
     });
     true
 }
@@ -440,7 +474,9 @@ async fn cancelled_during(token: &CancellationToken, period: Duration) -> bool {
     }
 }
 
-/// The adopted game's exit watch and the tail of its session.
+/// The adopted game's exit watch and the tail of its session. `resume` is the capture file that passed its
+/// checks and the offset to read it from.
+#[allow(clippy::too_many_arguments)]
 async fn watch(
     ctx: LaunchCtx,
     host: RunnerHost,
@@ -449,6 +485,7 @@ async fn watch(
     session: SessionGuard,
     record: LaunchRecord,
     mut log: LaunchLog,
+    resume: Option<(std::fs::File, u64)>,
 ) {
     // Held from adoption to the end of the tail, and no longer.
     let _registrant = ctx.engine.shutdown.register("readopt-watch");
@@ -462,8 +499,37 @@ async fn watch(
     };
     let app_name = record.app_name.as_str();
 
+    // The resumed tail and the wait for the game's end run together. The tail drains the file to its end once
+    // the game is proved over, and the removal below comes after that. The shutdown token stops the tail at
+    // once with no drain (a large backlog must not hold the exit): the next start resumes from the record.
+    let (done_tx, done_rx) = tokio::sync::watch::channel(false);
+    let tail = async {
+        let Some((file, offset)) = resume else {
+            return true;
+        };
+        let tail = tail_file(
+            tokio::fs::File::from_std(file),
+            offset,
+            |text| log.write_raw(text, false),
+            |_| {},
+            done_rx,
+        );
+        tokio::select! {
+            biased;
+            _ = token.cancelled() => false,
+            _ = tail => true,
+        }
+    };
+    let end = async {
+        let over = wait_for_end(&adopted, &token).await;
+        if over {
+            let _ = done_tx.send(true);
+        }
+        over
+    };
+    let (drained, over) = tokio::join!(tail, end);
     // GameLib is closing: nothing is signalled and the record stays for the next start.
-    if !wait_for_end(&adopted, &token).await {
+    if !over || !drained {
         return;
     }
     // A kill in progress holds the gate until its bookkeeping is done; after this nothing signals the game.

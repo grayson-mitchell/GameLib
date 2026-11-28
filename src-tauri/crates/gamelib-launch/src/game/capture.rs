@@ -7,7 +7,9 @@
 //!
 //! Lifecycle: created and truncated before the spawn; kept while the game can still be re-adopted (a
 //! GameLib crash, a run dropped by the shutdown token with the game left running, a re-adopted game that
-//! is still running); removed once the tail has drained it and the game is over ([`discard_capture`]).
+//! is still running); removed once the tail has drained it and the game is over ([`discard_capture`]). A
+//! re-adopted game's capture is read only through [`open_resumable`] (the checks its writer's file passes) and
+//! tailed on the handle that passed ([`tail_file`]), so a file swapped in after the check is never read.
 
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -190,20 +192,121 @@ fn decode(pending: &mut Vec<u8>, bytes: &[u8], last: bool) -> String {
     }
 }
 
+/// Why a capture file is not resumed. Fixed words only (T-261128-vqs-03): a path, a pid or a file's text is
+/// never part of a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResumeRefusal {
+    /// No capture file of the launch exists.
+    Missing,
+    /// More than one capture file of the launch exists (a sideload's runner arm and its Wine arm): it is not
+    /// guessed which one the game writes.
+    Ambiguous,
+    /// A symlink, a folder or another file that is not a regular one.
+    NotRegular,
+    /// Another owner, or a mode other than the 0600 [`create_capture`] sets.
+    Insecure,
+    /// Shorter than the offset the record names.
+    Short,
+    /// Any other I/O failure.
+    Io,
+}
+
+impl ResumeRefusal {
+    pub fn word(self) -> &'static str {
+        match self {
+            ResumeRefusal::Missing => "missing",
+            ResumeRefusal::Ambiguous => "ambiguous",
+            ResumeRefusal::NotRegular => "not-regular",
+            ResumeRefusal::Insecure => "insecure",
+            ResumeRefusal::Short => "short",
+            ResumeRefusal::Io => "io",
+        }
+    }
+}
+
+fn refusal_of(e: &io::Error) -> ResumeRefusal {
+    if e.kind() == io::ErrorKind::NotFound {
+        return ResumeRefusal::Missing;
+    }
+    #[cfg(unix)]
+    if e.raw_os_error() == Some(libc::ELOOP) {
+        // `O_NOFOLLOW` met a symlink: swapped in between the first look and the open.
+        return ResumeRefusal::NotRegular;
+    }
+    ResumeRefusal::Io
+}
+
+/// Opens a capture file for resuming, mirroring `record::read_record`: a regular file (never followed through a
+/// symlink), and on the opened handle itself (so a swap after the first look is caught) a regular file that on
+/// unix the current user owns with mode exactly 0600 (what [`create_capture`] sets), at least `offset` long.
+/// The handle that passed is the one to tail.
+pub fn open_resumable(path: &Path, offset: u64) -> Result<std::fs::File, ResumeRefusal> {
+    let meta = std::fs::symlink_metadata(path).map_err(|e| refusal_of(&e))?;
+    if !meta.file_type().is_file() {
+        return Err(ResumeRefusal::NotRegular);
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options.open(path).map_err(|e| refusal_of(&e))?;
+    let meta = file.metadata().map_err(|e| refusal_of(&e))?;
+    if !meta.file_type().is_file() {
+        return Err(ResumeRefusal::NotRegular);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        // SAFETY: `geteuid` takes no arguments, touches no memory and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        if meta.uid() != me || meta.permissions().mode() & 0o777 != 0o600 {
+            return Err(ResumeRefusal::Insecure);
+        }
+    }
+    if meta.len() < offset {
+        return Err(ResumeRefusal::Short);
+    }
+    Ok(file)
+}
+
+/// The capture file of a re-adopted launch, opened for resuming at `offset`: exactly one of the launch's
+/// candidate files ([`capture_files_of_launch`]) may exist, whatever its type. None is [`ResumeRefusal::Missing`],
+/// two are [`ResumeRefusal::Ambiguous`]; neither is guessed at.
+pub fn resumable_capture(
+    app_folder: &Path,
+    runner: RunnerName,
+    app_name: &str,
+    offset: u64,
+) -> Result<std::fs::File, ResumeRefusal> {
+    let mut found: Option<PathBuf> = None;
+    for path in capture_files_of_launch(app_folder, runner, app_name) {
+        match std::fs::symlink_metadata(&path) {
+            Ok(_) => {
+                if found.is_some() {
+                    return Err(ResumeRefusal::Ambiguous);
+                }
+                found = Some(path);
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(ResumeRefusal::Io),
+        }
+    }
+    let path = found.ok_or(ResumeRefusal::Missing)?;
+    open_resumable(&path, offset)
+}
+
 /// Reads `path` from `offset` on, handing each read (up to [`TAIL_READ_CHUNK`] bytes) to `on_chunk`, and
 /// polls every [`TAIL_POLL`] for more. When `done` turns true (or its sender is dropped) it drains what is
 /// left, to the end of the file, and returns the offset it reached. Dropping the future stops the tail.
-pub async fn tail<F>(
-    path: &Path,
-    offset: u64,
-    mut on_chunk: F,
-    mut done: watch::Receiver<bool>,
-) -> u64
+pub async fn tail<F>(path: &Path, offset: u64, on_chunk: F, mut done: watch::Receiver<bool>) -> u64
 where
     F: FnMut(&str),
 {
     let mut closed = false;
-    let mut file = loop {
+    let file = loop {
         match tokio::fs::File::open(path).await {
             Ok(file) => break file,
             Err(_) => {
@@ -217,6 +320,25 @@ where
             }
         }
     };
+    tail_file(file, offset, on_chunk, |_| {}, done).await
+}
+
+/// [`tail`] over a file already opened (a re-adopted game's, through [`open_resumable`]). `on_offset` is told
+/// how far the text handed to `on_chunk` reaches into the file: after every read that handed text on, on every
+/// idle poll, and once at the end. The offset is always at a character boundary: bytes of a multi-byte
+/// character still waiting for their rest are not counted. Its last report equals the returned value.
+pub async fn tail_file<F, G>(
+    mut file: tokio::fs::File,
+    offset: u64,
+    mut on_chunk: F,
+    mut on_offset: G,
+    mut done: watch::Receiver<bool>,
+) -> u64
+where
+    F: FnMut(&str),
+    G: FnMut(u64),
+{
+    let mut closed = false;
     let mut position = offset;
     if offset > 0 && file.seek(SeekFrom::Start(offset)).await.is_err() {
         return offset;
@@ -232,12 +354,14 @@ where
             let text = decode(&mut pending, &buffer[..read], false);
             if !text.is_empty() {
                 on_chunk(&text);
+                on_offset(position - pending.len() as u64);
             }
             continue;
         }
         if finished {
             break;
         }
+        on_offset(position - pending.len() as u64);
         tokio::select! {
             _ = tokio::time::sleep(TAIL_POLL) => {}
             changed = done.changed() => closed = changed.is_err(),
@@ -249,6 +373,7 @@ where
             on_chunk(&text);
         }
     }
+    on_offset(position);
     position
 }
 
@@ -413,5 +538,114 @@ mod tests {
         done_tx.send(true).expect("done");
         let end = tail(&dir.path().join("never"), 7, |_| {}, done_rx).await;
         assert_eq!(end, 7);
+    }
+
+    #[test]
+    fn a_capture_passes_the_resume_checks_only_when_it_is_its_writers() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("launches").join("gog-x.out");
+        create_capture(&path).expect("create");
+        std::fs::write(&path, "0123456789").expect("write");
+        // Ours, regular and private: it opens at any offset up to its length, and is short past it.
+        assert!(open_resumable(&path, 0).is_ok());
+        assert!(open_resumable(&path, 10).is_ok());
+        assert_eq!(open_resumable(&path, 11).err(), Some(ResumeRefusal::Short));
+        assert_eq!(
+            open_resumable(&dir.path().join("none.out"), 0).err(),
+            Some(ResumeRefusal::Missing)
+        );
+        // A folder is not a regular file.
+        let folder = dir.path().join("folder.out");
+        std::fs::create_dir(&folder).expect("folder");
+        assert_eq!(
+            open_resumable(&folder, 0).err(),
+            Some(ResumeRefusal::NotRegular)
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // A symlink is never followed, and what it points at is untouched.
+            let victim = dir.path().join("victim.txt");
+            std::fs::write(&victim, b"secret\n").expect("victim");
+            let link = dir.path().join("link.out");
+            std::os::unix::fs::symlink(&victim, &link).expect("symlink");
+            assert_eq!(
+                open_resumable(&link, 0).err(),
+                Some(ResumeRefusal::NotRegular)
+            );
+            assert_eq!(std::fs::read(&victim).expect("victim"), b"secret\n");
+            // Readable by others is not what create_capture makes.
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+            assert_eq!(
+                open_resumable(&path, 0).err(),
+                Some(ResumeRefusal::Insecure)
+            );
+        }
+    }
+
+    #[test]
+    fn exactly_one_candidate_capture_may_exist_for_a_resume() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let app = dir.path();
+        assert_eq!(
+            resumable_capture(app, RunnerName::Sideload, "alpha", 0).err(),
+            Some(ResumeRefusal::Missing)
+        );
+        let runner_arm = capture_file(app, RunnerName::Sideload, "alpha");
+        create_capture(&runner_arm).expect("create");
+        assert!(resumable_capture(app, RunnerName::Sideload, "alpha", 0).is_ok());
+        let wine_arm =
+            capture_file_labelled(app, crate::runner::wine_command::WINE_RUNNER, "alpha");
+        create_capture(&wine_arm).expect("create");
+        assert_eq!(
+            resumable_capture(app, RunnerName::Sideload, "alpha", 0).err(),
+            Some(ResumeRefusal::Ambiguous)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_tail_hands_on_offsets_at_character_boundaries() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("out");
+        let e = "é".as_bytes();
+        let mut first = b"ab".to_vec();
+        first.push(e[0]);
+        std::fs::write(&path, &first).expect("write");
+        let (done_tx, done_rx) = watch::channel(false);
+        let reports = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u64>::new()));
+        let sink = reports.clone();
+        let file = tokio::fs::File::open(&path).await.expect("open");
+        let task = tokio::spawn(async move {
+            tail_file(
+                file,
+                0,
+                |_| {},
+                move |offset| sink.lock().unwrap().push(offset),
+                done_rx,
+            )
+            .await
+        });
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(
+            reports.lock().unwrap().last().copied(),
+            Some(2),
+            "the first byte of a split character is not counted"
+        );
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .expect("open");
+        file.write_all(&e[1..]).expect("append");
+        file.write_all(b"cd").expect("append");
+        done_tx.send(true).expect("done");
+        let end = task.await.expect("join");
+        let reports = reports.lock().unwrap();
+        assert_eq!(end, 6);
+        assert_eq!(reports.last().copied(), Some(end));
+        assert!(
+            reports.iter().all(|r| matches!(r, 0 | 2 | 4 | 5 | 6)),
+            "{reports:?}"
+        );
+        assert!(!reports.contains(&3), "{reports:?}");
     }
 }

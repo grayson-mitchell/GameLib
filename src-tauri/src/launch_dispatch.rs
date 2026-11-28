@@ -3900,6 +3900,7 @@ mod tests {
                 state: RecordState::Running,
                 killed_at_ms: None,
                 after_script: None,
+                capture_offset: None,
             },
         )
         .expect("the record is written");

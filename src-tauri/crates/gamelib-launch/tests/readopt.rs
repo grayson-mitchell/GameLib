@@ -17,13 +17,15 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::funnel::log::END_OF_LOG;
 use gamelib_launch::funnel::playtime::iso_string;
 use gamelib_launch::funnel::session::{SessionFacts, SessionGuard};
 use gamelib_launch::game::capture::{
     capture_file, capture_file_labelled, capture_files_of_launch, create_capture,
 };
 use gamelib_launch::game::readopt::{
-    announce, start, start_bounded, start_with_host, READOPT_RECORD_CAP,
+    announce, start, start_bounded, start_with_host, READOPT_RECORD_CAP, RE_ADOPTED_LINE,
+    RE_ADOPTED_RESUMED_LINE,
 };
 use gamelib_launch::game::record::{
     read_record, record_path, remove_record, write_atomic, LaunchRecord, RecordError, RecordMember,
@@ -36,7 +38,7 @@ use gamelib_launch::runner::script::{ScriptRunArgs, ScriptStage};
 use gamelib_launch::runner::stream::{LaunchLogSink, NullSink};
 use gamelib_launch::runner::wine_command::run_prepared_game_for_test;
 use gamelib_launch::runner::RunnerName;
-use gamelib_log::{Level, Prefix, TargetBatch};
+use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_proc::kill_tree::kill_game_tree;
 use gamelib_proc::probe;
 use gamelib_proc::{spawn_game_tracked, GameHandle};
@@ -183,6 +185,7 @@ fn sample() -> LaunchRecord {
         state: RecordState::Running,
         killed_at_ms: None,
         after_script: None,
+        capture_offset: None,
     }
 }
 
@@ -269,10 +272,10 @@ fn the_reader_refuses_an_unknown_field() {
 fn the_reader_refuses_a_wrong_version() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut value = serde_json::to_value(sample()).expect("value");
-    value["version"] = serde_json::json!(2);
+    value["version"] = serde_json::json!(RECORD_VERSION + 1);
     let path = plant(
         dir.path(),
-        "v2.json",
+        "newer.json",
         &serde_json::to_vec(&value).expect("json"),
     );
     assert_eq!(read_record(&path).err(), Some(RecordError::Version));
@@ -280,6 +283,47 @@ fn the_reader_refuses_a_wrong_version() {
     assert!(remove_record(&path).is_ok());
     assert_eq!(remove_record(dir.path()), Err(RecordError::NotRegular));
     assert!(dir.path().exists());
+}
+
+/// A record written before `captureOffset` existed (version 1) still reads, as a version-2 record with no offset:
+/// it gets the D-09 fallback and is not resumed from 0.
+#[test]
+fn a_version_1_record_reads_with_no_capture_offset() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut value = serde_json::to_value(sample()).expect("value");
+    let object = value.as_object_mut().expect("object");
+    object.remove("captureOffset");
+    object.insert("version".to_string(), serde_json::json!(1));
+    let path = plant(
+        dir.path(),
+        "v1.json",
+        &serde_json::to_vec(&value).expect("json"),
+    );
+    let read = read_record(&path).expect("a version-1 record reads");
+    assert_eq!(read.version, RECORD_VERSION);
+    assert_eq!(read.capture_offset, None);
+    // Even a version-1 file that somehow carries an offset is not trusted for one.
+    value["captureOffset"] = serde_json::json!(99);
+    let path = plant(
+        dir.path(),
+        "v1-offset.json",
+        &serde_json::to_vec(&value).expect("json"),
+    );
+    assert_eq!(read_record(&path).expect("reads").capture_offset, None);
+}
+
+/// A version-2 record carries its offset through the file.
+#[test]
+fn a_capture_offset_round_trips_through_the_record_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = record_path(dir.path(), RunnerName::Sideload, "alpha");
+    let mut record = sample();
+    record.capture_offset = Some(1234);
+    write_atomic(&path, &record).expect("writes");
+    assert_eq!(
+        read_record(&path).expect("reads").capture_offset,
+        Some(1234)
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -542,11 +586,17 @@ async fn the_record_keeps_the_members_when_the_leader_exits_and_its_child_lives(
 #[derive(Default)]
 struct Lines {
     general: Mutex<Vec<String>>,
+    /// What the per-game launch logs were given, in order: a raw chunk's text or a line's message.
+    game: Mutex<Vec<String>>,
 }
 
 impl Lines {
     fn general(&self) -> Vec<String> {
         lock(&self.general).clone()
+    }
+
+    fn game(&self) -> Vec<String> {
+        lock(&self.game).clone()
     }
 }
 
@@ -558,7 +608,16 @@ impl LaunchLogSink for Lines {
     fn stamp(&self) -> (u64, i32) {
         (0, 0)
     }
-    fn submit(&self, _batches: Vec<TargetBatch>) {}
+    fn submit(&self, batches: Vec<TargetBatch>) {
+        for batch in batches {
+            for entry in batch.entries {
+                lock(&self.game).push(match entry {
+                    Entry::Raw(text) => text,
+                    Entry::Line { msg, .. } => msg,
+                });
+            }
+        }
+    }
     fn general(&self, _prefix: Prefix, _level: Level, msg: &str) {
         lock(&self.general).push(msg.to_string());
     }
@@ -663,6 +722,7 @@ fn running_record(app: &str, pid: u32, stamp: u64) -> LaunchRecord {
         state: RecordState::Running,
         killed_at_ms: None,
         after_script: None,
+        capture_offset: None,
     }
 }
 
@@ -680,6 +740,42 @@ fn plant_captures(home: &FakeHome, app: &str) -> Vec<PathBuf> {
         std::fs::write(path, b"game output\n").expect("write the capture file");
     }
     paths
+}
+
+/// Creates only the sideload runner arm's capture file of `app` (0600, as `create_capture` makes it) and writes
+/// `bytes` to it: what a crashed GameLib's one running game leaves behind.
+fn plant_resumable(home: &FakeHome, app: &str, bytes: &[u8]) -> PathBuf {
+    let path = capture_file(&app_folder(home), RunnerName::Sideload, app);
+    create_capture(&path).expect("create the capture file");
+    std::fs::write(&path, bytes).expect("write the capture file");
+    path
+}
+
+fn append(path: &Path, bytes: &[u8]) {
+    use std::io::Write;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .expect("open the capture file")
+        .write_all(bytes)
+        .expect("append");
+}
+
+fn game_text(lines: &Lines) -> String {
+    lines.game().concat()
+}
+
+fn game_lines_with(lines: &Lines, needle: &str) -> usize {
+    lines.game().iter().filter(|l| l.contains(needle)).count()
+}
+
+/// Ends a test's adopted games the way a closing GameLib does, and waits for the watches.
+async fn close_gamelib(ctx: &LaunchCtx) {
+    ctx.engine.shutdown.token().cancel();
+    wait_async("the watches to end on the shutdown token", || {
+        !ctx.registry.games_running()
+    })
+    .await;
 }
 
 /// The stub as a game of its own session that idles until it is ended, with its handle kept by the caller (the
@@ -1088,4 +1184,188 @@ async fn announce_sends_playing_for_every_adopted_game_and_later_adoptions_at_on
     // Ended by the quit's kill, both leave the registry.
     assert_eq!(ctx.registry.kill_all(&ctx.engine.shutdown).await, 2);
     wait_async("both watches to finish", || !ctx.registry.games_running()).await;
+}
+
+// ---------------------------------------------------------------------------------------------
+// quick 261128-vqs: a re-adopted game's log resumes from its capture file
+// ---------------------------------------------------------------------------------------------
+
+/// THE TRACER: the record says the crashed GameLib had handed 7 bytes of the capture to the game's log. The
+/// re-adopted game's later output reaches that log under the resumed line, and the tail drains before the removal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_re_adopted_game_resumes_its_capture_from_the_recorded_offset() {
+    let home = FakeHome::new("readopt-resume-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(7);
+    let path = write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"before\n");
+
+    let report = start(&ctx);
+    assert_eq!(report.adopted, 1, "{report:?}");
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 0);
+    assert_eq!(lines_with(&lines, "not resumed"), 0);
+
+    append(&capture, b"after one\n");
+    wait_async("the appended output to reach the game's log", || {
+        game_text(&lines).contains("after one\n")
+    })
+    .await;
+
+    // Output written right before the game's end is drained before the capture goes.
+    append(&capture, b"last words\n");
+    let stopped = ctx
+        .registry
+        .kill_tracked(&ctx.engine.shutdown, Some("sideload"), Some("stubapp"))
+        .await;
+    assert_eq!(stopped, 1);
+    wait_async("the session to finish and the capture to go", || {
+        !capture.exists() && !path.exists() && ctx.sessions.is_empty()
+    })
+    .await;
+    let text = game_text(&lines);
+    assert!(text.contains("last words\n"), "{text:?}");
+    assert!(
+        !text.contains("before\n"),
+        "what was logged before the restart is not repeated: {text:?}"
+    );
+    assert_eq!(
+        lines.game().last().map(String::as_str),
+        Some(END_OF_LOG),
+        "the end marker comes after the drained output"
+    );
+    assert!(text.find("last words").expect("words") < text.find(END_OF_LOG).expect("end"));
+}
+
+/// T-261128-vqs-01 and -03: a capture path swapped for a symlink is not read, whatever it points at.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_swapped_capture_is_not_resumed() {
+    let home = FakeHome::new("readopt-swapped-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(0);
+    write_record(&home, &record);
+    let victim = home.root().join("victim.txt");
+    std::fs::write(&victim, b"secret\n").expect("victim");
+    let capture = capture_file(&app_folder(&home), RunnerName::Sideload, "stubapp");
+    std::fs::create_dir_all(capture.parent().expect("parent")).expect("launches");
+    std::os::unix::fs::symlink(&victim, &capture).expect("symlink");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 0);
+    assert!(!game_text(&lines).contains("secret"));
+    assert_eq!(lines_with(&lines, "not resumed (not-regular)"), 1);
+    let victim_path = victim.to_string_lossy().into_owned();
+    let capture_path = capture.to_string_lossy().into_owned();
+    let pid_text = pid.to_string();
+    for line in lines.general() {
+        for secret in [
+            &victim_path,
+            &capture_path,
+            &pid_text,
+            &"secret".to_string(),
+        ] {
+            assert!(
+                !line.contains(secret.as_str()),
+                "{line:?} carries {secret:?}"
+            );
+        }
+    }
+    close_gamelib(&ctx).await;
+    assert_eq!(std::fs::read(&victim).expect("victim"), b"secret\n");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_capture_readable_by_others_is_not_resumed() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = FakeHome::new("readopt-loose-capture-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(0);
+    write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"zzloose\n");
+    std::fs::set_permissions(&capture, std::fs::Permissions::from_mode(0o644)).expect("mode");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(lines_with(&lines, "not resumed (insecure)"), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert!(!game_text(&lines).contains("zzloose"));
+    close_gamelib(&ctx).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_capture_shorter_than_its_offset_is_not_resumed() {
+    let home = FakeHome::new("readopt-short-capture-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(10);
+    write_record(&home, &record);
+    plant_resumable(&home, "stubapp", b"abc");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(lines_with(&lines, "not resumed (short)"), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 0);
+    close_gamelib(&ctx).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_captures_of_one_sideload_launch_are_not_resumed() {
+    let home = FakeHome::new("readopt-ambiguous-capture-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(0);
+    write_record(&home, &record);
+    plant_captures(&home, "stubapp");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(lines_with(&lines, "not resumed (ambiguous)"), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert!(!game_text(&lines).contains("game output"));
+    close_gamelib(&ctx).await;
+}
+
+/// A record with no offset (the player's log was off, or the record is version 1) gets the D-09 line and no
+/// refusal line: there was nothing to resume.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_record_with_no_offset_gets_the_fallback_line_and_no_refusal() {
+    let home = FakeHome::new("readopt-no-offset-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    write_record(&home, &running_record("stubapp", pid, stamp));
+    let capture = plant_resumable(&home, "stubapp", b"zzold\n");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_LINE), 1);
+    assert_eq!(game_lines_with(&lines, RE_ADOPTED_RESUMED_LINE), 0);
+    assert_eq!(lines_with(&lines, "not resumed"), 0);
+    append(&capture, b"zzmore\n");
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let text = game_text(&lines);
+    assert!(
+        !text.contains("zzold") && !text.contains("zzmore"),
+        "nothing is tailed"
+    );
+    close_gamelib(&ctx).await;
 }

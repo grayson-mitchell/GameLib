@@ -12,8 +12,11 @@
 //! **Files (T-88.3-15, RESEARCH V12).** A write creates the temp sibling with `create_new` and mode 0600, syncs it
 //! and renames it over the target, and refuses a symlink at the target or at the `launches` folder. A read takes a
 //! regular file only (opened `O_NOFOLLOW` on unix), at most [`RECORD_MAX_BYTES`], owned by the current user and
-//! readable by nobody else, decoded strictly (`deny_unknown_fields`, one `version`). A record is only ever a
-//! claim: whoever acts on one proves the process again (`gamelib_proc::adopt`) before it signals anything.
+//! readable by nobody else, decoded strictly (`deny_unknown_fields`, a `version` from [`OLDEST_RECORD_VERSION`]
+//! to [`RECORD_VERSION`]). Version 2 added `captureOffset`; a version-1 record reads as a version-2 one with no
+//! offset, and a record of any other version is a newer build's, which the boot scan leaves in place. A record
+//! is only ever a claim: whoever acts on one proves the process again (`gamelib_proc::adopt`) before it signals
+//! anything.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -31,8 +34,13 @@ use crate::funnel::session::SessionId;
 use crate::runner::script::ScriptRunArgs;
 use crate::runner::RunnerName;
 
-/// The record format this build writes and reads.
-pub const RECORD_VERSION: u32 = 1;
+/// The record format this build writes: version 2 added `captureOffset`. A build that reads only version 1
+/// answers `Version` for it and leaves it in place as a newer build's, where an unknown field would have had it
+/// deleted as undecodable.
+pub const RECORD_VERSION: u32 = 2;
+
+/// The oldest record format this build still reads (a game running across the upgrade is still re-adopted).
+pub const OLDEST_RECORD_VERSION: u32 = 1;
 
 /// The largest record the reader accepts (and the writer produces).
 pub const RECORD_MAX_BYTES: u64 = 64 * 1024;
@@ -95,6 +103,12 @@ pub struct LaunchRecord {
     /// The after-script this launch still owes, when its game has one.
     #[serde(default)]
     pub after_script: Option<ScriptRunArgs>,
+    /// The byte offset of the launch's capture file that its tail had handed to the game's launch log when the
+    /// record was last written, always at a character boundary. `None` means the launch's output did not go to
+    /// that log, or the record is version 1 (which never measured one); re-adoption then takes the D-09
+    /// fallback. `None` is not 0: a version-1 record must not resume from 0 and repeat what was already logged.
+    #[serde(default)]
+    pub capture_offset: Option<u64>,
 }
 
 /// Why a record was not written or not accepted. Fixed words only: a record's own text is never echoed.
@@ -207,7 +221,7 @@ pub fn write_atomic(path: &Path, record: &LaunchRecord) -> Result<(), RecordErro
 
 /// Reads and checks a record: a regular file (never followed through a symlink), at most
 /// [`RECORD_MAX_BYTES`], on unix mode 0600 (nothing for group or other) and owned by the current user, decoded
-/// strictly, of the current `version`.
+/// strictly, of a `version` from [`OLDEST_RECORD_VERSION`] to [`RECORD_VERSION`] (older ones normalized).
 pub fn read_record(path: &Path) -> Result<LaunchRecord, RecordError> {
     let meta = std::fs::symlink_metadata(path).map_err(io_error)?;
     if !meta.file_type().is_file() {
@@ -249,10 +263,21 @@ pub fn read_record(path: &Path) -> Result<LaunchRecord, RecordError> {
     // fields that version may have changed.
     let value: serde_json::Value =
         serde_json::from_slice(&bytes).map_err(|_| RecordError::Decode)?;
-    if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(RECORD_VERSION)) {
+    let version = value.get("version").and_then(serde_json::Value::as_u64);
+    if !version.is_some_and(|v| {
+        (u64::from(OLDEST_RECORD_VERSION)..=u64::from(RECORD_VERSION)).contains(&v)
+    }) {
         return Err(RecordError::Version);
     }
-    serde_json::from_value(value).map_err(|_| RecordError::Decode)
+    let mut record: LaunchRecord =
+        serde_json::from_value(value).map_err(|_| RecordError::Decode)?;
+    if record.version < RECORD_VERSION {
+        // A version-1 record never measured an offset: it is a clean version-2 one with none, so a later
+        // rewrite of it is too.
+        record.version = RECORD_VERSION;
+        record.capture_offset = None;
+    }
+    Ok(record)
 }
 
 /// Whether `path` is a regular file (never followed through a symlink) that the current user owns: the only kind
@@ -320,6 +345,7 @@ pub fn record_game_spawn(ctx: &LaunchCtx, entry: &GameEntry) -> Option<SessionId
         state: RecordState::Running,
         killed_at_ms: None,
         after_script: facts.after_script.clone(),
+        capture_offset: None,
     };
     let mut written = write_atomic(&facts.record_path, &record);
     if written == Err(RecordError::TooLarge) && record.after_script.is_some() {
@@ -387,6 +413,7 @@ mod tests {
             state: RecordState::Running,
             killed_at_ms: None,
             after_script: None,
+            capture_offset: None,
         }
     }
 
