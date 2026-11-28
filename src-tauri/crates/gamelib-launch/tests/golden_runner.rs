@@ -26,8 +26,16 @@
 //! lines stay as the TS wrote them; `reduced_want_parts` derives the expected line through
 //! `tests/log_oracle/mod.rs`, which does not call the production reduction, and every general line is checked to
 //! carry no rig placeholder and no deep absolute path.
+//!
+//! The Windows PowerShell form is compared under the `powershell-verbatim-literals` delta (quick 261129-21p): the
+//! TS wrote the runner path and each argument as a PowerShell double-quoted (expandable) string, so `$` and a
+//! backtick in a value were expanded and `$(...)` ran; Rust writes each as a single-quoted (verbatim) string. The
+//! recorded files stay as the TS wrote them and the replay rewrites the WANT side (the spawn argv, `fullCommand`,
+//! the writers' header and the general lines) through `tests/ps_oracle/mod.rs`, which calls no `gamelib_launch`
+//! function. `VERBATIM_RUNNER_STRINGS` pins how many recorded strings that is.
 
 mod log_oracle;
+mod ps_oracle;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -945,7 +953,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     };
 
     // result.json
-    let want_result = read_json(&expected.join("result.json"));
+    let want_result = verbatim_results(read_json(&expected.join("result.json")));
     let want_results = want_result["results"]
         .as_array()
         .cloned()
@@ -1013,7 +1021,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
 
     // spawns.json
-    let want_spawns = read_json(&expected.join("spawns.json"));
+    let want_spawns = verbatim_spawns(read_json(&expected.join("spawns.json")));
     let want_spawns = want_spawns.as_array().cloned().unwrap_or_default();
     let specs = lock(&runner.specs).clone();
     if specs.len() != want_spawns.len() {
@@ -1219,7 +1227,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
 
     // logFrames.json
-    let want_frames = read_json(&expected.join("logFrames.json"));
+    let want_frames = verbatim_frames(read_json(&expected.join("logFrames.json")));
     let want_frames = want_frames.as_array().cloned().unwrap_or_default();
     let got_frames = lock(&sink.frames).clone();
     let mut got_frames: Vec<Value> = got_frames.iter().map(norm).collect();
@@ -1271,7 +1279,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
 
     // events.json: the general log, one line per `{ level, prefix, parts }`
-    let want_events = read_json(&expected.join("events.json"));
+    let want_events = verbatim_events(read_json(&expected.join("events.json")));
     let want_events = want_events.as_array().cloned().unwrap_or_default();
     let got_general = lock(&sink.general).clone();
     if got_general.len() != want_events.len() {
@@ -1314,6 +1322,53 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The `powershell-verbatim-literals` delta on the WANT side (quick 261129-21p): the recorded wrapped words
+/// rewritten to the verbatim form by `tests/ps_oracle/mod.rs`. One function per recorded file, each touching only
+/// the strings that hold the shape.
+fn rewrite_strings(value: &mut Value, in_line: bool) {
+    match value {
+        Value::String(text) => *text = ps_oracle::verbatim_recorded(text, in_line),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| rewrite_strings(item, in_line)),
+        _ => {}
+    }
+}
+
+/// `spawns.json`: each spawn's argv elements.
+fn verbatim_spawns(mut spawns: Value) -> Value {
+    for spawn in spawns.as_array_mut().into_iter().flatten() {
+        rewrite_strings(&mut spawn["argv"], false);
+    }
+    spawns
+}
+
+/// `result.json`: each result's `fullCommand`.
+fn verbatim_results(mut result: Value) -> Value {
+    for item in result["results"].as_array_mut().into_iter().flatten() {
+        rewrite_strings(&mut item["fullCommand"], true);
+    }
+    result
+}
+
+/// `logFrames.json`: the message of each line frame (the writers' header).
+fn verbatim_frames(mut frames: Value) -> Value {
+    for frame in frames.as_array_mut().into_iter().flatten() {
+        if let Some(line) = frame.get_mut("line") {
+            rewrite_strings(&mut line["message"], true);
+        }
+    }
+    frames
+}
+
+/// `events.json`: each string part of each general line (the objects, the stringified Error, stay).
+fn verbatim_events(mut events: Value) -> Value {
+    for event in events.as_array_mut().into_iter().flatten() {
+        rewrite_strings(&mut event["parts"], true);
+    }
+    events
 }
 
 /// The recorded parts of one general line under the `general-log-paths-and-env-reduced` delta: the command
@@ -1460,6 +1515,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "test-local-sanitizer",
         "game-merged-streams",
         "general-log-paths-and-env-reduced",
+        "powershell-verbatim-literals",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");
@@ -1471,4 +1527,76 @@ fn run_abort_on_an_unknown_id_answers_false() {
     let rig = Rig::new();
     let ctx = rig.launch_ctx(Platform::Linux, Arc::new(CaseRunner::new(&[])));
     assert!(!run_abort(&ctx, "nothing-here"));
+}
+
+/// The recorded strings the `powershell-verbatim-literals` delta rewrites (pinned: a different count means the
+/// oracle's rules or the recordings moved; editing a recorded file to the new shape lowers it).
+const VERBATIM_RUNNER_STRINGS: usize = 55;
+
+/// The strings that differ between two values of one shape.
+fn changed_strings(before: &Value, after: &Value) -> usize {
+    match (before, after) {
+        (Value::String(a), Value::String(b)) => usize::from(a != b),
+        (Value::Array(a), Value::Array(b)) => {
+            a.iter().zip(b).map(|(x, y)| changed_strings(x, y)).sum()
+        }
+        (Value::Object(a), Value::Object(b)) => a
+            .iter()
+            .map(|(key, x)| b.get(key).map_or(0, |y| changed_strings(x, y)))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// Every string anywhere in a value.
+fn all_strings(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| all_strings(item, out)),
+        Value::Object(map) => map.values().for_each(|item| all_strings(item, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_powershell_delta_rewrites_the_recorded_wrapper() {
+    type Rewrite = fn(Value) -> Value;
+    let files: [(&str, Rewrite); 4] = [
+        ("spawns.json", verbatim_spawns),
+        ("result.json", verbatim_results),
+        ("logFrames.json", verbatim_frames),
+        ("events.json", verbatim_events),
+    ];
+    let mut changed = 0usize;
+    let mut cases = 0usize;
+    for entry in std::fs::read_dir(fixtures().join("golden/runner/expected")).expect("expected dir")
+    {
+        let dir = entry.expect("entry").path();
+        let mut in_case = 0usize;
+        for (name, rewrite) in files {
+            let path = dir.join(name);
+            if !path.is_file() {
+                continue;
+            }
+            let recorded = read_json(&path);
+            let rewritten = rewrite(recorded.clone());
+            in_case += changed_strings(&recorded, &rewritten);
+            let mut strings = Vec::new();
+            all_strings(&rewritten, &mut strings);
+            // The rewritten spawn argv and `fullCommand`/header/general strings hold no recorded wrapper.
+            for text in strings {
+                assert!(
+                    !text.contains("\"`\""),
+                    "{path:?} still holds the recorded wrapper: {text}"
+                );
+            }
+        }
+        changed += in_case;
+        cases += usize::from(in_case > 0);
+    }
+    assert_eq!(
+        changed, VERBATIM_RUNNER_STRINGS,
+        "recorded runner strings changed ({cases} cases)"
+    );
+    assert_eq!(cases, 9, "cases holding a rewritten string");
 }

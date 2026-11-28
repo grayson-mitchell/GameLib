@@ -7,8 +7,16 @@
 //! `sanitize-*` vector is run through the sanitizer it is named for. A count floor lives here next to the
 //! replay, so editing `vectors.json` alone cannot lower the bar.
 //!
+//! The PowerShell branch is compared under the `powershell-verbatim-literals` delta (quick 261129-21p): the TS
+//! wrapped each argument of the `-ArgumentList` string as a double-quoted (expandable) PowerShell string, Rust
+//! writes a single-quoted (verbatim) one. The recorded vectors stay as the TS wrote them; the replay rewrites each
+//! `redact` vector's argv and its recorded line through `tests/ps_oracle/mod.rs`, which calls no `gamelib_launch`
+//! function, and `VERBATIM_VECTORS` pins how many vectors that is.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
+
+mod ps_oracle;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -105,21 +113,39 @@ fn own_env() -> BTreeMap<String, String> {
     .collect()
 }
 
+/// The argv a `redact` vector recorded, as the TS wrote it.
+fn recorded_argv(vector: &Vector) -> Result<Vec<String>, String> {
+    match &vector.input.command {
+        Some(Value::Array(items)) => Ok(items
+            .iter()
+            .map(|v| v.as_str().unwrap_or_default().to_string())
+            .collect()),
+        // The legendary command object: the adapter converts it to argv before the call.
+        Some(_) => Ok(vector.input.converts.clone()),
+        None => Err(format!("{}: a redact vector with no command", vector.name)),
+    }
+}
+
+/// The line the replay expects of `vector`: a `redact` vector's recorded line under the
+/// `powershell-verbatim-literals` delta, anything else as recorded.
+fn wanted_output(vector: &Vector) -> String {
+    if vector.kind == "redact" {
+        ps_oracle::verbatim_recorded(&vector.output, true)
+    } else {
+        vector.output.clone()
+    }
+}
+
 /// What the TS answered for `vector`, as Rust answers it. `Err` names a kind the replay does not know,
 /// so a new kind in the file fails by name instead of passing unchecked.
 fn answer(vector: &Vector) -> Result<String, String> {
     let input = &vector.input;
     match vector.kind.as_str() {
         "redact" => {
-            let command: Vec<String> = match &input.command {
-                Some(Value::Array(items)) => items
-                    .iter()
-                    .map(|v| v.as_str().unwrap_or_default().to_string())
-                    .collect(),
-                // The legendary command object: the adapter converts it to argv before the call.
-                Some(_) => input.converts.clone(),
-                None => return Err(format!("{}: a redact vector with no command", vector.name)),
-            };
+            let command: Vec<String> = recorded_argv(vector)?
+                .iter()
+                .map(|text| ps_oracle::verbatim_recorded(text, false))
+                .collect();
             // An undefined value prints as nothing: no own value is `undefined`, so it is always listed.
             let env: Vec<(String, String)> = input
                 .env
@@ -198,10 +224,12 @@ fn golden_redaction_replays_every_vector() {
     let mut failures = Vec::new();
     for vector in vectors.iter() {
         match answer(vector) {
-            Ok(got) if got == vector.output => compared += 1,
+            Ok(got) if got == wanted_output(vector) => compared += 1,
             Ok(got) => failures.push(format!(
-                "{}: got {got:?}, the TS answered {:?}",
-                vector.name, vector.output
+                "{}: got {got:?}, the TS answered {:?} (wanted {:?})",
+                vector.name,
+                vector.output,
+                wanted_output(vector)
             )),
             Err(why) => failures.push(why),
         }
@@ -221,4 +249,52 @@ fn an_empty_or_shrunken_vector_list_fails_the_floor() {
     assert!(check_floor("x", 0, REDACTION_FLOOR).is_err());
     assert!(check_floor("x", REDACTION_FLOOR - 1, REDACTION_FLOOR).is_err());
     assert!(check_floor("x", REDACTION_FLOOR, REDACTION_FLOOR).is_ok());
+}
+
+/// The `redact` vectors the `powershell-verbatim-literals` delta rewrites (pinned: a different count means the
+/// oracle's rules or the recordings moved; editing a vector to the new shape lowers it).
+const VERBATIM_VECTORS: usize = 15;
+/// The argv elements those vectors rewrite.
+const VERBATIM_ARGV_ELEMENTS: usize = 29;
+
+#[test]
+fn the_powershell_delta_rewrites_the_recorded_vectors() {
+    let (mut vectors, mut elements, mut lines) = (0usize, 0usize, 0usize);
+    for vector in load_vectors().iter().filter(|v| v.kind == "redact") {
+        let recorded = recorded_argv(vector).expect("a redact vector has an argv");
+        let changed = recorded
+            .iter()
+            .filter(|text| ps_oracle::verbatim_recorded(text, false) != **text)
+            .count();
+        let line = wanted_output(vector) != vector.output;
+        elements += changed;
+        lines += usize::from(line);
+        vectors += usize::from(changed > 0 || line);
+        // No rewritten string still holds the recorded opening.
+        for text in recorded
+            .iter()
+            .map(|t| ps_oracle::verbatim_recorded(t, false))
+            .chain([wanted_output(vector)])
+        {
+            assert!(
+                !text.contains("\"`\""),
+                "{}: still holds the recorded wrapper: {text}",
+                vector.name
+            );
+        }
+    }
+    assert_eq!(vectors, VERBATIM_VECTORS, "vectors changed");
+    assert_eq!(elements, VERBATIM_ARGV_ELEMENTS, "argv elements changed");
+    assert_eq!(lines, VERBATIM_VECTORS, "recorded lines changed");
+}
+
+#[test]
+fn deltas_json_names_the_powershell_delta_with_a_reason() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas["powershell-verbatim-literals"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(reason.len() > 20, "the delta has no reason");
 }
