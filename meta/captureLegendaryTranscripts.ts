@@ -81,6 +81,7 @@ const REAL_CONFIG = join(
   'legendary'
 )
 const CASE_TIMEOUT_MS = 180_000
+const MIB = 1024 ** 2
 const GIB = 1024 ** 3
 
 type ConfigMode = 'copy' | 'empty' | 'corrupt-token' | 'throwaway'
@@ -550,7 +551,7 @@ function pickTitle(outcomes: readonly CaseOutcome[]): void {
         manifest?: { download_size?: number }
       }
       const bytes = info.manifest?.download_size
-      if (typeof bytes === 'number' && bytes > 0 && bytes <= GIB)
+      if (typeof bytes === 'number' && bytes >= MIB && bytes <= GIB)
         sized.push({ appName: o.appName, platform: o.platform, bytes })
     } catch {
       // not JSON (the app has no build for that platform): not a candidate
@@ -572,7 +573,7 @@ function pickTitle(outcomes: readonly CaseOutcome[]): void {
         appName: best.appName,
         platform: best.platform,
         downloadSizeBytes: best.bytes,
-        rule: 'owned base game (not DLC, third-party managed or a UE asset, not installed) with the smallest manifest.download_size at or under 1 GiB from up to eight candidates; a Mac build preferred when one is under the cap',
+        rule: 'owned base game (not DLC, third-party managed or a UE asset, not installed) with the smallest manifest.download_size between 1 MiB (a smaller one is a content shell, not a game: the first run chose a 1130-byte one) and 1 GiB from up to eight candidates; a Mac build preferred when one is under the cap',
         chosenAt: nowDate()
       },
       null,

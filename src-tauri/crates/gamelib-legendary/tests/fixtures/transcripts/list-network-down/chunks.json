@@ -1,0 +1,7 @@
+[
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Logging in...\n[Core] ERROR: HTTP request for login failed: ConnectionError('network is unreachable'). Please try again later.\n",
+    "delayMs": 0
+  }
+]

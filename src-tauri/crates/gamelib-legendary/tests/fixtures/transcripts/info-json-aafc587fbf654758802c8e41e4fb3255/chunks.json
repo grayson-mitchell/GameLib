@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 3256,
+    "text": "{\"game\": {\"app_name\": \"aafc587fbf654758802c8e41e4fb3255\", \"title\": \"ARK: Survival Evolved\", \"version\": \"358.17.mac\", \"platform_versions\": {\"Mac\": \"358.17.mac\", \"Windows\": \"361.8.win\"}, \"grant_date\": \"2020-06-14T07:44:33.049Z\", \"cloud_saves_supported\": false, \"cloud_save_folder\": null, \"cloud_save_folder_mac\": null, \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [{\"name\": \"Launch ARK (DirectX 10, Low-End Graphics)\", \"parameters\": \"-sm4 -nomansky\"}, {\"name\": \"Launch ARK (Extremely Low Memory)\", \"parameters\": \"-lowmemory -sm4 -nomansky\"}, {\"name\": \"Launch ARK (No Sky Effects)\", \"parameters\": \"-nomansky\"}, {\"name\": \"Launch ARK (Reset Active Total Conversion)\", \"parameters\": \"-nobattleye -TotalConversionMod=0\"}, {\"name\": \"Launch ARK with NVIDIA Ansel\", \"parameters\": \"-allowansel\"}, {\"name\": \"Play ARK: No BattlEye AntiCheat, Unofficial Servers Only\", \"parameters\": \"-nobattleye\"}, {\"name\": \"Reset Game Resolution\", \"parameters\": \"-nobattleye -resetres\"}, {\"name\": \"Uninstall BattlEye\", \"parameters\": \"4\"}], \"command_line\": null, \"owned_dlc\": []}, \"install\": null, \"manifest\": {\"size\": 10034899, \"type\": \"binary\", \"version\": 17, \"feature_level\": 17, \"compressed\": true, \"encrypted\": false, \"app_name\": \"e2fdc2e703194c8c8adb547b60a39d3f\", \"launch_exe\": \"ShooterGame.app/Contents/MacOS/ShooterGame\", \"launch_command\": \"\", \"build_version\": \"358.17.mac\", \"build_id\": \"fDFaT7VLrAXL-eiL7cq5W-sHEW0\", \"prerequisites\": null, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 106766, \"num_chunks\": 92418, \"disk_size\": 97788910697, \"download_size\": 51580814734, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

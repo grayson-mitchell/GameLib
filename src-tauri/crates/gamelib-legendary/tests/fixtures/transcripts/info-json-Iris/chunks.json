@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 2469,
+    "text": "{\"game\": {\"app_name\": \"Iris\", \"title\": \"Phoenix Point\", \"version\": \"1.30.75137M\", \"platform_versions\": {\"Mac\": \"1.30.75137M\", \"Windows\": \"1.30.75137\"}, \"grant_date\": \"2020-01-23T00:06:31.423Z\", \"cloud_saves_supported\": true, \"cloud_save_folder\": \"{appdata}/../locallow/Snapshot Games Inc/Phoenix Point/EGS/{EpicID}/\", \"cloud_save_folder_mac\": \"{UserLibrary}/Application Support/com.snapshotgames.phoenixpoint/EGS/{EpicID}/\", \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [], \"command_line\": null, \"owned_dlc\": [{\"app_name\": null, \"title\": \"Season Pass Audience\", \"installable\": [], \"id\": \"a15d2cdd6ce9417fb0a138787d0d1c0f\"}]}, \"install\": null, \"manifest\": {\"size\": 2696699, \"type\": \"binary\", \"version\": 17, \"feature_level\": 17, \"compressed\": true, \"encrypted\": false, \"app_name\": \"Iris\", \"launch_exe\": \"PhoenixPointOSX.app/Contents/MacOS/Phoenix Point\", \"launch_command\": \"\", \"build_version\": \"1.30.75137M\", \"build_id\": \"hCqOk6M6HxS-z5_a_WgC9gkj2Ms\", \"prerequisites\": null, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 5618, \"num_chunks\": 37093, \"disk_size\": 40326376433, \"download_size\": 24429239883, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

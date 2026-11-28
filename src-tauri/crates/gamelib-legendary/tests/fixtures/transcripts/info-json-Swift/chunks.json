@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 2393,
+    "text": "{\"game\": {\"app_name\": \"Swift\", \"title\": \"Vampire: The Masquerade - Swansong\", \"version\": \"51600-Master\", \"platform_versions\": {\"Windows\": \"51600-Master\"}, \"grant_date\": \"2026-11-02T06:33:13.838Z\", \"cloud_saves_supported\": false, \"cloud_save_folder\": null, \"cloud_save_folder_mac\": null, \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [], \"command_line\": null, \"owned_dlc\": []}, \"install\": null, \"manifest\": {\"size\": 1557220, \"type\": \"binary\", \"version\": 17, \"feature_level\": 17, \"compressed\": true, \"encrypted\": false, \"app_name\": \"SwiftStaging\", \"launch_exe\": \"Swansong.exe\", \"launch_command\": \"-SaveToUserDir\", \"build_version\": \"51600-Master\", \"build_id\": \"cuMSipIP-StdfgUDumJ6nvdyGyM\", \"prerequisites\": null, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 363, \"num_chunks\": 23545, \"disk_size\": 24707523317, \"download_size\": 22715903427, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

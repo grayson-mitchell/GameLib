@@ -1,0 +1,22 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 127,
+    "text": "[cli] INFO: Logging in...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 643,
+    "text": "[cli] INFO: Getting game list... (this may take a while)\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 1340,
+    "text": "\nAvailable games:\n * ARK: Survival Evolved (App name: aafc587fbf654758802c8e41e4fb3255 | Version: 358.17.mac)\n * Phoenix Point (App name: Iris | Version: 1.30.75137M)\n * Phoenix Point Content (App name: IrisContent | Version: 1M)\n  + Phoenix Point Art Book (App name: IrisArtBook | Version: 1)\n  + Phoenix Point Compendium (App name: IrisStories | Version: 1)\n  + Phoenix Point Desktop Wallpaper (App name: IrisWallpaper | Version: 1)\n  + Phoenix Point Digital Game Manual (App name: IrisManual | Version: 1)\n * SOMA (App name: Emu | Version: 1.64)\n\nTotal: 4\n\nLegendary update available!\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\n- Release summary:\n [*] Wrapper exe support\n [*] Smaller Linux binaries\n [*] Support for launching third-party titles with umu\n [*] Support for symlinks for macOS games\n- Release URL: https://legendary.gl/release/0.21.1\n\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip\n"
+  }
+]

@@ -1,0 +1,37 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[cli] INFO: Logging in...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 639,
+    "text": "[EPCAPI] WARNING: Login to EGS API failed with errorCode: errors.com.epicgames.common.oauth.invalid_token\n[Core] WARNING: Resuming failed due to invalid credentials: InvalidCredentialsError('errors.com.epicgames.common.oauth.invalid_token')\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] INFO: Falling back to using refresh token...\n[Core] INFO: Logging in...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 214,
+    "text": "[EPCAPI] ERROR: Login to EGS API failed with errorCode: errors.com.epicgames.account.auth_token.invalid_refresh_token\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] ERROR: Stored credentials are no longer valid! Please login again.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] ERROR: Login failed, cannot continue!\n"
+  }
+]

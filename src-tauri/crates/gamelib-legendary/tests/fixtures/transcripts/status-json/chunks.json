@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 130,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 1282,
+    "text": "{\"account\": \"<DISPLAY_NAME>\", \"games_available\": 11, \"games_installed\": 1, \"egl_sync_enabled\": false, \"config_directory\": \"<SCRATCH>/legendary-config\"}\n"
+  }
+]

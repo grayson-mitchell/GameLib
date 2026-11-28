@@ -1,0 +1,47 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[cli] INFO: Logging in...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "Traceback (most recent call last):\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"cli.py\", line 3259, in <module>\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"cli.py\", line 3168, in main\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"cli.py\", line 212, in list_games\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"legendary/core.py\", line 282, in login\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "  File \"legendary/core.py\", line 218, in _login\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "ValueError: No saved credentials\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[PYI-48123:ERROR] Failed to execute script 'cli' due to unhandled exception!\n"
+  }
+]

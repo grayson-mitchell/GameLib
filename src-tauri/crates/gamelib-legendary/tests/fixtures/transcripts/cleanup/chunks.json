@@ -1,0 +1,7 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 128,
+    "text": "[cli] INFO: Cleanup complete! Removed 0.68 MiB.\n"
+  }
+]

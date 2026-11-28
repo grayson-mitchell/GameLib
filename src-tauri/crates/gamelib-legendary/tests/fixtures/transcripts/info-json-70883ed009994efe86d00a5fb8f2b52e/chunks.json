@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 135,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 2484,
+    "text": "{\"game\": {\"app_name\": \"70883ed009994efe86d00a5fb8f2b52e\", \"title\": \"Jurassic World Evolution 2\", \"version\": \"1.11.3.51848\", \"platform_versions\": {\"Windows\": \"1.11.3.51848\"}, \"grant_date\": \"2026-11-22T06:28:46.771Z\", \"cloud_saves_supported\": true, \"cloud_save_folder\": \"{UserSavedGames}/Frontier Developments/Jurassic World Evolution 2/{EpicID}/\", \"cloud_save_folder_mac\": null, \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [], \"command_line\": null, \"owned_dlc\": []}, \"install\": null, \"manifest\": {\"size\": 1391230, \"type\": \"binary\", \"version\": 21, \"feature_level\": 21, \"compressed\": true, \"encrypted\": false, \"app_name\": \"70883ed009994efe86d00a5fb8f2b52e\", \"launch_exe\": \"JWE2.exe\", \"launch_command\": \"\", \"build_version\": \"1.11.3.51848\", \"build_id\": \"gXnT8VJ2F0q4qTvR8pRLvA\", \"prerequisites\": {\"ids\": [\"VCRedist.x64.2015-2021\"], \"name\": \"\", \"path\": \"Redistributables/VC_redist.x64.exe\", \"args\": \"/quiet /norestart\"}, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 7716, \"num_chunks\": 10923, \"disk_size\": 11548824198, \"download_size\": 11083167291, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

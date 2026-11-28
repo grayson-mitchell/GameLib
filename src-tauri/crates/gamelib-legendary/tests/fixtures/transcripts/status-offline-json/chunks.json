@@ -1,7 +1,7 @@
 [
   {
     "pipe": "stdout",
-    "delayMs": 134,
+    "delayMs": 143,
     "text": "{\"account\": \"<DISPLAY_NAME>\", \"games_available\": 11, \"games_installed\": 1, \"egl_sync_enabled\": false, \"config_directory\": \"<SCRATCH>/legendary-config\"}\n"
   }
 ]

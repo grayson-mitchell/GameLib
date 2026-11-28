@@ -52,10 +52,11 @@ const FIXTURES_ROOT = join(
 )
 
 /**
- * The files committed so far: the status-offline-json transcript (chunks.json and meta.json), the
- * transcripts MANIFEST.json and leak-hashes.json. A half-scanned tree fails. Later plans raise it.
+ * The files committed so far: 20 transcript cases (chunks.json and meta.json each: 40), the transcripts
+ * MANIFEST.json and CAPTURE_TITLE.json, and leak-hashes.json: 43 in all. A half-scanned tree fails. Later
+ * plans raise it.
  */
-const FILES_FLOOR = 4
+const FILES_FLOOR = 43
 
 const PLACEHOLDER = /^<[A-Za-z_ ]+>$/
 const isPlaceholder = (value: string): boolean => PLACEHOLDER.test(value)

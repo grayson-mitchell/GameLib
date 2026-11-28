@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 130,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 2214,
+    "text": "{\"game\": {\"app_name\": \"a65a0afe57db4cd1ae1d3f38e5c536a2\", \"title\": \"Our Free World Demo\", \"version\": \"1.1.6-Demo\", \"platform_versions\": {\"Windows\": \"1.1.6-Demo\"}, \"grant_date\": \"2026-10-30T08:55:42.266Z\", \"cloud_saves_supported\": false, \"cloud_save_folder\": null, \"cloud_save_folder_mac\": null, \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [], \"command_line\": null, \"owned_dlc\": []}, \"install\": null, \"manifest\": {\"size\": 18284, \"type\": \"binary\", \"version\": 21, \"feature_level\": 21, \"compressed\": false, \"encrypted\": false, \"app_name\": \"a65a0afe57db4cd1ae1d3f38e5c536a2\", \"launch_exe\": \"Our Free World Demo.exe\", \"launch_command\": \"\", \"build_version\": \"1.1.6-Demo\", \"build_id\": \"6H7x0b_VMkqQ9nR4n7ylRw\", \"prerequisites\": null, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 1, \"num_chunks\": 207, \"disk_size\": 216384712, \"download_size\": 145327437, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

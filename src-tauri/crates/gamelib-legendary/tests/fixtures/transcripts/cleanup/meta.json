@@ -1,0 +1,53 @@
+{
+  "legendaryVersion": "0.21.0",
+  "capturedOn": "macos-arm64",
+  "capturedDate": "2026-11-28",
+  "source": "real",
+  "owedLive": false,
+  "argv": [
+    "cleanup"
+  ],
+  "env": {
+    "LANG": "en_US.UTF-8"
+  },
+  "redaction": {
+    "version": 1,
+    "replaced": {
+      "accountId": 0,
+      "displayName": 0,
+      "email": 0,
+      "token": 0,
+      "home": 0,
+      "scratch": 0,
+      "repo": 0
+    }
+  },
+  "parserMatchCounts": {
+    "stdout.downloadSize": 0,
+    "stdout.eta": 0,
+    "stdout.downloaded": 0,
+    "stdout.downSpeed": 0,
+    "stdout.diskSpeed": 0,
+    "stdout.overlayEnabled": 0,
+    "stdout.errorLine": 0,
+    "stdout.memoryError": 0,
+    "stdout.authFailure": 0,
+    "stdout.networkFailure": 0,
+    "stdout.loginFailed": 0,
+    "stderr.downloadSize": 0,
+    "stderr.eta": 0,
+    "stderr.downloaded": 0,
+    "stderr.downSpeed": 0,
+    "stderr.diskSpeed": 0,
+    "stderr.overlayEnabled": 0,
+    "stderr.errorLine": 0,
+    "stderr.memoryError": 0,
+    "stderr.authFailure": 0,
+    "stderr.networkFailure": 0,
+    "stderr.loginFailed": 0
+  },
+  "exit": {
+    "code": 0,
+    "signal": null
+  }
+}

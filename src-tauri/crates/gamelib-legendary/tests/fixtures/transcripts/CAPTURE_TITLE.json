@@ -1,0 +1,7 @@
+{
+  "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "platform": "Windows",
+  "downloadSizeBytes": 145327437,
+  "rule": "owned base game (not DLC, third-party managed or a UE asset, not installed) with the smallest manifest.download_size between 1 MiB (a smaller one is a content shell, not a game: the first run chose a 1130-byte one) and 1 GiB from up to eight candidates; a Mac build preferred when one is under the cap",
+  "chosenAt": "2026-11-28"
+}

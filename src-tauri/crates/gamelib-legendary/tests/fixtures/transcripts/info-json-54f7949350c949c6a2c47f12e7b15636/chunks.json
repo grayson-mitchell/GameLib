@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 134,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 2269,
+    "text": "{\"game\": {\"app_name\": \"54f7949350c949c6a2c47f12e7b15636\", \"title\": \"Trash Goblin\", \"version\": \"1.6.5.20261112.1036\", \"platform_versions\": {\"Windows\": \"1.6.5.20261112.1036\"}, \"grant_date\": \"2026-11-05T05:19:18.287Z\", \"cloud_saves_supported\": true, \"cloud_save_folder\": \"{AppData}/../LocalLow/Spilt Milk Studios/TrashGoblin/\", \"cloud_save_folder_mac\": null, \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [], \"command_line\": null, \"owned_dlc\": []}, \"install\": null, \"manifest\": {\"size\": 423526, \"type\": \"binary\", \"version\": 21, \"feature_level\": 21, \"compressed\": true, \"encrypted\": false, \"app_name\": \"54f7949350c949c6a2c47f12e7b15636\", \"launch_exe\": \"TrashGoblin.exe\", \"launch_command\": \"\", \"build_version\": \"1.6.5.20261112.1036\", \"build_id\": \"DWQiAZsZIUOrmiLhBkSdOQ\", \"prerequisites\": null, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 659, \"num_chunks\": 5451, \"disk_size\": 5901569148, \"download_size\": 1889217019, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

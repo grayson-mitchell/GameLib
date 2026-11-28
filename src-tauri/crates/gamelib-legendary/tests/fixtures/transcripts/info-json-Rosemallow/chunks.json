@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 143,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 2591,
+    "text": "{\"game\": {\"app_name\": \"Rosemallow\", \"title\": \"The Outer Worlds\", \"version\": \"Rel1.5.1.696\", \"platform_versions\": {\"Windows\": \"Rel1.5.1.696\"}, \"grant_date\": \"2019-10-25T07:19:14.161Z\", \"cloud_saves_supported\": true, \"cloud_save_folder\": \"{UserSavedGames}/The Outer Worlds/\", \"cloud_save_folder_mac\": null, \"is_dlc\": false, \"external_activation\": null, \"launch_options\": [], \"command_line\": null, \"owned_dlc\": [{\"app_name\": null, \"title\": \"Spacer's Choice Upgrade Path audience\", \"installable\": [], \"id\": \"3ed3b63ede034648acc6edd795ee5814\"}]}, \"install\": null, \"manifest\": {\"size\": 3726549, \"type\": \"binary\", \"version\": 17, \"feature_level\": 17, \"compressed\": true, \"encrypted\": false, \"app_name\": \"RosemallowRelLatest\", \"launch_exe\": \"TheOuterWorlds.exe\", \"launch_command\": \"\", \"build_version\": \"Rel1.5.1.696\", \"build_id\": \"4b9HhQwo4tj-R7cjOrQwyiiuMq4\", \"prerequisites\": null, \"uninstaller\": null, \"install_tags\": [\"\"], \"num_files\": 72, \"num_chunks\": 56168, \"disk_size\": 59386761909, \"download_size\": 58136659810, \"tag_disk_size\": [], \"tag_download_size\": [], \"is_preloaded\": false}}\n"
+  }
+]

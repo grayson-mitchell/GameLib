@@ -1,0 +1,7 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[cli] ERROR: Game gamelibunknownapp is not currently installed!\n"
+  }
+]
