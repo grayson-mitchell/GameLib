@@ -53,8 +53,8 @@ use tokio_util::sync::CancellationToken;
 use super::capture::{capture_files_of_launch, discard_capture, resumable_capture, tail_file};
 use super::end::GROUP_POLL;
 use super::record::{
-    is_ours_regular_file, read_record, record_path, remove_record, LaunchRecord, RecordError,
-    RecordState,
+    is_ours_regular_file, read_record, record_path, remove_record, CaptureOffsetKeeper,
+    LaunchRecord, RecordError, RecordState,
 };
 use super::registry::{AdoptedEntry, EntryId, RunIds};
 use crate::ctx::LaunchCtx;
@@ -503,6 +503,11 @@ async fn watch(
     // the game is proved over, and the removal below comes after that. The shutdown token stops the tail at
     // once with no drain (a large backlog must not hold the exit): the next start resumes from the record.
     let (done_tx, done_rx) = tokio::sync::watch::channel(false);
+    // Only a resumed tail keeps its record's offset current; a record with no offset never gets a keeper.
+    let mut keeper = CaptureOffsetKeeper::new(
+        resume.as_ref().map(|_| session.id()),
+        resume.as_ref().map_or(0, |(_, offset)| *offset),
+    );
     let tail = async {
         let Some((file, offset)) = resume else {
             return true;
@@ -511,7 +516,7 @@ async fn watch(
             tokio::fs::File::from_std(file),
             offset,
             |text| log.write_raw(text, false),
-            |_| {},
+            |offset| keeper.report(&ctx, offset),
             done_rx,
         );
         tokio::select! {
@@ -528,8 +533,10 @@ async fn watch(
         over
     };
     let (drained, over) = tokio::join!(tail, end);
-    // GameLib is closing: nothing is signalled and the record stays for the next start.
+    // GameLib is closing: nothing is signalled and the record stays for the next start, with the offset the
+    // tail reached, so the next start resumes where this one stopped.
     if !over || !drained {
+        keeper.flush(&ctx);
         return;
     }
     // A kill in progress holds the gate until its bookkeeping is done; after this nothing signals the game.

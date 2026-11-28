@@ -1369,3 +1369,64 @@ async fn a_record_with_no_offset_gets_the_fallback_line_and_no_refusal() {
     );
     close_gamelib(&ctx).await;
 }
+
+/// Task 3: a resumed tail keeps the record's offset current as the live run's did (the first advance at once).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_record_follows_a_resumed_tail() {
+    let home = FakeHome::new("readopt-resumed-tail-record-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(7);
+    let path = write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"before\n");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    append(&capture, b"more\n");
+    wait_async("the appended output to reach the game's log", || {
+        game_text(&lines).contains("more\n")
+    })
+    .await;
+    wait_async("the record to carry the tail's offset", || {
+        read_record(&path).is_ok_and(|r| r.capture_offset == Some(12))
+    })
+    .await;
+    close_gamelib(&ctx).await;
+}
+
+/// T-261128-vqs-06: GameLib closing first stops the resumed tail at once with no drain and leaves the offset it
+/// reached in the record, with the record and the capture file in place, for the next start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_resumed_tail_stopped_by_the_shutdown_leaves_its_offset_in_the_record() {
+    let home = FakeHome::new("readopt-resumed-tail-shutdown-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut record = running_record("stubapp", pid, stamp);
+    record.capture_offset = Some(7);
+    let path = write_record(&home, &record);
+    let capture = plant_resumable(&home, "stubapp", b"before\n");
+
+    assert_eq!(start(&ctx).adopted, 1);
+    // The first advance is written at once; the second is only noted until the period is up or the tail stops.
+    append(&capture, b"more\n");
+    wait_async("the first output to reach the game's log", || {
+        game_text(&lines).contains("more\n")
+    })
+    .await;
+    append(&capture, b"again\n");
+    wait_async("the second output to reach the game's log", || {
+        game_text(&lines).contains("again\n")
+    })
+    .await;
+
+    close_gamelib(&ctx).await;
+    assert!(probe::is_alive(pid), "the shutdown leaves the game running");
+    let kept = read_record(&path).expect("the record stays for the next start");
+    assert_eq!(kept.state, RecordState::Running);
+    assert_eq!(kept.capture_offset, Some(18));
+    assert!(capture.exists(), "the capture stays while the game runs");
+}
