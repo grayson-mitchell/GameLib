@@ -162,6 +162,9 @@ struct ProbeParts {
     cpus: Vec<String>,
     memory: MemoryInfo,
     gpus: Vec<GpuInfo>,
+    /// False when a GPU was left out because a `pci.ids` lookup failed or was cut off by the naming
+    /// deadline (not because `pci.ids` has no name for it): the read that holds this list is not kept.
+    gpu_names_complete: bool,
     os_name: String,
     os_version: String,
     steam_deck: SteamDeckInfo,
@@ -178,17 +181,18 @@ async fn probe_parts(
 ) -> Result<ProbeParts, ProbeError> {
     let cpus = host.cpu_models();
     let memory = get_memory_info(ctx, host).await?;
-    let gpus = gpu::get_gpu_info(ctx, resolver).await;
+    let named = gpu::get_gpu_info(ctx, resolver).await;
     let os = get_os_info(ctx, host).await?;
     let steam_deck = steam_deck_info(
         cpus.first().map(String::as_str),
-        &gpus,
+        &named.gpus,
         host.steam_deck_game_mode(),
     );
     Ok(ProbeParts {
         cpus,
         memory,
-        gpus,
+        gpus: named.gpus,
+        gpu_names_complete: named.complete,
         // `os.release()` unless the detailed probe found a version of its own.
         os_version: os.version.unwrap_or_else(|| host.release()),
         os_name: os.name,
@@ -262,15 +266,30 @@ pub async fn fetch_system_info(
     resolver: &dyn TxtResolver,
     bins: &RunnerBins,
 ) -> Result<SystemInformation, ProbeError> {
+    fetch_system_info_and_naming(ctx, host, resolver, bins)
+        .await
+        .map(|(info, _)| info)
+}
+
+/// [`fetch_system_info`] and whether the GPU naming was complete: false when a GPU was left out because a
+/// `pci.ids` lookup failed or was cut off, so the cache does not keep the read.
+async fn fetch_system_info_and_naming(
+    ctx: &InfoCtx,
+    host: &dyn HostFacts,
+    resolver: &dyn TxtResolver,
+    bins: &RunnerBins,
+) -> Result<(SystemInformation, bool), ProbeError> {
     let parts = probe_parts(ctx, host, resolver).await?;
+    let names_complete = parts.gpu_names_complete;
     let software = runner_versions(ctx, bins).await;
     let probe = parts.into_probe(ctx.platform)?;
-    Ok(SystemInformation {
+    let info = SystemInformation {
         total_formatted: filesize(probe.memory.total as f64, true),
         used_formatted: filesize(probe.memory.used as f64, true),
         probe,
         software,
-    })
+    };
+    Ok((info, names_complete))
 }
 
 /// `getSystemInfo(cache)` of one context: the production host facts and resolver over [`fetch_system_info`],
@@ -282,9 +301,9 @@ pub async fn get_system_info(
     let host = RealHostFacts::new(ctx.host_env.clone());
     let resolver = SystemTxtResolver::new(ctx.shutdown.clone());
     ctx.sysinfo
-        .get(cache, async {
+        .get_keeping(cache, async {
             let bins = resolve_runner_bins(ctx);
-            fetch_system_info(ctx, &host, &resolver, &bins).await
+            fetch_system_info_and_naming(ctx, &host, &resolver, &bins).await
         })
         .await
 }
