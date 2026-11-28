@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "transcript": "list-network-down",
+  "source": "synthetic",
+  "capCharacters": 64000,
+  "capturedCharacters": 138,
+  "input": {
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "unknown"
+}

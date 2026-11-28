@@ -1,0 +1,17 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "capCharacters": 16000,
+  "recipe": {
+    "filler": {
+      "char": "x",
+      "count": 15962
+    },
+    "text": "Stored credentials are no longer valid"
+  },
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "capturedCharacters": 16000,
+  "output": "credentials"
+}

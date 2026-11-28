@@ -1,0 +1,19 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "crash": {
+    "input": {
+      "output": "wine: unhandled page fault",
+      "errored": true,
+      "aborted": false
+    },
+    "output": null
+  },
+  "empty": {
+    "input": {
+      "output": "",
+      "errored": true,
+      "aborted": false
+    },
+    "output": null
+  }
+}

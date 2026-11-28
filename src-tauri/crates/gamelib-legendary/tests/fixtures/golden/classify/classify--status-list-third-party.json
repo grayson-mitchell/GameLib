@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "transcript": "list-third-party",
+  "source": "real",
+  "capCharacters": 64000,
+  "capturedCharacters": 1072,
+  "input": {
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "output": "unknown"
+}

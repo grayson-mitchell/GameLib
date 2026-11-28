@@ -1,0 +1,10 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "input": {
+    "output": "HTTP request for login failed: ConnectionError\nLog in failed!",
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "unknown"
+}

@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "transcript": "status-offline-json",
+  "source": "real",
+  "capCharacters": 64000,
+  "capturedCharacters": 152,
+  "input": {
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "output": "healthy"
+}

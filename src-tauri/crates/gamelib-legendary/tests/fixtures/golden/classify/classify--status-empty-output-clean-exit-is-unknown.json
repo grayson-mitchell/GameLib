@@ -1,0 +1,10 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "input": {
+    "output": "",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "output": "unknown"
+}

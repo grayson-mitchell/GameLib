@@ -1,0 +1,18 @@
+{
+  "fn": "markers",
+  "markers": {
+    "EPIC_AUTH_FAILURE_MARKER": "Stored credentials are no longer valid",
+    "EPIC_NETWORK_FAILURE_MARKER": "HTTP request for login failed",
+    "LEGENDARY_LAUNCH_LOGIN_FAILED_MARKER": "Login failed, cannot continue"
+  },
+  "samples": {
+    "authOutput": "[Core] ERROR: Stored credentials are no longer valid! Please login again.\n[cli] ERROR: Login failed, cannot continue!",
+    "networkOutput": "[Core] ERROR: HTTP request for login failed: ConnectionError(...), please try again later.\n[cli] ERROR: Login failed, cannot continue!",
+    "genericOutput": "[cli] ERROR: Login failed, cannot continue!"
+  },
+  "contains": {
+    "authOutput": true,
+    "networkOutput": true,
+    "genericOutput": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "authOverNetwork": {
+    "input": {
+      "output": "[Core] ERROR: HTTP request for login failed: ConnectionError(...), please try again later.\n[cli] ERROR: Login failed, cannot continue!\n[Core] ERROR: Stored credentials are no longer valid! Please login again.\n[cli] ERROR: Login failed, cannot continue!",
+      "errored": true,
+      "aborted": false
+    },
+    "output": "credentials"
+  },
+  "networkOverGeneric": {
+    "input": {
+      "output": "[cli] ERROR: Login failed, cannot continue!\n[Core] ERROR: HTTP request for login failed: ConnectionError(...), please try again later.\n[cli] ERROR: Login failed, cannot continue!",
+      "errored": true,
+      "aborted": false
+    },
+    "output": "network"
+  }
+}

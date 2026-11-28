@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "capCharacters": 16000,
+  "recipe": {
+    "text": "wine: unhandled page fault"
+  },
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "capturedCharacters": 26,
+  "output": null
+}

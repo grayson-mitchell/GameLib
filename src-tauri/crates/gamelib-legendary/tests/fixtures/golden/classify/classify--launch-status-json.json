@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "status-json",
+  "source": "real",
+  "capCharacters": 16000,
+  "capturedCharacters": 208,
+  "input": {
+    "errored": false,
+    "aborted": false
+  },
+  "output": null
+}

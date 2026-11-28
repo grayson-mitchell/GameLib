@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "list-network-down",
+  "source": "synthetic",
+  "capCharacters": 16000,
+  "capturedCharacters": 138,
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "output": "network"
+}

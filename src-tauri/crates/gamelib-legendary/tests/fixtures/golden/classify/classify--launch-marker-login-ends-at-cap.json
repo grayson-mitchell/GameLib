@@ -1,0 +1,17 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "capCharacters": 16000,
+  "recipe": {
+    "filler": {
+      "char": "x",
+      "count": 15971
+    },
+    "text": "Login failed, cannot continue"
+  },
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "capturedCharacters": 16000,
+  "output": "login"
+}

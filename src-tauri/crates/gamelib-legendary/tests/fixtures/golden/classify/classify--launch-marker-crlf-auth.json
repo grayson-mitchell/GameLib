@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "capCharacters": 16000,
+  "recipe": {
+    "text": "[Core] ERROR: Stored credentials are no longer valid! Please login again.\r\n[cli] ERROR: Login failed, cannot continue!\r\n"
+  },
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "capturedCharacters": 120,
+  "output": "credentials"
+}

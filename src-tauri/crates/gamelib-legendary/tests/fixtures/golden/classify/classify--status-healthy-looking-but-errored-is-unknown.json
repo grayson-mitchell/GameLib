@@ -1,0 +1,10 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "input": {
+    "output": "{\"account\": \"<DISPLAY_NAME>\", \"games_available\": 12}",
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "unknown"
+}

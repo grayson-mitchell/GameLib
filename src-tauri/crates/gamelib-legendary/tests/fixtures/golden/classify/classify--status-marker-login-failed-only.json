@@ -1,0 +1,10 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "input": {
+    "output": "[cli] ERROR: Login failed, cannot continue!",
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "unknown"
+}

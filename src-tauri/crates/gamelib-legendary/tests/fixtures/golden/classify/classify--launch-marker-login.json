@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "capCharacters": 16000,
+  "recipe": {
+    "text": "[cli] ERROR: Login failed, cannot continue!"
+  },
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "capturedCharacters": 43,
+  "output": "login"
+}

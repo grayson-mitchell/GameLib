@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "status-json-expired-token",
+  "source": "real",
+  "capCharacters": 16000,
+  "capturedCharacters": 596,
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "output": "credentials"
+}

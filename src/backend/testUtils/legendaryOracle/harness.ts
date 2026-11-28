@@ -47,6 +47,7 @@ import { deriveLegendaryPaths } from 'backend/storeManagers/legendary/constants'
 import { derivePaths } from 'backend/process/appPaths'
 import type { AppPaths } from 'backend/process/context'
 
+/** @public the mode of `LegendaryGoldenOptions`, named for a later oracle's own options */
 export type LegendaryGoldenMode = 'write' | 'compare'
 
 /** Where a golden lives and which mode it runs in; the default root is the crate's fixtures. */
@@ -403,7 +404,11 @@ export function recordDelta(
 // Transcripts
 // ---------------------------------------------------------------------------------------------
 
-/** One recorded read of a pipe (the 91-03 `chunks.json` element). */
+/**
+ * One recorded read of a pipe (the 91-03 `chunks.json` element).
+ *
+ * @public the element type of `Transcript.chunks`
+ */
 export interface TranscriptChunk {
   pipe: 'stdout' | 'stderr'
   delayMs: number

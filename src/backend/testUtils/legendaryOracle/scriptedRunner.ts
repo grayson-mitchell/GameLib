@@ -44,7 +44,11 @@ import {
 const RUNNER_BIN_PLACEHOLDER = '<RUNNER_BIN>'
 const RUNNER_DIR_PLACEHOLDER = '<RUNNER_DIR>'
 
-/** One runner call as recorded (the Rust replay records the same shape). */
+/**
+ * One runner call as recorded (the Rust replay records the same shape).
+ *
+ * @public the element type of `ScriptedRunner.calls`, which a flow oracle compares
+ */
 export interface RecordedRunnerCall {
   commandParts: string[]
   runner: { name: string; logPrefix: string; bin: string; dir: string | null }
@@ -93,7 +97,11 @@ const NO_CHILD: Parameters<NonNullable<CallRunnerOptions['onOutput']>>[1] = {
   kill: () => false
 }
 
-/** A recording abort registry: `call(id)` is noted and ends any in-flight scripted run under that id. */
+/**
+ * A recording abort registry: `call(id)` is noted and ends any in-flight scripted run under that id.
+ *
+ * @public the type of `ScriptedRunner.aborts`, which a flow is given as `deps.aborts`
+ */
 export interface RecordingAbortRegistry extends AbortRegistry {
   /** Every id `call` was given, in order. */
   readonly calledIds: readonly string[]
@@ -318,6 +326,7 @@ export interface SpawnScriptStep {
   repeat?: boolean
 }
 
+/** @public the element type of `ScriptedSpawnAsync.calls` */
 export interface RecordedSpawnCall {
   command: string
   args: string[]

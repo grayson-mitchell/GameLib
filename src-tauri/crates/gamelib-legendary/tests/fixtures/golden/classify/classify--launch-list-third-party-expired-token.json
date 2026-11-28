@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "list-third-party-expired-token",
+  "source": "real",
+  "capCharacters": 16000,
+  "capturedCharacters": 638,
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "output": "credentials"
+}

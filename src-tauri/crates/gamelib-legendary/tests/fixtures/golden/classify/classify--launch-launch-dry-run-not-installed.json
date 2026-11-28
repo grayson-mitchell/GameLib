@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "launch-dry-run-not-installed",
+  "source": "real",
+  "capCharacters": 16000,
+  "capturedCharacters": 64,
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "output": null
+}

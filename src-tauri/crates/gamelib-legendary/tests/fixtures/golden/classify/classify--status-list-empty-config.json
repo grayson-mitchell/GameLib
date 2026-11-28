@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "transcript": "list-empty-config",
+  "source": "real",
+  "capCharacters": 64000,
+  "capturedCharacters": 383,
+  "input": {
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "unknown"
+}

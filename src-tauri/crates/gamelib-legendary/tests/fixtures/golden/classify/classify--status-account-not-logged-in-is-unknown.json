@@ -1,0 +1,10 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "input": {
+    "output": "{\"account\": \"<not logged in>\"}",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "output": "unknown"
+}

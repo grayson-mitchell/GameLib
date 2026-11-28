@@ -1,0 +1,9 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "input": {
+    "output": "[cli] ERROR: Login failed, cannot continue!",
+    "errored": true,
+    "aborted": false
+  },
+  "output": "login"
+}

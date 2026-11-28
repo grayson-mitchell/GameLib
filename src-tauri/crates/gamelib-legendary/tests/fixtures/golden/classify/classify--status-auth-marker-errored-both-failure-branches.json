@@ -1,0 +1,10 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "input": {
+    "output": "[Core] ERROR: Stored credentials are no longer valid! Please login again.\nLog in failed!",
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "expired"
+}

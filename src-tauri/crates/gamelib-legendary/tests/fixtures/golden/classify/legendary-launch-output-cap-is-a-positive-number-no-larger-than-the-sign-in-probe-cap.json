@@ -1,0 +1,5 @@
+{
+  "fn": "constants",
+  "LEGENDARY_LAUNCH_OUTPUT_CAP": 16000,
+  "SIGN_IN_PROBE_OUTPUT_CAP": 64000
+}

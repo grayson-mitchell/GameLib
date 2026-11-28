@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "list-empty-config",
+  "source": "real",
+  "capCharacters": 16000,
+  "capturedCharacters": 383,
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "output": null
+}

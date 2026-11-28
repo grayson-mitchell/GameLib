@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "capCharacters": 16000,
+  "recipe": {
+    "text": "[Core] ERROR: HTTP request for login failed: ConnectionError(...), please try again later."
+  },
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "capturedCharacters": 90,
+  "output": "network"
+}

@@ -1,0 +1,9 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "input": {
+    "output": "[Core] ERROR: HTTP request for login failed: ConnectionError(...), please try again later.\n[cli] ERROR: Login failed, cannot continue!",
+    "errored": true,
+    "aborted": false
+  },
+  "output": "network"
+}

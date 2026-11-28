@@ -1,0 +1,13 @@
+{
+  "fn": "classifyLegendaryStatus",
+  "transcript": "status-json-expired-token",
+  "source": "real",
+  "capCharacters": 64000,
+  "capturedCharacters": 596,
+  "input": {
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "output": "expired"
+}
