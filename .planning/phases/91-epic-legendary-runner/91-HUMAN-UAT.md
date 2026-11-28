@@ -174,7 +174,9 @@ identities matched per `## Builds under test`). Then:
 4. **Item 3**: install N1 again; update (if N5 names one) and then quit and relaunch to read the badge; Verify; Move; `ditto` N1's
    install folder to `"$S/import-src"` and uninstall N1; then Locate existing installation on N1 and read the result.
 5. **Item 4 last**, because it signs out and wipes the Epic session: the Epic tile's sign-out, archive `gamelib.log`, open the Epic
-   login and record what it shows, sign in again, then the EOS install, update check and remove from Store Settings.
+   login and record what it shows, sign in again, then the EOS install, update check and remove from Store Settings. If the first
+   sign-out's census reports a before-count of zero on every host (the jar was already empty, Test 6), sign in and out once
+   more so the second sign-out clears a jar that held cookies, and score the wipe from that second census.
 
 The restore step for each item is the P3 copy of what it touched, taken with the app closed (P2 first), and the operator
 decides whether to restore.
@@ -187,3 +189,251 @@ issues: 0
 pending: 6
 skipped: 0
 blocked: 0
+
+## Structural Reachability Review
+
+Authored by 91-01 on 2026-11-29 against the tree at `105710eb4` (branch `phase/91-epic-legendary-runner`), before any Phase 91 code
+plan runs. REACHABLE means the surface exists in current source and the gesture can be performed; CONDITIONAL means it depends
+on code a later plan writes or on external state; IMPOSSIBLE means it cannot be performed. No row is IMPOSSIBLE. Findings that
+changed the contract are marked **amended** and are already applied above (named inputs N4 and N5, preflight P5 to P10, the
+kill step in the run order, the second sign-out remedy). All seven defect-class tests of
+`.claude/skills/spike-findings-gamelib/references/live-gate-contract-authoring.md` Section 2 are applied below. The review
+covers items 1 to 4 (the scored items) and the preconditions P5 to P10; items 5 and 6 are owed steps that run no build, and their
+rows say so.
+
+### Test 1: origin and scheme reachability
+
+| Item or precondition | Surface it names | What it asks for | Verdict | Evidence |
+|---|---|---|---|---|
+| Item 4, sign in | the Epic login window | loads `https://www.epicgames.com/id/login?responseType=code` through the login window | REACHABLE | `src/frontend/screens/WebView/loginRoutes.ts:44-45` (`EPIC_LOGIN_URL`), used at `useTauriOAuthLogin.ts:202`; the shell rejects any non-`https` scheme before a window is built (`login_window_parse_url`, `src-tauri/src/login_window/humble_helpers.rs:32-38`, the arm's only gate), and this URL is `https` |
+| Item 4, sign out | the storage-clear window and the cookie sweep | the wipe loads the same origin to clear its storage | REACHABLE, CONDITIONAL after 91.1 | `src/backend/storeManagers/legendary/user.ts:43` (`EPIC_LOGIN_ORIGIN`) and `:293`; the Rust port must keep the `https` origin (D-10), and 91.1 gate plan Task 1 re-reads it |
+| Items 1, 2, 3 | legendary against Epic's service and CDN | install, update, verify and import reach `https` hosts inside the legendary binary | REACHABLE | no fixture, DummyStore or `http://` origin appears in any item; the Epic tab's `Download no HTTPS` setting (`StoreSettings/index.tsx:92`, Advanced) is a setting the gate never turns on, and the operator confirms it reads off before item 2 (a Test 6 premise recorded in `notes.log`) |
+| Item 4, EOS | legendary's overlay download | `eos-overlay install` fetches the overlay over `https` | REACHABLE | no `http://` input; the install runs inside the legendary binary |
+| Launch preflight | Epic status check | `https://status.epicgames.com/api/v2/components.json` | REACHABLE | `src-tauri/crates/gamelib-launch/src/prepare/epic.rs:30` (`STATUS_URL`); an unlisted or unreadable component is treated as unknown and the launch proceeds online (the delta `epic-status-unlisted-service-is-unknown`, quick 261128-twz), so it cannot block item 2 |
+| Item 5 | `pnpm capture:legendary -- --case network-down` | a command that runs with the network off | REACHABLE | the capture tool is written by plan 91-03; it needs no network of its own, the failure it records is legendary's |
+
+Nothing here is rejected by an https-only gate.
+
+### Test 2: concurrency reachability
+
+- **Item 1's kill must land while an install is in flight.** An install whose download phase is shorter than the operator's reaction
+  proves nothing: the kill would land after `done` and the item would pass vacuously. The item therefore names a slow title (N4,
+  at least 60 seconds of moving progress), the runner starts the install, waits until `gamelib.log` shows a progress line above 0
+  percent, and only then kills the GameLib app pid (not the reaper) from a terminal. If no title is slow enough the kill half is
+  `blocked`. **Amended:** N4, the step-2 wording in the run order, and the P4 `legendary/tmp` listing before and after.
+- **Items 2 and 3 are single-flight on the game page.** Move, Verify, Update and Uninstall are gated while another long action
+  on the title runs or while it is playing (`useUninstallActions`, `actions/installActionGates.ts`, the disabled reasons rendered
+  by `gateReasonText`), so each step is started only after the previous one reads idle. N2 and N3 are closed before N1 is uninstalled.
+- Item 4's Epic login window is a native WKWebView sheet over the main window; nothing else is driven while it is up, and the
+  sign-in is one gesture sequence with no concurrent login trigger. The other tiles are disabled while it is up (`Login/index.tsx`
+  `disabled={oldMac || loginInFlight}`).
+- Item 4's EOS steps are sequential on one panel: install, then check for updates, then remove, each started when the previous
+  button state has cleared (`EosOverlay.tsx` swaps which buttons render on the installed and installing state).
+
+### Test 3: log-line emitter reachability, with the sink clause
+
+See `## Required literals` for the per-row table. The partition after 91.1: the legendary behaviours are Rust, so their lines are
+Rust crate diagnostics or `shell_log` lines. Crate diagnostics (the in-repo crates through the tracing and `log` bridges in
+`gamelib-log`) reach `~/Library/Logs/GameLib/gamelib.log` only, under a mapped prefix; `shell_log` lines reach `gamelib.log` as
+`[Shell]` and, on a `pnpm tauri:dev` run, also the terminal. A signed build launched from `/Applications` has no terminal, so
+**every required line is read from the archived `gamelib-launch-N.log`, never from the sidecar's stdout and never from a terminal
+transcript**, and the sidecar's `console.*` calls reach nothing. The transcript is `"$S/notes.log"`, written by hand. At authoring
+every emitter named in the table is a TypeScript `logInfo`, `logWarning` or runner line that reaches `gamelib.log` as `[Legendary]`.
+Item 4's cookie census line must be the **Rust** emitter's (`src-tauri/crates/README.md` section 7: each item names the line that
+proves the Rust path ran); a census line that only the deleted TypeScript can print would score a path that no longer exists, so
+the 91.1 gate plan Task 1 greps the shipped Rust and resolves each row. A crate that writes through a context logger the shell never
+wires would drop its lines silently (Phase 87 measured exactly that), which is why the re-check is mandatory and not advisory.
+Three observations carry no log line and are scored by looking: the Keychain prompt, the credential form in the login window, and
+the Store Settings panel text.
+
+### Test 4: absence-observability
+
+| Absence required | Kind | Why it can or cannot fail |
+|---|---|---|
+| Item 1: no Keychain prompt across the first launch of the 91.1 build | falsifiable only by observation with a positive control | `keychain-1.log` (`/usr/bin/log stream` over `SecurityAgent` and `securityd`) and a screen recording run across the whole launch, started before the app opens and stopped after it quits, both times written to `notes.log`; a prompt WOULD put a SecurityAgent event in the capture and a dialog on screen. The positive control is P8 (a GameLib slot exists that a changed identity could break) and matching identities. Epic itself has no Keychain item, so this is a whole-app property over boot, and the result says so |
+| Item 4: no Epic session cookies left after sign-out | falsifiable | the census line prints before and after counts per host and the post-clear verification line prints the residual total; a regression that left a cookie prints a non-zero after-count (the TypeScript throws at that point). The positive control is Test 6's before-count above zero: an after-count of zero over a before-count of zero proves nothing |
+| Item 4: `EOS Overlay removal refused` must be ABSENT in the remove step | falsifiable | the TypeScript logs it at `src/backend/storeManagers/legendary/eos_overlay/eos_overlay.ts:192` when the literal confirmation is missing, so the refusal case logs and its absence is meaningful; the Rust twin is CONDITIONAL on 91-17 |
+| Item 2: the uninstalled title's install folder is gone | falsifiable | `ls -la` of the folder before (P3 listing) shows it present and after shows it absent; a no-op uninstall leaves it |
+| Item 3: the old folder is gone after the move | falsifiable | same listing; a refusal from the `gamelib-safety` delete (D-30, the Unknown-class refusal) leaves the old folder in place and shows as a failure, which is the item's finding |
+| Item 1: library, installed games and per-game settings unchanged by the upgrade | falsifiable | `shasum -a 256` of the P3 files and the entry counts before (P4) and after; the comparison covers only files the first launch alone could have rewritten, and the move and import of item 3 run after it |
+| Item 1: no orphan `legendary` process after the kill -9 | recorded, not scored | `pgrep -fl legendary` after the kill is recorded; the Helper-class kill-on-close should have ended it, but D-08 does not require it, so it is an observation and not a pass condition |
+| Item 5: the network is off for the one command only | structurally guaranteed by the operator's off, run, on, report order, not a live discovery | recorded as confirmation of an existing structural guarantee, not as a measurement |
+
+### Test 5: requirement-interaction reachability
+
+Reduction applied: every state-mutating step (M) against every evidence-bearing one (N), not the full cross product.
+M = 11: (m1) installing 91.1 over 88.3; (m2) `kill -9` of the app; (m3) a relaunch (every quit and reopen, including the one that
+reads the update badge); (m4) the uninstall; (m5) the move; (m6) the import; (m7) the sign-out; (m8) the sign-in; (m9) the EOS install;
+(m10) the EOS remove; (m11) the network off and on (item 5 only).
+N = 7: (n1) the P3 and P4 copies and hashes; (n2) the per-game logs; (n3) the `gamelib.log` lines; (n4) the `installed.json` presence and
+entry count; (n5) the library view; (n6) the census line; (n7) the Keychain observation (`keychain-N.log` and the recording).
+**77 pairs considered** (11 x 7). **10 pairs flagged**, with their resolutions:
+
+- F1: m3 x n3. A relaunch rotates `gamelib.log` to `.old` on the first write of the new launch, so launch N's evidence is gone
+  unless archived first. Resolution: `gamelib.log` is archived as `gamelib-launch-${N}.log` before each relaunch (`## Evidence
+  capture`), and a title's per-game log is archived before its next launch for the same reason.
+- F2: m7 x n1, n5. Sign-out deletes the stored user info and clears the library cache (`clearCache('legendary')` in the wipe's
+  credential cleanup), so any P3 or library comparison made after it is invalid. Resolution: items 1 to 3 run before item 4, and
+  after item 4's sign-in the library is read for what loaded, never compared byte for byte with P3.
+- F3: m4 x n2, n1. Uninstall removes the install, so a launch log or an install-folder listing read after it describes nothing.
+  Resolution: item 2 archives N2's, N3's and N1's per-game logs and takes the install-folder listing before it uninstalls N1.
+- F4: m5 x n4. A move rewrites the title's `install_path` in `installed.json`, so a byte comparison of that file after the move
+  would fail. Resolution: item 1's comparison runs before any move, and item 3 scores the move by the new path, the old folder gone
+  and the launch, never by `installed.json` bytes.
+- F5: m2 x n3, n4. A `kill -9` leaves the app's last log lines possibly unflushed and the next launch rotates the log. Resolution: the
+  log is archived immediately after the kill and before the reopen, `legendary/tmp` and N4's folder are listed before the reopen,
+  and the reopen is a numbered launch.
+- F6: m1 x n3, n7. The first launch of 91.1 rotates the base build's `gamelib.log` to `.old`, and a Keychain capture that starts after
+  the app opens misses the very read item 1 is about. Resolution: the base build's `gamelib.log` and `.old` are archived as
+  `preexisting-gamelib.log*` before the first 91.1 launch, and the capture and the recording start before the app is opened.
+- F7: m6 x m4, n4. Import needs a folder that uninstall would have deleted. Resolution: N1's install folder is `ditto`-copied to
+  `"$S/import-src"` before the uninstall that precedes the import, and the import is scored by the `installed.json` entry count
+  rising by one against the count taken just before it.
+- F8: m8 x n1, n5. A successful sign-in triggers a library refresh that rewrites the `legendary_*` caches, so a P3 comparison after
+  item 4 is invalid. Resolution: item 4 is last and its evidence is the library view and the log, not P3.
+- F9: m10 x n5. Removing the overlay clears the panel's version text. Resolution: the version and latest-version text are read
+  and written to `notes.log` before the remove.
+- F10: m3 x n7. Each relaunch can raise its own Keychain prompt. Resolution: the Keychain capture is restarted for every launch
+  (`keychain-${N}.log`), and item 1 scores `keychain-1.log` while the others stay as evidence.
+
+The other 67 pairs were considered and not flagged: m11 touches no evidence (item 5 runs first with no app open), m9 and m1 do not
+overwrite n1, n2 or n6, and m8 does not overwrite n6.
+
+### Test 6: pre-existing external-state reachability
+
+| Item | External state its premise depends on | Preflight or in-run confirmation |
+|---|---|---|
+| 1 (signed in) | the base build's Epic session; the login window's WKWebView jar can hold a live session independent of `user.json` (F-34.4.2-16), so an emptied app-side store never proves signed out | P5: the Epic tile reads connected and the library shows account games; the positive observable that the sign-in is gone after item 4's sign-out is the credential form |
+| 1 (no prompt) | a signing identity that matches the base build's, and a Keychain slot that could prompt | `## Builds under test` and P8; a dev or unsigned build, or an absent slot, scores the half `blocked` or weak and the result says which |
+| 1 (kill) | a title whose download is slow enough to kill inside | N4 and the 60-second premise; a title that finishes first scores the half `blocked` |
+| 1 (resumable) | legendary's resume data under `legendaryConfig/legendary/tmp/` [ASSUMED: legendary keeps a per-title resume file there] | P4 lists the folder before and the run lists it after the kill; if no file appears the claim is re-checked at 91.1 gate plan Task 1, and the observable that scores the item is the Install action continuing from a non-zero percent |
+| 2 (Windows half) | the CrossOver trial not expired and the engine selecting CrossOver | P6 (`CX_BOTTLE=<b> wine --demo-status` with a timeout); expired scores the half `blocked` |
+| 2 (output in the per-game log) | the title's Verbose logs setting on, and a title that prints at start | the operator turns Verbose logs on for N2 and N3 and records it was off (88 D-29 and the 88 gate's finding that a disabled writer drops the capture); a silent title scores header and playtime only |
+| 2 (known fix) | a known-fix tier that pre-empts the Windows title's launch path (README section 9, the scanner-gate lesson) | P9 records the GameLib fix row and the `fixes/local/` and `overlays/` listing for N3; a fix that skips the path under test is recorded and the operator may name another title |
+| 2 (N1 installable) | N1 free, not installed and not already owned in another state | P5's Install button and the `installed.json` count of N1 equal to 0 |
+| 3 (update) | an installed title with a real pending update on the day | N5 and the Install tab's "update available" text; none scores the half `blocked`, and D-02 keeps the synthetic transcript as the proof |
+| 3 (move) | enough free space on the target volume and a target folder the operator names | the operator names the folder at the step; a move onto a volume that is too full scores `blocked` |
+| 4 (credential form) | the Epic sign-in surface asks for credentials once the jar is clear, and the account can complete Epic's own challenges | the positive observable is the form rendered in the login window; if the window auto-completes with no form the jar was not cleared and that is the item's finding, not a contract defect; a captcha or two-factor prompt is the operator's to complete |
+| 4 (cookie census) | Epic cookies present in the WKWebView jar before the sign-out | the census before-count above zero on at least one host; all zero means the jar was already empty, the wipe half is not proven, and the second sign-out cycle in the run order creates the premise |
+| 4 (login tile) | the Epic tile enabled (not an old macOS, no other login in flight) | `Login/index.tsx` `disabled={oldMac || loginInFlight}`; the tile reading enabled is the observable, and a disabled tile on an unsupported macOS scores the item `blocked` |
+| 4 (EOS install) | the overlay not installed, and the EOS panel reachable (not "unavailable in this build") | P7: the panel reads "The EOS Overlay is not installed" with Install; an installed overlay scores the install half `blocked` and the update check and remove are still scored |
+
+An emptied app-side store never proves an absent state: the positive observable for a signed-out Epic session is the credential
+form in the login window, for a clear jar the census before and after counts, and for a missing overlay the panel's own text.
+
+### Test 7: UI-level reachability, distinct from backend reachability
+
+Each gesture was traced to the component that renders its control, in the state the item assumes.
+
+| Item | Gesture | Component and what it does in that state |
+|---|---|---|
+| 1, 2 | start an install | the game page footer Install button (`GamePage/components/MainButton.tsx:373`) calls `openInstallGameModal({ action: 'install' })`; the modal queues the install and the Downloads screen shows its progress; the title must be not installed, and the button is disabled while another action runs (`MainButton.tsx` `disabledInstallButtons`) |
+| 1 | read the incomplete state after the kill | the game page after a reopen; the exact rendered state of an interrupted install (an Install button, a resume label or a queued row) is not asserted at authoring, and the 91.1 gate plan Task 1 reads `GameStatus.tsx` and `MainButton.tsx` and resolves it; the scored observable is that the Install action continues from a non-zero percent |
+| 2 | Play | the footer Play button of an installed title (`MainButton.tsx`); the per-game log and `timestamp.json` are read after the game exits |
+| 2 | uninstall | the Install tab's Danger zone, "Uninstall…" (`InstallTab/DangerZone.tsx`, shown only while `gates.uninstall.show`), which opens `UninstallModal`; hidden or disabled while the title plays or another long action runs, so the title is closed first |
+| 3 | update and its badge | the Install tab's Version row (`InstallTab/VersionRow.tsx:101-112`): the Update button shows while `gates.update.show`, and the "update available" text is the `fact__value--warning` span at `:121-127`, replaced by "up to date" when cleared |
+| 3 | repair | the same row's Verify button (`VersionRow.tsx:88-98`), which calls `repair(appName, runner)`; it reads "Verifying…" while it runs |
+| 3 | move | the Install tab's Location row, "Move…" (`InstallTab/LocationRow.tsx:78-90`), shown while `gates.move.show`, opening a folder chooser; it reads "Moving…" while it runs and shows "Move failed" with Retry otherwise |
+| 3 | import | the footer Install button's ▾ caret, "Locate existing installation…" (`actions/installCaret.ts`, shown for a NOT installed title whose store has `winePrefixToolsAvailable`, which the Epic store has), opening `openInstallGameModal({ action: 'import' })` at `MainButton.tsx:457`, which renders `ImportDialog`; it is unmounted while the title is installing, queued or importing. "Wrong folder?" (`LocationRow.tsx:94-110`) is a different action (set the folder of an installed title) and the item does not use it |
+| 4 | sign out | the Login screen's Epic tile (`Login/index.tsx:428-457`, `class="epic"`, `logoutAction={epic.logout}`); the logout control shows only while the tile reads connected, and `Runner`'s `handleLogout` (`Login/components/Runner/index.tsx:88`) runs it and shows the logout-failure dialog if it throws |
+| 4 | sign in | the same tile reads "Epic Games Login" once signed out and `primaryLoginAction={() => openLoginOverlay('legendary')}` opens the login window; the "Alternative Login Method" tile (`SIDLogin`) is a different path the item does not use |
+| 4 | EOS install, check, remove | Settings, Store Settings, the Epic tab (`StoreSettings/index.tsx:86-89` renders `EgsSettings` then `EosOverlay`): Install (`EosOverlay.tsx:452`, confirm dialog `confirmInstallEosOverlay`), Check for updates (`:383`, shown while the installed and latest versions match), Update (`:404`), Remove (`:440`, confirm dialog); the buttons swap on state, so Remove is reachable only while the overlay reads installed. The per-game toggle at `:422` is Windows-gated and the item does not use it |
+| 5, 6 | the operator's network toggle and terminal | outside the app (the Wi-Fi menu or `networksetup`), so there is no UI to trace |
+
+## Golden-invisible coverage
+
+Every behaviour the goldens cannot capture is mapped to the item that carries it.
+
+| Behaviour invisible to goldens | Item | Where it is carried |
+|---|---|---|
+| the Keychain ACL surviving a signed-over-signed upgrade, and no new prompt at boot (FND-07) | item 1, first launch | matching identities, P8, `keychain-1.log` and the screen recording |
+| Epic's live servers, token refresh and the real library of a real account on a real machine | items 1 and 2 | the library comparison against P4 and the game starting from Play |
+| a `kill -9` mid-install and the resume | item 1 | N4, the kill step in the run order, `legendary/tmp` before and after, and the Install action continuing from a non-zero percent |
+| the WKWebView cookie jar on sign-out and sign-in (the login window's session is independent of the app-side store) | item 4 | the census before and after counts, the credential form as the positive observable, and the library loading after sign-in |
+| CrossOver launch of a Windows Epic title | item 2 | N3, P6, and the per-game log's header and output |
+| the macOS EOS overlay install from Epic's CDN and its removal | item 4 | the panel text and the Install, check and Remove steps in Store Settings; the in-game overlay on macOS is out of scope (D-07) |
+| the real network-down failure output | item 5 | the live capture, replacing the synthetic case (D-04) |
+| the real signed build over the signed 88.3 build: user state, install records and settings survive | all items | `## Builds under test` and the run order |
+
+## Required literals
+
+Sinks are `gamelib.log` unless stated. At authoring (`105710eb4`) the emitters named are the TypeScript ones; after the port the same
+words are emitted by Rust, as crate diagnostics under a mapped prefix or as `[Shell]` lines through `shell_log`, and they reach
+`gamelib.log` only (a signed build has no terminal). Every row is therefore CONDITIONAL: re-check: 91.1 gate plan Task 1 re-greps each
+literal at the shipped Phase 91.1 code and resolves the row (REACHABLE, REACHABLE as amended, or IMPOSSIBLE, which is amended and
+never scored). For a row that must be ABSENT the re-check also confirms the presence case would log. A row whose TypeScript emitter
+logs nothing today ("none at authoring") is a new Rust line the plan that writes it must name.
+
+| Literal | Emitter at authoring | Sink | Status |
+|---|---|---|---|
+| the install progress line `Progress for <title>: <percent>%/<bytes>/<eta> Down: <n>MB/s / Disk: <n>MB/s` (counts only) | `src/backend/storeManagers/legendary/games.ts:468` (`logInfo`, `LogPrefix.Legendary`); after the port a Rust line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the install-finished line (the Rust line that reports the install ended `done`; the runner's `Installing <appName>` prefix is at `games.ts:643`) | none at authoring: the TypeScript returns `{ status: 'done' }` at `games.ts:706` and logs no success line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the update-finished line (runner prefix `Updating <appName>` at `games.ts:538`, status `done` at `:542-545`) | none at authoring: a new Rust line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the repair line (runner prefix `Repairing <appName>` at `games.ts:863`, and the line that reports the repair ended) | none at authoring for the end: a new Rust line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the move-finished line (the start line today is `Moving <title> to <path>` at `games.ts:357`, logged under `LogPrefix.Gog`, a prefix quirk copied for parity under D-15, and a refusal from the safe delete, D-30) | none at authoring for the end: a new Rust line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the import line `Importing <appName>.` | `games.ts:888` (`logInfo`, `LogPrefix.Legendary`); after the port a Rust line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the uninstall line (runner prefix `Uninstalling <appName>` at `games.ts:815`) | the runner's `logMessagePrefix`; after the port the Rust runner line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the sign-out census lines, `Legendary logout: cleared storage — localStorage=<n>, sessionStorage=<n>, indexedDB=<n>, caches=<n>, serviceWorkers=<n>` and `Legendary logout: cleared <n> <host> cookie(s) (measured post-removal delta) — cookie census before(...) after(...)` (counts only, never a cookie name or value) | `user.ts:299` and `:459` (`logInfo`); the Rust twin keeps the text (D-10) | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 (README section 7: it must be the Rust emitter's line) |
+| the sign-out verification lines, `Legendary logout: Epic cookie clear removed <n> cookie(s) across <n> Epic-owned domain(s) — ...` and `Legendary logout: post-clear verification — <n> Epic-owned cookie(s) remain across <n> domain(s) — ...` (item 4 scores `<n>` of the second as 0) | `user.ts:470` and `:614` (`logInfo`); the Rust twin keeps the text | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the EOS install line (runner prefix `Installing EOS Overlay` at `eos_overlay.ts:152`) and the EOS update-info line (`Updating EOS Overlay information`, `:98`) | the runner's `logMessagePrefix`; after the port the Rust EOS op line | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| the EOS remove line (the line the Rust remove op writes once the literal `true` confirmation is accepted) | none at authoring: the TypeScript removes through a runner call without a prefix | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 |
+| `EOS Overlay removal refused` (must be ABSENT in item 4's remove) | `eos_overlay.ts:192` (`logWarning`) | `gamelib.log` | CONDITIONAL, re-check: 91.1 gate plan Task 1 (must be ABSENT; the re-check confirms the presence case logs) |
+| `keychain-N.log`: zero SecurityAgent prompt events for a GameLib process in launch 1 | the operating system, not GameLib | `$S/keychain-1.log` (`/usr/bin/log stream`) | CONDITIONAL, re-check: 91.1 gate plan Task 1 confirms the capture command and its predicate still match a prompt in the 94 or 88 gate's capture |
+| `store frame rejected` and `refused a store write:` (each must be ABSENT; the legendary mirrors are written through the same host) | `src-tauri/src/store_dispatch.rs` and `src-tauri/src/store_native.rs` per the 86 and 87 gates' re-check | `gamelib.log` as `[Shell]` | CONDITIONAL, re-check: 91.1 gate plan Task 1 (must be ABSENT; the re-check confirms the presence case logs) |
+
+## Withdrawn from live scoring
+
+- Windows and Linux legendary output, and every Windows and Linux behaviour of install, move (`robocopy`), launch and the sign-out
+  hidden-window sweep: no live gate is claimed here (D-19). The golden replay of Mac captures with paths rewritten (D-05) is
+  the proof, and the real-output check rides with Phase 99.
+- The per-game EOS enable and disable on the Windows registry and the Linux Wine prefix, and the launch argv and env with the
+  overlay on: goldens only (D-06, D-28). The per-game toggle is Windows-gated in the renderer (`EosOverlay.tsx:422`).
+- The in-game EOS overlay: Phase 99 (D-06). The in-game overlay on macOS wine prefixes is a new capability and out of scope
+  (D-07, `2026-11-27-eos-overlay-in-game-on-macos-wine-prefixes.md`).
+- Three-OS CI: owed, because nothing is pushed in the overnight run (D-32b). The plans run the local cargo and vitest equivalents.
+- The Epic status page outage shapes beyond `operational`: pinned by a labelled synthetic fixture and the `deltas.json` entry
+  (D-27), because a live capture can only show `operational`.
+
+## Evidence capture
+
+The dual-sink standard (`.claude/skills/spike-findings-gamelib/references/live-gate-contract-authoring.md` Section 3), adapted to a
+signed app launched from `/Applications`. A signed release build has no `pnpm tauri:dev` terminal, so there is no `terminal.log` sink
+and nothing below asks for one: every shell and sidecar line reaches `~/Library/Logs/GameLib/gamelib.log` (shell lines as `[Shell]`,
+sidecar lines as `[Backend]`, Rust crate diagnostics under a mapped prefix), a game's own output reaches its per-game log
+`~/Library/Logs/GameLib/games/<appName>_legendary/launch.log`, and the sidecar's `console.*` and stderr reach nothing. The transcript is
+`$S/notes.log`, which the operator and runner write by hand.
+
+- One session directory (P1), created once, never reused across runs. Captures stay under `/tmp`, are never committed, and each
+  result carries `~` paths, hashes, counts and status words only. No capture ever holds a token, an account id, a display name, an
+  email, an exchange code or a cookie value; the census is scored by counts, and `user.json` is never copied (P3).
+- The transcript is appended, never truncated: every write to `$S/notes.log` is `tee -a`, never a bare `tee` and never `>`.
+- Before each launch write the delimiter, exactly, as its own command:
+  `echo "=== GATE LAUNCH ${N} — $(date -u +%Y-%m-%dT%H:%M:%SZ) ===" | tee -a "$S/notes.log"`
+  (find the sections again with `grep -n '^=== GATE LAUNCH' "$S/notes.log"`). `N` counts launches of the Phase 91.1 build from 1,
+  including every relaunch and the reopen after the `kill -9`.
+- Keychain capture, running across the whole of each launch, started before the app is opened and stopped after it quits (use
+  `/usr/bin/log`, because zsh's `log` is a builtin):
+  `/usr/bin/log stream --info --predicate 'process == "SecurityAgent" OR subsystem == "com.apple.securityd"' > "$S/keychain-${N}.log" &`
+  with its start and stop times written to `notes.log`. Item 1 scores `keychain-1.log`; the others are kept as evidence. A screen
+  recording (macOS Screen Recording) runs across launch 1 and is saved under `$S`.
+- One app instance, asserted before each launch (P2). Launch with `open -a /Applications/GameLib.app`. After the window appears record
+  the instance count with the reaper excluded: `ps -axo pid,ppid,args | grep 'GameLib.app/Contents/MacOS/gamelib-shell' | grep -v --
+  '--gamelib-reaper' | grep -v grep` must print exactly one line; write its pid to `"$S/shell-pid-${N}.txt"` and echo it into
+  `notes.log`. If the count is not 1 the launch is ABORTED and re-run: its evidence is not scorable. The pid written is the one item
+  1's `kill -9` targets.
+- After each launch quits, and BEFORE the next launch starts, archive the logs while they exist: `cp ~/Library/Logs/GameLib/gamelib.log
+  "$S/gamelib-launch-${N}.log"` and, if `gamelib.log.old` exists, `cp ~/Library/Logs/GameLib/gamelib.log.old
+  "$S/gamelib-old-after-launch-${N}.log"`. The next launch's first write renames `gamelib.log` to `gamelib.log.old`. Before the first
+  91.1 launch also copy the base build's `gamelib.log` and `.old` into `$S` as `preexisting-gamelib.log` and
+  `preexisting-gamelib.log.old`. Also archive each title's per-game log after every launch of it and before the next:
+  `cp ~/Library/Logs/GameLib/games/<appName>_legendary/launch.log "$S/game-<appName>-launch-${N}.log"` (and `launch.log.old` the same way
+  if present), and always before an uninstall.
+- Every result records the launch ordinal that covered it, so a reader can find its `gamelib-launch-N.log`, its `notes.log` section and
+  its `keychain-N.log`.
+- A game's own output and the profile's state are evidence by `shasum -a 256`, `ls -la`, entry counts and key counts recorded in
+  `notes.log`, never by a paste of content. The EOS panel's version text is written as the version string only.
+- Closing inventory, at session end: `ls -la "$S/"` and `wc -l "$S"/*`, recorded in the result of the last item run, then a second
+  listing of `ls -la ~/Library/Logs/GameLib/games/` and each named title's install folder compared with `"$S/p3/listings-before.txt"`, a
+  list of EVERY file or folder the gate created (the N1 and N4 installs, the moved folder, the `import-src` copy, the EOS overlay if it
+  was left installed), and the restore of P3 for whatever the operator chooses to restore, with the post-restore `shasum -a 256` against
+  the `p3` copies. The captures hold account data and paths, stay under `$S` and are deleted by the operator after Phase 91 is verified.
