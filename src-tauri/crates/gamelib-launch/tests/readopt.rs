@@ -1167,6 +1167,44 @@ async fn a_stop_of_an_adopted_game_ends_it_through_its_proof() {
     wait_async("the after script", || marker.exists()).await;
 }
 
+/// 88.3 WR-03: a re-adopted game leads its single-flight key while it runs, so a second Play of it joins instead
+/// of starting a second copy; the key is free again once the game has ended.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_re_adopted_game_holds_its_flight_until_it_ends() {
+    use gamelib_launch::funnel::flights::Enter;
+    let home = FakeHome::new("readopt-flight-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    write_record(&home, &running_record("stubapp", pid, stamp));
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 1, "{report:?}");
+    let join = match ctx.flights.enter("sideload", "stubapp") {
+        Enter::Join(join) => join,
+        Enter::Lead(_) => panic!("a second Play of a re-adopted game must join, not lead"),
+    };
+
+    let stopped = ctx
+        .registry
+        .kill_tracked(&ctx.engine.shutdown, Some("sideload"), Some("stubapp"))
+        .await;
+    assert_eq!(stopped, 1);
+    let value = join
+        .wait(&ctx.engine.shutdown)
+        .await
+        .expect("the joiner hears the game end");
+    assert_eq!(value, serde_json::json!({ "status": "done" }));
+    wait_async("the session to finish", || {
+        !ctx.registry.games_running() && ctx.sessions.is_empty()
+    })
+    .await;
+    assert!(
+        matches!(ctx.flights.enter("sideload", "stubapp"), Enter::Lead(_)),
+        "the key is free once the game has ended"
+    );
+}
+
 /// A watch ended by the shutdown token leaves the game running and its record on disk, so its capture file
 /// stays too: a resumed tail would read from it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

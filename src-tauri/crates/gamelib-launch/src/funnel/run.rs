@@ -81,6 +81,22 @@ pub async fn run_launch(
             }
         }
         Enter::Lead(guard) => {
+            // A game this boot re-adopted holds the key itself (`readopt::adopt` leads it for as long as the game
+            // runs), so reaching here with one registered is a Play that raced its adoption: refuse it rather than
+            // start a second copy and write over the adopted game's session and record (88.3 WR-03).
+            if ctx.registry.contains(runner.as_str(), &params.app_name) {
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Warning,
+                    &format!(
+                        "Launch of {} ({}) refused: the game is already running",
+                        params.app_name,
+                        runner.as_str()
+                    ),
+                );
+                guard.settle(LaunchStatus::Abort.to_value());
+                return Ok(LaunchStatus::Abort);
+            }
             let task_ctx = ctx.clone();
             let host = host.clone();
             // The launch is its own task: a caller that drops its future leaves it running, and the guard it

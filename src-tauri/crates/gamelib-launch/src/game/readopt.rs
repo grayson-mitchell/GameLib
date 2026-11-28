@@ -59,10 +59,12 @@ use super::record::{
 };
 use super::registry::{AdoptedEntry, EntryId, RunIds};
 use crate::ctx::LaunchCtx;
+use crate::funnel::flights::Enter;
 use crate::funnel::log::LaunchLog;
 use crate::funnel::playtime::record_session_playtime;
 use crate::funnel::run::begin_session;
 use crate::funnel::session::{SessionGuard, SessionId};
+use crate::funnel::LaunchStatus;
 use crate::runner::call_runner::RunnerHost;
 use crate::runner::script::{run_script_for_game, ScriptRunArgs};
 use crate::runner::RunnerName;
@@ -409,6 +411,13 @@ fn adopt(
         return false;
     };
     let app_name = record.app_name.clone();
+    // The game's single-flight key is led for as long as the game runs, as a live launch's is (88.3 WR-03): a
+    // second Play of it, from any entry point, joins this one and never starts a second copy. A key already in
+    // flight (a Play that raced the boot scan) is that launch's; the funnel's own guard then refuses to start.
+    let flight = match ctx.flights.enter(runner.as_str(), &app_name) {
+        Enter::Lead(guard) => Some(guard),
+        Enter::Join(_) => None,
+    };
     // The session first: the quit's kill finds the game through it the moment the entry is registered.
     let session = begin_session(
         ctx,
@@ -463,7 +472,11 @@ fn adopt(
 
     let (ctx, host) = (ctx.clone(), host.clone());
     handle.spawn(async move {
-        watch(ctx, host, runner, entry, session, record, log, resume).await;
+        let ended = watch(ctx, host, runner, entry, session, record, log, resume).await;
+        // The game ended (or GameLib is closing, which drops the guard and tells the joiners `abandoned`).
+        if let (true, Some(flight)) = (ended, flight) {
+            flight.settle(LaunchStatus::Done.to_value());
+        }
     });
     true
 }
@@ -491,7 +504,8 @@ async fn cancelled_during(token: &CancellationToken, period: Duration) -> bool {
 }
 
 /// The adopted game's exit watch and the tail of its session. `resume` is the capture file that passed its
-/// checks and the offset to read it from.
+/// checks and the offset to read it from. Answers `true` when the game ended (its single-flight key is settled
+/// `done`), `false` when GameLib is closing first (the record stays and the key is only released).
 #[allow(clippy::too_many_arguments)]
 async fn watch(
     ctx: LaunchCtx,
@@ -502,7 +516,7 @@ async fn watch(
     record: LaunchRecord,
     mut log: LaunchLog,
     resume: Option<(std::fs::File, u64)>,
-) {
+) -> bool {
     // Held from adoption to the end of the tail, and no longer.
     let _registrant = ctx.engine.shutdown.register("readopt-watch");
     let token = ctx.engine.shutdown.token();
@@ -511,7 +525,7 @@ async fn watch(
         id: entry,
     };
     let Some(adopted) = ctx.registry.adopted_entry(entry) else {
-        return;
+        return false;
     };
     let app_name = record.app_name.as_str();
 
@@ -553,11 +567,11 @@ async fn watch(
     // tail reached, so the next start resumes where this one stopped.
     if !over || !drained {
         keeper.flush(&ctx);
-        return;
+        return false;
     }
     // A kill in progress holds the gate until its bookkeeping is done; after this nothing signals the game.
     if !adopted.finish_session(&token, GROUP_POLL).await {
-        return;
+        return false;
     }
     // The game is proved over, whichever branch follows: its capture file is not needed any more. The adopted
     // entry and the session are still registered, so a new launch of this game cannot have recreated it.
@@ -574,7 +588,7 @@ async fn watch(
         );
         log.close();
         emit_status(&ctx, runner.as_str(), app_name, "done");
-        return;
+        return true;
     }
 
     let ended_ms = ctx.engine.clock.now_ms();
@@ -590,13 +604,14 @@ async fn watch(
         if run_after_script(&ctx, &host, args, &log).await == ScriptEnd::Stopped {
             // The play time is recorded: what is owed now is only the script, as after a quit.
             super::record::mark_quit_killed(&ctx, session.id(), ended_ms);
-            return;
+            return false;
         }
     }
     log.close();
     emit_status(&ctx, runner.as_str(), app_name, "done");
     // The game and its after script are over: the record has nothing left to prove.
     session.finish();
+    true
 }
 
 /// Polls the proof until the game is over. `false` when the shutdown token fired first.
