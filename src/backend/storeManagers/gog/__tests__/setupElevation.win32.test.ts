@@ -8,6 +8,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+// Jest's project-wide manual mock of i18next returns the key; the dialog text is the point here, so use the real one.
+jest.unmock('i18next')
+
+import i18next from 'i18next'
 import { initHeadless } from 'backend/logger'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import setup, { type SetupDeps } from '../setup'
@@ -18,6 +22,18 @@ import { deriveGogPaths } from '../constants'
 const winDescribe = process.platform === 'win32' ? describe : describe.skip
 
 const ID = '1207658930'
+
+async function initI18n(): Promise<void> {
+  if (!i18next.isInitialized) {
+    await i18next.init({
+      lng: 'en',
+      fallbackLng: 'en',
+      ns: ['gamelib'],
+      defaultNS: 'gamelib',
+      resources: { en: { gamelib: {} } }
+    })
+  }
+}
 
 interface SpawnCall {
   command: string
@@ -31,8 +47,9 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   // The install folder name holds a space.
   const installPath = join(root, 'games', 'Some Game')
 
-  beforeAll(() => {
+  beforeAll(async () => {
     initHeadless()
+    await initI18n()
     mkdirSync(installPath, { recursive: true })
     mkdirSync(join(gogdlConfigPath, 'manifests'), { recursive: true })
     mkdirSync(join(gogRedistPath, '__redist', 'ISI'), { recursive: true })
@@ -65,10 +82,13 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function build(opts: { codes?: number[] } = {}): {
+  function build(opts: { codes?: number[]; answers?: number[] } = {}): {
     deps: SetupDeps
     calls: SpawnCall[]
+    dialogCalls: Record<string, unknown>[]
   } {
+    const dialogCalls: Record<string, unknown>[] = []
+    const answers = [...(opts.answers ?? [])]
     const calls: SpawnCall[] = []
     const codes = [...(opts.codes ?? [])]
     const info = {
@@ -88,6 +108,12 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
       paths,
       libraryManagers: { gog: { getGameInfo: () => info } },
       gameConfigs: { get: () => ({ config: {} }) },
+      dialogs: {
+        showMessageBox: (options: Record<string, unknown>) => {
+          dialogCalls.push(options)
+          return Promise.resolve({ response: answers.shift() ?? 1 })
+        }
+      },
       sendFrontendMessage: () => undefined,
       appRuntime: { events: { emit: () => undefined } },
       spawnAsync: (command: string, args: string[]) => {
@@ -96,7 +122,7 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
         return Promise.resolve({ code, stdout: '', stderr: code ? 'x' : '' })
       }
     } as unknown as SetupDeps
-    return { deps, calls }
+    return { deps, calls, dialogCalls }
   }
 
   function decode(statement: string): string[] {
@@ -148,11 +174,23 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   })
 
   it('resolves the failed count when the elevated launch exits non-zero', async () => {
-    const { deps, calls } = build({ codes: [1] })
+    const { deps, calls, dialogCalls } = build({ codes: [1], answers: [1] })
 
     await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 1 })
 
     expect(calls).toHaveLength(1)
+    expect(dialogCalls).toHaveLength(1)
+    expect(dialogCalls[0]?.message).toContain('Some Game')
+  })
+
+  it('runs the same steps again when Try again is chosen, and finishes clean', async () => {
+    const { deps, calls, dialogCalls } = build({ codes: [1, 0], answers: [0] })
+
+    await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 0 })
+
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.args).toEqual(calls[0]?.args)
+    expect(dialogCalls).toHaveLength(1)
   })
 })
 
@@ -165,8 +203,9 @@ winDescribe(
     const gamesRoot = join(root, 'games')
     const installPath = join(gamesRoot, 'Some Game')
 
-    beforeAll(() => {
+    beforeAll(async () => {
       initHeadless()
+      await initI18n()
       mkdirSync(installPath, { recursive: true })
       mkdirSync(join(gogdlConfigPath, 'manifests'), { recursive: true })
       mkdirSync(join(gogRedistPath, '__redist', 'ISI'), { recursive: true })
@@ -249,6 +288,7 @@ winDescribe(
           }
         },
         gameConfigs: { get: () => ({ config: {} }) },
+        dialogs: { showMessageBox: () => Promise.resolve({ response: 1 }) },
         sendFrontendMessage: (channel: string, payload: unknown) => {
           sent.push([channel, payload])
         },

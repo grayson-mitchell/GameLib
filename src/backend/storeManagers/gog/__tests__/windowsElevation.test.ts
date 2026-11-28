@@ -27,6 +27,7 @@ import {
   gogUninstallStep,
   powershellCommandArgs,
   runElevatedSteps,
+  runElevatedStepsWithRetry,
   startProcessStatement,
   toPowerShellLiteral,
   toPowerShellPathLiteral,
@@ -136,6 +137,93 @@ describe('261120-uzn GOG uninstall step', () => {
       { elevate: true }
     )
     expect(statement).not.toContain('-ArgumentList')
+  })
+})
+
+describe('261129-21q runElevatedStepsWithRetry', () => {
+  const step: ElevatedStep = { filePath: 'C:\\a.exe', args: ['/x'] }
+
+  /** A spawn that answers the exit codes in order, then 0. */
+  function sequenceSpawn(codes: number[]): {
+    spawnAsync: SpawnAsync
+    calls: SpawnCall[]
+  } {
+    const calls: SpawnCall[] = []
+    const queue = [...codes]
+    const spawnAsync: SpawnAsync = (command, args, options) => {
+      calls.push({ command, args, options })
+      return Promise.resolve({
+        code: queue.shift() ?? 0,
+        stdout: '',
+        stderr: ''
+      })
+    }
+    return { spawnAsync, calls }
+  }
+
+  it('does not ask when every launch exits 0', async () => {
+    const { spawnAsync, calls } = sequenceSpawn([0])
+    const ask = jest.fn(() => Promise.resolve(true))
+    expect(
+      await runElevatedStepsWithRetry({ spawnAsync }, [step], ask)
+    ).toEqual({ spawns: 1, failed: 0, attempts: 1 })
+    expect(calls).toHaveLength(1)
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('asks once and stops when the answer is no', async () => {
+    const { spawnAsync, calls } = sequenceSpawn([1])
+    const ask = jest.fn(() => Promise.resolve(false))
+    expect(
+      await runElevatedStepsWithRetry({ spawnAsync }, [step], ask)
+    ).toEqual({ spawns: 1, failed: 1, attempts: 1 })
+    expect(calls).toHaveLength(1)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-runs the same steps on yes and reports the second result', async () => {
+    const { spawnAsync, calls } = sequenceSpawn([1, 0])
+    const ask = jest.fn(() => Promise.resolve(true))
+    expect(
+      await runElevatedStepsWithRetry({ spawnAsync }, [step], ask)
+    ).toEqual({ spawns: 2, failed: 0, attempts: 2 })
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.args).toEqual(calls[0]?.args)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again after a second failure and stops on no', async () => {
+    const { spawnAsync, calls } = sequenceSpawn([1, 1])
+    const ask = jest
+      .fn<Promise<boolean>, []>()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+    expect(
+      await runElevatedStepsWithRetry({ spawnAsync }, [step], ask)
+    ).toEqual({ spawns: 2, failed: 1, attempts: 2 })
+    expect(calls).toHaveLength(2)
+    expect(ask).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects on a rejecting spawn without asking', async () => {
+    const { spawnAsync } = recordingSpawn({ code: 0, reject: true })
+    const ask = jest.fn(() => Promise.resolve(true))
+    await expect(
+      runElevatedStepsWithRetry({ spawnAsync }, [step], ask)
+    ).rejects.toThrow('spawn failed')
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('makes no spawn and no ask for no steps', async () => {
+    const { spawnAsync, calls } = sequenceSpawn([])
+    const ask = jest.fn(() => Promise.resolve(true))
+    expect(await runElevatedStepsWithRetry({ spawnAsync }, [], ask)).toEqual({
+      spawns: 0,
+      failed: 0,
+      attempts: 0
+    })
+    expect(calls).toEqual([])
+    expect(ask).not.toHaveBeenCalled()
   })
 })
 

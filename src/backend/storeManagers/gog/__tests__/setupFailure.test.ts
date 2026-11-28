@@ -8,7 +8,11 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { initHeadless } from 'backend/logger'
-import setup, { type SetupDeps } from '../setup'
+// Jest's project-wide manual mock of i18next returns the key; the dialog text is the point here, so use the real one.
+jest.unmock('i18next')
+
+import i18next from 'i18next'
+import setup, { askSetupElevationRetry, type SetupDeps } from '../setup'
 import { withdrawInstallAfterSetupFailure } from '../games'
 import type { GOGManagerDeps } from '../library'
 
@@ -17,7 +21,18 @@ const OTHER = '999'
 
 const root = mkdtempSync(join(tmpdir(), 'gamelib-gog-setup-failure-'))
 
-beforeAll(() => initHeadless())
+beforeAll(async () => {
+  initHeadless()
+  if (!i18next.isInitialized) {
+    await i18next.init({
+      lng: 'en',
+      fallbackLng: 'en',
+      ns: ['gamelib'],
+      defaultNS: 'gamelib',
+      resources: { en: { gamelib: {} } }
+    })
+  }
+})
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true })
@@ -98,5 +113,56 @@ describe('261129-21q setup() with nothing to elevate', () => {
 
     await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 0 })
     expect(spawned).toBe(0)
+  })
+})
+
+describe('261129-21q askSetupElevationRetry', () => {
+  function build(answer: { response: number } | Error): {
+    deps: Parameters<typeof askSetupElevationRetry>[0]
+    options: Record<string, unknown>[]
+  } {
+    const options: Record<string, unknown>[] = []
+    const deps = {
+      dialogs: {
+        showMessageBox: (opts: Record<string, unknown>) => {
+          options.push(opts)
+          return answer instanceof Error
+            ? Promise.reject(answer)
+            : Promise.resolve(answer)
+        }
+      }
+    } as unknown as Parameters<typeof askSetupElevationRetry>[0]
+    return { deps, options }
+  }
+
+  it('offers Try again and Cancel, with Cancel as the safe dismissal', async () => {
+    const { deps, options } = build({ response: 0 })
+
+    await askSetupElevationRetry(deps, 'Tom & Jerry')
+
+    expect(options).toHaveLength(1)
+    expect(options[0]).toMatchObject({
+      type: 'warning',
+      title: "Setup didn't finish",
+      buttons: ['Try again', 'Cancel'],
+      cancelId: 1
+    })
+    expect(options[0]?.message).toContain('Tom & Jerry')
+    expect(options[0]?.message).not.toContain('&amp;')
+  })
+
+  it('resolves true for Try again and false for Cancel', async () => {
+    await expect(
+      askSetupElevationRetry(build({ response: 0 }).deps, 'G')
+    ).resolves.toBe(true)
+    await expect(
+      askSetupElevationRetry(build({ response: 1 }).deps, 'G')
+    ).resolves.toBe(false)
+  })
+
+  it('reads a failed dialog as Cancel', async () => {
+    await expect(
+      askSetupElevationRetry(build(new Error('no shell')).deps, 'G')
+    ).resolves.toBe(false)
   })
 })

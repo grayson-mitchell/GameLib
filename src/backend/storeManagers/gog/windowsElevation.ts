@@ -218,3 +218,32 @@ export async function runElevatedSteps(
   }
   return { spawns, failed }
 }
+
+/**
+ * Runs the steps, and while the run reports a failed launch (a declined UAC prompt lands there)
+ * asks whether to run them again. A retry re-runs every step, because the batch reports no
+ * per-step result; GOG's silent installers are re-runnable. The loop is bounded only by the
+ * user's answers, and every retry is a new UAC prompt the user must accept. The steps are the same
+ * objects through the same literal-safe quoting: nothing is rebuilt. A rejecting spawn propagates
+ * and asks nothing. The question is injected, so this file holds no UI.
+ */
+export async function runElevatedStepsWithRetry(
+  deps: { spawnAsync: SpawnAsync },
+  steps: readonly ElevatedStep[],
+  askRetry: () => Promise<boolean>
+): Promise<{ spawns: number; failed: number; attempts: number }> {
+  if (steps.length === 0) return { spawns: 0, failed: 0, attempts: 0 }
+  let spawns = 0
+  let attempts = 0
+  for (;;) {
+    const run = await runElevatedSteps(deps, steps)
+    spawns += run.spawns
+    attempts++
+    if (run.failed === 0) return { spawns, failed: 0, attempts }
+    logWarning(
+      ['Elevated steps failed, asking whether to retry'],
+      LogPrefix.Gog
+    )
+    if (!(await askRetry())) return { spawns, failed: run.failed, attempts }
+  }
+}
