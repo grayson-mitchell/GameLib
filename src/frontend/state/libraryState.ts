@@ -93,7 +93,16 @@ export interface LibraryState {
     library?: Runner | 'all',
     checkUpdates?: boolean,
     overridesArg?: Record<string, GameOverride>,
-    origin?: string
+    origin?: string,
+    /**
+     * True when the caller has just awaited `window.api.refreshLibrary` for
+     * exactly the runners this call includes. An empty snapshot then means
+     * that write's `storeChanged` push has not landed yet (85-17 Pitfall 8),
+     * not that nothing was fetched. So `refresh()` commits what the snapshot
+     * holds and leaves the fill to `registerLibraryStoreFollowers`, rather
+     * than fetching again.
+     */
+    afterBackendRefresh?: boolean
   ) => Promise<void>
 
   hiddenGames: HiddenGame[]
@@ -461,7 +470,7 @@ const useLibraryStateRaw = create<LibraryState>()(
 
         try {
           await window.api.refreshLibrary(library, origin)
-          await get().refresh(library, checkForUpdates, undefined, origin)
+          await get().refresh(library, checkForUpdates, undefined, origin, true)
           // Quick 261029-quw item 2: every login triggers a refresh, so a login
           // that finished in the backend heals here at the latest.
           useAuthState.getState().resyncSignInIdentityFromStores()
@@ -573,7 +582,8 @@ const useLibraryStateRaw = create<LibraryState>()(
         library,
         checkUpdates = false,
         overridesArg,
-        origin = 'unknown'
+        origin = 'unknown',
+        afterBackendRefresh = false
       ) => {
         console.log('refreshing')
 
@@ -619,6 +629,16 @@ const useLibraryStateRaw = create<LibraryState>()(
         // `includesX` flag: a runner-scoped call never re-reads the other
         // runners' caches, and a variable that was not recomputed defaults to
         // the UNCHANGED current value, never an empty placeholder.
+        //
+        // Reconnect after an offline version-change launch (todo
+        // 2026-11-25-gog-double-refresh-on-reconnect, quick 261128-u6z): the
+        // push-driven refreshLibrary awaits one backend refresh, and its store
+        // write reaches this snapshot only after the RPC answers, so the cache
+        // reads empty here and this guard fetched a second time. The snapshot
+        // cannot tell "not pushed yet" from "not fetched", so after a backend
+        // refresh (`afterBackendRefresh`) the fill is left to
+        // registerLibraryStoreFollowers. A standalone call, with no backend
+        // refresh before it, keeps the empty-cache fetch.
         let epicLibrary = startEpic
         if (includesEpic) {
           epicLibrary = libraryStore.get('library', [])
@@ -632,7 +652,7 @@ const useLibraryStateRaw = create<LibraryState>()(
         let gogLibrary = startGog
         if (includesGog) {
           gogLibrary = loadGOGLibrary(overrides)
-          if (auth.gogUsername && !gogLibrary.length) {
+          if (auth.gogUsername && !gogLibrary.length && !afterBackendRefresh) {
             window.api.logInfo('No cache found, getting data from gog...')
             await window.api.refreshLibrary('gog')
             gogLibrary = loadGOGLibrary(overrides)

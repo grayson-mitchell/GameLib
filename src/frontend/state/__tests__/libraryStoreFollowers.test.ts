@@ -281,9 +281,9 @@ describe('a push refresh after the version-change clear fetches each signed-in s
       useAuthState.setState({
         epicUsername: null,
         gogUsername: null,
-        amazonUserId: null,
-        [authKey]: 'signed-in'
+        amazonUserId: null
       })
+      useAuthState.setState({ [authKey]: 'signed-in' })
       // The version-change clear has landed in the renderer's snapshot.
       pushCacheWrite(store, key, [])
 
@@ -307,7 +307,7 @@ describe('a push refresh after the version-change clear fetches each signed-in s
         (i) => i.channel === 'refreshLibrary' || i.channel === 'readConfig'
       )
       expect(fetches.map((i) => i.channel)).toEqual(['refreshLibrary'])
-      expect(fetches[0].args[0] ?? null).toBeNull()
+      expect(fetches[0]?.args[0] ?? null).toBeNull()
 
       // The write's push lands afterwards and the follower fills the library.
       const fresh = [game('fresh-1', runner), game('fresh-2', runner)]

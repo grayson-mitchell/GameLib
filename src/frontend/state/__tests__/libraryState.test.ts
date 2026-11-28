@@ -494,7 +494,7 @@ describe('libraryState library data', () => {
     })
     expect(infos).toEqual(['[refreshLibrary] runner=all origin=mount'])
     expect(fetched).toEqual([undefined])
-    expect(refreshed).toEqual([[undefined, true, undefined, 'mount']])
+    expect(refreshed).toEqual([[undefined, true, undefined, 'mount', true]])
     expect(lib().refreshingInTheBackground).toBe(false)
   })
 
@@ -532,8 +532,8 @@ describe('libraryState library data', () => {
     await lib().refreshLibrary({ checkForUpdates: false })
     await new Promise((r) => setTimeout(r, 0))
     expect(calls).toEqual([
-      [undefined, false, undefined, 'unknown'],
-      [undefined, true, undefined, 'update-check-rerun']
+      [undefined, false, undefined, 'unknown', true],
+      [undefined, true, undefined, 'update-check-rerun', true]
     ])
   })
 
