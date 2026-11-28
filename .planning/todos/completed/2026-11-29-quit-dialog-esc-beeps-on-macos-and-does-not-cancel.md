@@ -35,3 +35,15 @@ Route the two-button box on macOS through the same `NSAlert` plus Esc monitor as
 returning `None` (a dismissal) so the TS host maps it to the caller's `cancelId` (0, No for the quit dialog). Re-run
 item 2's Esc step live on a signed build. Other two-button callers share the path and gain Esc as well; check each
 treats a dismissal as its safe choice.
+
+## Outcome (2026-11-29)
+
+Resolved in `650b13dfd`. The suspected cause held: `rpc_dialog_message` gave the in-process `NSAlert` plus Esc
+monitor only to a three-button box (`if let Some(l2) = &label2`), so the two-button quit confirm went to rfd's
+parentless `CFUserNotificationDisplayAlert`, which binds Esc only to a button titled Cancel. Every macOS custom-label
+confirm now uses `show_button_alert_macos` (two or three buttons); a bare Esc is a dismissal, which the TS host maps to
+the caller's `cancelId` (quit: 0 = No). The other two-button callers each declare a safe `cancelId` or treat a
+dismissal as `None`, so none needed a change. Operator live-checked on `pnpm tauri:dev`: Esc closes the dialog and Yes
+kills and exits. Not live-checked: Return (= No by code) and Dock Quit from an inactive app. 88-HUMAN-UAT item 2 is not
+scored by this fix; re-run its Esc step on a signed build. Debug session:
+`.planning/debug/resolved/quit-dialog-esc-beeps-on-macos.md`.
