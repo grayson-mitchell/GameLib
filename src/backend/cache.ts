@@ -18,6 +18,7 @@ export default class CacheStore<ValueType, KeyType extends string = string> {
   private current_store: Store | Map<string, ValueType>
   private readonly lifespan: number | null
   private invalidateCheck: (data: ValueType) => boolean
+  private clears = 0
 
   /**
    * Creates a new cache store
@@ -66,6 +67,10 @@ export default class CacheStore<ValueType, KeyType extends string = string> {
   /**
    * Allows to switch over to use in memory store (useful for many read and writes)
    * IMPORTANT! after operations run commit() to update file on drive
+   *
+   * A clear() that lands while the batch is open is not swallowed by it: it empties the batch AND
+   * the stored data, and bumps `clearGeneration`, so the batch's owner can tell its working copy
+   * predates the clear and drop it (todo 2026-11-25-version-change-clear-races-startup-gog-refresh).
    */
   public use_in_memory() {
     // Mirror store to memory map
@@ -153,12 +158,31 @@ export default class CacheStore<ValueType, KeyType extends string = string> {
     }
   }
 
+  /**
+   * How many clear() calls have emptied this store. Read-only: a batch's owner snapshots it
+   * before `use_in_memory()` and compares before it writes, to learn that a clear landed meanwhile.
+   * A refused clear (read-only store) does not count, because nothing was emptied.
+   */
+  public get clearGeneration(): number {
+    return this.clears
+  }
+
+  /**
+   * "This cache is empty." While the store is batching in memory the batch map is one owner's
+   * working copy, so a clear from outside must not stop at it: it also empties the stored data.
+   * Otherwise commit() would write the emptied batch next to data assembled before the clear
+   * (todo 2026-11-25-version-change-clear-races-startup-gog-refresh), and a later discard() would
+   * bring the entries from before the clear back. A read-only store keeps its stored data.
+   */
   public clear = () => {
     if (this.refusesDiskWrite()) return
+    this.clears += 1
     this.current_store.clear()
-    if (!this.using_in_memory) {
-      this.root.changes.invalidate(this.filename)
+    if (this.using_in_memory) {
+      if (this.readOnly) return
+      this.store.clear()
     }
+    this.root.changes.invalidate(this.filename)
   }
 
   /**

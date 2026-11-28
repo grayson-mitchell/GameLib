@@ -84,6 +84,11 @@ export function applyGogMacArch(
 /** The collaborators GOGLibraryManager uses; narrowed by its own plan. */
 export type GOGManagerDeps = ManagerDeps
 
+/** What a refresh pass returns when a GOG cache clear landed in it and it wrote nothing. */
+const CACHES_CLEARED = Symbol('gog-caches-cleared-during-refresh')
+/** Passes one refresh() call may spend on clears landing in it, so a boot-time refresh stays bounded. */
+const MAX_REFRESH_PASSES = 3
+
 export default class GOGLibraryManager implements LibraryManager {
   constructor(private readonly deps: GOGManagerDeps) {}
 
@@ -542,7 +547,36 @@ export default class GOGLibraryManager implements LibraryManager {
     this.installedGames.set(appName, installedGame)
   }
 
+  /**
+   * Runs refresh passes until one finishes without a GOG cache clear landing in it, at most
+   * MAX_REFRESH_PASSES. The cap keeps this inside the bounded-boot-work rule: init() runs
+   * refresh() at boot, and a clear on every pass must end in an error, not a loop.
+   */
   async refresh(): Promise<ExecResult> {
+    for (let pass = 1; pass <= MAX_REFRESH_PASSES; pass++) {
+      const result = await this.refreshPass()
+      if (result !== CACHES_CLEARED) return result
+      if (pass < MAX_REFRESH_PASSES) {
+        logInfo(
+          'GOG caches were cleared during the library refresh, refreshing again',
+          LogPrefix.Gog
+        )
+      }
+    }
+    logError(
+      `GOG caches were cleared during each of ${MAX_REFRESH_PASSES} library refresh passes, leaving them empty`,
+      LogPrefix.Gog
+    )
+    return this.defaultExecResult
+  }
+
+  /** What a clear of the two GOG library caches has moved: each clear() raises one of them. */
+  private cacheClearGeneration(): number {
+    const { apiInfoCache, libraryStore } = this.deps.stores.gog
+    return apiInfoCache.clearGeneration + libraryStore.clearGeneration
+  }
+
+  private async refreshPass(): Promise<ExecResult | typeof CACHES_CLEARED> {
     if (!GOGUser.isLoggedIn(this.deps)) {
       return this.defaultExecResult
     }
@@ -586,6 +620,14 @@ export default class GOGLibraryManager implements LibraryManager {
     )
 
     const gamesObjects: GogGameInfo[] = [redistGameInfo]
+    // A cache clear (the version change, Clear Cache, a GOG sign-out) can land while this pass
+    // awaits the per-game fetches below. The batch and `gamesObjects` then predate it: committing
+    // them wrote an emptied gog_api_info.json next to a full gog_library.json, and the renderer's
+    // empty-cache guard never refetched (todo 2026-11-25-version-change-clear-races-startup-gog-refresh).
+    // Snapshot the clear generation with nothing awaited between here and use_in_memory(), so
+    // every clear after it is seen; a pass that finds the generation moved drops its batch,
+    // writes nothing and lets refresh() run again from the caches the clear left.
+    const clearedAt = this.cacheClearGeneration()
     // What the store holds now: a game whose fetch fails below keeps this entry rather than
     // vanishing from the library (debug/gog-offline-empties-cache.md).
     const cachedGames = new Map(
@@ -659,6 +701,11 @@ export default class GOGLibraryManager implements LibraryManager {
         const cachedGame = cachedGames.get(String(game.external_id))
         if (cachedGame) gamesObjects.push(cachedGame)
       }
+    }
+
+    if (this.cacheClearGeneration() !== clearedAt) {
+      this.deps.stores.gog.apiInfoCache.discard()
+      return CACHES_CLEARED
     }
 
     // Every fetch failed (a connection that dropped, GOG answering with errors): there is nothing
