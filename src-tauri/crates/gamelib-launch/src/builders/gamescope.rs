@@ -6,7 +6,7 @@ use std::time::Duration;
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use serde::Deserialize;
 
-use super::wrappers::{split, ShlexError};
+use super::wrappers::{split, UnreadableSetting};
 
 /// How long `gamescope --help` may run before the probe gives up (D-21).
 pub const HELP_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -46,14 +46,15 @@ pub struct GamescopeSettings {
 }
 
 /// The gamescope argv: `bin`, the flags the settings ask for in the TS order, `split(additionalOptions)`
-/// and a final `--`. The old (< 3.12) CLI is used unless `help_stderr` lists `-F, --filter`. An
-/// unterminated quote in the additional options is an error, as the TS throws shlex's own (D-20).
+/// and a final `--`. The old (< 3.12) CLI is used unless `help_stderr` lists `-F, --filter`. Additional
+/// options that do not split (an unterminated quote, a lone trailing backslash) are an error that names
+/// the setting and never carries its text (quick 261129-adw).
 pub fn build_gamescope_command(
     bin: &str,
     settings: &GamescopeSettings,
     help_stderr: &str,
     show_mangohud: bool,
-) -> Result<Vec<String>, ShlexError> {
+) -> Result<Vec<String>, UnreadableSetting> {
     let old_version = !help_stderr.contains("-F, --filter");
     let mut cmd: Vec<String> = vec![bin.to_string()];
     let mut push = |parts: &[&str]| cmd.extend(parts.iter().map(|p| p.to_string()));
@@ -109,7 +110,8 @@ pub fn build_gamescope_command(
         push(&["--mangoapp"]);
     }
 
-    let additional = split(settings.additional_options.as_deref().unwrap_or(""))?;
+    let additional = split(settings.additional_options.as_deref().unwrap_or(""))
+        .map_err(|cause| UnreadableSetting::GamescopeOptions { cause })?;
     cmd.extend(additional);
     // Note: needs to be the last option.
     cmd.push("--".to_string());
@@ -135,6 +137,7 @@ pub async fn probe_gamescope_help(proc: &dyn SpecRunner, bin: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builders::wrappers::ShlexError;
     use gamelib_core::process::SpecOutput;
     use gamelib_engine::testing::ScriptedSpecRunner;
 
@@ -214,15 +217,42 @@ mod tests {
     }
 
     #[test]
-    fn an_unterminated_quote_in_the_additional_options_is_an_error() {
-        let err = build_gamescope_command(
-            "g",
-            &settings(serde_json::json!({"additionalOptions": "--foo \"bar"})),
-            "",
-            false,
-        )
-        .unwrap_err();
-        assert_eq!(err, ShlexError::QuotedEof);
+    fn additional_options_that_do_not_split_are_an_error_naming_the_setting() {
+        let build_with = |options: &str| {
+            build_gamescope_command(
+                "g",
+                &settings(serde_json::json!({"additionalOptions": options})),
+                "",
+                false,
+            )
+            .unwrap_err()
+        };
+        let quote = build_with("--foo \"bar");
+        assert_eq!(
+            quote,
+            UnreadableSetting::GamescopeOptions {
+                cause: ShlexError::QuotedEof
+            }
+        );
+        assert_eq!(
+            quote.message(),
+            "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+        );
+        let backslash = build_with("--foo bar\\");
+        assert_eq!(
+            backslash,
+            UnreadableSetting::GamescopeOptions {
+                cause: ShlexError::EscapeEof
+            }
+        );
+        assert_eq!(
+            backslash.message(),
+            "The Gamescope additional options end in a lone backslash. Fix them in the game's settings, under Gamescope, and launch again."
+        );
+        for err in [quote, backslash] {
+            assert!(!err.message().contains("--foo"));
+            assert!(!err.message().contains("bar"));
+        }
     }
 
     fn probe(output: SpecOutput) -> (String, Vec<gamelib_engine::testing::RecordedSpawn>) {
