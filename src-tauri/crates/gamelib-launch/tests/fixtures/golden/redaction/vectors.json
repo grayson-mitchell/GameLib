@@ -431,7 +431,7 @@
       ],
       "runnerPath": "/opt/legendary"
     },
-    "output": "/opt/legendary auth --code <redacted> --code second-synth"
+    "output": "/opt/legendary auth --code <redacted> --code <redacted>"
   },
   {
     "name": "redact-ps-repeated-flag",

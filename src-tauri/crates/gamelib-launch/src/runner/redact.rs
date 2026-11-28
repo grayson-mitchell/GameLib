@@ -85,19 +85,28 @@ fn redact_wrapped(argument_list: &str, flag: &str) -> String {
     argument_list.to_string()
 }
 
-/// The non-PowerShell redaction: the element after each credential flag, matched by exact element, is
-/// replaced with [`REDACTED`] (a trailing flag grows the list, as the TS array assignment does). Runs on
-/// the unwrapped arguments, whatever the runner is called.
+/// The non-PowerShell redaction: the element after every occurrence of a credential flag, matched by
+/// exact element, is replaced with [`REDACTED`] (a trailing flag grows the list by one element, as the TS
+/// array assignment did). Every value slot is decided from the argv as passed in, before anything is
+/// rewritten, so a flag standing in another flag's value slot redacts its own value too (`--code --token
+/// x` keeps `--code` and redacts the next two elements; legendary, gogdl and nile parse with argparse,
+/// which reads a `--` token as an option, so `x` is the credential the runner takes). The result does not
+/// depend on the order of [`SENSITIVE_FLAGS`] (quick 261128-v90). Runs on the unwrapped arguments,
+/// whatever the runner is called.
 pub fn redact_parts(command: &[String]) -> Vec<String> {
     let mut modified: Vec<String> = command.to_vec();
-    for flag in SENSITIVE_FLAGS {
-        let Some(position) = modified.iter().position(|part| part == flag) else {
-            continue;
-        };
-        // JavaScript assigns past the end by growing the array.
-        if position + 1 < modified.len() {
-            modified[position + 1] = REDACTED.to_string();
+    // Decided on `command`, never on the list being rewritten.
+    let slots: Vec<usize> = command
+        .iter()
+        .enumerate()
+        .filter(|(_, part)| SENSITIVE_FLAGS.contains(&part.as_str()))
+        .map(|(index, _)| index + 1)
+        .collect();
+    for slot in slots {
+        if slot < modified.len() {
+            modified[slot] = REDACTED.to_string();
         } else {
+            // JavaScript assigns past the end by growing the array.
             modified.push(REDACTED.to_string());
         }
     }
@@ -406,6 +415,90 @@ mod tests {
         assert_eq!(
             redact_parts(&argv(&["login", "--token"])),
             argv(&["login", "--token", "<redacted>"])
+        );
+    }
+
+    #[test]
+    fn every_occurrence_of_a_repeated_flag_is_redacted_in_the_argv() {
+        assert_eq!(
+            redact_parts(&argv(&[
+                "auth",
+                "--code",
+                "first-synth",
+                "--code",
+                "second-synth"
+            ])),
+            argv(&["auth", "--code", "<redacted>", "--code", "<redacted>"])
+        );
+        assert_eq!(
+            line(
+                &["auth", "--code", "first-synth", "--code", "second-synth"],
+                "/opt/legendary"
+            ),
+            "/opt/legendary auth --code <redacted> --code <redacted>"
+        );
+        for flag in SENSITIVE_FLAGS {
+            assert_eq!(
+                redact_parts(&argv(&[
+                    flag,
+                    "one-synth",
+                    "--keep",
+                    "v",
+                    flag,
+                    "two-synth"
+                ])),
+                argv(&[flag, "<redacted>", "--keep", "v", flag, "<redacted>"]),
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_occurrence_of_three_repeats_is_redacted_in_the_argv_and_a_trailing_one_grows_the_line()
+    {
+        assert_eq!(
+            redact_parts(&argv(&[
+                "--token", "t1-synth", "x", "--token", "t2-synth", "--keep", "v", "--token",
+                "t3-synth"
+            ])),
+            argv(&[
+                "--token",
+                "<redacted>",
+                "x",
+                "--token",
+                "<redacted>",
+                "--keep",
+                "v",
+                "--token",
+                "<redacted>"
+            ])
+        );
+        assert_eq!(
+            redact_parts(&argv(&["--token", "t1-synth", "--token"])),
+            argv(&["--token", "<redacted>", "--token", "<redacted>"])
+        );
+    }
+
+    #[test]
+    fn every_occurrence_a_flag_in_a_value_slot_redacts_its_own_value_too_in_the_argv() {
+        for input in [
+            ["--code", "--token", "x-synth"],
+            ["--token", "--code", "x-synth"],
+            ["--code", "--code", "x-synth"],
+        ] {
+            assert_eq!(
+                redact_parts(&argv(&input)),
+                argv(&[input[0], "<redacted>", "<redacted>"]),
+                "{input:?}"
+            );
+        }
+        assert_eq!(
+            redact_parts(&argv(&["--code", "--token"])),
+            argv(&["--code", "<redacted>", "<redacted>"])
+        );
+        assert_eq!(
+            redact_parts(&argv(&["a", "--code", "--code", "--code", "y-synth"])),
+            argv(&["a", "--code", "<redacted>", "<redacted>", "<redacted>"])
         );
     }
 }

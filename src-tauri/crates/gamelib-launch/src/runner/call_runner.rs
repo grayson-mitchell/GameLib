@@ -1089,6 +1089,26 @@ mod tests {
     }
 
     #[test]
+    fn every_occurrence_of_a_repeated_flag_is_redacted_in_both_general_log_forms() {
+        let argv = ["auth", "--code", "first-synth", "--code", "second-synth"];
+        let plain = general_log_command(&parts(&argv), RUNNER, false, &[], &own_env());
+        assert_eq!(plain, "legendary auth --code <redacted> --code <redacted>");
+        let got = general_log_command(&parts(&argv), RUNNER, true, &[], &own_env());
+        let wrapped = powershell_command(
+            "legendary",
+            &parts(&["auth", "--code", "<redacted>", "--code", "<redacted>"]),
+        );
+        let expected = std::iter::once("powershell".to_string())
+            .chain(wrapped)
+            .map(|word| quote_if_necessary(&word))
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(got, expected);
+        assert!(!got.contains("first-synth"), "{got}");
+        assert!(!got.contains("second-synth"), "{got}");
+    }
+
+    #[test]
     fn a_runner_named_powershell_still_has_its_password_redacted() {
         let got = general_log_command(
             &parts(&["login", "--password", "hunter2"]),
