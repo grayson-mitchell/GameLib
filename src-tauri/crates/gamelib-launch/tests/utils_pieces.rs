@@ -7,7 +7,7 @@
 //! case. The online flag is `EngineCtx.online`, the notification goes through a recording `EngineUi` with the
 //! real English catalogue, and the log is a recording `EngineLog`.
 //!
-//! Two differences are documented in `deltas.json`, and each must be used by a case. The first is
+//! Three differences are documented in `deltas.json`, and each must be used by a case. The first is
 //! `epic-status-log-fixed-text` (prohibition 1): the TS logged the error object, so its two log lines end with a
 //! JavaScript error text or an error code. Rust's lines are fixed text with a category (`status(503)`,
 //! `unexpected-response`) and never the status URL. Level, line prefix and count are compared; the suffix is
@@ -15,7 +15,13 @@
 //! showed the offline notification for a service the status page does not list and answered online, and Rust
 //! treats that as an unknown status. The notification is replaced by one fixed warn line, and the pure
 //! decision's `notify` by `unlisted`. It applies only where the golden's notify-and-online signature and the
-//! recorded components list (the service is not listed) agree, and a case where only one holds fails.
+//! recorded components list (the service is not listed) agree, and a case where only one holds fails. The third
+//! is `epic-status-major-outage-is-offline` (D-27, phase 91): the TS compared the literal `major`, which a
+//! Statuspage component never carries, so a `major_outage` answered online; Rust answers offline and shows the
+//! notification the TS showed for `major`. The replay applies it to exactly the cases whose id ends
+//! `-status-major_outage` (golden answer online with no notification, recorded status `major_outage`); the
+//! expected notification is the one the golden recorded for the sibling `-status-major` case, and no recorded
+//! TS file is edited.
 //!
 //! A count floor lives in this file, so editing the JSON alone cannot lower the bar, and an empty case list
 //! fails.
@@ -95,8 +101,16 @@ const FIXED_TEXT_DELTA: &str = "epic-status-log-fixed-text";
 /// The delta of quick 261128-twz: an unlisted service is an unknown status, not an offline notice.
 const UNLISTED_DELTA: &str = "epic-status-unlisted-service-is-unknown";
 
+/// The delta of D-27 (phase 91): a `major_outage` component is offline, as the literal `major` was.
+const MAJOR_OUTAGE_DELTA: &str = "epic-status-major-outage-is-offline";
+
+/// The id suffix of the cases the major-outage delta applies to, and of the sibling cases whose recorded
+/// notification it reuses.
+const MAJOR_OUTAGE_SUFFIX: &str = "-status-major_outage";
+const MAJOR_SUFFIX: &str = "-status-major";
+
 /// The deltas `golden/epic_status/deltas.json` documents, each of which a case must use.
-const EPIC_DELTAS: [&str; 2] = [FIXED_TEXT_DELTA, UNLISTED_DELTA];
+const EPIC_DELTAS: [&str; 3] = [FIXED_TEXT_DELTA, UNLISTED_DELTA, MAJOR_OUTAGE_DELTA];
 
 /// The codes `EPIC_NETWORK_ERROR_CODES` of `epicServiceStatus.ts` lists, which make a plain errno-style object a
 /// network-level failure.
@@ -377,12 +391,48 @@ fn replay_is_offline(
     let service = service_of(call["type"].as_str().unwrap());
     let got = runtime().block_on(epic_service_offline(&rig.ctx, service));
 
-    let want = read_json(&dir.join("result.json"));
+    let mut want = read_json(&dir.join("result.json"));
+    let mut events = read_json(&dir.join("events.json"));
+    // The delta `epic-status-major-outage-is-offline`: the golden answered online with no notification, because
+    // the TS compared the literal `major`. Rust answers offline with the notification the golden recorded for the
+    // sibling `-status-major` case. It applies only where the golden's answer is online and the recorded status
+    // of the asked service is `major_outage`.
+    let major_outage = id.ends_with(MAJOR_OUTAGE_SUFFIX);
+    let recorded_major_outage = call["reply"]["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|entry| entry["name"] == service.name())
+        .is_some_and(|entry| entry["status"] == "major_outage");
+    if major_outage != recorded_major_outage {
+        return Err(format!(
+            "{id}: the id says a major outage is {major_outage} but the recorded status says {recorded_major_outage}"
+        ));
+    }
+    if major_outage {
+        if want != json!(false) || !golden_notifications(&events).is_empty() {
+            return Err(format!(
+                "{id}: the golden's answer is not the TS's online-and-silent for a major outage"
+            ));
+        }
+        let sibling = id.trim_end_matches(MAJOR_OUTAGE_SUFFIX).to_string() + MAJOR_SUFFIX;
+        let sibling_events = read_json(
+            &golden_dir()
+                .join("expected")
+                .join(&sibling)
+                .join("events.json"),
+        );
+        if golden_notifications(&sibling_events).len() != 1 {
+            return Err(format!("{id}: the sibling {sibling} holds no notification"));
+        }
+        want = json!(true);
+        events = sibling_events;
+        deltas_used.insert(MAJOR_OUTAGE_DELTA);
+    }
     if want != json!(got) {
         return Err(format!("{id}: result want {want} got {got}"));
     }
 
-    let events = read_json(&dir.join("events.json"));
     // The TS's own absent signature is an online answer with a notification, the one path that did both. The
     // recorded side is a components list that does not list the service. The delta applies only where both hold.
     let signature = want == json!(false) && !golden_notifications(&events).is_empty();

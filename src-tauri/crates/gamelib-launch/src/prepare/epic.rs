@@ -10,8 +10,13 @@
 //! in `golden/epic_status/deltas.json`); a request error here is a [`gamelib_engine::fetch::FetchError`]
 //! category and nothing else, and the status URL is never in a line.
 //!
-//! Recorded quirk kept as the TS has it (D-20, filed by 88.1-02): only the literal status `major` counts as
-//! offline (the status page says `major_outage`).
+//! A deliberate change against the TS (D-27, phase 91, closing todo 2026-11-25-epic-status-check-only-treats-the-
+//! literal-major-as-offline): the TS counted only the literal status `major` as offline, which a Statuspage
+//! component never carries (its enum is `operational`, `degraded_performance`, `partial_outage`, `major_outage`
+//! and `under_maintenance`), so a real major outage answered online. Rust counts `major_outage` as offline too,
+//! shows the same offline notification the TS showed for `major`, and keeps the literal `major` so no recorded
+//! case changes its answer. `partial_outage`, `degraded_performance` and `under_maintenance` stay online. It is
+//! the delta `epic-status-major-outage-is-offline` in `golden/epic_status/deltas.json`.
 //!
 //! One deliberate change against the TS: a service the page does not list (no component of that name, an empty
 //! list, or a `components` string) is an unknown status. The TS showed the offline notification and then
@@ -175,7 +180,8 @@ pub fn check_epic_service_offline(
 }
 
 enum Decision {
-    /// The first component named `service` was found; `offline` is its status being `major`.
+    /// The first component named `service` was found; `offline` is its status being `major_outage` (or the
+    /// literal `major`, which the TS compared against).
     Found { offline: bool },
     /// No component carries the name (or no entry has a `name`), or `components` is a string.
     Absent,
@@ -199,7 +205,10 @@ fn decide(data: &Value, service: EpicService) -> Option<Decision> {
             continue;
         };
         if object.get("name").and_then(Value::as_str) == Some(service.name()) {
-            let offline = object.get("status").and_then(Value::as_str) == Some("major");
+            let offline = matches!(
+                object.get("status").and_then(Value::as_str),
+                Some("major_outage" | "major")
+            );
             return Some(Decision::Found { offline });
         }
     }
@@ -234,7 +243,7 @@ fn log_error(ctx: &LaunchCtx, line: &str) {
 }
 
 /// `isEpicServiceOffline`: `true` when the app is not online (no request is made), when the page says the
-/// service is `major`, or when the page cannot be reached at all. Only a listed `major` shows the
+/// service is `major_outage` (or `major`), or when the page cannot be reached at all. Only a listed major outage shows the
 /// notification (`EngineUi::notify`); a service the page does not list answers online with one fixed-text
 /// warning, and an HTTP error or an unreadable body answers online with one fixed-text error line.
 pub async fn epic_service_offline(ctx: &LaunchCtx, service: EpicService) -> bool {
@@ -314,16 +323,28 @@ mod tests {
     }
 
     #[test]
-    fn only_the_literal_major_is_offline_and_it_notifies() {
-        let data = components(json!([{"name": "Epic Games Store", "status": "major"}]));
-        assert_eq!(
-            check(&data, EpicService::EpicGamesStore),
-            Check {
-                offline: true,
-                callback: Some(Callback::Notify)
-            }
-        );
-        for status in ["operational", "major_outage", "partial_outage", ""] {
+    fn only_major_and_major_outage_are_offline_and_notify() {
+        // Every status the golden holds (`golden/epic_status/cases.json`), plus the empty string.
+        let offline = ["major", "major_outage"];
+        let online = [
+            "operational",
+            "partial_outage",
+            "degraded_performance",
+            "under_maintenance",
+            "",
+        ];
+        for status in offline {
+            let data = components(json!([{"name": "Epic Games Store", "status": status}]));
+            assert_eq!(
+                check(&data, EpicService::EpicGamesStore),
+                Check {
+                    offline: true,
+                    callback: Some(Callback::Notify)
+                },
+                "{status}"
+            );
+        }
+        for status in online {
             let data = components(json!([{"name": "Epic Games Store", "status": status}]));
             assert_eq!(
                 check(&data, EpicService::EpicGamesStore),
