@@ -84,18 +84,22 @@ pub struct RaiseArgs {
     pub process_names: Option<Vec<String>>,
 }
 
-/// `C:\Games\X\X.exe -arg` -> `X.exe`; `None` when there is no `.exe`.
+/// `C:\Games\X\X.exe -arg` -> `X.exe`; `D:/Games/X.exe` -> `X.exe`; `None` when no `.exe` ends the program path.
 ///
-/// The TS copies kept as recorded (`golden/window_raise`, the `exe-names` case; a D-20 candidate): it splits on a
-/// backslash only (`D:/Games/X.exe` answers the whole path) and cuts at the first `.exe` (`run.exe other.exe`
-/// answers `run.exe`).
+/// The program path ends at the first `.exe` followed by a space or the end of the text (`run.exe other.exe` ->
+/// `run.exe`, `b.exe.bak` -> `None`), and the name follows the last backslash or forward slash before it. It is the
+/// twin of the TS `windowsExeNameFromCommand`, and both answer the same (quick 261128-r55,
+/// `golden/window_raise/deltas.json`, `exe-name-cut-at-the-program-exe-on-either-separator`).
 pub fn windows_exe_name_from_command(command: &str) -> Option<String> {
     let bytes = command.as_bytes();
-    let at = (0..bytes.len().saturating_sub(3))
-        .find(|&i| bytes[i..i + 4].eq_ignore_ascii_case(b".exe"))?;
+    let at = (0..bytes.len().saturating_sub(3)).find(|&i| {
+        bytes[i..i + 4].eq_ignore_ascii_case(b".exe")
+            && matches!(bytes.get(i + 4), None | Some(b' '))
+    })?;
     // `.exe` is ASCII, so `at + 4` is a character boundary.
     let up_to_exe = &command[..at + 4];
-    let name = match up_to_exe.rfind('\\') {
+    // Both separators are one-byte ASCII, so `sep + 1` is a character boundary.
+    let name = match up_to_exe.rfind(['\\', '/']) {
         Some(sep) => &up_to_exe[sep + 1..],
         None => up_to_exe,
     };
@@ -240,7 +244,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exe_names_are_cut_at_the_first_exe_after_the_last_backslash() {
+    fn exe_names_are_cut_at_the_exe_that_ends_the_program_path() {
         let name = |s: &str| windows_exe_name_from_command(s);
         assert_eq!(
             name("C:\\Games\\Avernum 6\\Avernum 6.exe -x").as_deref(),
@@ -253,6 +257,32 @@ mod tests {
         assert_eq!(name(".exe").as_deref(), Some(".exe"));
         // A multi-byte character before the extension does not split a character.
         assert_eq!(name("C:\\é\\é.exe").as_deref(), Some("é.exe"));
+        // Either separator, and the `.exe` that ends the program path (quick 261128-r55).
+        assert_eq!(
+            name("D:/Games/Forward/Slash.exe").as_deref(),
+            Some("Slash.exe")
+        );
+        assert_eq!(name("C:\\a\\b.exe.bak"), None);
+        assert_eq!(name("run.exe other.exe").as_deref(), Some("run.exe"));
+        // The same six parity vectors as `raise.shims.test.ts`.
+        assert_eq!(
+            name("/Volumes/Games/Fallout 2/fallout2.exe -windowed").as_deref(),
+            Some("fallout2.exe")
+        );
+        assert_eq!(
+            name("C:\\Games\\Mixed/bin\\x64/game.exe -dx11").as_deref(),
+            Some("game.exe")
+        );
+        assert_eq!(name("C:\\a\\b.exe.bak\\c.exe -x").as_deref(), Some("c.exe"));
+        assert_eq!(name("game.exes"), None);
+        assert_eq!(
+            name("C:\\\u{130}\\\u{130}.exe -x").as_deref(),
+            Some("\u{130}.exe")
+        );
+        assert_eq!(
+            name("C:\\\u{e9}\\\u{e9}.exe").as_deref(),
+            Some("\u{e9}.exe")
+        );
     }
 
     #[test]
