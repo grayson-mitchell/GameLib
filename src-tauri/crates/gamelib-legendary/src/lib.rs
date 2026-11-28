@@ -13,6 +13,7 @@
 pub mod command;
 pub mod ctx;
 pub mod disk;
+pub mod library;
 pub mod parse;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -35,7 +36,11 @@ pub const OPS: &[&str] = &[];
 
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
-pub const CLI_ONLY_OPS: &[&str] = &["legendary_is_logged_in"];
+pub const CLI_ONLY_OPS: &[&str] = &[
+    "legendary_game_info",
+    "legendary_is_logged_in",
+    "legendary_library_init",
+];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
 #[cfg(feature = "testing")]
@@ -80,8 +85,39 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             decode::<NoArgs>(op, args)?;
             Ok(Value::Bool(disk::user::is_logged_in(&ctx.paths)))
         }
+        // `LegendaryLibraryManager.init` without its Mac arch sweep: `loadGamesInAccount`, then
+        // `refreshInstalled`. Arguments `[]`. Answers `null`. No file is loaded until a game is asked for.
+        "legendary_library_init" => {
+            decode::<NoArgs>(op, args)?;
+            library::init(ctx);
+            Ok(Value::Null)
+        }
+        // `getGameInfo(appName, forceReload)`. Arguments `[{ appName, forceReload? }]`. Answers the
+        // `LegendaryGameInfo`, or `null` for a game that is not in the account (with the TS warning) or whose
+        // file is skipped or unreadable and was never loaded. A metadata file the TS threw on (it lacks
+        // `metadata`, `categories` or `releaseInfo`) answers `<op>:failed`.
+        "legendary_game_info" => {
+            let a = decode_one::<GameInfoArgs>(op, args)?;
+            if !disk::is_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            match library::game_info(ctx, &a.app_name, a.force_reload.unwrap_or(false)) {
+                Ok(Some(info)) => Ok(info.to_value()),
+                Ok(None) => Ok(Value::Null),
+                Err(disk::Thrown) => Err(format!("{op}:failed")),
+            }
+        }
         _ => Err(format!("unknown op: {op}")),
     }
+}
+
+/// The argument of `legendary_game_info`. An app name with a path separator or a NUL is `<op>:bad-args`, so it
+/// can never become part of a metadata path (T-91-27; the TS `LegendaryAppName` is a bare string).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct GameInfoArgs {
+    app_name: String,
+    force_reload: Option<bool>,
 }
 
 /// An op that takes no argument: exactly `[]`.
@@ -97,7 +133,6 @@ fn decode<T: DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
 }
 
 /// The one object argument of an op, decoded strictly (the arg structs deny unknown fields).
-#[cfg(feature = "testing")]
 fn decode_one<T: DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
     let [arg] = args else {
         return Err(format!("{op}:bad-args"));

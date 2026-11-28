@@ -1,0 +1,301 @@
+{
+ "about": "Answers recorded by running node over the TypeScript's own code: `cleanTitle` of src/backend/utils.ts (titles: [input, answer]) and `getFileSize`, which is filesize 10.1.6 partially applied with { base: 2 } (sizes: [String(number), answer]; errs: [String(input), the exception text]). The Rust ports in src/disk/metadata.rs are held to these.",
+ "titles": [
+  [
+   "Oracle Normal",
+   "oracle-normal"
+  ],
+  [
+   "Assassin's Creed® Odyssey",
+   "assassin-creed-odyssey"
+  ],
+  [
+   "Cyberpunk 2077: Phantom Liberty",
+   "cyberpunk-2077-phantom-liberty"
+  ],
+  [
+   "Hades (Early Access)",
+   "hades-(early-access)"
+  ],
+  [
+   "Death Stranding: Director's Cut",
+   "death-stranding-director-cut"
+  ],
+  [
+   "The Witcher 3: Wild Hunt - Game of the Year Edition",
+   "the-witcher-3-wild-hunt--game-of-the-year-edition"
+  ],
+  [
+   "Borderlands 3 Super Deluxe Edition",
+   "borderlands-3-super-deluxe-edition"
+  ],
+  [
+   "Alan Wake Remastered--Definitive Edition",
+   "alan-wake-remastereddefinitive-edition"
+  ],
+  [
+   "GTA V | Premium",
+   "gta-v-|-premium"
+  ],
+  [
+   "Fall Guys™",
+   "fall-guys"
+  ],
+  [
+   "A\\u12345b x",
+   "a5b-x"
+  ],
+  [
+   "Back\\\"quoted text\\\" here",
+   "back-here"
+  ],
+  [
+   "Back\\\"unclosed here",
+   "backunclosed-here"
+  ],
+  [
+   "tab\there  two  spaces",
+   "tab\there--two--spaces"
+  ],
+  [
+   "Nul nbsp　ideographic",
+   "nul nbsp　ideographic"
+  ],
+  [
+   "Ünïcödé Tïtle",
+   "ncd-ttle"
+  ],
+  [
+   "日本語 タイトル",
+   "-"
+  ],
+  [
+   "emoji 🎮 game",
+   "emoji--game"
+  ],
+  [
+   "Under_score and-dash",
+   "underscore-anddash"
+  ],
+  [
+   "Weird\\abcde fgh",
+   "weird-fgh"
+  ],
+  [
+   "it's a ' quote 's",
+   "it-a--quote-"
+  ],
+  [
+   "  leading and trailing  ",
+   "--leading-and-trailing--"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "ALL CAPS TITLE (DEFINITIVE EDITION)",
+   "all-caps-title-(definitive-edition)"
+  ],
+  [
+   "Something--Definitive--Definitive",
+   "somethingdefinitivedefinitive"
+  ],
+  [
+   "Dot.Dot..Dot",
+   "dotdotdot"
+  ],
+  [
+   "a\nb\rc d",
+   "a\nb\rc d"
+  ],
+  [
+   "Quote\"in\"middle",
+   "quoteinmiddle"
+  ],
+  [
+   "'",
+   ""
+  ],
+  [
+   "'x",
+   ""
+  ],
+  [
+   "x\\\"a\\\\b\"y\"z",
+   "xyz"
+  ]
+ ],
+ "sizes": [
+  [
+   "0",
+   "0 B"
+  ],
+  [
+   "1",
+   "1 B"
+  ],
+  [
+   "1023",
+   "1023 B"
+  ],
+  [
+   "1024",
+   "1 KiB"
+  ],
+  [
+   "1025",
+   "1 KiB"
+  ],
+  [
+   "1536",
+   "1.5 KiB"
+  ],
+  [
+   "123456789",
+   "117.74 MiB"
+  ],
+  [
+   "1048576",
+   "1 MiB"
+  ],
+  [
+   "1073741824",
+   "1 GiB"
+  ],
+  [
+   "1099511627776",
+   "1 TiB"
+  ],
+  [
+   "1000000000000000",
+   "909.49 TiB"
+  ],
+  [
+   "1000000000000000000",
+   "888.18 PiB"
+  ],
+  [
+   "1e+21",
+   "867.36 EiB"
+  ],
+  [
+   "1e+25",
+   "8.27 YiB"
+  ],
+  [
+   "1e+30",
+   "827180.61 YiB"
+  ],
+  [
+   "1e+36",
+   "827180612553.03 YiB"
+  ],
+  [
+   "1e+40",
+   "8271806125530277 YiB"
+  ],
+  [
+   "0.5",
+   "1 B"
+  ],
+  [
+   "1.5",
+   "2 B"
+  ],
+  [
+   "-1",
+   "-1 B"
+  ],
+  [
+   "-1500",
+   "-1.46 KiB"
+  ],
+  [
+   "1023.5",
+   "1 KiB"
+  ],
+  [
+   "1048575",
+   "1 MiB"
+  ],
+  [
+   "1048575.9",
+   "1 MiB"
+  ],
+  [
+   "1073741823",
+   "1 GiB"
+  ],
+  [
+   "1073741823.5",
+   "1 GiB"
+  ],
+  [
+   "9007199254740992",
+   "8 PiB"
+  ],
+  [
+   "1152921504606847000",
+   "1 EiB"
+  ],
+  [
+   "1.1805916207174113e+21",
+   "1 ZiB"
+  ],
+  [
+   "1.2089258196146292e+24",
+   "1 YiB"
+  ],
+  [
+   "1.2379400392853803e+27",
+   "1024 YiB"
+  ],
+  [
+   "123456192.512",
+   "117.74 MiB"
+  ],
+  [
+   "1048574.976",
+   "1 MiB"
+  ],
+  [
+   "5",
+   "5 B"
+  ],
+  [
+   "999",
+   "999 B"
+  ],
+  [
+   "1000",
+   "1000 B"
+  ],
+  [
+   "1023999",
+   "1000 KiB"
+  ],
+  [
+   "1099507332808.704",
+   "1 TiB"
+  ],
+  [
+   "1125895508796112.9",
+   "1 PiB"
+  ],
+  [
+   "Infinity",
+   "Infinity YiB"
+  ]
+ ],
+ "errs": [
+  [
+   "NaN",
+   "TypeError: Invalid number"
+  ],
+  [
+   "abc",
+   "TypeError: Invalid number"
+  ]
+ ]
+}

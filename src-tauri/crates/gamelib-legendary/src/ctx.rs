@@ -4,9 +4,12 @@
 //! fact in, and building a context spawns nothing and waits on nothing (D-17).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_log::{Level, Prefix};
+use gamelib_store::json::Json;
+use indexmap::{IndexMap, IndexSet};
 
 /// The host operating system, handed in by the caller (no `cfg!` of this crate's own decides behaviour).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +72,22 @@ impl LegendaryPaths {
     }
 }
 
+/// The in-memory library, the TypeScript `legendaryRuntime.libraryState`: the account set, the loaded library
+/// and the installed map, each in insertion order like the JavaScript `Set` and `Map` they copy (a re-insert
+/// keeps the first position and takes the new value, a delete closes the gap).
+///
+/// The values are the store crate's ordered [`Json`], so a `LegendaryGameInfo` keeps the key order of the TS
+/// object literal and a number keeps its JS text. An `undefined` field of the TS is an absent key here.
+#[derive(Debug, Default)]
+pub struct LibraryState {
+    /// `allGames`: the app names of `metadata/*.json`, in the order `loadGamesInAccount` read them.
+    pub all_games: IndexSet<String>,
+    /// `library`: the `LegendaryGameInfo` of every game `loadFile` loaded, by app name.
+    pub library: IndexMap<String, Json>,
+    /// `installedGames`: `installed.json` entries in file order, then the third-party entries.
+    pub installed_games: IndexMap<String, Json>,
+}
+
 /// The shell (or the CLI) builds one `LegendaryCtx` and every op takes `&LegendaryCtx`.
 #[derive(Clone)]
 pub struct LegendaryCtx {
@@ -80,6 +99,9 @@ pub struct LegendaryCtx {
     pub platform: Platform,
     /// Whether the shell runs under snap (the config directory then comes from `XDG_CONFIG_HOME`).
     pub snap: bool,
+    /// The in-memory library, shared by every clone of this context (one library per boot, like the TS
+    /// runtime state). Reach it through [`LegendaryCtx::library`].
+    library: Arc<Mutex<LibraryState>>,
 }
 
 impl LegendaryCtx {
@@ -95,6 +117,21 @@ impl LegendaryCtx {
             paths,
             platform,
             snap,
+            library: Arc::new(Mutex::new(LibraryState::default())),
         }
+    }
+
+    /// The in-memory library, locked. A panic while it was held does not make it unreadable (the data is
+    /// plain maps, so a half-finished update is still a coherent library).
+    pub fn library(&self) -> MutexGuard<'_, LibraryState> {
+        self.library.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A line for `gamelib.log` under the `Legendary` prefix. The text is fixed: an op name, an app name or a
+    /// failure category, never a path, a URL or a JavaScript error text (Prohibition 1).
+    pub fn log(&self, level: Level, message: &str) {
+        self.launch
+            .log_sink
+            .general(Prefix::Legendary, level, message);
     }
 }

@@ -1,0 +1,188 @@
+//! `<config>/third-party-installed.json`: the games a third-party launcher (EA app, Ubisoft Connect) owns,
+//! which GameLib records as installed so the library shows them. The TypeScript `thirdParty.ts`, byte for byte:
+//! the file is `JSON.stringify([[appName, platform], ...])`, no spaces and no trailing newline.
+//!
+//! This is the one file this crate writes under legendary's config directory: `installed.json` and every other
+//! file there belong to the binary (the `legendary-installed-json` ownership row).
+//!
+//! Quirks copied as recorded (D-15, filed as todos; case ids of golden/library in brackets):
+//! - removing an app that is not in the list removes the LAST entry, because `findIndex` answers -1 and
+//!   `splice(-1, 1)` drops the final element (`library--thirdparty--remove-an-absent-app-drops-the-last-entry`);
+//! - adding an app twice records it twice, there is no de-duplication
+//!   (`library--thirdparty--add-twice-duplicates-the-entry`);
+//! - an add to a file that cannot be read starts a list of one entry and overwrites the rest, and a removal
+//!   from one writes `[]` (`...add-to-a-corrupt-file-overwrites-it`, `...remove-from-a-corrupt-file-empties-it`,
+//!   `...remove-from-an-absent-file-writes-an-empty-list`);
+//! - the write is not atomic: `writeFile` truncates and then writes, so a crash between the two leaves an
+//!   empty file, which the next read logs as corrupt.
+//!
+//! A log line where the TS ended it with the JavaScript error object keeps its prefix (with or without the
+//! colon, as each TS call spells it) and ends with a fixed failure category (Prohibition 1,
+//! `golden/library/deltas.json`).
+
+use gamelib_log::Level;
+use gamelib_store::json::{self, Json, Obj};
+
+use super::{Failure, Thrown};
+use crate::ctx::{LegendaryCtx, LegendaryPaths};
+
+/// The values `array.push(...parsed)` spreads: an array's items, a string's characters, an exception for anything
+/// else (`TypeError: ... is not iterable`).
+fn spread(value: Json) -> Result<Vec<Json>, Failure> {
+    match value {
+        Json::Arr(items) => Ok(items),
+        Json::Str(text) => Ok(text.chars().map(|c| Json::Str(c.to_string())).collect()),
+        _ => Err(Failure::UnexpectedShape),
+    }
+}
+
+/// The first two values of what `([app_name, platform]) =>` destructures: an array's first two items, a string's
+/// first two characters, an exception for anything else.
+fn destructure(item: &Json) -> Result<(Option<Json>, Option<Json>), Failure> {
+    match item {
+        Json::Arr(items) => Ok((items.first().cloned(), items.get(1).cloned())),
+        Json::Str(text) => {
+            let mut chars = text.chars();
+            Ok((
+                chars.next().map(|c| Json::Str(c.to_string())),
+                chars.next().map(|c| Json::Str(c.to_string())),
+            ))
+        }
+        _ => Err(Failure::UnexpectedShape),
+    }
+}
+
+/// `getInstalledGames`: `[app_name, { app_name, platform }]` per recorded entry, in file order. An absent file is
+/// an empty list; a file that cannot be read, or is not a list of pairs, logs the warning and is an empty list. An
+/// entry whose name is not text is a JavaScript `Map` key no app name can ever find, so it is left out.
+pub fn get_installed_games(ctx: &LegendaryCtx) -> Vec<(String, Json)> {
+    let path = &ctx.paths.third_party_installed_json;
+    if !path.exists() {
+        return Vec::new();
+    }
+    let read = || -> Result<Vec<(String, Json)>, Failure> {
+        let Json::Arr(items) = super::read_json(path)? else {
+            return Err(Failure::UnexpectedShape);
+        };
+        let mut games = Vec::new();
+        for item in &items {
+            let (app_name, platform) = destructure(item)?;
+            if let Some(Json::Str(name)) = app_name {
+                let mut entry = Obj::new();
+                entry.insert_js("app_name", Json::Str(name.clone()));
+                if let Some(platform) = platform {
+                    entry.insert_js("platform", platform);
+                }
+                games.push((name, Json::Obj(entry)));
+            }
+        }
+        Ok(games)
+    };
+    match read() {
+        Ok(games) => games,
+        Err(failure) => {
+            ctx.log(
+                Level::Warning,
+                &format!(
+                    "Failed to read third-party-installed.json {}",
+                    failure.as_str()
+                ),
+            );
+            Vec::new()
+        }
+    }
+}
+
+/// The recorded list as `readFile` + `JSON.parse` + `push(...)` reads it.
+fn read_list(paths: &LegendaryPaths) -> Result<Vec<Json>, Failure> {
+    spread(super::read_json(&paths.third_party_installed_json)?)
+}
+
+/// `JSON.stringify(list)` into the file with `writeFile` (not atomic, see the module comment). The failure is
+/// logged, never returned: the TS logs the error and resolves.
+fn write_list(ctx: &LegendaryCtx, list: Vec<Json>, colon: &str) {
+    let bytes = json::to_compact_bytes(&Json::Arr(list));
+    if std::fs::write(&ctx.paths.third_party_installed_json, bytes).is_err() {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to write third-party-installed.json{colon} unwritable"),
+        );
+    }
+}
+
+/// `addInstalledGame(paths, appName, platform)`: appends `[appName, platform]` to the recorded list (starting a
+/// new list when the file is absent or cannot be read) and writes it.
+pub fn add_installed_game(ctx: &LegendaryCtx, app_name: &str, platform: &str) {
+    let mut list = Vec::new();
+    if ctx.paths.third_party_installed_json.exists() {
+        match read_list(&ctx.paths) {
+            Ok(items) => list = items,
+            Err(failure) => ctx.log(
+                Level::Warning,
+                &format!(
+                    "Failed to read third-party-installed.json {}",
+                    failure.as_str()
+                ),
+            ),
+        }
+    }
+    list.push(Json::Arr(vec![
+        Json::Str(app_name.to_string()),
+        Json::Str(platform.to_string()),
+    ]));
+    write_list(ctx, list, "");
+}
+
+/// `a[0] === appName` for one recorded entry: an exception for `null`, `undefined` (no match) for a value with no
+/// such member.
+fn entry_is(entry: &Json, app_name: &str) -> Result<bool, Thrown> {
+    Ok(match entry {
+        Json::Null => return Err(Thrown),
+        Json::Arr(items) => matches!(items.first(), Some(Json::Str(name)) if name == app_name),
+        // `"text"[0]` is the first character.
+        Json::Str(text) => text
+            .chars()
+            .next()
+            .is_some_and(|c| c.to_string() == app_name),
+        Json::Obj(fields) => matches!(fields.get("0"), Some(Json::Str(name)) if name == app_name),
+        Json::Bool(_) | Json::Num(_) => false,
+    })
+}
+
+/// `removeInstalledGame(paths, appName)`: removes the entry for `appName` and writes the list. An app that is
+/// not in the list removes the LAST entry instead (the `splice(-1, 1)` quirk), and a file that cannot be read
+/// writes an empty list. A `null` entry in the file is an exception in the TS (the promise rejects) and writes
+/// nothing.
+pub fn remove_installed_game(ctx: &LegendaryCtx, app_name: &str) -> Result<(), Thrown> {
+    let mut list = match read_list(&ctx.paths) {
+        Ok(items) => items,
+        Err(failure) => {
+            ctx.log(
+                Level::Warning,
+                &format!(
+                    "Failed to read third-party-installed.json: {}",
+                    failure.as_str()
+                ),
+            );
+            Vec::new()
+        }
+    };
+    let mut index = None;
+    for (i, entry) in list.iter().enumerate() {
+        if entry_is(entry, app_name)? {
+            index = Some(i);
+            break;
+        }
+    }
+    // `splice(-1, 1)`: a negative start counts from the end.
+    match index {
+        Some(i) => {
+            list.remove(i);
+        }
+        None => {
+            list.pop();
+        }
+    }
+    write_list(ctx, list, ":");
+    Ok(())
+}

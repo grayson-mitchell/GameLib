@@ -87,7 +87,14 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         assert!(!OPS.contains(op), "{op} is in both lists");
     }
     assert!(OPS.is_empty());
-    assert_eq!(CLI_ONLY_OPS, ["legendary_is_logged_in"]);
+    assert_eq!(
+        CLI_ONLY_OPS,
+        [
+            "legendary_game_info",
+            "legendary_is_logged_in",
+            "legendary_library_init"
+        ]
+    );
 }
 
 #[test]
