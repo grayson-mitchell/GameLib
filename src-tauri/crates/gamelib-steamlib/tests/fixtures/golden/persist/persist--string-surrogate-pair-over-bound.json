@@ -1,0 +1,261 @@
+{
+  "tag": "none",
+  "seed": {
+    "library": [],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "op": "refreshApply",
+        "watch": "1000",
+        "games": [
+          {
+            "runner": "steam",
+            "app_name": "1000",
+            "title": "Test Game 1000",
+            "art_cover": "",
+            "art_square": "",
+            "is_installed": true,
+            "install": {
+              "install_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🎮",
+              "version": "100"
+            },
+            "canRunOffline": false
+          }
+        ]
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "version": "100"
+        },
+        "canRunOffline": false
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "written": 0,
+        "staleSkipped": 0
+      },
+      "rust": [
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        },
+        {
+          "store": "store_cache/steam_sync",
+          "op": "set",
+          "key": "syncedAt"
+        },
+        {
+          "store": "store_cache/steam_sync",
+          "op": "set",
+          "key": "__timestamp.syncedAt"
+        }
+      ],
+      "fileText": {
+        "steam_library": "{\n\t\"games\": [\n\t\t{\n\t\t\t\"runner\": \"steam\",\n\t\t\t\"app_name\": \"1000\",\n\t\t\t\"title\": \"Test Game 1000\",\n\t\t\t\"art_cover\": \"\",\n\t\t\t\"art_square\": \"\",\n\t\t\t\"is_installed\": true,\n\t\t\t\"install\": {\n\t\t\t\t\"version\": \"100\"\n\t\t\t},\n\t\t\t\"canRunOffline\": false\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"games\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "steam_sync": "{\n\t\"syncedAt\": 1795953600000,\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"syncedAt\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "steam_metadata": null
+      },
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "b22f09f897eed223a677f4b8868661397d7c69959bf3a3d46913edc605916e4c",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

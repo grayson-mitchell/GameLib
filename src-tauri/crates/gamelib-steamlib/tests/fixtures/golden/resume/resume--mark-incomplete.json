@@ -1,0 +1,136 @@
+{
+  "tag": "crash-boot-reconcile",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "mapEmpty": false,
+  "steps": [
+    {
+      "input": {
+        "op": "markSteamInstallIncomplete",
+        "appId": "1000"
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100",
+          "steamResumePending": true
+        },
+        "canRunOffline": false
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100",
+                "steamResumePending": true
+              },
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "rust": [],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        }
+      ],
+      "fileText": {
+        "steam_library": "{\n\t\"games\": [\n\t\t{\n\t\t\t\"runner\": \"steam\",\n\t\t\t\"app_name\": \"1000\",\n\t\t\t\"title\": \"Test Game 1000\",\n\t\t\t\"art_cover\": \"\",\n\t\t\t\"art_square\": \"\",\n\t\t\t\"is_installed\": false,\n\t\t\t\"install\": {\n\t\t\t\t\"install_path\": \"/fake/steam/steamapps/common/TestGame\",\n\t\t\t\t\"install_size\": \"1 MiB\",\n\t\t\t\t\"platform\": \"Mac\",\n\t\t\t\t\"version\": \"100\",\n\t\t\t\t\"steamResumePending\": true\n\t\t\t},\n\t\t\t\"canRunOffline\": false\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"games\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "steam_sync": "{\n\t\"syncedAt\": 1795953540000,\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"syncedAt\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "steam_metadata": null
+      },
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100",
+                "steamResumePending": true
+              },
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "a8392f7787ed2f8b24346c7ff0c3b6128c1c79e1eafe26c9fa16b1515dbf732e",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": null
+      }
+    }
+  ]
+}
