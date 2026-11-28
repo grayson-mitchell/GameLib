@@ -192,7 +192,7 @@ blocked: 0
 
 ## Structural Reachability Review
 
-Authored by 91-01 on 2026-11-29 against the tree at `105710eb4` (branch `phase/91-epic-legendary-runner`), before any Phase 91 code
+Authored by 91-01 on 2026-11-28 against the tree at `105710eb4` (branch `phase/91-epic-legendary-runner`), before any Phase 91 code
 plan runs. REACHABLE means the surface exists in current source and the gesture can be performed; CONDITIONAL means it depends
 on code a later plan writes or on external state; IMPOSSIBLE means it cannot be performed. No row is IMPOSSIBLE. Findings that
 changed the contract are marked **amended** and are already applied above (named inputs N4 and N5, preflight P5 to P10, the
