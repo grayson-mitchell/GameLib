@@ -3,16 +3,24 @@
 //!
 //! The same text is written to two places, the Desktop folder (mode 0o777, so a file manager treats
 //! it as a trusted launcher) and `~/.local/share/applications` (the default mode). The text is the
-//! TypeScript's template byte for byte, pinned by the `golden/text` replay.
+//! TypeScript's template, pinned by the `golden/text` replay, with two deliberate differences
+//! (quick 261128-r51) recorded per case in `golden/text/deltas.json`:
 //!
-//! Two behaviours of the TypeScript are reproduced on purpose and recorded in the 94-14 summary:
+//! - `Exec=` carries the percent-encoded launch URL (the `.lnk` arm's encoding), every `%` written
+//!   `%%`, inside double quotes. The Desktop Entry spec reserves `?` and `&` (which the URL always
+//!   holds) and gives `%` to field codes, so the TypeScript's raw, unquoted URL broke the launch for a
+//!   name holding a space, `&` or `%`. `protocol.ts` decodes the URL with `searchParams.get`. Fixed by
+//!   quick 261128-r51, which closed
+//!   `.planning/todos/completed/2026-11-28-linux-desktop-exec-writes-app-name-and-runner-unencoded.md`.
+//! - `Name=` writes the title's backslash, newline, tab and carriage return with the spec's string
+//!   escapes, where the TypeScript wrote them raw and a newline started a new key.
 //!
-//! - `Exec=` carries `appName` and `runner` unencoded (the macOS and Windows arms percent-encode
-//!   them). A name holding a space or `&` therefore breaks the launch, and a `Name=` line holding a
-//!   newline starts a new key. Not fixed here: the goldens pin the bytes and the fix is a decision
-//!   for todo 2026-11-28-linux-desktop-exec-writes-app-name-and-runner-unencoded.
-//! - The parent folder is not created: a missing Desktop or applications folder is a failed write,
-//!   as in the TypeScript.
+//! `proof.rs` proves both `Exec=` forms GameLib's, the quoted one written here and the legacy unquoted
+//! one already on users' disks, so `remove` deletes either.
+//!
+//! One behaviour of the TypeScript is reproduced on purpose and recorded in the 94-14 summary: the
+//! parent folder is not created. A missing Desktop or applications folder is a failed write, as in the
+//! TypeScript.
 
 use std::fs;
 use std::io::Write;
