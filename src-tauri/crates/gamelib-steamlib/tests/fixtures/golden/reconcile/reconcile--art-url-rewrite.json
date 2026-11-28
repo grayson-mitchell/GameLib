@@ -1,0 +1,208 @@
+{
+  "tag": "none",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "https://example.invalid/apps/1000/capsule_616x353.jpg",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      },
+      {
+        "runner": "steam",
+        "app_name": "2000",
+        "title": "Test Game 2000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000,
+    "metadata": {
+      "1000": {
+        "art_cover": "",
+        "art_square": "https://example.invalid/apps/1000/capsule_616x353.jpg",
+        "extra": {
+          "reqs": []
+        }
+      }
+    }
+  },
+  "mapEmpty": true,
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "init"
+        },
+        "world": {
+          "native": [],
+          "scanDownloading": []
+        }
+      },
+      "libraryAfter": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "https://example.invalid/apps/1000/library_600x900.jpg",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        },
+        {
+          "runner": "steam",
+          "app_name": "2000",
+          "title": "Test Game 2000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "https://example.invalid/apps/1000/library_600x900.jpg",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "2000",
+              "title": "Test Game 2000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "reply": null,
+      "rust": [
+        {
+          "channel": "steampoll_acf_scan_downloading",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam"
+              }
+            }
+          ],
+          "reply": []
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_metadata",
+          "op": "set",
+          "key": "1000"
+        },
+        {
+          "store": "store_cache/steam_metadata",
+          "op": "set",
+          "key": "__timestamp.1000"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "https://example.invalid/apps/1000/library_600x900.jpg",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            },
+            {
+              "runner": "steam",
+              "app_name": "2000",
+              "title": "Test Game 2000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "1000": {
+            "art_cover": "",
+            "art_square": "https://example.invalid/apps/1000/library_600x900.jpg",
+            "extra": {
+              "reqs": []
+            }
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "1000": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "f2b5e6f5aeb6834901d164c31d43787964f8d4a3d8e581268ab625c8aca67936",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": "f508a3e34dae604226a6fcdc93af1d50452622374a7a45640be5a0d06eb16bd1"
+      }
+    }
+  ]
+}

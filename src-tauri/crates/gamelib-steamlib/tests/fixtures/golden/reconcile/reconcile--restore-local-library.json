@@ -1,0 +1,307 @@
+{
+  "tag": "crash-boot-reconcile",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      },
+      {
+        "runner": "steam",
+        "app_name": "2000",
+        "title": "Test Game 2000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "<HOME>/steam-lib/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "mapEmpty": true,
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "restoreLocalSteamLibrary"
+        },
+        "world": {
+          "native": [
+            {
+              "appId": "1000",
+              "installdir": "TestGame",
+              "sizeOnDisk": "1048576",
+              "buildid": "100",
+              "stateFlags": 4
+            }
+          ],
+          "livePolls": [
+            "1000"
+          ]
+        }
+      },
+      "libraryAfter": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/steam-lib/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        },
+        {
+          "runner": "steam",
+          "app_name": "2000",
+          "title": "Test Game 2000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "2000",
+              "title": "Test Game 2000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "<HOME>/steam-lib/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "<HOME>/steam-lib/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ]
+        },
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "2000",
+              "title": "Test Game 2000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "seeded": 2
+      },
+      "rust": [
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/steam-lib/steamapps",
+                "fileName": "appmanifest_1000.acf",
+                "record": {
+                  "appid": "1000",
+                  "name": "Test Game 1000",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steampoll_status",
+          "args": [],
+          "reply": {
+            "installs": [
+              {
+                "appId": "1000",
+                "delegatedToSteamClient": false,
+                "awaitingUpdate": false
+              }
+            ],
+            "uninstalls": []
+          }
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "<HOME>/steam-lib/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false
+            },
+            {
+              "runner": "steam",
+              "app_name": "2000",
+              "title": "Test Game 2000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "e58a4bde408d417572e358381da7853110ae0a110b24842fad0a232d4fd3c929",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

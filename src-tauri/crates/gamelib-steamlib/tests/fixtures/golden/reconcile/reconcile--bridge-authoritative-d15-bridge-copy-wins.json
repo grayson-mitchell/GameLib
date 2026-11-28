@@ -1,0 +1,280 @@
+{
+  "tag": "mac-steam-managed",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "206060",
+        "title": "Test Game 206060",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "<HOME>/steam-lib/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000,
+    "metadata": {
+      "206060": {
+        "art_cover": "",
+        "art_square": "",
+        "extra": {
+          "reqs": []
+        },
+        "mac_arch": "32"
+      }
+    }
+  },
+  "mapEmpty": false,
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "refreshInstallState"
+        },
+        "world": {
+          "native": [
+            {
+              "appId": "206060",
+              "installdir": "TestGame",
+              "sizeOnDisk": "1048576",
+              "buildid": "100",
+              "stateFlags": 4
+            }
+          ],
+          "bridge": [
+            {
+              "appId": "206060",
+              "installdir": "TestGame",
+              "sizeOnDisk": "1048576",
+              "buildid": "100",
+              "stateFlags": 4
+            }
+          ]
+        }
+      },
+      "libraryAfter": [
+        {
+          "runner": "steam",
+          "app_name": "206060",
+          "title": "Test Game 206060",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "206060",
+              "title": "Test Game 206060",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Windows",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ]
+        }
+      ],
+      "reply": null,
+      "rust": [
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/steam-lib/steamapps",
+                "fileName": "appmanifest_206060.acf",
+                "record": {
+                  "appid": "206060",
+                  "name": "Test Game 206060",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steampoll_status",
+          "args": [],
+          "reply": {
+            "installs": [],
+            "uninstalls": []
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [
+              {
+                "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps",
+                "fileName": "appmanifest_206060.acf",
+                "record": {
+                  "appid": "206060",
+                  "name": "Test Game 206060",
+                  "installdir": "TestGame",
+                  "stateFlags": 4,
+                  "stateFlagsRaw": "4",
+                  "sizeOnDisk": "1048576",
+                  "buildid": "100",
+                  "lastOwner": null,
+                  "bytesDownloaded": null,
+                  "bytesToDownload": null,
+                  "bytesStaged": null,
+                  "bytesToStage": null,
+                  "targetBuildId": null,
+                  "scheduledAutoUpdate": null,
+                  "betaKey": null,
+                  "installedDepots": []
+                }
+              }
+            ],
+            "skipped": [],
+            "missingDirs": []
+          }
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "206060",
+              "title": "Test Game 206060",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Windows",
+                "version": "100"
+              },
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "206060": {
+            "art_cover": "",
+            "art_square": "",
+            "extra": {
+              "reqs": []
+            },
+            "mac_arch": "32"
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "206060": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "3ebc7ae05e81b85d491447ae69f6b0a1f9c3c2db14c7567a864b27f045b2c8c4",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": "413b3df314ece4c34f886878bc6d35677746a5702566dc208e2d1dd165f4e90e"
+      }
+    }
+  ]
+}
