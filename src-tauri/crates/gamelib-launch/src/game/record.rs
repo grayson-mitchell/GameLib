@@ -1,6 +1,7 @@
 //! The per-launch record (88.3-07, D-08): `<appFolder>/launches/<runner>-<safe app name>.json`, a plain file
 //! (not a store kind, RESEARCH A1) that a funnel launch writes when its game spawns and deletes when the funnel
-//! ends the session normally. After a crash it is what the next start has to find the game again: the leader's
+//! ends the session normally, or when the quit's kill ends a launch that owes no after script (quick 261128-dth).
+//! After a crash it is what the next start has to find the game again: the leader's
 //! pid and start stamp, the process group, and the live members seen while GameLib ran (Pitfall 10: the Wine
 //! loader exits about a second in and the game lives on in the group), plus the after-script's arguments, which a
 //! crash or a quit owes.
@@ -27,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use super::capture::safe_name;
 use super::registry::GameEntry;
 use crate::ctx::LaunchCtx;
-use crate::funnel::session::SessionId;
+use crate::funnel::session::{QuitKilledRecord, SessionId};
 use crate::runner::script::ScriptRunArgs;
 use crate::runner::RunnerName;
 
@@ -63,8 +64,9 @@ impl From<RecordMember> for Member {
     }
 }
 
-/// Where the launch stands: `running` until the funnel ends it, `quitKilled` once the quit's kill ended the game
-/// and the after-script is owed to the next start (D-31).
+/// Where the launch stands: `running` until the funnel ends it, `quitKilled` once the quit's kill ended a launch
+/// whose record carries an after script, which is owed to the next start (D-31). A launch with none has its record
+/// removed at the kill instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RecordState {
@@ -354,13 +356,24 @@ pub fn refresh_members(ctx: &LaunchCtx, id: SessionId, entry: &GameEntry) {
     }
 }
 
-/// The quit's kill ended the session's game at `killed_at_ms`: the record says `quitKilled` and when.
+/// The quit's kill ended the session's game at `killed_at_ms`. A record that owes an after script says
+/// `quitKilled` and when; one that owes none is removed, as
+/// [`SessionGuard::finish`](crate::funnel::session::SessionGuard::finish) would (quick 261128-dth). It is one
+/// bounded file operation, inside the exit budget.
 pub fn mark_quit_killed(ctx: &LaunchCtx, id: SessionId, killed_at_ms: u64) {
-    let Some((path, record)) = ctx.sessions.quit_killed_record(id, killed_at_ms) else {
-        return;
-    };
-    if let Err(e) = write_atomic(&path, &record) {
-        warn(ctx, &format!("Launch record not updated ({})", e.word()));
+    match ctx.sessions.quit_killed_record(id, killed_at_ms) {
+        Some(QuitKilledRecord::Owed(path, record)) => {
+            if let Err(e) = write_atomic(&path, &record) {
+                warn(ctx, &format!("Launch record not updated ({})", e.word()));
+            }
+        }
+        Some(QuitKilledRecord::OwesNothing(path)) => {
+            // A record that will not go says `running` on disk: the next start proves the game gone and removes it.
+            if let Err(e) = remove_record(&path) {
+                warn(ctx, &format!("Launch record not removed ({})", e.word()));
+            }
+        }
+        None => {}
     }
 }
 

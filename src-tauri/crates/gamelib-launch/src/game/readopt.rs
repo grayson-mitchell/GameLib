@@ -12,8 +12,8 @@
 //!   exit watch;
 //! - a `running` record whose game is gone, or whose pid now belongs to another process, is removed. Nothing is
 //!   signalled and no play time is recorded: nothing proves when the game ended;
-//! - a `quitKilled` record is a launch the quit ended: its play time was recorded then, and its after-script is
-//!   owed (D-31). It runs as a Helper in a bounded task, and the record is removed after it;
+//! - a `quitKilled` record is a launch the quit ended that owes its after-script (D-31): its play time was
+//!   recorded then. It runs as a Helper in a bounded task, and the record is removed after it;
 //! - a file that cannot be read as a record is removed only when it is a regular file the current user owns.
 //!
 //! **A record is only a claim.** Nothing here signals a process on a record's word: the proof is repeated by
@@ -22,8 +22,9 @@
 //! **The exit watch** holds a shutdown registrant from adoption to the end of its tail and ends on the shutdown
 //! token with nothing signalled and the record kept. When the game is over it records play time, runs the
 //! after-script (bounded by the shutdown token and [`READOPT_SCRIPT_LIMIT`]), sends `done`, removes the record and
-//! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time and marked the
-//! record `quitKilled`, so the tail only says so and leaves the record for the next start.
+//! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time, and kept the
+//! record as `quitKilled` for the next start when an after script is owed or removed it when none is; the tail only
+//! says which.
 //!
 //! **Not captured (D-09).** A re-adopted game's output is not tailed any more: the game's log gains one fixed line
 //! saying so, appended with no rotation. `.planning/todos/pending/2026-11-27-resume-log-capture-for-a-re-adopted-game-from-its-capture-file.md`
@@ -266,7 +267,8 @@ fn owed_script(
     report: &mut ReadoptReport,
 ) {
     let Some(args) = record.after_script.clone() else {
-        // Owes nothing: its play time was recorded at the quit.
+        // Owes nothing: a `quitKilled` record with no after script is one an earlier build wrote, since the kill now
+        // removes such a record itself (quick 261128-dth). Its play time was recorded at the quit.
         if remove_record(path).is_ok() {
             report.removed += 1;
         } else {
@@ -455,14 +457,14 @@ async fn watch(
     }
 
     if session.quit_killed() {
-        // Play time was recorded at the kill and the record says `quitKilled` (the kill's observer).
-        general(
-            &ctx,
-            Level::Info,
-            &format!(
-                "{app_name} was ended by the quit; its after script is owed to the next start"
-            ),
-        );
+        // Play time was recorded at the kill. The kill's observer marked the record `quitKilled` when an after script
+        // is owed, or removed it when none is (quick 261128-dth).
+        let line = if session.owes_after_script() {
+            format!("{app_name} was ended by the quit; its after script is owed to the next start")
+        } else {
+            format!("{app_name} was ended by the quit")
+        };
+        general(&ctx, Level::Info, &line);
         log.close();
         emit_status(&ctx, runner.as_str(), app_name, "done");
         return;

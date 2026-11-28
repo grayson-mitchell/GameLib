@@ -10,7 +10,8 @@
 //!
 //! A session is removed when its [`SessionGuard`] is dropped, however the launch ends. The record on disk is not
 //! removed by that: a launch cancelled by the shutdown token leaves its game running and its record in place for
-//! the next start to re-adopt; only [`SessionGuard::finish`] (the funnel ending normally) deletes it.
+//! the next start to re-adopt. Only [`SessionGuard::finish`] (the funnel ending normally) and the quit's kill of a
+//! launch that owes no after script (quick 261128-dth) delete it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -25,10 +26,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What the quit-kill does for a session at the moment the kill ended its game: record the play time and
-/// rewrite the record. Called with no sessions lock held, under the killed game's own handle lock, so it is
+/// What the quit-kill does for a session at the moment the kill ended its game: record the play time, then rewrite
+/// the record as `quitKilled` when it owes an after script or remove it when it owes none. Called with no sessions lock held, under the killed game's own handle lock, so it is
 /// finished before the run that owns the game can reap it and the funnel's tail can start.
 pub type QuitHook = Arc<dyn Fn(SessionId) + Send + Sync>;
+
+/// What the quit's kill does with a session's kept record (see [`LaunchSessions::quit_killed_record`]).
+#[derive(Debug)]
+pub enum QuitKilledRecord {
+    /// The record carries an after script: rewrite it as `quitKilled` so the next start runs the script (D-31).
+    Owed(PathBuf, Box<LaunchRecord>),
+    /// It carries none: remove it, as [`SessionGuard::finish`] would (quick 261128-dth).
+    OwesNothing(PathBuf),
+}
 
 /// One session's identity within a [`LaunchSessions`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -168,18 +178,38 @@ impl LaunchSessions {
         Some((state.facts.record_path.clone(), record.clone()))
     }
 
-    /// Marks the record quit-killed at `killed_at_ms`, answering the path and the record to write.
-    pub fn quit_killed_record(
-        &self,
-        id: SessionId,
-        killed_at_ms: u64,
-    ) -> Option<(PathBuf, LaunchRecord)> {
+    /// What the quit's kill does with the session's kept record at `killed_at_ms`; `None` when the session or its
+    /// record is absent.
+    ///
+    /// A record that carries an after script is marked quit-killed and answered [`QuitKilledRecord::Owed`], to be
+    /// rewritten so the next start runs the script (D-31). One that carries none is taken from the session, so
+    /// nothing rewrites it later, and answered [`QuitKilledRecord::OwesNothing`], to be removed (quick 261128-dth).
+    pub fn quit_killed_record(&self, id: SessionId, killed_at_ms: u64) -> Option<QuitKilledRecord> {
         let mut inner = lock(&self.inner);
         let state = inner.sessions.get_mut(&id.0)?;
         let record = state.record.as_mut()?;
+        if record.after_script.is_none() {
+            state.record.take();
+            return Some(QuitKilledRecord::OwesNothing(
+                state.facts.record_path.clone(),
+            ));
+        }
         record.state = crate::game::record::RecordState::QuitKilled;
         record.killed_at_ms = Some(killed_at_ms);
-        Some((state.facts.record_path.clone(), record.clone()))
+        Some(QuitKilledRecord::Owed(
+            state.facts.record_path.clone(),
+            Box::new(record.clone()),
+        ))
+    }
+
+    /// Whether the quit's kill left this session's record on disk as `quitKilled`, owing its after script to the
+    /// next start (D-31). It is false before a kill, for a launch with no after script (its record was removed at
+    /// the kill, quick 261128-dth), and for a record that was never written. It answers the same before and after
+    /// the quit hook runs, so a tail may read it as soon as [`LaunchSessions::is_quit_killed`] is true.
+    pub fn owes_after_script(&self, id: SessionId) -> bool {
+        lock(&self.inner).sessions.get(&id.0).is_some_and(|s| {
+            s.quit_killed && s.record.as_ref().is_some_and(|r| r.after_script.is_some())
+        })
     }
 
     /// The quit's kill ended the game of the run `{ runner, key }` (D-31): the session is marked, so the
@@ -249,14 +279,21 @@ impl SessionGuard {
         self.sessions.is_quit_killed(self.id)
     }
 
+    /// Whether the quit's kill ended this session's game and left its record owing an after script to the next
+    /// start (D-31).
+    pub fn owes_after_script(&self) -> bool {
+        self.sessions.owes_after_script(self.id)
+    }
+
     /// The game's registry entry, once it has spawned.
     pub fn entry(&self) -> Option<EntryId> {
         self.sessions.entry(self.id)
     }
 
     /// The funnel ended this launch normally: the record is deleted (a regular-file delete of the computed
-    /// path, nothing recursive). A quit-killed session keeps its record, and so does one that is dropped
-    /// without this call (the shutdown token fired and the game was left running).
+    /// path, nothing recursive). A quit-killed session's record belongs to the kill: kept as `quitKilled` when it
+    /// owes an after script, removed at the kill when it owes none. A session dropped without this call (the
+    /// shutdown token fired and the game was left running) keeps its record too.
     pub fn finish(&self) {
         if let Some(path) = self.sessions.take_path_to_remove(self.id) {
             // A record that will not go is left for the next start, which proves it before it believes it.
