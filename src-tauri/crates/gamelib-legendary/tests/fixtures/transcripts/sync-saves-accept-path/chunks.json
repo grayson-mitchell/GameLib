@@ -1,0 +1,17 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 130,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1310,
+    "text": "[cli] INFO: Got 0 remote save game(s)\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 3,
+    "text": "\nLegendary update available!\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\n- Release summary:\n [*] Wrapper exe support\n [*] Smaller Linux binaries\n [*] Support for launching third-party titles with umu\n [*] Support for symlinks for macOS games\n- Release URL: https://legendary.gl/release/0.21.1\n\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip\n"
+  }
+]

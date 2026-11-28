@@ -1,0 +1,82 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 143,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1385,
+    "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 424,
+    "text": "[Core] INFO: Parsing game manifest...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 3,
+    "text": "[Core] INFO: Install path: <SCRATCH>/installs-aborted/DemoOurFreeWorld301a6\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] INFO: Selected CDN: egs-cloudfront-chunks.epicgamescdn.com (https)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLM] INFO: Found 0 missing files.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Install size: 206.36 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Download size: 138.60 MiB (Compression savings: 33.0%)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Reusable size: 0.00 MiB (chunks) / 0.00 MiB (unchanged / skipped)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Downloads are resumable, you can interrupt the download with CTRL-C and resume it using the same command later on.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 138,
+    "text": "[DLManager] INFO: Download Manager running with process-id: 61179\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[DLManager] INFO: Starting download workers...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 33,
+    "text": "[DLManager] INFO: Starting file writing worker...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1009,
+    "text": "[DLManager] INFO: = Progress: 0.00% (0/218), Running for 00:00:00, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 0.77 MiB, Written: 0.00 MiB\n[DLManager] INFO:  - Cache usage: 34.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 0.76 MiB/s (raw) / 1.99 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 21190,
+    "text": "multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 3 leaked semaphore objects to clean up at shutdown\n"
+  }
+]

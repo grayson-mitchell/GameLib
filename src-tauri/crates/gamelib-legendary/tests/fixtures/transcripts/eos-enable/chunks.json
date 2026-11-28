@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Enabling overlay for the current environment...\n",
+    "delayMs": 0
+  },
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Done.\n",
+    "delayMs": 40
+  }
+]

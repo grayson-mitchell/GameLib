@@ -1,0 +1,72 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 140,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1237,
+    "text": "[cli] INFO: Game has not been verified yet.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Loading installed manifest for \"a65a0afe57db4cd1ae1d3f38e5c536a2\"\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[cli] INFO: Verifying \"Our Free World Demo\" version \"1.1.6-Demo\"\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 78,
+    "text": "Verification progress: 1/1 (100.0%) [0.0 MiB/s]\t\r"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[cli] INFO: Verification finished successfully.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 405,
+    "text": "[Core] INFO: Parsing game manifest...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLM] INFO: Found previously interrupted download. Download will be resumed if possible.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLM] INFO: Skipping 1 files based on resume data.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 1,
+    "text": "Verification progress: 1/1 (100.0%) [0.0 MiB/s]\t\n"
+  }
+]

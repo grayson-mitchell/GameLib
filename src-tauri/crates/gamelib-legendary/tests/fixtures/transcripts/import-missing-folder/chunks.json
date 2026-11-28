@@ -1,0 +1,7 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 128,
+    "text": "[cli] ERROR: Specified path \"<SCRATCH>/no-such-folder\" does not exist!\n"
+  }
+]

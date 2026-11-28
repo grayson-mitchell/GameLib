@@ -1,0 +1,22 @@
+[
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Overlay information:\n",
+    "delayMs": 0
+  },
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Installed version: <VERSION>\n",
+    "delayMs": 0
+  },
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Installed path: <SCRATCH>/eos_overlay\n",
+    "delayMs": 0
+  },
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Overlay enabled: No\n",
+    "delayMs": 0
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[cli] INFO: Moving \"DemoOurFreeWorld301a6\" from \"<SCRATCH>/installs\" to \"<SCRATCH>/moved\"\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Not moving, just rewriting legendary metadata...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[cli] INFO: Finished.\n"
+  }
+]

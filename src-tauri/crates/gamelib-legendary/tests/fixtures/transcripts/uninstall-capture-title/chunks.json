@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 136,
+    "text": "[cli] INFO: Removing \"Our Free World Demo\" from \"<SCRATCH>/moved/DemoOurFreeWorld301a6\"...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 3,
+    "text": "[cli] INFO: Game has been uninstalled.\n"
+  }
+]

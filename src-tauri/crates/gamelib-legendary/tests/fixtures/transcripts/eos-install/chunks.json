@@ -1,0 +1,142 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 128,
+    "text": "[cli] INFO: Preparing to start overlay install...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 978,
+    "text": "[DLM] INFO: Found 0 missing files.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 3,
+    "text": "[cli] INFO: Install directory: <SCRATCH>/eos_overlay\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Install size: 625.41 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Download size: 247.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 132,
+    "text": "[DLManager] INFO: Download Manager running with process-id: 60911\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO: Starting download workers...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 31,
+    "text": "[DLManager] INFO: Starting file writing worker...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1013,
+    "text": "[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:11\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 9.95 MiB, Written: 18.00 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 9.85 MiB/s (raw) / 22.77 MiB/s (decompressed)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[DLManager] INFO:  + Disk\t- 17.82 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "[DLManager] INFO: = Progress: 23.85% (52/218), Running for 00:00:02, ETA: 00:00:06\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 28.95 MiB, Written: 52.00 MiB\n[DLManager] INFO:  - Cache usage: 53.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 18.97 MiB/s (raw) / 49.91 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 33.94 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1007,
+    "text": "[DLManager] INFO: = Progress: 48.17% (105/218), Running for 00:00:03, ETA: 00:00:03\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[DLManager] INFO:  - Downloaded: 41.27 MiB, Written: 104.29 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 12.23 MiB/s (raw) / 35.75 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 51.93 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "[DLManager] INFO: = Progress: 57.80% (126/218), Running for 00:00:04, ETA: 00:00:02\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 61.59 MiB, Written: 121.94 MiB\n[DLManager] INFO:  - Cache usage: 41.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 20.22 MiB/s (raw) / 20.90 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 17.56 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "[DLManager] INFO: = Progress: 57.80% (126/218), Running for 00:00:05, ETA: 00:00:03\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 80.59 MiB, Written: 121.94 MiB\n[DLManager] INFO:  - Cache usage: 60.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 18.97 MiB/s (raw) / 18.97 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "[DLManager] INFO: = Progress: 69.27% (151/218), Running for 00:00:06, ETA: 00:00:02\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 101.59 MiB, Written: 143.62 MiB\n[DLManager] INFO:  - Cache usage: 59.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 20.95 MiB/s (raw) / 20.95 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 21.62 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1011,
+    "text": "[DLManager] INFO: = Progress: 80.28% (175/218), Running for 00:00:07, ETA: 00:00:01\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 118.59 MiB, Written: 166.09 MiB\n[DLManager] INFO:  - Cache usage: 41.00 MiB, active tasks: 20\n[DLManager] INFO:  + Download\t- 16.83 MiB/s (raw) / 16.82 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 22.24 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1008,
+    "text": "[DLManager] INFO: = Progress: 100.00% (218/218), Running for 00:00:08, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLManager] INFO:  - Downloaded: 138.60 MiB, Written: 206.36 MiB\n[DLManager] INFO:  - Cache usage: 0.00 MiB, active tasks: 0\n[DLManager] INFO:  + Download\t- 19.83 MiB/s (raw) / 19.83 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 39.94 MiB/s (write) / 0.00 MiB/s (read)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "[DLManager] INFO: Waiting for installation to finish...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 30,
+    "text": "[DLManager] INFO: All done! Download manager quitting...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 30,
+    "text": "[cli] INFO: Finished installation process in 9.27 seconds.\n"
+  }
+]

@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "text": "[cli] INFO: Trying to re-use existing login session...\n",
+    "delayMs": 0
+  },
+  {
+    "pipe": "stderr",
+    "text": "[cli] ERROR: Could not find the Epic Games Launcher manifest directory in \"<SCRATCH>/prefix\"\n",
+    "delayMs": 120
+  }
+]

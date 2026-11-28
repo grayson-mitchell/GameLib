@@ -1,0 +1,37 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 127,
+    "text": "[cli] INFO: Logging in...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 680,
+    "text": "[cli] INFO: Checking for updates...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 308,
+    "text": "[Core] INFO: Getting authentication token...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 208,
+    "text": "[cli] INFO: Not Launching a65a0afe57db4cd1ae1d3f38e5c536a2 (dry run)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Launch parameters: /usr/bin/true '<SCRATCH>/installs/DemoOurFreeWorld301a6/Our Free World Demo.exe' -AUTH_LOGIN=unused -AUTH_PASSWORD=<TOKEN> -AUTH_TYPE=exchangecode -epicapp=a65a0afe57db4cd1ae1d3f38e5c536a2 -epicenv=Prod -EpicPortal -epicusername=<DISPLAY_NAME> -epicuserid=<ACCOUNT_ID> -epiclocale=en -epicsandboxid=ae86370297884eb18da907ab1e93c4de -epicdeploymentid=9ed0f84bd48d4c3db96f8a8b8dbee840\n[cli] INFO: Working directory: <SCRATCH>/installs/DemoOurFreeWorld301a6\n[cli] INFO: Environment overrides: CX_BOTTLE=Legendary\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 1,
+    "text": "\nLegendary update available!\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\n- Release summary:\n [*] Wrapper exe support\n [*] Smaller Linux binaries\n [*] Support for launching third-party titles with umu\n [*] Support for symlinks for macOS games\n- Release URL: https://legendary.gl/release/0.21.1\n\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip\n"
+  }
+]

@@ -8,6 +8,7 @@
  *                                                    `list-network-down`, run with the network off)
  *   pnpm capture:legendary -- --read-only            every read-only and failure case, then the capture
  *                                                    title (CAPTURE_TITLE.json)
+ *   pnpm capture:legendary -- --synthetic            rebuild the labelled synthetic cases from the real ones
  *   pnpm capture:legendary -- --lifecycle            91-04: install, info, dry-run, repair, update, move,
  *                                                    uninstall, import, sync-saves, an aborted install and the
  *                                                    EOS size probe of the capture title, in one scratch profile
@@ -664,6 +665,194 @@ function writeLeakHashes(literals: RedactLiterals): void {
   )
 }
 
+/**
+ * 91-04 (D-04, D-28, T-91-13): the labelled synthetic cases. Each is built from the line shapes of the REAL
+ * committed transcripts (already redacted, so nothing here touches the network, the real config or a secret):
+ * the install progress block, the EOS size probe header and the `[cli] INFO:` / `[cli] ERROR:` prefixes.
+ * No real `eos-overlay install -y`, `remove`, `enable` or `disable` is ever run; the wording of the lines that
+ * only those commands print is approximate (upstream's, RESEARCH Pattern 5) and is owed a live capture.
+ */
+function writeSynthetic(
+  dir: string,
+  argv: string[],
+  chunks: Chunk[],
+  exitCode: number,
+  note: string
+): void {
+  writeCase(dir, chunks, {
+    legendaryVersion: legendaryVersion(),
+    capturedOn: `macos-${process.arch}`,
+    capturedDate: nowDate(),
+    source: 'synthetic',
+    owedLive: true,
+    argv,
+    env: { LANG: 'en_US.UTF-8' },
+    redaction: { version: 1, replaced: {} },
+    parserMatchCounts: chunkMatchCounts(chunks),
+    exit: { code: exitCode, signal: null },
+    note
+  })
+  console.log(`wrote ${dir} (synthetic)`)
+}
+
+const errLine = (text: string, delayMs = 0): Chunk => ({
+  pipe: 'stderr',
+  text: `${text}\n`,
+  delayMs
+})
+
+function buildSynthetics(): void {
+  const installPath = join(TRANSCRIPTS, 'install-capture-title', 'chunks.json')
+  const probePath = join(TRANSCRIPTS, 'eos-install-size-probe', 'chunks.json')
+  if (!existsSync(installPath) || !existsSync(probePath)) {
+    console.error(
+      'The real install and EOS probe transcripts are needed first; run --lifecycle.'
+    )
+    return
+  }
+  const install = readJson<Chunk[]>(installPath)
+  const probe = readJson<Chunk[]>(probePath)
+  const start = install.findIndex((c) =>
+    c.text.includes('Download Manager running')
+  )
+  const end = install.findIndex((c) =>
+    c.text.includes('Finished installation process')
+  )
+  const progress = install.slice(start, end + 1)
+  const header = install.slice(0, end + 1).filter((c) => c.pipe === 'stderr')
+  const scratch = '<SCRATCH>'
+  const app = 'a65a0afe57db4cd1ae1d3f38e5c536a2'
+  const fromInstall =
+    'built from the real install-capture-title progress block (the fork prints the same DLManager lines for update and overlay downloads); owed a live capture'
+
+  // update: the real run found no update pending, so a progress case is synthesized from the install format.
+  const updateReal = join(TRANSCRIPTS, 'update-capture-title', 'chunks.json')
+  const noUpdate =
+    !existsSync(updateReal) ||
+    !/ETA: \d\d:\d\d:\d\d/.test(
+      readJson<Chunk[]>(updateReal)
+        .map((c) => c.text)
+        .join('')
+    )
+  if (noUpdate) {
+    writeSynthetic(
+      'update-progress-synthetic',
+      ['update', app, '-y', '--skip-sdl'],
+      header,
+      0,
+      `no update was pending for a freshly installed title, so this is ${fromInstall}`
+    )
+  }
+
+  // EOS: the probe header is real; everything after the size line is the install block.
+  writeSynthetic(
+    'eos-install',
+    ['eos-overlay', 'install', '--path', `${scratch}/eos_overlay`, '-y'],
+    [...probe, ...progress],
+    0,
+    `the real size probe header, then ${fromInstall}; a real eos-overlay install -y never runs (D-28)`
+  )
+  writeSynthetic(
+    'eos-remove',
+    ['eos-overlay', 'remove', '-y'],
+    [
+      errLine('[cli] INFO: Removing EOS overlay...'),
+      errLine('[cli] INFO: Done.', 40)
+    ],
+    0,
+    'wording approximate (upstream cli.py eos-overlay remove); a real remove never runs (D-28)'
+  )
+  writeSynthetic(
+    'eos-enable',
+    ['eos-overlay', 'enable'],
+    [
+      errLine('[cli] INFO: Enabling overlay for the current environment...'),
+      errLine('[cli] INFO: Done.', 40)
+    ],
+    0,
+    'wording approximate (upstream cli.py eos-overlay enable); a real enable edits a prefix or the registry and never runs here (D-28)'
+  )
+  writeSynthetic(
+    'eos-disable',
+    ['eos-overlay', 'disable'],
+    [
+      errLine('[cli] INFO: Disabling overlay for the current environment...'),
+      errLine('[cli] INFO: Done.', 40)
+    ],
+    0,
+    'wording approximate (upstream cli.py eos-overlay disable); a real disable never runs here (D-28)'
+  )
+  const infoLines = (enabled: 'Yes' | 'No'): Chunk[] => [
+    errLine('[cli] INFO: Overlay information:'),
+    errLine('[cli] INFO: Installed version: <VERSION>'),
+    errLine(`[cli] INFO: Installed path: ${scratch}/eos_overlay`),
+    errLine(`[cli] INFO: Overlay enabled: ${enabled}`)
+  ]
+  writeSynthetic(
+    'eos-info-enabled-yes',
+    ['eos-overlay', 'info'],
+    infoLines('Yes'),
+    0,
+    'the real eos-overlay-info line prefix with the upstream `Overlay enabled:` wording (RESEARCH Pattern 5); the live Yes line is owed to a run after a Legendary-managed overlay exists'
+  )
+  writeSynthetic(
+    'eos-info-enabled-no',
+    ['eos-overlay', 'info'],
+    infoLines('No'),
+    0,
+    'as eos-info-enabled-yes with the No answer'
+  )
+
+  // D-04 failures the TS reacts to.
+  const memoryHead = install.slice(0, start)
+  writeSynthetic(
+    'install-memory-error',
+    [
+      'install',
+      app,
+      '--platform',
+      'Windows',
+      '--base-path',
+      `${scratch}/installs`,
+      '--skip-dlcs',
+      '-y',
+      '--skip-sdl'
+    ],
+    [
+      ...memoryHead,
+      errLine(
+        '[DLManager] INFO: Download Manager running with process-id: 4242'
+      ),
+      {
+        pipe: 'stderr',
+        text: 'Traceback (most recent call last):\n  File "legendary/downloader/mp/manager.py", line 0, in run\nMemoryError: Unable to allocate shared memory for the download cache\n',
+        delayMs: 300
+      }
+    ],
+    1,
+    'a MemoryError: traceback for the retry-with--max-shared-memory rule (games.ts install); the head is the real install header, the traceback wording is invented'
+  )
+  writeSynthetic(
+    'egl-sync-error',
+    [
+      'egl-sync',
+      '--enable-sync',
+      '--egl-wine-prefix',
+      `${scratch}/prefix`,
+      '-y'
+    ],
+    [
+      errLine('[cli] INFO: Trying to re-use existing login session...'),
+      errLine(
+        `[cli] ERROR: Could not find the Epic Games Launcher manifest directory in "${scratch}/prefix"`,
+        120
+      )
+    ],
+    1,
+    'stderr holding ERROR for toggleGamesSync (library.ts); wording invented, the line prefixes are real'
+  )
+}
+
 interface CaptureTitle {
   appName: string
   platform: 'Mac' | 'Windows'
@@ -925,6 +1114,8 @@ async function runLifecycle(session: Session): Promise<number> {
       }
     )
 
+    buildSynthetics()
+
     // Whether the copy's token was refreshed (a flag only): the real config is never written either way.
     const userAfter = readFileSync(join(cfg, 'user.json'), 'utf8')
     console.log(
@@ -948,6 +1139,10 @@ async function main(argv: string[]): Promise<number> {
     return 2
   }
   const cases = buildCases()
+  if (argv.includes('--synthetic')) {
+    buildSynthetics()
+    return 0
+  }
   if (argv.includes('--lifecycle')) {
     const { literals, hasUser } = readLiterals()
     mkdirSync(FIXTURES, { recursive: true })
@@ -966,7 +1161,7 @@ async function main(argv: string[]): Promise<number> {
         : []
   if (wanted.length === 0) {
     console.error(
-      'Usage: pnpm capture:legendary -- --list | --case <id> | --read-only | --lifecycle'
+      'Usage: pnpm capture:legendary -- --list | --case <id> | --read-only | --lifecycle | --synthetic'
     )
     return 2
   }

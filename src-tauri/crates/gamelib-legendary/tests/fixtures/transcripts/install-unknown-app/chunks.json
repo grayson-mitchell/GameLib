@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 127,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1320,
+    "text": "[cli] ERROR: Could not find \"gamelibunknownapp\" in list of available games, did you type the name correctly?\n"
+  }
+]

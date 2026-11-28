@@ -1,0 +1,37 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 142,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1283,
+    "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 320,
+    "text": "[Core] INFO: Parsing game manifest...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[DLM] INFO: Found 0 missing files.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...\n"
+  }
+]

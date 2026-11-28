@@ -1,0 +1,27 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 128,
+    "text": "[cli] INFO: Preparing to start overlay install...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 978,
+    "text": "[DLM] INFO: Found 0 missing files.\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 3,
+    "text": "[cli] INFO: Install directory: <SCRATCH>/eos_overlay\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Install size: 625.41 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[cli] INFO: Download size: 247.00 MiB\n"
+  }
+]

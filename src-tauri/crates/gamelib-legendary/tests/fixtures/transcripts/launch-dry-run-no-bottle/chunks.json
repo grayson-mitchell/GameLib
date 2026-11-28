@@ -1,0 +1,32 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 129,
+    "text": "[cli] INFO: Logging in...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "[Core] INFO: Trying to re-use existing login session...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 790,
+    "text": "[cli] INFO: Checking for updates...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 394,
+    "text": "[Core] INFO: Using CrossOver 26.3 (/Applications/CrossOver.app)\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "[Core] INFO: Getting authentication token...\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 218,
+    "text": "[cli] ERROR: Attempted to use default CrossOver bottle (\"Legendary\"), but it does not exist, see https://legendary.gl/crossover-setup for setup instructions.\n"
+  }
+]
