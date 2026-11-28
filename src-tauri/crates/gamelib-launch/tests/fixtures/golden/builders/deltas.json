@@ -49,5 +49,12 @@
       "error": "The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again."
     },
     "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape setupWrappers, so the launch failed with no hint of which setting caused it. The Rust names the setting: the 1-based row of the wrapper command and what is wrong with its arguments, in fixed text that never carries the arguments or the wrapper path. prepareLaunch refuses the same launch first with that text as its failureReason, which the managers show in the Launch aborted dialog. The shlex-split-* rows keep npm shlex's own messages: split itself is unchanged."
+  },
+  {
+    "id": "known-fix-env-runner-sideload",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {},
+    "reason": "quick 261129-cn3: the sideload title's known-fix env is now empty because the gamelib-knownfix reader no longer opens '<appName>-undefined.json' for a runner with no store word (golden/reader delta sideload-has-no-fix-file). The TS recorded {\"RUNNER\":\"sideload\"} from the seeded app1-undefined.json."
   }
 ]

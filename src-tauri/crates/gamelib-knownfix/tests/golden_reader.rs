@@ -12,6 +12,11 @@
 //! (`deltas.json`): the line is compared up to and including `ignoring.\n` and the message after it must
 //! be non-empty. A count floor lives in this file, so editing the JSON alone cannot lower the bar, and an
 //! empty case list fails (D-22: every case runs on a gamelib_testutil FakeHome).
+//!
+//! The second documented difference is `sideload-has-no-fix-file` (`deltas.json`, quick 261129-cn3): the
+//! TS read `<appName>-undefined.json` for a runner with no store word and the Rust readers answer `None`
+//! without opening anything. The recorded JSON stays as the TS wrote it; `sideload_has_no_fix_file`
+//! derives the want side, and a test pins how many cases it changes.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -355,6 +360,28 @@ fn run_case(case: &Value, ordered: &JsValue) -> (Value, Value) {
     )
 }
 
+/// The delta `sideload-has-no-fix-file` (`deltas.json`, quick 261129-cn3), derived on the want side with
+/// no production call: every `read` step whose runner is `sideload` answers null for every reader and
+/// writes no events. Returns the derived pair and whether anything changed.
+fn sideload_has_no_fix_file(case: &Value, result: &Value, events: &Value) -> (Value, Value, bool) {
+    let mut derived = result.clone();
+    let mut kept: Vec<Value> = events.as_array().cloned().unwrap_or_default();
+    let events_before = kept.len();
+    for (index, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+        if step["op"] != "read" || step["runner"] != "sideload" {
+            continue;
+        }
+        if let Some(answers) = derived["steps"][index]["answers"].as_object_mut() {
+            for answer in answers.values_mut() {
+                *answer = Value::Null;
+            }
+        }
+        kept.retain(|e| e["step"].as_u64() != Some(index as u64));
+    }
+    let changed = &derived != result || kept.len() != events_before;
+    (derived, Value::Array(kept), changed)
+}
+
 fn load_cases() -> (Vec<Value>, Vec<JsValue>) {
     let path = golden_dir().join("cases.json");
     let ordered = JsValue::parse(&read_text(&path)).unwrap_or_else(|e| panic!("{path:?}: {e}"));
@@ -369,6 +396,13 @@ fn load_cases() -> (Vec<Value>, Vec<JsValue>) {
 fn every_reader_golden_replays() {
     let (cases, ordered) = load_cases();
     check_floor("golden/reader cases", cases.len(), READER_FLOOR).unwrap();
+    let deltas = read_json(&golden_dir().join("deltas.json"));
+    assert!(
+        deltas["sideload-has-no-fix-file"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty()),
+        "the sideload derivation needs its documented delta"
+    );
     let mut compared = 0usize;
     let mut failing = std::collections::BTreeSet::new();
     let mut failures = Vec::new();
@@ -376,8 +410,11 @@ fn every_reader_golden_replays() {
         let id = case["id"].as_str().unwrap();
         let dir = golden_dir().join("expected").join(id);
         let (result, events) = run_case(case, ordered);
-        let want_result = read_json(&dir.join("result.json"));
-        let want_events = read_json(&dir.join("events.json"));
+        let (want_result, want_events, _) = sideload_has_no_fix_file(
+            case,
+            &read_json(&dir.join("result.json")),
+            &read_json(&dir.join("events.json")),
+        );
         if result != want_result {
             failing.insert(id.to_string());
             failures.push(format!(
@@ -399,6 +436,51 @@ fn every_reader_golden_replays() {
         failures.join("\n")
     );
     check_floor("golden/reader cases compared", compared, READER_FLOOR).unwrap();
+}
+
+#[test]
+fn the_sideload_delta_changes_the_recorded_results() {
+    let (cases, _) = load_cases();
+    let mut sideload_reads = 0usize;
+    let mut changed = std::collections::BTreeSet::new();
+    for case in &cases {
+        let id = case["id"].as_str().unwrap();
+        sideload_reads += case["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["op"] == "read" && s["runner"] == "sideload")
+            .count();
+        let dir = golden_dir().join("expected").join(id);
+        let (_, _, did_change) = sideload_has_no_fix_file(
+            case,
+            &read_json(&dir.join("result.json")),
+            &read_json(&dir.join("events.json")),
+        );
+        if did_change {
+            changed.insert(id.to_string());
+        }
+    }
+    assert_eq!(sideload_reads, 10, "sideload read steps");
+    let want: std::collections::BTreeSet<String> = [
+        "pairwise-015",
+        "pairwise-016",
+        "pairwise-017",
+        "pairwise-018",
+        "pairwise-027",
+        "pairwise-028",
+        "pairwise-035",
+        "pairwise-036",
+        "sideload-reads-the-undefined-store-file",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    assert_eq!(changed, want);
+    assert!(
+        !changed.contains("knownFixesGamelibStatus--readgamelibfixstatus-sideload-null"),
+        "the status case was already all-null"
+    );
 }
 
 #[test]
