@@ -57,3 +57,5 @@ src-tauri/crates/gamelib-launch/tests/fixtures
 # Byte-exact fixtures written by the 94 TS oracles (Humble Bundle and shortcut goldens and recorded exchanges); prettier must never reformat them.
 src-tauri/crates/gamelib-humble/tests/fixtures
 src-tauri/crates/gamelib-shortcuts/tests/fixtures
+# Byte-exact fixtures written by the 89 TS oracles (Steam library and poll-event goldens); prettier must never reformat them.
+src-tauri/crates/gamelib-steamlib/tests/fixtures
