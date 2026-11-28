@@ -709,8 +709,20 @@ export default class GOGLibraryManager implements LibraryManager {
     return this.library.get(slug) || this.getInstallAndGameInfo(slug)
   }
 
+  /**
+   * The persisted entries carry no install data, so each installed entry gets the
+   * installed.json overlay (`this.installedGames`, loaded by `refreshInstalled()`), the same
+   * overlay `loadLocalLibrary` builds the in-memory library from. Entries are copies and the
+   * store is never written. The cross-store removal guard (`collectKnownInstalls`) reads installs
+   * from this list; before the first `refresh()` the overlay is empty (never-loaded-is-empty).
+   */
   getListOfGames(): GogGameInfo[] {
-    return this.deps.stores.gog.libraryStore.get('games', [])
+    return this.deps.stores.gog.libraryStore.get('games', []).map((game) => {
+      const installedInfo = this.installedGames.get(game.app_name)
+      return installedInfo
+        ? { ...game, is_installed: true, install: installedInfo }
+        : game
+    })
   }
 
   getInstallAndGameInfo(slug: string): GogGameInfo | undefined {

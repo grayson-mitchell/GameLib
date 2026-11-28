@@ -144,10 +144,12 @@ jest.mock('axios', () => ({
 }))
 
 import GOGLibraryManager from '../library'
+import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { GOGUser } from '../user'
 import { getRunnerLogWriter, logError, logWarning } from 'backend/logger'
 import type {
   GOGCredentials,
+  GogGameInfo,
   GogInstalledInfo,
   GOGImportData,
   Library
@@ -894,5 +896,80 @@ describe('refresh() keeps the cached library when per-game fetches fail (gog-off
     expect(getGamesdbData).not.toHaveBeenCalled()
     expect(fakeGogStores.libraryStore.set).toHaveBeenCalledTimes(1)
     expect(fakeGogStores.apiInfoCache.commit).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The persisted entries below are the real shape `refresh()` writes (`is_installed: false`, no
+// install path). The guard is driven through the real manager rather than a fake list, because
+// the fake lists in uninstallSafety.test.ts and knownInstalls.test.ts hid this (todo
+// 2026-11-28-gog-installs-invisible-to-cross-store-removal-guard).
+describe('getListOfGames applies the installed.json overlay (261128-r50)', () => {
+  let manager: GOGLibraryManager
+  let installedEntry: GogGameInfo
+  let otherEntry: GogGameInfo
+
+  const record: GogInstalledInfo = {
+    appName: '1207658930',
+    install_path: '/games/Some Game',
+    executable: '/games/Some Game/game.exe',
+    install_size: '100',
+    is_dlc: false,
+    version: '1.0.0',
+    platform: 'windows',
+    buildId: 'build-1',
+    language: 'en-US',
+    installedDLCs: [],
+    installedWithDLCs: false,
+    versionEtag: 'etag-1',
+    pinnedVersion: false
+  }
+
+  beforeEach(() => {
+    manager = new GOGLibraryManager(makeDeps())
+    installedEntry = {
+      app_name: '1207658930',
+      runner: 'gog',
+      title: 'Some Game',
+      install: {},
+      is_installed: false
+    } as unknown as GogGameInfo
+    otherEntry = {
+      app_name: '2',
+      runner: 'gog',
+      title: 'Other Game',
+      install: {},
+      is_installed: false
+    } as unknown as GogGameInfo
+    mockLibraryStoreGet.mockReturnValue([installedEntry, otherEntry])
+    mockInstalledGamesStoreGet.mockReturnValue([record])
+  })
+
+  it('returns an installed entry with the installed record as its install and leaves the persisted entries untouched', () => {
+    manager.refreshInstalled()
+
+    const list = manager.getListOfGames()
+
+    expect(list).toHaveLength(2)
+    expect(list[0]?.is_installed).toBe(true)
+    expect(list[0]?.install).toEqual(record)
+    expect(list[1]).toEqual(otherEntry)
+    expect(list[1]?.is_installed).toBe(false)
+    expect(installedEntry.is_installed).toBe(false)
+    expect(installedEntry.install).toEqual({})
+    expect(fakeGogStores.libraryStore.set).not.toHaveBeenCalled()
+  })
+
+  it('the cross-store removal guard counts the GOG install as known', () => {
+    manager.refreshInstalled()
+    const deps = {
+      libraryManagers: { gog: manager }
+    } as unknown as Parameters<typeof collectKnownInstalls>[0]
+
+    expect(
+      collectKnownInstalls(deps, { runner: 'legendary', appName: 'other' })
+    ).toEqual([{ key: 'gog:1207658930', path: '/games/Some Game' }])
+    expect(
+      collectKnownInstalls(deps, { runner: 'gog', appName: '1207658930' })
+    ).toEqual([])
   })
 })
