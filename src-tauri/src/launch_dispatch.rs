@@ -28,7 +28,8 @@
 //!
 //! 88.1-14 (D-28): the context carries a dialog source, [`ShellDialogs`], the same native message box
 //! `dialog_message` shows, so `checkWineBeforeLaunch` asks its question from Rust. A dismissal is `None`, never
-//! index 0 (CR-04).
+//! index 0 (CR-04). The box is shown on a thread of its own, so the op awaits a future and a quit with the question
+//! open ends the op at once.
 
 use super::*;
 
@@ -44,28 +45,59 @@ pub(crate) fn launch_ctx() -> Option<&'static Arc<LaunchCtx>> {
     LAUNCH_CTX.get()
 }
 
+/// The name of the thread each launch question's native box is shown and awaited on (never the shared blocking
+/// pool: the user may take as long as they like to answer, and a pool worker held that long is one the rest of
+/// the shell needs; and dropping a runtime waits without limit for its blocking tasks).
+const DIALOG_THREAD_NAME: &str = "launch-dialog";
+
 /// The prepare steps' modal over the shell's native message box: the same box `dialog_message` builds
 /// ([`dialogs::rpc_dialog_message`]: two labels are an `OkCancelCustom`, built and shown on the main thread and
-/// awaited on a spawned one). The call blocks the worker thread that runs the op until the user answers, as the
-/// `dialog_message` arm blocks its own. A dismissal, a failure to show it and any answer that is not a button index
-/// are all `None` (CR-04, T-88.1-34): a failed dialog is never read as "Yes".
+/// awaited on the calling one). The call is awaited on a `launch-dialog` thread of its own ([`ask_on_own_thread`]),
+/// and the op awaits a future, so `guarded` and the funnel's launch task still poll their shutdown `select!` while
+/// the question is open (88.1-REVIEW WR-04). A thread still waiting for an answer at exit holds no registrant and
+/// ends with the process. A dismissal, a failure to show it, a thread that would not start or ended without
+/// answering, and any answer that is not a button index are all `None` (CR-04, T-88.1-34): a failed dialog is
+/// never read as "Yes".
 struct ShellDialogs {
     app: AppHandle,
 }
 
 impl LaunchDialogs for ShellDialogs {
-    fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {
-        let answer = dialogs::rpc_dialog_message(
-            &[serde_json::json!({ "title": title, "message": message, "buttons": buttons })],
-            &self.app,
-        )
-        .ok()?;
-        // A dismissal is `null`; a click is the button's index, which must be one of the labels shown.
-        answer
-            .as_u64()
-            .map(|index| index as usize)
-            .filter(|index| *index < buttons.len())
+    fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        buttons: &[String],
+    ) -> gamelib_core::process::BoxFuture<Option<usize>> {
+        let app = self.app.clone();
+        let argument =
+            serde_json::json!({ "title": title, "message": message, "buttons": buttons });
+        let shown = buttons.len();
+        ask_on_own_thread(move || {
+            let answer = dialogs::rpc_dialog_message(&[argument], &app).ok()?;
+            // A dismissal is `null`; a click is the button's index, which must be one of the labels shown.
+            answer
+                .as_u64()
+                .map(|index| index as usize)
+                .filter(|index| *index < shown)
+        })
     }
+}
+
+/// Runs `show` (the native box, which waits for the user) on a thread named [`DIALOG_THREAD_NAME`] and answers
+/// what it answers through a one-shot slot, so the caller is never parked. A thread that would not start, and one
+/// that ended without answering (a panic), answer `None`: a failed dialog is never read as "Yes".
+fn ask_on_own_thread(
+    show: impl FnOnce() -> Option<usize> + Send + 'static,
+) -> gamelib_core::process::BoxFuture<Option<usize>> {
+    let (tx, rx) = hook_slot::<Option<usize>>();
+    let spawned = thread::Builder::new()
+        .name(DIALOG_THREAD_NAME.into())
+        .spawn(move || tx.send(show()));
+    if spawned.is_err() {
+        return Box::pin(std::future::ready(None));
+    }
+    Box::pin(async move { rx.await.flatten() })
 }
 
 /// The Rust-to-sidecar invoke channel the TS managers answer (88.2-18, D-26). Called as `[op, payload]`: 88.2's
@@ -2065,7 +2097,9 @@ mod tests {
         assert!(ctx.dialogs.is_none());
         let buttons = ["YES".to_string(), "NO".to_string()];
         assert_eq!(
-            gamelib_launch::prepare::dialogs::ask(&ctx, "title", "message", &buttons),
+            block_on(gamelib_launch::prepare::dialogs::ask(
+                &ctx, "title", "message", &buttons
+            )),
             None
         );
     }

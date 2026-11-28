@@ -52,7 +52,7 @@ pub async fn ask_force_uninstall(
         i18n.t("box.no", "No", &none),
         i18n.t("box.yes", "Yes", &none),
     ];
-    let answer = dialogs::ask(ctx, &title, &message, &buttons);
+    let answer = dialogs::ask(ctx, &title, &message, &buttons).await;
     if answer == Some(YES) {
         if let Some(hooks) = &ctx.hooks {
             if hooks.force_uninstall(runner, app_name).await.is_err() {

@@ -22,7 +22,9 @@
 //! The wine manager (refresh, list, install) and the alternative-wine discovery run in process through
 //! [`PrepareDeps`]; none of them goes back through the sidecar. The question is asked through the context's
 //! [`super::dialogs::LaunchDialogs`]: a dismissal is "No" (the last button, as the TS `showMessageBox` mapped it,
-//! T-88.1-34), and a context with no dialog source answers every question as a dismissal.
+//! T-88.1-34), and a context with no dialog source answers every question as a dismissal. So is a shutdown while the
+//! question is open (the question is a future that races the shutdown token), which ends in "User canceled the
+//! launch".
 //!
 //! D-20 quirks kept as the TS has them (todos filed by 88.1-04): `isMacSonomaOrHigher` tests the Darwin major
 //! against 14, so Ventura gets the Game Porting Toolkit; and a failed alternative-wine discovery escapes
@@ -154,7 +156,7 @@ fn wine_of(value: &Value) -> Option<WineInstallation> {
 
 /// `ContinueWithFoundWine`: the two-button question, `true` when the user answered Yes. A dismissal, any other
 /// button and a context with no dialog source are "No".
-fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &str) -> bool {
+async fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &str) -> bool {
     let i18n = &ctx.engine.i18n;
     let none = Map::<String, Value>::new();
     let title = i18n.t("box.warning.wine-change.title", "Wine not found!", &none);
@@ -177,7 +179,7 @@ fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &s
         i18n.t("box.yes", "Yes", &none),
         i18n.t("box.no", "No", &none),
     ];
-    dialogs::ask(ctx, &title, &message, &buttons) == Some(0)
+    dialogs::ask(ctx, &title, &message, &buttons).await == Some(0)
 }
 
 /// `downloadDefaultWine`: the wine to use when none installed works. Windows has none (`None`, no request). Else it
@@ -310,7 +312,7 @@ pub async fn check_wine_before_launch(
         .as_ref()
         .is_some_and(|wine| deps.valid_wine(wine));
     if let (true, Some(default_wine)) = (default_is_valid, default_wine) {
-        if continue_with_found_wine(ctx, &selected_name, &default_wine.name) {
+        if continue_with_found_wine(ctx, &selected_name, &default_wine.name).await {
             log_info(
                 ctx,
                 &format!("Changing wine version to {}", default_wine.name),
@@ -333,7 +335,7 @@ pub async fn check_wine_before_launch(
 
     match first {
         Some(first) if first_is_valid => {
-            if continue_with_found_wine(ctx, &selected_name, &first.name) {
+            if continue_with_found_wine(ctx, &selected_name, &first.name).await {
                 log_info(ctx, &format!("Changing wine version to {}", first.name));
                 return Ok(CheckWineReply::changes(first, None, log));
             }

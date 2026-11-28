@@ -38,6 +38,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
@@ -58,7 +59,7 @@ use gamelib_launch::prepare::check_wine::{
     check_wine_before_launch, download_default_wine, CheckWineArgs,
 };
 use gamelib_launch::prepare::deps::testing::{Call, ScriptedPrepareDeps};
-use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
+use gamelib_launch::prepare::dialogs::testing::{ScriptedDialogs, UnansweredDialogs};
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
 use gamelib_launch::prepare::epic::{
     check_epic_service_offline, epic_service_offline, Callback, Check, EpicService, StatusFailure,
@@ -890,7 +891,12 @@ struct TimelineDialogs {
 }
 
 impl LaunchDialogs for TimelineDialogs {
-    fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {
+    fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        buttons: &[String],
+    ) -> gamelib_core::process::BoxFuture<Option<usize>> {
         push(&self.timeline, "dialog".to_string());
         self.inner.ask(title, message, buttons)
     }
@@ -1301,7 +1307,9 @@ fn a_context_with_no_dialog_source_answers_every_question_as_a_dismissal() {
     assert!(ctx.dialogs.is_none());
     let buttons = ["Yes".to_string(), "No".to_string()];
     assert_eq!(
-        gamelib_launch::prepare::dialogs::ask(&ctx, "t", "m", &buttons),
+        runtime().block_on(gamelib_launch::prepare::dialogs::ask(
+            &ctx, "t", "m", &buttons
+        )),
         None
     );
     // And no window was raised for a question nobody saw.
@@ -1327,4 +1335,91 @@ fn a_context_with_no_dialog_source_answers_every_question_as_a_dismissal() {
         .unwrap();
     assert!(!reply.ok);
     assert!(reply.wine_version.is_none() && !reply.persist_game_wine);
+}
+
+/// A context over the rig's parts whose dialog source is asked and never answers (a user who has not clicked yet),
+/// and the question's recorder.
+fn unanswered_context(rig: &CheckRig) -> (LaunchCtx, Arc<UnansweredDialogs>) {
+    let dialogs = Arc::new(UnansweredDialogs::default());
+    let ctx = LaunchCtx::new(
+        rig.ctx.engine.clone(),
+        rig.ctx.knownfix.clone(),
+        rig.ctx.wine.clone(),
+        rig.ctx.info.clone(),
+    )
+    .with_dialogs(dialogs.clone());
+    (ctx, dialogs)
+}
+
+/// The inputs that reach the use-another-wine question: the game's wine is not valid and the default one is.
+fn wine_change_question_inputs<'a>(
+    ctx: &'a LaunchCtx,
+    host: &'a WineHost,
+) -> (ScriptedPrepareDeps<'a>, CheckWineArgs) {
+    let mut deps = ScriptedPrepareDeps::new(ctx, host);
+    deps.unlisted_wines_valid = false;
+    deps.default_wine = Some(wine_of(
+        &json!({"name": "Wine-Default-9.0", "type": "wine", "bin": "/d/wine", "wineserver": "/d/wineserver"}),
+    ));
+    deps.wine_validity
+        .insert("Wine-Default-9.0".to_string(), true);
+    let args = CheckWineArgs {
+        app_name: "app".to_string(),
+        runner: RunnerArg(Runner::Gog),
+        wine_version: json!({"name": "Wine-Game-8.0", "type": "wine", "bin": "/g/wine"}),
+        verbose_logs: false,
+        disable_logs: false,
+    };
+    (deps, args)
+}
+
+/// Yields until the dialog has been asked once, then begins the shutdown (cancels the token).
+async fn cancel_once_asked(dialogs: &UnansweredDialogs, token: CancellationToken) {
+    while dialogs.asked().len() != 1 {
+        tokio::task::yield_now().await;
+    }
+    token.cancel();
+}
+
+#[test]
+fn a_shutdown_while_the_wine_change_question_is_open_ends_the_op_and_releases_the_launch_registrant(
+) {
+    // The defect (88.1-REVIEW WR-04): the question parked the op's thread, so nothing polled the `select!` that
+    // races the shutdown token, and the `launch` registrant was held through the whole drain budget.
+    let rig = CheckRig::new(Platform::Linux, Vec::new());
+    let (ctx, dialogs) = unanswered_context(&rig);
+    let host = WineHost::default();
+    let (deps, args) = wine_change_question_inputs(&ctx, &host);
+    let token = ctx.engine.shutdown.token();
+
+    let (answer, ()) = runtime().block_on(async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(
+                gamelib_launch::guarded("launch_check_wine_before_launch", &ctx, async {
+                    check_wine_before_launch(&ctx, &deps, args, &host)
+                        .await
+                        .map_err(str::to_string)
+                        .and_then(|reply| serde_json::to_value(&reply).map_err(|e| e.to_string()))
+                }),
+                cancel_once_asked(&dialogs, token),
+            )
+        })
+        .await
+        .expect("the op did not end within 10 s of the shutdown")
+    });
+
+    assert_eq!(
+        answer,
+        Err("launch_check_wine_before_launch:shutdown".to_string())
+    );
+    assert!(
+        ctx.engine
+            .shutdown
+            .drain(Duration::from_millis(50))
+            .is_empty(),
+        "a registrant is still held after the op ended"
+    );
+    let asked = dialogs.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].title, "Wine not found!");
 }
