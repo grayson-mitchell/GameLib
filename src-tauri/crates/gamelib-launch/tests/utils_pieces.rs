@@ -727,6 +727,63 @@ fn the_status_request_is_one_json_get_and_the_offline_app_makes_none() {
     assert!(!lines[0].1.contains("epicgames"));
 }
 
+/// The live evidence for D-27 (`recorded/epic_status/live-components-2026-11-28`, a hand-recorded case whose
+/// `NOTE.md` names the URL and the fetch date): the three services the launcher asks about are listed, and the
+/// check answers by the rule from each one's recorded status. Nothing from the response body is printed.
+#[test]
+fn live_components_response_lists_the_three_services_and_answers_by_the_rule() {
+    const CASE: &str = "live-components-2026-11-28";
+    const STATUSES: [&str; 5] = [
+        "operational",
+        "degraded_performance",
+        "partial_outage",
+        "major_outage",
+        "under_maintenance",
+    ];
+    let body = read_json(
+        &fixtures()
+            .join("recorded/epic_status")
+            .join(CASE)
+            .join("body-1.json"),
+    );
+    let components = body["components"].as_array().expect("a components list");
+    // Every status the live endpoint sent is one of the documented words, and never the literal `major`.
+    for component in components {
+        let status = component["status"].as_str().expect("a status text");
+        assert!(STATUSES.contains(&status), "an undocumented status word");
+    }
+    for service in [
+        EpicService::EpicGamesStore,
+        EpicService::Fortnite,
+        EpicService::RocketLeague,
+    ] {
+        let listed: Vec<&str> = components
+            .iter()
+            .filter(|component| component["name"] == service.name())
+            .map(|component| component["status"].as_str().unwrap())
+            .collect();
+        assert!(!listed.is_empty(), "{} is not listed", service.name());
+        // The first listed entry decides, as in the check.
+        let status = listed[0];
+        let want_offline = status == "major_outage";
+        let rig = Rig::new(CASE, true);
+        let got = runtime().block_on(epic_service_offline(&rig.ctx, service));
+        assert_eq!(
+            got,
+            want_offline,
+            "{} answered by its status",
+            service.name()
+        );
+        // The one recorded GET was made, and an operational service logs and shows nothing.
+        rig.replay.finish().unwrap();
+        assert_eq!(rig.ui.events().len(), usize::from(want_offline));
+        assert_eq!(rig.log.lines().len(), 0);
+        if status == "operational" {
+            assert!(!got, "{} is operational, so online", service.name());
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // golden/check_wine
 // ---------------------------------------------------------------------------------------------
