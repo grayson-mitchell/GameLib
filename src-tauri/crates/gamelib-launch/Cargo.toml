@@ -34,6 +34,10 @@ serde_json = "1"
 # stub-game binary's `shell` mode also builds a context over one, as the CLI does (88.2-10). A workspace crate
 # already in the lockfile (gamelib-engine and gamelib-info depend on it too).
 gamelib-store = { path = "../gamelib-store" }
+# The name hash in a launch's file stem (its capture file and its record), and the tree snapshot of the
+# prepare_wine replay's tests. Not a security control. Already locked (gamelib-engine, gamelib-wine and
+# gamelib-knownfix hash with it), so no new crate enters the tree.
+sha2 = "0.10"
 
 # The command-line echo stub (`GetCommandLineW`) behind tests/windows_quoting.rs (88.2-14). windows-sys 0.61.2 is
 # already locked for gamelib-proc, steamfiles, steampoll, depot and info, and `Win32_System_Environment` is a
@@ -75,9 +79,6 @@ gamelib-i18n = { path = "../gamelib-i18n" }
 # quote is `None` rather than a typed error, `#` starts a comment, join quotes differently), so the
 # builders carry a port of the npm lexer and this crate is the differential reference in a unit test.
 shlex = "2"
-# The tree snapshot of the prepare_wine replay hashes files the way the TS snapshot does. Already locked
-# (gamelib-engine, gamelib-wine and gamelib-knownfix hash with it), so no new crate enters the tree.
-sha2 = "0.10"
 # The window-raise replay runs the raiser on a paused tokio clock (88.3-13), as the other crates's replays do.
 tokio = { version = "1", features = ["test-util"] }
 

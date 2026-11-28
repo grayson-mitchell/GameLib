@@ -1,7 +1,7 @@
 //! The private capture file a game's stdout and stderr go to, and the tailer that reads it (D-29, the
 //! D-30 interim).
 //!
-//! The file is `<app_folder>/launches/<runner>-<appName>.out`, created by GameLib (mode 0600 on unix) and
+//! The file is `<app_folder>/launches/<runner>-<safe appName>-<hash>.out` ([`launch_file_stem`]), created by GameLib (mode 0600 on unix) and
 //! truncated before the game is spawned. The game's two streams share the one file, so a chunk read from
 //! it cannot be told apart by pipe: the runner reports every chunk as stdout.
 //!
@@ -41,20 +41,58 @@ pub fn safe_name(name: &str) -> String {
         .collect()
 }
 
-/// `<app_folder>/launches/<runner>-<safe app name>.out`.
+/// The stem a launch's files share (its capture file and its record): `<label>-<safe tail>-<hash>`.
+/// `<safe tail>` is [`safe_name`] of `name`, cut to its last 100 characters (a wine prefix path is a long
+/// name). `<hash>` is the first 6 bytes of SHA-256 over the whole unsanitized name, as 12 lowercase hex
+/// characters, so `a b` and `a_b`, or two long names that share their last 100, never share a file. It is
+/// not a security control: 48 bits tell a library's names apart, and a crafted collision costs only a shared
+/// file. The hash must stay stable: the boot scan compares a record's path with the one its fields compute,
+/// so a change would orphan the records of games running across an upgrade (pinned by a test).
+pub fn launch_file_stem(label: &str, name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+
+    let safe = safe_name(name);
+    let count = safe.chars().count();
+    let tail: String = safe.chars().skip(count.saturating_sub(100)).collect();
+    let digest = Sha256::digest(name.as_bytes());
+    let mut hash = String::with_capacity(12);
+    for byte in &digest[..6] {
+        let _ = write!(hash, "{byte:02x}");
+    }
+    format!("{label}-{tail}-{hash}")
+}
+
+/// `<app_folder>/launches/<runner>-<safe app name>-<hash>.out` (see [`launch_file_stem`]).
 pub fn capture_file(app_folder: &Path, runner: RunnerName, app_name: &str) -> PathBuf {
     capture_file_labelled(app_folder, runner.as_str(), app_name)
 }
 
-/// [`capture_file`] for a run known by a label that is not a store runner (a wine command's `wine`). A
-/// name longer than 100 characters keeps its last 100 (a wine prefix path is a long name).
+/// [`capture_file`] for a run known by a label that is not a store runner (a wine command's `wine`).
 pub fn capture_file_labelled(app_folder: &Path, label: &str, name: &str) -> PathBuf {
-    let safe = safe_name(name);
-    let count = safe.chars().count();
-    let tail: String = safe.chars().skip(count.saturating_sub(100)).collect();
     app_folder
         .join("launches")
-        .join(format!("{label}-{tail}.out"))
+        .join(format!("{}.out", launch_file_stem(label, name)))
+}
+
+/// Every capture file a launch of `app_name` under `runner` may have written: the runner arm's, and for a
+/// `sideload` also the Wine arm's (`wine-<app name>`), because a `wine` run belongs to the `sideload` session
+/// of the same app name (`funnel::session::matches_run`, the rule this mirrors). It is the one place that maps
+/// a launch record's fields to its capture files: a re-adopted game's output is found through it.
+pub fn capture_files_of_launch(
+    app_folder: &Path,
+    runner: RunnerName,
+    app_name: &str,
+) -> Vec<PathBuf> {
+    let mut files = vec![capture_file(app_folder, runner, app_name)];
+    if runner == RunnerName::Sideload {
+        files.push(capture_file_labelled(
+            app_folder,
+            crate::runner::wine_command::WINE_RUNNER,
+            app_name,
+        ));
+    }
+    files
 }
 
 /// [`capture_file`] under the context's app folder.
@@ -227,11 +265,52 @@ mod tests {
         let path = capture_file(Path::new("/app"), RunnerName::Gog, "../x");
         assert_eq!(
             path,
-            Path::new("/app").join("launches").join("gog-.._x.out")
+            Path::new("/app")
+                .join("launches")
+                .join("gog-.._x-d6b96a97d147.out")
         );
         assert_eq!(
             path.parent(),
             Some(Path::new("/app").join("launches").as_path())
+        );
+    }
+
+    #[test]
+    fn the_launch_file_stem_is_pinned() {
+        // A change of the hash would orphan the records of games running across an upgrade: the boot scan
+        // compares a record's path with the one its fields compute.
+        assert_eq!(launch_file_stem("gog", "a b"), "gog-a_b-c8687a08aa5d");
+        assert_eq!(launch_file_stem("gog", "a_b"), "gog-a_b-648fa9b31bc7");
+    }
+
+    #[test]
+    fn distinct_names_get_distinct_launch_files() {
+        let app = Path::new("/app");
+        let one = capture_file(app, RunnerName::Gog, "a b");
+        let two = capture_file(app, RunnerName::Gog, "a_b");
+        assert_ne!(one, two);
+        assert_eq!(one, capture_file(app, RunnerName::Gog, "a b"));
+        // Two names over 100 characters that share their last 100 stay apart: the hash covers the whole name.
+        let tail = "x".repeat(100);
+        let long_a = capture_file(app, RunnerName::Gog, &format!("a{tail}"));
+        let long_b = capture_file(app, RunnerName::Gog, &format!("b{tail}"));
+        assert_ne!(long_a, long_b);
+        assert_eq!(long_a.parent(), Some(app.join("launches").as_path()));
+    }
+
+    #[test]
+    fn a_launch_has_one_capture_per_arm() {
+        let app = Path::new("/app");
+        assert_eq!(
+            capture_files_of_launch(app, RunnerName::Sideload, "alpha"),
+            vec![
+                capture_file(app, RunnerName::Sideload, "alpha"),
+                capture_file_labelled(app, crate::runner::wine_command::WINE_RUNNER, "alpha"),
+            ]
+        );
+        assert_eq!(
+            capture_files_of_launch(app, RunnerName::Gog, "alpha"),
+            vec![capture_file(app, RunnerName::Gog, "alpha")]
         );
     }
 

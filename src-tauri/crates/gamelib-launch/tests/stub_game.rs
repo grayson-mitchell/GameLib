@@ -1169,13 +1169,18 @@ async fn a_game_run_with_no_session_writes_no_record() {
     strays.add(recorded_pids(&pids_file, 1).expect("the game's pid")[0]);
     assert_eq!(result.error, None);
     assert!(!stub_record_path(&home).exists());
-    assert!(!home
-        .root()
-        .join(".config")
-        .join("GameLib")
-        .join("launches")
-        .join("sideload-stubapp.json")
-        .exists());
+    // No record of any name: the launches folder holds no `.json` (it may not exist at all).
+    let launches = home.root().join(".config").join("GameLib").join("launches");
+    let records: Vec<String> = std::fs::read_dir(&launches)
+        .into_iter()
+        .flatten()
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".json"))
+        .collect();
+    assert!(
+        records.is_empty(),
+        "a run with no session wrote {records:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

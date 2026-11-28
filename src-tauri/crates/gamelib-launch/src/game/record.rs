@@ -1,4 +1,4 @@
-//! The per-launch record (88.3-07, D-08): `<appFolder>/launches/<runner>-<safe app name>.json`, a plain file
+//! The per-launch record (88.3-07, D-08): `<appFolder>/launches/<runner>-<safe app name>-<hash>.json`, a plain file
 //! (not a store kind, RESEARCH A1) that a funnel launch writes when its game spawns and deletes when the funnel
 //! ends the session normally. After a crash it is what the next start has to find the game again: the leader's
 //! pid and start stamp, the process group, and the live members seen while GameLib ran (Pitfall 10: the Wine
@@ -24,7 +24,7 @@ use gamelib_proc::adopt::{snapshot_members, Member};
 use gamelib_proc::probe;
 use serde::{Deserialize, Serialize};
 
-use super::capture::safe_name;
+use super::capture::launch_file_stem;
 use super::registry::GameEntry;
 use crate::ctx::LaunchCtx;
 use crate::funnel::session::SessionId;
@@ -130,11 +130,13 @@ fn io_error(e: io::Error) -> RecordError {
     RecordError::Io(e.kind())
 }
 
-/// `<app_folder>/launches/<runner>-<safe app name>.json`, the file name built the way the capture file's is.
+/// `<app_folder>/launches/<runner>-<safe app name>-<hash>.json`: the stem is the capture file's
+/// ([`launch_file_stem`]), so two names that sanitize alike never share a record.
 pub fn record_path(app_folder: &Path, runner: RunnerName, app_name: &str) -> PathBuf {
-    app_folder
-        .join("launches")
-        .join(format!("{}-{}.json", runner.as_str(), safe_name(app_name)))
+    app_folder.join("launches").join(format!(
+        "{}.json",
+        launch_file_stem(runner.as_str(), app_name)
+    ))
 }
 
 /// The folder the record goes in: made (0700 on unix) when missing, refused when it is a symlink.
@@ -394,7 +396,21 @@ mod tests {
         assert_eq!(path.parent(), Some(Path::new("/app/launches")));
         assert_eq!(
             path.file_name().and_then(|n| n.to_str()),
-            Some("gog-.._.._etc_pass_wd.json")
+            Some("gog-.._.._etc_pass_wd-45df5a2ef851.json")
+        );
+    }
+
+    #[test]
+    fn a_record_and_its_capture_share_a_stem_and_distinct_names_stay_apart() {
+        use crate::game::capture::capture_file;
+        let app = Path::new("/app");
+        assert_eq!(
+            record_path(app, RunnerName::Sideload, "alpha").file_stem(),
+            capture_file(app, RunnerName::Sideload, "alpha").file_stem()
+        );
+        assert_ne!(
+            record_path(app, RunnerName::Gog, "a b"),
+            record_path(app, RunnerName::Gog, "a_b")
         );
     }
 
@@ -410,7 +426,12 @@ mod tests {
             .expect("dir")
             .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(names, vec!["sideload-alpha.json".to_string()]);
+        let expected = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(names, vec![expected]);
         remove_record(&path).expect("removes");
         remove_record(&path).expect("a second removal is fine");
         assert!(!path.exists());
