@@ -50,7 +50,7 @@ import {
 
 const SLICE = 'classify'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const CLASSIFY_FLOOR = 49
+const CLASSIFY_FLOOR = 52
 
 interface ClassifyCase {
   id: string
@@ -84,9 +84,12 @@ const STATUS_TRANSCRIPTS = [
   'list-network-down'
 ] as const
 
-/** The 91-03 dry-run and failure transcripts a launch could end in. 91-07 adds the 91-04 dry-runs. */
+/** The 91-03 dry-run and failure transcripts a launch could end in, and (91-07) the 91-04 dry-runs and lifecycle failure. */
 const LAUNCH_TRANSCRIPTS = [
   'launch-dry-run-not-installed',
+  'launch-dry-run-installed',
+  'launch-dry-run-no-bottle',
+  'install-unknown-app',
   'status-json',
   'status-json-expired-token',
   'list-third-party-expired-token',

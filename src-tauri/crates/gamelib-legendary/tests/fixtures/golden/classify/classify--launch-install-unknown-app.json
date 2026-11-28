@@ -1,0 +1,12 @@
+{
+  "fn": "classifyLegendaryLaunchFailure",
+  "transcript": "install-unknown-app",
+  "source": "real",
+  "capCharacters": 16000,
+  "capturedCharacters": 165,
+  "input": {
+    "errored": true,
+    "aborted": false
+  },
+  "output": null
+}
