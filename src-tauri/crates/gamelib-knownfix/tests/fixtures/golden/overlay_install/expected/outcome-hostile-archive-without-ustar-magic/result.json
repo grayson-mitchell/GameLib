@@ -3,8 +3,8 @@
     {
       "op": "ensure",
       "entryId": "test-overlay-1",
-      "pins": "hostile-dotdot",
-      "fetch": "hostile-dotdot",
+      "pins": "hostile-no-magic",
+      "fetch": "hostile-no-magic",
       "timeoutMs": null,
       "calls": [
         {

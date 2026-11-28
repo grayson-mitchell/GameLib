@@ -3,8 +3,8 @@
     {
       "op": "ensure",
       "entryId": "test-overlay-1",
-      "pins": "hostile-ts-shape",
-      "fetch": "hostile-ts-shape",
+      "pins": "hostile-dotdot",
+      "fetch": "hostile-dotdot",
       "timeoutMs": null,
       "calls": [
         {

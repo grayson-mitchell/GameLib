@@ -139,8 +139,8 @@
     "steps": [
       {
         "op": "ensure",
-        "fetch": "hostile-ts-shape",
-        "pins": "hostile-ts-shape"
+        "fetch": "hostile-dotdot",
+        "pins": "hostile-dotdot"
       }
     ]
   },
@@ -264,12 +264,12 @@
     ]
   },
   {
-    "id": "outcome-hostile-archive-with-a-real-dotdot-entry",
+    "id": "outcome-hostile-archive-without-ustar-magic",
     "steps": [
       {
         "op": "ensure",
-        "fetch": "hostile-dotdot",
-        "pins": "hostile-dotdot"
+        "fetch": "hostile-no-magic",
+        "pins": "hostile-no-magic"
       }
     ]
   },

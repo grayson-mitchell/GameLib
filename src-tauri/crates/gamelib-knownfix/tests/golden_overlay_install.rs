@@ -45,7 +45,9 @@ use gamelib_knownfix::catalogue::{
 };
 use gamelib_knownfix::ctx::{KnownFixCtx, OverlayInstalls};
 use gamelib_knownfix::jsvalue::JsValue;
-use gamelib_knownfix::overlay::archive::{build_overlay_tar_gz, OverlayArchiveFile};
+use gamelib_knownfix::overlay::archive::{
+    build_overlay_tar_gz, read_overlay_tar_gz, OverlayArchiveFile,
+};
 use gamelib_knownfix::overlay::env::{
     append_path_list, env_options_of, format_known_fix_env_line, last_env_option,
     log_known_fix_env, profile_overlay_env_with, resolve_overlay_env, validate_overlay_entries,
@@ -172,8 +174,9 @@ fn seal(h: &mut [u8; 512]) {
     put(h, 148, &format!("{sum:06o}\0 "));
 }
 
-/// A well-formed ustar archive whose one entry is named `../x`.
-fn hostile_dotdot() -> Vec<u8> {
+/// One entry named `../x` with a one byte size, then its data block and the end of the archive. `ustar`
+/// writes the magic at 257 and the version at 263; without it both stay zero.
+fn hostile_archive(ustar: bool) -> Vec<u8> {
     let mut h = [0u8; 512];
     put(&mut h, 0, "../x");
     put(&mut h, 100, "0000644\0");
@@ -183,8 +186,10 @@ fn hostile_dotdot() -> Vec<u8> {
     put(&mut h, 136, "00000000000\0");
     put(&mut h, 148, "        ");
     put(&mut h, 156, "0");
-    put(&mut h, 257, "ustar\0");
-    put(&mut h, 263, "00");
+    if ustar {
+        put(&mut h, 257, "ustar\0");
+        put(&mut h, 263, "00");
+    }
     seal(&mut h);
     let mut tar = h.to_vec();
     tar.extend(std::iter::repeat(0x78).take(512));
@@ -192,30 +197,23 @@ fn hostile_dotdot() -> Vec<u8> {
     gz_stored(&tar)
 }
 
-/// The hostile archive of the TS install test as it builds it: the header run `0ustar\0` + `00` lands at
-/// offset 156, so the magic at 257 stays zero and the reader refuses it for its magic.
-fn hostile_ts_shape() -> Vec<u8> {
-    let mut h = [0u8; 512];
-    put(&mut h, 0, "../x");
-    put(&mut h, 100, "0000644\0");
-    put(&mut h, 108, "0000000\0");
-    put(&mut h, 116, "0000000\0");
-    put(&mut h, 124, "00000000001\0");
-    put(&mut h, 136, "00000000000\0");
-    put(&mut h, 148, "        ");
-    put(&mut h, 156, "0ustar\u{0}00");
-    seal(&mut h);
-    let mut tar = h.to_vec();
-    tar.extend(std::iter::repeat(0x78).take(512));
-    tar.extend(std::iter::repeat(0).take(1024));
-    gz_stored(&tar)
+/// A well-formed ustar archive whose one entry is named `../x`. The reader passes its checksum, magic and
+/// typeflag and refuses the name with the path check.
+fn hostile_dotdot() -> Vec<u8> {
+    hostile_archive(true)
+}
+
+/// The same header with the magic and version left zero. The reader refuses it for its magic before it reads
+/// the name; it is the install-level twin of overlay_archive's `rejects non-ustar and GNU magic`.
+fn hostile_no_magic() -> Vec<u8> {
+    hostile_archive(false)
 }
 
 /// The fixtures one case installs from.
 struct Fixture {
     payload: Vec<OverlayArchiveFile>,
     good: Vec<u8>,
-    ts_shape: Vec<u8>,
+    no_magic: Vec<u8>,
     dotdot: Vec<u8>,
 }
 
@@ -225,7 +223,7 @@ impl Fixture {
         Fixture {
             good: build_overlay_tar_gz(&payload).unwrap(),
             payload,
-            ts_shape: hostile_ts_shape(),
+            no_magic: hostile_no_magic(),
             dotdot: hostile_dotdot(),
         }
     }
@@ -271,7 +269,7 @@ impl Fixture {
                 e.archive_size = self.good.len() as u64 + 1;
                 (e, self.good.clone())
             }
-            "hostile-ts-shape" => (self.entry_for(&self.ts_shape, id), self.ts_shape.clone()),
+            "hostile-no-magic" => (self.entry_for(&self.no_magic, id), self.no_magic.clone()),
             "hostile-dotdot" => (self.entry_for(&self.dotdot, id), self.dotdot.clone()),
             _ => (self.entry_for(&self.good, id), self.good.clone()),
         }
@@ -748,7 +746,7 @@ impl Run<'_> {
                 "reject" => Answer::Reject,
                 "never" => Answer::Never,
                 "wrong-bytes" => Answer::Bytes(vec![0x78; self.fixture.good.len()]),
-                "hostile-ts-shape" => Answer::Bytes(self.fixture.ts_shape.clone()),
+                "hostile-no-magic" => Answer::Bytes(self.fixture.no_magic.clone()),
                 "hostile-dotdot" => Answer::Bytes(self.fixture.dotdot.clone()),
                 _ => Answer::Bytes(self.fixture.good.clone()),
             };
@@ -1202,6 +1200,103 @@ fn the_cases_split_into_18_install_cases_and_23_env_cases() {
     let cases = load_cases();
     let install = cases.iter().filter(|c| is_install_case(c)).count();
     assert_eq!((install, cases.len() - install), (18, 23));
+}
+
+/// Every install case that pins a hostile archive, with the reason the reader gives for refusing it. A new
+/// hostile case has to declare the check that refuses it here, or the scan below fails.
+const HOSTILE_CASES: [(&str, &str); 2] = [
+    (
+        "knownFixOverlayInstall--ensureoverlayinstalled-refuses-a-hostile-archive-whose-sha-matches-the-pin",
+        "\"..\" path segment: ../x",
+    ),
+    (
+        "outcome-hostile-archive-without-ustar-magic",
+        "not a POSIX ustar entry",
+    ),
+];
+
+/// The goldens of a hostile case say the reader refused it for the check the case is named for. This reads
+/// the real reader over the case's pinned archive, so it holds on every leg, unlike the unix-only replay.
+#[test]
+fn each_hostile_case_is_refused_by_the_check_it_is_named_for() {
+    let cases = load_cases();
+    for (id, reason) in HOSTILE_CASES {
+        let case = cases
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("{id}: no such case in cases.json"));
+        let steps = case["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 1, "{id}: one step");
+        let step = &steps[0];
+        assert_eq!(step["op"], "ensure", "{id}");
+        assert_eq!(step["pins"], step["fetch"], "{id}: pins and fetch differ");
+        let kind = step["pins"].as_str().unwrap();
+        let fixture = Fixture::new(case);
+        let (_, archive) = fixture.pinned(kind, FIXTURE_ID);
+        let expected: Vec<(String, u64)> = fixture
+            .payload
+            .iter()
+            .map(|f| (f.path.clone(), f.data.len() as u64))
+            .collect();
+        let want = format!("overlay archive: {reason}");
+        assert_eq!(
+            read_overlay_tar_gz(&archive, &expected, 1 << 20),
+            Err(want.clone()),
+            "{id}: the reader refuses the pinned archive for another check"
+        );
+
+        let dir = golden_dir().join("expected").join(id);
+        let events = read_json(&dir.join("events.json"));
+        assert_eq!(
+            events,
+            json!([{
+                "step": 0,
+                "level": "warning",
+                "prefix": "Backend",
+                "text": format!(
+                    "test: overlay {FIXTURE_ID} not installed ({want}); launching without it"
+                ),
+            }]),
+            "{id}: events.json"
+        );
+        let result = read_json(&dir.join("result.json"));
+        let got = &result["steps"][0];
+        assert_eq!(got["pins"], step["pins"], "{id}: result pins");
+        assert_eq!(got["fetch"], step["fetch"], "{id}: result fetch");
+        assert_eq!(got["escapedFileExists"], false, "{id}: escapedFileExists");
+        assert_eq!(got["leftovers"], json!([]), "{id}: leftovers");
+    }
+
+    let mut hostile_steps = 0;
+    for case in &cases {
+        for step in case["steps"].as_array().unwrap() {
+            if step["op"] == "ensure"
+                && step["fetch"].as_str().unwrap_or("").starts_with("hostile-")
+            {
+                hostile_steps += 1;
+                assert!(
+                    HOSTILE_CASES.iter().any(|(id, _)| case["id"] == *id),
+                    "{}: a hostile case with no declared refusal",
+                    case["id"]
+                );
+            }
+        }
+    }
+    assert_eq!(hostile_steps, HOSTILE_CASES.len());
+}
+
+#[test]
+fn every_case_has_an_expected_folder_of_its_own_id() {
+    use std::collections::BTreeSet;
+    let ids: BTreeSet<String> = load_cases()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap().to_string())
+        .collect();
+    let folders: BTreeSet<String> = std::fs::read_dir(golden_dir().join("expected"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(folders, ids, "expected folders differ from case ids");
 }
 
 #[test]
