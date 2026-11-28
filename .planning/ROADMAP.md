@@ -1267,11 +1267,11 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 20 plans (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 1/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
 **Wave 1**
-- [ ] 91-01-PLAN.md — the live gate contract 91-HUMAN-UAT.md (run at the end of 91.1) with its Structural Reachability Review
+- [x] 91-01-PLAN.md — the live gate contract 91-HUMAN-UAT.md (run at the end of 91.1) with its Structural Reachability Review
 - [ ] 91-02-PLAN.md — gamelib-legendary and -cli scaffold, dispatch contract, the transcript-replaying stub binary
 - [ ] 91-03-PLAN.md — capture tool, redaction, leak test, real read-only and failure transcripts, default capture title
 - [ ] 91-05-PLAN.md — Epic status counts `major_outage` as offline (D-27), folded todo closed
