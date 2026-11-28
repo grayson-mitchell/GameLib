@@ -1,6 +1,7 @@
 //! What the runner writes to and reads from while a child runs: the log hand-off (the caller's log
 //! writers, as typed targets), the log sink they go through, the output sink a caller that watches the
-//! stream is given, and the 50-chunk window the result is built from (88.2-07, D-02, D-30 interim).
+//! stream is given, and the byte window the result is built from: the last 4 MiB of each stream
+//! (88.2-07, D-02, D-30 interim; counted in bytes since quick 261128-spr).
 //!
 //! Every log entry here is a `gamelib_log` entry for a typed target, never a path; the sink is the one
 //! seam, so the app writes through `gamelib-log` and a test records.
@@ -185,50 +186,66 @@ impl OutputSink for UiOutputSink {
     }
 }
 
-/// How many chunks a result keeps.
-pub const WINDOW_CHUNKS: usize = 50;
+/// How many bytes of each stream a result keeps: 4 MiB, just above 50 reads of 64 KiB (the old
+/// window's worst case, about 3.2 MiB), so a reply the old window held whole is not cut.
+pub const WINDOW_BYTES: usize = 4 * 1024 * 1024;
 
-/// `memoryLog`: the last [`WINDOW_CHUNKS`] chunks (a chunk, not a line and not a byte count; a chunk
-/// may be multi-line, and a run that writes more than 64 KiB in one read keeps all of it).
+/// `memoryLog` counted in bytes (quick 261128-spr): the raw text of one stream as it arrives, of which
+/// a result keeps the last [`WINDOW_BYTES`], cut forward to a UTF-8 character boundary. A result is a
+/// pure function of the stream, so where the operating system cut the pipe into reads does not change
+/// it.
+///
+/// Memory stays at the cap plus one read: a push appends the read and drops whole front reads while the
+/// reads behind them still hold the cap. The cut to the cap itself happens when a result is read.
 #[derive(Debug, Default)]
-pub struct ChunkWindow {
-    chunks: VecDeque<String>,
+pub struct ByteWindow {
+    reads: VecDeque<String>,
+    bytes: usize,
 }
 
-impl ChunkWindow {
-    pub fn new() -> ChunkWindow {
-        ChunkWindow::default()
+impl ByteWindow {
+    pub fn new() -> ByteWindow {
+        ByteWindow::default()
     }
 
-    /// Keeps `chunk` as is.
-    pub fn push_raw(&mut self, chunk: &str) {
-        self.chunks.push_back(chunk.to_string());
-        if self.chunks.len() > WINDOW_CHUNKS {
-            self.chunks.pop_front();
+    /// Keeps `text` as it arrived (an empty read adds nothing).
+    pub fn push(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.reads.push_back(text.to_string());
+        self.bytes += text.len();
+        while let Some(front) = self.reads.front() {
+            if self.bytes - front.len() < WINDOW_BYTES {
+                break;
+            }
+            self.bytes -= front.len();
+            self.reads.pop_front();
         }
     }
 
-    /// Keeps `chunk` with the whitespace JavaScript's `trim` strips taken off both ends (a blank chunk
-    /// is kept as an empty one, so it still takes a place in the window).
-    pub fn push_trimmed(&mut self, chunk: &str) {
-        self.push_raw(chunk.trim_matches(is_js_space));
+    /// The last [`WINDOW_BYTES`] of the stream, untrimmed, starting on a character boundary.
+    pub fn text(&self) -> String {
+        let all = self.reads.iter().map(String::as_str).collect::<String>();
+        if all.len() <= WINDOW_BYTES {
+            return all;
+        }
+        let mut cut = all.len() - WINDOW_BYTES;
+        while !all.is_char_boundary(cut) {
+            cut += 1;
+        }
+        all[cut..].to_string()
     }
 
-    /// The window oldest first, joined by `separator`.
-    pub fn join(&self, separator: &str) -> String {
-        self.chunks
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .join(separator)
+    /// [`ByteWindow::text`] with the whitespace JavaScript's `trim` strips taken off both ends, once.
+    pub fn trimmed(&self) -> String {
+        self.text().trim_matches(is_js_space).to_string()
     }
 
-    pub fn len(&self) -> usize {
-        self.chunks.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.chunks.is_empty()
+    /// The bytes held in memory (at most [`WINDOW_BYTES`] plus the largest single read).
+    #[cfg(test)]
+    fn held_bytes(&self) -> usize {
+        self.reads.iter().map(String::len).sum()
     }
 }
 
@@ -236,26 +253,112 @@ impl ChunkWindow {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_window_keeps_the_last_fifty_chunks_oldest_first() {
-        let mut window = ChunkWindow::new();
-        for i in 0..60 {
-            window.push_raw(&i.to_string());
+    /// The characters a split has to keep whole: multi-byte letters, CJK, an emoji, CRLF, a tab, U+0085
+    /// (not JS whitespace) and U+FEFF (JS whitespace) at both ends and inside.
+    const SPLIT_STREAM: &str =
+        "\u{FEFF}\t \r\ncafé 日本語 \u{1F600} x\u{0085}y\r\n\u{FEFF}{\"k\": \"naïve Ж\"}\n\t\u{FEFF}";
+
+    fn window_of(reads: &[&str]) -> ByteWindow {
+        let mut window = ByteWindow::new();
+        for read in reads {
+            window.push(read);
         }
-        assert_eq!(window.len(), 50);
-        assert!(window.join(",").starts_with("10,11,"));
-        assert!(window.join(",").ends_with(",59"));
+        window
+    }
+
+    /// Every way of cutting `stream` the test is about, as lists of reads.
+    fn splits(stream: &str) -> Vec<Vec<&str>> {
+        let bounds: Vec<usize> = stream
+            .char_indices()
+            .map(|(i, _)| i)
+            .chain(std::iter::once(stream.len()))
+            .collect();
+        let mut out = vec![vec![stream]];
+        out.push(bounds.windows(2).map(|w| &stream[w[0]..w[1]]).collect());
+        for n in [2usize, 3, 5] {
+            let picks: Vec<usize> = bounds.iter().copied().step_by(n).collect();
+            let mut cuts = picks;
+            if *cuts.last().unwrap() != stream.len() {
+                cuts.push(stream.len());
+            }
+            out.push(cuts.windows(2).map(|w| &stream[w[0]..w[1]]).collect());
+        }
+        for at in &bounds {
+            out.push(vec![&stream[..*at], &stream[*at..]]);
+        }
+        out
     }
 
     #[test]
-    fn a_trimmed_push_strips_js_whitespace_and_keeps_a_blank_chunk_as_a_place() {
-        let mut window = ChunkWindow::new();
-        window.push_trimmed("  a\n");
-        window.push_trimmed("\n \n");
-        window.push_trimmed("\u{0085}b\u{FEFF}");
-        assert_eq!(window.len(), 3);
-        // U+0085 is not JS whitespace, U+FEFF is.
-        assert_eq!(window.join("|"), "a||\u{0085}b");
+    fn one_stream_gives_one_answer_however_it_was_cut_into_reads() {
+        let want_trimmed = SPLIT_STREAM.trim_matches(is_js_space);
+        assert_ne!(
+            want_trimmed, SPLIT_STREAM,
+            "the stream must have edge whitespace"
+        );
+        for reads in splits(SPLIT_STREAM) {
+            let window = window_of(&reads);
+            assert_eq!(window.text(), SPLIT_STREAM, "reads: {reads:?}");
+            assert_eq!(window.trimmed(), want_trimmed, "reads: {reads:?}");
+        }
+    }
+
+    #[test]
+    fn a_result_is_the_raw_tail_trimmed_once() {
+        let window = window_of(&["  a\n", "\n \n", "\u{0085}b\u{FEFF}"]);
+        // U+0085 is not JS whitespace, U+FEFF is; whitespace inside is kept.
+        assert_eq!(window.text(), "  a\n\n \n\u{0085}b\u{FEFF}");
+        assert_eq!(window.trimmed(), "a\n\n \n\u{0085}b");
+
+        let window = window_of(&["{\"title\": \"Alpha", " Game\"}\n"]);
+        assert_eq!(window.trimmed(), "{\"title\": \"Alpha Game\"}");
+
+        let empty = ByteWindow::new();
+        assert_eq!(empty.text(), "");
+        assert_eq!(empty.trimmed(), "");
+    }
+
+    #[test]
+    fn a_stream_over_the_cap_keeps_its_last_four_mib_cut_on_a_character_boundary() {
+        let mut stream = "a".repeat(WINDOW_BYTES);
+        stream.push_str(&"é".repeat(WINDOW_BYTES / 2 + 1));
+        stream.push('z');
+        let raw_cut = stream.len() - WINDOW_BYTES;
+        assert!(
+            !stream.is_char_boundary(raw_cut),
+            "the raw cut must fall inside an é"
+        );
+        let cut = (raw_cut..).find(|i| stream.is_char_boundary(*i)).unwrap();
+        let want = &stream[cut..];
+        assert!(want.len() <= WINDOW_BYTES && want.len() >= WINDOW_BYTES - 3);
+        assert!(want.ends_with('z'));
+
+        // Reads of 64 KiB and of 1000 bytes, each cut at the next character boundary.
+        let sized = |size: usize| {
+            let mut reads = Vec::new();
+            let mut start = 0;
+            while start < stream.len() {
+                let mut end = (start + size).min(stream.len());
+                while !stream.is_char_boundary(end) {
+                    end += 1;
+                }
+                reads.push(&stream[start..end]);
+                start = end;
+            }
+            reads
+        };
+        let largest = |reads: &[&str]| reads.iter().map(|r| r.len()).max().unwrap();
+        for reads in [vec![stream.as_str()], sized(64 * 1024), sized(1000)] {
+            let window = window_of(&reads);
+            assert_eq!(window.text(), want);
+            assert!(
+                window.held_bytes() <= WINDOW_BYTES + largest(&reads),
+                "held {} bytes",
+                window.held_bytes()
+            );
+        }
+        // The filler is gone from memory, not only from the answer.
+        assert!(window_of(&sized(64 * 1024)).held_bytes() < stream.len() - WINDOW_BYTES / 2);
     }
 
     #[test]

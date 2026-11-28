@@ -1,4 +1,4 @@
-//! `spawnAsync` (88.2-14, D-30, D-21): one command run as a Helper, answering the last 50 chunks of each stream.
+//! `spawnAsync` (88.2-14, D-30, D-21): one command run as a Helper, answering the last 4 MiB of each stream.
 //!
 //! The port of `createSpawnAsync` in `spawnAsync.ts`. The contract the TS adapter keeps:
 //!
@@ -7,7 +7,7 @@
 //!   answers `timedOut: true, code: null`;
 //! - a cancellation, by [`launch_runner_kill`](crate::dispatch) on the stream id (or the app shutdown), answers
 //!   `aborted: true, code: null` as a resolved result, never an error;
-//! - stdout and stderr each answer the last 50 chunks joined with `''` (untrimmed);
+//! - stdout and stderr each answer the last 4 MiB of the stream, raw and untrimmed (quick 261128-spr: bytes, not reads);
 //! - a program that could not be started is an `Err` the adapter rejects with.
 //!
 //! The text of that `Err` is the OS's (`golden/spawn_async/deltas.json`, `spawn-error-text`). Nothing is
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::call_runner::RUNNER_READ_CHUNK;
 use super::lock;
-use super::stream::{ChunkWindow, OutputSink};
+use super::stream::{ByteWindow, OutputSink};
 use crate::ctx::LaunchCtx;
 use crate::game::registry::{GameGuard, RunIds};
 
@@ -118,8 +118,8 @@ pub async fn spawn_async(
     spec.hide_window = args.windows_hide;
     spec.read_chunk = RUNNER_READ_CHUNK;
 
-    let stdout = Arc::new(Mutex::new(ChunkWindow::new()));
-    let stderr = Arc::new(Mutex::new(ChunkWindow::new()));
+    let stdout = Arc::new(Mutex::new(ByteWindow::new()));
+    let stderr = Arc::new(Mutex::new(ByteWindow::new()));
     let (window_out, window_err) = (Arc::clone(&stdout), Arc::clone(&stderr));
     let chunks: ChunkSink = Box::new(move |pipe, text| {
         // The observer first, then the window, as the TS did; the chunk is kept as it came, not trimmed.
@@ -128,7 +128,7 @@ pub async fn spawn_async(
             Pipe::Stdout => &window_out,
             Pipe::Stderr => &window_err,
         };
-        lock(window).push_raw(text);
+        lock(window).push(text);
     });
 
     let out = ctx.engine.proc.run_streamed(spec, chunks).await;
@@ -137,8 +137,8 @@ pub async fn spawn_async(
     if out.code.is_none() && out.signal.is_none() && !out.cancelled && !out.timed_out {
         return Err(out.stderr);
     }
-    let stdout = lock(&stdout).join("");
-    let stderr = lock(&stderr).join("");
+    let stdout = lock(&stdout).text();
+    let stderr = lock(&stderr).text();
     Ok(SpawnAsyncResult {
         code: if out.cancelled || out.timed_out {
             None

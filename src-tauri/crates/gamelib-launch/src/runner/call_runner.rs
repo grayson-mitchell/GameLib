@@ -1,7 +1,8 @@
 //! `callRunner`'s helper path (88.2-07, D-02, D-21): one store CLI command (legendary, gogdl, nile, comet,
 //! a sideload script) run as a `SpawnClass::Helper` through the context's spawn seam, with no timeout, the
 //! merged environment replacing the inherited one, the credential-free command line logged, every chunk
-//! handed to the caller's log writers and to an observer, and a result built from the last 50 chunks.
+//! handed to the caller's log writers and to an observer, and a result built from the last 4 MiB of each
+//! stream, trimmed once.
 //!
 //! A port of `callRunner` in `commandRunner.ts`; the differences are in `golden/runner/deltas.json`.
 //!
@@ -34,7 +35,7 @@ use super::redact::{
     redact_parts, reduce_in_text, reduce_part,
 };
 use super::sanitize::LogSanitizer;
-use super::stream::{ChunkWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
+use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
 use super::{lock, Flight, Registered, RunnerEvent, RunnerName, RunnerTables};
 use crate::ctx::LaunchCtx;
 use crate::game::capture;
@@ -383,8 +384,8 @@ struct Run {
     targets: Arc<Mutex<LogTargets>>,
     log_sanitizer: Option<LogSanitizer>,
     output: Arc<dyn OutputSink>,
-    stdout: Arc<Mutex<ChunkWindow>>,
-    stderr: Arc<Mutex<ChunkWindow>>,
+    stdout: Arc<Mutex<ByteWindow>>,
+    stderr: Arc<Mutex<ByteWindow>>,
 }
 
 /// The chunk callback of a run: each chunk to the caller's writers (through `sanitizer` when the call
@@ -395,8 +396,8 @@ fn chunk_callback(
     sanitizer: Option<LogSanitizer>,
     log: Arc<dyn LaunchLogSink>,
     output: Arc<dyn OutputSink>,
-    stdout: Arc<Mutex<ChunkWindow>>,
-    stderr: Arc<Mutex<ChunkWindow>>,
+    stdout: Arc<Mutex<ByteWindow>>,
+    stderr: Arc<Mutex<ByteWindow>>,
 ) -> ChunkSink {
     Box::new(move |pipe, text| {
         {
@@ -415,7 +416,7 @@ fn chunk_callback(
             Pipe::Stdout => &stdout,
             Pipe::Stderr => &stderr,
         };
-        lock(window).push_trimmed(text);
+        lock(window).push(text);
     })
 }
 
@@ -512,8 +513,8 @@ impl Run {
 
         let joined = format!(
             "{}{}",
-            lock(&self.stdout).join(""),
-            lock(&self.stderr).join("")
+            lock(&self.stdout).trimmed(),
+            lock(&self.stderr).trimmed()
         );
         self.error_handler(&joined);
 
@@ -539,8 +540,8 @@ impl Run {
             }
         }
         ExecResult {
-            stdout: lock(&self.stdout).join(""),
-            stderr: lock(&self.stderr).join("\n"),
+            stdout: lock(&self.stdout).trimmed(),
+            stderr: lock(&self.stderr).trimmed(),
             full_command: self.safe_command.clone(),
             error: None,
             abort: None,
@@ -633,8 +634,8 @@ impl Run {
         };
         let joined = format!(
             "{}{}",
-            lock(&self.stdout).join(""),
-            lock(&self.stderr).join("")
+            lock(&self.stdout).trimmed(),
+            lock(&self.stderr).trimmed()
         );
         self.error_handler(&joined);
         // Ended by a registry kill (a stop, a quit) or by the abort id: a cancellation, never an error.
@@ -879,8 +880,8 @@ pub async fn call_runner(
         targets,
         log_sanitizer: args.log_sanitizer,
         output: sink,
-        stdout: Arc::new(Mutex::new(ChunkWindow::new())),
-        stderr: Arc::new(Mutex::new(ChunkWindow::new())),
+        stdout: Arc::new(Mutex::new(ByteWindow::new())),
+        stderr: Arc::new(Mutex::new(ByteWindow::new())),
     };
 
     // Node 18.20.2 and later (the project needs 22) refuses to start a batch file without a shell: `spawn` throws
@@ -1233,8 +1234,8 @@ mod tests {
     #[test]
     fn a_gog_token_reaches_the_log_sanitized_while_the_stream_and_the_window_get_it_raw() {
         let recorded = Arc::new(Recorded::default());
-        let stdout = Arc::new(Mutex::new(ChunkWindow::new()));
-        let stderr = Arc::new(Mutex::new(ChunkWindow::new()));
+        let stdout = Arc::new(Mutex::new(ByteWindow::new()));
+        let stderr = Arc::new(Mutex::new(ByteWindow::new()));
         let mut sink = chunk_callback(
             one_runner_writer(),
             Some(LogSanitizer::GogAuth),
@@ -1255,7 +1256,7 @@ mod tests {
         );
         assert!(written[0].contains("\"access_token\":\"<redacted>\""));
         assert_eq!(*lock(&recorded.streamed), vec![chunk.to_string()]);
-        assert_eq!(lock(&stdout).join(""), chunk);
+        assert_eq!(lock(&stdout).text(), chunk);
     }
 
     #[test]
@@ -1266,8 +1267,8 @@ mod tests {
             None,
             recorded.clone(),
             recorded.clone(),
-            Arc::new(Mutex::new(ChunkWindow::new())),
-            Arc::new(Mutex::new(ChunkWindow::new())),
+            Arc::new(Mutex::new(ByteWindow::new())),
+            Arc::new(Mutex::new(ByteWindow::new())),
         );
         sink(Pipe::Stderr, "token=SECRET");
         assert_eq!(*lock(&recorded.written), vec!["token=SECRET".to_string()]);

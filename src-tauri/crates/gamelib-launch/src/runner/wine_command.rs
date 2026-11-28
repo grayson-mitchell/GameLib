@@ -8,7 +8,7 @@
 //!
 //! - **Game class** (`spawnClass: game`, the sideload wine launch): the child is the user's process and
 //!   outlives GameLib (D-05). It spawns through the context's game spawner into a private capture file, Rust
-//!   tails the file into the log writers, the observer and the 50-chunk window (88.2-10), the run is
+//!   tails the file into the log writers, the observer and the byte window (88.2-10), the run is
 //!   registered in the tracked registry as `{ runner: "wine", key }` while it lasts (88.2-11), and it ends on
 //!   the leader and its group (`close`) or, with `resolveOnExit`, on the leader plus the drain grace.
 //! - **Helper class** (every other wine command): a streamed run through the context's spawn seam as a
@@ -17,7 +17,7 @@
 //!
 //! Both write the `Wine Command: <bin> <parts>\n\nGame Log:\n` header to each of the caller's log writers
 //! before any output, then every chunk (raw, never sanitised or trimmed) to the writers and the observer, and
-//! answer the last 50 chunks of each stream joined with `''` (the TS `runWineCommand` rule). A spawn that
+//! answer the last 4 MiB of each stream, raw (the TS `runWineCommand` kept 50 reads; the window counts bytes since quick 261128-spr). A spawn that
 //! fails is logged as `Wine command failed to run:` and answered as an empty result, and the waited
 //! `wineserver --wait` is a Helper capped at 30 minutes. The three lines this module writes to the general
 //! log (`Running Wine command:`, `Wine command failed to run:` and the `wineserver --wait` warning) carry no
@@ -53,7 +53,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::call_runner::{SpawnClassArg, RUNNER_READ_CHUNK};
 use super::redact::{file_name_of, reduce_in_text, reduce_part};
-use super::stream::{ChunkWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
+use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
 use super::{lock, RunnerEvent};
 use crate::ctx::LaunchCtx;
 use crate::game::capture;
@@ -134,7 +134,7 @@ impl LaunchWineCommandArgs {
     }
 }
 
-/// `WineCommandResult` as the launch variant answers it: the last 50 chunks of each stream joined with `''`,
+/// `WineCommandResult` as the launch variant answers it: the last 4 MiB of each stream, raw,
 /// the exit code (`null` for a spawn that failed or a child a signal ended), and no code at all when nothing
 /// ran (an invalid wine).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -195,8 +195,8 @@ struct Shared {
     /// The header line, until it has been written to the writers.
     header: Mutex<Option<String>>,
     output: Arc<dyn OutputSink>,
-    stdout: Mutex<ChunkWindow>,
-    stderr: Mutex<ChunkWindow>,
+    stdout: Mutex<ByteWindow>,
+    stderr: Mutex<ByteWindow>,
 }
 
 impl Shared {
@@ -224,7 +224,7 @@ impl Shared {
             Pipe::Stdout => &self.stdout,
             Pipe::Stderr => &self.stderr,
         };
-        lock(window).push_raw(text);
+        lock(window).push(text);
     }
 
     fn sink(self: &Arc<Self>) -> ChunkSink {
@@ -234,8 +234,8 @@ impl Shared {
 
     fn answer(&self, code: Option<i32>) -> WineLaunchResult {
         WineLaunchResult {
-            stdout: lock(&self.stdout).join(""),
-            stderr: lock(&self.stderr).join(""),
+            stdout: lock(&self.stdout).text(),
+            stderr: lock(&self.stderr).text(),
             code,
             ran: true,
         }
@@ -300,8 +300,8 @@ pub async fn launch_wine_command(
             prepared.header_bin, prepared.header_parts
         ))),
         output: sink,
-        stdout: Mutex::new(ChunkWindow::new()),
-        stderr: Mutex::new(ChunkWindow::new()),
+        stdout: Mutex::new(ByteWindow::new()),
+        stderr: Mutex::new(ByteWindow::new()),
     });
     ctx.runner.note(RunnerEvent::Track {
         runner: WINE_RUNNER.to_string(),
@@ -532,8 +532,8 @@ pub async fn run_prepared_game_for_test(
         targets: Mutex::new(LogTargets::resolve(Vec::new())),
         header: Mutex::new(None),
         output: Arc::new(super::stream::NullSink),
-        stdout: Mutex::new(ChunkWindow::new()),
-        stderr: Mutex::new(ChunkWindow::new()),
+        stdout: Mutex::new(ByteWindow::new()),
+        stderr: Mutex::new(ByteWindow::new()),
     });
     let ids = RunIds {
         runner: WINE_RUNNER.to_string(),
