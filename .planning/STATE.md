@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-09-PLAN.md
-last_updated: "2026-11-28T20:28:01.556Z"
+stopped_at: Completed 91-10-PLAN.md
+last_updated: "2026-11-28T20:43:34.000Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 91 execution started
-state_head: 1842900de6e3cb9cf5d92f59c369bf6896692dfb
+state_head: 853e3ab0a
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 10 of 20
+Plan: 11 of 20
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -606,6 +606,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P07 | 25 min | 2 tasks | 62 files |
 | Phase 91 P08 | 55 min | 3 tasks | 276 files |
 | Phase 91 P09 | 18 min | 3 tasks | 108 files |
+| Phase 91 P10 | 40 min | 3 tasks | 158 files |
 
 ## Accumulated Context
 
@@ -1367,6 +1368,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-07: golden/progress records each piece's text with the events it caused, so the Rust replay needs no fragmentation code; a split-mid-line piece loses the value (0 emits) and is kept as recorded (D-20)
 - [Phase 91]: 91-08: library seeds are synthetic config trees built by the test and checked byte for byte in compare mode; the manifest-less `info` retry runs four times, not three (D-20); the staleness cases have short ids because the first title's slug is 309 characters
 - [Phase 91]: 91-09: the MemoryError retry is dead code on a non-zero exit (the runner replaces stderr), recorded over a synthetic exit-0 copy and the committed exit-1 transcript; the Windows manifests folder is probed by a recorded spy, never created; the robocopy exit code is read inverted and kept as recorded (D-20)
+- [Phase 91]: 91-10: the Fortnite sandbox `fn` is the live GraphQL and store-content title because the capture title's namespace is not committed anywhere and an ad-hoc catalog search was refused by the permission classifier; the enabled probe is a per-chunk substring test (one chunk with `Overlay enabled: No` and a `Yes` elsewhere reads true); `getGameSdl` rejects `application/json; charset=utf-8` (D-20)
 
 ### Pending Todos
 
@@ -1675,8 +1677,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T20:27:55.301Z
-Stopped at: Completed 91-09-PLAN.md
+Last session: 2026-11-28T20:43:34.000Z
+Stopped at: Completed 91-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 9/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 10/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
 **Wave 1**
@@ -1284,7 +1284,7 @@ Plans:
 - [x] 91-07-PLAN.md — golden/progress over real transcripts at four fragmentations, CRLF and platform rewrites
 - [x] 91-08-PLAN.md — golden/library and golden/library_runner from the TS
 - [x] 91-09-PLAN.md — golden/flows and golden/move from the TS
-- [ ] 91-10-PLAN.md — golden/eos and golden/extra (recorded exchanges) from the TS
+- [x] 91-10-PLAN.md — golden/eos and golden/extra (recorded exchanges) from the TS
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 91-11-PLAN.md — Rust argv builder and parsers; SC3 over every real transcript
