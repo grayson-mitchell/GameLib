@@ -4,7 +4,6 @@
 use super::host::HostFacts;
 use super::{
     digits_to_number, is_js_space, js_trim, line_starts, run_probe, split_digits, to_bytes,
-    ProbeError,
 };
 use crate::ctx::{InfoCtx, Platform};
 
@@ -18,15 +17,13 @@ pub struct MemoryInfo {
     pub used: u64,
 }
 
-/// `getMemoryInfo`: the probe of the platform the context says the app runs on.
-pub async fn get_memory_info(
-    ctx: &InfoCtx,
-    host: &dyn HostFacts,
-) -> Result<MemoryInfo, ProbeError> {
+/// `getMemoryInfo`: the probe of the platform the context says the app runs on. It never fails: a probe
+/// that cannot start falls back as a timeout does, with one fixed note.
+pub async fn get_memory_info(ctx: &InfoCtx, host: &dyn HostFacts) -> MemoryInfo {
     match ctx.platform {
-        Platform::Linux => Ok(memory_linux(ctx).await),
+        Platform::Linux => memory_linux(ctx).await,
         Platform::Mac => memory_macos(ctx, host).await,
-        Platform::Windows => Ok(memory_windows(host)),
+        Platform::Windows => memory_windows(host),
     }
 }
 
@@ -89,18 +86,20 @@ fn memory_windows(host: &dyn HostFacts) -> MemoryInfo {
 }
 
 /// `os.totalmem()` for the total; the used figure is the active and wired pages times the page size.
-async fn memory_macos(ctx: &InfoCtx, host: &dyn HostFacts) -> Result<MemoryInfo, ProbeError> {
+async fn memory_macos(ctx: &InfoCtx, host: &dyn HostFacts) -> MemoryInfo {
     let total = host.total_mem();
-    let page_size = page_size(ctx).await?;
-    let (active, wired) = active_and_wired_pages(ctx).await?;
-    Ok(MemoryInfo {
+    let page_size = page_size(ctx).await;
+    let (active, wired) = active_and_wired_pages(ctx).await;
+    MemoryInfo {
         total,
         used: to_bytes(active * page_size + wired * page_size),
-    })
+    }
 }
 
-async fn page_size(ctx: &InfoCtx) -> Result<f64, ProbeError> {
-    let out = run_probe(
+/// The page size `sysctl` reports. A `sysctl` that cannot start gives the default page size and one
+/// fixed note, as a timeout gives the default without one; `vm_stat` still runs after it.
+async fn page_size(ctx: &InfoCtx) -> f64 {
+    let out = match run_probe(
         ctx,
         "info.sysinfo.sysctl",
         "sysctl",
@@ -108,14 +107,21 @@ async fn page_size(ctx: &InfoCtx) -> Result<f64, ProbeError> {
         &[],
         false,
     )
-    .await?;
+    .await
+    {
+        Ok(out) => out,
+        Err(_) => {
+            ctx.note("Could not read the page size: sysctl missing or failed");
+            return DEFAULT_PAGE_SIZE;
+        }
+    };
     let size = js_number(js_trim(&out.stdout));
     // A timed-out or failed probe leaves stdout empty, which `Number()` reads as 0.
-    Ok(if size.is_finite() && size > 0.0 {
+    if size.is_finite() && size > 0.0 {
         size
     } else {
         DEFAULT_PAGE_SIZE
-    })
+    }
 }
 
 /// `Number(text)` for the forms a page size can take: a decimal literal, or a `0x`, `0o` or `0b`
@@ -146,9 +152,16 @@ fn js_number(text: &str) -> f64 {
     text.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-async fn active_and_wired_pages(ctx: &InfoCtx) -> Result<(f64, f64), ProbeError> {
-    let out = run_probe(ctx, "info.sysinfo.vm_stat", "vm_stat", &[], &[], false).await?;
-    Ok(parse_vm_stat(&out.stdout))
+/// The active and wired page counts of `vm_stat`. A `vm_stat` that cannot start gives zero pages (so
+/// zero used memory) and one fixed note, as a timeout gives zero without one.
+async fn active_and_wired_pages(ctx: &InfoCtx) -> (f64, f64) {
+    match run_probe(ctx, "info.sysinfo.vm_stat", "vm_stat", &[], &[], false).await {
+        Ok(out) => parse_vm_stat(&out.stdout),
+        Err(_) => {
+            ctx.note("Could not read memory: vm_stat missing or failed");
+            (0.0, 0.0)
+        }
+    }
 }
 
 /// `/^Pages active:\s*(\d*)[\s\S]*^Pages wired down:\s*(\d*)/m`: the first "Pages active:" line that

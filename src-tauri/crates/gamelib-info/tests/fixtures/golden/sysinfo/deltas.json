@@ -112,9 +112,99 @@
   {
     "id": "mac-sysctl-spawn-failure-rejects-the-whole-read",
     "file": "result.json",
+    "kind": "spawn-failure-falls-back",
+    "scripts": {
+      "vmStat": {
+        "stdout": "Pages active: 10\nPages wired down: 5\n"
+      },
+      "comet": {
+        "stdout": "comet 0.1.3\n"
+      },
+      "managers": {
+        "legendary": {
+          "stdout": "legendary version \"0.20.33\", codename \"Undue Alarm\"\n"
+        },
+        "gog": {
+          "stdout": "0.9.2"
+        },
+        "nile": {
+          "stdout": "1.0.4"
+        }
+      }
+    },
+    "spawns": [
+      {
+        "program": "vm_stat",
+        "argv": [],
+        "timeoutMs": 30000,
+        "replaceEnv": false,
+        "envDiff": {
+          "set": {},
+          "unset": []
+        },
+        "cwd": null,
+        "stdin": ""
+      },
+      {
+        "program": "/pins/bin/comet",
+        "argv": [
+          "--version"
+        ],
+        "timeoutMs": 5000,
+        "replaceEnv": false,
+        "envDiff": {
+          "set": {},
+          "unset": []
+        },
+        "cwd": null,
+        "stdin": ""
+      }
+    ],
+    "rust": {
+      "systemInfo": {
+        "CPU": {
+          "model": "Apple M2 Pro",
+          "cores": 12
+        },
+        "memory": {
+          "total": 34359738368,
+          "used": 61440,
+          "totalFormatted": "32 GiB",
+          "usedFormatted": "60 KiB"
+        },
+        "GPUs": [],
+        "OS": {
+          "platform": "darwin",
+          "version": "23.4.0",
+          "name": "macOS"
+        },
+        "steamDeckInfo": {
+          "isDeck": false
+        },
+        "isFlatpak": false,
+        "isAppImage": false,
+        "softwareInUse": {
+          "heroicVersion": "2.15.0 Hajrudin",
+          "legendaryVersion": "0.20.33 Undue Alarm",
+          "gogdlVersion": "0.9.2",
+          "cometVersion": "comet 0.1.3",
+          "nileVersion": "1.0.4"
+        }
+      }
+    },
+    "reason": "A deliberate change (todo 2026-11-25, quick 261129-adp). The TS rejected the whole read with Node's spawn error ('spawn sysctl ENOENT') before vm_stat was spawned. The Rust uses the default 4096-byte page size, as a sysctl timeout already does, and goes on: vm_stat runs and the version probes follow. The read is the one the timeout case records. The recorded files stay as the TS wrote them: scripts answers only the probes the TS never reached, and spawns lists their spawns."
+  },
+  {
+    "id": "mac-sysctl-spawn-failure-rejects-the-whole-read",
+    "file": "events.json",
     "kind": "replace",
-    "rust": { "error": "spawn sysctl failed" },
-    "reason": "The TS rejects with Node's own spawn error text, 'spawn sysctl ENOENT', which carries the errno word. The Rust error names the program that could not start in fixed text ('spawn <program> failed'); the read still fails as a whole, at the same probe, before vm_stat is spawned."
+    "rust": [
+      {
+        "level": "warning",
+        "text": "Could not read the page size: sysctl missing or failed"
+      }
+    ],
+    "reason": "The fixed note of the sysctl fallback. The TS logged nothing because it rejected the read; the Rust note never carries the error string (prohibition 1) and names only the program."
   },
   {
     "id": "getgpuinfo-linux-resolves-on-enoent",

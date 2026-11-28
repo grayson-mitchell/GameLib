@@ -1172,6 +1172,41 @@ fn every_case_has_an_expected_folder_and_every_kind_is_handled() {
     }
 }
 
+/// A `vm_stat` that cannot start has no golden of its own (the TS goldens record a `sysctl` spawn failure
+/// only), so this builds the scenario from the macOS timeout case: `sysctl` answers 16384 and `vm_stat`
+/// throws. The read answers zero used memory with the one fixed note, and spawns nothing unscripted.
+#[test]
+fn a_vm_stat_that_cannot_start_falls_back_to_zero_used_memory_with_one_warning() {
+    let cases = read_json(&fixtures().join("cases.json"));
+    let case = cases
+        .as_array()
+        .expect("cases.json is an array")
+        .iter()
+        .find(|c| {
+            c["id"]
+                == "system-information-probes-spawn-through-the-runner-macos-sysctl-then-vm-stat-timeout-falls-back-to-defaults"
+        })
+        .expect("the macOS timeout case");
+    let mut scenario = case["scenario"].clone();
+    scenario["sysctl"] = json!({ "stdout": "16384
+" });
+    scenario["vmStat"] = json!({ "throws": "spawn vm_stat ENOENT" });
+    let machine = Machine::of(&scenario);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let info = runtime
+        .block_on(machine.read())
+        .expect("a vm_stat that cannot start does not fail the read");
+    assert_eq!(info.probe.memory.total, 34_359_738_368);
+    assert_eq!(info.probe.memory.used, 0);
+    assert_eq!(
+        *machine.lines.0.lock().unwrap(),
+        vec!["Could not read memory: vm_stat missing or failed".to_string()]
+    );
+    assert!(machine.runner.unscripted().is_empty());
+}
+
 #[test]
 fn every_case_of_golden_sysinfo_replays_the_ts_goldens() {
     let cases = read_json(&fixtures().join("cases.json"));

@@ -180,7 +180,7 @@ async fn probe_parts(
     resolver: &dyn TxtResolver,
 ) -> Result<ProbeParts, ProbeError> {
     let cpus = host.cpu_models();
-    let memory = get_memory_info(ctx, host).await?;
+    let memory = get_memory_info(ctx, host).await;
     let named = gpu::get_gpu_info(ctx, resolver).await;
     let os = get_os_info(ctx, host).await?;
     let steam_deck = steam_deck_info(
