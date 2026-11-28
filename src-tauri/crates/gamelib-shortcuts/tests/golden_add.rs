@@ -379,16 +379,35 @@ fn with_text_delta(id: &str, case: &Value) -> Value {
     assert!(!reason.trim().is_empty(), "{id}: the delta has no reason");
     match case["platform"].as_str() {
         Some("darwin") => darwin_run_sh_delta(id, case),
-        Some("linux") => linux_desktop_delta(id, case),
+        Some("linux") => linux_desktop_delta(id, case, &reason),
         other => panic!("{id}: a text delta on a {other:?} case"),
     }
 }
 
 /// The linux delta: in every `.desktop` entry the TS's `Exec=xdg-open <raw URL>` line becomes the quoted,
-/// percent-encoded, `%`-doubled form. Panics when the anchor is not in an entry exactly once or when no
-/// entry is rewritten.
-fn linux_desktop_delta(id: &str, case: &Value) -> Value {
+/// percent-encoded, `%`-doubled form, and, when the title holds a backslash, LF, TAB or CR, the TS's raw
+/// `Name=` line becomes the title with the spec's string escapes (backslash first). Panics when an anchor is
+/// not in an entry exactly once, when the `Name=` one does not start the entry, when the reason of a Name=
+/// case does not say `Name=`, or when no entry is rewritten.
+fn linux_desktop_delta(id: &str, case: &Value, reason: &str) -> Value {
     let input = &case["input"];
+    let title = input["title"].as_str().expect("title");
+    let escape_name = title.contains(['\\', '\n', '\t', '\r']);
+    if escape_name {
+        assert!(
+            reason.contains("Name="),
+            "{id}: the title is escaped but the reason does not say Name="
+        );
+    }
+    let name_anchor = format!("[Desktop Entry]\nName={title}\n");
+    let name_fixed = format!(
+        "[Desktop Entry]\nName={}\n",
+        title
+            .replace('\\', "\\\\")
+            .replace('\n', "\\n")
+            .replace('\t', "\\t")
+            .replace('\r', "\\r")
+    );
     let app_name = input["appName"].as_str().expect("appName");
     let runner = input["runner"].as_str().expect("runner");
     let anchor = format!("\nExec=xdg-open {}\n", launch_url(app_name, runner, false));
@@ -412,7 +431,15 @@ fn linux_desktop_delta(id: &str, case: &Value) -> Value {
                 1,
                 "{id}: the TS's Exec line is not in the .desktop exactly once"
             );
-            entry["utf8"] = Value::String(utf8.replacen(&anchor, &fixed, 1));
+            let mut rewritten_utf8 = utf8.replacen(&anchor, &fixed, 1);
+            if escape_name {
+                assert!(
+                    utf8.starts_with(&name_anchor) && utf8.matches(&name_anchor).count() == 1,
+                    "{id}: the TS's Name= line does not start the .desktop exactly once"
+                );
+                rewritten_utf8 = rewritten_utf8.replacen(&name_anchor, &name_fixed, 1);
+            }
+            entry["utf8"] = Value::String(rewritten_utf8);
             rewritten += 1;
         }
     }

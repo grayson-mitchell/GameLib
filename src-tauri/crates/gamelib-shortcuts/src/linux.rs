@@ -41,14 +41,37 @@ fn exec_launch_arg(app_name: &str, runner: &str) -> String {
     format!("\"{url}\"")
 }
 
+/// The `Name=` value: the title with the Desktop Entry spec's string escapes (`basic-format`, "Value
+/// types") for the four characters a raw value cannot carry. A backslash is written as two (first, so the
+/// escapes below are not doubled), and LF, TAB and CR as backslash-n, backslash-t and backslash-r: a raw
+/// newline starts a new line, which makes the whole key file invalid or lets a title inject a key, and a
+/// raw backslash before a letter is read as an escape (`C:\new` would read back with a newline in it).
+/// Every other character stays as the TypeScript wrote it. Leading and trailing spaces stay too: a parser
+/// may trim them, which is cosmetic and breaks neither the file nor the launch. `Icon=` is not escaped:
+/// it is a path GameLib builds (and the `-icon` golden replays on a Windows host fill it with backslashes).
+fn name_value(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    for c in title.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// The `.desktop` text: `Icon=` only when an icon was found, `Exec=` with the quoted launch URL.
 pub fn desktop_entry(title: &str, app_name: &str, runner: &str, icon: Option<&Path>) -> String {
+    let name = name_value(title);
     let launch = exec_launch_arg(app_name, runner);
     let icon_line = icon
         .map(|icon| format!("Icon={}\n", icon.display()))
         .unwrap_or_default();
     format!(
-        "[Desktop Entry]\nName={title}\nExec=xdg-open {launch}\nTerminal=false\nType=Application\n{icon_line}Categories=Game;\n"
+        "[Desktop Entry]\nName={name}\nExec=xdg-open {launch}\nTerminal=false\nType=Application\n{icon_line}Categories=Game;\n"
     )
 }
 
@@ -90,6 +113,18 @@ mod tests {
         assert_eq!(with.replace("Icon=/i/a.jpg\n", ""), without);
         assert!(without.starts_with("[Desktop Entry]\nName=T\nExec=xdg-open \"gamelib://launch?"));
         assert!(without.ends_with("Type=Application\nCategories=Game;\n"));
+    }
+
+    #[test]
+    fn the_name_line_escapes_backslash_newline_tab_and_return() {
+        let title = "a\\b\nc\td\re";
+        let text = desktop_entry(title, "x", "y", None);
+        assert!(
+            text.starts_with("[Desktop Entry]\nName=a\\\\b\\nc\\td\\re\nExec="),
+            "{text:?}"
+        );
+        let plain = "Plain: A/B*C?D \"E\" <F> | é 🎮 ";
+        assert!(desktop_entry(plain, "x", "y", None).contains(&format!("\nName={plain}\nExec=")));
     }
 
     #[test]

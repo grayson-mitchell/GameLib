@@ -20,7 +20,8 @@
 //!   which closes the quotes early (quick 261128-9fj). The Rust writes it `%27`;
 //! - every linux case whose tree holds a `.desktop` file (quick 261128-r51): the TS writes the launch URL
 //!   raw and unquoted after `Exec=xdg-open`. The Rust writes it percent-encoded, every `%` as `%%`, inside
-//!   the Desktop Entry spec's double quotes.
+//!   the Desktop Entry spec's double quotes. A title holding a backslash, newline, tab or carriage return
+//!   also has its `Name=` line written with the spec's string escapes (4 cases), where the TS wrote it raw.
 //!
 //! The delta set is held to the cases' own inputs by `the_text_deltas_are_exactly_the_cases_the_rust_rewrites`.
 //!
@@ -403,7 +404,7 @@ fn with_text_delta(id: &str, case: &Value) -> Value {
     assert!(!reason.trim().is_empty(), "{id}: the delta has no reason");
     match platform_of(case) {
         "darwin" => darwin_run_sh_delta(id, case),
-        "linux" => linux_desktop_delta(id, case),
+        "linux" => linux_desktop_delta(id, case, &reason),
         other => panic!("{id}: a text delta on a {other} case"),
     }
 }
@@ -426,10 +427,29 @@ fn has_desktop_entry(case: &Value) -> bool {
 }
 
 /// The linux delta: in every `.desktop` entry the TS's `Exec=xdg-open <raw URL>` line becomes the quoted,
-/// percent-encoded, `%`-doubled form. It panics when the anchor is not in an entry exactly once or when no
-/// entry is rewritten.
-fn linux_desktop_delta(id: &str, case: &Value) -> Value {
+/// percent-encoded, `%`-doubled form, and, when the title holds a backslash, LF, TAB or CR, the TS's raw
+/// `Name=` line becomes the title with the spec's string escapes (backslash first). It panics when an
+/// anchor is not in an entry exactly once, when the `Name=` one does not start the entry, when the reason
+/// of a Name= case does not say `Name=`, or when no entry is rewritten.
+fn linux_desktop_delta(id: &str, case: &Value, reason: &str) -> Value {
     let input = &case["input"];
+    let title = input["title"].as_str().expect("title");
+    let escape_name = title.contains(['\\', '\n', '\t', '\r']);
+    if escape_name {
+        assert!(
+            reason.contains("Name="),
+            "{id}: the title is escaped but the reason does not say Name="
+        );
+    }
+    let name_anchor = format!("[Desktop Entry]\nName={title}\n");
+    let name_fixed = format!(
+        "[Desktop Entry]\nName={}\n",
+        title
+            .replace('\\', "\\\\")
+            .replace('\n', "\\n")
+            .replace('\t', "\\t")
+            .replace('\r', "\\r")
+    );
     let app_name = input["appName"].as_str().expect("appName");
     let runner = input["runner"].as_str().expect("runner");
     let anchor = format!("\nExec=xdg-open {}\n", launch_url(app_name, runner, false));
@@ -450,7 +470,15 @@ fn linux_desktop_delta(id: &str, case: &Value) -> Value {
                 1,
                 "{id}: the TS's Exec line is not in the .desktop exactly once"
             );
-            entry["utf8"] = Value::String(utf8.replacen(&anchor, &fixed, 1));
+            let mut rewritten_utf8 = utf8.replacen(&anchor, &fixed, 1);
+            if escape_name {
+                assert!(
+                    utf8.starts_with(&name_anchor) && utf8.matches(&name_anchor).count() == 1,
+                    "{id}: the TS's Name= line does not start the .desktop exactly once"
+                );
+                rewritten_utf8 = rewritten_utf8.replacen(&name_anchor, &name_fixed, 1);
+            }
+            entry["utf8"] = Value::String(rewritten_utf8);
             rewritten += 1;
         }
     }
@@ -813,6 +841,12 @@ fn the_text_deltas_are_exactly_the_cases_the_rust_rewrites() {
         assert!(!reason.trim().is_empty(), "{id}: an empty reason");
         let case = &cases[id];
         if platform_of(case) == "linux" {
+            let title = case["input"]["title"].as_str().expect("title");
+            assert_eq!(
+                reason.contains("Name="),
+                title.contains(['\\', '\n', '\t', '\r']),
+                "{id}: the reason says Name= exactly when the title holds a backslash, LF, TAB or CR"
+            );
             let ts = desktop_exec_values(case);
             let rust = desktop_exec_values(&with_text_delta(id, case));
             assert!(!ts.is_empty(), "{id}: no .desktop Exec line");

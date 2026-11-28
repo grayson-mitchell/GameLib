@@ -286,3 +286,77 @@ fn every_written_exec_line_parses_to_xdg_open_and_one_url_that_decodes_to_the_in
         failures.join("\n")
     );
 }
+
+/// Every distinct title of the linux goldens plus `C:\new` (a backslash before a letter the spec reads as
+/// an escape) and a title holding a carriage return.
+fn titles() -> Vec<String> {
+    let mut titles: BTreeSet<String> = linux_inputs()
+        .iter()
+        .map(|input| input["title"].as_str().expect("title").to_string())
+        .collect();
+    titles.insert("C:\\new".to_string());
+    titles.insert("CR\rhere".to_string());
+    titles.into_iter().collect()
+}
+
+/// `Some(why)` when the written file is anything but a header and `Key=value` lines, or its `Name=` does
+/// not decode back to `title`.
+fn name_problem(text: &str, title: &str) -> Option<String> {
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    if lines.pop() != Some("") {
+        return Some("the file does not end with a newline".to_string());
+    }
+    let mut names = Vec::new();
+    for line in lines {
+        if line.chars().any(|c| c.is_ascii_control()) {
+            return Some(format!("the line {line:?} holds a control character"));
+        }
+        if line == "[Desktop Entry]" {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return Some(format!(
+                "the line {line:?} is neither the header nor Key=value"
+            ));
+        };
+        if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Some(format!("the line {line:?} has the key {key:?}"));
+        }
+        if key == "Name" {
+            names.push(value);
+        }
+    }
+    if names.len() != 1 {
+        return Some(format!("{} Name= lines", names.len()));
+    }
+    match string_unescape(names[0], true) {
+        Ok(decoded) if decoded == title => None,
+        Ok(decoded) => Some(format!("Name= decodes to {decoded:?}")),
+        Err(why) => Some(format!("Name= {:?}: {why}", names[0])),
+    }
+}
+
+#[test]
+fn the_name_line_round_trips_every_title() {
+    let titles = titles();
+    assert!(titles.len() >= 20, "only {} titles", titles.len());
+    let home = FakeHome::new("gamelib-desktop-name-");
+    let mut failures = Vec::new();
+    for (n, title) in titles.iter().enumerate() {
+        let path = home.root().join(format!("case-{n}.desktop"));
+        write_desktop_file(&path, title, "plainapp", "legendary", None, None)
+            .expect("the file is written");
+        let text = fs::read_to_string(&path).expect("the file is readable");
+        if let Some(why) = name_problem(&text, title) {
+            failures.push(format!("{title:?}: {why}"));
+        }
+    }
+    println!("titles checked: {}", titles.len());
+    assert!(
+        failures.is_empty(),
+        "{} of {} titles failed:\n{}",
+        failures.len(),
+        titles.len(),
+        failures.join("\n")
+    );
+}
