@@ -1,8 +1,9 @@
 //! The one single-flight table for launches (88.3-04, D-04): a second Play of the same game, from any entry
 //! point, joins the first launch instead of starting another (WR-03). The Rust twin of `launchSingleFlight.ts`.
 //!
-//! The table is keyed `<runner>:<appName>`, as the TS key is (a colon joins them; D-20 candidate: `('a', 'b:c')`
-//! and `('a:b', 'c')` share one flight, which the closed set of runner names makes unreachable today).
+//! The table keys a flight by the pair (runner, app name), never a joined text (quick 261128-dte). The TS key
+//! `<runner>:<appName>` let runner `a` with app `b:c` and runner `a:b` with app `c` share one flight, and the
+//! sidecar op admits a colon in either name, so the collision was reachable.
 //!
 //! - **One decision, one lock.** [`LaunchFlights::enter`] decides lead or join under one `Mutex` and never
 //!   awaits while it holds it, so two calls cannot both lead. A caller must call it before its first await.
@@ -13,8 +14,8 @@
 //! - **A joiner never waits forever.** A leader that ends without a result tells its joiners `abandoned`
 //!   (Pitfall 8), and a joiner also ends when the shutdown token fires. A joiner that is dropped changes nothing
 //!   for the leader.
-//! - **Not only the funnel.** `enter` is public and keyed by a plain runner string, so the Steam launch dispatch
-//!   can lead `steam:<appId>` through the same table. A leader outside Rust (the TS Steam dispatch until 90.2)
+//! - **Not only the funnel.** `enter` is public and takes a plain runner string, so the Steam launch dispatch
+//!   can lead the pair (`steam`, appId) through the same table. A leader outside Rust (the TS Steam dispatch until 90.2)
 //!   does it through [`LaunchFlights::begin_owned`], [`LaunchFlights::wait`] and [`LaunchFlights::end`] (88.3-11):
 //!   the guard lives in a side table under an opaque [`FlightId`] the crate minted, and
 //!   [`LaunchFlights::release_owned_by_sidecar`] drops every one of them when the sidecar goes away, so their
@@ -42,6 +43,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// (runner, app name): what the table keys a flight by.
+type FlightKey = (String, String);
+
+/// The pair the table keys by.
+fn key_of(runner: &str, app_name: &str) -> FlightKey {
+    (runner.to_string(), app_name.to_string())
+}
+
 /// What a leader published.
 #[derive(Debug, Clone)]
 enum Outcome {
@@ -56,13 +65,13 @@ struct Entry {
 
 #[derive(Default)]
 struct Inner {
-    entries: Mutex<HashMap<String, Entry>>,
+    entries: Mutex<HashMap<FlightKey, Entry>>,
     serial: AtomicU64,
 }
 
 impl Inner {
     /// Gives `key` back, but only if the entry is still `serial`'s.
-    fn release(&self, key: &str, serial: u64) {
+    fn release(&self, key: &FlightKey, serial: u64) {
         let mut entries = lock(&self.entries);
         if entries.get(key).is_some_and(|e| e.serial == serial) {
             entries.remove(key);
@@ -140,14 +149,9 @@ impl LaunchFlights {
         LaunchFlights::default()
     }
 
-    /// `<runner>:<appName>`, the key the table uses.
-    pub fn key_of(runner: &str, app_name: &str) -> String {
-        format!("{runner}:{app_name}")
-    }
-
     /// Decides lead or join under one lock. Plain synchronous: it can be called before a caller's first await.
     pub fn enter(&self, runner: &str, app_name: &str) -> Enter {
-        let key = LaunchFlights::key_of(runner, app_name);
+        let key = key_of(runner, app_name);
         let mut entries = lock(&self.inner.entries);
         if let Some(existing) = entries.get(&key) {
             return Enter::Join(FlightJoin {
@@ -196,7 +200,7 @@ impl LaunchFlights {
         app_name: &str,
         shutdown: &'a Shutdown,
     ) -> impl std::future::Future<Output = Result<Value, &'static str>> + 'a {
-        let key = LaunchFlights::key_of(runner, app_name);
+        let key = key_of(runner, app_name);
         let join = lock(&self.inner.entries)
             .get(&key)
             .map(|existing| FlightJoin {
@@ -248,7 +252,7 @@ impl LaunchFlights {
 /// (an error path, a panic, a dropped future) gives the key back and tells them `abandoned`.
 pub struct FlightGuard {
     inner: Arc<Inner>,
-    key: String,
+    key: FlightKey,
     serial: u64,
     sender: Option<watch::Sender<Option<Outcome>>>,
 }
@@ -351,7 +355,7 @@ mod tests {
         let old = lead(&flights, "nile", "gamma");
         // The old leader's entry is taken out from under it (as a test of the serial check): a new leader
         // takes the key, then the old guard is dropped.
-        lock(&flights.inner.entries).remove("nile:gamma");
+        lock(&flights.inner.entries).remove(&key_of("nile", "gamma"));
         let newer = lead(&flights, "nile", "gamma");
         drop(old);
         assert_eq!(flights.len(), 1, "the newer leader's entry is still held");
@@ -391,8 +395,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_key_is_the_runner_and_the_app_name_joined_by_a_colon() {
-        assert_eq!(LaunchFlights::key_of("steam", "480"), "steam:480");
+    #[tokio::test]
+    async fn a_colon_in_a_name_never_makes_two_pairs_one_flight() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        let first = lead(&flights, "a", "b:c");
+        let second = lead(&flights, "a:b", "c");
+        assert_eq!(flights.len(), 2);
+        let joiner = join(&flights, "a", "b:c");
+        first.settle(json!(1));
+        assert_eq!(joiner.wait(&shutdown).await, Ok(json!(1)));
+        assert_eq!(flights.len(), 1, "the second pair is still held");
+        drop(second);
+        assert!(flights.is_empty());
     }
 }

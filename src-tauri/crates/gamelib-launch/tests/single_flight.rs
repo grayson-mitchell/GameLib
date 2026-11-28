@@ -1,14 +1,14 @@
 //! The Rust replay of `golden/single_flight` (88.3-02 recorded it from the real TypeScript): every case over
 //! [`LaunchFlights`], and the launcher cases through `run_launch` with recorders, so the joiner line and the
 //! absence of a second log are compared. Then the Rust-only tests of what the TS table could not be asked: a
-//! leader that never answers, a panicking leader, a cancelled joiner, and two keys.
+//! leader that never answers, a panicking leader, a cancelled joiner, two keys, and two pairs that join to one text.
 //!
 //! A case is a step list (`begin`, `settle`, `reject`, `await`, `probe`, and for the launcher family `call` and
 //! `finish`). The driver runs each step, then lets every task run until the tape stops changing (a flush), then
 //! reports a caller's result once, in caller order, on the tape: the order the TS recorder wrote them in.
 //!
 //! **Documented differences** (this file's copy of what `deltas.json` of the funnel documents, plus the ones
-//! only this slice meets; `golden/single_flight/deltas.json` is empty):
+//! only this slice meets; `golden/single_flight/deltas.json` holds one, the last in the list):
 //! - `events-bus-emit`: the Rust funnel emits the frontend message only; `bus` events are dropped.
 //! - `open-game-log`: the TS driver recorded the moment its log writer was created. The Rust funnel owns the
 //!   writer and has no such call; what the event proved (a joiner opens no second log) is compared through the
@@ -29,6 +29,9 @@
 //! - `save-upload-sends-no-first-done` (the funnel's `deltas.json`, quick 261128-dtb): the funnel announces the save
 //!   upload with `syncing-saves` alone, so the `done` right before it is dropped from the one launcher case with
 //!   cloud saves.
+//! - `flight-key-is-the-runner-and-app-name-pair` (`golden/single_flight/deltas.json`, quick 261128-dte): the table
+//!   keys by the pair, so the colon case's second caller leads and stays pending, and the event `key` stays the
+//!   recorded text as a label.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -61,6 +64,18 @@ use common::{fixtures, lock, read_json};
 /// The cases this file compares: every case of the golden (its MANIFEST count). 88.3-04 compared 23 of the 24
 /// (the CR-41 case with cloud saves needed the branch 88.3-05 ports). A later edit may raise this, never lower it.
 const SINGLE_FLIGHT_FLOOR: usize = 24;
+
+/// This test's own copy of the delta's name in `golden/single_flight/deltas.json`, as `GALAXY_DUMMY_SKIP_DELTA` is of
+/// the prepare_wine one.
+const PAIR_KEY_DELTA: &str = "flight-key-is-the-runner-and-app-name-pair";
+/// The one case whose recording holds the collision of two pairs that join to one text.
+const COLON_CASE: &str = "single-flight--the-key-is-runner-and-app-name-joined-by-a-colon";
+
+/// The TS key text `<runner>:<appName>`, which the golden's events carry as their `key` label. The table keys by the
+/// pair (quick 261128-dte), so this is a label only.
+fn recorded_key(runner: &str, app: &str) -> String {
+    format!("{runner}:{app}")
+}
 
 fn golden_dir() -> std::path::PathBuf {
     fixtures().join("golden/single_flight")
@@ -370,7 +385,7 @@ impl<'a> Driver<'a> {
             step["runner"].as_str().unwrap(),
             step["app"].as_str().unwrap(),
         );
-        let key = LaunchFlights::key_of(runner, app);
+        let key = recorded_key(runner, app);
         let table = self.table(step["table"].as_str());
         let state = self.new_caller(caller);
         match table.enter(runner, app) {
@@ -419,7 +434,7 @@ impl<'a> Driver<'a> {
             step["runner"].as_str().unwrap(),
             step["app"].as_str().unwrap(),
         );
-        let key = LaunchFlights::key_of(runner, app);
+        let key = recorded_key(runner, app);
         let table = self.table(None);
         let state = self.new_caller(caller);
         match table.enter(runner, app) {
@@ -575,6 +590,68 @@ fn expected_events(id: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The callers the TS joined only through the joined text: a `begin` or `probe` whose `<runner>:<appName>` text, on
+/// the same table, an earlier step from a different (runner, app) pair already gave.
+fn pair_key_callers(case: &Value) -> Vec<String> {
+    let mut first: HashMap<(String, String), (String, String)> = HashMap::new();
+    let mut callers = Vec::new();
+    for step in case["steps"].as_array().unwrap() {
+        if !matches!(step["op"].as_str(), Some("begin" | "probe")) {
+            continue;
+        }
+        let (runner, app) = (
+            step["runner"].as_str().unwrap().to_string(),
+            step["app"].as_str().unwrap().to_string(),
+        );
+        let table = step["table"].as_str().unwrap_or("main").to_string();
+        let text = (table, recorded_key(&runner, &app));
+        match first.get(&text) {
+            Some(pair) if *pair != (runner.clone(), app.clone()) => {
+                callers.push(step["caller"].as_str().unwrap().to_string());
+            }
+            Some(_) => {}
+            None => {
+                first.insert(text, (runner, app));
+            }
+        }
+    }
+    callers
+}
+
+/// `flight-key-is-the-runner-and-app-name-pair`: a listed caller leads instead of joining, so its `joined` event is
+/// a `run` event with the same key label, its `onJoin` and `received` events are gone, and it moves from
+/// `received` to `pending`.
+fn pair_key_reshape(
+    callers: &[String],
+    events: Vec<Value>,
+    mut result: Value,
+) -> (Vec<Value>, Value) {
+    let listed = |event: &Value| {
+        event["caller"]
+            .as_str()
+            .is_some_and(|caller| callers.iter().any(|c| c == caller))
+    };
+    let events = events
+        .into_iter()
+        .filter_map(|event| match event["event"].as_str() {
+            Some("joined") if listed(&event) => {
+                Some(json!({ "event": "run", "caller": event["caller"], "key": event["key"] }))
+            }
+            Some("onJoin" | "received") if listed(&event) => None,
+            _ => Some(event),
+        })
+        .collect();
+    for caller in callers {
+        if let Some(received) = result["received"].as_object_mut() {
+            received.remove(caller);
+        }
+        if let Some(pending) = result["pending"].as_array_mut() {
+            pending.push(json!(caller));
+        }
+    }
+    (events, result)
+}
+
 fn pretty(events: &[Value]) -> String {
     events
         .iter()
@@ -620,10 +697,17 @@ fn replay(case: &Value) -> (Vec<Value>, Value) {
 fn golden_single_flight_compared_at_its_floor() {
     let all = cases();
     let mut compared = 0;
+    let mut applied: BTreeSet<String> = BTreeSet::new();
     for case in &all {
         let id = case_id(case);
         let (events, result) = replay(case);
-        let want = expected_events(&id);
+        let mut want = expected_events(&id);
+        let mut want_result = expected(&id, "result.json");
+        let callers = pair_key_callers(case);
+        if !callers.is_empty() {
+            (want, want_result) = pair_key_reshape(&callers, want, want_result);
+            applied.insert(PAIR_KEY_DELTA.to_string());
+        }
         assert_eq!(
             events,
             want,
@@ -631,9 +715,16 @@ fn golden_single_flight_compared_at_its_floor() {
             pretty(&events),
             pretty(&want)
         );
-        assert_eq!(result, expected(&id, "result.json"), "{id}: result");
+        assert_eq!(result, want_result, "{id}: result");
         compared += 1;
     }
+    let documented: BTreeSet<String> = read_json(&golden_dir().join("deltas.json"))
+        .as_object()
+        .expect("deltas.json is an object")
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(applied, documented, "applied deltas against deltas.json");
     println!("golden single_flight: compared {compared} floor {SINGLE_FLIGHT_FLOOR}");
     assert!(
         compared >= SINGLE_FLIGHT_FLOOR,
@@ -1117,6 +1208,116 @@ fn steam_and_runner_keys_never_join() {
             "legendary:alpha is still the sidecar's"
         );
         assert!(ctx.flights.end(&held, json!(null)));
+    });
+}
+
+/// The delta of the one case that recorded the collision: `deltas.json` names it with a reason that opens with the
+/// quick id, exactly the colon case needs it, and the reshape gives the events and result written out here.
+#[test]
+fn the_single_flight_deltas_file_records_the_pair_key() {
+    let deltas = read_json(&golden_dir().join("deltas.json"));
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    assert_eq!(
+        deltas.keys().map(String::as_str).collect::<Vec<_>>(),
+        [PAIR_KEY_DELTA]
+    );
+    let reason = deltas[PAIR_KEY_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(reason.starts_with("quick 261128-dte:"), "{reason}");
+
+    let needing: Vec<(String, Vec<String>)> = cases()
+        .iter()
+        .map(|case| (case_id(case), pair_key_callers(case)))
+        .filter(|(_, callers)| !callers.is_empty())
+        .collect();
+    assert_eq!(
+        needing,
+        [(COLON_CASE.to_string(), vec!["second".to_string()])]
+    );
+
+    let recorded = expected(COLON_CASE, "events.json");
+    assert!(
+        recorded
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["event"] == "joined" && e["caller"] == "second"),
+        "the recording still holds the joined event the delta replaces"
+    );
+    let begin = |caller: &str, runner: &str, app: &str| json!({ "event": "step", "op": "begin", "caller": caller, "runner": runner, "app": app, "onJoin": "notify" });
+    let (events, result) = pair_key_reshape(
+        &["second".to_string()],
+        recorded.as_array().unwrap().clone(),
+        expected(COLON_CASE, "result.json"),
+    );
+    assert_eq!(
+        events,
+        vec![
+            begin("first", "a", "b:c"),
+            json!({ "event": "run", "caller": "first", "key": "a:b:c" }),
+            begin("second", "a:b", "c"),
+            json!({ "event": "run", "caller": "second", "key": "a:b:c" }),
+            json!({ "event": "step", "op": "settle", "caller": "first", "value": 1 }),
+            json!({ "event": "received", "caller": "first", "value": 1 }),
+        ]
+    );
+    assert_eq!(
+        result,
+        json!({ "received": { "first": { "value": 1 } }, "pending": ["second"] })
+    );
+}
+
+#[test]
+fn two_pairs_with_one_joined_text_lead_two_flights_through_the_flight_ops() {
+    let rig = FunnelRig::new();
+    let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
+    runtime().block_on(async {
+        let first = json!({ "runner": "a", "appName": "b:c" });
+        let second = json!({ "runner": "a:b", "appName": "c" });
+        let begin = |key: &Value| {
+            let ctx = ctx.clone();
+            let key = key.clone();
+            async move { gamelib_launch::dispatch("launch_flight_begin", &[key], &ctx).await }
+        };
+        let id1 = begin(&first).await.unwrap()["lead"]
+            .as_str()
+            .expect("the first leads")
+            .to_string();
+        let id2 = begin(&second).await.unwrap()["lead"]
+            .as_str()
+            .expect("the second leads too, it is another pair")
+            .to_string();
+        assert_ne!(id1, id2);
+        assert_eq!(ctx.flights.len(), 2);
+        assert_eq!(begin(&first).await.unwrap(), json!({ "join": true }));
+
+        let ended = gamelib_launch::dispatch(
+            "launch_flight_end",
+            &[json!({ "flightId": id1, "result": 1 })],
+            &ctx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ended, json!(true));
+        assert_eq!(ctx.flights.len(), 1);
+
+        let waiter = tokio::spawn({
+            let ctx = ctx.clone();
+            let second = second.clone();
+            async move { gamelib_launch::dispatch("launch_flight_wait", &[second], &ctx).await }
+        });
+        settle_tasks().await;
+        let ended = gamelib_launch::dispatch(
+            "launch_flight_end",
+            &[json!({ "flightId": id2, "result": 2 })],
+            &ctx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ended, json!(true));
+        assert_eq!(waiter.await.unwrap().unwrap(), json!(2));
+        assert!(ctx.flights.is_empty());
     });
 }
 
