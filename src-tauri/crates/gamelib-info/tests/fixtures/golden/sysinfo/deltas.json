@@ -363,5 +363,15 @@
       "osLine": "OS: Quoted 22.04 jammy (linux)"
     },
     "reason": "The TS built the version from VERSION_ID and VERSION_CODENAME without unquoting them, so VERSION_ID=\"22.04\" printed \"22.04\" jammy in the text a user pastes into a bug report (todo 2026-11-25, recorded as a D-20 quirk by 88.1-05). The Rust unquotes every os-release field it reads, then treats an empty one as absent. The case id names the TS behaviour and stays as recorded; the golden files stay as the TS recorded them, and the harness swaps the OS object and the `OS: ` line before it compares."
+  },
+  {
+    "id": "os-release-single-quotes-are-kept",
+    "file": "result.json",
+    "kind": "os-release-unquoted",
+    "rust": {
+      "OS": { "platform": "linux", "version": "9", "name": "Quoted OS" },
+      "osLine": "OS: Quoted OS 9 (linux)"
+    },
+    "reason": "The TS stripQuotes knew only double quotes, so NAME='Quoted OS' and VERSION='9' printed with their single quotes, although the os-release spec allows both styles. The Rust removes one matching enclosing pair of either. The case id names the TS behaviour and stays as recorded; the golden files stay as the TS recorded them, and the harness swaps the OS object and the `OS: ` line before it compares."
   }
 ]

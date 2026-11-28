@@ -33,14 +33,18 @@ pub async fn get_os_info(ctx: &InfoCtx, host: &dyn HostFacts) -> OsDetail {
     }
 }
 
-/// Strips specifically double quotes from the start and end of a string (`stripQuotes`): a lone `"`
-/// both starts and ends the string, and is stripped to nothing.
+/// Removes one enclosing pair of the same quote character, `"` or `'` (the two styles os-release
+/// allows), from the start and end of a string. A quote at one end only, or mismatched ends, is kept as
+/// written, and the inside is not touched. A lone quote both starts and ends the string, and is stripped
+/// to nothing.
 pub(crate) fn strip_quotes(text: &str) -> String {
-    if text.starts_with('"') && text.ends_with('"') {
-        let mut chars = text.chars();
-        chars.next();
-        chars.next_back();
-        return chars.as_str().to_string();
+    for quote in ['"', '\''] {
+        if text.starts_with(quote) && text.ends_with(quote) {
+            let mut chars = text.chars();
+            chars.next();
+            chars.next_back();
+            return chars.as_str().to_string();
+        }
     }
     text.to_string()
 }
@@ -145,12 +149,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strip_quotes_removes_one_pair_of_double_quotes_only() {
+    fn strip_quotes_removes_one_matching_pair_of_double_or_single_quotes() {
         assert_eq!(strip_quotes("\"Ubuntu\""), "Ubuntu");
-        assert_eq!(strip_quotes("'Ubuntu'"), "'Ubuntu'");
-        assert_eq!(strip_quotes("\"open"), "\"open");
-        assert_eq!(strip_quotes("\""), "");
-        assert_eq!(strip_quotes("\"\""), "");
+        assert_eq!(strip_quotes("'Ubuntu'"), "Ubuntu");
+        assert_eq!(strip_quotes("'Quoted OS'"), "Quoted OS");
+        for empty in ["\"\"", "''", "\"", "'"] {
+            assert_eq!(strip_quotes(empty), "", "{empty}");
+        }
+        for kept in ["\"open", "'open", "\"mixed'", "'mixed\""] {
+            assert_eq!(strip_quotes(kept), kept, "{kept}");
+        }
+        assert_eq!(strip_quotes("\"\"x\"\""), "\"x\"");
+        assert_eq!(strip_quotes("\"'x'\""), "'x'");
+        assert_eq!(strip_quotes("'it\"s'"), "it\"s");
+    }
+
+    #[test]
+    fn os_release_unquotes_single_quoted_fields() {
+        let both = parse_os_release("NAME='Quoted OS'\nVERSION='9'\n");
+        assert_eq!(both.name, "Quoted OS");
+        assert_eq!(both.version, Some("9".to_string()));
+        assert_eq!(parse_os_release("PRETTY_NAME='Arch'\n").name, "Arch");
+        assert_eq!(
+            parse_os_release("NAME=A\nVERSION_ID='3.5.7'\nVERSION_CODENAME='holo'\n").version,
+            Some("3.5.7 holo".to_string())
+        );
+        assert_eq!(parse_os_release("NAME=''\n").name, "Linux");
+        assert_eq!(parse_os_release("NAME=A\nVERSION=''\n").version, None);
     }
 
     #[test]

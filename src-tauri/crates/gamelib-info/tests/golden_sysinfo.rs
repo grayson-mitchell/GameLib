@@ -920,6 +920,19 @@ fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
         ));
     }
 
+    // Every successful read: no OS name or version keeps an enclosing quote (the os-release rule).
+    if let Ok(info) = &outcome {
+        for key in ["name", "version"] {
+            if let Some(value) = info.to_value()["OS"][key].as_str() {
+                if value.starts_with(['"', '\'']) || value.ends_with(['"', '\'']) {
+                    failures.push(format!(
+                        "{id}: the OS {key} keeps an enclosing quote: {value:?}"
+                    ));
+                }
+            }
+        }
+    }
+
     // The text the clipboard gets, for a read that succeeded.
     let want_text = read_json(&dir.join("text.json"));
     if let (Ok(info), Some(text)) = (&outcome, want_text["text"].as_str()) {
