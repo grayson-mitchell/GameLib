@@ -343,7 +343,7 @@ export function buildArchiveCases(): ArchiveCase[] {
       readStep('zero blocks only, two expected', gz([])),
       readStep('zero blocks only, none expected', gz([]), {})
     ]),
-    named('entry-smaller-than-the-pinned-size-is-accepted', [
+    named('entry-smaller-than-the-pinned-size-is-refused', [
       readStep(
         'a is 3 bytes, pinned 5',
         gz([...ok('lib/a.dylib', Buffer.from('hel')), ...ok('lib/b.dylib', B)])

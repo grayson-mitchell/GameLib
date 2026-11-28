@@ -16,7 +16,9 @@
  * `filterTier2Profile`, `isValidExeOverrideShape`, `resolveKnownFixExeOverride`, the key lists, the tar
  * header helpers), and never edited to fix a quirk alone: a twin that differs from a golden is a todo, not an edit to
  * either side (D-20). It changes together with its Rust owner and a named golden delta when the behaviour is
- * decided (`readFixesFileWithin`: quick 261129-cn3, delta `sideload-has-no-fix-file`). Only the exports changed
+ * decided (`readFixesFileWithin`: quick 261129-cn3, delta `sideload-has-no-fix-file`). There is one more deliberate
+ * behaviour change since the copy: quick 261129-cn4 made `readOverlayTarGz` refuse an entry smaller than its pin, in
+ * the Rust reader, this twin and `golden/overlay_archive` together. Only the exports changed
  * (`filterTier1KnownFixes`, `filterTier2Profile`,
  * `isValidExeOverrideShape` and `resolveKnownFixExeOverride` are private here, `readKnownFixLaunchOverrides` is
  * named `readKnownFixLaunchOverridesSync` so it is never confused with the async shim of the same job, and the
@@ -641,6 +643,9 @@ export async function readOverlayTarGz(
     }
     if (size > want) {
       throw new Error(`overlay archive: entry larger than expected: ${name}`)
+    }
+    if (size < want) {
+      throw new Error(`overlay archive: entry smaller than expected: ${name}`)
     }
     const dataStart = pos + BLOCK
     if (dataStart + size > tar.length) {
