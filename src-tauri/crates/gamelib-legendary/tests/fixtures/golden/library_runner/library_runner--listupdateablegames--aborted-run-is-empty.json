@@ -1,0 +1,51 @@
+{
+  "case": "library_runner--listupdateablegames--aborted-run-is-empty",
+  "fn": "listUpdateableGames",
+  "seed": "updates-available",
+  "calls": [
+    {
+      "call": "listUpdateableGames() aborted while legendary runs",
+      "result": []
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list",
+        "--third-party"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-check-updates",
+      "logMessagePrefix": "Checking for game updates",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "abortCalls": [
+    "legendary-check-updates"
+  ]
+}

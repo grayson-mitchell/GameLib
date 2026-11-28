@@ -1,0 +1,308 @@
+{
+  "case": "library_runner--getinstallinfo--real-info-of-a-title-with-dlc",
+  "fn": "getInstallInfo",
+  "seed": "account",
+  "calls": [
+    {
+      "call": "getInstallInfo(\"IrisContent\", Mac)",
+      "result": {
+        "game": {
+          "app_name": "IrisContent",
+          "title": "Phoenix Point Content",
+          "version": "1M",
+          "platform_versions": {
+            "Mac": "1M",
+            "Windows": "1"
+          },
+          "grant_date": "2020-01-23T00:06:31.423Z",
+          "cloud_saves_supported": false,
+          "cloud_save_folder": null,
+          "cloud_save_folder_mac": null,
+          "is_dlc": false,
+          "external_activation": null,
+          "launch_options": [],
+          "command_line": null,
+          "owned_dlc": [
+            {
+              "app_name": "IrisManual",
+              "title": "Phoenix Point Digital Game Manual",
+              "installable": [
+                {
+                  "id": "97f6e1b6d1a04237bb3dc54e39277cf1",
+                  "appId": "IrisManual",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "7d4f9a44b2cb47ab8512bfa211d96534"
+            },
+            {
+              "app_name": "IrisWallpaper",
+              "title": "Phoenix Point Desktop Wallpaper",
+              "installable": [
+                {
+                  "id": "61fcf4610ca843cab0bf38e4db75b764",
+                  "appId": "IrisWallpaper",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "75214dbabe2d463d878cf88bdbfb1067"
+            },
+            {
+              "app_name": "IrisArtBook",
+              "title": "Phoenix Point Art Book",
+              "installable": [
+                {
+                  "id": "9e4c1410cc634378bb8032c5fd3f9119",
+                  "appId": "IrisArtBook",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "a2d1f299239b40ba9d979c398cc91ee5"
+            },
+            {
+              "app_name": "IrisStories",
+              "title": "Phoenix Point Compendium",
+              "installable": [
+                {
+                  "id": "2af4d30c366f4be2b10e9e67d50fe372",
+                  "appId": "IrisStories",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "9c8055e30fea4e5ea1a229f6b084e70e"
+            }
+          ]
+        },
+        "install": null,
+        "manifest": {
+          "size": 193,
+          "type": "binary",
+          "version": 17,
+          "feature_level": 17,
+          "compressed": true,
+          "encrypted": false,
+          "app_name": "IrisContent",
+          "launch_exe": "opendir.sh",
+          "launch_command": "",
+          "build_version": "1M",
+          "build_id": "HQkNMWszMfsOTKZZ94W8-Eyr-D8",
+          "prerequisites": null,
+          "uninstaller": null,
+          "install_tags": [
+            ""
+          ],
+          "num_files": 1,
+          "num_chunks": 1,
+          "disk_size": 19,
+          "download_size": 1130,
+          "tag_disk_size": [],
+          "tag_download_size": [],
+          "is_preloaded": false
+        }
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "info",
+        "IrisContent",
+        "--json",
+        "--platform",
+        "Mac"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "IrisContent",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [
+    {
+      "store": "install",
+      "key": "IrisContent",
+      "value": {
+        "game": {
+          "app_name": "IrisContent",
+          "title": "Phoenix Point Content",
+          "version": "1M",
+          "platform_versions": {
+            "Mac": "1M",
+            "Windows": "1"
+          },
+          "grant_date": "2020-01-23T00:06:31.423Z",
+          "cloud_saves_supported": false,
+          "cloud_save_folder": null,
+          "cloud_save_folder_mac": null,
+          "is_dlc": false,
+          "external_activation": null,
+          "launch_options": [],
+          "command_line": null,
+          "owned_dlc": [
+            {
+              "app_name": "IrisManual",
+              "title": "Phoenix Point Digital Game Manual",
+              "installable": [
+                {
+                  "id": "97f6e1b6d1a04237bb3dc54e39277cf1",
+                  "appId": "IrisManual",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "7d4f9a44b2cb47ab8512bfa211d96534"
+            },
+            {
+              "app_name": "IrisWallpaper",
+              "title": "Phoenix Point Desktop Wallpaper",
+              "installable": [
+                {
+                  "id": "61fcf4610ca843cab0bf38e4db75b764",
+                  "appId": "IrisWallpaper",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "75214dbabe2d463d878cf88bdbfb1067"
+            },
+            {
+              "app_name": "IrisArtBook",
+              "title": "Phoenix Point Art Book",
+              "installable": [
+                {
+                  "id": "9e4c1410cc634378bb8032c5fd3f9119",
+                  "appId": "IrisArtBook",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "a2d1f299239b40ba9d979c398cc91ee5"
+            },
+            {
+              "app_name": "IrisStories",
+              "title": "Phoenix Point Compendium",
+              "installable": [
+                {
+                  "id": "2af4d30c366f4be2b10e9e67d50fe372",
+                  "appId": "IrisStories",
+                  "compatibleApps": [],
+                  "platform": [
+                    "Windows",
+                    "Mac"
+                  ],
+                  "dateAdded": "2019-02-15T00:00:00.000Z",
+                  "releaseNote": "",
+                  "versionTitle": ""
+                }
+              ],
+              "id": "9c8055e30fea4e5ea1a229f6b084e70e"
+            }
+          ]
+        },
+        "install": null,
+        "manifest": {
+          "size": 193,
+          "type": "binary",
+          "version": 17,
+          "feature_level": 17,
+          "compressed": true,
+          "encrypted": false,
+          "app_name": "IrisContent",
+          "launch_exe": "opendir.sh",
+          "launch_command": "",
+          "build_version": "1M",
+          "build_id": "HQkNMWszMfsOTKZZ94W8-Eyr-D8",
+          "prerequisites": null,
+          "uninstaller": null,
+          "install_tags": [
+            ""
+          ],
+          "num_files": 1,
+          "num_chunks": 1,
+          "disk_size": 19,
+          "download_size": 1130,
+          "tag_disk_size": [],
+          "tag_download_size": [],
+          "is_preloaded": false
+        }
+      }
+    }
+  ],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "infoRunnerCalls": 1
+}

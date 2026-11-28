@@ -1,0 +1,59 @@
+{
+  "case": "library_runner--listupdateablegames--assets-json-unparsable-warns",
+  "fn": "listUpdateableGames",
+  "seed": "updates-assets-unparsable",
+  "calls": [
+    {
+      "call": "listUpdateableGames()",
+      "result": []
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list",
+        "--third-party"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-check-updates",
+      "logMessagePrefix": "Checking for game updates",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Failed to parse games from <CONFIG>/assets.json with: SyntaxError: <JSON parse error>"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Found 0 games to update"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

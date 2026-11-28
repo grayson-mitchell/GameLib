@@ -54,19 +54,19 @@ export interface LibraryRigOptions {
   setup?: (rig: LibraryRig) => void | Promise<void>
 }
 
-export interface RecordedCall {
+interface RecordedCall {
   call: string
   result?: unknown
   threw?: string
 }
 
-export interface StoreWrite {
+interface StoreWrite {
   store: 'library' | 'install'
   key: string
   value: unknown
 }
 
-export interface Sent {
+interface Sent {
   channel: string
   payload: unknown
 }
@@ -87,7 +87,7 @@ export interface LibraryRig {
 }
 
 /** A value as JSON keeps it: a non-finite number is its name, a Map and a Set are their entries. */
-export function jsonSafe(value: unknown): unknown {
+function jsonSafe(value: unknown): unknown {
   if (typeof value === 'number' && !Number.isFinite(value)) return String(value)
   if (value instanceof Map) return [...value.entries()].map(jsonSafe)
   if (value instanceof Set) return [...value.values()].map(jsonSafe)
@@ -109,6 +109,17 @@ const snapshot = (value: unknown): unknown => jsonSafe(structuredClone(value))
 /** The engine's own JSON parse message differs between Node majors and is not the port's to copy. */
 const engineText = (text: string): string =>
   text.replace(/SyntaxError: .*/g, 'SyntaxError: <JSON parse error>')
+
+/**
+ * The `library` array a refresh writes follows `allGames`, which follows `readdir`. Its order is not the
+ * behaviour under test, so it is recorded sorted by app name (the library state is too).
+ */
+function orderOfLibrary(store: StoreWrite['store'], value: unknown): unknown {
+  if (store !== 'library' || !Array.isArray(value)) return value
+  return [...(value as Array<{ app_name?: string }>)].sort((a, b) =>
+    String(a.app_name) < String(b.app_name) ? -1 : 1
+  )
+}
 
 const byKey = (
   [a]: readonly [string, unknown],
@@ -172,7 +183,11 @@ export async function withLibraryRig<T>(
       ) => void
       const spy = jest.spyOn(target, 'set') as unknown as jest.SpyInstance
       spy.mockImplementation(((key: string, value: unknown) => {
-        storeWrites.push({ store, key, value: snapshot(value) })
+        storeWrites.push({
+          store,
+          key,
+          value: orderOfLibrary(store, snapshot(value))
+        })
         return original(key, value)
       }) as never)
       spies.push(spy)
@@ -256,7 +271,7 @@ export async function withLibraryRig<T>(
 type Json = Record<string, unknown>
 
 /** The `metadata` part `legendary` caches per title, with a made-up catalog entry. Override any field. */
-export function metadataInner(
+function metadataInner(
   appName: string,
   title: string,
   override: Json = {}

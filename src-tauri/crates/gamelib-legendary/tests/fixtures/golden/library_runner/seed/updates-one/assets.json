@@ -1,0 +1,13 @@
+{
+  "Windows": [
+    {
+      "app_name": "UpdA",
+      "asset_id": "UpdA",
+      "build_version": "2",
+      "catalog_item_id": "UpdA-catalog-id",
+      "label_name": "Live",
+      "namespace": "oracle-namespace",
+      "metadata": {}
+    }
+  ]
+}

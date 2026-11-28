@@ -1,0 +1,148 @@
+{
+  "case": "library_runner--refresh--load-all-throws-is-logged-and-the-partial-library-stored",
+  "fn": "refresh",
+  "seed": "account-broken-metadata",
+  "calls": [
+    {
+      "call": "refresh()",
+      "result": {
+        "stderr": "",
+        "stdout": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list",
+        "--third-party"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-refresh",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [
+    {
+      "store": "library",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "AccountGood",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Account Good is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/account-good"
+          },
+          "folder_name": "AccountGood",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Account Good",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/account-good"
+        }
+      ]
+    }
+  ],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Refreshing library..."
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Refreshing Epic Games..."
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "TypeError: Cannot destructure property 'namespace' of 'metadata' as it is undefined."
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Game list updated, got 1 games & DLCs"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "AccountGood",
+        {
+          "app_name": "AccountGood",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Account Good is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/account-good"
+          },
+          "folder_name": "AccountGood",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Account Good",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/account-good"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "AccountGood",
+      "OracleNoMetadataKey"
+    ]
+  }
+}

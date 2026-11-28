@@ -1,0 +1,21 @@
+{
+  "UpdC": {
+    "app_name": "UpdC",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "UpdC-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/UpdC",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Upd C",
+    "version": "3"
+  }
+}

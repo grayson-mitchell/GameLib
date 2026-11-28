@@ -1,0 +1,54 @@
+{
+  "case": "library_runner--listupdateablegames--legendary-error-is-empty-and-logged",
+  "fn": "listUpdateableGames",
+  "seed": "updates-available",
+  "calls": [
+    {
+      "call": "listUpdateableGames()",
+      "result": []
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list",
+        "--third-party"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-check-updates",
+      "logMessagePrefix": "Checking for game updates",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to check for game updates: Process exited with code 1"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

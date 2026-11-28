@@ -1,0 +1,42 @@
+{
+  "app_name": "OracleMod",
+  "app_title": "Oracle Mod",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "OracleMod",
+    "categories": [
+      {
+        "path": "mods"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle Mod is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "OracleMod",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "OracleMod-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "namespace": "oracle-namespace",
+    "releaseInfo": [
+      {
+        "appId": "OracleMod",
+        "id": "OracleMod-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle Mod",
+    "unsearchable": false
+  }
+}

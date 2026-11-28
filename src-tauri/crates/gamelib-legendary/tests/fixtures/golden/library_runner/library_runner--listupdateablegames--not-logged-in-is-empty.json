@@ -1,0 +1,20 @@
+{
+  "case": "library_runner--listupdateablegames--not-logged-in-is-empty",
+  "fn": "listUpdateableGames",
+  "seed": "logged-out",
+  "calls": [
+    {
+      "call": "listUpdateableGames()",
+      "result": []
+    }
+  ],
+  "runnerCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

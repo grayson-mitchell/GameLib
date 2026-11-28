@@ -1,0 +1,40 @@
+{
+  "UpdA": {
+    "app_name": "UpdA",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "UpdA-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/UpdA",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Upd A",
+    "version": "1"
+  },
+  "UpdE": {
+    "app_name": "UpdE",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "UpdE-egl-guid",
+    "executable": "Game.exe",
+    "install_path": "/Games/Oracle/UpdE",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Windows",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": null,
+    "title": "Upd E",
+    "version": "1"
+  }
+}

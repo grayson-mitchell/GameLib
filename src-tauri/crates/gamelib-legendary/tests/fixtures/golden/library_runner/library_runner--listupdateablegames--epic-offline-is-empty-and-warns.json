@@ -1,0 +1,34 @@
+{
+  "case": "library_runner--listupdateablegames--epic-offline-is-empty-and-warns",
+  "fn": "listUpdateableGames",
+  "seed": "updates-available",
+  "calls": [
+    {
+      "call": "listUpdateableGames()",
+      "result": []
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Backend",
+      "text": "Epic servers are offline, cannot check for game updates"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "Windows": [
+    {
+      "app_name": "UpdA",
+      "asset_id": "UpdA",
+      "build_version": "2",
+      "catalog_item_id": "UpdA-catalog-id",
+      "label_name": "Live",
+      "namespace": "oracle-namespace",
+      "metadata": {}
+    },
+    {
+      "app_name": "UpdC",
+      "asset_id": "UpdC",
+      "build_version": "3",
+      "catalog_item_id": "UpdC-catalog-id",
+      "label_name": "Live",
+      "namespace": "oracle-namespace",
+      "metadata": {}
+    }
+  ],
+  "Mac": [
+    {
+      "app_name": "UpdB",
+      "asset_id": "UpdB",
+      "build_version": "3",
+      "catalog_item_id": "UpdB-catalog-id",
+      "label_name": "Live",
+      "namespace": "oracle-namespace",
+      "metadata": {}
+    }
+  ]
+}

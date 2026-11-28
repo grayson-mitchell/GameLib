@@ -1,0 +1,172 @@
+{
+  "case": "library_runner--getinstallinfo--manifest-less-answer-retries-then-throws",
+  "fn": "getInstallInfo",
+  "seed": "account",
+  "calls": [
+    {
+      "call": "getInstallInfo(\"gamelibunknownapp\", Windows)",
+      "threw": "Error: Failed to parse install info for gamelibunknownapp with: Error: Failed to parse install info for gamelibunknownapp with: Error: Failed to parse install info for gamelibunknownapp with: Error: Failed to parse install info for gamelibunknownapp with: Error: Install info for gamelibunknownapp does not include manifest data after 3 retries."
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "info",
+        "gamelibunknownapp",
+        "--json",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "gamelibunknownapp",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    },
+    {
+      "commandParts": [
+        "info",
+        "gamelibunknownapp",
+        "--json",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "gamelibunknownapp",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    },
+    {
+      "commandParts": [
+        "info",
+        "gamelibunknownapp",
+        "--json",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "gamelibunknownapp",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    },
+    {
+      "commandParts": [
+        "info",
+        "gamelibunknownapp",
+        "--json",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "gamelibunknownapp",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ],
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ],
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ],
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    },
+    {
+      "level": "warning",
+      "prefix": null,
+      "text": "Install info for gamelibunknownapp does not include manifest data. Retrying."
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    },
+    {
+      "level": "warning",
+      "prefix": null,
+      "text": "Install info for gamelibunknownapp does not include manifest data. Retrying."
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    },
+    {
+      "level": "warning",
+      "prefix": null,
+      "text": "Install info for gamelibunknownapp does not include manifest data. Retrying."
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "infoRunnerCalls": 4
+}

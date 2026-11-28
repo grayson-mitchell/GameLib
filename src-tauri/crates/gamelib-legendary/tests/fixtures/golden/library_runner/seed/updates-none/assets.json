@@ -1,0 +1,13 @@
+{
+  "Windows": [
+    {
+      "app_name": "UpdC",
+      "asset_id": "UpdC",
+      "build_version": "3",
+      "catalog_item_id": "UpdC-catalog-id",
+      "label_name": "Live",
+      "namespace": "oracle-namespace",
+      "metadata": {}
+    }
+  ]
+}

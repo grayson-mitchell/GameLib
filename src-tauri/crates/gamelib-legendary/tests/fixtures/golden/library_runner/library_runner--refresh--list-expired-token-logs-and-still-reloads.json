@@ -1,0 +1,316 @@
+{
+  "case": "library_runner--refresh--list-expired-token-logs-and-still-reloads",
+  "fn": "refresh",
+  "seed": "account",
+  "calls": [
+    {
+      "call": "refresh()",
+      "result": {
+        "stderr": "",
+        "stdout": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list",
+        "--third-party"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "legendary-refresh",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [
+    {
+      "store": "library",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "OracleManaged",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Managed is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-managed"
+          },
+          "folder_name": "OracleManaged",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Managed",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "Origin",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-managed"
+        },
+        {
+          "app_name": "OracleNormal",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Normal is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-normal"
+          },
+          "folder_name": "OracleNormal",
+          "install": {
+            "executable": "OracleNormal.app",
+            "install_path": "/Applications/Oracle Games/Oracle Normal",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Normal",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-normal"
+        },
+        {
+          "app_name": "OracleSecond",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Second is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-second"
+          },
+          "folder_name": "OracleSecond",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Second",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-second"
+        }
+      ]
+    }
+  ],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Refreshing library..."
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Refreshing Epic Games..."
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to refresh library: Process exited with code 1"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Game list updated, got 3 games & DLCs"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "OracleManaged",
+        {
+          "app_name": "OracleManaged",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Managed is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-managed"
+          },
+          "folder_name": "OracleManaged",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Managed",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "Origin",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-managed"
+        }
+      ],
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Normal is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-normal"
+          },
+          "folder_name": "OracleNormal",
+          "install": {
+            "executable": "OracleNormal.app",
+            "install_path": "/Applications/Oracle Games/Oracle Normal",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Normal",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-normal"
+        }
+      ],
+      [
+        "OracleSecond",
+        {
+          "app_name": "OracleSecond",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Second is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-second"
+          },
+          "folder_name": "OracleSecond",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Second",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-second"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleNormal-egl-guid",
+          "executable": "OracleNormal.app",
+          "install_path": "/Applications/Oracle Games/Oracle Normal",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Normal",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleManaged",
+      "OracleMod",
+      "OracleNormal",
+      "OracleSecond",
+      "UeNamespace"
+    ]
+  }
+}

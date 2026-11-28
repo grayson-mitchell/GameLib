@@ -1,0 +1,73 @@
+{
+  "case": "library_runner--changegameinstallpath--library-entry-not-loaded-warns",
+  "fn": "changeGameInstallPath",
+  "seed": "move-installed",
+  "calls": [
+    {
+      "call": "changeGameInstallPath(\"OracleNormal\", <HOME>/Games/Moved/Oracle Normal)"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "move",
+        "OracleNormal",
+        "<HOME>/Games/Moved",
+        "--skip-move"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleNormal",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "library game info not found in changeGameInstallPath for OracleNormal"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleNormal-egl-guid",
+          "executable": "OracleNormal.app",
+          "install_path": "<HOME>/Games/Moved/Oracle Normal",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Normal",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleNormal"
+    ]
+  }
+}

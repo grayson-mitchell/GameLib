@@ -1,0 +1,63 @@
+{
+  "case": "library_runner--getinstallinfo--error-exit-with-empty-stdout-logs-and-throws",
+  "fn": "getInstallInfo",
+  "seed": "account",
+  "calls": [
+    {
+      "call": "getInstallInfo(\"a65a0afe57db4cd1ae1d3f38e5c536a2\", Windows)",
+      "threw": "Error: Failed to parse install info for a65a0afe57db4cd1ae1d3f38e5c536a2 with: SyntaxError: <JSON parse error>"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "info",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "--json",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "launch_epic_service_offline",
+      [
+        null
+      ]
+    ]
+  ],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting more details with 'legendary info'"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to get more details: Process exited with code 1"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "infoRunnerCalls": 1
+}

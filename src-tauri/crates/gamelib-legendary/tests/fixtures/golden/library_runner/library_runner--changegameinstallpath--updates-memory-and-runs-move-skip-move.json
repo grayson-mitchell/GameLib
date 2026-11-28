@@ -1,0 +1,111 @@
+{
+  "case": "library_runner--changegameinstallpath--updates-memory-and-runs-move-skip-move",
+  "fn": "changeGameInstallPath",
+  "seed": "move-installed",
+  "calls": [
+    {
+      "call": "getGameInfo(\"OracleNormal\")",
+      "result": "/Applications/Oracle Games/Oracle Normal"
+    },
+    {
+      "call": "changeGameInstallPath(\"OracleNormal\", <HOME>/Games/Moved/Oracle Normal)"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "move",
+        "OracleNormal",
+        "<HOME>/Games/Moved",
+        "--skip-move"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "OracleNormal",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Normal is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-normal"
+          },
+          "folder_name": "OracleNormal",
+          "install": {
+            "executable": "OracleNormal.app",
+            "install_path": "<HOME>/Games/Moved/Oracle Normal",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Oracle Normal",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-normal"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OracleNormal",
+        {
+          "app_name": "OracleNormal",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "OracleNormal-egl-guid",
+          "executable": "OracleNormal.app",
+          "install_path": "<HOME>/Games/Moved/Oracle Normal",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Oracle Normal",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "OracleNormal"
+    ]
+  }
+}

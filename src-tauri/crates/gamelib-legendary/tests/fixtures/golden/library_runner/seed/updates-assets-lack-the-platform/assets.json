@@ -1,0 +1,13 @@
+{
+  "Windows": [
+    {
+      "app_name": "UpdB",
+      "asset_id": "UpdB",
+      "build_version": "9",
+      "catalog_item_id": "UpdB-catalog-id",
+      "label_name": "Live",
+      "namespace": "oracle-namespace",
+      "metadata": {}
+    }
+  ]
+}

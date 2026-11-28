@@ -1,0 +1,20 @@
+{
+  "case": "library_runner--listupdateablegames--app-offline-is-empty",
+  "fn": "listUpdateableGames",
+  "seed": "updates-available",
+  "calls": [
+    {
+      "call": "listUpdateableGames()",
+      "result": []
+    }
+  ],
+  "runnerCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}

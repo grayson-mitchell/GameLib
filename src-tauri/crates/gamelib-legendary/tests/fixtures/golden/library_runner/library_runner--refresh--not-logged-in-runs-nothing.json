@@ -1,0 +1,29 @@
+{
+  "case": "library_runner--refresh--not-logged-in-runs-nothing",
+  "fn": "refresh",
+  "seed": "logged-out",
+  "calls": [
+    {
+      "call": "refresh()",
+      "result": {
+        "stderr": "",
+        "stdout": ""
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Refreshing library..."
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  }
+}
