@@ -1,0 +1,38 @@
+{
+  "case": "flows--syncsaves--a-relative-path-throws",
+  "flow": "syncSaves",
+  "seed": "game",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "syncSaves(\"--skip-upload\", \"relative/saves\")",
+      "threw": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Path is not valid\"\n  }\n]"
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

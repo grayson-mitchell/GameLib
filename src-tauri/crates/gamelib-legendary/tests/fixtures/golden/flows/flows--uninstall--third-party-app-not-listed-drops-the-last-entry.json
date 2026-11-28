@@ -1,0 +1,85 @@
+{
+  "case": "flows--uninstall--third-party-app-not-listed-drops-the-last-entry",
+  "flow": "uninstall",
+  "seed": "game-ea-with-another-installed",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": "[]"
+  },
+  "calls": [
+    {
+      "call": "uninstall()",
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "Origin",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "OtherThirdPartyApp",
+        {
+          "app_name": "OtherThirdPartyApp",
+          "platform": "Windows"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

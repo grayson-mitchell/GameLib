@@ -1,0 +1,171 @@
+{
+  "case": "flows--repair--runner-error-is-logged",
+  "flow": "repair",
+  "seed": "game-installed",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "repair",
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "repair-capture-title-exit-1",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Trying to re-use existing login session...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Game has not been verified yet.\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Loading installed manifest for \"a65a0afe57db4cd1ae1d3f38e5c536a2\"\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Verifying \"Our Free World Demo\" version \"1.1.6-Demo\"\n"
+            },
+            {
+              "pipe": "stdout",
+              "text": "Verification progress: 1/1 (100.0%) [0.0 MiB/s]\t\r"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Verification finished successfully.\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Parsing game manifest...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[DLM] INFO: Found previously interrupted download. Download will be resumed if possible.\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[DLM] INFO: Skipping 1 files based on resume data.\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...\n"
+            },
+            {
+              "pipe": "stdout",
+              "text": "Verification progress: 1/1 (100.0%) [0.0 MiB/s]\t\n"
+            }
+          ]
+        }
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "repair()",
+      "result": {
+        "stdout": "Verification progress: 1/1 (100.0%) [0.0 MiB/s]\t\rVerification progress: 1/1 (100.0%) [0.0 MiB/s]",
+        "stderr": "Process exited with code 1",
+        "error": "Process exited with code 1"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "repair",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "-y",
+        "--skip-sdl"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Repairing a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logWriters": [
+        {
+          "kind": "game",
+          "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "runner": "legendary",
+          "type": "repair"
+        }
+      ],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to repair a65a0afe57db4cd1ae1d3f38e5c536a2: Process exited with code 1"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

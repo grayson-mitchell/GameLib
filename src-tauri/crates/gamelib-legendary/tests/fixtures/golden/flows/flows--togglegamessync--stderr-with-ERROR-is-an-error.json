@@ -1,0 +1,91 @@
+{
+  "case": "flows--togglegamessync--stderr-with-ERROR-is-an-error",
+  "flow": "toggleGamesSync",
+  "seed": "game",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "egl-sync",
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "egl-sync-stderr-upper",
+          "source": "synthetic",
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] ERROR: could not read the manifests\n"
+            }
+          ]
+        }
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "toggleGamesSync(\"<HOME>/Prefixes/epic\")",
+      "result": "Error"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "egl-sync",
+        "-y",
+        "--enable-sync",
+        "--egl-wine-prefix",
+        "<HOME>/Prefixes/epic"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "toggle-sync",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": ""
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "[cli] ERROR: could not read the manifests"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

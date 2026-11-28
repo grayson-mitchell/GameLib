@@ -21,8 +21,10 @@
  * `GAMELIB_WRITE_LEGENDARY_GOLDEN=1` writes goldens, seeds and deltas; the default compares.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
-import { dirname, join } from 'path'
+import { dirname, join, relative, sep } from 'path'
+import gracefulFs from 'graceful-fs'
 import { realTurn } from 'backend/__tests__/oracle/oracleCommon'
+import { axiosClient } from 'backend/utils'
 import {
   assertManifest,
   expectEmptyCasesToFail,
@@ -35,6 +37,9 @@ import {
   type Transcript
 } from 'backend/testUtils/legendaryOracle/harness'
 import {
+  attribute,
+  installedEntry,
+  installedFile,
   metadataFile,
   withLibraryRig,
   type LibraryRig
@@ -58,7 +63,7 @@ import {
 
 const SLICE = 'flows'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const FLOWS_FLOOR = 1
+const FLOWS_FLOOR = 69
 
 /** The capture title of 91-03 and 91-04: the demo the real transcripts were recorded over. */
 const APP = 'a65a0afe57db4cd1ae1d3f38e5c536a2'
@@ -81,8 +86,32 @@ const metadata = (override: Json = {}): Seed => ({
   })
 })
 
+const managedBy = (launcher: string): Json => ({
+  customAttributes: { ThirdPartyManagedApp: attribute(launcher) }
+})
+const files = (...parts: Seed[]): Seed => Object.assign({}, ...parts) as Seed
+const installedWindows: Seed = {
+  'installed.json': installedFile([installedEntry(APP, TITLE)])
+}
+/** `third-party-installed.json` as the TS writes it: a JSON list of `[app, platform]`, no trailing newline. */
+const thirdPartyFile = (...entries: Array<[string, string]>): Seed => ({
+  'third-party-installed.json': JSON.stringify(entries)
+})
+
 const SEEDS: Record<string, Seed> = {
-  game: metadata()
+  game: metadata(),
+  'game-installed': files(metadata(), installedWindows),
+  'game-ea': metadata(managedBy('Origin')),
+  'game-ea-installed': files(
+    metadata(managedBy('Origin')),
+    thirdPartyFile([APP, 'Windows'])
+  ),
+  'game-ea-with-another-installed': files(
+    metadata(managedBy('Origin')),
+    thirdPartyFile(['OtherThirdPartyApp', 'Windows'])
+  ),
+  'game-ubisoft': metadata(managedBy('UbisoftConnect')),
+  'game-other-managed': metadata(managedBy('Some Other Launcher'))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -157,8 +186,10 @@ interface FlowCase {
   settings?: Partial<AppSettings>
   spawn?: readonly SpawnScriptStep[]
   processRunner?: readonly ProcessRunStep[]
-  /** The install info is cached from `info-json-installed` unless this is false. */
-  installInfoCached?: false
+  /** Whether the install info is cached from `info-json-installed`; default: for install and update flows only. */
+  installInfoCached?: boolean
+  /** More rust channels to answer, over the shortcut ops. */
+  rustChannels?: Record<string, () => unknown>
   /** Files written into the profile before the flow runs; recorded in the golden's `input.setupFiles`. */
   setup?: (rig: LibraryRig, put: Put) => void
   run: (rig: LibraryRig, put: Put) => Promise<Json | void>
@@ -185,6 +216,226 @@ const installCall = (rig: LibraryRig, args: ReturnType<typeof installArgs>) =>
     game(rig).install(args as never)
   )
 
+// --- Transcripts built here (labelled synthetic) -----------------------------------------------
+
+type Exit = { code: number | null; signal: string | null }
+const EXIT_OK: Exit = { code: 0, signal: null }
+const EXIT_1: Exit = { code: 1, signal: null }
+const EXIT_SIGTERM: Exit = { code: null, signal: 'SIGTERM' }
+
+/** A committed transcript with another exit, labelled synthetic: the text is real, the ending is not. */
+const withExit = (base: string, caseId: string, exit: Exit): Transcript => {
+  const transcript = loadTranscript(base)
+  return {
+    ...transcript,
+    caseId,
+    meta: { ...transcript.meta, source: 'synthetic', exit }
+  }
+}
+
+/** A transcript written in the test: invented text, labelled synthetic. */
+const invented = (
+  caseId: string,
+  exit: Exit,
+  ...chunks: Array<['stdout' | 'stderr', string]>
+): Transcript => ({
+  caseId,
+  chunks: chunks.map(([pipe, text]) => ({ pipe, delayMs: 0, text })),
+  meta: { source: 'synthetic', exit },
+  text: chunks.map(([, text]) => text).join('')
+})
+
+// --- Helpers a case uses -------------------------------------------------------------------------
+
+/**
+ * Starts `start`, waits until the scripted runner has seen its call, then fires the abort id (what the renderer's
+ * cancel does), and answers what `start` resolved to. The run under that id ends with `{ abort: true }`.
+ */
+async function abortWhileRunning<T>(
+  rig: LibraryRig,
+  id: string,
+  start: () => Promise<T>
+): Promise<T> {
+  const before = rig.runner?.calls.length ?? 0
+  const pending = start()
+  for (let turn = 0; turn < 1000; turn += 1) {
+    if ((rig.runner?.calls.length ?? 0) > before) break
+    await Promise.resolve()
+  }
+  rig.runner?.aborts.call(id)
+  return pending
+}
+const abortCalls = (rig: LibraryRig): Json => ({
+  abortCalls: [...(rig.runner?.aborts.calledIds ?? [])]
+})
+
+/** Runs `then` after each legendary run, as legendary's own files change when it finishes. */
+function afterEachLegendaryRun(rig: LibraryRig, then: () => void): void {
+  const real = rig.deps.commandRunner.callRunner
+  rig.deps.commandRunner.callRunner = async (...args) => {
+    const result = await real(...args)
+    then()
+    return result
+  }
+}
+
+/** The runner call ends, then rejects: the way a run that could not be waited on fails. */
+function failAfterRun(rig: LibraryRig, message: string): void {
+  const real = rig.deps.commandRunner.callRunner
+  rig.deps.commandRunner.callRunner = async (...args) => {
+    await real(...args)
+    throw new Error(message)
+  }
+}
+
+/** The path of an installer the third-party install looks for, in the profile's redist folder. */
+const installerRel = (rig: LibraryRig, name: string): string =>
+  `${relative(rig.profile.home, rig.profile.toolsPath).split(sep).join('/')}/redist/legendary/${name}`
+
+const EA_INSTALLER = 'EAappInstaller.exe'
+const UBISOFT_INSTALLER = 'UbisoftConnectInstaller.exe'
+const INSTALLER_STAND_IN = 'a stand-in for an installer; nothing runs it\n'
+
+/** Intercepts `axiosClient` requests: records them and fails each before the wire (no network, no mock). */
+function failRequestsBeforeTheWire(requests: Json[]): () => void {
+  const id = axiosClient.interceptors.request.use((config) => {
+    requests.push({ method: config.method, url: config.url })
+    config.adapter = () =>
+      Promise.reject(new Error('synthetic: the network is unreachable'))
+    return config
+  })
+  return () => axiosClient.interceptors.request.eject(id)
+}
+
+/** The Epic Games Launcher manifests folder `toggleGamesSync` creates on Windows. */
+const WINDOWS_MANIFESTS =
+  'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests'
+
+/**
+ * Answers `existsSync` for the Windows manifests folder with `exists`, records both probes of it, and does not
+ * create it (on a real Windows host the real folder would be made). Every other path goes to the real function.
+ */
+function probeWindowsManifests(exists: boolean, probes: Json[]): () => void {
+  const realExists = gracefulFs.existsSync
+  const realMkdir = gracefulFs.mkdirSync
+  const existsSpy = jest.spyOn(gracefulFs, 'existsSync')
+  existsSpy.mockImplementation(((path: string) => {
+    if (path !== WINDOWS_MANIFESTS) return realExists(path)
+    probes.push({ call: 'existsSync', path, answer: exists })
+    return exists
+  }) as never)
+  const mkdirSpy = jest.spyOn(gracefulFs, 'mkdirSync')
+  mkdirSpy.mockImplementation(((path: string, options?: unknown) => {
+    if (path !== WINDOWS_MANIFESTS) {
+      return (realMkdir as (p: string, o?: unknown) => unknown)(path, options)
+    }
+    probes.push({ call: 'mkdirSync', path, options })
+    return undefined
+  }) as never)
+  return () => {
+    existsSpy.mockRestore()
+    mkdirSpy.mockRestore()
+  }
+}
+
+const macInstallPath = (rig: LibraryRig): string =>
+  join(rig.profile.home, 'Games', 'DemoOurFreeWorld301a6')
+
+/** Mac post-step cases: the Mach-O stand-in the arch check finds, and legendary writing installed.json. */
+function macInstallSetup(rig: LibraryRig, put: Put): void {
+  put(
+    rig,
+    `Games/DemoOurFreeWorld301a6/MacDemo`,
+    'a stand-in for a Mach-O binary; lipo is scripted\n'
+  )
+}
+const macInstalledJson = (rig: LibraryRig): string =>
+  installedFile([
+    installedEntry(APP, TITLE, {
+      platform: 'Mac',
+      executable: 'MacDemo',
+      install_path: macInstallPath(rig)
+    })
+  ])
+function legendaryWritesInstalledJson(rig: LibraryRig): Json {
+  const text = macInstalledJson(rig)
+  afterEachLegendaryRun(rig, () => {
+    writeFileSync(join(rig.profile.legendaryConfigPath, 'installed.json'), text)
+  })
+  return { legendaryWrites: { '<CONFIG>/installed.json': text } }
+}
+
+/** The shortcut rust channel rejecting, the way a partial write answers. */
+const SHORTCUT_ADD_REJECTS: Record<string, () => unknown> = {
+  [RUST_SHORTCUTS_ADD]: () => {
+    throw new Error('Could not write shortcuts: the desktop folder is locked')
+  }
+}
+
+const sdl = (rig: LibraryRig, platform: 'Windows' | 'Mac', ...tags: string[]) =>
+  installCall(rig, installArgs(rig, platform, { sdlList: tags }))
+
+const SAVES = (rig: LibraryRig): string => join(rig.profile.home, 'Saves')
+
+const syncCase = (
+  branch: string,
+  arg: string,
+  transcript: string | Transcript
+): FlowCase => ({
+  id: `flows--syncsaves--${branch}`,
+  flow: 'syncSaves',
+  seed: 'game',
+  script: [step('sync-saves', transcript)],
+  run: async (rig) => {
+    await rig.call(
+      label(rig, `syncSaves(${JSON.stringify(arg)}, <HOME>/Saves)`),
+      () => game(rig).syncSaves(arg, SAVES(rig))
+    )
+  }
+})
+
+const toggleCase = (
+  branch: string,
+  platform: OraclePlatform,
+  arg: (rig: LibraryRig) => string,
+  options: { script?: readonly FlowStep[]; manifestsExist?: boolean }
+): FlowCase => ({
+  id: `flows--togglegamessync--${branch}`,
+  flow: 'toggleGamesSync',
+  seed: 'game',
+  platform,
+  script: options.script ?? [],
+  run: async (rig) => {
+    const fsProbes: Json[] = []
+    const restore =
+      options.manifestsExist === undefined
+        ? () => undefined
+        : probeWindowsManifests(options.manifestsExist, fsProbes)
+    try {
+      await rig.call(
+        label(rig, `toggleGamesSync(${JSON.stringify(arg(rig))})`),
+        () => rig.manager.toggleGamesSync(arg(rig))
+      )
+    } finally {
+      restore()
+    }
+    return options.manifestsExist === undefined ? {} : { fsProbes }
+  }
+})
+
+const PREFIX = (rig: LibraryRig): string =>
+  join(rig.profile.home, 'Prefixes', 'epic')
+
+const EGL_OK = invented(
+  'egl-sync-ok',
+  EXIT_OK,
+  [
+    'stderr',
+    '[cli] INFO: Trying to re-use existing login session...\n[cli] INFO: EGL sync has been updated.\n'
+  ],
+  ['stdout', 'sync done\n']
+)
+
 const CASES: readonly FlowCase[] = [
   // --- install ------------------------------------------------------------------------------
   {
@@ -203,7 +454,688 @@ const CASES: readonly FlowCase[] = [
         rig.record().frontend as Array<{ channel: string }>
       ).toContainEqual(expect.objectContaining({ channel: 'progressUpdate' }))
     }
-  }
+  },
+  {
+    id: 'flows--install--max-workers-and-no-https-settings',
+    flow: 'install',
+    seed: 'game',
+    settings: { maxWorkers: 4, downloadNoHttps: true },
+    script: [step('install', 'install-capture-title')],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+  {
+    id: 'flows--install--sdl-list-installs-the-tags',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-capture-title')],
+    run: async (rig) => {
+      await sdl(rig, 'Windows', 'tag-a', 'tag-b')
+    }
+  },
+  {
+    id: 'flows--install--empty-sdl-list-skips-sdl',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-capture-title')],
+    run: async (rig) => {
+      await sdl(rig, 'Windows')
+    }
+  },
+  {
+    id: 'flows--install--info-is-run-when-not-cached',
+    flow: 'install',
+    seed: 'game',
+    installInfoCached: false,
+    script: [
+      step('info', 'info-json-installed'),
+      step('install', 'install-capture-title')
+    ],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+  {
+    id: 'flows--install--memory-error-retries-with-max-shared-memory',
+    flow: 'install',
+    seed: 'game',
+    script: [
+      // The committed transcript exits 1; the retry needs stderr to survive the run, which only an exit 0 keeps.
+      step(
+        'install',
+        withExit('install-memory-error', 'install-memory-error-exit-0', EXIT_OK)
+      ),
+      step('install', 'install-capture-title')
+    ],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+      const installs = (rig.runner?.calls ?? []).filter(
+        (call) => call.commandParts[0] === 'install'
+      )
+      expect(installs).toHaveLength(2)
+      expect(installs[1]?.commandParts).toEqual(
+        expect.arrayContaining(['--max-shared-memory', '5000'])
+      )
+    }
+  },
+  {
+    id: 'flows--install--memory-error-on-a-non-zero-exit-never-retries',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-memory-error')],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+      expect(rig.runner?.calls).toHaveLength(1)
+    }
+  },
+  {
+    id: 'flows--install--abort-through-the-registry',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-aborted', { fragment: 'line' })],
+    run: async (rig) => {
+      await rig.call(label(rig, 'install(abort mid-run)'), () =>
+        abortWhileRunning(rig, APP, () =>
+          game(rig).install(installArgs(rig, 'Windows') as never)
+        )
+      )
+      return abortCalls(rig)
+    }
+  },
+  {
+    id: 'flows--install--signal-error-is-returned-and-not-logged',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-aborted')],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+  {
+    id: 'flows--install--runner-error-is-logged',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-unknown-app')],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+  {
+    id: 'flows--install--shortcuts-rejecting-is-only-warned',
+    flow: 'install',
+    seed: 'game',
+    script: [step('install', 'install-capture-title')],
+    rustChannels: SHORTCUT_ADD_REJECTS,
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+  {
+    id: 'flows--install--third-party-app-that-is-neither-ea-nor-ubisoft',
+    flow: 'install',
+    seed: 'game-other-managed',
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+  {
+    id: 'flows--install--mac-platform-post-steps-record-a-64-bit-verdict',
+    flow: 'install',
+    seed: 'game',
+    platform: 'mac',
+    script: [step('install', 'install-capture-title')],
+    processRunner: [
+      { command: 'lipo', result: { code: 0, stdout: 'x86_64 arm64\n' } }
+    ],
+    setup: macInstallSetup,
+    run: async (rig) => {
+      const written = legendaryWritesInstalledJson(rig)
+      await installCall(rig, installArgs(rig, 'Mac'))
+      return written
+    }
+  },
+  {
+    id: 'flows--install--mac-platform-post-steps-with-an-inconclusive-arch',
+    flow: 'install',
+    seed: 'game',
+    platform: 'mac',
+    script: [step('install', 'install-capture-title')],
+    processRunner: [
+      { command: 'lipo', result: { code: 1, stderr: 'lipo: not a Mach-O\n' } },
+      { command: 'file', result: { code: 1, stderr: 'file: failed\n' } }
+    ],
+    setup: macInstallSetup,
+    run: async (rig) => {
+      const written = legendaryWritesInstalledJson(rig)
+      await installCall(rig, installArgs(rig, 'Mac'))
+      return written
+    }
+  },
+  {
+    id: 'flows--install--mac-platform-post-steps-without-an-install-path',
+    flow: 'install',
+    seed: 'game',
+    platform: 'mac',
+    script: [step('install', 'install-capture-title')],
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Mac'))
+    }
+  },
+  {
+    id: 'flows--install--mac-title-on-a-non-mac-host-skips-the-post-steps',
+    flow: 'install',
+    seed: 'game',
+    platform: 'windows',
+    script: [step('install', 'install-capture-title')],
+    run: async (rig) => {
+      const written = legendaryWritesInstalledJson(rig)
+      await installCall(rig, installArgs(rig, 'Mac'))
+      return written
+    }
+  },
+
+  // --- install: EA and Ubisoft managed titles -----------------------------------------------
+  ...(
+    [
+      [
+        'ea',
+        'game-ea',
+        EA_INSTALLER,
+        ['EAX_LAUNCH_CLIENT=0', 'IGNORE_INSTALLED=1']
+      ],
+      ['ubisoft', 'game-ubisoft', UBISOFT_INSTALLER, ['/S']]
+    ] as const
+  ).flatMap(([kind, seed, installer, argv]): FlowCase[] => {
+    const installerPresent: FlowCase['setup'] = (rig, put) =>
+      put(rig, installerRel(rig, installer), INSTALLER_STAND_IN)
+    const runInstaller = (code: number | null): readonly SpawnScriptStep[] => [
+      {
+        match: (command) => command.endsWith(installer),
+        argv,
+        result: { code }
+      }
+    ]
+    const installAndRecord = async (rig: LibraryRig): Promise<Json> => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+      return {
+        installer: {
+          path: rig.profile.normalise(
+            join(rig.profile.toolsPath, 'redist', 'legendary', installer)
+          ),
+          existsAfter: existsSync(
+            join(rig.profile.toolsPath, 'redist', 'legendary', installer)
+          )
+        }
+      }
+    }
+    return [
+      {
+        id: `flows--install--${kind}-windows-runs-the-installer-and-adds-the-game`,
+        flow: 'install',
+        seed,
+        platform: 'windows',
+        spawn: runInstaller(0),
+        setup: installerPresent,
+        run: installAndRecord
+      },
+      {
+        id: `flows--install--${kind}-windows-installer-code-3-is-an-abort`,
+        flow: 'install',
+        seed,
+        platform: 'windows',
+        spawn: runInstaller(3),
+        setup: installerPresent,
+        run: installAndRecord
+      },
+      {
+        id: `flows--install--${kind}-windows-installer-failing-still-adds-the-game`,
+        flow: 'install',
+        seed,
+        platform: 'windows',
+        spawn: runInstaller(1),
+        setup: installerPresent,
+        run: installAndRecord
+      },
+      {
+        id: `flows--install--${kind}-mac-runs-no-installer-and-adds-the-game`,
+        flow: 'install',
+        seed,
+        platform: 'mac',
+        setup: installerPresent,
+        run: installAndRecord
+      },
+      {
+        id: `flows--install--${kind}-installer-download-failing-is-an-error`,
+        flow: 'install',
+        seed,
+        platform: 'windows',
+        run: async (rig) => {
+          const requests: Json[] = []
+          const restore = failRequestsBeforeTheWire(requests)
+          try {
+            const recorded = await installAndRecord(rig)
+            return { requests, ...recorded }
+          } finally {
+            restore()
+          }
+        }
+      }
+    ]
+  }),
+  {
+    id: 'flows--install--ea-appends-to-the-existing-third-party-file',
+    flow: 'install',
+    seed: 'game-ea-with-another-installed',
+    platform: 'mac',
+    setup: (rig, put) =>
+      put(rig, installerRel(rig, EA_INSTALLER), INSTALLER_STAND_IN),
+    run: async (rig) => {
+      await installCall(rig, installArgs(rig, 'Windows'))
+    }
+  },
+
+  // --- update -------------------------------------------------------------------------------
+  {
+    id: 'flows--update--already-up-to-date',
+    flow: 'update',
+    seed: 'game-installed',
+    script: [step('update', 'update-capture-title')],
+    run: async (rig) => {
+      await rig.call('update()', () => game(rig).update())
+    }
+  },
+  {
+    id: 'flows--update--progress-output',
+    flow: 'update',
+    seed: 'game-installed',
+    script: [step('update', 'update-progress-synthetic')],
+    run: async (rig) => {
+      await rig.call('update()', () => game(rig).update())
+    }
+  },
+  {
+    id: 'flows--update--max-workers-and-no-https-settings',
+    flow: 'update',
+    seed: 'game-installed',
+    settings: { maxWorkers: 8, downloadNoHttps: true },
+    script: [step('update', 'update-capture-title')],
+    run: async (rig) => {
+      await rig.call('update()', () => game(rig).update())
+    }
+  },
+  {
+    id: 'flows--update--runner-error-is-logged',
+    flow: 'update',
+    seed: 'game-installed',
+    script: [
+      step(
+        'update',
+        withExit('update-capture-title', 'update-capture-title-exit-1', EXIT_1)
+      )
+    ],
+    run: async (rig) => {
+      await rig.call('update()', () => game(rig).update())
+    }
+  },
+  {
+    id: 'flows--update--signal-exit-is-an-error',
+    flow: 'update',
+    seed: 'game-installed',
+    script: [
+      step(
+        'update',
+        withExit(
+          'update-capture-title',
+          'update-capture-title-sigterm',
+          EXIT_SIGTERM
+        )
+      )
+    ],
+    run: async (rig) => {
+      await rig.call('update()', () => game(rig).update())
+    }
+  },
+  {
+    id: 'flows--update--abort-ends-as-done',
+    flow: 'update',
+    seed: 'game-installed',
+    script: [step('update', 'update-progress-synthetic', { fragment: 'line' })],
+    run: async (rig) => {
+      await rig.call('update() aborted mid-run', () =>
+        abortWhileRunning(rig, APP, () => game(rig).update())
+      )
+      return abortCalls(rig)
+    }
+  },
+
+  // --- repair -------------------------------------------------------------------------------
+  {
+    id: 'flows--repair--capture-title',
+    flow: 'repair',
+    seed: 'game-installed',
+    script: [step('repair', 'repair-capture-title')],
+    run: async (rig) => {
+      await rig.call('repair()', () => game(rig).repair())
+    }
+  },
+  {
+    id: 'flows--repair--max-workers-and-no-https-settings',
+    flow: 'repair',
+    seed: 'game-installed',
+    settings: { maxWorkers: 2, downloadNoHttps: true },
+    script: [step('repair', 'repair-capture-title')],
+    run: async (rig) => {
+      await rig.call('repair()', () => game(rig).repair())
+    }
+  },
+  {
+    id: 'flows--repair--runner-error-is-logged',
+    flow: 'repair',
+    seed: 'game-installed',
+    script: [
+      step(
+        'repair',
+        withExit('repair-capture-title', 'repair-capture-title-exit-1', EXIT_1)
+      )
+    ],
+    run: async (rig) => {
+      await rig.call('repair()', () => game(rig).repair())
+    }
+  },
+  {
+    id: 'flows--repair--abort-is-returned-as-is',
+    flow: 'repair',
+    seed: 'game-installed',
+    script: [step('repair', 'repair-capture-title', { fragment: 'line' })],
+    run: async (rig) => {
+      await rig.call('repair() aborted mid-run', () =>
+        abortWhileRunning(rig, APP, () => game(rig).repair())
+      )
+      return abortCalls(rig)
+    }
+  },
+
+  // --- uninstall ----------------------------------------------------------------------------
+  {
+    id: 'flows--uninstall--capture-title',
+    flow: 'uninstall',
+    seed: 'game-installed',
+    script: [step('uninstall', 'uninstall-capture-title')],
+    run: async (rig) => {
+      await rig.call('uninstall()', () => game(rig).uninstall())
+    }
+  },
+  {
+    id: 'flows--uninstall--runner-error-keeps-the-install',
+    flow: 'uninstall',
+    seed: 'game-installed',
+    script: [
+      step(
+        'uninstall',
+        withExit(
+          'uninstall-capture-title',
+          'uninstall-capture-title-exit-1',
+          EXIT_1
+        )
+      )
+    ],
+    run: async (rig) => {
+      await rig.call('uninstall()', () => game(rig).uninstall())
+    }
+  },
+  {
+    id: 'flows--uninstall--abort-keeps-the-install',
+    flow: 'uninstall',
+    seed: 'game-installed',
+    script: [
+      step('uninstall', 'uninstall-capture-title', { fragment: 'line' })
+    ],
+    run: async (rig) => {
+      await rig.call('uninstall() aborted mid-run', () =>
+        abortWhileRunning(rig, APP, () => game(rig).uninstall())
+      )
+      return abortCalls(rig)
+    }
+  },
+  {
+    id: 'flows--uninstall--third-party-app-removes-its-entry',
+    flow: 'uninstall',
+    seed: 'game-ea-installed',
+    run: async (rig) => {
+      await rig.call('uninstall()', () => game(rig).uninstall())
+    }
+  },
+  {
+    id: 'flows--uninstall--third-party-app-not-listed-drops-the-last-entry',
+    flow: 'uninstall',
+    seed: 'game-ea-with-another-installed',
+    run: async (rig) => {
+      await rig.call('uninstall()', () => game(rig).uninstall())
+    }
+  },
+
+  // --- import -------------------------------------------------------------------------------
+  {
+    id: 'flows--import--capture-title',
+    flow: 'importGame',
+    seed: 'game',
+    script: [step('import', 'import-capture-title')],
+    run: async (rig) => {
+      await rig.call('importGame(<HOME>/Games/Imported, Windows)', () =>
+        game(rig).importGame(
+          join(rig.profile.home, 'Games', 'Imported'),
+          'Windows'
+        )
+      )
+    }
+  },
+  {
+    id: 'flows--import--missing-folder-error-line-becomes-the-error',
+    flow: 'importGame',
+    seed: 'game',
+    script: [step('import', 'import-missing-folder')],
+    run: async (rig) => {
+      await rig.call('importGame(<HOME>/Games/Missing, Windows)', () =>
+        game(rig).importGame(
+          join(rig.profile.home, 'Games', 'Missing'),
+          'Windows'
+        )
+      )
+    }
+  },
+  {
+    id: 'flows--import--error-lines-are-joined-without-a-separator',
+    flow: 'importGame',
+    seed: 'game',
+    script: [
+      step(
+        'import',
+        invented('import-two-error-lines', EXIT_OK, [
+          'stderr',
+          '[Core] INFO: Trying to re-use existing login session...\n[cli] ERROR: first problem\n[cli] ERROR: second problem\n'
+        ])
+      )
+    ],
+    run: async (rig) => {
+      await rig.call('importGame(<HOME>/Games/Broken, Windows)', () =>
+        game(rig).importGame(
+          join(rig.profile.home, 'Games', 'Broken'),
+          'Windows'
+        )
+      )
+    }
+  },
+  {
+    id: 'flows--import--runner-error-exit',
+    flow: 'importGame',
+    seed: 'game',
+    script: [
+      step(
+        'import',
+        withExit(
+          'import-missing-folder',
+          'import-missing-folder-exit-1',
+          EXIT_1
+        )
+      )
+    ],
+    run: async (rig) => {
+      await rig.call('importGame(<HOME>/Games/Missing, Windows)', () =>
+        game(rig).importGame(
+          join(rig.profile.home, 'Games', 'Missing'),
+          'Windows'
+        )
+      )
+    }
+  },
+
+  // --- syncSaves ----------------------------------------------------------------------------
+  {
+    id: 'flows--syncsaves--no-path',
+    flow: 'syncSaves',
+    seed: 'game',
+    run: async (rig) => {
+      await rig.call('syncSaves("--skip-upload", "")', () =>
+        game(rig).syncSaves('--skip-upload', '')
+      )
+    }
+  },
+  ...(
+    [
+      '--skip-upload',
+      '--skip-download',
+      '--force-upload',
+      '--force-download',
+      '--accept-path'
+    ] as const
+  ).map((arg) =>
+    syncCase(
+      `${arg.slice(2)}-collects-the-output`,
+      arg,
+      'sync-saves-accept-path'
+    )
+  ),
+  syncCase(
+    'an-arg-without-a-dash-is-dropped',
+    'skip-upload',
+    'sync-saves-accept-path'
+  ),
+  syncCase(
+    'an-arg-can-name-the-save-path-option',
+    '--save-path',
+    'sync-saves-accept-path'
+  ),
+  syncCase(
+    'an-arg-with-a-space-is-one-argument',
+    '--skip-upload --skip-download',
+    'sync-saves-accept-path'
+  ),
+  syncCase(
+    'runner-error-still-returns-the-collected-output',
+    '--skip-upload',
+    withExit('sync-saves-accept-path', 'sync-saves-accept-path-exit-1', EXIT_1)
+  ),
+  {
+    id: 'flows--syncsaves--a-relative-path-throws',
+    flow: 'syncSaves',
+    seed: 'game',
+    run: async (rig) => {
+      await rig.call('syncSaves("--skip-upload", "relative/saves")', () =>
+        game(rig).syncSaves('--skip-upload', 'relative/saves')
+      )
+    }
+  },
+
+  // --- forceUninstall -----------------------------------------------------------------------
+  {
+    id: 'flows--forceuninstall--keeps-the-files-and-refreshes-the-library',
+    flow: 'forceUninstall',
+    seed: 'game-installed',
+    script: [step('uninstall', 'uninstall-keep-files')],
+    run: async (rig) => {
+      await rig.call('forceUninstall()', () => game(rig).forceUninstall())
+    }
+  },
+  {
+    id: 'flows--forceuninstall--a-failing-run-is-logged-and-sends-no-refresh',
+    flow: 'forceUninstall',
+    seed: 'game-installed',
+    script: [step('uninstall', 'uninstall-keep-files')],
+    run: async (rig) => {
+      failAfterRun(rig, 'legendary could not be waited on')
+      await rig.call('forceUninstall()', () => game(rig).forceUninstall())
+    }
+  },
+
+  // --- toggleGamesSync ----------------------------------------------------------------------
+  toggleCase('unlink', 'mac', () => 'unlink', {
+    script: [step('egl-sync', EGL_OK)]
+  }),
+  toggleCase('enable-with-a-valid-prefix', 'mac', PREFIX, {
+    script: [step('egl-sync', EGL_OK)]
+  }),
+  toggleCase(
+    'enable-with-an-invalid-prefix',
+    'mac',
+    () => 'relative/prefix',
+    {}
+  ),
+  toggleCase('runner-error', 'mac', PREFIX, {
+    script: [step('egl-sync', 'egl-sync-error')]
+  }),
+  toggleCase('stderr-with-ERROR-is-an-error', 'mac', PREFIX, {
+    script: [
+      step(
+        'egl-sync',
+        invented('egl-sync-stderr-upper', EXIT_OK, [
+          'stderr',
+          '[cli] ERROR: could not read the manifests\n'
+        ])
+      )
+    ]
+  }),
+  toggleCase('stderr-with-lowercase-error-is-an-error', 'mac', PREFIX, {
+    script: [
+      step(
+        'egl-sync',
+        invented('egl-sync-stderr-lower', EXIT_OK, [
+          'stderr',
+          'an error was printed by a helper\n'
+        ])
+      )
+    ]
+  }),
+  toggleCase('success-text-is-stdout-dash-stderr', 'mac', PREFIX, {
+    script: [step('egl-sync', EGL_OK)]
+  }),
+  toggleCase(
+    'windows-enable-creates-the-manifests-folder',
+    'windows',
+    () => 'windows',
+    {
+      script: [step('egl-sync', EGL_OK)],
+      manifestsExist: false
+    }
+  ),
+  toggleCase(
+    'windows-enable-with-the-manifests-folder-present',
+    'windows',
+    () => 'windows',
+    {
+      script: [step('egl-sync', EGL_OK)],
+      manifestsExist: true
+    }
+  ),
+  toggleCase(
+    'windows-unlink-still-creates-the-manifests-folder',
+    'windows',
+    () => 'unlink',
+    {
+      script: [step('egl-sync', EGL_OK)],
+      manifestsExist: false
+    }
+  )
 ]
 
 // ---------------------------------------------------------------------------------------------
@@ -243,9 +1175,11 @@ const runCase = async (c: FlowCase): Promise<void> => {
     const target = join(rig.profile.home, ...rel.split('/'))
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, text)
-    setupFiles[`<HOME>/${rel}`] = rig.profile.normalise(text)
+    setupFiles[rig.profile.normalise(target)] = rig.profile.normalise(text)
   }
   const platform = c.platform ?? 'mac'
+  const cached =
+    c.installInfoCached ?? (c.flow === 'install' || c.flow === 'update')
   await withLibraryRig(
     {
       seedDir,
@@ -255,9 +1189,9 @@ const runCase = async (c: FlowCase): Promise<void> => {
       settings: c.settings,
       spawn: c.spawn ?? [],
       processRunner: c.processRunner ?? [],
-      rustChannels: SHORTCUT_CHANNELS,
+      rustChannels: { ...SHORTCUT_CHANNELS, ...c.rustChannels },
       setup: (rig) => {
-        if (c.installInfoCached !== false) {
+        if (cached) {
           rig.deps.stores.legendary.installStore.set(
             APP,
             infoJson('info-json-installed') as never
@@ -285,7 +1219,7 @@ const runCase = async (c: FlowCase): Promise<void> => {
         platform,
         input: {
           settings: c.settings ?? {},
-          installInfoCached: c.installInfoCached !== false,
+          installInfoCached: cached,
           setupFiles,
           runnerScript: (c.script ?? []).map(describeStep),
           spawnScript: (c.spawn ?? []).map(({ command, argv, result }) => ({

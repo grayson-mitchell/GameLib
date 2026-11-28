@@ -1,0 +1,103 @@
+{
+  "case": "flows--syncsaves--force-upload-collects-the-output",
+  "flow": "syncSaves",
+  "seed": "game",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "sync-saves",
+        "fragment": "recorded",
+        "transcript": "sync-saves-accept-path"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "syncSaves(\"--force-upload\", <HOME>/Saves)",
+      "result": "[Core] INFO: Trying to re-use existing login session...\n[cli] INFO: Got 0 remote save game(s)\n\nLegendary update available!\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\n- Release summary:\n [*] Wrapper exe support\n [*] Smaller Linux binaries\n [*] Support for launching third-party titles with umu\n [*] Support for symlinks for macOS games\n- Release URL: https://legendary.gl/release/0.21.1\n\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip\n"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "sync-saves",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "--force-upload",
+        "--save-path",
+        "<HOME>/Saves",
+        "-y"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Syncing saves for Our Free World Demo",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

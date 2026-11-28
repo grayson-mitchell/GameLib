@@ -1,0 +1,143 @@
+{
+  "case": "flows--import--capture-title",
+  "flow": "importGame",
+  "seed": "game",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "import",
+        "fragment": "recorded",
+        "transcript": "import-capture-title"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "importGame(<HOME>/Games/Imported, Windows)",
+      "result": {
+        "stdout": "Legendary update available!\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\n- Release summary:\n [*] Wrapper exe support\n [*] Smaller Linux binaries\n [*] Support for launching third-party titles with umu\n [*] Support for symlinks for macOS games\n- Release URL: https://legendary.gl/release/0.21.1\n\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip",
+        "stderr": "[Core] INFO: Trying to re-use existing login session...\n[Core] INFO: Downloading latest manifest for \"a65a0afe57db4cd1ae1d3f38e5c536a2\"\n[cli] INFO: Game install appears to be complete.\n[cli] INFO: NOTE: The Game installation will have to be verified before it can be updated with legendary.\n[cli] INFO: Run \"legendary repair a65a0afe57db4cd1ae1d3f38e5c536a2\" to do so.\n[cli] INFO: Game \"Our Free World Demo\" has been imported.",
+        "error": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "import",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "<HOME>/Games/Imported",
+        "--with-dlcs",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": null,
+      "logWriters": [
+        {
+          "kind": "game",
+          "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "runner": "legendary",
+          "type": "import"
+        }
+      ],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "shortcuts_add",
+      [
+        {
+          "game": {
+            "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "runner": "legendary",
+            "title": "Our Free World Demo",
+            "isDlc": false,
+            "artSquare": "fallback",
+            "artCover": "fallback",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    ]
+  ],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Importing a65a0afe57db4cd1ae1d3f38e5c536a2."
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

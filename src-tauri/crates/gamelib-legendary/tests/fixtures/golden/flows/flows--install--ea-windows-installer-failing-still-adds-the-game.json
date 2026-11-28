@@ -1,0 +1,106 @@
+{
+  "case": "flows--install--ea-windows-installer-failing-still-adds-the-game",
+  "flow": "install",
+  "seed": "game-ea",
+  "platform": "windows",
+  "input": {
+    "settings": {},
+    "installInfoCached": true,
+    "setupFiles": {
+      "<TOOLS>/redist/legendary/EAappInstaller.exe": "a stand-in for an installer; nothing runs it\n"
+    },
+    "runnerScript": [],
+    "spawnScript": [
+      {
+        "argv": [
+          "EAX_LAUNCH_CLIENT=0",
+          "IGNORE_INSTALLED=1"
+        ],
+        "result": {
+          "code": 1
+        }
+      }
+    ],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": "[[\"a65a0afe57db4cd1ae1d3f38e5c536a2\",\"Windows\"]]"
+  },
+  "calls": [
+    {
+      "call": "install({\"path\":\"<HOME>/Games\",\"platformToInstall\":\"Windows\"})",
+      "result": {
+        "status": "done"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "spawnCalls": [
+    {
+      "command": "<TOOLS>/redist/legendary/EAappInstaller.exe",
+      "args": [
+        "EAX_LAUNCH_CLIENT=0",
+        "IGNORE_INSTALLED=1"
+      ]
+    }
+  ],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting EA App installer"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "Origin",
+          "isEAManaged": true,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  },
+  "installer": {
+    "path": "<TOOLS>/redist/legendary/EAappInstaller.exe",
+    "existsAfter": true
+  }
+}

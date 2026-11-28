@@ -1,0 +1,102 @@
+{
+  "case": "flows--togglegamessync--windows-unlink-still-creates-the-manifests-folder",
+  "flow": "toggleGamesSync",
+  "seed": "game",
+  "platform": "windows",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "egl-sync",
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "egl-sync-ok",
+          "source": "synthetic",
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Trying to re-use existing login session...\n[cli] INFO: EGL sync has been updated.\n"
+            },
+            {
+              "pipe": "stdout",
+              "text": "sync done\n"
+            }
+          ]
+        }
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "toggleGamesSync(\"unlink\")",
+      "result": "sync done - [cli] INFO: Trying to re-use existing login session...\n[cli] INFO: EGL sync has been updated."
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "egl-sync",
+        "-y",
+        "--unlink"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "toggle-sync",
+      "logMessagePrefix": null,
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "sync done"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  },
+  "fsProbes": [
+    {
+      "call": "existsSync",
+      "path": "C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests",
+      "answer": false
+    },
+    {
+      "call": "mkdirSync",
+      "path": "C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests",
+      "options": {
+        "recursive": true
+      }
+    }
+  ]
+}

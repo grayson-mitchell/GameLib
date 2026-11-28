@@ -1,0 +1,220 @@
+{
+  "case": "flows--update--runner-error-is-logged",
+  "flow": "update",
+  "seed": "game-installed",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": true,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "update",
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "update-capture-title-exit-1",
+          "source": "synthetic",
+          "exit": {
+            "code": 1,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Trying to re-use existing login session...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Parsing game manifest...\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[DLM] INFO: Found 0 missing files.\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...\n"
+            }
+          ]
+        }
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "update()",
+      "result": {
+        "status": "error"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "update",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "-y",
+        "--skip-sdl"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Updating a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logWriters": [
+        {
+          "kind": "game",
+          "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "runner": "legendary",
+          "type": "update"
+        }
+      ],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "updating"
+      }
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "updating"
+      }
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "logs": [
+    {
+      "level": "debug",
+      "prefix": "Legendary",
+      "text": "Using cached install info"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to update a65a0afe57db4cd1ae1d3f38e5c536a2: Process exited with code 1"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "executable": "Game.exe",
+            "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

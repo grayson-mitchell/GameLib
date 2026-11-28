@@ -1,0 +1,98 @@
+{
+  "case": "flows--install--ubisoft-installer-download-failing-is-an-error",
+  "flow": "install",
+  "seed": "game-ubisoft",
+  "platform": "windows",
+  "input": {
+    "settings": {},
+    "installInfoCached": true,
+    "setupFiles": {},
+    "runnerScript": [],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "install({\"path\":\"<HOME>/Games\",\"platformToInstall\":\"Windows\"})",
+      "result": {
+        "status": "error",
+        "error": "Error: Failed to get headers"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting Ubisoft installer"
+    },
+    {
+      "level": "error",
+      "prefix": "DownloadManager",
+      "text": "Downloader: Failed to get headers for https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe. \nError: Error: synthetic: the network is unreachable"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "thirdPartyManagedApp": "UbisoftConnect",
+          "isEAManaged": false,
+          "isUbisoftManaged": true,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  },
+  "requests": [
+    {
+      "method": "head",
+      "url": "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe"
+    }
+  ],
+  "installer": {
+    "path": "<TOOLS>/redist/legendary/UbisoftConnectInstaller.exe",
+    "existsAfter": false
+  }
+}

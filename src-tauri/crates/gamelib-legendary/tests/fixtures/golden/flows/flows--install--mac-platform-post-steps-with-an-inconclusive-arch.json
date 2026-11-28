@@ -1,0 +1,492 @@
+{
+  "case": "flows--install--mac-platform-post-steps-with-an-inconclusive-arch",
+  "flow": "install",
+  "seed": "game",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": true,
+    "setupFiles": {
+      "<HOME>/Games/DemoOurFreeWorld301a6/MacDemo": "a stand-in for a Mach-O binary; lipo is scripted\n"
+    },
+    "runnerScript": [
+      {
+        "subcommand": "install",
+        "fragment": "recorded",
+        "transcript": "install-capture-title"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": [
+      {
+        "command": "lipo",
+        "result": {
+          "code": 1,
+          "stderr": "lipo: not a Mach-O\n"
+        }
+      },
+      {
+        "command": "file",
+        "result": {
+          "code": 1,
+          "stderr": "file: failed\n"
+        }
+      }
+    ]
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "install({\"path\":\"<HOME>/Games\",\"platformToInstall\":\"Mac\"})",
+      "result": {
+        "status": "done"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "--platform",
+        "Mac",
+        "--base-path",
+        "<HOME>/Games",
+        "--skip-dlcs",
+        "-y",
+        "--skip-sdl"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Installing a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logWriters": [
+        {
+          "kind": "game",
+          "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "runner": "legendary",
+          "type": "install"
+        }
+      ],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [
+    [
+      "shortcuts_add",
+      [
+        {
+          "game": {
+            "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "runner": "legendary",
+            "title": "Our Free World Demo",
+            "isDlc": false,
+            "artSquare": "fallback",
+            "artCover": "fallback",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    ]
+  ],
+  "spawnCalls": [],
+  "processCalls": [
+    {
+      "command": "lipo",
+      "args": [
+        "-archs",
+        "<HOME>/Games/DemoOurFreeWorld301a6/MacDemo"
+      ],
+      "timeoutMs": 5000,
+      "stdin": ""
+    },
+    {
+      "command": "file",
+      "args": [
+        "<HOME>/Games/DemoOurFreeWorld301a6/MacDemo"
+      ],
+      "timeoutMs": 5000,
+      "stdin": ""
+    }
+  ],
+  "storeWrites": [],
+  "frontend": [
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "9.95MB",
+          "eta": "00:00:11",
+          "percent": 7.18,
+          "diskSpeed": 17.82,
+          "downSpeed": 9.85
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "28.95MB",
+          "eta": "00:00:06",
+          "percent": 20.89,
+          "diskSpeed": 33.94,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "41.27MB",
+          "eta": "00:00:03",
+          "percent": 29.78,
+          "diskSpeed": 51.93,
+          "downSpeed": 12.23
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "61.59MB",
+          "eta": "00:00:02",
+          "percent": 44.44,
+          "diskSpeed": 17.56,
+          "downSpeed": 20.22
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "80.59MB",
+          "eta": "00:00:03",
+          "percent": 58.15,
+          "diskSpeed": 0,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "101.59MB",
+          "eta": "00:00:02",
+          "percent": 73.3,
+          "diskSpeed": 21.62,
+          "downSpeed": 20.95
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "118.59MB",
+          "eta": "00:00:01",
+          "percent": 85.56,
+          "diskSpeed": 22.24,
+          "downSpeed": 16.83
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "138.60MB",
+          "eta": "00:00:00",
+          "percent": 100,
+          "diskSpeed": 39.94,
+          "downSpeed": 19.83
+        }
+      }
+    }
+  ],
+  "bus": [
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "9.95MB",
+          "eta": "00:00:11",
+          "percent": 7.18,
+          "diskSpeed": 17.82,
+          "downSpeed": 9.85
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "28.95MB",
+          "eta": "00:00:06",
+          "percent": 20.89,
+          "diskSpeed": 33.94,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "41.27MB",
+          "eta": "00:00:03",
+          "percent": 29.78,
+          "diskSpeed": 51.93,
+          "downSpeed": 12.23
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "61.59MB",
+          "eta": "00:00:02",
+          "percent": 44.44,
+          "diskSpeed": 17.56,
+          "downSpeed": 20.22
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "80.59MB",
+          "eta": "00:00:03",
+          "percent": 58.15,
+          "diskSpeed": 0,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "101.59MB",
+          "eta": "00:00:02",
+          "percent": 73.3,
+          "diskSpeed": 21.62,
+          "downSpeed": 20.95
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "118.59MB",
+          "eta": "00:00:01",
+          "percent": 85.56,
+          "diskSpeed": 22.24,
+          "downSpeed": 16.83
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "payload": {
+        "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "138.60MB",
+          "eta": "00:00:00",
+          "percent": 100,
+          "diskSpeed": 39.94,
+          "downSpeed": 19.83
+        }
+      }
+    }
+  ],
+  "logs": [
+    {
+      "level": "debug",
+      "prefix": "Legendary",
+      "text": "Using cached install info"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 7.18%/9.95MB/00:00:11 Down: 9.85MB/s / Disk: 17.82MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 20.89%/28.95MB/00:00:06 Down: 18.97MB/s / Disk: 33.94MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 29.78%/41.27MB/00:00:03 Down: 12.23MB/s / Disk: 51.93MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 44.44%/61.59MB/00:00:02 Down: 20.22MB/s / Disk: 17.56MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 58.15%/80.59MB/00:00:03 Down: 18.97MB/s / Disk: 0MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 73.3%/101.59MB/00:00:02 Down: 20.95MB/s / Disk: 21.62MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 85.56%/118.59MB/00:00:01 Down: 16.83MB/s / Disk: 22.24MB/s"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for Our Free World Demo: 100%/138.60MB/00:00:00 Down: 19.83MB/s / Disk: 39.94MB/s"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "executable": "MacDemo",
+            "install_path": "<HOME>/Games/DemoOurFreeWorld301a6",
+            "install_size": "117.74 MiB",
+            "is_dlc": false,
+            "version": "1.0.0",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "MacDemo",
+          "install_path": "<HOME>/Games/DemoOurFreeWorld301a6",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Mac",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  },
+  "legendaryWrites": {
+    "<CONFIG>/installed.json": "{\n  \"a65a0afe57db4cd1ae1d3f38e5c536a2\": {\n    \"app_name\": \"a65a0afe57db4cd1ae1d3f38e5c536a2\",\n    \"base_urls\": [],\n    \"can_run_offline\": true,\n    \"egl_guid\": \"a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid\",\n    \"executable\": \"MacDemo\",\n    \"install_path\": \"<HOME>/Games/DemoOurFreeWorld301a6\",\n    \"install_size\": 123456789,\n    \"install_tags\": [],\n    \"is_dlc\": false,\n    \"launch_parameters\": \"\",\n    \"needs_verification\": false,\n    \"platform\": \"Mac\",\n    \"prereq_info\": null,\n    \"requires_ot\": false,\n    \"save_path\": null,\n    \"title\": \"Our Free World Demo\",\n    \"version\": \"1.0.0\"\n  }\n}\n"
+  }
+}

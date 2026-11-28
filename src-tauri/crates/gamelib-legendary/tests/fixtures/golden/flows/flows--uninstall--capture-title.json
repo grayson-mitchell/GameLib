@@ -1,0 +1,145 @@
+{
+  "case": "flows--uninstall--capture-title",
+  "flow": "uninstall",
+  "seed": "game-installed",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "uninstall",
+        "fragment": "recorded",
+        "transcript": "uninstall-capture-title"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "uninstall()",
+      "result": {
+        "stdout": "",
+        "stderr": "[cli] INFO: Removing \"Our Free World Demo\" from \"<SCRATCH>/moved/DemoOurFreeWorld301a6\"...\n[cli] INFO: Game has been uninstalled."
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "uninstall",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "-y"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Uninstalling a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "shortcuts_remove",
+      [
+        {
+          "game": {
+            "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "runner": "legendary",
+            "title": "Our Free World Demo",
+            "isDlc": false,
+            "artSquare": "fallback",
+            "artCover": "fallback",
+            "canAddSteamShortcut": true
+          },
+          "notify": false
+        }
+      ]
+    ],
+    [
+      "shortcuts_steam_remove",
+      [
+        {
+          "game": {
+            "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "runner": "legendary",
+            "title": "Our Free World Demo",
+            "isDlc": false,
+            "artSquare": "fallback",
+            "artCover": "fallback",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          }
+        }
+      ]
+    ]
+  ],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [
+    {
+      "channel": "refreshLibrary",
+      "payload": "legendary"
+    }
+  ],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {},
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}

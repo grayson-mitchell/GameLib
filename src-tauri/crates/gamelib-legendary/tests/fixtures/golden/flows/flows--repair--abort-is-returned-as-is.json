@@ -1,0 +1,103 @@
+{
+  "case": "flows--repair--abort-is-returned-as-is",
+  "flow": "repair",
+  "seed": "game-installed",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "repair",
+        "fragment": "line",
+        "transcript": "repair-capture-title"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "repair() aborted mid-run",
+      "result": {
+        "stdout": "",
+        "stderr": "[Core] INFO: Trying to re-use existing login session...",
+        "abort": true
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "repair",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "-y",
+        "--skip-sdl"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": "Repairing a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logWriters": [
+        {
+          "kind": "game",
+          "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "runner": "legendary",
+          "type": "repair"
+        }
+      ],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "base_urls": [],
+          "can_run_offline": true,
+          "egl_guid": "a65a0afe57db4cd1ae1d3f38e5c536a2-egl-guid",
+          "executable": "Game.exe",
+          "install_path": "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install_size": 123456789,
+          "install_tags": [],
+          "is_dlc": false,
+          "launch_parameters": "",
+          "needs_verification": false,
+          "platform": "Windows",
+          "prereq_info": null,
+          "requires_ot": false,
+          "save_path": null,
+          "title": "Our Free World Demo",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  },
+  "abortCalls": [
+    "a65a0afe57db4cd1ae1d3f38e5c536a2"
+  ]
+}

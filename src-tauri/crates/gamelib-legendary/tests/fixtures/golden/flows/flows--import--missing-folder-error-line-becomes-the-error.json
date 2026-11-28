@@ -1,0 +1,148 @@
+{
+  "case": "flows--import--missing-folder-error-line-becomes-the-error",
+  "flow": "importGame",
+  "seed": "game",
+  "platform": "mac",
+  "input": {
+    "settings": {},
+    "installInfoCached": false,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "subcommand": "import",
+        "fragment": "recorded",
+        "transcript": "import-missing-folder"
+      }
+    ],
+    "spawnScript": [],
+    "processScript": []
+  },
+  "files": {
+    "third-party-installed.json": null
+  },
+  "calls": [
+    {
+      "call": "importGame(<HOME>/Games/Missing, Windows)",
+      "result": {
+        "stdout": "",
+        "stderr": "[cli] ERROR: Specified path \"<SCRATCH>/no-such-folder\" does not exist!",
+        "error": "[cli] ERROR: Specified path \"<SCRATCH>/no-such-folder\" does not exist!"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "import",
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        "<HOME>/Games/Missing",
+        "--with-dlcs",
+        "--platform",
+        "Windows"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+      "logMessagePrefix": null,
+      "logWriters": [
+        {
+          "kind": "game",
+          "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "runner": "legendary",
+          "type": "import"
+        }
+      ],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [
+    [
+      "shortcuts_add",
+      [
+        {
+          "game": {
+            "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+            "runner": "legendary",
+            "title": "Our Free World Demo",
+            "isDlc": false,
+            "artSquare": "fallback",
+            "artCover": "fallback",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    ]
+  ],
+  "spawnCalls": [],
+  "processCalls": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Importing a65a0afe57db4cd1ae1d3f38e5c536a2."
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to import a65a0afe57db4cd1ae1d3f38e5c536a2: [cli] ERROR: Specified path \"<SCRATCH>/no-such-folder\" does not exist!"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "a65a0afe57db4cd1ae1d3f38e5c536a2",
+        {
+          "app_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Our Free World Demo is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/our-free-world-demo"
+          },
+          "folder_name": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": true,
+          "save_folder": "",
+          "title": "Our Free World Demo",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/our-free-world-demo"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "a65a0afe57db4cd1ae1d3f38e5c536a2"
+    ]
+  }
+}
