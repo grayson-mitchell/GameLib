@@ -1,0 +1,379 @@
+//! The install and update progress parser: `LegendaryGame.onInstallOrUpdateOutput` (games.ts 379-487), ported
+//! chunk for chunk (Phase 91, D-13, Pitfall 1).
+//!
+//! The parser is NOT line oriented. Legendary's output reaches it as the chunks the runner read from the pipe,
+//! and the TypeScript keeps state between them: five pending fields (`bytes`, `eta`, `percent`, `diskSpeed`,
+//! `downSpeed`) and `currentDownloadSize`. Each regex is applied to the whole chunk and takes the first match
+//! of a field that is not yet filled; an update is sent only when all five are set, and then the five reset.
+//! `currentDownloadSize` is never reset. So the same output cut at different places emits at different chunks
+//! (and a value cut by a chunk boundary is lost), and `golden/progress` pins that at every recorded
+//! fragmentation, with CRLF and with Windows and Linux path rewrites. A port that buffers lines, or reads the
+//! concatenated stream, answers differently.
+//!
+//! Quirks copied as the TypeScript has them (91-07 "D-20 candidates"; the todos are in `.planning/todos/pending`):
+//! - `legendary-progress-state-carries-over-between-runs` (the pending fields and `currentDownloadSize` survive
+//!   a run that stopped part way, so the next run's first update can carry the old ETA and the old size);
+//! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped` (percent is built from the manifest
+//!   size rounded to MiB with two decimals, can pass 100, is dropped when negative, and is `Infinity` for a
+//!   zero total with something downloaded);
+//! - `legendary-progress-zero-speed-counts-as-unfilled` (a speed of 0 is re-read from the next chunk, and a chunk
+//!   without the line overwrites it with nothing);
+//! - `legendary-progress-mid-line-split-loses-the-value` (nothing is buffered across chunks).
+//!
+//! Every pattern spells its JS semantics out over a `regex` without Unicode tables: `.` is "not a line
+//! terminator" including `\r`, digits are `[0-9]`, and `\S` is the JS non-white-space set, so a stray `\d`,
+//! `\s` or `\w` fails to compile. Percent, speeds and sizes use JS `parseFloat`, `Number` and `Math.round`
+//! (`parse::js`), and the log line and payload print JS number text.
+
+use std::sync::OnceLock;
+
+use regex::Regex;
+use serde_json::{json, Map, Value};
+
+use super::js;
+
+/// JS `.` (no `s` flag): anything but a line terminator.
+const DOT: &str = r"[^\n\r\x{2028}\x{2029}]";
+/// JS `\S`: anything but WhiteSpace and LineTerminator.
+const NON_SPACE: &str = r"[^\t\n\x{B}\x{C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
+
+fn compile(pattern: &str) -> Regex {
+    // The patterns are literals of this file; a bad one fails every test, not a user's install.
+    Regex::new(pattern)
+        .unwrap_or_else(|e| panic!("progress pattern {pattern:?} does not compile: {e}"))
+}
+
+macro_rules! pattern {
+    ($name:ident, $text:expr) => {
+        fn $name() -> &'static Regex {
+            static RE: OnceLock<Regex> = OnceLock::new();
+            RE.get_or_init(|| compile(&$text))
+        }
+    };
+}
+
+// `/Download size: ([\d.]+) MiB/`
+pattern!(
+    download_size_re,
+    String::from("Download size: ([0-9.]+) MiB")
+);
+// `/ETA: (\d\d:\d\d:\d\d)/m`
+pattern!(
+    eta_re,
+    String::from("ETA: ([0-9][0-9]:[0-9][0-9]:[0-9][0-9])")
+);
+// `/Downloaded: (\S+.) MiB/m`
+pattern!(
+    downloaded_re,
+    format!("Downloaded: ({NON_SPACE}+{DOT}) MiB")
+);
+// `/Download\t- (\S+.) MiB/m`
+pattern!(
+    down_speed_re,
+    format!("Download\\t- ({NON_SPACE}+{DOT}) MiB")
+);
+// `/Disk\t- (\S+.) MiB/m`
+pattern!(disk_speed_re, format!("Disk\\t- ({NON_SPACE}+{DOT}) MiB"));
+
+/// The first capture group of the first match.
+fn first_capture<'t>(re: &Regex, chunk: &'t str) -> Option<&'t str> {
+    re.captures(chunk)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str())
+}
+
+/// How many times each progress pattern matches `text` (a global match, as `matchAll` counts), keyed like the
+/// transcript `parserMatchCounts`: `downloadSize`, `eta`, `downloaded`, `downSpeed`, `diskSpeed`.
+pub fn match_counts(text: &str) -> [(&'static str, usize); 5] {
+    [
+        ("downloadSize", download_size_re().find_iter(text).count()),
+        ("eta", eta_re().find_iter(text).count()),
+        ("downloaded", downloaded_re().find_iter(text).count()),
+        ("downSpeed", down_speed_re().find_iter(text).count()),
+        ("diskSpeed", disk_speed_re().find_iter(text).count()),
+    ]
+}
+
+/// What the run is doing: the `status` the update carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Installing,
+    Updating,
+}
+
+impl Action {
+    /// The `GameStatus` word the TypeScript sent.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Action::Installing => "installing",
+            Action::Updating => "updating",
+        }
+    }
+
+    /// The reverse of [`Action::as_str`].
+    pub fn parse(word: &str) -> Option<Action> {
+        match word {
+            "installing" => Some(Action::Installing),
+            "updating" => Some(Action::Updating),
+            _ => None,
+        }
+    }
+}
+
+/// The five fields of one update, all set (what `sendProgressUpdate` carried as `progress`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgressValues {
+    /// `<downloaded>MB`, the text of legendary's `Downloaded:` figure with `MB` appended.
+    pub bytes: String,
+    pub eta: String,
+    pub percent: f64,
+    pub disk_speed: f64,
+    pub down_speed: f64,
+}
+
+/// The fields the parser holds between chunks (`tmpProgress`), each unset until a chunk fills it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pending {
+    pub bytes: String,
+    pub eta: String,
+    pub percent: Option<f64>,
+    pub disk_speed: Option<f64>,
+    pub down_speed: Option<f64>,
+}
+
+impl Pending {
+    fn empty() -> Pending {
+        Pending {
+            bytes: String::new(),
+            eta: String::new(),
+            percent: None,
+            disk_speed: None,
+            down_speed: None,
+        }
+    }
+}
+
+/// Per-game parser state: the pending fields and `current_download_size`, kept across chunks and across runs
+/// (nothing resets them but an emit, which resets only the pending fields).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgressState {
+    pending: Pending,
+    current_download_size: Option<f64>,
+}
+
+impl Default for ProgressState {
+    fn default() -> Self {
+        ProgressState::new()
+    }
+}
+
+/// What one chunk did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChunkOutcome {
+    pub action: Action,
+    /// The chunk held a `Download size:` line, so `current_download_size` was assigned (the TS
+    /// `currentDownloadSize` setter; its value is [`ProgressState::current_download_size`]).
+    pub download_size_updated: bool,
+    /// All five fields were set: the update to send. The state has already been reset.
+    pub emit: Option<ProgressValues>,
+}
+
+impl ChunkOutcome {
+    /// The `GameStatus` object the update carries: `{ appName, runner: "legendary", status, progress }`, as
+    /// `JSON.stringify` would write it (a non-finite number is `null`).
+    pub fn payload(&self, app_name: &str) -> Option<Value> {
+        let progress = self.emit.as_ref()?;
+        let mut values = Map::new();
+        values.insert("bytes".into(), Value::from(progress.bytes.clone()));
+        values.insert("eta".into(), Value::from(progress.eta.clone()));
+        values.insert("percent".into(), js::json_number(progress.percent));
+        values.insert("diskSpeed".into(), js::json_number(progress.disk_speed));
+        values.insert("downSpeed".into(), js::json_number(progress.down_speed));
+        Some(json!({
+            "appName": app_name,
+            "runner": "legendary",
+            "status": self.action.as_str(),
+            "progress": Value::Object(values),
+        }))
+    }
+
+    /// The info log line written with the update, under the `Legendary` prefix:
+    /// `Progress for <title>: <percent>%/<bytes>/<eta> Down: <n>MB/s / Disk: <n>MB/s`.
+    pub fn log_line(&self, title: &str) -> Option<String> {
+        let p = self.emit.as_ref()?;
+        let middle = format!("{}%/{}/{}", js::number_text(p.percent), p.bytes, p.eta);
+        Some(format!(
+            "Progress for {title}: {} Down: {}MB/s / Disk: {}MB/s",
+            js::trim(&middle),
+            js::number_text(p.down_speed),
+            js::number_text(p.disk_speed)
+        ))
+    }
+}
+
+impl ProgressState {
+    pub fn new() -> ProgressState {
+        ProgressState {
+            pending: Pending::empty(),
+            current_download_size: None,
+        }
+    }
+
+    /// The MiB figure of the last `Download size:` line any run printed (`getCurrentDownloadSize`).
+    pub fn current_download_size(&self) -> Option<f64> {
+        self.current_download_size
+    }
+
+    /// What the parser still holds after the last chunk (`tmpProgress`).
+    pub fn pending(&self) -> &Pending {
+        &self.pending
+    }
+
+    /// One chunk of legendary output, in the order it was delivered (either pipe).
+    /// `total_download_size_bytes` is the manifest `download_size`; pass NaN when the manifest had none (the TS
+    /// passed `undefined`, which makes every percent NaN and so never emits).
+    pub fn on_chunk(
+        &mut self,
+        action: Action,
+        chunk: &str,
+        total_download_size_bytes: f64,
+    ) -> ChunkOutcome {
+        // Store the download size, needed for a correct percent when a download is cancelled and resumed.
+        let size = first_capture(download_size_re(), chunk);
+        let download_size_updated = size.is_some();
+        if let Some(size) = size {
+            self.current_download_size = Some(js::parse_float(size));
+        }
+
+        let progress = &mut self.pending;
+
+        // `if (progress.eta === '')`
+        if progress.eta.is_empty() {
+            progress.eta = first_capture(eta_re(), chunk).unwrap_or("").to_string();
+        }
+        // `if (progress.bytes === '')`
+        if progress.bytes.is_empty() {
+            progress.bytes = first_capture(downloaded_re(), chunk)
+                .map(|m| format!("{m}MB"))
+                .unwrap_or_default();
+        }
+        // `if (!progress.downSpeed)`: unset or 0 (NaN cannot be held).
+        if unfilled(progress.down_speed) {
+            progress.down_speed = speed(first_capture(down_speed_re(), chunk));
+        }
+        if unfilled(progress.disk_speed) {
+            progress.disk_speed = speed(first_capture(disk_speed_re(), chunk));
+        }
+
+        // The original is in bytes: MiB with two decimals.
+        let total = js::round(total_download_size_bytes / 1024.0 / 1024.0 * 100.0) / 100.0;
+
+        if !progress.bytes.is_empty() {
+            let downloaded = js::parse_float(&progress.bytes);
+            let download_cache = total - self.current_download_size.unwrap_or(0.0);
+            let total_downloaded = downloaded + download_cache;
+            let new_percent = js::round(total_downloaded / total * 10000.0) / 100.0;
+            // `newPercent >= 0 ? newPercent : undefined` (NaN is not >= 0).
+            progress.percent = (new_percent >= 0.0).then_some(new_percent);
+        }
+
+        // Only send when every value is set.
+        let emit = match (progress.percent, progress.disk_speed, progress.down_speed) {
+            (Some(percent), Some(disk_speed), Some(down_speed))
+                if !progress.bytes.is_empty() && !progress.eta.is_empty() =>
+            {
+                Some(ProgressValues {
+                    bytes: progress.bytes.clone(),
+                    eta: progress.eta.clone(),
+                    percent,
+                    disk_speed,
+                    down_speed,
+                })
+            }
+            _ => None,
+        };
+        if emit.is_some() {
+            *progress = Pending::empty();
+        }
+        ChunkOutcome {
+            action,
+            download_size_updated,
+            emit,
+        }
+    }
+}
+
+/// `!value` for a number that is undefined or a number: unset or zero.
+fn unfilled(value: Option<f64>) -> bool {
+    match value {
+        None => true,
+        Some(v) => v == 0.0,
+    }
+}
+
+/// `!Number.isNaN(Number(text)) ? Number(text) : undefined`; an absent match is `Number(undefined)`, NaN.
+fn speed(captured: Option<&str>) -> Option<f64> {
+    let number = captured.map_or(f64::NAN, js::to_number);
+    (!number.is_nan()).then_some(number)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DOWNLOAD_SIZE: &str =
+        "[cli] INFO: Download size: 10.00 MiB (Compression savings: 33.0%)\n";
+    const ETA: &str =
+        "[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:05\n";
+    const DOWNLOADED: &str = "[DLManager] INFO:  - Downloaded: 5.00 MiB, Written: 18.00 MiB\n\
+        [DLManager] INFO:  + Download\t- 2.00 MiB/s (raw) / 22.77 MiB/s (decompressed)\n";
+    const DISK: &str = "[DLManager] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n";
+    const TOTAL: f64 = 10.0 * 1024.0 * 1024.0;
+
+    #[test]
+    fn emits_when_all_five_fields_are_set_across_chunks() {
+        let mut state = ProgressState::new();
+        for chunk in [DOWNLOAD_SIZE, ETA, DOWNLOADED] {
+            assert!(state
+                .on_chunk(Action::Installing, chunk, TOTAL)
+                .emit
+                .is_none());
+        }
+        let outcome = state.on_chunk(Action::Installing, DISK, TOTAL);
+        let emit = outcome.emit.clone().expect("emit");
+        assert_eq!(emit.bytes, "5.00MB");
+        assert_eq!(emit.eta, "00:00:05");
+        assert_eq!(emit.percent, 50.0);
+        assert_eq!(emit.down_speed, 2.0);
+        assert_eq!(emit.disk_speed, 3.0);
+        assert_eq!(state.pending(), &Pending::empty());
+        assert_eq!(state.current_download_size(), Some(10.0));
+        assert_eq!(
+            outcome.log_line("Title").as_deref(),
+            Some("Progress for Title: 50%/5.00MB/00:00:05 Down: 2MB/s / Disk: 3MB/s")
+        );
+    }
+
+    #[test]
+    fn a_value_cut_by_a_chunk_boundary_is_lost() {
+        let mut state = ProgressState::new();
+        let (left, right) = ETA.split_at(ETA.find("ETA").unwrap_or(0) + 6);
+        state.on_chunk(Action::Installing, left, TOTAL);
+        state.on_chunk(Action::Installing, right, TOTAL);
+        assert_eq!(state.pending().eta, "");
+    }
+
+    #[test]
+    fn crlf_does_not_change_what_a_field_captures() {
+        let mut state = ProgressState::new();
+        state.on_chunk(Action::Updating, &ETA.replace('\n', "\r\n"), TOTAL);
+        assert_eq!(state.pending().eta, "00:00:05");
+    }
+
+    #[test]
+    fn a_stray_class_shorthand_does_not_compile() {
+        assert!(Regex::new(r"\d").is_err());
+        assert!(Regex::new(r"\s").is_err());
+        assert!(Regex::new(r"\S").is_err());
+    }
+}

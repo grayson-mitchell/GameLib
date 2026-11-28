@@ -29,6 +29,11 @@ gamelib-log = { path = "../gamelib-log" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The parsers' patterns. Every pattern spells its JS semantics out (`.` as not-a-line-terminator including
+# `\r`, digits as `[0-9]`, `\S` as the JS non-space set), so no Unicode table feature is on: a stray `\d`, `\s`
+# or `\w` fails to compile rather than quietly matching the Rust set (the gamelib-humble rule). The version the
+# lockfile already holds.
+regex = { version = "1", default-features = false, features = ["std", "perf"] }
 
 [features]
 # Test seams: the extra dispatch ops that pin the contract (echo, panic) and the launch crate's own seams.

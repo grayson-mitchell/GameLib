@@ -12,6 +12,9 @@
 
 pub mod ctx;
 pub mod disk;
+pub mod parse;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 use ctx::LegendaryCtx;
 use serde::de::DeserializeOwned;
