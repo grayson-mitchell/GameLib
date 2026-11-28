@@ -479,6 +479,27 @@ describeSkipOnWindows('runs-for-me vectors (88.3-02)', () => {
     }
   })
 
+  it('a record reads the store at most once and a push failure keeps the write', () => {
+    if (mode !== 'compare') return
+    const recordOutputs = committed().filter((v) => v.kind === 'record-session')
+    for (const vector of recordOutputs) {
+      const output = vector.output as { reads: unknown[] }
+      expect(output.reads.length).toBeLessThanOrEqual(1)
+    }
+    const pushed = committed().find(
+      (v) =>
+        v.name ===
+        'record-darwin-push-throws-after-the-write-is-logged-and-swallowed'
+    )?.output as {
+      threw: unknown
+      writes: unknown[]
+      logs: { level: string }[]
+    }
+    expect(pushed.threw).toBeNull()
+    expect(pushed.writes).toHaveLength(1)
+    expect(pushed.logs.map((l) => l.level)).toEqual(['warning', 'info'])
+  })
+
   it('no vector holds an operator path or a real home', () => {
     if (mode !== 'compare') return
     expect(readFileSync(file, 'utf8')).not.toMatch(

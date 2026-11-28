@@ -25,6 +25,7 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Backend: 'Backend' }
 }))
 
+import { logInfo, logWarning } from 'backend/logger'
 import {
   getRunsForMeMap,
   recordPlaySession,
@@ -77,5 +78,47 @@ describe('runsForMe backend', () => {
   it('drops invalid values from a hand-edited store', () => {
     mockData.games = { ok_gog: 'auto', bad_gog: 'maybe' }
     expect(getRunsForMeMap(deps)).toEqual({ ok_gog: 'auto' })
+  })
+
+  it('a recorded session reads the store once', () => {
+    let reads = 0
+    const counting = {
+      sendFrontendMessage,
+      stores: {
+        runsForMe: {
+          runsForMeStore: {
+            get: (key: 'games', def: unknown) => {
+              reads++
+              return mockData[key] === undefined ? def : mockData[key]
+            },
+            set: (key: 'games', value: Record<string, string>) => {
+              mockData[key] = value
+            }
+          }
+        }
+      } as never
+    }
+    recordPlaySession(counting, 'a', 'gog', 60_000, 'darwin')
+    expect(reads).toBe(1)
+    expect(mockData.games).toEqual({ a_gog: 'auto' })
+  })
+
+  it('a push failure after a kept write keeps the record and is logged as a push failure', () => {
+    mockedSend.mockImplementationOnce(() => {
+      throw new Error('renderer gone')
+    })
+    expect(() =>
+      recordPlaySession(deps, 'a', 'gog', 60_000, 'darwin')
+    ).not.toThrow()
+    expect(getRunsForMeMap(deps)).toEqual({ a_gog: 'auto' })
+    expect(logWarning).toHaveBeenCalledTimes(1)
+    const text = String(jest.mocked(logWarning).mock.calls[0]?.[0])
+    expect(text).toContain('could not push it to the renderer')
+    expect(text).toContain('renderer gone')
+    expect(text).not.toContain('could not record play session')
+    expect(logInfo).toHaveBeenCalledTimes(1)
+    expect(String(jest.mocked(logInfo).mock.calls[0]?.[0])).toContain(
+      'auto-set for a (gog) after 60s of play'
+    )
   })
 })

@@ -14,9 +14,10 @@
 //! overriding a user's choice, macOS only, and never failing the launch. The TS stays for the renderer and the
 //! Steam bottle monitor, so `golden/runs_for_me` stays live as the pin between the two.
 //!
-//! D-20 candidates copied as recorded, not fixed here: the map is read twice per write (once to decide, once
-//! inside the write), a push failure after a successful write is reported as "could not record", and a
-//! hand-edited store holding an array is read by index.
+//! D-20 candidates copied as recorded: the map was read twice per write (once to decide, once inside the write)
+//! and a push failure after a successful write was reported as "could not record"; both are fixed in quick
+//! 261128-r54, in the TS as well, so `golden/runs_for_me` still pins the two. Not fixed here: a hand-edited store
+//! holding an array is read by index.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -306,38 +307,45 @@ impl RunsForMeIo for CtxRunsForMe<'_> {
     }
 }
 
-/// `writeAndPush`: a whole-record read (never `get('games.' + key)`: dots in app names), the key set, the
-/// record written, and the renderer told.
-fn write_and_push(
+/// `writeRecord`: the already-read map with `key` set, written back as a whole record (never `get('games.' + key)`:
+/// dots in app names). It reads nothing and pushes nothing, so a record reads the store once (quick 261128-r54).
+/// It answers the map and the value that was written, for the push.
+fn write_record(
     io: &dyn RunsForMeIo,
+    mut map: BTreeMap<String, RunsForMeState>,
     key: &str,
     state: RunsForMeState,
-) -> Result<BTreeMap<String, RunsForMeState>, &'static str> {
-    let mut next = runs_for_me_map(&io.read_games()?);
-    next.insert(key.to_string(), state);
-    let value = map_value(&next);
+) -> Result<(BTreeMap<String, RunsForMeState>, Value), &'static str> {
+    map.insert(key.to_string(), state);
+    let value = map_value(&map);
     io.write_games(&value)?;
-    io.push(&value)?;
-    Ok(next)
+    Ok((map, value))
 }
 
-/// `setRunsForMeByUser` (U-1): an explicit user toggle, which wins over auto until toggled again.
+/// `setRunsForMeByUser` (U-1): an explicit user toggle, which wins over auto until toggled again. It reads the store
+/// once, and a push failure returns to the caller.
 pub fn set_runs_for_me_by_user(
     io: &dyn RunsForMeIo,
     app_name: &str,
     runner: RunnerName,
     on: bool,
 ) -> Result<BTreeMap<String, RunsForMeState>, &'static str> {
-    write_and_push(
+    let map = runs_for_me_map(&io.read_games()?);
+    let (next, value) = write_record(
         io,
+        map,
         &runs_for_me_key(app_name, runner),
         next_runs_for_me_after_user_toggle(on),
-    )
+    )?;
+    io.push(&value)?;
+    Ok(next)
 }
 
 /// `recordPlaySession` (U-2) over an IO and a log: records a finished session, auto-setting once it lasted the
-/// threshold and never overriding a user's choice. macOS only (`platform` is `process.platform`'s word). Never
-/// fails: a store problem is a fixed warning, because it must not break a game-stop path (T-mkz-03).
+/// threshold and never overriding a user's choice. macOS only (`platform` is `process.platform`'s word). It reads the
+/// store once and passes the map down to the write. A push to the renderer that fails after the record was kept is
+/// its own warning, not a failed record (quick 261128-r54). Never fails: a store problem is a fixed warning, because
+/// it must not break a game-stop path (T-mkz-03).
 pub fn record_play_session_with(
     io: &dyn RunsForMeIo,
     log: &dyn LaunchLogSink,
@@ -349,35 +357,50 @@ pub fn record_play_session_with(
     if platform != "darwin" {
         return;
     }
-    let attempt = || -> Result<(), &'static str> {
+    let attempt = || -> Result<Option<Value>, &'static str> {
         let key = runs_for_me_key(app_name, runner);
-        let current = runs_for_me_map(&io.read_games()?).get(&key).copied();
+        let map = runs_for_me_map(&io.read_games()?);
+        let current = map.get(&key).copied();
         let next = next_runs_for_me_after_session(current, elapsed_ms);
         let Some(next) = next else {
-            return Ok(());
+            return Ok(None);
         };
         if Some(next) == current {
-            return Ok(());
+            return Ok(None);
         }
-        write_and_push(io, &key, next)?;
-        log.general(
-            Prefix::Backend,
-            Level::Info,
-            &format!(
-                "Runs for me: auto-set for {app_name} ({}) after {}s of play",
-                runner.as_str(),
-                (elapsed_ms as f64 / 1000.0).round() as i64
-            ),
-        );
-        Ok(())
+        let (_, value) = write_record(io, map, &key, next)?;
+        Ok(Some(value))
     };
-    if let Err(word) = attempt() {
+    let value = match attempt() {
+        Ok(Some(value)) => value,
+        Ok(None) => return,
+        Err(word) => {
+            log.general(
+                Prefix::Backend,
+                Level::Warning,
+                &format!("Runs for me: could not record play session for {app_name}: {word}"),
+            );
+            return;
+        }
+    };
+    if let Err(word) = io.push(&value) {
         log.general(
             Prefix::Backend,
             Level::Warning,
-            &format!("Runs for me: could not record play session for {app_name}: {word}"),
+            &format!(
+                "Runs for me: recorded the play session for {app_name}, but could not push it to the renderer: {word}"
+            ),
         );
     }
+    log.general(
+        Prefix::Backend,
+        Level::Info,
+        &format!(
+            "Runs for me: auto-set for {app_name} ({}) after {}s of play",
+            runner.as_str(),
+            (elapsed_ms as f64 / 1000.0).round() as i64
+        ),
+    );
 }
 
 /// `process.platform`'s word for a platform.
