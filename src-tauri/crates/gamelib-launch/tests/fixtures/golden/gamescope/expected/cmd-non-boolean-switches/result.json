@@ -1,0 +1,27 @@
+[
+  [
+    "/usr/bin/gamescope",
+    "-w",
+    "1280",
+    "--"
+  ],
+  [
+    "/usr/bin/gamescope",
+    "--"
+  ],
+  [
+    "/usr/bin/gamescope",
+    "-r",
+    "60",
+    "--force-grab-cursor",
+    "--"
+  ],
+  [
+    "/usr/bin/gamescope",
+    "-f",
+    "-r",
+    "30",
+    "--force-grab-cursor",
+    "--"
+  ]
+]

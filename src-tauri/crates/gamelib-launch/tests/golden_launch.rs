@@ -924,30 +924,55 @@ fn gamescope_cases() -> Vec<(String, PathBuf, Value)> {
 /// A recorded gamescope group with the value fields as numbers, the empty ones as null and the switches as
 /// 1 and 0: the forms a hand-edited `GamesConfig/<app>.json` can hold where the UI writes text.
 fn make_gamescope_non_string(group: &mut Value) {
+    const VALUES: [&str; 6] = [
+        "gameWidth",
+        "gameHeight",
+        "upscaleWidth",
+        "upscaleHeight",
+        "fpsLimiter",
+        "fpsLimiterNoFocus",
+    ];
+    const SWITCHES: [&str; 3] = ["enableUpscaling", "enableLimiter", "enableForceGrabCursor"];
     let group = group.as_object_mut().expect("a gamescope group");
-    if let Some(number) = group["gameWidth"]
-        .as_str()
-        .and_then(|text| text.parse::<u64>().ok())
-    {
-        group.insert("gameWidth".to_string(), json!(number));
+    for key in VALUES {
+        if let Some(number) = group[key]
+            .as_str()
+            .and_then(|text| text.parse::<u64>().ok())
+        {
+            group.insert(key.to_string(), json!(number));
+        }
+    }
+    for (_, value) in group.iter_mut() {
+        if value.as_str() == Some("") {
+            *value = Value::Null;
+        }
+    }
+    for key in SWITCHES {
+        if let Some(on) = group[key].as_bool() {
+            group.insert(key.to_string(), json!(u8::from(on)));
+        }
     }
 }
 
-/// The TS handed gamescope a number's `String()` text, which is the text the string case recorded, so a
-/// recorded prepare_launch case must answer the same with its gamescope values turned into numbers. The
-/// V8-recorded `golden/gamescope` cases (`recordedAt` in `cases.json`) are the evidence for that relation.
+/// The three lenient decoders of `GamescopeSettings` (the switches, the six value fields, and the method
+/// and window type) against the recorded prepare_launch cases. The TS handed gamescope a number's
+/// `String()` text, which is the text the string case recorded, and a null was the no flag an empty
+/// string was. So every recorded Linux case that builds a gamescope command (upscaling 65, limiter 70),
+/// re-run with its value fields as numbers (`gameWidth: 1280`), its empty fields as null and its switches
+/// as 1 and 0, must answer its recorded result. The V8-recorded `golden/gamescope` cases (`recordedAt` in
+/// `cases.json`) are the evidence for each form. The one field the TS still threw on, a non-text
+/// `additionalOptions`, still fails.
 #[test]
 #[cfg(unix)]
 fn a_non_string_gamescope_setting_answers_the_recorded_text_case() {
     let mut failures = Vec::new();
     let (mut replayed, mut upscaling, mut limiter) = (0usize, 0usize, 0usize);
-    for (id, dir, mut input) in gamescope_cases() {
+    let cases = gamescope_cases();
+    for (id, dir, input) in &cases {
+        let mut input = input.clone();
         let is_upscaling = input["gameSettings"]["gamescope"]["enableUpscaling"] == true;
-        if !is_upscaling {
-            continue;
-        }
         make_gamescope_non_string(&mut input["gameSettings"]["gamescope"]);
-        let run = run_prepare(&id, &dir, &input);
+        let run = run_prepare(id, dir, &input);
         replayed += 1;
         upscaling += usize::from(is_upscaling);
         limiter += usize::from(!is_upscaling);
@@ -980,7 +1005,19 @@ fn a_non_string_gamescope_setting_answers_the_recorded_text_case() {
             .collect::<Vec<_>>()
             .join("\n")
     );
-    assert_eq!((replayed, upscaling, limiter), (65, 65, 0));
+    assert_eq!((replayed, upscaling, limiter), (135, 65, 70));
+
+    // The TS split the additional options with shlex, which threw on a number, so the step fails too.
+    let (id, dir, input) = &cases[0];
+    let mut input = input.clone();
+    input["gameSettings"]["gamescope"]["additionalOptions"] = json!(1);
+    let problem = run_prepare(id, dir, &input)
+        .outcome
+        .expect_err("a non-text additionalOptions fails the step");
+    assert!(
+        problem.contains("additional options"),
+        "the error names the additional options: {problem}"
+    );
 }
 
 #[test]

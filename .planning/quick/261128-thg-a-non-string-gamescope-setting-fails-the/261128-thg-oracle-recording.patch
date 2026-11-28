@@ -1,5 +1,5 @@
 diff --git a/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts b/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts
-index f51d426d3..31475193a 100644
+index f51d426d3..c9c3fa869 100644
 --- a/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts
 +++ b/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts
 @@ -64,7 +64,7 @@ import type { GameSettings } from 'common/types'
@@ -7,7 +7,7 @@ index f51d426d3..31475193a 100644
  const SLICE = 'gamescope'
  /** The case count this plan committed; a later edit may raise it, never lower it. */
 -const GAMESCOPE_FLOOR = 65
-+const GAMESCOPE_FLOOR = 66
++const GAMESCOPE_FLOOR = 68
  /** The call site the probe's spawn is recorded under; its class is in `golden/classes.json`. */
  const PROBE_SITE = 'prepare_launch.gamescope_help'
  const BIN = '/usr/bin/gamescope'
@@ -20,7 +20,7 @@ index f51d426d3..31475193a 100644
    call: Op
  }
  
-@@ -401,15 +403,60 @@ function namedCases(): GamescopeCase[] {
+@@ -401,15 +403,163 @@ function namedCases(): GamescopeCase[] {
    ]
  }
  
@@ -49,6 +49,109 @@ index f51d426d3..31475193a 100644
 +              enableUpscaling: true,
 +              gameWidth: 1920,
 +              gameHeight: '1080'
++            })
++          }
++        ]
++      }
++    },
++    {
++      id: 'cmd-non-string-text-fields',
++      recordedAt: NON_STRING_AT,
++      call: {
++        op: 'build',
++        builds: [
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableLimiter: true,
++              fpsLimiter: 60,
++              fpsLimiterNoFocus: 15
++            })
++          },
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: true,
++              enableLimiter: true,
++              enableForceGrabCursor: null,
++              windowType: null,
++              gameWidth: null,
++              gameHeight: null,
++              upscaleWidth: null,
++              upscaleHeight: null,
++              upscaleMethod: null,
++              fpsLimiter: null,
++              fpsLimiterNoFocus: null,
++              additionalOptions: null
++            })
++          },
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: true,
++              gameWidth: 0,
++              gameHeight: 1.5,
++              upscaleWidth: 1e21,
++              upscaleHeight: 1e-7,
++              upscaleMethod: 1,
++              windowType: 2
++            })
++          },
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: true,
++              enableLimiter: true,
++              gameWidth: true,
++              gameHeight: false,
++              upscaleWidth: [1920, 1080],
++              upscaleHeight: [],
++              fpsLimiter: {},
++              fpsLimiterNoFocus: false,
++              upscaleMethod: ['fsr'],
++              windowType: { type: 'fullscreen' }
++            })
++          }
++        ]
++      }
++    },
++    {
++      id: 'cmd-non-boolean-switches',
++      recordedAt: NON_STRING_AT,
++      call: {
++        op: 'build',
++        builds: [
++          {
++            help: NEW_HELP,
++            settings: loose({ enableUpscaling: 1, gameWidth: '1280' })
++          },
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: 0,
++              gameWidth: '1280',
++              enableLimiter: null,
++              fpsLimiter: '60',
++              enableForceGrabCursor: 0
++            })
++          },
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: null,
++              enableLimiter: 'yes',
++              fpsLimiter: '60',
++              enableForceGrabCursor: 1
++            })
++          },
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: 'yes',
++              windowType: 'fullscreen',
++              enableLimiter: [],
++              fpsLimiter: '30',
++              enableForceGrabCursor: {}
 +            })
 +          }
 +        ]
@@ -83,7 +186,7 @@ index f51d426d3..31475193a 100644
  function buildOne(build: Build): unknown {
    try {
      return buildGameScopeCommand({
-@@ -417,7 +464,9 @@ function buildOne(build: Build): unknown {
+@@ -417,7 +567,9 @@ function buildOne(build: Build): unknown {
        settings: { ...base, ...build.settings },
        helpStderr: build.help,
        showMangohud: build.showMangohud
@@ -94,7 +197,7 @@ index f51d426d3..31475193a 100644
    } catch (error) {
      return { error: (error as Error).message }
    }
-@@ -519,6 +568,27 @@ describeSkipOnWindows('gamescope oracle (88.1-01)', () => {
+@@ -519,6 +671,27 @@ describeSkipOnWindows('gamescope oracle (88.1-01)', () => {
      expect(uncoveredPairs(PAIR_AXES, rows)).toEqual([])
    })
  

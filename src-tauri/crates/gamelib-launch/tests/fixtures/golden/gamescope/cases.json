@@ -1509,5 +1509,118 @@
         }
       ]
     }
+  },
+  {
+    "id": "cmd-non-string-text-fields",
+    "recordedAt": "51329e5d648b308756ec03220b970dbe1edb3361",
+    "call": {
+      "op": "build",
+      "builds": [
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableLimiter": true,
+            "fpsLimiter": 60,
+            "fpsLimiterNoFocus": 15
+          }
+        },
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": true,
+            "enableLimiter": true,
+            "enableForceGrabCursor": null,
+            "windowType": null,
+            "gameWidth": null,
+            "gameHeight": null,
+            "upscaleWidth": null,
+            "upscaleHeight": null,
+            "upscaleMethod": null,
+            "fpsLimiter": null,
+            "fpsLimiterNoFocus": null,
+            "additionalOptions": null
+          }
+        },
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": true,
+            "gameWidth": 0,
+            "gameHeight": 1.5,
+            "upscaleWidth": 1e+21,
+            "upscaleHeight": 1e-7,
+            "upscaleMethod": 1,
+            "windowType": 2
+          }
+        },
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": true,
+            "enableLimiter": true,
+            "gameWidth": true,
+            "gameHeight": false,
+            "upscaleWidth": [
+              1920,
+              1080
+            ],
+            "upscaleHeight": [],
+            "fpsLimiter": {},
+            "fpsLimiterNoFocus": false,
+            "upscaleMethod": [
+              "fsr"
+            ],
+            "windowType": {
+              "type": "fullscreen"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "cmd-non-boolean-switches",
+    "recordedAt": "51329e5d648b308756ec03220b970dbe1edb3361",
+    "call": {
+      "op": "build",
+      "builds": [
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": 1,
+            "gameWidth": "1280"
+          }
+        },
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": 0,
+            "gameWidth": "1280",
+            "enableLimiter": null,
+            "fpsLimiter": "60",
+            "enableForceGrabCursor": 0
+          }
+        },
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": null,
+            "enableLimiter": "yes",
+            "fpsLimiter": "60",
+            "enableForceGrabCursor": 1
+          }
+        },
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": "yes",
+            "windowType": "fullscreen",
+            "enableLimiter": [],
+            "fpsLimiter": "30",
+            "enableForceGrabCursor": {}
+          }
+        }
+      ]
+    }
   }
 ]

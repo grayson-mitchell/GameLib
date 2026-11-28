@@ -1,0 +1,36 @@
+[
+  [
+    "/usr/bin/gamescope",
+    "-r",
+    "60",
+    "-o",
+    "15",
+    "--"
+  ],
+  [
+    "/usr/bin/gamescope",
+    "--"
+  ],
+  [
+    "/usr/bin/gamescope",
+    "-h",
+    "1.5",
+    "-W",
+    "1e+21",
+    "-H",
+    "1e-7",
+    "--"
+  ],
+  [
+    "/usr/bin/gamescope",
+    "-w",
+    "true",
+    "-W",
+    "1920,1080",
+    "-H",
+    "",
+    "-r",
+    "[object Object]",
+    "--"
+  ]
+]
