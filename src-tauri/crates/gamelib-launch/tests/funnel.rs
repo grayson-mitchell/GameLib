@@ -33,6 +33,9 @@
 //! - `after-script-failure-runs-the-tail`: the TS let an after script that could not be started skip the log's end
 //!   and the whole tail; Rust logs a warning and runs it (quick 261128-dt9), so the replay gives the one case that
 //!   stops there the warning, `End of log`, the tail of `funnel--engine-skip-wine-check-runs` and its `done`.
+//! - `gog-playtime-failure-runs-the-tail`: the TS let a GOG playtime post that failed skip the recent-game write, the
+//!   upload and `done`; Rust logs a warning and runs them (quick 261128-dta), so the replay gives the one case that
+//!   stops there the warning, the tail of `funnel--gog-playtime-posted` and its `done`.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
@@ -41,7 +44,8 @@
 //! Three tests script a failure the TS recorder never reached (a Wine check, a wine-settings write and a
 //! bottle-wine persist that fail). Quick 261128-dt7 made those end the way the engine step's failure does, so each
 //! is compared against the golden's own prefix and the engine-throws release tail. These are not golden cases and
-//! use no delta.
+//! use no delta. One more test scripts a rejected GOG playtime post over `funnel--pairwise-05` to show the save upload
+//! still runs, compared against that golden's own tail.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -72,6 +76,10 @@ const TRACER: &str = "funnel--native-legendary-plain";
 /// The recorded case whose scenario matches `funnel--after-script-rejects` in every fact the tail reads, so its tail
 /// is the tail that case now runs (quick 261128-dt9).
 const FULL_TAIL_CASE: &str = "funnel--engine-skip-wine-check-runs";
+
+/// The recorded case whose scenario differs from `funnel--gog-playtime-post-rejects` only in the post's answer, so its
+/// events after the post are the tail that case now runs (quick 261128-dta).
+const GOG_POSTED_CASE: &str = "funnel--gog-playtime-posted";
 
 /// The per-game log's closing line.
 const END_OF_LOG: &str = "============= End of log =============";
@@ -347,6 +355,26 @@ fn after_script_warning(id: &str) -> Value {
     })
 }
 
+/// The last event that is not a bus event is the GOG playtime post: the launch stopped at its post. Works on the raw
+/// and the filtered list alike.
+fn stops_at_gog_post(events: &[Value]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find(|e| e["kind"] != "bus")
+        .is_some_and(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+}
+
+/// The warning a GOG playtime post that failed leaves in `gamelib.log`; the word is the recording hooks' own.
+fn gog_post_warning(title: &str, app_name: &str) -> Value {
+    json!({
+        "kind": "log",
+        "level": "warning",
+        "prefix": "Backend",
+        "text": format!("Posting playtime session to server failed for {title} ({app_name}): failed"),
+    })
+}
+
 /// The golden's events with what the deltas drop or reshape taken out; each delta applied is noted in `used`.
 fn expected_events(id: &str, used: &Used) -> Vec<Value> {
     let note = |delta: &'static str| {
@@ -453,6 +481,24 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
         events.extend(released);
         events.extend(sibling[end + 1..].iter().cloned());
     }
+    // A GOG playtime post that failed rejected the TS launch there, with the recent-game write, the upload and `done`
+    // skipped; Rust logs it and runs them (quick 261128-dta). The tail is the one of the recorded case whose scenario
+    // differs only in the post's answer, read through this function so a later delta reaches it too.
+    if stops_at_gog_post(&events) {
+        note("gog-playtime-failure-runs-the-tail");
+        let case = case_named(id);
+        let s = &case["scenario"];
+        let sibling = expected_events(GOG_POSTED_CASE, used);
+        let post = sibling
+            .iter()
+            .position(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+            .unwrap_or_else(|| panic!("{GOG_POSTED_CASE} has no updateGOGPlaytime event"));
+        events.push(gog_post_warning(
+            s["title"].as_str().unwrap(),
+            s["appName"].as_str().unwrap(),
+        ));
+        events.extend(sibling[post + 1..].iter().cloned());
+    }
     events
 }
 
@@ -465,6 +511,13 @@ fn expected_plays(id: &str, used: &Used) -> Vec<Value> {
             .unwrap()
             .insert("after-script-failure-runs-the-tail");
         return expected_plays(FULL_TAIL_CASE, used);
+    }
+    // A launch the TS stopped at its GOG playtime post answers as the game ended in Rust (quick 261128-dta).
+    if stops_at_gog_post(recorded.as_array().expect("events.json is a list")) {
+        used.lock()
+            .unwrap()
+            .insert("gog-playtime-failure-runs-the-tail");
+        return expected_plays(GOG_POSTED_CASE, used);
     }
     let result = read_json(&golden_dir().join("expected").join(id).join("result.json"));
     result["plays"]
@@ -948,5 +1001,150 @@ fn a_rejected_after_script_is_logged_and_the_tail_runs() {
     assert_eq!(last["args"][0]["status"], "done");
 
     // The Play answers as the game ended, not as a rejection.
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn a_rejected_gog_playtime_post_is_logged_and_the_tail_runs() {
+    let id = "funnel--gog-playtime-post-rejects";
+    let case = case_named(id);
+    let sibling = case_named(GOG_POSTED_CASE);
+    // The tail is borrowed from the sibling, so the scenarios differ only in the post's answer.
+    let without_post = |case: &Value| {
+        let mut scenario = case["scenario"].clone();
+        scenario["hooks"]
+            .as_object_mut()
+            .expect("hooks is an object")
+            .remove("updateGOGPlaytime");
+        scenario
+    };
+    assert_eq!(
+        without_post(&case),
+        without_post(&sibling),
+        "{id} and {GOG_POSTED_CASE} differ in more than the post's answer"
+    );
+    assert!(case["scenario"]["hooks"]["updateGOGPlaytime"]
+        .get("rejects")
+        .is_some());
+    assert!(sibling["scenario"]["hooks"]["updateGOGPlaytime"]
+        .get("rejects")
+        .is_none());
+
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+    let post = |events: &[Value]| {
+        events
+            .iter()
+            .position(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+            .unwrap_or_else(|| panic!("no GOG playtime post in\n{}", pretty(events)))
+    };
+    let p = post(&got.events);
+    let want = expected_events(id, &used);
+    assert_eq!(got.events[..=p], want[..=p], "the recorded prefix of {id}");
+    assert_eq!(
+        got.events[p + 1],
+        gog_post_warning("Alpha", "gog-app"),
+        "the warning, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.events[p + 1]["text"],
+        "Posting playtime session to server failed for Alpha (gog-app): failed"
+    );
+
+    let sibling_events = expected_events(GOG_POSTED_CASE, &used);
+    let tail = &got.events[p + 2..];
+    assert_eq!(
+        tail,
+        &sibling_events[post(&sibling_events) + 1..],
+        "the tail of {GOG_POSTED_CASE}\n--- got\n{}",
+        pretty(&got.events)
+    );
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "rust" && e["channel"] == "info_recent_add"));
+    let last = tail.last().expect("the tail has events");
+    assert_eq!(last["kind"], "frontend");
+    assert_eq!(last["args"][0]["status"], "done");
+
+    // The Play answers as the game ended, not as a rejection.
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn a_rejected_gog_playtime_post_still_uploads_the_saves() {
+    let base = "funnel--pairwise-05";
+    let mut case = case_named(base);
+    let s = &case["scenario"];
+    assert_eq!(s["runner"], "gog", "{base} is a GOG launch");
+    assert_eq!(s["online"], json!(true), "{base} is online");
+    assert_eq!(
+        s["gameSettings"]["autoSyncSaves"],
+        json!(true),
+        "{base} syncs saves"
+    );
+    assert_eq!(
+        s["globalSettings"]["disablePlaytimeSync"],
+        json!(true),
+        "{base} skips the post"
+    );
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{base} launches"
+    );
+    assert!(
+        s["hooks"]["syncSaves"].get("rejects").is_none(),
+        "{base}: syncSaves rejects"
+    );
+    assert_ne!(
+        s["goesOfflineDuringGetSettings"],
+        json!(true),
+        "{base} goes offline"
+    );
+
+    case["scenario"]["globalSettings"]["disablePlaytimeSync"] = json!(false);
+    case["scenario"]["hooks"]["updateGOGPlaytime"] = json!({ "rejects": "gog is unreachable" });
+    let used: Used = Arc::default();
+    let want = expected_events(base, &used);
+    let w = want
+        .iter()
+        .position(|e| {
+            e["kind"] == "log"
+                && e["text"]
+                    == "Posting playtime session to server skipped - playtime sync disabled"
+        })
+        .expect("the recorded launch skips the post");
+    let got = replay(&case, &used);
+    assert_eq!(got.events[..w], want[..w], "the recorded prefix of {base}");
+    assert!(
+        got.events[w]["kind"] == "hook"
+            && got.events[w]["hook"] == "updateGOGPlaytime"
+            && got.events[w]["runner"] == "gog",
+        "the post, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.events[w + 1],
+        gog_post_warning("Title of gog", "gog-app"),
+        "the warning, in\n{}",
+        pretty(&got.events)
+    );
+    let tail = &got.events[w + 2..];
+    assert_eq!(
+        tail,
+        &want[w + 1..],
+        "the tail of {base}\n--- got\n{}",
+        pretty(&got.events)
+    );
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "hook" && e["hook"] == "syncSaves"));
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "log" && e["text"] == "Saves uploaded for Title of gog"));
+    let last = tail.last().expect("the tail has events");
+    assert_eq!(last["kind"], "frontend");
+    assert_eq!(last["args"][0]["status"], "done");
     assert_eq!(got.plays, vec![json!({ "status": "done" })]);
 }

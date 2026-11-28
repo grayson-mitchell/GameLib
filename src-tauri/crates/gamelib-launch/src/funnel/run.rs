@@ -20,13 +20,15 @@
 //! Every line the funnel writes to `gamelib.log` is the TS's fixed text, with the app name and title the TS line
 //! already carried. A hook, step or script failure is a category word (T-88.3-09, T-88.2-14), never an error
 //! text: the TS handler behind a hook writes its own error line, and a rejection the TS let escape the launch
-//! (a failed GOG playtime post, a failed engine step) answers
+//! (a failed engine step) answers
 //! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed). A
 //! failed Wine check, wine-settings write or bottle-wine persist still answers its `launch:<what>:<word>` but now
 //! ends like a failed engine step (quick 261128-dt7). A before script that cannot be started still answers
 //! `launch:script:before-failed` but now ends, after the engine release, like a failed engine step (quick
 //! 261128-dt8). An after script that cannot be started is no longer a rejection: the funnel logs a fixed warning,
-//! closes the game's log and runs the rest of the tail, and the Play answers as the game ended (quick 261128-dt9).
+//! closes the game's log and runs the rest of the tail, and the Play answers as the game ended (quick 261128-dt9). A GOG playtime post that fails is no longer a rejection
+//! either: the funnel logs a fixed warning and runs the rest of the tail, and the Play answers as the game ended
+//! (quick 261128-dta).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -776,11 +778,22 @@ async fn lead(
                 "Posting playtime session to server skipped - playtime sync disabled",
             );
         } else {
-            // A rejected post rejects the whole launch in the TS: the rest of the tail is skipped (D-20).
-            hooks
+            // A post that fails is caught as the recent-game write is: the fixed warning carries the hook's word and
+            // the rest of the tail runs (quick 261128-dta). The TS let it reject the launch, skipping the
+            // recent-game write, the upload and `done` (D-20). Every word gets the warning, `unavailable` included:
+            // the TS always made the post.
+            if let Err(HookError(word)) = hooks
                 .update_gog_playtime(&app_name, &iso_string(start_ms), &iso_string(finished_ms))
                 .await
-                .map_err(|e| format!("launch:gog-playtime:{}", e.0))?;
+            {
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Warning,
+                    &format!(
+                        "Posting playtime session to server failed for {title} ({app_name}): {word}"
+                    ),
+                );
+            }
         }
     }
 
