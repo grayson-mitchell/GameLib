@@ -143,6 +143,72 @@ describe('backend/cache.ts', () => {
     testStore.discard()
     expect(testStore.get('foo')).toBe('bar')
   })
+
+  // todo 2026-11-25-version-change-clear-races-startup-gog-refresh: a clear that lands while a
+  // refresh holds the store in memory emptied only the batch, so commit() wrote the emptied
+  // batch and the entries from before the clear came back on any later discard()/re-run.
+  describe('clear() while the store is batching in memory', () => {
+    const makeBatchStore = (name: string) => ({
+      store: new CacheStore<string>(name, undefined, { root, kind: 'cache' }),
+      stored: new Store({ root, cwd: 'store_cache', name })
+    })
+
+    test('clear() during in-memory mode empties the stored data too, and discard() does not bring it back', () => {
+      const { store, stored } = makeBatchStore('test_store_mid_clear')
+      store.set('foo', 'bar')
+
+      store.use_in_memory()
+      store.set('baz', 'qux')
+      store.clear()
+
+      expect(stored.has('foo')).toBe(false)
+      expect(store.has('foo')).toBe(false)
+
+      store.discard()
+      expect(store.get('foo')).toBeUndefined()
+      expect(stored.has('foo')).toBe(false)
+      expect(stored.has('baz')).toBe(false)
+    })
+
+    test('commit() after a mid-batch clear writes only what was set after the clear', () => {
+      const { store, stored } = makeBatchStore('test_store_mid_clear_commit')
+      store.set('seed', 'x')
+
+      store.use_in_memory()
+      store.set('a', '1')
+      store.clear()
+      store.set('b', '2')
+      store.commit()
+
+      expect(stored.has('a')).toBe(false)
+      expect(stored.has('seed')).toBe(false)
+      expect(stored.get('b')).toBe('2')
+    })
+
+    test('clearGeneration counts every clear, in either mode', () => {
+      const { store } = makeBatchStore('test_store_generation')
+      expect(store.clearGeneration).toBe(0)
+
+      store.set('foo', 'bar')
+      store.delete('foo')
+      expect(store.clearGeneration).toBe(0)
+
+      store.clear()
+      expect(store.clearGeneration).toBe(1)
+
+      store.use_in_memory()
+      store.set('a', '1')
+      store.delete('a')
+      expect(store.clearGeneration).toBe(1)
+      store.clear()
+      expect(store.clearGeneration).toBe(2)
+
+      store.commit()
+      store.use_in_memory()
+      store.discard()
+      expect(store.clearGeneration).toBe(2)
+    })
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
