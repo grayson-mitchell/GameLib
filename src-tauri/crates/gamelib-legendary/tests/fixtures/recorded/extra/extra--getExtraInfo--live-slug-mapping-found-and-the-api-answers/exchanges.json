@@ -1,0 +1,41 @@
+[
+  {
+    "id": "ex-1",
+    "request": {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "accept": "application/json, text/plain, */*",
+        "content-type": "application/json",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n          Catalog {\\n            catalogNs(namespace: \\\"fn\\\") {\\n              mappings (pageType: \\\"productHome\\\") {\\n                pageSlug\\n                pageType\\n              }\\n            }\\n          }\\n      }\"}"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "etag": "W/\"63-Fzb8WZpikhqYPEiIHP5/LftV574\""
+      },
+      "bodyFile": "body-1.json"
+    }
+  },
+  {
+    "id": "ex-2",
+    "request": {
+      "method": "GET",
+      "url": "https://store-content.ak.epicgames.com/api/en-US/content/products/fortnite",
+      "headers": {
+        "accept": "application/json, text/plain, */*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "etag": "W/\"2808c-XOhe/hcG1GKq1/rBaz0YMwA2GLo\""
+      },
+      "bodyFile": "body-2.json"
+    }
+  }
+]

@@ -1,0 +1,215 @@
+{
+  "case": "extra--getExtraInfo--live-slug-mapping-found-and-the-api-answers",
+  "fn": "getExtraInfo",
+  "seed": "game-live",
+  "input": {
+    "language": "en-US",
+    "online": true,
+    "cached": null,
+    "live": true
+  },
+  "meta": {
+    "notes": [
+      "Live (public, first party): the slug query on `launcher.store.epicgames.com/graphql` for the sandbox `fn`, then the store-content product page for the slug it answered; the result is written to `legendary_gameinfo` under `fn`."
+    ]
+  },
+  "calls": [
+    {
+      "call": "getExtraInfo(Fortnite)",
+      "result": {
+        "about": {
+          "image": {
+            "altText": "Fortnite",
+            "src": "https://cdn2.unrealengine.com/fnbr-42-00-c7s4-hacking-egs-launcher-blade-1200x1600-1200x1600-0138e7df7bb0.jpg",
+            "_type": "Diesel Image"
+          },
+          "developerAttribution": "Epic Games",
+          "_type": "Diesel Product About",
+          "publisherAttribution": "Epic Games",
+          "description": "[![Vbucks](https://cdn2.unrealengine.com/2912-x-480---v-bucks-banner-on-pdp-en-5824x960-a7f96488cfd7.png)](/discover/v-bucks)\n\n\nEverything you love, all in Fortnite. \n\nDrop into the action you love or discover something new with your squad. Be the last player standing in Battle Royale. Get nostalgic in Fortnite OG. Go tactical in Reload. Headline Fortnite Festival. Explore the worlds of LEGO Fortnite. There is always something new for you and your friends.\n\nPlay thousands of games made by developers like deathruns, tycoons, racing, zombie survival and more! Or, build your own games with Unreal Editor for Fortnite (UEFN) or Fortnite Creative tools for everyone to play.  Each game has an individual age rating so you can find what’s right for you.\n\n# Fortnite: Override\n\n![KeyArt Image](https://cdn2.unrealengine.com/fnbr-42-00-c7s4-hacking-logo-ps-pdp-coverart-3840x2160-3840x2160-3db8c8a0be3c.jpg)\n\nBreak the rules. Change the game. This Season, team up with gaming legends, best baddies with new weapons, and catch a whole new generation of Sprites in new locations around the Island. Hack Chest loot, punch in Cheat Codes, hunt down Lobby Hacks for bonus rewards and more in Fortnite Battle Royale Chapter 7 Season 4: Override!\n\n# Everything you love, all in Fortnite!\n\nSprint, climb, and smash your way to a Victory Royale whether you choose to build up in Fortnite Battle Royale or go no-builds in Fortnite Zero Build.\n\n![FNBR keyart with logo](https://cdn2.unrealengine.com/fnbr-42-00-c7s4-hacking-br-logo-ps-pdp-coverart-3840x2160-3840x2160-0d7b628f7dc1.jpg)\n\n# Take the offensive in Fortnite Zero Build No Build Battle Royale\n\nIntroducing a new, tactical take on Fortnite Battle Royale with the launch of Fortnite Zero Build. Show off your sharp shooting, sharp thinking, and sharp sense of space as you take on the Battle full-tilt in Fortnite Zero Build. \n\nWithout building, all players have the recharging Overshield as their first line of defense in Zero Build. Slide downhill to avoid enemy fire or use mantling to get the high ground on opponents. Don’t forget to sprint between cover on your way to a Victory Royale!\n\n![FNBR screenshot](https://cdn2.unrealengine.com/fnbr-42-00-c7s4-environmentalscreenshots-poi-1-video-thumbnail-fp-3840x2160-3840x2160-d9d73f9e9e3e.jpg)\n\n# Zero Build is a pure test of weapon, item, and traversal skill - no building required.\n\nZero Build is a pure test of weapon, item, and traversal ability. Zero Build can be found in the Discover page as Solo, Duos, Trios, and Squads playlists. (Access the Discover page by clicking on the “CHANGE” button above “PLAY!” in the Lobby.)\n\nFortnite Zero Build shares XP progression and Quests with Fortnite Battle Royale, meaning you can earn XP towards your Battle Pass in either Fortnite Zero Build or Fortnite Battle Royale. Take on a new challenge and level up along the way!\n\n\n![FNCrew Image](https://cdn2.unrealengine.com/en-fneco-crewupdate-egs-pdp-carousel-2560x1440-2560x1440-221e010a39ef.jpg)\n\n# Fortnite Crew\n\nThe Ultimate Fortnite Offer\n\nThe best way to maximize your Fortnite experience. Joining Fortnite Crew gets members everything below for only $11.99 each month.\n\n• Any Pass, Any Time! Subscribe to Fortnite Crew to claim premium rewards from each Pass (Battle Pass, Music Pass, LEGO® Pass, and the Fortnite OG Pass)\n\n• 800 V-Bucks Each Month - Fortnite Crew members will receive 800 V-Bucks every month. Spend it on your favorite Item Shop content!\n\n• Get A Monthly Crew Pack! - Get an exclusive Fortnite Crew Pack, an always-new Outfit Bundle that only Fortnite Crew members can get.\n\nRecurring fee charged monthly until cancelled. Cancel anytime.\n\nIf you’d like to learn more about Fortnite Crew, you can find all details and FAQs at <https://www.epicgames.com/fortnite/fortnite-crew-subscription>",
+          "shortDescription": "Drop into the action you love or discover something new with your squad. Be the last player standing in Battle Royale. Get nostalgic in Fortnite OG. Go tactical in Reload. Headline Fortnite Festival. Explore the worlds of LEGO Fortnite. There is always something new for you and your friends.",
+          "title": "",
+          "developerLogo": {
+            "src": "https://cdn2.unrealengine.com/Diesel%2Flogo%2FLogo_EpicGames_Black-1360x1360-f15ee5845c95eacd424199bdf326047631b4bc69.png",
+            "_type": "Diesel Image"
+          }
+        },
+        "reqs": [
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "OS",
+            "minimum": "Windows 10 64-bit version 1703",
+            "recommended": "Windows 10/11 64-bit"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "CPU",
+            "minimum": "Core i3-3225 3.3 GHz",
+            "recommended": "Core i5-7300U 3.5 GHz, AMD Ryzen 3 3300U, or equivalent"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "Memory",
+            "minimum": "8 GB RAM",
+            "recommended": "16 GB RAM or higher"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "GPU",
+            "minimum": "Intel HD 4000 on PC; AMD Radeon Vega 8",
+            "recommended": "Nvidia GTX 960, AMD R9 280, or equivalent DX11 GPU"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "VRAM ",
+            "minimum": "",
+            "recommended": "8 GB VRAM or higher"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "Additional",
+            "recommended": "NVMe Solid State Drive"
+          }
+        ],
+        "releaseDate": "2017-07-25T04:00:00",
+        "storeUrl": "https://www.epicgames.com/store/product/fortnite"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting Info from Epic API"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "Fortnite",
+        {
+          "app_name": "Fortnite",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Fortnite is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/fortnite"
+          },
+          "folder_name": "Fortnite",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "fn",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Fortnite",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/fortnite"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "Fortnite"
+    ]
+  },
+  "requests": [
+    {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n          Catalog {\\n            catalogNs(namespace: \\\"fn\\\") {\\n              mappings (pageType: \\\"productHome\\\") {\\n                pageSlug\\n                pageType\\n              }\\n            }\\n          }\\n      }\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://store-content.ak.epicgames.com/api/en-US/content/products/fortnite",
+      "headers": {
+        "Accept": "application/json, text/plain, */*"
+      }
+    }
+  ],
+  "cacheWrites": [
+    {
+      "store": "legendary_gameinfo",
+      "key": "fn",
+      "value": {
+        "about": {
+          "image": {
+            "altText": "Fortnite",
+            "src": "https://cdn2.unrealengine.com/fnbr-42-00-c7s4-hacking-egs-launcher-blade-1200x1600-1200x1600-0138e7df7bb0.jpg",
+            "_type": "Diesel Image"
+          },
+          "developerAttribution": "Epic Games",
+          "_type": "Diesel Product About",
+          "publisherAttribution": "Epic Games",
+          "description": "[![Vbucks](https://cdn2.unrealengine.com/2912-x-480---v-bucks-banner-on-pdp-en-5824x960-a7f96488cfd7.png)](/discover/v-bucks)\n\n\nEverything you love, all in Fortnite. \n\nDrop into the action you love or discover something new with your squad. Be the last player standing in Battle Royale. Get nostalgic in Fortnite OG. Go tactical in Reload. Headline Fortnite Festival. Explore the worlds of LEGO Fortnite. There is always something new for you and your friends.\n\nPlay thousands of games made by developers like deathruns, tycoons, racing, zombie survival and more! Or, build your own games with Unreal Editor for Fortnite (UEFN) or Fortnite Creative tools for everyone to play.  Each game has an individual age rating so you can find what’s right for you.\n\n# Fortnite: Override\n\n![KeyArt Image](https://cdn2.unrealengine.com/fnbr-42-00-c7s4-hacking-logo-ps-pdp-coverart-3840x2160-3840x2160-3db8c8a0be3c.jpg)\n\nBreak the rules. Change the game. This Season, team up with gaming legends, best baddies with new weapons, and catch a whole new generation of Sprites in new locations around the Island. Hack Chest loot, punch in Cheat Codes, hunt down Lobby Hacks for bonus rewards and more in Fortnite Battle Royale Chapter 7 Season 4: Override!\n\n# Everything you love, all in Fortnite!\n\nSprint, climb, and smash your way to a Victory Royale whether you choose to build up in Fortnite Battle Royale or go no-builds in Fortnite Zero Build.\n\n![FNBR keyart with logo](https://cdn2.unrealengine.com/fnbr-42-00-c7s4-hacking-br-logo-ps-pdp-coverart-3840x2160-3840x2160-0d7b628f7dc1.jpg)\n\n# Take the offensive in Fortnite Zero Build No Build Battle Royale\n\nIntroducing a new, tactical take on Fortnite Battle Royale with the launch of Fortnite Zero Build. Show off your sharp shooting, sharp thinking, and sharp sense of space as you take on the Battle full-tilt in Fortnite Zero Build. \n\nWithout building, all players have the recharging Overshield as their first line of defense in Zero Build. Slide downhill to avoid enemy fire or use mantling to get the high ground on opponents. Don’t forget to sprint between cover on your way to a Victory Royale!\n\n![FNBR screenshot](https://cdn2.unrealengine.com/fnbr-42-00-c7s4-environmentalscreenshots-poi-1-video-thumbnail-fp-3840x2160-3840x2160-d9d73f9e9e3e.jpg)\n\n# Zero Build is a pure test of weapon, item, and traversal skill - no building required.\n\nZero Build is a pure test of weapon, item, and traversal ability. Zero Build can be found in the Discover page as Solo, Duos, Trios, and Squads playlists. (Access the Discover page by clicking on the “CHANGE” button above “PLAY!” in the Lobby.)\n\nFortnite Zero Build shares XP progression and Quests with Fortnite Battle Royale, meaning you can earn XP towards your Battle Pass in either Fortnite Zero Build or Fortnite Battle Royale. Take on a new challenge and level up along the way!\n\n\n![FNCrew Image](https://cdn2.unrealengine.com/en-fneco-crewupdate-egs-pdp-carousel-2560x1440-2560x1440-221e010a39ef.jpg)\n\n# Fortnite Crew\n\nThe Ultimate Fortnite Offer\n\nThe best way to maximize your Fortnite experience. Joining Fortnite Crew gets members everything below for only $11.99 each month.\n\n• Any Pass, Any Time! Subscribe to Fortnite Crew to claim premium rewards from each Pass (Battle Pass, Music Pass, LEGO® Pass, and the Fortnite OG Pass)\n\n• 800 V-Bucks Each Month - Fortnite Crew members will receive 800 V-Bucks every month. Spend it on your favorite Item Shop content!\n\n• Get A Monthly Crew Pack! - Get an exclusive Fortnite Crew Pack, an always-new Outfit Bundle that only Fortnite Crew members can get.\n\nRecurring fee charged monthly until cancelled. Cancel anytime.\n\nIf you’d like to learn more about Fortnite Crew, you can find all details and FAQs at <https://www.epicgames.com/fortnite/fortnite-crew-subscription>",
+          "shortDescription": "Drop into the action you love or discover something new with your squad. Be the last player standing in Battle Royale. Get nostalgic in Fortnite OG. Go tactical in Reload. Headline Fortnite Festival. Explore the worlds of LEGO Fortnite. There is always something new for you and your friends.",
+          "title": "",
+          "developerLogo": {
+            "src": "https://cdn2.unrealengine.com/Diesel%2Flogo%2FLogo_EpicGames_Black-1360x1360-f15ee5845c95eacd424199bdf326047631b4bc69.png",
+            "_type": "Diesel Image"
+          }
+        },
+        "reqs": [
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "OS",
+            "minimum": "Windows 10 64-bit version 1703",
+            "recommended": "Windows 10/11 64-bit"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "CPU",
+            "minimum": "Core i3-3225 3.3 GHz",
+            "recommended": "Core i5-7300U 3.5 GHz, AMD Ryzen 3 3300U, or equivalent"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "Memory",
+            "minimum": "8 GB RAM",
+            "recommended": "16 GB RAM or higher"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "GPU",
+            "minimum": "Intel HD 4000 on PC; AMD Radeon Vega 8",
+            "recommended": "Nvidia GTX 960, AMD R9 280, or equivalent DX11 GPU"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "VRAM ",
+            "minimum": "",
+            "recommended": "8 GB VRAM or higher"
+          },
+          {
+            "_type": "Diesel System Detail Item",
+            "title": "Additional",
+            "recommended": "NVMe Solid State Drive"
+          }
+        ],
+        "releaseDate": "2017-07-25T04:00:00",
+        "storeUrl": "https://www.epicgames.com/store/product/fortnite"
+      }
+    }
+  ]
+}

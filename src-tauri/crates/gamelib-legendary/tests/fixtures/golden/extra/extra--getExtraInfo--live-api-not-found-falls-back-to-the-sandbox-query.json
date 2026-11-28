@@ -1,0 +1,187 @@
+{
+  "case": "extra--getExtraInfo--live-api-not-found-falls-back-to-the-sandbox-query",
+  "fn": "getExtraInfo",
+  "seed": "game-live",
+  "input": {
+    "language": "en-US",
+    "online": true,
+    "cached": null,
+    "live": true
+  },
+  "meta": {
+    "notes": [
+      "The slug query and the sandbox query are live; the store-content page is a synthetic 404, so the GraphQL sandbox fallback runs."
+    ]
+  },
+  "calls": [
+    {
+      "call": "getExtraInfo(Fortnite)",
+      "result": {
+        "about": {
+          "description": "Drop into the action you love or discover something new with your squad. Be the last player standing in Battle Royale. Get nostalgic in Fortnite OG. Go tactical in Reload. Headline Fortnite Festival. Explore the worlds of LEGO Fortnite. There is always something new for you and your friends.",
+          "shortDescription": ""
+        },
+        "reqs": [
+          {
+            "minimum": "Windows 10 64-bit version 1703",
+            "recommended": "Windows 10/11 64-bit",
+            "title": "OS version"
+          },
+          {
+            "minimum": "Core i3-3225 3.3 GHz",
+            "recommended": "Core i5-7300U 3.5 GHz, AMD Ryzen 3 3300U, or equivalent",
+            "title": "CPU"
+          },
+          {
+            "minimum": "8 GB RAM",
+            "recommended": "16 GB RAM or higher",
+            "title": "Memory"
+          },
+          {
+            "minimum": "Intel HD 4000 on PC; AMD Radeon Vega 8",
+            "recommended": "Nvidia GTX 960, AMD R9 280, or equivalent DX11 GPU",
+            "title": "GPU"
+          },
+          {
+            "minimum": "",
+            "recommended": "8 GB VRAM or higher",
+            "title": "VRAM "
+          },
+          {
+            "minimum": null,
+            "recommended": "NVMe Solid State Drive",
+            "title": "Additional Notes"
+          }
+        ],
+        "storeUrl": "https://www.epicgames.com/store/product/fortnite"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Failed to get info from Epic API: AxiosError: Request failed with status code 404"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "Fortnite",
+        {
+          "app_name": "Fortnite",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Fortnite is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/fortnite"
+          },
+          "folder_name": "Fortnite",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "fn",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Fortnite",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/fortnite"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "Fortnite"
+    ]
+  },
+  "requests": [
+    {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n          Catalog {\\n            catalogNs(namespace: \\\"fn\\\") {\\n              mappings (pageType: \\\"productHome\\\") {\\n                pageSlug\\n                pageType\\n              }\\n            }\\n          }\\n      }\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://store-content.ak.epicgames.com/api/en-US/content/products/fortnite",
+      "headers": {
+        "Accept": "application/json, text/plain, */*"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n        Product {\\n          sandbox(sandboxId: \\\"fn\\\") {\\n            configuration {\\n              ... on StoreConfiguration {\\n                configs {\\n                  shortDescription\\n                  technicalRequirements {\\n                    macos {\\n                      minimum\\n                      recommended\\n                      title\\n                    }\\n                    windows {\\n                      minimum\\n                      recommended\\n                      title\\n                    }\\n                  }\\n                }\\n              }\\n            }\\n          }\\n        }\\n      }\"}"
+    }
+  ],
+  "cacheWrites": [
+    {
+      "store": "legendary_gameinfo",
+      "key": "fn",
+      "value": {
+        "about": {
+          "description": "Drop into the action you love or discover something new with your squad. Be the last player standing in Battle Royale. Get nostalgic in Fortnite OG. Go tactical in Reload. Headline Fortnite Festival. Explore the worlds of LEGO Fortnite. There is always something new for you and your friends.",
+          "shortDescription": ""
+        },
+        "reqs": [
+          {
+            "minimum": "Windows 10 64-bit version 1703",
+            "recommended": "Windows 10/11 64-bit",
+            "title": "OS version"
+          },
+          {
+            "minimum": "Core i3-3225 3.3 GHz",
+            "recommended": "Core i5-7300U 3.5 GHz, AMD Ryzen 3 3300U, or equivalent",
+            "title": "CPU"
+          },
+          {
+            "minimum": "8 GB RAM",
+            "recommended": "16 GB RAM or higher",
+            "title": "Memory"
+          },
+          {
+            "minimum": "Intel HD 4000 on PC; AMD Radeon Vega 8",
+            "recommended": "Nvidia GTX 960, AMD R9 280, or equivalent DX11 GPU",
+            "title": "GPU"
+          },
+          {
+            "minimum": "",
+            "recommended": "8 GB VRAM or higher",
+            "title": "VRAM "
+          },
+          {
+            "minimum": null,
+            "recommended": "NVMe Solid State Drive",
+            "title": "Additional Notes"
+          }
+        ],
+        "storeUrl": "https://www.epicgames.com/store/product/fortnite"
+      }
+    }
+  ]
+}

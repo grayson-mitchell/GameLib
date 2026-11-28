@@ -1,0 +1,145 @@
+{
+  "case": "extra--getExtraInfo--api-without-a-product-home-falls-back-to-the-sandbox-query",
+  "fn": "getExtraInfo",
+  "seed": "game-made-up",
+  "input": {
+    "language": "en",
+    "online": true,
+    "cached": null,
+    "live": false
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getExtraInfo(cafe0000000000000000000000000001)",
+      "result": {
+        "about": {
+          "description": "A made-up sandbox description.",
+          "shortDescription": ""
+        },
+        "reqs": [
+          {
+            "title": "OS",
+            "minimum": "Windows 10",
+            "recommended": "Windows 11"
+          },
+          {
+            "title": "Memory",
+            "minimum": "4 GB",
+            "recommended": "8 GB"
+          }
+        ],
+        "storeUrl": "https://www.epicgames.com/store/product/oracle-quest-slug"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Getting Info from Epic API"
+    }
+  ],
+  "state": {
+    "library": [
+      [
+        "cafe0000000000000000000000000001",
+        {
+          "app_name": "cafe0000000000000000000000000001",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Quest is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-quest"
+          },
+          "folder_name": "cafe0000000000000000000000000001",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "namespace": "oracle-namespace",
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Quest",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-quest"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [
+    {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n          Catalog {\\n            catalogNs(namespace: \\\"oracle-namespace\\\") {\\n              mappings (pageType: \\\"productHome\\\") {\\n                pageSlug\\n                pageType\\n              }\\n            }\\n          }\\n      }\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://store-content.ak.epicgames.com/api/en/content/products/oracle-quest-slug",
+      "headers": {
+        "Accept": "application/json, text/plain, */*"
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n        Product {\\n          sandbox(sandboxId: \\\"oracle-namespace\\\") {\\n            configuration {\\n              ... on StoreConfiguration {\\n                configs {\\n                  shortDescription\\n                  technicalRequirements {\\n                    macos {\\n                      minimum\\n                      recommended\\n                      title\\n                    }\\n                    windows {\\n                      minimum\\n                      recommended\\n                      title\\n                    }\\n                  }\\n                }\\n              }\\n            }\\n          }\\n        }\\n      }\"}"
+    }
+  ],
+  "cacheWrites": [
+    {
+      "store": "legendary_gameinfo",
+      "key": "oracle-namespace",
+      "value": {
+        "about": {
+          "description": "A made-up sandbox description.",
+          "shortDescription": ""
+        },
+        "reqs": [
+          {
+            "title": "OS",
+            "minimum": "Windows 10",
+            "recommended": "Windows 11"
+          },
+          {
+            "title": "Memory",
+            "minimum": "4 GB",
+            "recommended": "8 GB"
+          }
+        ],
+        "storeUrl": "https://www.epicgames.com/store/product/oracle-quest-slug"
+      }
+    }
+  ]
+}

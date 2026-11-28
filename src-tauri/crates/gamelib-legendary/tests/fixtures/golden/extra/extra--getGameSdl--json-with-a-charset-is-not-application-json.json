@@ -1,0 +1,51 @@
+{
+  "case": "extra--getGameSdl--json-with-a-charset-is-not-application-json",
+  "fn": "getGameSdl",
+  "seed": "game-made-up",
+  "input": {
+    "language": null,
+    "online": true,
+    "cached": null,
+    "live": false
+  },
+  "meta": {
+    "notes": [
+      "The check is a strict string comparison with `application/json`: a real JSON answer that adds `; charset=utf-8` answers `[]`."
+    ]
+  },
+  "calls": [
+    {
+      "call": "getGameSdl(cafe0000000000000000000000000001)",
+      "result": []
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "No Selective Download data found for cafe0000000000000000000000000001"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://heroic.legendary.gl/v1/sdl/cafe0000000000000000000000000001.json",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "User-Agent": "GameLib/<VERSION> (+https://github.com/grayson-mitchell/GameLib)"
+      }
+    }
+  ],
+  "cacheWrites": []
+}

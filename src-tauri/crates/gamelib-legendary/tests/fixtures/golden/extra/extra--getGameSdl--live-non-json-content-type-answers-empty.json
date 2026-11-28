@@ -1,0 +1,51 @@
+{
+  "case": "extra--getGameSdl--live-non-json-content-type-answers-empty",
+  "fn": "getGameSdl",
+  "seed": "game-made-up",
+  "input": {
+    "language": null,
+    "online": true,
+    "cached": null,
+    "live": true
+  },
+  "meta": {
+    "notes": [
+      "Live: the capture title has no SDL document; the site answers its HTML page with status 200, and a content type that is not exactly `application/json` answers `[]`."
+    ]
+  },
+  "calls": [
+    {
+      "call": "getGameSdl(a65a0afe57db4cd1ae1d3f38e5c536a2)",
+      "result": []
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "No Selective Download data found for a65a0afe57db4cd1ae1d3f38e5c536a2"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://heroic.legendary.gl/v1/sdl/a65a0afe57db4cd1ae1d3f38e5c536a2.json",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "User-Agent": "GameLib/<VERSION> (+https://github.com/grayson-mitchell/GameLib)"
+      }
+    }
+  ],
+  "cacheWrites": []
+}

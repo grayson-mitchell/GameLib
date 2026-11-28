@@ -1,0 +1,41 @@
+[
+  {
+    "id": "ex-1",
+    "request": {
+      "method": "POST",
+      "url": "https://launcher.store.epicgames.com/graphql",
+      "headers": {
+        "accept": "application/json, text/plain, */*",
+        "content-type": "application/json",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher"
+      },
+      "body": "{\"query\":\"{\\n          Catalog {\\n            catalogNs(namespace: \\\"oracle-namespace\\\") {\\n              mappings (pageType: \\\"productHome\\\") {\\n                pageSlug\\n                pageType\\n              }\\n            }\\n          }\\n      }\"}"
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "bodyFile": "body-1.json"
+    },
+    "synthetic": true
+  },
+  {
+    "id": "ex-2",
+    "request": {
+      "method": "GET",
+      "url": "https://store-content.ak.epicgames.com/api/en/content/products/oracle-quest-slug",
+      "headers": {
+        "accept": "application/json, text/plain, */*"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "bodyFile": "body-2.json"
+    },
+    "synthetic": true
+  }
+]

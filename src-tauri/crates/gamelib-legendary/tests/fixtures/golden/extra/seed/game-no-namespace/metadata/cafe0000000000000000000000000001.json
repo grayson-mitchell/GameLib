@@ -1,0 +1,44 @@
+{
+  "app_name": "cafe0000000000000000000000000001",
+  "app_title": "Oracle Quest",
+  "asset_infos": {},
+  "base_urls": [],
+  "metadata": {
+    "ageGatings": {},
+    "applicationId": "cafe0000000000000000000000000001",
+    "categories": [
+      {
+        "path": "games"
+      },
+      {
+        "path": "applications"
+      }
+    ],
+    "creationDate": "2020-01-01T00:00:00.000Z",
+    "customAttributes": {},
+    "description": "Oracle Quest is a made-up catalog entry.",
+    "developer": "Oracle Studio",
+    "developerId": "oracle-studio",
+    "endOfSupport": false,
+    "entitlementName": "cafe0000000000000000000000000001",
+    "entitlementType": "EXECUTABLE",
+    "eulaIds": [
+      "egstore"
+    ],
+    "id": "cafe0000000000000000000000000001-catalog-id",
+    "keyImages": [],
+    "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+    "releaseInfo": [
+      {
+        "appId": "cafe0000000000000000000000000001",
+        "id": "cafe0000000000000000000000000001-release-id",
+        "platform": [
+          "Windows"
+        ]
+      }
+    ],
+    "status": "ACTIVE",
+    "title": "Oracle Quest",
+    "unsearchable": false
+  }
+}

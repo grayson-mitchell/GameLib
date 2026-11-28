@@ -1,0 +1,49 @@
+{
+  "case": "extra--getGameSdl--failure-answers-empty-after-a-warning",
+  "fn": "getGameSdl",
+  "seed": "game-made-up",
+  "input": {
+    "language": null,
+    "online": true,
+    "cached": null,
+    "live": false
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getGameSdl(cafe0000000000000000000000000001)",
+      "result": []
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Error fetching Selective Download data for cafe0000000000000000000000000001 AxiosError: Request failed with status code 500"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://heroic.legendary.gl/v1/sdl/cafe0000000000000000000000000001.json",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "User-Agent": "GameLib/<VERSION> (+https://github.com/grayson-mitchell/GameLib)"
+      }
+    }
+  ],
+  "cacheWrites": []
+}

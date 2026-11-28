@@ -1,0 +1,46 @@
+{
+  "case": "extra--getGameOverride--cached-makes-no-request",
+  "fn": "getGameOverride",
+  "seed": "game-made-up",
+  "input": {
+    "language": null,
+    "online": true,
+    "cached": {
+      "store": "override",
+      "key": "gamesOverride",
+      "value": {
+        "made-up": {
+          "executable": "Game.exe"
+        }
+      }
+    },
+    "live": false
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getGameOverride()",
+      "result": {
+        "made-up": {
+          "executable": "Game.exe"
+        }
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [],
+  "cacheWrites": []
+}

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "ex-1",
+    "request": {
+      "method": "GET",
+      "url": "https://heroic.legendary.gl/v1/sdl/Fortnite.json",
+      "headers": {
+        "accept": "application/json, text/plain, */*",
+        "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "etag": "W/\"5ec45d57c4272495c927f959fd7a3008\""
+      },
+      "bodyFile": "body-1.json"
+    }
+  }
+]

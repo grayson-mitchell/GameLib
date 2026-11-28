@@ -1,0 +1,75 @@
+{
+  "case": "extra--getExtraInfo--no-namespace-answers-the-empty-info",
+  "fn": "getExtraInfo",
+  "seed": "game-no-namespace",
+  "input": {
+    "language": null,
+    "online": true,
+    "cached": null,
+    "live": false
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getExtraInfo(cafe0000000000000000000000000001)",
+      "result": {
+        "about": {
+          "description": "",
+          "shortDescription": ""
+        },
+        "reqs": [],
+        "storeUrl": ""
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [],
+  "state": {
+    "library": [
+      [
+        "cafe0000000000000000000000000001",
+        {
+          "app_name": "cafe0000000000000000000000000001",
+          "art_cover": "fallback",
+          "art_square": "fallback",
+          "cloud_save_enabled": false,
+          "developer": "Oracle Studio",
+          "extra": {
+            "about": {
+              "description": "Oracle Quest is a made-up catalog entry.",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "storeUrl": "https://www.epicgames.com/store/product/oracle-quest"
+          },
+          "folder_name": "cafe0000000000000000000000000001",
+          "install": {
+            "install_size": "0",
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "is_mac_native": false,
+          "save_folder": "",
+          "title": "Oracle Quest",
+          "canRunOffline": false,
+          "isEAManaged": false,
+          "isUbisoftManaged": false,
+          "is_linux_native": false,
+          "runner": "legendary",
+          "store_url": "https://www.epicgames.com/store/product/oracle-quest"
+        }
+      ]
+    ],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [],
+  "cacheWrites": []
+}

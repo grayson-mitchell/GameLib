@@ -1,0 +1,49 @@
+{
+  "case": "extra--getGameOverride--failure-is-rethrown-after-a-warning",
+  "fn": "getGameOverride",
+  "seed": "game-made-up",
+  "input": {
+    "language": null,
+    "online": true,
+    "cached": null,
+    "live": false
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getGameOverride()",
+      "threw": "AxiosError: Request failed with status code 500"
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Error fetching Legendary API: AxiosError: Request failed with status code 500"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": [
+      "cafe0000000000000000000000000001"
+    ]
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://heroic.legendary.gl/v1/version.json",
+      "headers": {
+        "Accept": "application/json, text/plain, */*",
+        "User-Agent": "GameLib/<VERSION> (+https://github.com/grayson-mitchell/GameLib)"
+      }
+    }
+  ],
+  "cacheWrites": []
+}
