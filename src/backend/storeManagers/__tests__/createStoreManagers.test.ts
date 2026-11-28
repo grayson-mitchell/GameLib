@@ -162,10 +162,14 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     // The launcher's offline answer for the engine step was the TS funnel's; every Play now runs in the Rust funnel, which reads
     // connectivity itself, so the launcher is given no monitor. The connectivity log lines the monitor writes must still come from
     // one object: a second monitor would keep a status of its own that no log line reports.
-    const launcherCall = src.slice(src.indexOf('createLauncher({'))
-    expect(launcherCall.slice(0, launcherCall.indexOf('})'))).not.toMatch(
-      /onlineMonitor/
-    )
+    // The marker must be there: `slice(-1)` of a missing one would be an empty call body and the negative check below
+    // would pass over nothing (WR-10).
+    const launcherAt = src.indexOf('createLauncher({')
+    expect(launcherAt).toBeGreaterThan(-1)
+    const launcherCall = src.slice(launcherAt)
+    const launcherEnd = launcherCall.indexOf('})')
+    expect(launcherEnd).toBeGreaterThan(0)
+    expect(launcherCall.slice(0, launcherEnd)).not.toMatch(/onlineMonitor/)
     const managerDeps = src.slice(
       src.indexOf('const managerDeps'),
       src.indexOf('const launchHooks')
