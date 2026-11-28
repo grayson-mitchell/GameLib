@@ -268,19 +268,44 @@ fn powershell_on_path(path: &str) -> bool {
     })
 }
 
-/// The PowerShell form of a command: `-NoProfile Start-Process "<runner>" -Wait -NoNewWindow
-/// -ArgumentList <parts>`, each part's backslashes doubled and wrapped as `"`part`"`.
+/// The characters Windows PowerShell 5.1 reads as a single quote inside a single-quoted string: U+0027 and the
+/// four typographic quotes U+2018 to U+201B (measured 2026-11-29: `'a<U+2019>b'` fails with "The string is
+/// missing the terminator"; U+201C is not special). Each is doubled in a literal.
+const POWERSHELL_SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
+/// `value` as a PowerShell single-quoted (verbatim) string: `$name`, `${..}`, `$(..)` and backtick escapes are
+/// not evaluated, and every character PowerShell reads as a single quote is doubled so no value can close it.
+fn powershell_literal(value: &str) -> String {
+    let mut literal = String::with_capacity(value.len() + 2);
+    literal.push('\'');
+    for c in value.chars() {
+        literal.push(c);
+        if POWERSHELL_SINGLE_QUOTES.contains(&c) {
+            literal.push(c);
+        }
+    }
+    literal.push('\'');
+    literal
+}
+
+/// The PowerShell form of a command: `-NoProfile Start-Process <runner> -Wait -NoNewWindow -ArgumentList
+/// <parts>`. The runner path and each part are single-quoted (verbatim) PowerShell literals of the value
+/// Start-Process already received from the TS form: the runner path wrapped in double quotes, each part with every
+/// backslash doubled and wrapped in double quotes. The delta `powershell-verbatim-literals`: the TS wrote them as
+/// double-quoted, expandable strings, so `$` and a backtick in a value were expanded and `$(..)` ran. Only the
+/// PowerShell syntax that produces the value changed, so for every argument the old form passed intact the
+/// runner's command line is byte for byte the same.
 pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<String> {
     let arguments = parts
         .iter()
         .map(|part| part.replace('\\', "\\\\"))
-        .map(|part| format!("\"`\"{part}`\"\""))
+        .map(|part| powershell_literal(&format!("\"{part}\"")))
         .collect::<Vec<_>>()
         .join(",");
     let mut command = vec![
         "-NoProfile".to_string(),
         "Start-Process".to_string(),
-        format!("\"`\"{full_runner_path}`\"\""),
+        powershell_literal(&format!("\"{full_runner_path}\"")),
         "-Wait".to_string(),
         "-NoNewWindow".to_string(),
     ];
@@ -1138,13 +1163,65 @@ mod tests {
     }
 
     #[test]
-    fn the_powershell_form_doubles_backslashes_and_wraps_each_part() {
+    fn the_powershell_form_writes_each_word_as_a_verbatim_literal() {
         let got = powershell_command("C:\\r\\x.exe", &parts(&["a b", "C:\\dir"]));
         assert_eq!(got[0], "-NoProfile");
-        assert_eq!(got[2], "\"`\"C:\\r\\x.exe`\"\"");
+        assert_eq!(got[1], "Start-Process");
+        // The runner's backslashes are not doubled, each part's are.
+        assert_eq!(got[2], "'\"C:\\r\\x.exe\"'");
+        assert_eq!(got[3], "-Wait");
+        assert_eq!(got[4], "-NoNewWindow");
         assert_eq!(got[5], "-ArgumentList");
-        assert_eq!(got[6], "\"`\"a b`\"\",\"`\"C:\\\\dir`\"\"");
+        assert_eq!(got[6], "'\"a b\"','\"C:\\\\dir\"'");
         assert_eq!(powershell_command("r", &[]).len(), 5);
+    }
+
+    #[test]
+    fn a_dollar_or_backtick_in_a_part_is_inside_the_literal_unchanged() {
+        let value = "$(x) ${env:A} $HOME `n `$y pa$$word";
+        let got = powershell_command("r", &parts(&[value]));
+        assert_eq!(got[6], format!("'\"{value}\"'"));
+    }
+
+    #[test]
+    fn every_character_powershell_reads_as_a_single_quote_is_doubled() {
+        for quote in ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'] {
+            let got = powershell_command("r", &parts(&[&format!("a{quote}b")]));
+            assert_eq!(got[6], format!("'\"a{quote}{quote}b\"'"), "{quote:?}");
+        }
+        // A left double quotation mark is not special to a single-quoted string.
+        let got = powershell_command("r", &parts(&["a\u{201c}b"]));
+        assert_eq!(got[6], "'\"a\u{201c}b\"'");
+        // The runner path is a literal too.
+        let got = powershell_command("C:\\it's\\x.exe", &[]);
+        assert_eq!(got[2], "'\"C:\\it''s\\x.exe\"'");
+    }
+
+    #[test]
+    fn a_hostile_password_never_reaches_the_credential_free_powershell_line() {
+        for password in [
+            "it's",
+            "a\"'b",
+            "x''y",
+            "hu$$ter2",
+            "$(Get-Secret)",
+            "a`tb",
+            "caf\u{2019}e-s3cret",
+        ] {
+            let wrapped = powershell_command(
+                "C:\\r\\x.exe",
+                &parts(&["auth", "--password", password, "--keep"]),
+            );
+            let got =
+                get_runner_call_without_credentials(&wrapped, &[], &BTreeMap::new(), "powershell");
+            assert!(got.contains("<redacted>"), "{got}");
+            assert!(got.contains("--keep"), "{got}");
+            let chars: Vec<char> = password.chars().collect();
+            for window in chars.windows(3) {
+                let piece: String = window.iter().collect();
+                assert!(!got.contains(&piece), "{piece:?} of {password:?} in {got}");
+            }
+        }
     }
 
     #[test]

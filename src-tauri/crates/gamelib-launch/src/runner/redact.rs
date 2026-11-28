@@ -3,9 +3,11 @@
 //!
 //! The eight flags are matched by exact array element, never by prefix, so `--code` can never swallow
 //! `--code-verifier` or the other way round. On the PowerShell branch the arguments are not array
-//! members but one string (the member after `-ArgumentList`), each wrapped as `"`"value`""`, so that
-//! branch redacts with a pattern over the wrapped shape. 88.2-08 replays every `golden/redaction`
-//! vector against this module; the runner goldens replay it through every call here.
+//! members but one string (the member after `-ArgumentList`), each a single-quoted verbatim literal
+//! `'"value"'` (the delta `powershell-verbatim-literals`: the TS wrote `"`"value`""`, an expandable
+//! string, quick 261129-21p), so that branch redacts with a pattern over the wrapped shape. 88.2-08
+//! replays every `golden/redaction` vector against this module, under that delta; the runner goldens
+//! replay it through every call here.
 //!
 //! The full credential-free form goes to the per-game log writers. `gamelib.log` is uploadable, so its
 //! lines get the general-log form built from the reductions here (quick 261127-u6h, 88.2 prohibition 1):
@@ -47,33 +49,42 @@ fn is_line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// The PowerShell branch of one flag: replaces the value of the first
-/// `` `"<flag>`"","`"(.*?)`"" `` match in the `-ArgumentList` string with `<redacted>`, as the TS
-/// `String.replace` with a non-global regular expression does. `(.*?)` is lazy (the first closing
-/// `` `"" `` wins) and does not cross a line terminator; a start that cannot complete is passed over
-/// and the next occurrence of the opening text is tried.
+/// Where the value of a word of the verbatim `-ArgumentList` string ends: the first `"'` whose `'` is not
+/// followed by another `'`. Inside a properly built literal every `'` of the value is doubled, so a `'` directly
+/// after a `"` and not followed by `'` can only be the word's closing quote: exact, with no partial match on a
+/// value that holds `"'`. `None` when a line terminator comes first or no closing text follows.
+fn wrapped_value_end(rest: &str) -> Option<usize> {
+    for (i, c) in rest.char_indices() {
+        if is_line_terminator(c) {
+            return None;
+        }
+        if rest[i..].starts_with("\"'") && !rest[i + 2..].starts_with('\'') {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// The PowerShell branch of one flag: replaces the value of the first `'"<flag>"','"<value>"'` word pair in the
+/// `-ArgumentList` string with `<redacted>` (delta `powershell-verbatim-literals`: the verbatim single-quoted
+/// shape `powershell_command` writes; the TS wrote `` "`"<flag>`"","`"<value>`"" ``). The match is lazy (the first
+/// closing text wins, see [`wrapped_value_end`]) and does not cross a line terminator; a start that cannot
+/// complete is passed over and the next occurrence of the opening text is tried. Only the first occurrence per
+/// flag is redacted, as the TS `String.replace` with a non-global regular expression did.
 fn redact_wrapped(argument_list: &str, flag: &str) -> String {
-    let open = format!("`\"{flag}`\"\",\"`\"");
-    let close = "`\"\"";
+    let open = format!("'\"{flag}\"','\"");
     let mut from = 0;
     while let Some(found) = argument_list[from..].find(&open) {
         let start = from + found;
         let value_start = start + open.len();
-        let rest = &argument_list[value_start..];
-        // The first line terminator or closing text, whichever comes first.
-        let stop = rest
-            .char_indices()
-            .find(|(i, c)| is_line_terminator(*c) || rest[*i..].starts_with(close));
-        if let Some((i, _)) = stop {
-            if rest[i..].starts_with(close) {
-                let value_end = value_start + i;
-                return format!(
-                    "{}{}{}",
-                    &argument_list[..value_start],
-                    REDACTED,
-                    &argument_list[value_end..]
-                );
-            }
+        if let Some(i) = wrapped_value_end(&argument_list[value_start..]) {
+            let value_end = value_start + i;
+            return format!(
+                "{}{}{}",
+                &argument_list[..value_start],
+                REDACTED,
+                &argument_list[value_end..]
+            );
         }
         // `start` is a char boundary; move one character on.
         from = start
@@ -267,27 +278,80 @@ mod tests {
 
     #[test]
     fn the_powershell_branch_redacts_inside_the_argument_list() {
-        let list = "\"`\"--code`\"\",\"`\"abc def`\"\",\"`\"--keep`\"\"";
+        let list = "'\"--code\"','\"abc def\"','\"--keep\"'";
         let got = line(&["-NoProfile", "-ArgumentList", list], "powershell");
         assert!(got.contains("<redacted>"), "{got}");
         assert!(!got.contains("abc"), "{got}");
         assert!(got.contains("--keep"), "{got}");
+        assert_eq!(
+            redact_wrapped(list, "--code"),
+            "'\"--code\"','\"<redacted>\"','\"--keep\"'"
+        );
+    }
+
+    #[test]
+    fn the_powershell_pattern_replaces_the_whole_value_and_keeps_the_next_word() {
+        // A value holding `"'` is doubled to `"''` inside the literal, which is not the closing text.
+        let hostile = "'\"--password\"','\"p\"''q''r$(s)`t\u{2019}\u{2019}u\"','\"--keep\"'";
+        assert_eq!(
+            redact_wrapped(hostile, "--password"),
+            "'\"--password\"','\"<redacted>\"','\"--keep\"'"
+        );
+    }
+
+    #[test]
+    fn a_value_holding_quote_marks_leaves_no_fragment() {
+        for value in [
+            "a\"''b",
+            "x''y",
+            "$(Get-Secret)",
+            "a`tb",
+            "caf\u{2019}\u{2019}e",
+            "\"''",
+            "end'''",
+        ] {
+            let list = format!("'\"--password\"','\"{value}\"','\"--keep\"'");
+            let got = redact_wrapped(&list, "--password");
+            assert_eq!(
+                got, "'\"--password\"','\"<redacted>\"','\"--keep\"'",
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_flag_is_matched_by_its_whole_word_so_code_never_swallows_code_verifier() {
+        let list = "'\"--code-verifier\"','\"v1\"','\"--code\"','\"c1\"'";
+        assert_eq!(
+            redact_wrapped(list, "--code"),
+            "'\"--code-verifier\"','\"v1\"','\"--code\"','\"<redacted>\"'"
+        );
+        assert_eq!(
+            redact_wrapped(list, "--code-verifier"),
+            "'\"--code-verifier\"','\"<redacted>\"','\"--code\"','\"c1\"'"
+        );
     }
 
     #[test]
     fn the_powershell_pattern_does_not_cross_a_line_terminator() {
-        let list = "`\"--code`\"\",\"`\"abc\ndef`\"\"";
+        let list = "'\"--code\"','\"abc\ndef\"'";
         let got = redact_wrapped(list, "--code");
         assert_eq!(got, list, "the lazy match cannot span a newline");
     }
 
     #[test]
     fn the_powershell_pattern_tries_the_next_opening_when_the_first_cannot_complete() {
-        let first = "`\"--code`\"\",\"`\"a\nb";
-        let second = "`\"--code`\"\",\"`\"s3cret`\"\"";
+        let first = "'\"--code\"','\"a\nb";
+        let second = "'\"--code\"','\"s3cret\"'";
         let got = redact_wrapped(&format!("{first} {second}"), "--code");
         assert!(got.contains("<redacted>"), "{got}");
         assert!(!got.contains("s3cret"), "{got}");
+    }
+
+    #[test]
+    fn a_list_without_the_flag_is_unchanged() {
+        let list = "'\"launch\"','\"app\"'";
+        assert_eq!(redact_wrapped(list, "--password"), list);
     }
 
     #[test]

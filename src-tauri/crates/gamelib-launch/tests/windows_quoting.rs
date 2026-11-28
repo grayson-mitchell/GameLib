@@ -24,24 +24,28 @@
 //! refusal depends on the file's extension, not its arguments), and that `call_runner`'s direct path refuses a
 //! `.bat` or `.cmd` with exactly the message Node threw, so the outcome of a call is the same on both runtimes.
 //!
-//! No vacuous skip: when `GITHUB_ACTIONS` is set and `node` is missing the test fails; off CI it says why and
-//! skips. Every child runs with the fake profile's eight variables set (never the operator's profile, D-22).
+//! The PowerShell form (quick 261129-21p): `the_powershell_form_hands_the_runner_every_part_verbatim` runs
+//! `call_runner` on a Windows context with the real powershell.exe on PATH and asserts that a `$name`, `${..}`,
+//! a `$(..)` (which must not run), a backtick, a single quote and a smart quote reach the runner unchanged.
+//!
+//! No vacuous skip: when `GITHUB_ACTIONS` is set and `node` (or powershell.exe) is missing the test fails; off CI
+//! it says why and skips. Every child runs with the fake profile's eight variables set (never the operator's profile, D-22).
 #![cfg(windows)]
 
 mod common;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::{runtime, Rig};
-use gamelib_core::process::{ProcSpec, SpecRunner};
+use gamelib_core::process::{Pipe, ProcSpec, SpecRunner};
 use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::runner::call_runner::{
     call_runner, powershell_command, RunnerCallArgs, RunnerHost, BATCH_REFUSAL,
 };
-use gamelib_launch::runner::stream::NullSink;
+use gamelib_launch::runner::stream::{NullSink, OutputSink};
 use gamelib_proc::{spawn_game_tracked, SpecProcRunner};
 use serde_json::{json, Value};
 
@@ -415,4 +419,150 @@ fn batch_files_are_refused_by_node_and_by_the_direct_runner_path_with_one_messag
             assert_eq!(result.error.as_deref(), Some(message), "{name} {class}");
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The PowerShell form, end to end (quick 261129-21p)
+// ---------------------------------------------------------------------------------------------
+
+/// Keeps every raw stdout chunk: the result's `stdout` is built from trimmed chunks, so two writes can lose the
+/// newline `parse_echo` needs.
+struct Collect(Mutex<String>);
+
+impl OutputSink for Collect {
+    fn chunk(&self, pipe: Pipe, text: &str) {
+        if pipe == Pipe::Stdout {
+            self.0.lock().unwrap().push_str(text);
+        }
+    }
+}
+
+/// `SystemRoot` and the directory holding the real `powershell.exe`, or `None` (a panic on CI, a printed skip
+/// elsewhere).
+fn powershell_dir() -> Option<(String, String)> {
+    let system_root = std::env::var("SystemRoot").unwrap_or_default();
+    let dir = format!("{system_root}\\System32\\WindowsPowerShell\\v1.0");
+    if !system_root.is_empty() && Path::new(&dir).join("powershell.exe").is_file() {
+        return Some((system_root, dir));
+    }
+    if std::env::var("GITHUB_ACTIONS").is_ok() {
+        panic!(
+            "powershell.exe is required on CI for the PowerShell quoting test but {dir} has none"
+        );
+    }
+    println!("SKIP windows_quoting: powershell.exe is not installed");
+    None
+}
+
+/// One `call_runner` through the real powershell.exe over the echo stub at `stub`: the call's error, the stub's
+/// echo (when it printed one) and the command line the call logged.
+fn powershell_call(
+    rig: &Rig,
+    stub: &Path,
+    parts: &[String],
+    system_root: &str,
+    powershell_dir: &str,
+) -> (Option<String>, Option<Echo>, String) {
+    let path = format!("{powershell_dir};{system_root}\\System32");
+    let mut env = rig.pinned_env();
+    env.insert("PATH".to_string(), path.clone());
+    // powershell.exe will not start without these (measured); neither is a profile variable (D-22).
+    env.insert("SystemRoot".to_string(), system_root.to_string());
+    env.insert("windir".to_string(), system_root.to_string());
+    // A fresh ctx per call: the PowerShell probe is cached per ctx.
+    let ctx = rig.launch_ctx(
+        Platform::Windows,
+        Arc::new(SpecProcRunner),
+        Arc::new(RecordingLog::new()),
+    );
+    let host = RunnerHost { env, path };
+    let args: RunnerCallArgs = serde_json::from_value(json!({
+        "commandParts": parts,
+        "runner": {
+            "name": "sideload",
+            "bin": stub.file_name().unwrap().to_string_lossy(),
+            "dir": stub.parent().unwrap().to_string_lossy(),
+            "logPrefix": "Sideload",
+        },
+        "abortId": "windows-quoting-powershell",
+        "spawnClass": "helper",
+        "skipErrorHandler": true,
+    }))
+    .expect("a call");
+    let sink = Arc::new(Collect(Mutex::new(String::new())));
+    let result = runtime().block_on(call_runner(&ctx, args, &host, sink.clone()));
+    let text = sink.0.lock().unwrap().clone();
+    let echo = text
+        .lines()
+        .nth(1)
+        .and_then(|line| serde_json::from_str::<Vec<String>>(line).ok())
+        .map(|argv| Echo {
+            command_line: text.lines().next().unwrap_or_default().to_string(),
+            argv,
+        });
+    (result.error, echo, result.full_command)
+}
+
+#[test]
+fn the_powershell_form_hands_the_runner_every_part_verbatim() {
+    let Some((system_root, powershell_dir)) = powershell_dir() else {
+        return;
+    };
+    let rig = Rig::new();
+    let stub: PathBuf = rig.tools().join("echo.exe");
+    std::fs::create_dir_all(stub.parent().unwrap()).unwrap();
+    std::fs::copy(ECHO, &stub).unwrap();
+    let quirky_dir = rig.root().join("bin $HOME 'q'");
+    std::fs::create_dir_all(&quirky_dir).unwrap();
+    let quirky_stub = quirky_dir.join("echo.exe");
+    std::fs::copy(ECHO, &quirky_stub).unwrap();
+
+    // Forward slashes, so the part that names the sentinel holds no backslash.
+    let sentinel = format!("{}/pwned", rig.root().to_string_lossy().replace('\\', "/"));
+    // No part holds a backslash or a double quote: those two reach the runner changed by the inner `"value"`
+    // wrapping with every backslash doubled, as in the TS form (filed as a todo, quick 261129-21p). Do not add
+    // such a row and read the failure as this fix's.
+    let hostile: Vec<String> = [
+        "pa$$word",
+        "$HOME",
+        "$env:PATH",
+        "${env:USERNAME}",
+        &format!("$(Set-Content -LiteralPath '{sentinel}' -Value x)"),
+        "a`tb",
+        "`$x",
+        "it's",
+        "\u{2018}left\u{2019} and \u{201a}base\u{201b}",
+        "two words",
+        "100%",
+        "a;b|c&d",
+        "--password=$ecret",
+    ]
+    .iter()
+    .map(|part| part.to_string())
+    .collect();
+
+    let (error, echo, full_command) =
+        powershell_call(&rig, &stub, &hostile, &system_root, &powershell_dir);
+    println!("full command: {full_command}");
+    if let Some(echo) = &echo {
+        println!("command line: {}", echo.command_line);
+    }
+    assert!(
+        !Path::new(&sentinel).exists(),
+        "a $(...) in a part ran as PowerShell: {sentinel} was written"
+    );
+    assert_eq!(error, None, "the call failed");
+    let echo = echo.expect("the stub printed its argv");
+    assert_eq!(echo.argv, hostile, "the runner's argv");
+
+    // A runner directory holding `$`, a space and `'` starts.
+    let (error, echo, _) = powershell_call(
+        &rig,
+        &quirky_stub,
+        &["x".to_string()],
+        &system_root,
+        &powershell_dir,
+    );
+    assert_eq!(error, None, "the runner in bin $HOME 'q' did not start");
+    assert_eq!(echo.expect("the stub printed its argv").argv, ["x"]);
 }
