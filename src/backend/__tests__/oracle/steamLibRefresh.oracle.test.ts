@@ -629,7 +629,19 @@ async function runEnrichCase(c: EnrichCase): Promise<unknown> {
       })
       p.takeRecorded()
 
-      const steamGame = { appId: c.appId, deps: p.deps } as unknown as SteamGame
+      // The known-fix directories move inside the profile: no catalogue of the machine that records a
+      // golden may decide the `knownFixMac32` argument sent to Rust.
+      const fixes = join(p.home, 'fixes')
+      const deps = {
+        ...p.deps,
+        paths: {
+          ...p.deps.paths,
+          fixesPath: fixes,
+          localFixesPath: join(fixes, 'local'),
+          bundledFixesPath: join(fixes, 'bundled')
+        }
+      }
+      const steamGame = { appId: c.appId, deps } as unknown as SteamGame
       await fetchMetadataIfNeeded(steamGame, c.current)
       const { emits, rust, storeWrites } = p.takeRecorded()
       const step = {

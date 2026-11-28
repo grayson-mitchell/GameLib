@@ -1,0 +1,50 @@
+{
+  "tag": "none",
+  "seed": {
+    "library": [],
+    "syncedAt": 1795953540000
+  },
+  "mapMiss": false,
+  "steps": [
+    {
+      "input": {
+        "site": "findGameInfo"
+      },
+      "entryAfter": null,
+      "emits": [],
+      "reply": null,
+      "rust": [],
+      "storeWrites": [],
+      "files": {
+        "steam_library": {
+          "games": [],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "4a9bbd901a2d9cbc6e34266d89b266318f435147d7b3914b8a21f12077116c15",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": null
+      }
+    }
+  ]
+}
