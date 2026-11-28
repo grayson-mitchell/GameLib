@@ -642,7 +642,11 @@ const useLibraryStateRaw = create<LibraryState>()(
         let epicLibrary = startEpic
         if (includesEpic) {
           epicLibrary = libraryStore.get('library', [])
-          if (auth.epicUsername && !epicLibrary.length) {
+          if (
+            auth.epicUsername &&
+            !epicLibrary.length &&
+            !afterBackendRefresh
+          ) {
             window.api.logInfo('No cache found, getting data from legendary...')
             const { library: legendaryLibrary } = await getLegendaryConfig()
             epicLibrary = legendaryLibrary
@@ -662,7 +666,11 @@ const useLibraryStateRaw = create<LibraryState>()(
         let amazonLibrary = startAmazon
         if (includesAmazon) {
           amazonLibrary = nileLibraryStore.get('library', [])
-          if (auth.amazonUserId && !amazonLibrary.length) {
+          if (
+            auth.amazonUserId &&
+            !amazonLibrary.length &&
+            !afterBackendRefresh
+          ) {
             window.api.logInfo('No cache found, getting data from nile...')
             await window.api.refreshLibrary('nile')
             amazonLibrary = loadAmazonLibrary(overrides)
