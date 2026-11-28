@@ -925,13 +925,11 @@ fn gamescope_cases() -> Vec<(String, PathBuf, Value)> {
 /// 1 and 0: the forms a hand-edited `GamesConfig/<app>.json` can hold where the UI writes text.
 fn make_gamescope_non_string(group: &mut Value) {
     let group = group.as_object_mut().expect("a gamescope group");
-    for key in ["gameWidth"] {
-        if let Some(number) = group[key]
-            .as_str()
-            .and_then(|text| text.parse::<u64>().ok())
-        {
-            group.insert(key.to_string(), json!(number));
-        }
+    if let Some(number) = group["gameWidth"]
+        .as_str()
+        .and_then(|text| text.parse::<u64>().ok())
+    {
+        group.insert("gameWidth".to_string(), json!(number));
     }
 }
 

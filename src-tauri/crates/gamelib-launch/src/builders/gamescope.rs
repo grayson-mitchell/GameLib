@@ -4,9 +4,12 @@
 use std::time::Duration;
 
 use gamelib_core::process::{ProcSpec, SpecRunner};
-use serde::Deserialize;
+use gamelib_engine::jsutil::js_truthy;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 
 use super::wrappers::{split, ShlexError};
+use crate::runner::sanitize::js_number;
 
 /// How long `gamescope --help` may run before the probe gives up (D-21).
 pub const HELP_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -16,33 +19,79 @@ pub const HELP_LABEL: &str = "gamescope-help";
 
 /// The `GameSettings.gamescope` fields the command reads. A missing field is the empty string, a falsy
 /// value in the TS; unknown fields are ignored (the full settings object is passed through).
+///
+/// The group comes from a user-editable `GamesConfig/<app>.json`, where a field can hold a value the UI
+/// never writes (a number where it writes text, `null` for an empty field, `1` for a switch). The TS
+/// read each field as it was, so each field here has its own lenient decoder, and one malformed field
+/// costs at most its own flag instead of the whole launch:
+/// - the three switches follow JS truthiness (`0`, `null`, `""` off; `1`, `"yes"`, `[]` on);
+/// - the six values (`gameWidth` ... `fpsLimiterNoFocus`) are `None` when JS-falsy (no flag) and
+///   otherwise `Some` of their JS `String()` text, because a truthy value whose text is empty (`[]`) still
+///   pushed its flag, and the text is what Node's spawn hands the child;
+/// - `windowType` and `upscaleMethod` keep a string only (the TS compared with `===`), else empty;
+/// - `additionalOptions` stays strict: the TS split it with shlex, which threw on a value that is not
+///   text, so a non-string non-null value is still a decode error (`null` is no extra arguments).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GamescopeSettings {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "js_switch")]
     pub enable_upscaling: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "js_switch")]
     pub enable_limiter: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "js_switch")]
     pub enable_force_grab_cursor: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "string_only")]
     pub window_type: String,
-    #[serde(default)]
-    pub game_width: String,
-    #[serde(default)]
-    pub game_height: String,
-    #[serde(default)]
-    pub upscale_width: String,
-    #[serde(default)]
-    pub upscale_height: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "js_text")]
+    pub game_width: Option<String>,
+    #[serde(default, deserialize_with = "js_text")]
+    pub game_height: Option<String>,
+    #[serde(default, deserialize_with = "js_text")]
+    pub upscale_width: Option<String>,
+    #[serde(default, deserialize_with = "js_text")]
+    pub upscale_height: Option<String>,
+    #[serde(default, deserialize_with = "string_only")]
     pub upscale_method: String,
-    #[serde(default)]
-    pub fps_limiter: String,
-    #[serde(default)]
-    pub fps_limiter_no_focus: String,
+    #[serde(default, deserialize_with = "js_text")]
+    pub fps_limiter: Option<String>,
+    #[serde(default, deserialize_with = "js_text")]
+    pub fps_limiter_no_focus: Option<String>,
     #[serde(default)]
     pub additional_options: Option<String>,
+}
+
+/// A switch: the JS truthiness of whatever the file holds.
+fn js_switch<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(js_truthy(&Value::deserialize(deserializer)?))
+}
+
+/// A value field: `None` when JS-falsy (the TS pushed no flag), else the `String()` text of the value.
+fn js_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(js_truthy(&value).then(|| js_string(&value)))
+}
+
+/// A field the TS compared with `===` against strings: a string as it is, anything else matches nothing.
+fn string_only<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::String(text) => text,
+        _ => String::new(),
+    })
+}
+
+/// `String(value)` for a JSON value: a number as ECMAScript prints it, a list as its elements' text
+/// joined by `,` (`null` elements empty), an object as `[object Object]`.
+fn js_string(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Number(number) => number
+            .as_f64()
+            .map_or_else(|| number.to_string(), js_number),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(js_string).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".to_string(),
+    }
 }
 
 /// The gamescope argv: `bin`, the flags the settings ask for in the TS order, `split(additionalOptions)`
@@ -60,18 +109,18 @@ pub fn build_gamescope_command(
 
     if settings.enable_upscaling {
         // game res
-        if !settings.game_width.is_empty() {
-            push(&["-w", &settings.game_width]);
+        if let Some(text) = &settings.game_width {
+            push(&["-w", text]);
         }
-        if !settings.game_height.is_empty() {
-            push(&["-h", &settings.game_height]);
+        if let Some(text) = &settings.game_height {
+            push(&["-h", text]);
         }
         // gamescope res
-        if !settings.upscale_width.is_empty() {
-            push(&["-W", &settings.upscale_width]);
+        if let Some(text) = &settings.upscale_width {
+            push(&["-W", text]);
         }
-        if !settings.upscale_height.is_empty() {
-            push(&["-H", &settings.upscale_height]);
+        if let Some(text) = &settings.upscale_height {
+            push(&["-H", text]);
         }
         // upscale method
         match (settings.upscale_method.as_str(), old_version) {
@@ -94,11 +143,11 @@ pub fn build_gamescope_command(
     }
 
     if settings.enable_limiter {
-        if !settings.fps_limiter.is_empty() {
-            push(&["-r", &settings.fps_limiter]);
+        if let Some(text) = &settings.fps_limiter {
+            push(&["-r", text]);
         }
-        if !settings.fps_limiter_no_focus.is_empty() {
-            push(&["-o", &settings.fps_limiter_no_focus]);
+        if let Some(text) = &settings.fps_limiter_no_focus {
+            push(&["-o", text]);
         }
     }
 

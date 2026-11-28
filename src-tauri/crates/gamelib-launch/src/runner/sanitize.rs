@@ -319,7 +319,7 @@ impl Parser<'_> {
 /// `Number#toString` for a finite number: the shortest digits that read back as the same double, laid out
 /// as ECMAScript's `Number::toString` does (positional up to 21 digits, exponent form beyond, and below
 /// 1e-6).
-fn js_number(value: f64) -> String {
+pub(crate) fn js_number(value: f64) -> String {
     if value == 0.0 {
         // Both zeros print as `0`.
         return "0".to_string();

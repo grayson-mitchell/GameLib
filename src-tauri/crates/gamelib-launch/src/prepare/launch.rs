@@ -182,8 +182,10 @@ fn settings_text<'a>(settings: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|text| !text.is_empty())
 }
 
-/// `prepareLaunch`: the reply and the log lines of one launch's preparation. `Err` is only an unterminated
-/// quote in the gamescope additional options (Linux), which the TS threw (shlex's own message).
+/// `prepareLaunch`: the reply and the log lines of one launch's preparation. `Err` is only the gamescope
+/// additional options (Linux), where the TS threw twice: an unterminated quote (shlex's own message) and a
+/// value that is not text (shlex's `split` read it with `charAt`). Every other gamescope field is read as
+/// the TS read it, so a number or `null` there costs at most that flag.
 pub async fn prepare_launch(
     ctx: &LaunchCtx,
     deps: &dyn PrepareDeps,
@@ -367,10 +369,9 @@ pub async fn prepare_launch(
             Some(bin) => {
                 // Gamescope does not provide a version option; the --help text decides.
                 let help = deps.gamescope_help(bin.clone()).await;
-                let group: GamescopeSettings = serde_json::from_value(
-                    gamescope.cloned().unwrap_or(Value::Null),
-                )
-                .map_err(|_| "the gamescope settings have an unexpected shape".to_string())?;
+                let group: GamescopeSettings =
+                    serde_json::from_value(gamescope.cloned().unwrap_or(Value::Null))
+                        .map_err(|_| "the gamescope additional options are not text".to_string())?;
                 game_scope_command = build_gamescope_command(
                     &bin,
                     &group,
