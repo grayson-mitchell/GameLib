@@ -75,5 +75,12 @@
     "kind": "version-probe-bounded",
     "rust": { "timeoutMs": 30000 },
     "reason": "The TS waited for the three Python runners' version calls without a bound of its own (the command runner had none), so a hung runner stalled the whole system-information read; comet alone was capped, at 5 s. The Rust gives each of the three the same 30 s as every other system probe, and a runner that does not answer in time reads `invalid`, as a failed one does. comet keeps its 5 s."
+  },
+  {
+    "id": "*",
+    "file": "text.json",
+    "kind": "gpu-field-unknown",
+    "rust": "unknown",
+    "reason": "The TS interpolated a GPU's optional subsystem ids and driver straight into the text, so a GPU listed without them printed the word for a missing value in the text a user pastes into a bug report (todo 2026-11-25, recorded as a D-20 quirk by 88.1-05). The Rust prints `unknown` for each absent field and keeps every line and key, so a GPU block has one shape whatever the probe found. The golden files stay as the TS recorded them; the harness rewrites those spellings before it compares."
   }
 ]

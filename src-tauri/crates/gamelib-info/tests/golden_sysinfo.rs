@@ -8,7 +8,8 @@
 //!
 //! A count floor lives in this file next to the replay (equal to the MANIFEST's), so editing the JSON
 //! alone cannot lower the bar, and an empty list fails. The only differences from the TS are the entries
-//! of `deltas.json`, each with its reason; a delta that no case uses is itself an error.
+//! of `deltas.json`, each with its reason (the formatted text is compared through them too); a delta that
+//! no case uses is itself an error.
 //!
 //! 88.1-10 completes the replay: the four version probes (a direct `<bin> --version` spawn each, where
 //! the TS went through its library managers), the `filesize` vectors, the formatted text and the
@@ -83,6 +84,10 @@ const VERSION_DIRECT_SPAWN: &str = "version-probe-direct-spawn";
 /// The delta kind for the bound those direct spawns carry (30 s; the TS had none).
 const VERSION_BOUNDED: &str = "version-probe-bounded";
 
+/// The delta kind for the formatted text's GPU fields: the TS printed the word for a missing value where a
+/// GPU had no subsystem ids or no driver, the Rust prints the delta's `rust` word and keeps every line.
+const GPU_FIELD_UNKNOWN: &str = "gpu-field-unknown";
+
 /// One documented difference between the TS golden and the Rust answer.
 struct Delta {
     id: String,
@@ -116,7 +121,8 @@ impl Deltas {
                         "replace",
                         "env-inherited",
                         VERSION_DIRECT_SPAWN,
-                        VERSION_BOUNDED
+                        VERSION_BOUNDED,
+                        GPU_FIELD_UNKNOWN
                     ]
                     .contains(&kind.as_str()),
                     "unknown delta kind {kind}"
@@ -150,6 +156,7 @@ impl Deltas {
             d.file == file
                 && d.kind != VERSION_DIRECT_SPAWN
                 && d.kind != VERSION_BOUNDED
+                && d.kind != GPU_FIELD_UNKNOWN
                 && (d.id == id || (d.kind == "env-inherited" && d.id == "*"))
         })?;
         self.used.lock().unwrap().insert(at);
@@ -165,6 +172,42 @@ impl Deltas {
             .unwrap_or_else(|| panic!("deltas.json has no {kind} delta"));
         self.used.lock().unwrap().insert(at);
         &self.entries[at]
+    }
+
+    /// The recorded text with the `gpu-field-unknown` delta applied: on an `IDs:` line the TS's ` SD=undefined`
+    /// and ` SV=undefined`, and a `Driver:` line that is exactly `undefined`, read as the delta's word. The
+    /// delta is marked used only when it rewrote a line.
+    fn expected_text(&self, want: &str) -> String {
+        let at = self
+            .entries
+            .iter()
+            .position(|d| d.kind == GPU_FIELD_UNKNOWN)
+            .unwrap_or_else(|| panic!("deltas.json has no {GPU_FIELD_UNKNOWN} delta"));
+        let word = self.entries[at]
+            .rust
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("the {GPU_FIELD_UNKNOWN} delta needs a rust word"));
+        let mut changed = false;
+        let lines: Vec<String> = want
+            .split('\n')
+            .map(|line| {
+                let rewritten = if line.starts_with("    IDs: D=") {
+                    line.replace(" SD=undefined", &format!(" SD={word}"))
+                        .replace(" SV=undefined", &format!(" SV={word}"))
+                } else if line == "    Driver: undefined" {
+                    format!("    Driver: {word}")
+                } else {
+                    line.to_string()
+                };
+                changed |= rewritten != line;
+                rewritten
+            })
+            .collect();
+        if changed {
+            self.used.lock().unwrap().insert(at);
+        }
+        lines.join("\n")
     }
 
     /// What the golden says the case's `file` holds, with its documented delta applied.
@@ -765,9 +808,15 @@ fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
     let want_text = read_json(&dir.join("text.json"));
     if let (Ok(info), Some(text)) = (&outcome, want_text["text"].as_str()) {
         let got_text = format_system_info(info, machine.platform);
+        let text = deltas.expected_text(text);
         if got_text != text {
             failures.push(format!(
                 "{id}: text.json\n  want {text:?}\n  got  {got_text:?}"
+            ));
+        }
+        if got_text.contains("undefined") {
+            failures.push(format!(
+                "{id}: the formatted text printed a missing value: {got_text:?}"
             ));
         }
     }
