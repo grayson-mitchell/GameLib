@@ -1,0 +1,142 @@
+{
+  "tag": "update-badge",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/Game1000",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "detect"
+        },
+        "world": {
+          "native": {
+            "1000": {
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            }
+          },
+          "steamPids": "unknown",
+          "pics": {
+            "kind": "answer",
+            "builds": {
+              "1000": {
+                "public": {
+                  "buildid": "200"
+                }
+              }
+            }
+          }
+        },
+        "advanceMs": 0,
+        "nowMs": 1795953600000
+      },
+      "observe": {
+        "force": false,
+        "nowMs": 1795953600000,
+        "steamPidReads": 1,
+        "steamNotRunning": false,
+        "candidates": [
+          {
+            "appId": "1000",
+            "kind": "registered",
+            "candidate": {
+              "steamappsDir": "<HOME>/Steam/steamapps",
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            }
+          }
+        ],
+        "pics": {
+          "outcome": "not-asked"
+        }
+      },
+      "results": [
+        {
+          "appId": "1000",
+          "kind": "registered",
+          "installedBuild": "100",
+          "branch": "public",
+          "checkedAt": 1795953600000,
+          "state": "current"
+        }
+      ],
+      "cacheBefore": {
+        "1000": null
+      },
+      "cacheAfter": {
+        "1000": {
+          "appId": "1000",
+          "kind": "registered",
+          "installedBuild": "100",
+          "branch": "public",
+          "checkedAt": 1795953600000,
+          "state": "current"
+        }
+      },
+      "picsAtBefore": {
+        "1000": null
+      },
+      "picsAtAfter": {
+        "1000": null
+      },
+      "emits": [],
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "1000",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        }
+      ],
+      "log": [
+        "Steam: update check apps=1 stale=0 unknown=0 pics=ok"
+      ]
+    }
+  ]
+}

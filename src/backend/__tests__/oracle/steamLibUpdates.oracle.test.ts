@@ -45,6 +45,7 @@ import {
   getBottleSteamappsDir
 } from 'backend/storeManagers/steam/bottle'
 import {
+  STEAM_UPDATE_PICS_TTL_MS,
   detectSteamUpdates,
   invalidateSteamUpdateState,
   type SteamUpdateDeps,
@@ -78,7 +79,7 @@ const MODE = steamLibGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const UPDATES_FLOOR = 1
+export const UPDATES_FLOOR = 45
 
 // ---------------------------------------------------------------------------------------------
 // The case model
@@ -229,17 +230,420 @@ function caseOf(
 // ---------------------------------------------------------------------------------------------
 
 function updateCases(): UpdateCase[] {
+  const B1 = '2001'
+  const B2 = '2002'
+  const B3 = '2003'
+  const R1 = '3001'
+  const R2 = '3002'
+  const ESTIMATE: SteamUpdateEstimate = {
+    targetBuild: '200',
+    downloadBytes: 1_048_576,
+    peakBytes: 2_097_152,
+    oldManifestAvailable: true,
+    computedAt: PINNED_NOW_MS
+  }
+  // A registered game, Steam not running, stale from PICS: the starting point of the multi-step cases.
+  const registeredStale = {
+    native: { [APP]: acf('100') },
+    pics: answer({ [APP]: pub('200') })
+  }
+  const bridgeStale = {
+    bridge: { [B1]: acf('100') },
+    pics: answer({ [B1]: pub('200') })
+  }
   return [
     // The tracer: a registered (Steam-library) game whose ACF build is older than the anonymous PICS
     // answer, with Steam definitely not running, so PICS is asked and the entry reads `stale`.
+    caseOf('registered-stale-build', [installed(APP)], registeredStale, [
+      detect()
+    ]),
+
+    // -- registered: PICS is consulted only when Steam is definitely not running -----------------
     caseOf(
-      'registered-stale-build',
+      'registered-current',
+      [installed(APP)],
+      { native: { [APP]: acf('200') }, pics: answer({ [APP]: pub('200') }) },
+      [detect()]
+    ),
+    caseOf(
+      'steam-running-skips-pics',
       [installed(APP)],
       {
         native: { [APP]: acf('100') },
+        steamPids: [4242],
         pics: answer({ [APP]: pub('200') })
       },
       [detect()]
+    ),
+    caseOf(
+      'steam-probe-unknown-skips-pics',
+      [installed(APP)],
+      {
+        native: { [APP]: acf('100') },
+        steamPids: 'unknown',
+        pics: answer({ [APP]: pub('200') })
+      },
+      [detect()]
+    ),
+
+    // -- registered: an update Steam already scheduled is read from the ACF alone ----------------
+    caseOf(
+      'acf-pending-update-required',
+      [installed(APP)],
+      {
+        native: {
+          [APP]: acf('100', {
+            stateFlags: 6,
+            targetBuildId: '300',
+            bytesToDownload: 5000,
+            bytesDownloaded: 1000,
+            scheduledAutoUpdate: 1_700_000_000
+          })
+        },
+        pics: answer({ [APP]: pub('200') })
+      },
+      [detect()]
+    ),
+    caseOf(
+      'acf-pending-running-steam',
+      [installed(APP)],
+      {
+        native: { [APP]: acf('100', { stateFlags: 6, targetBuildId: '300' }) },
+        steamPids: [4242]
+      },
+      [detect()]
+    ),
+    caseOf(
+      'acf-pending-target-differs',
+      [installed(APP)],
+      { native: { [APP]: acf('100', { targetBuildId: '300' }) } },
+      [detect()]
+    ),
+    caseOf(
+      'acf-pending-scheduled-bytes',
+      [installed(APP)],
+      {
+        native: {
+          [APP]: acf('100', {
+            scheduledAutoUpdate: 1_700_000_000,
+            bytesToDownload: 500,
+            bytesDownloaded: 100
+          })
+        }
+      },
+      [detect()]
+    ),
+    caseOf(
+      'acf-pending-target-zero',
+      [installed(APP)],
+      { native: { [APP]: acf('100', { stateFlags: 6, targetBuildId: '0' }) } },
+      [detect()]
+    ),
+    // Steam leaves the last download's counters in an up-to-date ACF: not an update by itself.
+    caseOf(
+      'acf-bare-bytes-not-pending',
+      [installed(APP)],
+      {
+        native: { [APP]: acf('200', { bytesToDownload: 500 }) },
+        pics: answer({ [APP]: pub('200') })
+      },
+      [detect()]
+    ),
+
+    // -- bridge installs: PICS is always asked ----------------------------------------------------
+    caseOf('bridge-stale', [installed(B1)], bridgeStale, [detect()]),
+    caseOf(
+      'bridge-current',
+      [installed(B1)],
+      { bridge: { [B1]: acf('200') }, pics: answer({ [B1]: pub('200') }) },
+      [detect()]
+    ),
+    // A bridge game compares against its BetaKey branch, not public.
+    caseOf(
+      'bridge-beta-branch',
+      [installed(B1)],
+      {
+        bridge: { [B1]: acf('100', { betaKey: 'beta' }) },
+        pics: answer({
+          [B1]: { public: { buildid: '9' }, beta: { buildid: '300' } }
+        })
+      },
+      [detect()]
+    ),
+    caseOf(
+      'bridge-branch-unresolved',
+      [installed(B1)],
+      {
+        bridge: { [B1]: acf('100', { betaKey: 'private' }) },
+        pics: answer({ [B1]: pub('9') })
+      },
+      [detect()]
+    ),
+    // resolveBuild: gated, unresolvable, numeric-valued and absent answers, in one batched read.
+    caseOf(
+      'pics-build-resolution',
+      ['2101', '2102', '2103', '2104', '2105', '2106'].map(installed),
+      {
+        bridge: Object.fromEntries(
+          ['2101', '2102', '2103', '2104', '2105', '2106'].map((id) => [
+            id,
+            acf('100')
+          ])
+        ),
+        pics: answer({
+          '2101': { public: { buildid: '300', pwdrequired: '1' } },
+          '2102': { public: { buildid: '300', pwdrequired: '0' } },
+          '2103': { public: { buildid: '0' } },
+          '2104': { public: { buildid: 'abc' } },
+          '2105': { public: { buildid: 400 } },
+          '2107': pub('500')
+        })
+      },
+      [detect()]
+    ),
+    // One anonymous read for every game that needs PICS, in library order.
+    caseOf(
+      'batched-one-pics-call',
+      [installed(B1), installed(R1), installed(B2)],
+      {
+        bridge: { [B1]: acf('100'), [B2]: acf('100') },
+        native: { [R1]: acf('100') },
+        pics: answer({ [B1]: pub('200'), [R1]: pub('100'), [B2]: pub('100') })
+      },
+      [detect()]
+    ),
+
+    // -- who is a candidate -----------------------------------------------------------------------
+    caseOf(
+      'not-installed-skipped',
+      [owned(APP), installed(R2)],
+      {
+        native: { [APP]: acf('100'), [R2]: acf('100') },
+        pics: answer({ [APP]: pub('200'), [R2]: pub('200') })
+      },
+      [detect()]
+    ),
+    caseOf(
+      'app-ids-filter',
+      [installed(R1), installed(R2)],
+      {
+        native: { [R1]: acf('100'), [R2]: acf('100') },
+        pics: answer({ [R1]: pub('200'), [R2]: pub('200') })
+      },
+      [detect({ appIds: [R2] })]
+    ),
+    caseOf('non-numeric-app-id-no-candidate', [installed('abc')], {}, [
+      detect()
+    ]),
+    caseOf(
+      'acf-read-unavailable-no-candidate',
+      [installed(APP)],
+      { native: { [APP]: acf('100') }, pics: answer({ [APP]: pub('200') }) },
+      [detect()],
+      { acfReadUnavailable: true }
+    ),
+    caseOf(
+      'bridge-acf-unreadable-no-candidate',
+      [installed(B1)],
+      { bridge: { [B1]: null }, pics: answer({ [B1]: pub('200') }) },
+      [detect()]
+    ),
+
+    // -- the PICS TTL: 600000 ms, `now - at < ttl` reuses, force bypasses -------------------------
+    caseOf('ttl-reuse', [installed(B1)], bridgeStale, [
+      detect(),
+      detect(
+        {},
+        { advanceMs: 1000, world: { pics: answer({ [B1]: pub('999') }) } }
+      )
+    ]),
+    caseOf('ttl-boundary', [installed(B1)], bridgeStale, [
+      detect(),
+      detect(
+        {},
+        {
+          advanceMs: STEAM_UPDATE_PICS_TTL_MS - 1,
+          world: { pics: answer({ [B1]: pub('999') }) }
+        }
+      ),
+      detect({}, { advanceMs: 1 })
+    ]),
+    caseOf('ttl-reuse-registered', [installed(APP)], registeredStale, [
+      detect(),
+      detect(
+        {},
+        { advanceMs: 1000, world: { pics: answer({ [APP]: pub('999') }) } }
+      )
+    ]),
+    caseOf('force-bypasses-ttl', [installed(B1)], bridgeStale, [
+      detect(),
+      detect(
+        { force: true },
+        { advanceMs: 1000, world: { pics: answer({ [B1]: pub('999') }) } }
+      )
+    ]),
+    caseOf('ttl-miss-branch-changed', [installed(B1)], bridgeStale, [
+      detect(),
+      detect(
+        {},
+        {
+          advanceMs: 1000,
+          world: {
+            bridge: { [B1]: acf('100', { betaKey: 'beta' }) },
+            pics: answer({
+              [B1]: { public: { buildid: '9' }, beta: { buildid: '999' } }
+            })
+          }
+        }
+      )
+    ]),
+
+    // -- a PICS timeout or failure never invents stale or current --------------------------------
+    caseOf('pics-timeout-keeps-prior', [installed(B1)], bridgeStale, [
+      detect(),
+      detect(
+        { force: true, timeoutMs: 20 },
+        { advanceMs: 1000, world: { pics: { kind: 'timeout' } } }
+      )
+    ]),
+    caseOf('pics-failure-keeps-prior', [installed(B1)], bridgeStale, [
+      detect(),
+      detect(
+        { force: true },
+        { advanceMs: 1000, world: { pics: { kind: 'failure' } } }
+      )
+    ]),
+    caseOf(
+      'pics-timeout-no-prior-unknown',
+      [installed(B1)],
+      { bridge: { [B1]: acf('100') }, pics: { kind: 'timeout' } },
+      [detect({ timeoutMs: 20 })]
+    ),
+    caseOf(
+      'pics-failure-no-prior-unknown',
+      [installed(B1)],
+      { bridge: { [B1]: acf('100') }, pics: { kind: 'failure' } },
+      [detect()]
+    ),
+    caseOf(
+      'pics-no-client-no-prior-unknown',
+      [installed(B1)],
+      { bridge: { [B1]: acf('100') }, pics: { kind: 'no-client' } },
+      [detect()]
+    ),
+    // A registered game with nothing known falls back to its ACF: current, without a target.
+    caseOf(
+      'registered-pics-failure-no-prior-acf-current',
+      [installed(APP)],
+      { native: { [APP]: acf('100') }, pics: { kind: 'failure' } },
+      [detect()]
+    ),
+    caseOf(
+      'registered-pics-failure-keeps-prior',
+      [installed(APP)],
+      registeredStale,
+      [
+        detect(),
+        detect(
+          { force: true },
+          { advanceMs: 1000, world: { pics: { kind: 'failure' } } }
+        )
+      ]
+    ),
+    caseOf(
+      'registered-pics-timeout-keeps-prior',
+      [installed(APP)],
+      registeredStale,
+      [
+        detect(),
+        detect(
+          { force: true, timeoutMs: 20 },
+          { advanceMs: 1000, world: { pics: { kind: 'timeout' } } }
+        )
+      ]
+    ),
+    // The one failure case that writes `current`: the ACF itself shows the known target was reached.
+    caseOf(
+      'registered-pics-failure-acf-reached-target',
+      [installed(APP)],
+      registeredStale,
+      [
+        detect(),
+        detect(
+          { force: true },
+          {
+            advanceMs: 1000,
+            world: { native: { [APP]: acf('200') }, pics: { kind: 'failure' } }
+          }
+        )
+      ]
+    ),
+    caseOf(
+      'registered-pics-failure-acf-moved-other',
+      [installed(APP)],
+      registeredStale,
+      [
+        detect(),
+        detect(
+          { force: true },
+          {
+            advanceMs: 1000,
+            world: { native: { [APP]: acf('150') }, pics: { kind: 'failure' } }
+          }
+        )
+      ]
+    ),
+
+    // -- the update estimate ----------------------------------------------------------------------
+    caseOf('set-estimate', [installed(B1)], bridgeStale, [
+      detect(),
+      { op: { op: 'setEstimate', appId: B1, estimate: ESTIMATE } }
+    ]),
+    caseOf('set-estimate-absent-noop', [installed(B1)], bridgeStale, [
+      { op: { op: 'setEstimate', appId: B1, estimate: ESTIMATE } }
+    ]),
+    caseOf('estimate-carried', [installed(B1)], bridgeStale, [
+      detect(),
+      { op: { op: 'setEstimate', appId: B1, estimate: ESTIMATE } },
+      detect({ force: true }, { advanceMs: 1000 })
+    ]),
+    caseOf('estimate-dropped-on-new-target', [installed(B1)], bridgeStale, [
+      detect(),
+      { op: { op: 'setEstimate', appId: B1, estimate: ESTIMATE } },
+      detect(
+        { force: true },
+        { advanceMs: 1000, world: { pics: answer({ [B1]: pub('300') }) } }
+      )
+    ]),
+
+    // -- eviction ---------------------------------------------------------------------------------
+    caseOf('invalidate', [installed(B1)], bridgeStale, [
+      detect(),
+      { op: { op: 'invalidate', appId: B1 } },
+      detect({}, { advanceMs: 1000 })
+    ]),
+    caseOf('invalidate-absent-noop', [installed(B1)], bridgeStale, [
+      { op: { op: 'invalidate', appId: B1 } }
+    ]),
+    caseOf('update-done-invalidates', [installed(B1)], bridgeStale, [
+      detect(),
+      { op: { op: 'updateDone', appId: B1, completed: true } },
+      detect({}, { advanceMs: 1000 })
+    ]),
+    caseOf(
+      'update-done-not-completed-invalidates',
+      [installed(B1)],
+      bridgeStale,
+      [detect(), { op: { op: 'updateDone', appId: B1, completed: false } }]
+    ),
+    caseOf(
+      'update-done-keeps-other-apps',
+      [installed(B1), installed(B3)],
+      {
+        bridge: { [B1]: acf('100'), [B3]: acf('100') },
+        pics: answer({ [B1]: pub('200'), [B3]: pub('200') })
+      },
+      [detect(), { op: { op: 'updateDone', appId: B1, completed: true } }]
     )
   ]
 }
@@ -644,5 +1048,276 @@ describe('steam update-cache oracle', () => {
     expect(s.log).toEqual([
       'Steam: update check apps=1 stale=1 unknown=0 pics=ok'
     ])
+  })
+
+  it('reads an update Steam already scheduled from the ACF alone: stale, no PICS, the pending counters kept', async () => {
+    for (const id of [
+      'acf-pending-update-required',
+      'acf-pending-running-steam',
+      'acf-pending-target-differs',
+      'acf-pending-scheduled-bytes',
+      'acf-pending-target-zero'
+    ]) {
+      const [s] = (await recordedOf(id)) as [RecordedStep]
+      expect([id, s.observe?.pics.outcome]).toEqual([id, 'not-asked'])
+      expect([id, s.cacheAfter[APP]?.state]).toEqual([id, 'stale'])
+      expect(s.cacheAfter[APP]?.pending).toBeDefined()
+    }
+    const [required] = (await recordedOf('acf-pending-update-required')) as [
+      RecordedStep
+    ]
+    expect(required.cacheAfter[APP]?.targetBuild).toBe('300')
+    const [zero] = (await recordedOf('acf-pending-target-zero')) as [
+      RecordedStep
+    ]
+    expect(zero.cacheAfter[APP]?.targetBuild).toBeUndefined()
+    const [bare] = (await recordedOf('acf-bare-bytes-not-pending')) as [
+      RecordedStep
+    ]
+    expect(bare.observe?.pics.outcome).toBe('answer')
+    expect(bare.cacheAfter[APP]?.state).toBe('current')
+    expect(bare.cacheAfter[APP]?.pending).toBeUndefined()
+  })
+
+  it('asks PICS for a registered game only when Steam is definitely not running', async () => {
+    const [current] = (await recordedOf('registered-current')) as [RecordedStep]
+    expect(current.cacheAfter[APP]?.state).toBe('current')
+    for (const id of [
+      'steam-running-skips-pics',
+      'steam-probe-unknown-skips-pics'
+    ]) {
+      const [s] = (await recordedOf(id)) as [RecordedStep]
+      expect([id, s.observe?.pics.outcome]).toEqual([id, 'not-asked'])
+      expect([id, s.observe?.steamNotRunning]).toEqual([id, false])
+      expect([id, s.observe?.steamPidReads]).toEqual([id, 1])
+      expect([id, s.cacheAfter[APP]?.state]).toEqual([id, 'current'])
+      expect(s.cacheAfter[APP]?.targetBuild).toBeUndefined()
+    }
+  })
+
+  it('treats a bridge install by its branch: stale, current, beta, unresolved; no Steam probe', async () => {
+    const [stale] = (await recordedOf('bridge-stale')) as [RecordedStep]
+    expect(stale.cacheAfter['2001']).toMatchObject({
+      kind: 'bridge',
+      state: 'stale',
+      targetBuild: '200'
+    })
+    expect(stale.observe?.steamPidReads).toBe(0)
+    const [cur] = (await recordedOf('bridge-current')) as [RecordedStep]
+    expect(cur.cacheAfter['2001']?.state).toBe('current')
+    const [beta] = (await recordedOf('bridge-beta-branch')) as [RecordedStep]
+    expect(beta.cacheAfter['2001']).toMatchObject({
+      state: 'stale',
+      branch: 'beta',
+      targetBuild: '300'
+    })
+    const [un] = (await recordedOf('bridge-branch-unresolved')) as [
+      RecordedStep
+    ]
+    expect(un.cacheAfter['2001']).toMatchObject({
+      state: 'unknown',
+      reason: 'branch-unresolved'
+    })
+  })
+
+  it('resolves PICS builds: a gated, zero, non-numeric or absent build is unknown, a number is read as text', async () => {
+    const [s] = (await recordedOf('pics-build-resolution')) as [RecordedStep]
+    const state = (id: string) => s.cacheAfter[id]?.state
+    expect(state('2101')).toBe('unknown')
+    expect(state('2102')).toBe('stale')
+    expect(state('2103')).toBe('unknown')
+    expect(state('2104')).toBe('unknown')
+    expect(state('2105')).toBe('stale')
+    expect(s.cacheAfter['2105']?.targetBuild).toBe('400')
+    expect(state('2106')).toBe('unknown')
+    expect(s.observe?.pics.requested).toHaveLength(6)
+  })
+
+  it('batches every game that needs PICS into one read, in library order', async () => {
+    const [s] = (await recordedOf('batched-one-pics-call')) as [RecordedStep]
+    expect(s.observe?.pics.requested).toEqual(['2001', '3001', '2002'])
+    expect(s.observe?.steamPidReads).toBe(1)
+  })
+
+  it('considers only installed, numeric, readable games, and honours an appIds filter', async () => {
+    const [skip] = (await recordedOf('not-installed-skipped')) as [RecordedStep]
+    expect(skip.observe?.candidates.map((c) => c.appId)).toEqual(['3002'])
+    const [filter] = (await recordedOf('app-ids-filter')) as [RecordedStep]
+    expect(filter.observe?.candidates.map((c) => c.appId)).toEqual(['3002'])
+    for (const id of [
+      'non-numeric-app-id-no-candidate',
+      'acf-read-unavailable-no-candidate',
+      'bridge-acf-unreadable-no-candidate'
+    ]) {
+      const [s] = (await recordedOf(id)) as [RecordedStep]
+      expect([id, s.results]).toEqual([id, []])
+      expect([id, s.observe?.pics.outcome]).toEqual([id, 'not-asked'])
+    }
+    const [none] = (await recordedOf('non-numeric-app-id-no-candidate')) as [
+      RecordedStep
+    ]
+    expect(none.rust).toEqual([])
+  })
+
+  it('reuses the PICS answer inside the TTL, refetches at the TTL, and force bypasses it', async () => {
+    const [first, reuse] = (await recordedOf('ttl-reuse')) as [
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(reuse.observe?.pics.outcome).toBe('not-asked')
+    expect(reuse.cacheAfter['2001']?.targetBuild).toBe('200')
+    expect(reuse.cacheAfter['2001']?.checkedAt).toBe(PINNED_NOW_MS + 1000)
+    expect(reuse.picsAtAfter['2001']).toBe(first.picsAtAfter['2001'])
+    const [, inside, at] = (await recordedOf('ttl-boundary')) as [
+      RecordedStep,
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(inside.input.advanceMs).toBe(STEAM_UPDATE_PICS_TTL_MS - 1)
+    expect(inside.observe?.pics.outcome).toBe('not-asked')
+    expect(at.observe?.pics.outcome).toBe('answer')
+    const [, registered] = (await recordedOf('ttl-reuse-registered')) as [
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(registered.observe?.pics.outcome).toBe('not-asked')
+    expect(registered.observe?.steamPidReads).toBe(1)
+    const [, forced] = (await recordedOf('force-bypasses-ttl')) as [
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(forced.observe?.force).toBe(true)
+    expect(forced.observe?.pics.outcome).toBe('answer')
+    expect(forced.cacheAfter['2001']?.targetBuild).toBe('999')
+    const [, moved] = (await recordedOf('ttl-miss-branch-changed')) as [
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(moved.observe?.pics.outcome).toBe('answer')
+    expect(moved.cacheAfter['2001']?.branch).toBe('beta')
+  })
+
+  it('keeps the prior state on a PICS timeout or failure, and never invents stale or current', async () => {
+    for (const [id, reason] of [
+      ['pics-timeout-keeps-prior', 'pics-timeout'],
+      ['pics-failure-keeps-prior', 'pics-failed']
+    ] as const) {
+      const [, s] = (await recordedOf(id)) as [RecordedStep, RecordedStep]
+      expect([id, s.cacheAfter['2001']]).toEqual([
+        id,
+        expect.objectContaining({
+          state: 'stale',
+          targetBuild: '200',
+          reason,
+          checkedAt: PINNED_NOW_MS + 1000
+        })
+      ])
+    }
+    for (const [id, reason] of [
+      ['pics-timeout-no-prior-unknown', 'pics-timeout'],
+      ['pics-failure-no-prior-unknown', 'pics-failed'],
+      ['pics-no-client-no-prior-unknown', 'pics-failed']
+    ] as const) {
+      const [s] = (await recordedOf(id)) as [RecordedStep]
+      expect([id, s.cacheAfter['2001']]).toEqual([
+        id,
+        expect.objectContaining({ state: 'unknown', reason })
+      ])
+    }
+  })
+
+  it('handles a registered game when PICS failed: fall back to the ACF, keep the prior, accept a reached target', async () => {
+    const [none] = (await recordedOf(
+      'registered-pics-failure-no-prior-acf-current'
+    )) as [RecordedStep]
+    expect(none.cacheAfter[APP]?.state).toBe('current')
+    expect(none.cacheAfter[APP]?.reason).toBeUndefined()
+    for (const id of [
+      'registered-pics-failure-keeps-prior',
+      'registered-pics-timeout-keeps-prior'
+    ]) {
+      const [, s] = (await recordedOf(id)) as [RecordedStep, RecordedStep]
+      expect([id, s.cacheAfter[APP]?.state]).toEqual([id, 'stale'])
+      expect(s.cacheAfter[APP]?.reason).toMatch(/^pics-/)
+    }
+    const [, reached] = (await recordedOf(
+      'registered-pics-failure-acf-reached-target'
+    )) as [RecordedStep, RecordedStep]
+    expect(reached.cacheAfter[APP]).toMatchObject({
+      state: 'current',
+      installedBuild: '200',
+      targetBuild: '200'
+    })
+    expect(reached.cacheAfter[APP]?.reason).toBeUndefined()
+    const [, moved] = (await recordedOf(
+      'registered-pics-failure-acf-moved-other'
+    )) as [RecordedStep, RecordedStep]
+    expect(moved.cacheAfter[APP]).toMatchObject({
+      state: 'stale',
+      installedBuild: '150',
+      targetBuild: '200',
+      reason: 'pics-failed'
+    })
+  })
+
+  it('sets an estimate on an existing entry only, and carries it while the target build is unchanged', async () => {
+    const [, set] = (await recordedOf('set-estimate')) as [
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(set.cacheAfter['2001']?.estimate?.targetBuild).toBe('200')
+    const [absent] = (await recordedOf('set-estimate-absent-noop')) as [
+      RecordedStep
+    ]
+    expect(absent.cacheAfter['2001']).toBeNull()
+    const [, , carried] = (await recordedOf('estimate-carried')) as [
+      RecordedStep,
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(carried.cacheBefore['2001']?.estimate).toBeDefined()
+    expect(carried.cacheAfter['2001']?.estimate?.targetBuild).toBe('200')
+    const [, , dropped] = (await recordedOf(
+      'estimate-dropped-on-new-target'
+    )) as [RecordedStep, RecordedStep, RecordedStep]
+    expect(dropped.cacheAfter['2001']?.targetBuild).toBe('300')
+    expect(dropped.cacheAfter['2001']?.estimate).toBeUndefined()
+  })
+
+  it('evicts an entry and its PICS time, so the next check asks PICS again', async () => {
+    const [, gone, again] = (await recordedOf('invalidate')) as [
+      RecordedStep,
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(gone.cacheAfter['2001']).toBeNull()
+    expect(gone.picsAtAfter['2001']).toBeNull()
+    expect(again.observe?.pics.outcome).toBe('answer')
+    const [noop] = (await recordedOf('invalidate-absent-noop')) as [
+      RecordedStep
+    ]
+    expect(noop.cacheAfter['2001']).toBeNull()
+  })
+
+  it('evicts on the updateDone event; only a completed update pushes the library entry', async () => {
+    const [, done, after] = (await recordedOf('update-done-invalidates')) as [
+      RecordedStep,
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(done.cacheAfter['2001']).toBeNull()
+    expect(done.emits.map((e) => e.channel)).toEqual(['pushGameToLibrary'])
+    expect(after.observe?.pics.outcome).toBe('answer')
+    const [, notDone] = (await recordedOf(
+      'update-done-not-completed-invalidates'
+    )) as [RecordedStep, RecordedStep]
+    expect(notDone.cacheAfter['2001']).toBeNull()
+    expect(notDone.emits).toEqual([])
+    const [, other] = (await recordedOf('update-done-keeps-other-apps')) as [
+      RecordedStep,
+      RecordedStep
+    ]
+    expect(other.cacheAfter['2001']).toBeNull()
+    expect(other.cacheAfter['2003']?.state).toBe('stale')
   })
 })

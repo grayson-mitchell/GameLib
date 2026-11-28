@@ -1,0 +1,75 @@
+{
+  "tag": "update-badge",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "2001",
+        "title": "Test Game 2001",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/Game2001",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "invalidate",
+          "appId": "2001"
+        },
+        "world": {
+          "bridge": {
+            "2001": {
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            }
+          },
+          "pics": {
+            "kind": "answer",
+            "builds": {
+              "2001": {
+                "public": {
+                  "buildid": "200"
+                }
+              }
+            }
+          }
+        },
+        "advanceMs": 0,
+        "nowMs": 1795953600000
+      },
+      "observe": null,
+      "results": null,
+      "cacheBefore": {
+        "2001": null
+      },
+      "cacheAfter": {
+        "2001": null
+      },
+      "picsAtBefore": {
+        "2001": null
+      },
+      "picsAtAfter": {
+        "2001": null
+      },
+      "emits": [],
+      "rust": [],
+      "log": []
+    }
+  ]
+}

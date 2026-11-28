@@ -1,0 +1,43 @@
+{
+  "tag": "none",
+  "steps": [
+    {
+      "input": {
+        "ops": [
+          {
+            "op": "markBridgeFailed",
+            "appId": "1000"
+          },
+          {
+            "op": "markBridgeFailed",
+            "appId": "1000"
+          }
+        ]
+      },
+      "flagsAtOnce": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": [
+          "1000"
+        ]
+      },
+      "flagsAfter": {
+        "nativeInFlight": [],
+        "isNativeInstallInFlight": {
+          "1000": false,
+          "2000": false
+        },
+        "bridgeFailedThisSession": [
+          "1000"
+        ]
+      },
+      "events": [],
+      "rustView": {},
+      "aborts": [],
+      "warnings": []
+    }
+  ]
+}

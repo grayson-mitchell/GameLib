@@ -1,0 +1,202 @@
+{
+  "tag": "update-badge",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "3001",
+        "title": "Test Game 3001",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/Game3001",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      },
+      {
+        "runner": "steam",
+        "app_name": "3002",
+        "title": "Test Game 3002",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/Game3002",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "detect",
+          "appIds": [
+            "3002"
+          ]
+        },
+        "world": {
+          "native": {
+            "3001": {
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            },
+            "3002": {
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            }
+          },
+          "pics": {
+            "kind": "answer",
+            "builds": {
+              "3001": {
+                "public": {
+                  "buildid": "200"
+                }
+              },
+              "3002": {
+                "public": {
+                  "buildid": "200"
+                }
+              }
+            }
+          }
+        },
+        "advanceMs": 0,
+        "nowMs": 1795953600000
+      },
+      "observe": {
+        "force": false,
+        "nowMs": 1795953600000,
+        "steamPidReads": 1,
+        "steamNotRunning": true,
+        "candidates": [
+          {
+            "appId": "3002",
+            "kind": "registered",
+            "candidate": {
+              "steamappsDir": "<HOME>/Steam/steamapps",
+              "buildid": "100",
+              "targetBuildId": null,
+              "stateFlags": 4,
+              "bytesToDownload": 0,
+              "bytesDownloaded": 0,
+              "scheduledAutoUpdate": 0,
+              "betaKey": null
+            }
+          }
+        ],
+        "pics": {
+          "outcome": "answer",
+          "clientGets": 1,
+          "requested": [
+            "3002"
+          ],
+          "calls": [
+            {
+              "label": "update-check",
+              "ids": [
+                3002
+              ],
+              "args": [
+                [],
+                true
+              ]
+            }
+          ],
+          "builds": {
+            "3002": {
+              "public": {
+                "buildid": "200"
+              }
+            }
+          }
+        }
+      },
+      "results": [
+        {
+          "appId": "3002",
+          "kind": "registered",
+          "installedBuild": "100",
+          "branch": "public",
+          "checkedAt": 1795953600000,
+          "state": "stale",
+          "targetBuild": "200"
+        }
+      ],
+      "cacheBefore": {
+        "3001": null,
+        "3002": null
+      },
+      "cacheAfter": {
+        "3001": null,
+        "3002": {
+          "appId": "3002",
+          "kind": "registered",
+          "installedBuild": "100",
+          "branch": "public",
+          "checkedAt": 1795953600000,
+          "state": "stale",
+          "targetBuild": "200"
+        }
+      },
+      "picsAtBefore": {
+        "3001": null,
+        "3002": null
+      },
+      "picsAtAfter": {
+        "3001": null,
+        "3002": 1795953600000
+      },
+      "emits": [],
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-3002/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "3002",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        }
+      ],
+      "log": [
+        "Steam: update check apps=1 stale=1 unknown=0 pics=ok"
+      ]
+    }
+  ]
+}

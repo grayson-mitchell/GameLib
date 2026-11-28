@@ -1,0 +1,63 @@
+{
+  "tag": "update-badge",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "abc",
+        "title": "Test Game abc",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/Gameabc",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "op": {
+          "op": "detect"
+        },
+        "world": {},
+        "advanceMs": 0,
+        "nowMs": 1795953600000
+      },
+      "observe": {
+        "force": false,
+        "nowMs": 1795953600000,
+        "steamPidReads": 0,
+        "steamNotRunning": false,
+        "candidates": [],
+        "pics": {
+          "outcome": "not-asked"
+        }
+      },
+      "results": [],
+      "cacheBefore": {
+        "abc": null
+      },
+      "cacheAfter": {
+        "abc": null
+      },
+      "picsAtBefore": {
+        "abc": null
+      },
+      "picsAtAfter": {
+        "abc": null
+      },
+      "emits": [],
+      "rust": [],
+      "log": [
+        "Steam: update check apps=0 stale=0 unknown=0 pics=ok"
+      ]
+    }
+  ]
+}
