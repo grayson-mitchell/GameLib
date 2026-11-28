@@ -10,9 +10,14 @@
 //! in `golden/epic_status/deltas.json`); a request error here is a [`gamelib_engine::fetch::FetchError`]
 //! category and nothing else, and the status URL is never in a line.
 //!
-//! Recorded quirks kept as the TS has them (D-20, three todos filed by 88.1-02): only the literal status
-//! `major` counts as offline (the status page says `major_outage`), and a service the page does not list
-//! shows the offline notification and then answers online.
+//! Recorded quirk kept as the TS has it (D-20, filed by 88.1-02): only the literal status `major` counts as
+//! offline (the status page says `major_outage`).
+//!
+//! One deliberate change against the TS: a service the page does not list (no component of that name, an empty
+//! list, or a `components` string) is an unknown status. The TS showed the offline notification and then
+//! answered online; Rust shows no notification, logs one fixed-text warning naming the service and answers
+//! online. It is the delta `epic-status-unlisted-service-is-unknown` in `golden/epic_status/deltas.json`
+//! (quick 261128-twz).
 
 use std::time::Duration;
 
@@ -155,10 +160,11 @@ pub fn check_epic_service_offline(
             offline,
             callback: offline.then_some(Callback::Notify),
         },
-        // The component is not listed: the TS notified and answered online.
+        // The component is not listed, so the status is unknown: no notification, one fixed warning, online.
+        // The TS notified here (delta `epic-status-unlisted-service-is-unknown`, quick 261128-twz).
         Some(Decision::Absent) => Check {
             offline: false,
-            callback: Some(Callback::Notify),
+            callback: Some(Callback::Unlisted),
         },
         // `data.components` is not iterable, or a listed entry cannot be destructured: a TypeError.
         None => Check {
@@ -171,7 +177,7 @@ pub fn check_epic_service_offline(
 enum Decision {
     /// The first component named `service` was found; `offline` is its status being `major`.
     Found { offline: bool },
-    /// No component carries the name.
+    /// No component carries the name (or no entry has a `name`), or `components` is a string.
     Absent,
 }
 
@@ -228,9 +234,9 @@ fn log_error(ctx: &LaunchCtx, line: &str) {
 }
 
 /// `isEpicServiceOffline`: `true` when the app is not online (no request is made), when the page says the
-/// service is `major`, or when the page cannot be reached at all. A non-operational answer shows the
-/// notification (`EngineUi::notify`); an HTTP error or an unreadable body answers online with one
-/// fixed-text error line.
+/// service is `major`, or when the page cannot be reached at all. Only a listed `major` shows the
+/// notification (`EngineUi::notify`); a service the page does not list answers online with one fixed-text
+/// warning, and an HTTP error or an unreadable body answers online with one fixed-text error line.
 pub async fn epic_service_offline(ctx: &LaunchCtx, service: EpicService) -> bool {
     if !ctx.engine.is_online() {
         return true;
