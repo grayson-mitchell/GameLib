@@ -4,16 +4,16 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
-status: executing
-stopped_at: Completed 88.3-21-PLAN.md
-last_updated: "2026-11-28T18:16:37.050Z"
+status: verifying
+stopped_at: Completed 88.3-22-PLAN.md
+last_updated: "2026-11-28T18:40:45.324Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: ce7c8ba077ac73f6785f3a84dfe0cc967e4e440f
+state_head: fa17534f3c6beedd13439c8f8f0d2d6cf13e8ec7
 progress:
   total_phases: 27
   completed_phases: 23
-  total_plans: 344
+  total_plans: 349
   completed_plans: 531
   percent: 85
 ---
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 22 of 22
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-28 - Completed quick task 261128-vqs: Resume log capture for a re-adopted game from its capture file
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 
@@ -598,6 +598,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 88.3 P19 | 25min | 2 tasks | 19 files |
 | Phase 88.3 P20 | ~40min | 2 tasks | 12 files |
 | Phase 88.3 P21 | ~3h (CI and release waits) | 3 tasks | 5 files |
+| Phase 88.3 P22 | ~95min live run + scoring | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1350,6 +1351,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 88.3]: 88.3-19: launch_script_run sidecar channel retired end to end; the crate op stays for the goldens. Channel pins 224 -> 223.
 - [Phase 88.3]: 88.3-20: windowsExeNameFromCommand is a twin in launchrust/raise.ts (deletedBy 96), pinned by golden/window_raise name vectors; settleLaunchStatus is scheduled for 98 with launchRun
 - [Phase 88.3]: 88.3-21: pushed head P' 703112588 (origin/main merged onto P in a separate worktree, one clippy-ratchet fix); three-OS CI green (rust-test.yml run 46124286666, attempt 2 after two non-88.3 timing flakes); signed Phase 88 build v0.14.0 (release-tauri.yml run 46127186829, release/v0.14.0 at 3c74ced18) has designated requirement 68d712d0... equal to 0.13.2's, Gate (88.3): pending; local main not integrated with origin (diverged)
+- [Phase 88.3]: 88.3-22: item 2 of 88-HUMAN-UAT scored issue, not pass, because Esc at the quit dialog does nothing on macOS (R88F1); SVC-03 left unmarked until it is fixed
 
 ### Pending Todos
 
@@ -1661,8 +1663,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T09:12:23.191Z
-Stopped at: Completed 88.3-21-PLAN.md
+Last session: 2026-11-28T18:40:39.841Z
+Stopped at: Completed 88.3-22-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

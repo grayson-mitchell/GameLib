@@ -1122,7 +1122,7 @@ Plans:
   3. A game launched from the UI starts and runs on macOS (live, signed 88.3 build over the signed 87 gap build) and on Windows and Linux (CI plus Phase 99)
   4. `launcher.ts` and every remaining ported TS and registration are deleted, leaving only scheduled shims
 
-**Plans:** 21/22 plans executed in 16 waves; planned 2026-11-27 (goldens are recorded from the TS before each Rust slice, D-25; every plan fits the 100k budget and stays below 15 files; no 88.3 commit outside .planning/ lands before the 88.1-24 and 88.2-25 pushes)
+**Plans:** 22/22 plans executed in 16 waves; planned 2026-11-27 (goldens are recorded from the TS before each Rust slice, D-25; every plan fits the 100k budget and stays below 15 files; no 88.3 commit outside .planning/ lands before the 88.1-24 and 88.2-25 pushes)
 
 Plans:
 **Wave 1**
@@ -1177,7 +1177,7 @@ Plans:
 - [x] 88.3-21-PLAN.md — Clean-worktree proof, push checkpoint, three-OS CI, Phase 99 handoff, the signed Phase 88 build
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 88.3-22-PLAN.md — The live gate: 88-HUMAN-UAT.md re-checked, run by the operator on the signed build, scored
+- [x] 88.3-22-PLAN.md — The live gate: 88-HUMAN-UAT.md re-checked, run by the operator on the signed build, scored
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - Flagged assumption (spec-less edge probe): SVC-03's edge-coverage row is `unclassified` and unresolved; the D-14 matrix stands in for edge coverage and is not claimed as a verified edge
