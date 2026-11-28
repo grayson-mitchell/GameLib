@@ -413,13 +413,21 @@ impl TrackedRegistry {
             stamp: e.stamp,
             started_at: e.started_at,
         });
-        let adopted = inner.adopted.values().map(|e| GameSummary {
-            runner: e.ids.runner.clone(),
-            key: e.ids.key.clone(),
-            abort_id: e.ids.abort_id.clone(),
-            pid: lock(&e.proof).leader_pid,
-            stamp: Some(lock(&e.proof).leader_stamp),
-            started_at: e.started_at,
+        let adopted = inner.adopted.values().map(|e| {
+            // One read of the proof: two `lock` calls in one struct literal would hold the first guard to the end
+            // of the statement and deadlock on the second.
+            let (pid, stamp) = {
+                let proof = lock(&e.proof);
+                (proof.leader_pid, proof.leader_stamp)
+            };
+            GameSummary {
+                runner: e.ids.runner.clone(),
+                key: e.ids.key.clone(),
+                abort_id: e.ids.abort_id.clone(),
+                pid,
+                stamp: Some(stamp),
+                started_at: e.started_at,
+            }
         });
         live.chain(adopted).collect()
     }
