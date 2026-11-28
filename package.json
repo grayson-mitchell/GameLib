@@ -66,6 +66,7 @@
     "check:build-bin-mirror": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/checkBuildBinMirror.ts",
     "check:steam-api-pin-cdn": "node meta/steamApiPinCdnCheck.cjs",
     "capture:shell-scrollback": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureShellScrollback.ts",
+    "capture:legendary": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureLegendaryTranscripts.ts",
     "smoke:exit-check": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/sidecarExitCheck.ts",
     "check:runner-invocations": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/checkRunnerInvocations.ts",
     "lint-translations": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/lintTranslations.ts",
