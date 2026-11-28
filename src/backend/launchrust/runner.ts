@@ -89,7 +89,7 @@ export type WineCommandRequest = RustInvokeArgsOf<
 /**
  * Runs one wine command for a game or an installer (88.2-17, D-02): the launch variant of `runWineCommand`, which Rust
  * runs through the wine command core (the prefix check, the wine check, the merged environment, umu, the proton verb, the
- * wrappers and the argv) and answers `{ stdout, stderr, code? }` as `unknown`: the last 50 chunks of each stream joined, the
+ * wrappers and the argv) and answers `{ stdout, stderr, code? }` as `unknown`: the last 4 MiB of each stream, raw, the
  * exit code (`null` for a spawn that failed or a child a signal ended) and no code at all when nothing ran (an invalid wine).
  * A call that watches its output (`observe: true`, a `streamId` from the stream table) is sent the chunks and the spawn as
  * frames ahead of the reply, as {@link runnerCall} is. A wine command runs as long as the game or installer it hosts, so the
@@ -124,7 +124,7 @@ export type SpawnAsyncRequest = RustInvokeArgsOf<
 
 /**
  * `spawnAsync` (88.2-17, D-02): one program run to its end, with no shell. Resolves `{ code, stdout, stderr, timedOut,
- * aborted }` as `unknown`: the last 50 chunks of each stream joined, `code` `null` for a child a signal ended, a timeout
+ * aborted }` as `unknown`: the last 4 MiB of each stream, raw, `code` `null` for a child a signal ended, a timeout
  * answering `timedOut: true` and a kill on the `streamId` `aborted: true`, both with a `null` code. A call that watches its
  * output (`observe: true`) is sent `runnerOutput` frames ahead of the reply. A program that could not be started rejects with
  * the OS's text. A caller runs installers and archive moves for hours, so the channel is unbounded.

@@ -1606,7 +1606,7 @@ export const RUST_LAUNCH_WINE_PATH = 'launch_wine_path' as const
  * Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `spawnAsync`, one program run to its end. `launch_spawn_async` takes `[args]` only
  * (`{ streamId?, command, args?, cwd?, env?, timeoutMs?, windowsHide?, observe? }`: `env` is the whole environment when the
  * caller passes one, `timeoutMs` is `null` for a timeout the TS held as `NaN` or `Infinity`, which JSON cannot carry) and
- * answers `{ code, stdout, stderr, timedOut, aborted }`: the last 50 chunks of each stream joined, `code` `null` for a child
+ * answers `{ code, stdout, stderr, timedOut, aborted }`: the last 4 MiB of each stream, raw, `code` `null` for a child
  * a signal ended, a timeout answering `timedOut: true` and a `launch_runner_kill` on the stream id `aborted: true`. A program
  * that could not be started is the dispatch error, carrying the OS's text. A caller runs installers and archive moves for
  * hours, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the kill and the app shutdown end it.

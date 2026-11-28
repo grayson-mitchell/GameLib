@@ -4,9 +4,9 @@
  * `ProcessRunner`. It is an interim adapter over a scheduled shim (`spawnAsyncRun`, deletedBy 98): the 29 importers keep this
  * entry until they call the shim themselves.
  *
- * Same contract as before: it resolves `{ code, stdout, stderr, timedOut, aborted }` where stdout/stderr are the last 50 chunks
- * joined (Rust keeps them), rejects on a spawn error, and has NO timeout of its own because callers run installers, archive
- * moves and cxbottle for hours. A caller that wants a cap passes `timeout` (milliseconds); `signal` aborts.
+ * Same contract as before: it resolves `{ code, stdout, stderr, timedOut, aborted }` where stdout/stderr are the last 4 MiB of
+ * each stream, raw and untrimmed (Rust keeps them, counted in bytes, not reads), rejects on a spawn error, and has NO
+ * timeout of its own because callers run installers, archive moves and cxbottle for hours. A caller that wants a cap passes `timeout` (milliseconds); `signal` aborts.
  *
  * - option allow-list: an option no production caller passes is a `TypeError` here, before anything is sent;
  * - `env` is the whole environment of the child (Rust's replace-env); absent, the child inherits the shell's environment;
