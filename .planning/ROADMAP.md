@@ -197,8 +197,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 90: Steam services and TypeScript depot path** — not planned (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
 - [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — not planned (runs the 90/89 live gate)
-- [ ] **Phase 91: Epic (legendary) runner** — not planned (split 2026-11-29, `91-CONTEXT.md` D-21; 91.1 shares the CONTEXT)
-- [ ] **Phase 91.1: Epic launch, save sync, sign-out, deletion and the live gate** — not planned (runs the 91/91.1 live gate)
+- [ ] **Phase 91: Epic (legendary) runner** — not planned
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
@@ -324,7 +323,7 @@ Milestone v0.11 Node Sidecar Retirement. Planned 2026-11-17 alongside v0.10; sta
 **Lanes** (set 2026-11-24 from the research's own dependency rules and a check of the TS imports; each lane runs in its own worktree):
 
 - **Lane A — Steam (sets the pace):** 87 → 88 → 88.1 → 88.2 → 88.3 → 89 → 90 → 90.1 → 90.2 → 95 → 96 → 97
-- **Lane B — runners:** after 88.3: 91 → 91.1 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
+- **Lane B — runners:** after 88.3: 91 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
 - **Lane C — Humble and shortcuts:** 94, startable now (Humble imports only Steam *types*; shortcuts use `process/context` and the Rust steamfiles)
 - **Join:** 98 after 93, 94 and 97; then 99.
 
@@ -1311,42 +1310,25 @@ Plans:
 ### Phase 91: Epic (legendary) runner
 
 **Goal**: Epic sign-in, library and game management run from Rust over the bundled legendary binary.
-**Requirements**: STO-01 (part 1 of 2; split at plan-phase 2026-11-29, `91-CONTEXT.md` D-21, which also governs 91.1)
-**Depends on**: Phase 88.3 plans 01–21 (Lane B; needs `enginewine` from 87, and the in-process funnel, `ManagerHooks` and `knownFixLaunch` from 88–88.3, nothing from Steam)
+**Requirements**: STO-01
+**Depends on**: Phase 88.3 (Lane B; needs `enginewine` from 87, and the in-process funnel, `ManagerHooks` and `knownFixLaunch` from 88–88.3, nothing from Steam)
 **Research flag**: Needs deeper research (external binary output formats, Windows process-tree kill and quoting; parsers first with real captured transcripts)
 **Success Criteria** (what must be TRUE):
-  1. A user can sign in to Epic and see their library, and install, update, repair, move, import and uninstall a game, through Rust (goldens recorded from the TS and three-OS CI in 91; the live proof is the 91.1 gate, D-21)
-  2. The EOS overlay installs, updates and is removed from Rust, and per-game enable and disable match goldens on Windows (registry) and Linux (Wine prefix) (91-CONTEXT D-06; the overlay launch env is 91.1)
+  1. A user can sign in to Epic and see their library, and install, update, repair, move and uninstall a game
+  2. An Epic game launches; the EOS overlay installs, updates and is removed live on macOS, per-game enable and the overlay launch env match goldens on Windows and Linux, and the in-game overlay is checked in Phase 99 (91-CONTEXT D-06)
   3. Output parsers pass against real captured legendary transcripts
-  4. Rust owns the legendary store mirrors, `legendary-runtime` and the `installed.json` watcher, their TS owners are deleted, Epic-only channels are native, and shared channels reach Rust through the scheduled facade (D-12a)
+  4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
 **Plans:** 0 plans
 
 Plans:
 - [ ] TBD (run /gsd-plan-phase 91 to break down)
 
-### Phase 91.1: Epic launch, save sync, sign-out, deletion and the live gate (INSERTED)
-
-**Goal**: An Epic game launches and syncs saves from Rust, sign-out runs in Rust, the legendary TypeScript is deleted, and the 91/91.1 live gate passes.
-**Requirements**: STO-01 (part 2 of 2; `91-CONTEXT.md` D-21; shares 91's CONTEXT, RESEARCH, PATTERNS and VALIDATION)
-**Depends on**: Phase 91, and Phase 88.3 complete (its 88.3-22 live gate run, and the signed 88.3 build as the upgrade base)
-**Success Criteria** (what must be TRUE):
-  1. An Epic game launches through the Rust `ManagerHooks` implementation; the overlay launch argv and env match goldens on every OS, and the in-game overlay is checked in Phase 99 (91-CONTEXT D-06)
-  2. Cloud saves sync from Rust, and the `major_outage` Epic status rule is decided (folded todo)
-  3. Sign-out runs in Rust in the D-10 order, with the cookie sweep and no window at the Epic login URL afterwards
-  4. The legendary TypeScript and its remaining sidecar registrations are deleted (`legendaryPortComplete.test.ts`)
-  5. The `91-HUMAN-UAT.md` gate passes on a signed 91.1 build installed over the signed 88.3 build (D-08)
-
-**Plans:** 0 plans
-
-Plans:
-- [ ] TBD (run /gsd-plan-phase 91.1 to break down)
-
 ### Phase 92: GOG runner
 
 **Goal**: GOG runs from Rust over the bundled gogdl and comet binaries.
 **Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01, which also governs 92.1)
-**Depends on**: Phase 91.1
+**Depends on**: Phase 91
 **Research flag**: Needs deeper research (gogdl/comet binary formats, save-sync output, Windows kill and quoting)
 **Success Criteria** (what must be TRUE):
   1. A user can sign in to GOG, see the library, install, update, repair, move and uninstall a game, launch it, and sync cloud saves (goldens and three-OS CI in 92; the live proof is the 92.1 gate, D-02)
