@@ -94,6 +94,11 @@ const GPU_FIELD_UNKNOWN: &str = "gpu-field-unknown";
 /// spawns to the recorded ones, and gives the read the Rust now answers in `rust`.
 const SPAWN_FAILURE_FALLS_BACK: &str = "spawn-failure-falls-back";
 
+/// The delta kind for an os-release case whose TS answer kept the enclosing quotes of a value. The Rust
+/// removes one matching pair from every field it reads; the Rust answer is the entry's `rust.OS` (the
+/// `systemInfo.OS` object) and `rust.osLine` (the `OS: ` line of the formatted text).
+const OS_RELEASE_UNQUOTED: &str = "os-release-unquoted";
+
 /// One documented difference between the TS golden and the Rust answer.
 struct Delta {
     id: String,
@@ -133,7 +138,8 @@ impl Deltas {
                         VERSION_DIRECT_SPAWN,
                         VERSION_BOUNDED,
                         GPU_FIELD_UNKNOWN,
-                        SPAWN_FAILURE_FALLS_BACK
+                        SPAWN_FAILURE_FALLS_BACK,
+                        OS_RELEASE_UNQUOTED
                     ]
                     .contains(&kind.as_str()),
                     "unknown delta kind {kind}"
@@ -184,6 +190,51 @@ impl Deltas {
             .position(|d| d.kind == SPAWN_FAILURE_FALLS_BACK && d.id == id)?;
         self.used.lock().unwrap().insert(at);
         Some(&self.entries[at])
+    }
+
+    /// The `os-release-unquoted` delta of the case `id`, marked used.
+    fn os_release_unquoted(&self, id: &str) -> Option<&Delta> {
+        let at = self
+            .entries
+            .iter()
+            .position(|d| d.kind == OS_RELEASE_UNQUOTED && d.id == id)?;
+        self.used.lock().unwrap().insert(at);
+        Some(&self.entries[at])
+    }
+
+    /// The recorded text with the case's `os-release-unquoted` delta applied: the one `OS: ` line reads as
+    /// the delta's `rust.osLine`. A text with no such line, or two, or a line the delta would not change,
+    /// is an error, so a stale delta cannot hide.
+    fn expected_os_line(&self, id: &str, text: String) -> String {
+        let Some(d) = self.os_release_unquoted(id) else {
+            return text;
+        };
+        let os_line = d
+            .rust
+            .as_ref()
+            .and_then(|r| r["osLine"].as_str())
+            .unwrap_or_else(|| panic!("{id}: the {OS_RELEASE_UNQUOTED} delta needs a rust.osLine"));
+        let at: Vec<usize> = text
+            .split('\n')
+            .enumerate()
+            .filter(|(_, line)| line.starts_with("OS: "))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(
+            at.len(),
+            1,
+            "{id}: the recorded text needs exactly one `OS: ` line: {text:?}"
+        );
+        let mut lines: Vec<&str> = text.split('\n').collect();
+        assert_ne!(
+            lines[at[0]], os_line,
+            "{id}: the {OS_RELEASE_UNQUOTED} delta rewrites nothing in the text"
+        );
+        lines[at[0]] = os_line;
+        lines.join(
+            "
+",
+        )
     }
 
     /// The delta of `kind` (a version-probe one), marked used.
@@ -238,6 +289,28 @@ impl Deltas {
         match self.find(id, file) {
             Some(d) if d.kind == "replace" || d.kind == SPAWN_FAILURE_FALLS_BACK => {
                 d.rust.clone().expect("replace needs rust")
+            }
+            Some(d) if d.kind == OS_RELEASE_UNQUOTED => {
+                // Only `systemInfo.OS` is the Rust's; every other key stays as recorded.
+                let mut want = want;
+                let os = d
+                    .rust
+                    .as_ref()
+                    .and_then(|r| r.get("OS"))
+                    .filter(|os| os.is_object())
+                    .unwrap_or_else(|| {
+                        panic!("{id}: the {OS_RELEASE_UNQUOTED} delta needs a rust.OS object")
+                    });
+                let slot = want
+                    .get_mut("systemInfo")
+                    .and_then(|info| info.get_mut("OS"))
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{id}: the {OS_RELEASE_UNQUOTED} delta needs a recorded systemInfo.OS"
+                        )
+                    });
+                *slot = os.clone();
+                want
             }
             Some(d) => {
                 // `env-inherited`: the spawns of the listed programs add their variables to the
@@ -851,7 +924,7 @@ fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
     let want_text = read_json(&dir.join("text.json"));
     if let (Ok(info), Some(text)) = (&outcome, want_text["text"].as_str()) {
         let got_text = format_system_info(info, machine.platform);
-        let text = deltas.expected_text(text);
+        let text = deltas.expected_os_line(id, deltas.expected_text(text));
         if got_text != text {
             failures.push(format!(
                 "{id}: text.json\n  want {text:?}\n  got  {got_text:?}"

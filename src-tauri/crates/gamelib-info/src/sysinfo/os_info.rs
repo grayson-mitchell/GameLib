@@ -58,12 +58,18 @@ fn os_info_linux(host: &dyn HostFacts) -> OsDetail {
 }
 
 /// The name and version of an os-release text. The spec does not say whether a field carries quotes,
-/// so each is accepted with or without. An empty field counts as absent, as an empty capture is falsy.
+/// so each is accepted with or without: every field read loses one enclosing quote pair, and a field
+/// that is empty after that counts as absent, as an empty capture is falsy. A quoted-empty value and an
+/// unquoted-empty one therefore mean the same.
 pub(crate) fn parse_os_release(contents: &str) -> OsDetail {
-    let field = |key: &str| line_after_key(contents, key).filter(|v| !v.is_empty());
+    let field = |key: &str| {
+        line_after_key(contents, key)
+            .map(strip_quotes)
+            .filter(|v| !v.is_empty())
+    };
     let name = match (field("NAME="), field("PRETTY_NAME=")) {
-        (Some(name), _) => strip_quotes(name),
-        (None, Some(pretty)) => strip_quotes(pretty),
+        (Some(name), _) => name,
+        (None, Some(pretty)) => pretty,
         (None, None) => "Linux".to_string(),
     };
     let version = match (
@@ -71,7 +77,7 @@ pub(crate) fn parse_os_release(contents: &str) -> OsDetail {
         field("VERSION_ID="),
         field("VERSION_CODENAME="),
     ) {
-        (Some(version), _, _) => Some(strip_quotes(version)),
+        (Some(version), _, _) => Some(version),
         (None, Some(id), Some(codename)) => Some(format!("{id} {codename}")),
         _ => None,
     };
@@ -169,6 +175,70 @@ mod tests {
         );
         assert_eq!(parse_os_release("NAME=A\nVERSION_ID=3.5.7\n").version, None);
         assert_eq!(parse_os_release("NAME=A\nVERSION=\"\"\n").version, None);
+    }
+
+    #[test]
+    fn os_release_unquotes_version_id_and_codename() {
+        let quoted_id = parse_os_release(
+            "NAME=\"Quoted\"
+VERSION_ID=\"22.04\"
+VERSION_CODENAME=jammy
+",
+        );
+        assert_eq!(quoted_id.name, "Quoted");
+        assert_eq!(quoted_id.version, Some("22.04 jammy".to_string()));
+        assert_eq!(
+            parse_os_release(
+                "NAME=A
+VERSION_ID=1
+VERSION_CODENAME=\"jammy\"
+"
+            )
+            .version,
+            Some("1 jammy".to_string())
+        );
+    }
+
+    #[test]
+    fn os_release_field_empty_after_unquoting_is_absent() {
+        assert_eq!(
+            parse_os_release(
+                "NAME=\"\"
+PRETTY_NAME=\"Arch\"
+"
+            )
+            .name,
+            "Arch"
+        );
+        assert_eq!(
+            parse_os_release(
+                "NAME=\"\"
+"
+            )
+            .name,
+            "Linux"
+        );
+        assert_eq!(
+            parse_os_release(
+                "NAME=A
+VERSION_ID=\"22.04\"
+VERSION_CODENAME=\"\"
+"
+            )
+            .version,
+            None
+        );
+        assert_eq!(
+            parse_os_release(
+                "NAME=A
+VERSION=\"\"
+VERSION_ID=1
+VERSION_CODENAME=x
+"
+            )
+            .version,
+            Some("1 x".to_string())
+        );
     }
 
     #[test]

@@ -353,5 +353,15 @@
     "kind": "gpu-field-unknown",
     "rust": "unknown",
     "reason": "The TS interpolated a GPU's optional subsystem ids and driver straight into the text, so a GPU listed without them printed the word for a missing value in the text a user pastes into a bug report (todo 2026-11-25, recorded as a D-20 quirk by 88.1-05). The Rust prints `unknown` for each absent field and keeps every line and key, so a GPU block has one shape whatever the probe found. The golden files stay as the TS recorded them; the harness rewrites those spellings before it compares."
+  },
+  {
+    "id": "os-release-quoted-version-id-keeps-its-quotes",
+    "file": "result.json",
+    "kind": "os-release-unquoted",
+    "rust": {
+      "OS": { "platform": "linux", "version": "22.04 jammy", "name": "Quoted" },
+      "osLine": "OS: Quoted 22.04 jammy (linux)"
+    },
+    "reason": "The TS built the version from VERSION_ID and VERSION_CODENAME without unquoting them, so VERSION_ID=\"22.04\" printed \"22.04\" jammy in the text a user pastes into a bug report (todo 2026-11-25, recorded as a D-20 quirk by 88.1-05). The Rust unquotes every os-release field it reads, then treats an empty one as absent. The case id names the TS behaviour and stays as recorded; the golden files stay as the TS recorded them, and the harness swaps the OS object and the `OS: ` line before it compares."
   }
 ]
