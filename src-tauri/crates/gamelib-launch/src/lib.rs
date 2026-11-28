@@ -1276,7 +1276,8 @@ mod tests {
         let home = FakeHome::new("launch-lib-");
         let ctx = ctx(&home);
         // The context is not online, so the game goes offline; the information context's runner starts
-        // nothing, so the system-information line says it could not be read; nothing is on the PATH.
+        // nothing, so every probe falls back (quick-261129-adp: a probe that cannot start no longer fails the
+        // read) and the system-information line carries the host's CPU with zero memory; nothing is on the PATH.
         let got = dispatch(
             "launch_prepare",
             &[prepare_args(json!({})), json!({})],
@@ -1293,8 +1294,10 @@ mod tests {
         assert_eq!(log[0]["level"], json!("info"));
         assert_eq!(log[0]["parts"], json!([["Launching", "\"A Game\" (gog)"]]));
         let text = got["log"].to_string();
+        assert!(text.contains("System Info:"), "{text}");
+        assert!(text.contains("Memory:"), "{text}");
         assert!(
-            text.contains("System information could not be read."),
+            !text.contains("System information could not be read."),
             "{text}"
         );
         // The path is the host's own, and the log is JSON text, where a Windows backslash is doubled.
