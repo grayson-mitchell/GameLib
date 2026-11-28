@@ -142,10 +142,15 @@ pub fn record_path(app_folder: &Path, runner: RunnerName, app_name: &str) -> Pat
 
 /// The one function that makes the `launches` folder, called by both of its writers ([`write_atomic`] here and
 /// `capture::create_capture`): made (0700 on unix) when missing, refused when it is a symlink or another
-/// non-directory, whichever file is written first.
+/// non-directory, whichever file is written first. An existing folder with group or other bits is tightened to
+/// 0700 (best effort, through a handle that never follows a link); off unix nothing is tightened.
 pub(crate) fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
     match std::fs::symlink_metadata(dir) {
-        Ok(meta) if meta.file_type().is_dir() => Ok(()),
+        Ok(meta) if meta.file_type().is_dir() => {
+            #[cfg(unix)]
+            tighten_dir(dir);
+            Ok(())
+        }
         Ok(_) => Err(RecordError::NotRegular),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let mut builder = std::fs::DirBuilder::new();
@@ -158,6 +163,28 @@ pub(crate) fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
             builder.create(dir).map_err(io_error)
         }
         Err(e) => Err(io_error(e)),
+    }
+}
+
+/// Tightens an existing folder with group or other bits to 0700 (the mode GameLib makes it with), the way
+/// `gamelib-store`'s `tighten_token_paths` does: only when `mode & 0o077 != 0`, and every failure is ignored, so
+/// neither a launch nor a record write fails over it. The fchmod goes through a handle opened `O_NOFOLLOW |
+/// O_DIRECTORY`, so it never acts through a link swapped in after the check.
+#[cfg(unix)]
+fn tighten_dir(dir: &Path) {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let Ok(handle) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+        .open(dir)
+    else {
+        return;
+    };
+    let Ok(meta) = handle.metadata() else {
+        return;
+    };
+    if meta.is_dir() && meta.permissions().mode() & 0o077 != 0 {
+        let _ = handle.set_permissions(std::fs::Permissions::from_mode(0o700));
     }
 }
 
@@ -471,6 +498,23 @@ mod tests {
         let mode = |p: &Path| std::fs::metadata(p).expect("meta").permissions().mode() & 0o777;
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(path.parent().expect("parent")), 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_0755_launches_folder_is_tightened_to_0700_by_a_record_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let launches = dir.path().join("launches");
+        std::fs::create_dir(&launches).expect("launches");
+        std::fs::set_permissions(&launches, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let path = record_path(dir.path(), RunnerName::Sideload, "alpha");
+        write_atomic(&path, &sample()).expect("writes");
+        let mode = std::fs::metadata(&launches)
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[test]

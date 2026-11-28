@@ -270,7 +270,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_symlinked_launches_folder_is_refused_and_nothing_is_written_through_it() {
+        use std::os::unix::fs::PermissionsExt;
         let elsewhere = tempfile::tempdir().expect("elsewhere");
+        std::fs::set_permissions(elsewhere.path(), std::fs::Permissions::from_mode(0o755))
+            .expect("chmod");
         let app = tempfile::tempdir().expect("app");
         std::os::unix::fs::symlink(elsewhere.path(), app.path().join("launches")).expect("link");
         let path = app.path().join("launches").join("gog-x.out");
@@ -282,6 +285,28 @@ mod tests {
                 .count(),
             0
         );
+        // The tighten never acts through a link: the target keeps its own mode.
+        let mode = std::fs::metadata(elsewhere.path())
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_0755_launches_folder_is_tightened_to_0700_by_the_capture_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let app = tempfile::tempdir().expect("app");
+        let launches = app.path().join("launches");
+        std::fs::create_dir(&launches).expect("launches");
+        std::fs::set_permissions(&launches, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        create_capture(&launches.join("gog-x.out")).expect("create");
+        let mode = std::fs::metadata(&launches)
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[tokio::test]
