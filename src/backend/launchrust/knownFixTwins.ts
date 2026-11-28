@@ -14,8 +14,10 @@
  * Copied verbatim from `backend/knownFixes.ts`, `backend/knownFixLaunch.ts`, `backend/knownFixOverlays.ts` and
  * `backend/knownFixOverlayArchive.ts` with their private helpers (`readFixesFileWithin`, `filterTier1KnownFixes`,
  * `filterTier2Profile`, `isValidExeOverrideShape`, `resolveKnownFixExeOverride`, the key lists, the tar
- * header helpers), and never edited to fix a quirk: a twin that differs from a golden is a todo, not an edit to
- * either side (D-20). Only the exports changed (`filterTier1KnownFixes`, `filterTier2Profile`,
+ * header helpers), and never edited to fix a quirk alone: a twin that differs from a golden is a todo, not an edit to
+ * either side (D-20). It changes together with its Rust owner and a named golden delta when the behaviour is
+ * decided (`readFixesFileWithin`: quick 261129-cn3, delta `sideload-has-no-fix-file`). Only the exports changed
+ * (`filterTier1KnownFixes`, `filterTier2Profile`,
  * `isValidExeOverrideShape` and `resolveKnownFixExeOverride` are private here, `readKnownFixLaunchOverrides` is
  * named `readKnownFixLaunchOverridesSync` so it is never confused with the async shim of the same job, and the
  * readers and helpers nothing synchronous calls were not copied).
@@ -128,7 +130,11 @@ function readFixesFileWithin(
   suffix: string,
   layerLabel?: string
 ): unknown {
-  const fixPath = resolve(dir, `${appName}-${storeMap[runner]}${suffix}`)
+  // quick 261129-cn3: a runner with no store word (`sideload`) has no fix file, as in the Rust owner
+  // (`gamelib-knownfix` `read_within`). Before any name is built, so nothing is resolved, opened or logged.
+  const store = storeMap[runner]
+  if (store === undefined) return null
+  const fixPath = resolve(dir, `${appName}-${store}${suffix}`)
 
   // WR-06 (34.2-REVIEW.md round 1): `appName` arrives as a free string from the
   // renderer via the `getKnownFixes` channel. `join`/`resolve` NORMALISE `..`

@@ -20,7 +20,8 @@
  * state) and the named cases, one per `it` / `test` title of the seven reader test files, id
  * `<file-stem>--<slug(title)>` (the census in the oracle test proves none is missing), plus a few
  * named incident cases that have no test of their own (traversal forms, a remote layer carrying
- * tier-2 keys, a sideload runner).
+ * tier-2 keys, a sideload runner; the readers no longer open a sideload runner's `-undefined` seeds, see the
+ * delta `sideload-has-no-fix-file` in `reader/deltas.json`).
  */
 import type { Runner } from 'common/types'
 import type { SeedEntry } from 'backend/testUtils/engineWineOracle/harness'
@@ -66,7 +67,10 @@ export const LAYER_DIR: Readonly<Record<Layer, string>> = {
 }
 const LAYERS: readonly Layer[] = ['local', 'bundled', 'remote']
 
-/** The filename suffix `storeMap` gives each runner; `sideload` has none and so reads `-undefined`. */
+/**
+ * The filename suffix `storeMap` gave each runner. `sideload` has no store word; its seeds keep the `-undefined`
+ * name because that is the stray file the readers read until quick 261129-cn3 and now never open.
+ */
 const STORE: Readonly<Record<Runner, string>> = {
   legendary: 'epic',
   gog: 'gog',
