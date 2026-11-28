@@ -405,6 +405,24 @@ pub fn refresh_members(ctx: &LaunchCtx, id: SessionId, entry: &GameEntry) {
     }
 }
 
+/// An adopted game's tree as the exit watch last saw it (88.3 WR-01): the record's member list is replaced by
+/// `members` when it differs, so a second crash still finds the members a leader that has since exited left
+/// behind. The writes are bounded by the number of times the member set changes.
+pub fn refresh_adopted_members(
+    ctx: &LaunchCtx,
+    id: SessionId,
+    members: Vec<gamelib_proc::adopt::Member>,
+) {
+    let _writes = ctx.sessions.lock_record_writes();
+    let members: Vec<RecordMember> = members.into_iter().map(RecordMember::from).collect();
+    let Some((path, changed)) = ctx.sessions.replace_members(id, members) else {
+        return;
+    };
+    if let Err(e) = write_atomic(&path, &changed) {
+        warn(ctx, &format!("Launch record not updated ({})", e.word()));
+    }
+}
+
 /// The quit's kill ended the session's game at `killed_at_ms`: the record says `quitKilled` and when.
 pub fn mark_quit_killed(ctx: &LaunchCtx, id: SessionId, killed_at_ms: u64) {
     let _writes = ctx.sessions.lock_record_writes();

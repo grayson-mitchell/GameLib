@@ -46,22 +46,23 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use gamelib_log::{Level, Prefix};
-use gamelib_proc::adopt::{identify, AdoptProof, Identity, Member};
+use gamelib_proc::adopt::{identify, snapshot_members, AdoptProof, Identity, Member};
+use gamelib_proc::probe;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use super::capture::{capture_files_of_launch, discard_capture, resumable_capture, tail_file};
 use super::end::GROUP_POLL;
 use super::record::{
-    is_ours_regular_file, read_record, record_path, remove_record, CaptureOffsetKeeper,
-    LaunchRecord, RecordError, RecordState,
+    is_ours_regular_file, read_record, record_path, refresh_adopted_members, remove_record,
+    CaptureOffsetKeeper, LaunchRecord, RecordError, RecordState,
 };
 use super::registry::{AdoptedEntry, EntryId, RunIds};
 use crate::ctx::LaunchCtx;
 use crate::funnel::log::LaunchLog;
 use crate::funnel::playtime::record_session_playtime;
 use crate::funnel::run::begin_session;
-use crate::funnel::session::SessionGuard;
+use crate::funnel::session::{SessionGuard, SessionId};
 use crate::runner::call_runner::RunnerHost;
 use crate::runner::script::{run_script_for_game, ScriptRunArgs};
 use crate::runner::RunnerName;
@@ -541,7 +542,7 @@ async fn watch(
         }
     };
     let end = async {
-        let over = wait_for_end(&adopted, &token).await;
+        let over = wait_for_end(&ctx, session.id(), &adopted, &token).await;
         if over {
             let _ = done_tx.send(true);
         }
@@ -599,13 +600,50 @@ async fn watch(
 }
 
 /// Polls the proof until the game is over. `false` when the shutdown token fired first.
-async fn wait_for_end(entry: &AdoptedEntry, token: &CancellationToken) -> bool {
+///
+/// "Over" is the live path's definition: the leader is gone and its group is empty. While the leader or a
+/// recorded member is alive the tree's members are read again each poll and kept in the proof and the record, so
+/// a leader that exits while its children live on (a Wine loader, a launcher that forks the game) leaves a proof
+/// that still names them. Once this run has proved the leader, a group that still has a member is a running game
+/// even if no recorded member survives: a pgid is not reissued while the group has a member (88.3 WR-01).
+async fn wait_for_end(
+    ctx: &LaunchCtx,
+    session: SessionId,
+    entry: &AdoptedEntry,
+    token: &CancellationToken,
+) -> bool {
+    let mut leader_proved = false;
     loop {
-        if matches!(identify(&entry.proof), Identity::Gone | Identity::NotOurs) {
-            return true;
+        let proof = entry.proof();
+        match identify(&proof) {
+            Identity::NotOurs => return true,
+            Identity::Leader => {
+                leader_proved = true;
+                keep_members(ctx, session, entry, &proof);
+            }
+            Identity::Member(_) => keep_members(ctx, session, entry, &proof),
+            Identity::Job => {}
+            Identity::Gone => {
+                if !(leader_proved && probe::group_alive(proof.leader_pid)) {
+                    return true;
+                }
+                keep_members(ctx, session, entry, &proof);
+            }
         }
         if cancelled_during(token, GROUP_POLL).await {
             return false;
         }
     }
+}
+
+/// Reads the group's members again and keeps them in the adopted proof and the launch record.
+fn keep_members(ctx: &LaunchCtx, session: SessionId, entry: &AdoptedEntry, proof: &AdoptProof) {
+    let members = snapshot_members(proof.leader_pid, proof.leader_pid);
+    // An empty read proves nothing (a listing that failed, or a tree that has just ended): the last known
+    // members stay.
+    if members.is_empty() || members == proof.members {
+        return;
+    }
+    entry.set_members(members.clone());
+    refresh_adopted_members(ctx, session, members);
 }

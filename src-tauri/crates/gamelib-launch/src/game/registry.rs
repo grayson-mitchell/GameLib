@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
-use gamelib_proc::adopt::AdoptProof;
+use gamelib_proc::adopt::{AdoptProof, Member};
 use gamelib_proc::kill_tree::kill_adopted_tree;
 use gamelib_proc::{GameHandle, KillOutcome};
 use tokio_util::sync::CancellationToken;
@@ -147,8 +147,10 @@ pub struct HelperEntry {
 pub struct AdoptedEntry {
     pub id: EntryId,
     pub ids: RunIds,
-    /// What `adopt::identify` was run over and what `kill_adopted_tree` proves again before it signals.
-    pub proof: AdoptProof,
+    /// What `adopt::identify` was run over and what `kill_adopted_tree` proves again before it signals. Its
+    /// members are kept current by the exit watch ([`AdoptedEntry::set_members`]), so a leader that exits while
+    /// the game's children live on still leaves a proof a Stop can act on (88.3 WR-01).
+    proof: Arc<Mutex<AdoptProof>>,
     /// When the game was adopted, in the context clock's milliseconds.
     pub started_at: u64,
     /// Held for a whole kill and its observer, and taken by the exit watch before it finishes the session, so the
@@ -160,6 +162,16 @@ pub struct AdoptedEntry {
 }
 
 impl AdoptedEntry {
+    /// The proof as it stands now.
+    pub fn proof(&self) -> AdoptProof {
+        lock(&self.proof).clone()
+    }
+
+    /// Replaces the proof's member list with the tree's members as last seen.
+    pub fn set_members(&self, members: Vec<Member>) {
+        lock(&self.proof).members = members;
+    }
+
     /// Ends the adopted tree through its proof (blocking: it polls up to `grace`). `true` when this call ended
     /// it; `false` when the proof no longer held (the game was gone or the pid is someone else's) or the watch
     /// had already finished the session.
@@ -168,7 +180,7 @@ impl AdoptedEntry {
         if self.ended.load(Ordering::SeqCst) {
             return false;
         }
-        match kill_adopted_tree(&self.proof, grace) {
+        match kill_adopted_tree(&self.proof(), grace) {
             KillOutcome::Killed => {
                 if let Some((cause, observer)) = observer {
                     observer(cause, &self.ids);
@@ -323,7 +335,7 @@ impl TrackedRegistry {
             AdoptedEntry {
                 id,
                 ids,
-                proof,
+                proof: Arc::new(Mutex::new(proof)),
                 started_at,
                 gate: Arc::new(Mutex::new(())),
                 ended: Arc::new(AtomicBool::new(false)),
@@ -405,8 +417,8 @@ impl TrackedRegistry {
             runner: e.ids.runner.clone(),
             key: e.ids.key.clone(),
             abort_id: e.ids.abort_id.clone(),
-            pid: e.proof.leader_pid,
-            stamp: Some(e.proof.leader_stamp),
+            pid: lock(&e.proof).leader_pid,
+            stamp: Some(lock(&e.proof).leader_stamp),
             started_at: e.started_at,
         });
         live.chain(adopted).collect()

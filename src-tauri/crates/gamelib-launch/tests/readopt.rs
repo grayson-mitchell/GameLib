@@ -924,6 +924,57 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
     );
 }
 
+/// 88.3 WR-01: a record written while the leader lived carries no members. When the leader later exits and
+/// its child lives on, the re-adopted game is still running (the live path's definition of over is the leader
+/// gone and the group empty); only the group's end finishes the session.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_re_adopted_game_whose_leader_exits_is_over_only_when_its_group_is() {
+    let home = FakeHome::new("readopt-leader-exit-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let pids_file = home.root().join("pids.txt");
+    let mut cmd = std::process::Command::new(STUB);
+    cmd.args([
+        "game",
+        "--pids",
+        &pids_file.to_string_lossy(),
+        "--child",
+        "--child-exit-ms",
+        "4000",
+        "--exit-after-ms",
+        "1500",
+    ])
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    home.apply(&mut cmd);
+    let mut handle = spawn_game_tracked(cmd, None).expect("spawn the game");
+    let (pid, stamp) = (handle.pid, handle.stamp.expect("the game's start stamp"));
+    strays.add(pid);
+    // The record as the funnel writes it while the leader lives: no members.
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 1, "{report:?}");
+    // The leader exits (and is reaped, so it no longer reads as alive); its child lives on.
+    handle
+        .reap_status()
+        .expect("the leader exits and is reaped");
+    assert!(!probe::is_alive(pid), "the leader is gone");
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert!(probe::group_alive(pid), "the child still lives");
+    assert!(
+        ctx.registry.games_running(),
+        "a game whose leader exited but whose group lives is still running"
+    );
+    assert!(path.exists(), "its record stays while the group lives");
+    wait_async("the session to finish after the group ends", || {
+        !ctx.registry.games_running() && !path.exists()
+    })
+    .await;
+}
+
 /// 88.3 WR-02: a Play on the game while the owed script runs writes its own `running` record to the same path.
 /// The owed task's cleanup must not remove it.
 #[cfg(unix)]

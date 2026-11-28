@@ -13,7 +13,7 @@
 //! run sleeps one poll period through `cancelled_during` and tries again.
 
 use std::process::ExitStatus;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gamelib_proc::probe;
 use tokio_util::sync::CancellationToken;
@@ -61,8 +61,9 @@ pub async fn wait_end(entry: &GameEntry, end: GameEnd, shutdown: &CancellationTo
     wait_end_observed(entry, end, shutdown, &mut || {}).await
 }
 
-/// [`wait_end`] with an observer (88.3-07, Pitfall 10): `on_group_alive` is called each time the leader is gone
-/// and the group still lives (once right after the leader's exit, then every [`GROUP_POLL`]), so the caller can
+/// [`wait_end`] with an observer (88.3-07, Pitfall 10): `on_group_alive` is called every [`GROUP_POLL`] while the
+/// leader lives, and each time the leader is gone and the group still lives (once right after the leader's exit,
+/// then every [`GROUP_POLL`]), so the caller can
 /// keep a proof of the members of a tree whose leader has already left (the Wine loader). It runs on this
 /// task, so it must be short and bounded; the launch record's rewrite is (it writes only when the member set
 /// changed).
@@ -74,7 +75,14 @@ pub async fn wait_end_observed(
 ) -> Ended {
     let game = &entry.handle;
     let pid = entry.pid;
+    // The observer also looks while the leader lives (once per group poll), so a record written for a game whose
+    // leader later exits already names the members it will leave behind (88.3 WR-01).
+    let mut next_look = Instant::now();
     while probe::is_alive(pid) {
+        if Instant::now() >= next_look {
+            on_group_alive();
+            next_look = Instant::now() + GROUP_POLL;
+        }
         if cancelled_during(shutdown, LEADER_POLL).await {
             return Ended::Shutdown;
         }
