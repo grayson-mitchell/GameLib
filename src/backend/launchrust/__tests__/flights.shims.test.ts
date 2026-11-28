@@ -134,6 +134,19 @@ describe('createRustLaunchFlights', () => {
     expect(fake.heldKeys()).toEqual([])
   })
 
+  it('a leader that settles no value ends its flight with null, so the key is released (88.3 WR-06)', async () => {
+    const { fake, flights } = build()
+    await expect(
+      flights.singleFlightLaunch('steam', '7', jest.fn(), () =>
+        Promise.resolve(undefined)
+      )
+    ).resolves.toBeUndefined()
+    expect(fake.sent.at(-1)?.args).toEqual([
+      { flightId: expect.any(String), result: null }
+    ])
+    expect(fake.heldKeys()).toEqual([])
+  })
+
   it('keeps different keys apart', async () => {
     const { flights } = build()
     const run = jest.fn().mockResolvedValue(true)

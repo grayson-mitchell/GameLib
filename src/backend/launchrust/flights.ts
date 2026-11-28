@@ -120,13 +120,18 @@ export function createRustLaunchFlights(deps: {
     let result: unknown = REJECTED_MARKER
     try {
       const value = await run()
-      result = value
+      // `undefined` cannot cross the wire (JSON drops the key and Rust refuses an `end` with no `result`, which
+      // would leave the key in flight until the sidecar exits), so a leader that settles no value ends with
+      // `null`. The leader's own return stays `undefined`; its joiners read `null`.
+      result = value === undefined ? null : value
       return value
     } finally {
       try {
         await launchFlightEnd(deps.transport(), { flightId, result })
       } catch (error) {
-        // The leader's own outcome wins. Rust releases a sidecar-led flight at sidecar EOF, so a lost `end` is bounded.
+        // The leader's own outcome wins. A lost `end` leaves the key led until Rust releases it at sidecar EOF (app
+        // quit): every later Play of that game joins and waits, so the consequence is bounded by the app's life, not
+        // by a timer. The warning line is what names it.
         deps.warn?.([
           `launch single flight ${key.runner}:${key.appName}: end failed`,
           error
