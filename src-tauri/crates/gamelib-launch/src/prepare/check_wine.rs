@@ -24,9 +24,11 @@
 //! [`super::dialogs::LaunchDialogs`]: a dismissal is "No" (the last button, as the TS `showMessageBox` mapped it,
 //! T-88.1-34), and a context with no dialog source answers every question as a dismissal.
 //!
-//! D-20 quirks kept as the TS has them (todos filed by 88.1-04): `isMacSonomaOrHigher` tests the Darwin major
-//! against 14, so Ventura gets the Game Porting Toolkit; and a failed alternative-wine discovery escapes
-//! `checkWineBeforeLaunch` as a failure (an `Err`, where `downloadDefaultWine` catches and logs it).
+//! D-20 quirk kept as the TS has it (todo filed by 88.1-04): `isMacSonomaOrHigher` tests the Darwin major against
+//! 14, so Ventura gets the Game Porting Toolkit. A failed alternative-wine discovery is no wine found since quick
+//! 261128-tot: it is logged as fixed text with the discovery's category word, the way `downloadDefaultWine` logs its
+//! own, and the check goes on to the default-wine download as for an empty list. The TS let it escape as a
+//! rejection, and the change is the delta `discovery-rejection-is-no-wine-found` in `golden/check_wine/deltas.json`.
 
 use gamelib_engine::ctx::Platform;
 use gamelib_wine::wine_cmd::valid::is_mac_sonoma_or_higher;
@@ -260,8 +262,8 @@ pub async fn download_default_wine(
     }
 }
 
-/// `checkWineBeforeLaunch`. `Err` is a fixed reason: `bad-args` for a game wine that is not an object, `failed` for
-/// an alternative-wine discovery that failed, which the TS let escape as a rejection (D-20).
+/// `checkWineBeforeLaunch`. `Err` is the fixed reason `bad-args` for a game wine that is not an object. A failed
+/// alternative-wine discovery is no wine found: logged, then the default-wine download (quick 261128-tot).
 pub async fn check_wine_before_launch(
     ctx: &LaunchCtx,
     deps: &dyn PrepareDeps,
@@ -269,7 +271,6 @@ pub async fn check_wine_before_launch(
     host: &WineHost,
 ) -> Result<CheckWineReply, &'static str> {
     const BAD_ARGS: &str = "bad-args";
-    const FAILED: &str = "failed";
 
     if !args.wine_version.is_object() {
         return Err(BAD_ARGS);
@@ -327,7 +328,17 @@ pub async fn check_wine_before_launch(
         return Ok(CheckWineReply::stays(false, log));
     }
 
-    let alternatives = deps.discover_alternative_wine().await.map_err(|_| FAILED)?;
+    // `Err` is a category word of the discovery, never a path or an error text.
+    let alternatives = match deps.discover_alternative_wine().await {
+        Ok(found) => found,
+        Err(reason) => {
+            log_error(
+                ctx,
+                &format!("Error when looking for an alternative wine version Error: {reason}"),
+            );
+            Vec::new()
+        }
+    };
     let first = alternatives.into_iter().next();
     let first_is_valid = first.as_ref().is_some_and(|wine| deps.valid_wine(wine));
 

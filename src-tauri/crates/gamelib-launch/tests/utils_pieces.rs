@@ -1137,7 +1137,8 @@ fn a_rejected_discovery_is_no_wine_found_and_the_default_download_carries_the_la
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
-    let line = "log:error:Error when looking for an alternative wine version Error: discovery-failed";
+    let line =
+        "log:error:Error when looking for an alternative wine version Error: discovery-failed";
     assert_eq!(timeline.iter().filter(|entry| *entry == line).count(), 1);
     let first_discovery = timeline
         .iter()
