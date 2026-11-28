@@ -32,5 +32,19 @@
       true
     ],
     "rejected": "wine discovery failed"
+  },
+  {
+    "seq": 5,
+    "channel": "wine_manager_refresh",
+    "args": [
+      true
+    ],
+    "reply": null
+  },
+  {
+    "seq": 6,
+    "channel": "wine_manager_list",
+    "args": [],
+    "reply": null
   }
 ]

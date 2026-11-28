@@ -21,9 +21,12 @@
 //! compares the answer, the wine the caller ends up with, the settings writes (which Rust returns as data, never
 //! writes), the dialogs with their answers, the per-game log lines, and the in-process calls, the dialogs and the
 //! backend log lines in the one order the TS made them (each golden entry carries a `seq` from one counter, so the
-//! three are merged by it and compared as one timeline). Replay-level differences, each required to be used by a
-//! case or the test fails: `discovery-rejection-fixed-reason` (the TS let the discovery's rejection escape with its
-//! text; Rust answers the fixed reason `failed`). The backend log lines are compared by level and text; the line
+//! three are merged by it and compared as one timeline). The one documented difference is
+//! `discovery-rejection-is-no-wine-found` in `golden/check_wine/deltas.json` (quick 261128-tot): the TS let a
+//! rejected alternative-wine discovery escape `checkWineBeforeLaunch`, and Rust treats it as no wine found, so the
+//! one case that scripts it, `check-alternatives-discovery-rejects`, holds hand-edited outputs over the input the
+//! TS recorded. A documented delta no case uses, or a used one not documented, fails the test. The backend log
+//! lines are compared by level and text; the line
 //! prefix (`Backend`) is the shell log's, not the crate's.
 
 use std::collections::BTreeSet;
@@ -71,10 +74,8 @@ const CHECK_WINE_FLOOR: usize = 49;
 /// is not listed, so a new kind cannot be counted without being compared.
 const CHECK_WINE_CALLS: [&str; 2] = ["check", "download"];
 
-/// The replay difference `golden/check_wine` documents at test level (`deltas.json` stays empty): the TS let a
-/// rejected alternative-wine discovery escape `checkWineBeforeLaunch` with the rejection's text; Rust answers the
-/// fixed reason `failed` and never the text.
-const REJECTION_DELTA: &str = "discovery-rejection-fixed-reason";
+/// The delta `golden/check_wine/deltas.json` documents.
+const NO_WINE_FOUND_DELTA: &str = "discovery-rejection-is-no-wine-found";
 
 /// The `call.op` kinds this file replays. The test fails when `cases.json` holds a kind that is not listed, so
 /// a new kind cannot be counted without being compared.
@@ -773,25 +774,12 @@ fn golden_writes(dir: &Path) -> Vec<Value> {
         .collect()
 }
 
-fn replay_check_wine(case: &Value, used: &mut BTreeSet<&'static str>) -> Result<(), String> {
-    let id = case["id"].as_str().unwrap();
-    let dir = check_wine_dir().join("expected").join(id);
-    let input = read_json(&dir.join("input.json"));
+/// Script the deps from one case's `input.json`: the validity of every wine listed, the discovery replies, the stored
+/// release list, the install answer, the default wine and the observer that records each call into the timeline.
+fn script_deps(deps: &mut ScriptedPrepareDeps<'_>, input: &Value, timeline: &Timeline) {
     let scripted = &input["scripted"];
-    let rig = CheckRig::new(
-        platform_named(input["platform"].as_str().unwrap()),
-        scripted_answers(&input),
-    );
-    let host = WineHost {
-        darwin_release: input["osRelease"].as_str().map(str::to_string),
-        ..WineHost::default()
-    };
-    let game_wine_value = input["storedSettings"]["wineVersion"].clone();
-    let game_wine = wine_of(&game_wine_value);
+    let game_wine = wine_of(&input["storedSettings"]["wineVersion"]);
     let default_wine = wine_of(&input["globalSettings"]["wineVersion"]);
-    let app_name = input["gameInfo"]["app_name"].as_str().unwrap().to_string();
-
-    let mut deps = ScriptedPrepareDeps::new(&rig.ctx, &host);
     deps.unlisted_wines_valid = false;
     let valid: Vec<&str> = scripted["validWines"]
         .as_array()
@@ -827,8 +815,28 @@ fn replay_check_wine(case: &Value, used: &mut BTreeSet<&'static str>) -> Result<
         deps.install_reply = answer.to_string();
     }
     deps.default_wine = Some(default_wine);
-    let timeline = rig.timeline.clone();
+    let timeline = timeline.clone();
     deps.observer = Some(Box::new(move |call| push(&timeline, call_entry(call))));
+}
+
+fn replay_check_wine(case: &Value, used: &mut BTreeSet<&'static str>) -> Result<(), String> {
+    let id = case["id"].as_str().unwrap();
+    let dir = check_wine_dir().join("expected").join(id);
+    let input = read_json(&dir.join("input.json"));
+    let scripted = &input["scripted"];
+    let rig = CheckRig::new(
+        platform_named(input["platform"].as_str().unwrap()),
+        scripted_answers(&input),
+    );
+    let host = WineHost {
+        darwin_release: input["osRelease"].as_str().map(str::to_string),
+        ..WineHost::default()
+    };
+    let game_wine_value = input["storedSettings"]["wineVersion"].clone();
+    let app_name = input["gameInfo"]["app_name"].as_str().unwrap().to_string();
+
+    let mut deps = ScriptedPrepareDeps::new(&rig.ctx, &host);
+    script_deps(&mut deps, &input, &rig.timeline);
 
     let want_result = read_json(&dir.join("result.json"));
     let mut got_writes: Vec<Value> = Vec::new();
@@ -852,6 +860,9 @@ fn replay_check_wine(case: &Value, used: &mut BTreeSet<&'static str>) -> Result<
         };
         match runtime().block_on(check_wine_before_launch(&rig.ctx, &deps, args, &host)) {
             Ok(reply) => {
+                if scripted["alternatives"][0].get("reject").is_some() {
+                    used.insert(NO_WINE_FOUND_DELTA);
+                }
                 let wine_after = reply
                     .wine_version
                     .as_ref()
@@ -868,15 +879,7 @@ fn replay_check_wine(case: &Value, used: &mut BTreeSet<&'static str>) -> Result<
                 got_log = serde_json::to_value(&reply.log).unwrap();
                 json!({"ok": reply.ok, "wineVersionAfter": wine_after})
             }
-            Err(_) => {
-                // The TS let the rejection escape with its text; Rust answers a fixed reason.
-                if want_result["error"].is_string() {
-                    used.insert(REJECTION_DELTA);
-                    json!({"error": want_result["error"], "wineVersionAfter": game_wine_value})
-                } else {
-                    json!({"error": "failed"})
-                }
-            }
+            Err(reason) => json!({"error": reason}),
         }
     };
     if got_result != want_result {
@@ -1003,8 +1006,25 @@ fn every_golden_check_wine_case_replays() {
         failures.join("\n")
     );
     assert_eq!(compared, cases.len());
-    // A difference no case uses is itself an error.
-    assert_eq!(used, BTreeSet::from([REJECTION_DELTA]));
+
+    // The delta is documented in the slice, and a delta that no case uses is itself an error.
+    let deltas = read_json(&check_wine_dir().join("deltas.json"));
+    let documented: BTreeSet<&str> = deltas
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        documented,
+        BTreeSet::from([NO_WINE_FOUND_DELTA]),
+        "deltas.json documents exactly the no-wine-found delta"
+    );
+    assert!(
+        deltas[NO_WINE_FOUND_DELTA].as_str().unwrap().len() > 40,
+        "a delta without a reason of its own is not documented"
+    );
+    assert_eq!(used, BTreeSet::from([NO_WINE_FOUND_DELTA]));
 }
 
 #[test]
@@ -1052,4 +1072,76 @@ fn a_context_with_no_dialog_source_answers_every_question_as_a_dismissal() {
         .unwrap();
     assert!(!reply.ok);
     assert!(reply.wine_version.is_none() && !reply.persist_game_wine);
+}
+
+#[test]
+fn a_rejected_discovery_is_no_wine_found_and_the_default_download_carries_the_launch_on() {
+    // The `check-alternatives-empty-download-success` script, with its first (empty) discovery reply replaced by a
+    // failure: the check goes on into the default-wine download exactly as for an empty list.
+    let dir = check_wine_dir()
+        .join("expected")
+        .join("check-alternatives-empty-download-success");
+    let input = read_json(&dir.join("input.json"));
+    let rig = CheckRig::new(Platform::Linux, Vec::new());
+    let host = WineHost::default();
+    let mut deps = ScriptedPrepareDeps::new(&rig.ctx, &host);
+    script_deps(&mut deps, &input, &rig.timeline);
+    assert_eq!(deps.alternatives_replies.len(), 2);
+    deps.alternatives_replies[0] = Err("discovery-failed".to_string());
+
+    let game_wine_value = input["storedSettings"]["wineVersion"].clone();
+    let app_name = input["gameInfo"]["app_name"].as_str().unwrap().to_string();
+    let args = CheckWineArgs {
+        app_name: app_name.clone(),
+        runner: RunnerArg(Runner::parse("legendary").expect("a runner")),
+        wine_version: game_wine_value.clone(),
+        verbose_logs: false,
+        disable_logs: false,
+    };
+    let reply = runtime()
+        .block_on(check_wine_before_launch(&rig.ctx, &deps, args, &host))
+        .expect("a failed discovery is no wine found, not a failure");
+
+    let downloaded = wine_of(&json!({
+        "name": "Proton-CachyOS-9.0",
+        "type": "proton",
+        "bin": "/pins/wines/Proton-CachyOS-9.0/proton"
+    }));
+    assert!(reply.ok);
+    assert_eq!(reply.wine_version, Some(downloaded.clone()));
+    assert_eq!(reply.global_wine_version, Some(downloaded));
+    assert!(reply.persist_game_wine);
+
+    let wine_after = reply
+        .wine_version
+        .as_ref()
+        .map_or(game_wine_value, |wine| json!(wine));
+    assert_eq!(
+        json!({"ok": reply.ok, "wineVersionAfter": wine_after}),
+        read_json(&dir.join("result.json"))
+    );
+    let mut writes: Vec<Value> = Vec::new();
+    if let Some(wine) = &reply.global_wine_version {
+        writes.push(json!({"target": "global", "key": "wineVersion", "value": wine}));
+    }
+    if reply.persist_game_wine {
+        writes.push(json!({
+            "target": "game", "appName": app_name, "key": "wineVersion", "value": reply.wine_version
+        }));
+    }
+    assert_eq!(writes, golden_writes(&dir));
+    assert!(rig.dialogs.asked().is_empty());
+
+    let timeline = rig
+        .timeline
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let line = "log:error:Error when looking for an alternative wine version Error: discovery-failed";
+    assert_eq!(timeline.iter().filter(|entry| *entry == line).count(), 1);
+    let first_discovery = timeline
+        .iter()
+        .position(|entry| entry == "call:wine_discover_alternatives:[true]")
+        .expect("the check asked for the alternative wines");
+    assert_eq!(timeline[first_discovery + 1], line);
 }

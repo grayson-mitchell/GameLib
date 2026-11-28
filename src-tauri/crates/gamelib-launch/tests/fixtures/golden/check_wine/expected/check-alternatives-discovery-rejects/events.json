@@ -4,5 +4,17 @@
     "level": "error",
     "prefix": "Backend",
     "text": "Wine version Wine-Game-8.0 is not valid, trying another one."
+  },
+  {
+    "seq": 4,
+    "level": "error",
+    "prefix": "Backend",
+    "text": "Error when looking for an alternative wine version Error: wine discovery failed"
+  },
+  {
+    "seq": 7,
+    "level": "error",
+    "prefix": "Backend",
+    "text": "Could not find default wine version"
   }
 ]

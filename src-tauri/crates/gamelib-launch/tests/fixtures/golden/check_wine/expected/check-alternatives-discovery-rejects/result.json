@@ -1,5 +1,5 @@
 {
-  "error": "wine discovery failed",
+  "ok": false,
   "wineVersionAfter": {
     "name": "Wine-Game-8.0",
     "type": "wine",
