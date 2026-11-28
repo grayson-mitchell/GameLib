@@ -1,5 +1,6 @@
 //! `getRunnerCallWithoutCredentials` and `quoteIfNecessary`: the only producer of a runner's command line
-//! that is ever written to a log (88.2-07, D-02, T-88.2-10). An exact port of `commandRunner.ts`.
+//! that is ever written to a log (88.2-07, D-02, T-88.2-10). A port of `commandRunner.ts` whose differences are recorded in
+//! `golden/redaction/deltas.json` (quick 261129-21u).
 //!
 //! The eight flags are matched by exact array element, never by prefix, so `--code` can never swallow
 //! `--code-verifier` or the other way round. On the PowerShell branch the arguments are not array
@@ -65,26 +66,29 @@ fn wrapped_value_end(rest: &str) -> Option<usize> {
     None
 }
 
-/// The PowerShell branch of one flag: replaces the value of the first `'"<flag>"','"<value>"'` word pair in the
+/// The PowerShell branch of one flag: replaces the value of every `'"<flag>"','"<value>"'` word pair in the
 /// `-ArgumentList` string with `<redacted>` (delta `powershell-verbatim-literals`: the verbatim single-quoted
-/// shape `powershell_command` writes; the TS wrote `` "`"<flag>`"","`"<value>`"" ``). The match is lazy (the first
-/// closing text wins, see [`wrapped_value_end`]) and does not cross a line terminator; a start that cannot
-/// complete is passed over and the next occurrence of the opening text is tried. Only the first occurrence per
-/// flag is redacted, as the TS `String.replace` with a non-global regular expression did.
+/// shape `powershell_command` writes; the TS wrote `` "`"<flag>`"","`"<value>`"" ``). Each match is lazy (the
+/// first closing text wins, see [`wrapped_value_end`]) and does not cross a line terminator; a start that cannot
+/// complete is passed over and the next occurrence of the opening text is tried. Every match is replaced, left to
+/// right and without overlap, as a JavaScript `/g` replace would; the TS replaced only the first (delta
+/// `repeated-flag-equals-form-and-credential-env-redacted`, quick 261129-21u).
 fn redact_wrapped(argument_list: &str, flag: &str) -> String {
     let open = format!("'\"{flag}\"','\"");
+    let mut out = String::with_capacity(argument_list.len());
+    // `copied` is how much of the input is already in `out`; `from` is where the search resumes.
+    let mut copied = 0;
     let mut from = 0;
     while let Some(found) = argument_list[from..].find(&open) {
         let start = from + found;
         let value_start = start + open.len();
         if let Some(i) = wrapped_value_end(&argument_list[value_start..]) {
             let value_end = value_start + i;
-            return format!(
-                "{}{}{}",
-                &argument_list[..value_start],
-                REDACTED,
-                &argument_list[value_end..]
-            );
+            out.push_str(&argument_list[copied..value_start]);
+            out.push_str(REDACTED);
+            copied = value_end;
+            from = value_end;
+            continue;
         }
         // `start` is a char boundary; move one character on.
         from = start
@@ -93,21 +97,25 @@ fn redact_wrapped(argument_list: &str, flag: &str) -> String {
                 .next()
                 .map_or(1, char::len_utf8);
     }
-    argument_list.to_string()
+    out.push_str(&argument_list[copied..]);
+    out
 }
 
-/// The non-PowerShell redaction: the element after each credential flag, matched by exact element, is
-/// replaced with [`REDACTED`] (a trailing flag grows the list, as the TS array assignment does). Runs on
-/// the unwrapped arguments, whatever the runner is called.
+/// The non-PowerShell redaction: the element after every element equal to a credential flag, in the argv as
+/// given, is replaced with [`REDACTED`] (a trailing flag grows the list, as the TS array assignment does). The
+/// TS redacted only the element after the first occurrence of each flag; every occurrence is redacted here
+/// (delta `repeated-flag-equals-form-and-credential-env-redacted`, quick 261129-21u). Runs on the unwrapped
+/// arguments, whatever the runner is called.
 pub fn redact_parts(command: &[String]) -> Vec<String> {
     let mut modified: Vec<String> = command.to_vec();
-    for flag in SENSITIVE_FLAGS {
-        let Some(position) = modified.iter().position(|part| part == flag) else {
+    // Decide from the input slice, so a redacted value is never re-tested as a flag.
+    for (index, part) in command.iter().enumerate() {
+        if !SENSITIVE_FLAGS.contains(&part.as_str()) {
             continue;
-        };
+        }
         // JavaScript assigns past the end by growing the array.
-        if position + 1 < modified.len() {
-            modified[position + 1] = REDACTED.to_string();
+        if index + 1 < modified.len() {
+            modified[index + 1] = REDACTED.to_string();
         } else {
             modified.push(REDACTED.to_string());
         }
@@ -453,6 +461,45 @@ mod tests {
             ("KEEP2".to_string(), "x".to_string()),
         ];
         assert_eq!(changed_env_names(&env, &own), vec!["OPT", "KEEP2"]);
+    }
+
+    #[test]
+    fn every_occurrence_of_a_repeated_flag_is_redacted_on_both_branches() {
+        assert_eq!(
+            line(
+                &["auth", "--code", "s3cret-one", "--code", "s3cret-two"],
+                "r"
+            ),
+            "r auth --code <redacted> --code <redacted>"
+        );
+        assert_eq!(
+            redact_parts(&argv(&[
+                "auth",
+                "--code",
+                "s3cret-one",
+                "--code",
+                "s3cret-two"
+            ])),
+            argv(&["auth", "--code", "<redacted>", "--code", "<redacted>"])
+        );
+        assert_eq!(
+            line(&["--token", "t1", "--code", "c1", "--token", "t2"], "r"),
+            "r --token <redacted> --code <redacted> --token <redacted>"
+        );
+        // A flag that is itself the value of a flag is still a flag in the argv as given.
+        assert_eq!(
+            line(&["--code", "--code", "x"], "r"),
+            "r --code <redacted> <redacted>"
+        );
+        let list = "'\"auth\"','\"--code\"','\"s3cret-one\"','\"--code\"','\"s3cret-two\"'";
+        let got = line(&["-NoProfile", "-ArgumentList", list], "powershell");
+        assert!(!got.contains("s3cret"), "{got}");
+        assert_eq!(got.matches("<redacted>").count(), 2, "{got}");
+        assert!(got.contains("auth"), "{got}");
+        assert_eq!(
+            redact_wrapped(list, "--code"),
+            "'\"auth\"','\"--code\"','\"<redacted>\"','\"--code\"','\"<redacted>\"'"
+        );
     }
 
     #[test]
