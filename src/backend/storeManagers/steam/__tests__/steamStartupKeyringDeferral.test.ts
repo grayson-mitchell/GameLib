@@ -1,3 +1,4 @@
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import {
   createTestManagerDeps,
@@ -242,8 +243,7 @@ beforeEach(() => {
 })
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamTestDeps.steamSession.libraryState.library
-
+const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 // The boot-owned auth-unlock latches the manager under test reads (D-66.3-13): one instance for this file.
 const isSteamAuthUnlocked = () =>
   steamTestDeps.steamSession.authTrigger.isSteamAuthUnlocked()

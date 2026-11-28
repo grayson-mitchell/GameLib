@@ -1,3 +1,4 @@
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -359,7 +360,7 @@ describe('launchWithoutSteam Mac-native start failure (quick 261120-8hb)', () =>
           steamInstallRuntime: { noticeSeq: { last: 0 } },
           steamSession: {
             gameSession: { bridgeLaunchesInFlight: new Map() },
-            libraryState: { library: new Map([['10', { title: 'T' }]]) }
+            libraryState: createTestSteamLibraryState([['10', { title: 'T' }]])
           },
           appRuntime: { events: { emit: jest.fn() } }
         },

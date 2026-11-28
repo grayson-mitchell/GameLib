@@ -1,3 +1,4 @@
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { initHeadless } from 'backend/logger'
 import { createBridgeWaitNotice } from '../bridgeWaitNotice'
 
@@ -24,9 +25,9 @@ function game(
           jest.fn().mockImplementation(() => Promise.resolve(++seq)),
         steamInstallRuntime: { noticeSeq: { last: 0 } },
         steamSession: {
-          libraryState: {
-            library: new Map([['3205720', { title: 'Schedule I' }]])
-          }
+          libraryState: createTestSteamLibraryState([
+            ['3205720', { title: 'Schedule I' }]
+          ])
         }
       }
     } as never

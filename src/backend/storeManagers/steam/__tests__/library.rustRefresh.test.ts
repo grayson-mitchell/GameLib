@@ -1,6 +1,7 @@
 /**
  * Phase 79-31: the Rust Refresh input builder, known-fix catalogue enumeration and result applier.
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { withEmptyPollStatus } from 'backend/testUtils/steamPollStatusFake'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -87,7 +88,7 @@ const deps = createTestManagerDeps({
   sendFrontendMessage,
   requestRustInvoke: withEmptyPollStatus(() => Promise.resolve(undefined))
 })
-const library = deps.steamSession.libraryState.library
+const library = steamLibraryTestHandle(deps.steamSession.libraryState)
 // Typed handles: reading .set off the mocked stores trips @typescript-eslint/unbound-method.
 const storeMocks = stores as unknown as Record<
   'steamMetadataStore' | 'steamLibraryStore' | 'steamSyncStore',

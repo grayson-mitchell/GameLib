@@ -4,6 +4,7 @@
  * (gameUninstall.ts) and the real `removePerGameBridgeBottle` over real tmp bottle trees, with
  * `fakeSafetyRustInvoke` answering the two safety channels. No module is mocked.
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   existsSync,
   lstatSync,
@@ -162,7 +163,7 @@ function makeHarness(
       return Promise.resolve({ code: 0, stdout: '', stderr: '' })
     }) as ManagerDeps['spawnAsync']
   })
-  deps.steamSession.libraryState.library.set(APP_ID, {
+  steamLibraryTestHandle(deps.steamSession.libraryState).set(APP_ID, {
     runner: 'steam',
     app_name: APP_ID,
     title: TITLE,

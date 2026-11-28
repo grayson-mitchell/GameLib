@@ -3,6 +3,7 @@
  * formatMacArch32KnownFixEntry.
  */
 
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import type { KnownFixPathsDeps } from 'backend/launchrust/knownFixTwins'
@@ -34,7 +35,7 @@ const metaStore = new Map<string, Record<string, unknown>>()
 const steamMetadataStore = { get: jest.fn(), set: jest.fn() }
 // The boot-owned Steam library state the seed propagates into (D-66.3-13): one instance for this file.
 const steamSession = createTestSteamSession()
-const library = steamSession.libraryState.library
+const library = steamLibraryTestHandle(steamSession.libraryState)
 const deps = {
   sendFrontendMessage,
   steamSession,

@@ -1,3 +1,4 @@
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import * as bottlesModule from 'backend/enginewine/bottles'
 import * as prepareBottleModule from '../engine/prepareBottle'
 import * as engineSyncModule from '../engine/engineSync'
@@ -536,7 +537,7 @@ const steamTestDeps = createTestManagerDeps({
 })
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamTestDeps.steamSession.libraryState.library
+const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 const pendingFetches = steamTestDeps.steamSession.libraryState.pendingFetches
 // The boot-owned per-session game maps (D-66.3-13): one instance for this file, cleared between cases.
 const gameSession = steamTestDeps.steamSession.gameSession

@@ -1,3 +1,4 @@
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { fsBackedSteamFiles } from '../localFiles/__tests__/fixtures/stubRustSteamFiles'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import {
@@ -64,7 +65,7 @@ const steamTestDeps = createTestManagerDeps({
 })
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamTestDeps.steamSession.libraryState.library
+const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 // The boot-owned in-flight map is a plain object, so the per-session probe is spied on the instance (D-66.3-13).
 const inFlightSpy = () =>
   jest.spyOn(steamTestDeps.steamSession.gameSession, 'isNativeInstallInFlight')

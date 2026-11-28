@@ -135,6 +135,10 @@ jest.mock('backend/utils/os/path', () => ({
 }))
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
+import {
+  steamLibraryTestHandle,
+  type SteamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
 import { bootFresh, writeInvoke, writeSend } from './helpers/sidecarHarness'
 import { UNPORTED_CHANNEL_MARKER } from 'common/types/sidecarTransport'
 import type { AppSettings, GameSettings } from 'common/types'
@@ -145,7 +149,7 @@ import type { AppSettings, GameSettings } from 'common/types'
 // boot() then boots without a second reset.
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
-let steamLibrary: Map<string, import('common/types').GameInfo>
+let steamLibrary: SteamLibraryTestHandle
 let mockedHasExecutable: typeof import('backend/utils/os/path').hasExecutable
 let mockedGlobalConfigGet: jest.Mock
 let mockedGameConfigGet: jest.Mock
@@ -159,7 +163,7 @@ function freshRegistry(): void {
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
   ).createTestSteamSession()
-  steamLibrary = steamSession.libraryState.library
+  steamLibrary = steamLibraryTestHandle(steamSession.libraryState)
   ;({ hasExecutable: mockedHasExecutable } = require('backend/utils/os/path'))
   const { createGlobalConfig } = require('backend/config')
   const { gameConfigFor } = require('backend/game_config')

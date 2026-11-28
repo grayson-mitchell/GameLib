@@ -1,3 +1,7 @@
+import {
+  createTestSteamLibraryState,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -53,7 +57,7 @@ describe('detectSteamUpdates', () => {
     )
   const lib = (...ids: string[]) =>
     ids.forEach((id) =>
-      deps.steamSession.libraryState.library.set(id, {
+      steamLibraryTestHandle(deps.steamSession.libraryState).set(id, {
         is_installed: true
       } as never)
     )
@@ -89,7 +93,7 @@ describe('detectSteamUpdates', () => {
     deps = {
       config: { getSettings: () => ({ defaultSteamPath: root }) },
       paths: { userHome: root },
-      steamSession: { libraryState: { library: new Map() } },
+      steamSession: { libraryState: createTestSteamLibraryState() },
       anonymousClient: {
         get: jest.fn().mockResolvedValue({ getProductInfo })
       },

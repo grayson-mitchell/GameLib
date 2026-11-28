@@ -1,3 +1,4 @@
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   createTestManagerDeps,
   createInertSteamProcesses,
@@ -32,8 +33,7 @@ const steamTestDeps = createTestManagerDeps({
 })
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamTestDeps.steamSession.libraryState.library
-
+const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 // ── Logger mock (factory form — prevents transitive fs-extra native crash) ───
 // steam/games.ts imports the shared shortcuts module, whose import graph does not load under
 // this file's mocks (quick 261026-c7r).

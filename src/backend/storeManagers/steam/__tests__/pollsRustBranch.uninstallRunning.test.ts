@@ -1,3 +1,4 @@
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import * as logger from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
 import {
@@ -36,7 +37,7 @@ function makeDeps(result: unknown = null) {
     stores: { steam: { steamMetadataStore: { get: () => undefined } } },
     libraryManagers: { steam: { launchWatches: new Map() } },
     steamSession: {
-      libraryState: { library: new Map([['10', { title: 'Ten' }]]) }
+      libraryState: createTestSteamLibraryState([['10', { title: 'Ten' }]])
     },
     steamInstallRuntime: { noticeSeq: { last: 0 } }
   } as unknown as ManagerDeps

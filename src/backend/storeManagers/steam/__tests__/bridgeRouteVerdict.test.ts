@@ -1,3 +1,4 @@
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import {
   createTestManagerDeps,
@@ -37,7 +38,7 @@ const steamTestDeps = createTestManagerDeps({
 })
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamTestDeps.steamSession.libraryState.library
+const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 const pendingFetches = steamTestDeps.steamSession.libraryState.pendingFetches
 
 jest.mock('backend/logger', () => ({

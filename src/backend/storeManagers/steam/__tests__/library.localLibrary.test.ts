@@ -1,3 +1,4 @@
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   createTestManagerDeps,
   createTestStores
@@ -25,7 +26,7 @@ const deps = createTestManagerDeps({
   sendFrontendMessage,
   stores: createTestStores({ steam: steamStoresModule })
 })
-const library = deps.steamSession.libraryState.library
+const library = steamLibraryTestHandle(deps.steamSession.libraryState)
 const { steamLibraryStore } = steamStoresModule
 
 const game = (app_name: string, is_installed: boolean) =>

@@ -243,6 +243,10 @@ jest.mock('../../dialog/dialog', () => ({
 }))
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
+import {
+  steamLibraryTestHandle,
+  type SteamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -268,7 +272,7 @@ let findBridgeInstallBottle: typeof import('../../storeManagers/steam/bridgeBott
 let resolveInstallRoot: typeof import('../../storeManagers/steam/library/installRoot').resolveInstallRoot
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
-let steamLibraryMap: Map<string, import('common/types').GameInfo>
+let steamLibraryMap: SteamLibraryTestHandle
 let SteamGame: typeof import('../../storeManagers/steam/games').default
 let showDialogBoxModalAuto: typeof import('../../dialog/dialog').showDialogBoxModalAuto
 let notify: typeof import('../../dialog/dialog').notify
@@ -301,7 +305,7 @@ function freshRegistry(): void {
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
   ).createTestSteamSession()
-  steamLibraryMap = steamSession.libraryState.library
+  steamLibraryMap = steamLibraryTestHandle(steamSession.libraryState)
   SteamGame = require('../../storeManagers/steam/games').default
   ;({ showDialogBoxModalAuto, notify } = require('../../dialog/dialog'))
   loggerModule = require('../../logger')

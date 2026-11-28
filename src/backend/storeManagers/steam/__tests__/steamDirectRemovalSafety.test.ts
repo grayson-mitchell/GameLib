@@ -6,6 +6,7 @@
  *
  * Plan 82-09 task 2 extends it with the copy-removal pre-check (`removeCopyViaRust`).
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   existsSync,
   mkdirSync,
@@ -144,7 +145,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
     deps.steamBottle.getSteamBottleSettings().wineCrossoverBottle
   const steamapps = getBottleSteamappsDir(paths, bottleName)
   mkdirSync(join(steamapps, 'common'), { recursive: true })
-  deps.steamSession.libraryState.library.set(APP_ID, {
+  steamLibraryTestHandle(deps.steamSession.libraryState).set(APP_ID, {
     runner: 'steam',
     app_name: APP_ID,
     title: TITLE,
@@ -198,7 +199,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
     mkdirSync(installDir, { recursive: true })
     writeFileSync(join(installDir, 'Hoard.exe'), 'binary-stub')
     writeFileSync(manifestPath, '"AppState"\n{\n}\n')
-    h.deps.steamSession.libraryState.library.set(APP_ID, {
+    steamLibraryTestHandle(h.deps.steamSession.libraryState).set(APP_ID, {
       ...h.deps.steamSession.libraryState.library.get(APP_ID),
       install: { install_path: installDir }
     } as SteamGameInfo)

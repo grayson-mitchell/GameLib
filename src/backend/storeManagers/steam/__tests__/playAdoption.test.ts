@@ -4,6 +4,7 @@
  * steampoll_adoption_read, and a clock whose sleep advances time at once. Only the notification,
  * the status sender, the launch watcher and i18next are mocked.
  */
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -185,9 +186,9 @@ function harness(options: {
     sendFrontendMessage: jest.fn(),
     appRuntime: {},
     steamSession: {
-      libraryState: {
-        library: new Map([[APP_ID, { title: 'Dota 2' }]])
-      },
+      libraryState: createTestSteamLibraryState([
+        [APP_ID, { title: 'Dota 2' }]
+      ]),
       gameSession: {
         bridgeLaunchBottles: new Map<string, { bottle: string }>(
           Object.entries(options.bridgeLaunched ?? {}).map(([id, bottle]) => [

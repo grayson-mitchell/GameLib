@@ -2,6 +2,7 @@
  * Phase 79-36: on macOS with cm=rust and a Refresh grant, refresh() tries the Mac Steam source
  * (steamcm_refresh with source macSteam) before any lease acquire and falls back to the CM path.
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   createTestManagerDeps,
   createTestStores
@@ -174,7 +175,7 @@ describe('refresh() Mac Steam path', () => {
     jest.clearAllMocks()
     env.isMac = true
     persistedId.mockReturnValue(ID)
-    deps.steamSession.libraryState.library.clear()
+    steamLibraryTestHandle(deps.steamSession.libraryState).clear()
     arm()
     stores.steamMetadataStore.entries.mockReturnValue([])
     stores.steamLibraryStore.get.mockReturnValue([])

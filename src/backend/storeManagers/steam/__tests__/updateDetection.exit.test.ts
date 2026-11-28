@@ -1,6 +1,7 @@
 /**
  * Sidecar exit contract: detectSteamUpdates leaves no timer behind, on a fast answer or a hang.
  */
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -50,7 +51,9 @@ describe('detectSteamUpdates exit contract', () => {
       config: { getSettings: () => ({ defaultSteamPath: dir }) },
       paths: { userHome: dir },
       steamSession: {
-        libraryState: { library: new Map([['101', { is_installed: true }]]) }
+        libraryState: createTestSteamLibraryState([
+          ['101', { is_installed: true }]
+        ])
       },
       anonymousClient: { get: () => Promise.resolve({ getProductInfo }) },
       runner: { run: jest.fn() },

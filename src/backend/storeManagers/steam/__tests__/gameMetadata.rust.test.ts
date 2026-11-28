@@ -1,6 +1,7 @@
 /**
  * Phase 79-32 (D-12): the lazy per-game enrichment and the install-size estimate on cm=rust.
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import type { SteamGameInfo } from 'common/types/steam'
 
@@ -32,7 +33,6 @@ const entry = { art_cover: 'c', art_square: 's', extra: { reqs: [] } }
 
 function setup(rust: unknown) {
   const metaStore = new Map<string, unknown>()
-  const library = new Map<string, SteamGameInfo>()
   const pending = new Set<string>()
   const sent: Array<[string, unknown]> = []
   const requestRustInvoke = jest.fn().mockImplementation(() => rust)
@@ -43,6 +43,13 @@ function setup(rust: unknown) {
     }) as never
   })
   const release = jest.fn()
+  const libraryState = {
+    ...base.steamSession.libraryState,
+    pendingFetches: pending,
+    acquireMetadataSlot: () => Promise.resolve(undefined),
+    releaseMetadataSlot: release
+  }
+  const library = steamLibraryTestHandle(libraryState)
   const deps = {
     ...base,
     stores: {
@@ -57,13 +64,7 @@ function setup(rust: unknown) {
     },
     steamSession: {
       ...base.steamSession,
-      libraryState: {
-        ...base.steamSession.libraryState,
-        library,
-        pendingFetches: pending,
-        acquireMetadataSlot: () => Promise.resolve(undefined),
-        releaseMetadataSlot: release
-      }
+      libraryState
     }
   }
   const steamGame = { appId: APP_ID, deps } as unknown as SteamGame

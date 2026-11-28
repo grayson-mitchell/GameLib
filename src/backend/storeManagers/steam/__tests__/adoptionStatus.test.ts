@@ -4,6 +4,7 @@
  * requestRustInvoke, the real launch single-flight and a clock whose sleep advances time at once.
  * Only the status sender and i18next are spied.
  */
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -331,7 +332,9 @@ function harness(
     sendFrontendMessage,
     appRuntime: { launchFlights: flights },
     steamSession: {
-      libraryState: { library: new Map([[APP_ID, { title: 'Dota 2' }]]) },
+      libraryState: createTestSteamLibraryState([
+        [APP_ID, { title: 'Dota 2' }]
+      ]),
       gameSession: {
         bridgeLaunchBottles: new Map<string, { bottle: string }>(
           Object.entries(options.bridgeLaunched ?? {}).map(([id, bottle]) => [

@@ -1,3 +1,4 @@
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import * as logger from 'backend/logger'
@@ -39,7 +40,7 @@ function makeDeps(handler: (channel: string) => unknown = () => null) {
       getSteamBottleSettings: () => ({ wineCrossoverBottle: 'GameLibSteam' })
     },
     steamSession: {
-      libraryState: { library: new Map([['10', { title: 'Ten' }]]) }
+      libraryState: createTestSteamLibraryState([['10', { title: 'Ten' }]])
     },
     stores: {
       steam: {

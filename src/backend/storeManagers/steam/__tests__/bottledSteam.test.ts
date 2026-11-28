@@ -8,6 +8,7 @@
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import {
   existsSync,
@@ -118,7 +119,7 @@ const mockedRunWineCommand = jest.fn()
 const mockedAppHide = jest.fn()
 // The boot-owned Steam library state the dispatch reads (D-66.3-13): one instance for this file.
 const steamSession = createTestSteamSession()
-const library = steamSession.libraryState.library
+const library = steamLibraryTestHandle(steamSession.libraryState)
 // quick/261016-t3e: the 'launch' verb starts a process monitor fire-and-forget; the monitors are
 // recording fakes so the launch-verb wiring assertion can observe the call without exercising the
 // real polling loop (that has its own dedicated bottleProcessMonitor.test.ts). The raise loop is a

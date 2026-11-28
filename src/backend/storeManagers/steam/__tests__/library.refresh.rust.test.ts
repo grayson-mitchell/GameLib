@@ -1,6 +1,7 @@
 /**
  * Phase 79-31: refresh() on cm=rust is one steamcm_refresh call plus TS persistence.
  */
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   createTestManagerDeps,
   createTestStores
@@ -166,7 +167,7 @@ describe('refresh() with cm=rust', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     env.isMac = false
-    deps.steamSession.libraryState.library.clear()
+    steamLibraryTestHandle(deps.steamSession.libraryState).clear()
     arm()
     stores.steamMetadataStore.entries.mockReturnValue([])
     stores.steamLibraryStore.get.mockReturnValue([])

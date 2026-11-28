@@ -1,3 +1,4 @@
+import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import * as logger from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
 import {
@@ -34,7 +35,7 @@ function makeDeps(result: unknown = null) {
       getSteamBottleSettings: () => ({ wineCrossoverBottle: 'GameLibSteam' })
     },
     steamSession: {
-      libraryState: { library: new Map([['10', { title: 'Ten' }]]) }
+      libraryState: createTestSteamLibraryState([['10', { title: 'Ten' }]])
     },
     sendFrontendMessage: send
   } as unknown as ManagerDeps
