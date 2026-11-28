@@ -1717,6 +1717,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "game-merged-streams",
         "general-log-paths-and-env-reduced",
         "powershell-verbatim-literals",
+        "powershell-windows-quoted-arguments",
         "general-log-launch-form",
         "result-trimmed-once",
         "result-window-bytes",
@@ -1803,6 +1804,47 @@ fn the_powershell_delta_rewrites_the_recorded_wrapper() {
         "recorded runner strings changed ({cases} cases)"
     );
     assert_eq!(cases, 9, "cases holding a rewritten string");
+}
+
+/// The recorded PowerShell words in the runner goldens (pinned: a different count means the recordings moved).
+/// The oracle in `tests/ps_oracle/mod.rs` keeps a recorded value byte for byte, which is right only while no
+/// recorded word holds a backslash or a double quote; a recording that does needs the oracle to learn the Windows
+/// quoting rule (the delta `powershell-windows-quoted-arguments`) first.
+const RECORDED_POWERSHELL_WORDS: usize = 236;
+
+#[test]
+fn no_recorded_powershell_word_holds_a_backslash_or_a_double_quote() {
+    let mut words = 0usize;
+    for entry in std::fs::read_dir(fixtures().join("golden/runner/expected")).expect("expected dir")
+    {
+        let dir = entry.expect("entry").path();
+        for name in [
+            "spawns.json",
+            "result.json",
+            "logFrames.json",
+            "events.json",
+        ] {
+            let path = dir.join(name);
+            if !path.is_file() {
+                continue;
+            }
+            let mut strings = Vec::new();
+            all_strings(&read_json(&path), &mut strings);
+            for text in strings {
+                for value in ps_oracle::recorded_inner_values(&text) {
+                    assert!(
+                        !value.contains('\\') && !value.contains('"'),
+                        "{path:?} holds a recorded PowerShell word with a backslash or a double quote: {value}"
+                    );
+                    words += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        words, RECORDED_POWERSHELL_WORDS,
+        "recorded PowerShell words"
+    );
 }
 
 /// The recorded result strings (a stdout or a stderr) and error-handler texts the `result-trimmed-once` delta

@@ -292,18 +292,52 @@ fn powershell_literal(value: &str) -> String {
     literal
 }
 
+/// One argument quoted by the CommandLineToArgvW rules, always wrapped in double quotes: each `"` is
+/// backslash-escaped, the backslashes before a `"` are doubled (n become 2n + 1 before the `"`), and the
+/// backslashes before the closing quote are doubled (n become 2n). This follows `toWindowsArgument`
+/// (`src/backend/storeManagers/gog/windowsElevation.ts`) and libuv's quote_cmd_arg, with one difference: both of
+/// those wrap only an argument that needs it, this always wraps. Why: a part holding no backslash and no `"` keeps
+/// the old word byte for byte (`"part"`), so every recorded golden stays as it is and the `'"<flag>"','"` opening
+/// and `"'` closing that `redact_wrapped` matches do not move.
+fn windows_argument(part: &str) -> String {
+    let mut word = String::with_capacity(part.len() + 2);
+    word.push('"');
+    let mut backslashes = 0usize;
+    for c in part.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                word.push_str(&"\\".repeat(backslashes * 2 + 1));
+                word.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                word.push_str(&"\\".repeat(backslashes));
+                word.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    word.push_str(&"\\".repeat(backslashes * 2));
+    word.push('"');
+    word
+}
+
 /// The PowerShell form of a command: `-NoProfile Start-Process <runner> -Wait -NoNewWindow -ArgumentList
-/// <parts>`. The runner path and each part are single-quoted (verbatim) PowerShell literals of the value
-/// Start-Process already received from the TS form: the runner path wrapped in double quotes, each part with every
-/// backslash doubled and wrapped in double quotes. The delta `powershell-verbatim-literals`: the TS wrote them as
-/// double-quoted, expandable strings, so `$` and a backtick in a value were expanded and `$(..)` ran. Only the
-/// PowerShell syntax that produces the value changed, so for every argument the old form passed intact the
-/// runner's command line is byte for byte the same.
+/// <parts>`. The runner path and each part are single-quoted (verbatim) PowerShell literals. Each argument is
+/// Windows-quoted ([`windows_argument`]) and then made a verbatim literal; the runner path is the path wrapped in
+/// double quotes, its backslashes not doubled. Start-Process joins `-ArgumentList` with spaces, so
+/// CommandLineToArgvW quoting is what makes each part arrive as one argument, backslashes and double quotes
+/// intact (measured through the real powershell.exe, 2026-11-29). The delta `powershell-verbatim-literals`: the TS
+/// wrote the words as double-quoted, expandable strings, so `$` and a backtick in a value were expanded and
+/// `$(..)` ran. The delta `powershell-windows-quoted-arguments`: the TS (and the first Rust form) doubled every
+/// backslash and did not escape a `"`, which is not CommandLineToArgvW quoting. A part with no backslash and no
+/// double quote is byte for byte the TS word, so for every argument the old form passed intact the runner's
+/// command line is the same.
 pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<String> {
     let arguments = parts
         .iter()
-        .map(|part| part.replace('\\', "\\\\"))
-        .map(|part| powershell_literal(&format!("\"{part}\"")))
+        .map(|part| powershell_literal(&windows_argument(part)))
         .collect::<Vec<_>>()
         .join(",");
     let mut command = vec![
@@ -1254,16 +1288,64 @@ mod tests {
 
     #[test]
     fn the_powershell_form_writes_each_word_as_a_verbatim_literal() {
-        let got = powershell_command("C:\\r\\x.exe", &parts(&["a b", "C:\\dir"]));
+        let got = powershell_command(r#"C:\r\x.exe"#, &parts(&["a b", r#"C:\dir"#]));
         assert_eq!(got[0], "-NoProfile");
         assert_eq!(got[1], "Start-Process");
-        // The runner's backslashes are not doubled, each part's are.
-        assert_eq!(got[2], "'\"C:\\r\\x.exe\"'");
+        // Neither the runner's backslashes nor a part's are doubled: a backslash only changes before a `"`.
+        assert_eq!(got[2], r#"'"C:\r\x.exe"'"#);
         assert_eq!(got[3], "-Wait");
         assert_eq!(got[4], "-NoNewWindow");
         assert_eq!(got[5], "-ArgumentList");
-        assert_eq!(got[6], "'\"a b\"','\"C:\\\\dir\"'");
+        assert_eq!(got[6], r#"'"a b"','"C:\dir"'"#);
         assert_eq!(powershell_command("r", &[]).len(), 5);
+    }
+
+    #[test]
+    fn each_argument_is_quoted_by_the_command_line_rules() {
+        // Runtime values, not Rust escapes: each row is (the part, the word windows_argument writes).
+        for (part, want) in [
+            (r#"C:\dir\x"#, r#""C:\dir\x""#),
+            (r#"C:\my dir\"#, r#""C:\my dir\\""#),
+            (r#"\"#, r#""\\""#),
+            (r#"a"b"#, r#""a\"b""#),
+            (r#"a\"b"#, r#""a\\\"b""#),
+            (r#"x y\\"#, r#""x y\\\\""#),
+            ("", r#""""#),
+            (r#"""#, r#""\"""#),
+        ] {
+            assert_eq!(windows_argument(part), want, "{part:?}");
+        }
+        // The word is what the literal wraps: only the five single-quote characters are doubled on top.
+        let got = powershell_command("r", &parts(&[r#"it's a\"b"#]));
+        assert_eq!(got[6], r#"'"it''s a\\\"b"'"#);
+    }
+
+    #[test]
+    fn a_part_with_no_backslash_or_double_quote_keeps_the_old_word() {
+        // The old word, restated: `'"`, the part with each single-quote character doubled, then `"'`.
+        let old_word = |part: &str| {
+            let mut word = String::from("'\"");
+            for c in part.chars() {
+                word.push(c);
+                if ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'].contains(&c) {
+                    word.push(c);
+                }
+            }
+            word.push_str("\"'");
+            word
+        };
+        for part in [
+            "launch",
+            "two words",
+            "$HOME",
+            "it's",
+            "a\u{2019}b",
+            "--flag=v",
+            "",
+        ] {
+            let got = powershell_command("r", &parts(&[part]));
+            assert_eq!(got[6], old_word(part), "{part:?}");
+        }
     }
 
     #[test]
@@ -1297,6 +1379,9 @@ mod tests {
             "$(Get-Secret)",
             "a`tb",
             "caf\u{2019}e-s3cret",
+            r#"q\z9\"#,
+            r#"k"j\"m"#,
+            r#"v\\"w"#,
         ] {
             let wrapped = powershell_command(
                 "C:\\r\\x.exe",

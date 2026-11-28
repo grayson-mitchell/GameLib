@@ -26,7 +26,10 @@
 //!
 //! The PowerShell form (quick 261129-21p): `the_powershell_form_hands_the_runner_every_part_verbatim` runs
 //! `call_runner` on a Windows context with the real powershell.exe on PATH and asserts that a `$name`, `${..}`,
-//! a `$(..)` (which must not run), a backtick, a single quote and a smart quote reach the runner unchanged.
+//! a `$(..)` (which must not run), a backtick, a single quote and a smart quote reach the runner unchanged. Quick
+//! 261129-adq: `the_powershell_form_hands_the_runner_backslashes_and_double_quotes_intact` does the same for
+//! backslashes and double quotes, now that each argument is Windows-quoted (the delta
+//! `powershell-windows-quoted-arguments`).
 //!
 //! No vacuous skip: when `GITHUB_ACTIONS` is set and `node` (or powershell.exe) is missing the test fails; off CI
 //! it says why and skips. Every child runs with the fake profile's eight variables set (never the operator's profile, D-22).
@@ -519,9 +522,8 @@ fn the_powershell_form_hands_the_runner_every_part_verbatim() {
 
     // Forward slashes, so the part that names the sentinel holds no backslash.
     let sentinel = format!("{}/pwned", rig.root().to_string_lossy().replace('\\', "/"));
-    // No part holds a backslash or a double quote: those two reach the runner changed by the inner `"value"`
-    // wrapping with every backslash doubled, as in the TS form (filed as a todo, quick 261129-21p). Do not add
-    // such a row and read the failure as this fix's.
+    // No part here holds a backslash or a double quote: those two have their own test,
+    // `the_powershell_form_hands_the_runner_backslashes_and_double_quotes_intact` (quick 261129-adq).
     let hostile: Vec<String> = [
         "pa$$word",
         "$HOME",
@@ -565,4 +567,45 @@ fn the_powershell_form_hands_the_runner_every_part_verbatim() {
     );
     assert_eq!(error, None, "the runner in bin $HOME 'q' did not start");
     assert_eq!(echo.expect("the stub printed its argv").argv, ["x"]);
+}
+
+#[test]
+fn the_powershell_form_hands_the_runner_backslashes_and_double_quotes_intact() {
+    let Some((system_root, powershell_dir)) = powershell_dir() else {
+        return;
+    };
+    let rig = Rig::new();
+    let stub: PathBuf = rig.tools().join("echo.exe");
+    std::fs::create_dir_all(stub.parent().unwrap()).unwrap();
+    std::fs::copy(ECHO, &stub).unwrap();
+
+    // No empty part: call_runner drops empty arguments. `a"b` then `c` is the pair that used to merge into one.
+    let parts: Vec<String> = [
+        r#"C:\dir\x"#,
+        r#"C:\my dir\"#,
+        r#"\\server\share\"#,
+        r#"\"#,
+        r#"a"b"#,
+        r#"c"#,
+        r#"say "hi""#,
+        r#"a\"b"#,
+        r#"x y\\"#,
+        r#"""#,
+        r#"--password=a\"b"#,
+        r#"pa$$"word'\"#,
+    ]
+    .iter()
+    .map(|part| part.to_string())
+    .collect();
+
+    let (error, echo, full_command) =
+        powershell_call(&rig, &stub, &parts, &system_root, &powershell_dir);
+    println!("full command: {full_command}");
+    if let Some(echo) = &echo {
+        println!("command line: {}", echo.command_line);
+        println!("argv: {:?}", echo.argv);
+    }
+    assert_eq!(error, None, "the call failed");
+    let echo = echo.expect("the stub printed its argv");
+    assert_eq!(echo.argv, parts, "the runner's argv");
 }

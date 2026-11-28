@@ -12,6 +12,11 @@
 //! replays derive the expected text here, from the recorded text, with the rule restated independently of the
 //! production code: this module calls no `gamelib_launch` function, so a replay compares two derivations of
 //! the same rule rather than one against itself.
+//!
+//! The oracle keeps a recorded value byte for byte, which is correct only while no recorded word holds a
+//! backslash or a double quote: production arguments are Windows-quoted since the delta
+//! `powershell-windows-quoted-arguments` (quick 261129-adq), and the oracle does not restate that rule.
+//! `golden_runner` pins that no recorded word holds either character.
 #![allow(dead_code)]
 
 /// A recorded word opens with a double quote, a backtick and a double quote.
@@ -37,9 +42,9 @@ fn verbatim_word(inner: &str) -> String {
     word
 }
 
-/// One recorded run (words joined by `,`) at the start of `text`: its verbatim words and the text after it.
-fn read_run(text: &str) -> (Vec<String>, &str) {
-    let mut words = Vec::new();
+/// One recorded run (words joined by `,`) at the start of `text`: each word's inner value and the text after it.
+fn read_inner_run(text: &str) -> (Vec<&str>, &str) {
+    let mut values = Vec::new();
     let mut rest = text;
     loop {
         let after_open = &rest[OPEN.len()..];
@@ -50,13 +55,32 @@ fn read_run(text: &str) -> (Vec<String>, &str) {
         if !tail.starts_with(CLOSE) {
             panic!("a backtick inside a recorded PowerShell word cannot be read unambiguously: {text:?}");
         }
-        words.push(verbatim_word(&after_open[..tick]));
+        values.push(&after_open[..tick]);
         rest = &tail[CLOSE.len()..];
         match rest.strip_prefix(',') {
             Some(next) if next.starts_with(OPEN) => rest = next,
-            _ => return (words, rest),
+            _ => return (values, rest),
         }
     }
+}
+
+/// One recorded run at the start of `text`: its verbatim words and the text after it.
+fn read_run(text: &str) -> (Vec<String>, &str) {
+    let (values, rest) = read_inner_run(text);
+    (values.into_iter().map(verbatim_word).collect(), rest)
+}
+
+/// The inner value of every recorded word in `text`, between the opening and the closing, in order. Text with no
+/// recorded word gives none.
+pub fn recorded_inner_values(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(OPEN) {
+        let (values, after) = read_inner_run(&rest[at..]);
+        out.extend(values.into_iter().map(str::to_string));
+        rest = after;
+    }
+    out
 }
 
 /// `text` with every recorded wrapped word (or `,`-joined run of them) in the verbatim form. With `in_line` the
@@ -101,6 +125,19 @@ mod tests {
             verbatim_recorded("\"`\"launch`\"\",\"`\"C:\\\\dir`\"\"", false),
             "'\"launch\"','\"C:\\\\dir\"'"
         );
+    }
+
+    #[test]
+    fn the_inner_values_come_back_in_order() {
+        assert_eq!(
+            recorded_inner_values("\"`\"/opt/legendary`\"\""),
+            ["/opt/legendary"]
+        );
+        assert_eq!(
+            recorded_inner_values("x \"`\"launch`\"\",\"`\"C:\\dir`\"\" y \"`\"z`\"\""),
+            ["launch", "C:\\dir", "z"]
+        );
+        assert!(recorded_inner_values("plain '\"already\"'").is_empty());
     }
 
     #[test]
