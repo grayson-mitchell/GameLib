@@ -121,4 +121,11 @@ describe('runsForMe backend', () => {
       'auto-set for a (gog) after 60s of play'
     )
   })
+
+  it('a store holding an array is empty and no index survives into the written record', () => {
+    mockData.games = ['auto'] as never
+    expect(getRunsForMeMap(deps)).toEqual({})
+    recordPlaySession(deps, 'a', 'gog', 60_000, 'darwin')
+    expect(mockData.games).toEqual({ a_gog: 'auto' })
+  })
 })

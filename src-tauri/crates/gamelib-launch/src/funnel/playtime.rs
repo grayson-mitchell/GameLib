@@ -14,10 +14,11 @@
 //! overriding a user's choice, macOS only, and never failing the launch. The TS stays for the renderer and the
 //! Steam bottle monitor, so `golden/runs_for_me` stays live as the pin between the two.
 //!
-//! D-20 candidates copied as recorded: the map was read twice per write (once to decide, once inside the write)
-//! and a push failure after a successful write was reported as "could not record"; both are fixed in quick
-//! 261128-r54, in the TS as well, so `golden/runs_for_me` still pins the two. Not fixed here: a hand-edited store
-//! holding an array is read by index.
+//! D-20 candidates, copied as recorded by 88.3-05 and fixed in quick 261128-r54 (the TS changed with them, so
+//! `golden/runs_for_me` still pins the two): the map was read twice per write (once to decide, once inside the
+//! write), now it is read once and passed down; a push failure after a successful write was reported as "could not
+//! record", now it is its own warning and the record is kept; and a hand-edited store holding an array was read by
+//! index, an array is not a plain object and now reads as empty, like any other non-object.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -217,28 +218,20 @@ pub fn next_runs_for_me_after_user_toggle(on: bool) -> RunsForMeState {
     }
 }
 
-/// `getRunsForMeMap`: the persisted map with every value outside the three-state set dropped. A value that is
-/// not an object is empty; an array is read by index, as `Object.entries` does (a recorded D-20 candidate).
+/// `getRunsForMeMap`: the persisted map with every value outside the three-state set dropped. Anything but a plain
+/// JSON object (an array, null, a number, a string) is empty, so a hand-edited store cannot leak garbage, or an
+/// array's indexes, into the UI or the next written record (T-mkz-02, quick 261128-r54).
 pub fn runs_for_me_map(raw: &Value) -> BTreeMap<String, RunsForMeState> {
-    let entries: Vec<(String, &Value)> = match raw {
-        Value::Object(map) => map
-            .iter()
-            .map(|(key, value)| (key.clone(), value))
-            .collect(),
-        Value::Array(items) => items
-            .iter()
-            .enumerate()
-            .map(|(index, value)| (index.to_string(), value))
-            .collect(),
-        _ => Vec::new(),
+    let Value::Object(entries) = raw else {
+        return BTreeMap::new();
     };
     entries
-        .into_iter()
+        .iter()
         .filter_map(|(key, value)| {
             value
                 .as_str()
                 .and_then(RunsForMeState::parse)
-                .map(|state| (key, state))
+                .map(|state| (key.clone(), state))
         })
         .collect()
 }
@@ -459,12 +452,11 @@ mod tests {
     }
 
     #[test]
-    fn the_map_drops_garbage_and_reads_an_array_by_index() {
+    fn the_map_drops_garbage_and_treats_an_array_as_empty() {
         let map = runs_for_me_map(&json!({ "a_gog": "auto", "b_nile": "maybe", "c": 3 }));
         assert_eq!(map.len(), 1);
         assert_eq!(map["a_gog"], RunsForMeState::Auto);
-        let by_index = runs_for_me_map(&json!(["auto"]));
-        assert_eq!(by_index["0"], RunsForMeState::Auto);
+        assert!(runs_for_me_map(&json!(["auto"])).is_empty());
         assert!(runs_for_me_map(&json!("auto")).is_empty());
         assert!(runs_for_me_map(&Value::Null).is_empty());
     }

@@ -412,7 +412,7 @@
     }
   },
   {
-    "name": "map-array-keeps-valid-items-by-index",
+    "name": "map-array-is-empty",
     "kind": "map",
     "input": {
       "games": [
@@ -422,10 +422,7 @@
       ]
     },
     "output": {
-      "map": {
-        "0": "auto",
-        "2": "user-off"
-      }
+      "map": {}
     }
   },
   {
@@ -989,7 +986,7 @@
     }
   },
   {
-    "name": "record-darwin-array-store-value-is-read-by-index",
+    "name": "record-darwin-array-store-value-is-treated-as-empty",
     "kind": "record-session",
     "input": {
       "appName": "Quail",
@@ -1012,7 +1009,6 @@
         {
           "key": "games",
           "value": {
-            "0": "auto",
             "Quail_legendary": "auto"
           }
         }
@@ -1022,7 +1018,6 @@
           "channel": "runsForMeChanged",
           "args": [
             {
-              "0": "auto",
               "Quail_legendary": "auto"
             }
           ]

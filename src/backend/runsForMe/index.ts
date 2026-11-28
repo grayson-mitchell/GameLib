@@ -20,18 +20,17 @@ const VALID_STATES: ReadonlySet<string> = Object.freeze(
 )
 
 /**
- * The persisted map. Values outside the three-state set are dropped so a
- * hand-edited store cannot leak garbage to the UI (T-mkz-02).
+ * The persisted map. Anything but a plain object (an array, null, a primitive)
+ * is empty, and values outside the three-state set are dropped, so a
+ * hand-edited store cannot leak garbage to the UI or into the next written
+ * record (T-mkz-02).
  */
 export function getRunsForMeMap(
   deps: RunsForMeDeps
 ): Record<string, RunsForMeState> {
-  const raw = deps.stores.runsForMe.runsForMeStore.get('games', {}) as Record<
-    string,
-    unknown
-  >
+  const raw: unknown = deps.stores.runsForMe.runsForMeStore.get('games', {})
   const out: Record<string, RunsForMeState> = {}
-  if (!raw || typeof raw !== 'object') return out
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   for (const [key, value] of Object.entries(raw)) {
     if (typeof value === 'string' && VALID_STATES.has(value)) {
       out[key] = value as RunsForMeState

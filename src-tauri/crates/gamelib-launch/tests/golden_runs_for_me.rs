@@ -336,3 +336,33 @@ fn a_record_reads_the_store_at_most_once_and_a_push_failure_keeps_the_write() {
         .collect();
     assert_eq!(levels, ["warning", "info"]);
 }
+
+fn has_digit_key(value: &Value) -> bool {
+    value.as_object().is_some_and(|map| {
+        map.keys()
+            .any(|key| key.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
+#[test]
+fn an_array_store_is_empty_and_no_index_key_is_written() {
+    let all = vectors();
+    let mut arrays = 0;
+    for vector in all.iter().filter(|v| v["kind"] == "map") {
+        if vector["input"]["games"].is_array() {
+            arrays += 1;
+            assert_eq!(vector["output"], json!({ "map": {} }), "{}", vector["name"]);
+        }
+    }
+    assert!(arrays >= 1, "no map vector holds an array");
+    for (name, output) in record_outputs() {
+        for write in output["writes"].as_array().unwrap() {
+            assert!(!has_digit_key(&write["value"]), "{name}");
+        }
+        for message in output["frontend"].as_array().unwrap() {
+            for arg in message["args"].as_array().unwrap() {
+                assert!(!has_digit_key(arg), "{name}");
+            }
+        }
+    }
+}

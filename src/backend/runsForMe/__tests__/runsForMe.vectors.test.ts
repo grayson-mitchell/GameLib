@@ -151,8 +151,8 @@ function smallVectors(): Vector[] {
     vec('map-null-is-empty', 'map', { games: null }),
     vec('map-number-is-empty', 'map', { games: 7 }),
     vec('map-string-is-empty', 'map', { games: 'auto' }),
-    // Recorded as the TS behaves: an array is an object, so its valid string items come back under their indexes.
-    vec('map-array-keeps-valid-items-by-index', 'map', {
+    // An array is not a plain object, so it is empty (quick 261128-r54).
+    vec('map-array-is-empty', 'map', {
       games: ['auto', 'nope', 'user-off']
     })
   ]
@@ -234,7 +234,7 @@ function recordSessionVectors(): Vector[] {
       platform: 'darwin',
       games: null
     }),
-    session('record-darwin-array-store-value-is-read-by-index', {
+    session('record-darwin-array-store-value-is-treated-as-empty', {
       platform: 'darwin',
       games: ['auto']
     }),
@@ -498,6 +498,30 @@ describeSkipOnWindows('runs-for-me vectors (88.3-02)', () => {
     expect(pushed.threw).toBeNull()
     expect(pushed.writes).toHaveLength(1)
     expect(pushed.logs.map((l) => l.level)).toEqual(['warning', 'info'])
+  })
+
+  it('a store holding an array is empty and no index key is written', () => {
+    if (mode !== 'compare') return
+    const all = committed()
+    expect(all.find((v) => v.name === 'map-array-is-empty')?.output).toEqual({
+      map: {}
+    })
+    const digitKey = (value: unknown): boolean =>
+      typeof value === 'object' &&
+      value !== null &&
+      Object.keys(value).some((key) => /^\d+$/.test(key))
+    for (const vector of all.filter((v) => v.kind === 'record-session')) {
+      const output = vector.output as {
+        writes: { value: unknown }[]
+        frontend: { args: unknown[] }[]
+      }
+      for (const write of output.writes) {
+        expect(digitKey(write.value)).toBe(false)
+      }
+      for (const message of output.frontend) {
+        expect(message.args.some(digitKey)).toBe(false)
+      }
+    }
   })
 
   it('no vector holds an operator path or a real home', () => {
