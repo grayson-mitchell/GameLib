@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
 status: executing
-stopped_at: Completed 88.3-20-PLAN.md
-last_updated: "2026-11-28T09:05:08.055Z"
+stopped_at: Completed 88.3-21-PLAN.md
+last_updated: "2026-11-28T09:12:28.920Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: d759cc6456cd191456f9e5e66957caf3e81b68bb
+state_head: 79193792c6014dafa67a43bc9f15f54fa8956a95
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
-Plan: 21 of 22
-Status: Executing Phase 88.3
+Plan: 22 of 22
+Status: Ready to execute
 Last activity: 2026-11-28 - Completed quick task 261128-twz: Epic status check: an unlisted service logs a warning and answers online, no offline notification
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
@@ -597,6 +597,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 88.3 P18 | 60min | 2 tasks | 15 files |
 | Phase 88.3 P19 | 25min | 2 tasks | 19 files |
 | Phase 88.3 P20 | ~40min | 2 tasks | 12 files |
+| Phase 88.3 P21 | ~3h (CI and release waits) | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1347,6 +1348,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 88.3]: 88.3-18: the Steam dispatch's single flight is the glue over the Rust table; a refused begin rejects the caller, no TS fallback
 - [Phase 88.3]: 88.3-19: launch_script_run sidecar channel retired end to end; the crate op stays for the goldens. Channel pins 224 -> 223.
 - [Phase 88.3]: 88.3-20: windowsExeNameFromCommand is a twin in launchrust/raise.ts (deletedBy 96), pinned by golden/window_raise name vectors; settleLaunchStatus is scheduled for 98 with launchRun
+- [Phase 88.3]: 88.3-21: pushed head P' 703112588 (origin/main merged onto P in a separate worktree, one clippy-ratchet fix); three-OS CI green (rust-test.yml run 46124286666, attempt 2 after two non-88.3 timing flakes); signed Phase 88 build v0.14.0 (release-tauri.yml run 46127186829, release/v0.14.0 at 3c74ced18) has designated requirement 68d712d0... equal to 0.13.2's, Gate (88.3): pending; local main not integrated with origin (diverged)
 
 ### Pending Todos
 
@@ -1654,8 +1656,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T02:07:29.802Z
-Stopped at: Completed 88.3-20-PLAN.md
+Last session: 2026-11-28T09:12:23.191Z
+Stopped at: Completed 88.3-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
