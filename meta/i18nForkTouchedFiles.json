@@ -345,7 +345,6 @@
     "src/frontend/screens/Settings/components/DefaultSteamPath.tsx",
     "src/frontend/screens/Settings/components/DisableController.tsx",
     "src/frontend/screens/Settings/components/DisableUMU.tsx",
-    "src/frontend/screens/Settings/components/DiscordRPC.tsx",
     "src/frontend/screens/Settings/components/DownloadNoHTTPS.tsx",
     "src/frontend/screens/Settings/components/DownloadProtonToSteam.tsx",
     "src/frontend/screens/Settings/components/EacRuntime.tsx",

@@ -5,7 +5,6 @@ import {
   CheckUpdatesOnStartup,
   DefaultInstallPath,
   DisableController,
-  DiscordRPC,
   GameStartWindow,
   ShareDetectedFixes,
   HideChangelogOnStartup,
@@ -46,8 +45,6 @@ export default function GeneralSettings() {
       <GameStartWindow />
 
       <Shortcuts />
-
-      <DiscordRPC />
 
       <DisableController />
 
