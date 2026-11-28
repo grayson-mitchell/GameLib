@@ -149,6 +149,50 @@ pub fn golden_cases(slice: &str) -> Vec<(String, Value)> {
         .collect()
 }
 
+/// A JSON object read with its entries in file order. `serde_json::Value` objects sort their keys here (the
+/// `preserve_order` feature is off), and the argv builder's parameters follow the TS object's insertion order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OrderedObject(pub Vec<(String, Value)>);
+
+impl<'de> serde::Deserialize<'de> for OrderedObject {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Entries;
+        impl<'de> serde::de::Visitor<'de> for Entries {
+            type Value = OrderedObject;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<OrderedObject, A::Error> {
+                let mut entries = Vec::new();
+                while let Some(entry) = map.next_entry::<String, Value>()? {
+                    entries.push(entry);
+                }
+                Ok(OrderedObject(entries))
+            }
+        }
+        deserializer.deserialize_map(Entries)
+    }
+}
+
+/// The `input` object of a golden case file with its keys in file order.
+pub fn golden_case_input_in_order(slice: &str, case: &str) -> Vec<(String, Value)> {
+    #[derive(serde::Deserialize)]
+    struct WithInput {
+        input: OrderedObject,
+    }
+    let path = golden_dir(slice).join(format!("{case}.json"));
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    let parsed: WithInput = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("{} has no input object: {e}", path.display()));
+    parsed.input.0
+}
+
 /// How a transcript is cut into the pieces a parser is handed (the TS `FragmentMode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fragmentation {

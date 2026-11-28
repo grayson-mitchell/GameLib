@@ -10,6 +10,7 @@
 //! `gamelib-engine` and `gamelib-info`; none of them ever depends on it (`cargo tree -i gamelib-legendary`
 //! lists only the CLI).
 
+pub mod command;
 pub mod ctx;
 pub mod disk;
 pub mod parse;
