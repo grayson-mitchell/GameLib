@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-03-PLAN.md
-last_updated: "2026-11-28T23:00:25.467Z"
+stopped_at: Completed 89-04-PLAN.md
+last_updated: "2026-11-28T23:12:41.587Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: c2907920a6bab549c7a06e0f8f88ca7639e7dd55
+state_head: 494dfafe522adadb2d1208b7198a898b66ca9dd8
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 4 of 21
+Plan: 5 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -602,6 +602,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P01 | 35 min | 2 tasks | 68 files |
 | Phase 89 P02 | 20 min | 2 tasks | 10 files |
 | Phase 89 P03 | 25 min | 2 tasks | 35 files |
+| Phase 89 P04 | 50 min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -1357,6 +1358,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-01: oracle step shape records files (parsed) and fileSha256 (exact bytes); platform injected as macOS on every host; cases.json is the compare-mode case list so the Phase 80 corpus can be deleted
 - [Phase 89]: 89-02: A-WR-01 and A-WR-02 closed with six new tests and no production change; ROADMAP Phase 89 research flag set to Done
 - [Phase 89]: 89-03: tests seed the Steam library only through steamLibraryTestHandle / createTestSteamLibraryState; 89-15 reroutes the helper's writes to the read-only mirror — D-01; behaviour-preserving, per-file pass counts equal before and after
+- [Phase 89]: 89-04: Refresh cases run buildRustRefreshInputs and applyRustRefreshResult directly (not syncOwnedLibraryRust) so a case controls what lands between snapshot and apply; floors refresh_apply 11, enrichment 8, write_sites 24
 
 ### Pending Todos
 
@@ -1668,8 +1670,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T23:00:19.638Z
-Stopped at: Completed 89-03-PLAN.md
+Last session: 2026-11-28T23:12:34.869Z
+Stopped at: Completed 89-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
