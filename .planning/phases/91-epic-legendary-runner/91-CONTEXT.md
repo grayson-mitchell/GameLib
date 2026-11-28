@@ -114,6 +114,24 @@ Making the EOS overlay work in-game on macOS is a new capability (D-07).
   shims until 93** (90 D-06 shape). Each shim is a schedule-test row with deleting phase 93. Every
   other legendary channel becomes a native Rust handler, with no sidecar fallback, the zod entry
   deleted and the IPC snapshot regenerated (83 D-04/D-06/D-07).
+- **D-12a (amends D-12, confirmed by the user at plan-phase, 2026-11-29; 91-RESEARCH Open
+  Question 1):** **"Every other legendary channel goes native" applies to the Epic-only channels.**
+  Those are `login`, `logoutLegendary`, `isLoggedIn`, `getUserInfo`, `getEpicGamesStatus`,
+  `getLegendaryVersion`, `egsSync`, `getGameOverride`, `getGameSdl` and the eight EOS channels.
+  Channels shared with GOG, Amazon and sideload (`install`, `updateGame`, `uninstall`, `repair`,
+  `moveInstall`, `importGame`, `changeInstallPath`, `getGameInfo`, `getExtraInfo`,
+  `getInstallInfo`, `getLaunchOptions`, `getGameSettings`, `kill`, `launch`, `syncSaves`,
+  `checkGameUpdates`, `refreshLibrary`) keep their TS dispatcher. That dispatcher routes
+  `runner === 'legendary'` through one small facade module outside `storeManagers/legendary/`,
+  built on typed shims, plus a Rust-pushed read-only mirror for the sync readers (89 D-01 / 86
+  D-05 shape). The about 25 runner-generic TS consumers of `libraryManagers.legendary` use the
+  same facade. Every facade member and the mirror are schedule-test rows, each with `deletedBy`
+  set to the phase that ports its last caller (93 for the download manager, 92.1 for the generic
+  dispatchers, 98 for the rest). `legendaryPortComplete.test.ts` asserts the facade is the only
+  TS that names the runner binary.
+- **D-09a (plan-phase, 2026-11-29):** the planner decides whether 91 splits, along the research
+  seam (91: parsers, sign-in, library, game ops, EOS; 91.1: launch hooks, save sync, deletion,
+  gate at the end). The user approves any split.
 
 ### Carried forward (already decided, not re-asked)
 - **D-13:** Goldens are recorded from the TS before porting, in the 88 D-11 shape with the Phase 82
