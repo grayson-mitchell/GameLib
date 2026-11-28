@@ -1,0 +1,73 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "boundary": "a speed of 0 counts as filled for the emit but is parsed again on the next chunk (falsy)"
+  },
+  "runs": [
+    {
+      "transcript": "inline",
+      "source": "synthetic",
+      "action": "installing",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "note": "a speed of 0 counts as filled for the emit but is parsed again on the next chunk (falsy)"
+      },
+      "emitted": 0,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size: 138.60 MiB (Compression savings: 33.0%)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:05\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:05"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 5.00 MiB, Written: 18.00 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 0.00 MiB/s (raw) / 22.77 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "5.00MB",
+            "eta": "00:00:05",
+            "percent": 3.61,
+            "downSpeed": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "5.00MB",
+            "eta": "00:00:05",
+            "percent": 3.61,
+            "diskSpeed": 0
+          }
+        }
+      ]
+    }
+  ]
+}

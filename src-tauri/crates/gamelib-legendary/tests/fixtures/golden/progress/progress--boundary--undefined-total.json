@@ -1,0 +1,71 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "boundary": "install() passes info.manifest?.download_size, which can be undefined: NaN percent, nothing is sent"
+  },
+  "runs": [
+    {
+      "transcript": "inline",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "note": "install() passes info.manifest?.download_size, which can be undefined: NaN percent, nothing is sent"
+      },
+      "emitted": 0,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size: 10.00 MiB (Compression savings: 33.0%)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 10,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:05\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 10,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:05"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 5.00 MiB, Written: 18.00 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 2.00 MiB/s (raw) / 22.77 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 10,
+          "pending": {
+            "bytes": "5.00MB",
+            "eta": "00:00:05",
+            "downSpeed": 2
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 10,
+          "pending": {
+            "bytes": "5.00MB",
+            "eta": "00:00:05",
+            "diskSpeed": 3,
+            "downSpeed": 2
+          }
+        }
+      ]
+    }
+  ]
+}

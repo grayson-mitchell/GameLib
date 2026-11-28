@@ -1,0 +1,37 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "update-capture-title",
+    "fragmentation": "whole",
+    "crlf": false,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "update-capture-title",
+      "source": "real",
+      "action": "updating",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "whole",
+        "crlf": false,
+        "pathStyle": "macos"
+      },
+      "emitted": 0,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-use existing login session...\n[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n[Core] INFO: Parsing game manifest...\n[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n[DLM] INFO: Found 0 missing files.\n[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

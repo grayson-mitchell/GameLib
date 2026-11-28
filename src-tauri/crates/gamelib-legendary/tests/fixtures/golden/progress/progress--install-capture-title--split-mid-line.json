@@ -1,0 +1,1478 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "install-capture-title",
+    "fragmentation": "split-mid-line",
+    "crlf": false,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "install-capture-title",
+      "source": "real",
+      "action": "installing",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "split-mid-line",
+        "crlf": false,
+        "pathStyle": "macos"
+      },
+      "emitted": 0,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-u",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "se existing login session...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Preparing download for \"Our Free Wo",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "rld Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Parsi",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ng game manifest...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Install path: <SCRAT",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "CH>/installs/DemoOurFreeWorld301a6\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Selected CDN: egd",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ownload.fastly-edge.com (https)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLM] INFO: Found",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 0 missing files.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Instal",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "l size: 206.36 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size: 138.60",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB (Compression savings: 33.0%)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Reusable size: 0.00 MiB (c",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "hunks) / 0.00 MiB (unchanged / skipped)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Downloads are resumable, you can interrupt the down",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "load with CTRL-C and resume it using the same command later on.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Download Manag",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "er running with process-id: 60911\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Start",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ing download workers...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Starti",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ng file writing worker...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 8.26% (18/",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "218), Running for 00:00:01, ETA: 00:00:11\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloade",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "d: 9.95 MiB, Written: 18.00 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 37.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 9.85 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 22.77 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 17.82",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 23.85% (52/",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "218), Running for 00:00:02, ETA: 00:00:06\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 28.95 MiB, Written: 52.00 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 53.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 18.97 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 49.91 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 33.94",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 48.17% (105",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "/218), Running for 00:00:03, ETA: 00:00:03\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 41.27 MiB, Written: 104.29 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 37.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 12.23 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 35.75 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 51.93",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 57.80% (126",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "/218), Running for 00:00:04, ETA: 00:00:02\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 61.59 MiB, Written: 121.94 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 41.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 20.22 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 20.90 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 17.56",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 57.80% (126",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "/218), Running for 00:00:05, ETA: 00:00:03\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 80.59 MiB, Written: 121.94 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 60.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 18.97 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 18.97 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 0.00 ",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 69.27% (151",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "/218), Running for 00:00:06, ETA: 00:00:02\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded:",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 101.59 MiB, Written: 143.62 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 59.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 20.95 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 20.95 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 21.62",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 80.28% (175",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "/218), Running for 00:00:07, ETA: 00:00:01\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded:",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 118.59 MiB, Written: 166.09 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ge: 41.00 MiB, active tasks: 20\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 16.83 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 16.82 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 22.24",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 100.00% (218",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "/218), Running for 00:00:08, ETA: 00:00:00\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded:",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 138.60 MiB, Written: 206.36 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache us",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "age: 0.00 MiB, active tasks: 0\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 19.83 M",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 19.83 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 39.94",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Waiting f",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "or installation to finish...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: All done! ",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "Download manager quitting...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Finished installa",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "tion process in 9.27 seconds.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "Legendary upd",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "ate available!\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "- New version: 0.21.1",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " - \"Lowlife (hotfix)\"\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "- Release",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " summary:\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " [*] Wrapper",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " exe support\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " [*] Smaller ",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "Linux binaries\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " [*] Support for launching ",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "third-party titles with umu\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": " [*] Support for sym",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "links for macOS games\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "- Release URL: https://le",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "gendary.gl/release/0.21.1\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "- Download URL: https://legendary.gl/rel",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "ease/download/0.21.1/legendary_macOS.zip\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        }
+      ]
+    }
+  ]
+}

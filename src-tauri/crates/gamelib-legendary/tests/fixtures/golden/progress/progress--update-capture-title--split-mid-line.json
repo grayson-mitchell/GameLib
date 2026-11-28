@@ -1,0 +1,180 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "update-capture-title",
+    "fragmentation": "split-mid-line",
+    "crlf": false,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "update-capture-title",
+      "source": "real",
+      "action": "updating",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "split-mid-line",
+        "crlf": false,
+        "pathStyle": "macos"
+      },
+      "emitted": 0,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-u",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "se existing login session...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Preparing download for \"Our Free Wo",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "rld Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Parsi",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ng game manifest...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Install path: <SCRAT",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "CH>/installs/DemoOurFreeWorld301a6\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Selected CDN: egd",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ownload.fastly-edge.com (https)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLM] INFO: Found",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 0 missing files.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size is 0, the game is either",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " already up to date or has not changed. Exiting...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

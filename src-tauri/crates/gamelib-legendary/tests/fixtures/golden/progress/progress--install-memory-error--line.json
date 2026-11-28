@@ -1,0 +1,187 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "install-memory-error",
+    "fragmentation": "line",
+    "crlf": false,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "install-memory-error",
+      "source": "synthetic",
+      "action": "installing",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "line",
+        "crlf": false,
+        "pathStyle": "macos"
+      },
+      "emitted": 0,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-use existing login session...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Parsing game manifest...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLM] INFO: Found 0 missing files.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Install size: 206.36 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size: 138.60 MiB (Compression savings: 33.0%)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Reusable size: 0.00 MiB (chunks) / 0.00 MiB (unchanged / skipped)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Downloads are resumable, you can interrupt the download with CTRL-C and resume it using the same command later on.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Download Manager running with process-id: 4242\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "Traceback (most recent call last):\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "  File \"legendary/downloader/mp/manager.py\", line 0, in run\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MemoryError: Unable to allocate shared memory for the download cache\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

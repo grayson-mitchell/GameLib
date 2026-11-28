@@ -1,0 +1,709 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "install-capture-title",
+    "fragmentation": "recorded",
+    "crlf": true,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "install-capture-title",
+      "source": "real",
+      "action": "installing",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "recorded",
+        "crlf": true,
+        "pathStyle": "macos"
+      },
+      "emitted": 8,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-use existing login session...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Parsing game manifest...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLM] INFO: Found 0 missing files.\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Install size: 206.36 MiB\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size: 138.60 MiB (Compression savings: 33.0%)\r\n[cli] INFO: Reusable size: 0.00 MiB (chunks) / 0.00 MiB (unchanged / skipped)\r\n[cli] INFO: Downloads are resumable, you can interrupt the download with CTRL-C and resume it using the same command later on.\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Download Manager running with process-id: 60911\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Starting download workers...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Starting file writing worker...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:11\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:11"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 9.95 MiB, Written: 18.00 MiB\r\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\r\n[DLManager] INFO:  + Download\t- 9.85 MiB/s (raw) / 22.77 MiB/s (decompressed)\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "9.95MB",
+            "eta": "00:00:11",
+            "percent": 7.18,
+            "downSpeed": 9.85
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 17.82 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "9.95MB",
+                  "eta": "00:00:11",
+                  "percent": 7.18,
+                  "diskSpeed": 17.82,
+                  "downSpeed": 9.85
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "9.95MB",
+                  "eta": "00:00:11",
+                  "percent": 7.18,
+                  "diskSpeed": 17.82,
+                  "downSpeed": 9.85
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 7.18%/9.95MB/00:00:11 Down: 9.85MB/s / Disk: 17.82MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 23.85% (52/218), Running for 00:00:02, ETA: 00:00:06\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:06"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 28.95 MiB, Written: 52.00 MiB\r\n[DLManager] INFO:  - Cache usage: 53.00 MiB, active tasks: 32\r\n[DLManager] INFO:  + Download\t- 18.97 MiB/s (raw) / 49.91 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 33.94 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "28.95MB",
+                  "eta": "00:00:06",
+                  "percent": 20.89,
+                  "diskSpeed": 33.94,
+                  "downSpeed": 18.97
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "28.95MB",
+                  "eta": "00:00:06",
+                  "percent": 20.89,
+                  "diskSpeed": 33.94,
+                  "downSpeed": 18.97
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 20.89%/28.95MB/00:00:06 Down: 18.97MB/s / Disk: 33.94MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 48.17% (105/218), Running for 00:00:03, ETA: 00:00:03\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:03"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 41.27 MiB, Written: 104.29 MiB\r\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\r\n[DLManager] INFO:  + Download\t- 12.23 MiB/s (raw) / 35.75 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 51.93 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "41.27MB",
+                  "eta": "00:00:03",
+                  "percent": 29.78,
+                  "diskSpeed": 51.93,
+                  "downSpeed": 12.23
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "41.27MB",
+                  "eta": "00:00:03",
+                  "percent": 29.78,
+                  "diskSpeed": 51.93,
+                  "downSpeed": 12.23
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 29.78%/41.27MB/00:00:03 Down: 12.23MB/s / Disk: 51.93MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 57.80% (126/218), Running for 00:00:04, ETA: 00:00:02\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:02"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 61.59 MiB, Written: 121.94 MiB\r\n[DLManager] INFO:  - Cache usage: 41.00 MiB, active tasks: 32\r\n[DLManager] INFO:  + Download\t- 20.22 MiB/s (raw) / 20.90 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 17.56 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "61.59MB",
+                  "eta": "00:00:02",
+                  "percent": 44.44,
+                  "diskSpeed": 17.56,
+                  "downSpeed": 20.22
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "61.59MB",
+                  "eta": "00:00:02",
+                  "percent": 44.44,
+                  "diskSpeed": 17.56,
+                  "downSpeed": 20.22
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 44.44%/61.59MB/00:00:02 Down: 20.22MB/s / Disk: 17.56MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 57.80% (126/218), Running for 00:00:05, ETA: 00:00:03\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:03"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 80.59 MiB, Written: 121.94 MiB\r\n[DLManager] INFO:  - Cache usage: 60.00 MiB, active tasks: 32\r\n[DLManager] INFO:  + Download\t- 18.97 MiB/s (raw) / 18.97 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "80.59MB",
+                  "eta": "00:00:03",
+                  "percent": 58.15,
+                  "diskSpeed": 0,
+                  "downSpeed": 18.97
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "80.59MB",
+                  "eta": "00:00:03",
+                  "percent": 58.15,
+                  "diskSpeed": 0,
+                  "downSpeed": 18.97
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 58.15%/80.59MB/00:00:03 Down: 18.97MB/s / Disk: 0MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 69.27% (151/218), Running for 00:00:06, ETA: 00:00:02\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:02"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 101.59 MiB, Written: 143.62 MiB\r\n[DLManager] INFO:  - Cache usage: 59.00 MiB, active tasks: 32\r\n[DLManager] INFO:  + Download\t- 20.95 MiB/s (raw) / 20.95 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 21.62 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "101.59MB",
+                  "eta": "00:00:02",
+                  "percent": 73.3,
+                  "diskSpeed": 21.62,
+                  "downSpeed": 20.95
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "101.59MB",
+                  "eta": "00:00:02",
+                  "percent": 73.3,
+                  "diskSpeed": 21.62,
+                  "downSpeed": 20.95
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 73.3%/101.59MB/00:00:02 Down: 20.95MB/s / Disk: 21.62MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 80.28% (175/218), Running for 00:00:07, ETA: 00:00:01\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:01"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 118.59 MiB, Written: 166.09 MiB\r\n[DLManager] INFO:  - Cache usage: 41.00 MiB, active tasks: 20\r\n[DLManager] INFO:  + Download\t- 16.83 MiB/s (raw) / 16.82 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 22.24 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "118.59MB",
+                  "eta": "00:00:01",
+                  "percent": 85.56,
+                  "diskSpeed": 22.24,
+                  "downSpeed": 16.83
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "118.59MB",
+                  "eta": "00:00:01",
+                  "percent": 85.56,
+                  "diskSpeed": 22.24,
+                  "downSpeed": 16.83
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 85.56%/118.59MB/00:00:01 Down: 16.83MB/s / Disk: 22.24MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 100.00% (218/218), Running for 00:00:08, ETA: 00:00:00\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 138.60 MiB, Written: 206.36 MiB\r\n[DLManager] INFO:  - Cache usage: 0.00 MiB, active tasks: 0\r\n[DLManager] INFO:  + Download\t- 19.83 MiB/s (raw) / 19.83 MiB/s (decompressed)\r\n[DLManager] INFO:  + Disk\t- 39.94 MiB/s (write) / 0.00 MiB/s (read)\r\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "138.60MB",
+                  "eta": "00:00:00",
+                  "percent": 100,
+                  "diskSpeed": 39.94,
+                  "downSpeed": 19.83
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "138.60MB",
+                  "eta": "00:00:00",
+                  "percent": 100,
+                  "diskSpeed": 39.94,
+                  "downSpeed": 19.83
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 100%/138.60MB/00:00:00 Down: 19.83MB/s / Disk: 39.94MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Waiting for installation to finish...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: All done! Download manager quitting...\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Finished installation process in 9.27 seconds.\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "\r\nLegendary update available!\r\n- New version: 0.21.1 - \"Lowlife (hotfix)\"\r\n- Release summary:\r\n [*] Wrapper exe support\r\n [*] Smaller Linux binaries\r\n [*] Support for launching third-party titles with umu\r\n [*] Support for symlinks for macOS games\r\n- Release URL: https://legendary.gl/release/0.21.1\r\n\r\n- Download URL: https://legendary.gl/release/download/0.21.1/legendary_macOS.zip\r\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

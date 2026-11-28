@@ -41,9 +41,9 @@ import LegendaryLibraryManager from '../../library'
 
 const SLICE = 'progress'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const PROGRESS_FLOOR = 1
-/** Windows and Linux variants (two per transcript); none in the tracer. */
-const PATH_VARIANT_CASES = 0
+const PROGRESS_FLOOR = 55
+/** Windows and Linux variants: two per transcript, six transcripts. */
+const PATH_VARIANT_CASES = 12
 
 const APP = 'a65a0afe57db4cd1ae1d3f38e5c536a2'
 const TITLE = 'Our Free World Demo'
@@ -323,9 +323,201 @@ const TRANSCRIPT_CASES: ProgressCase[] = PROGRESS_TRANSCRIPTS.flatMap(
     )
 )
 
-const CASES: ProgressCase[] = TRANSCRIPT_CASES.filter(
-  (c) => c.id === 'progress--install-capture-title--recorded'
-)
+// ---------------------------------------------------------------------------------------------
+// Carry-over: two runs on the same game instance
+// ---------------------------------------------------------------------------------------------
+
+const RECORDED = VARIANTS[0] as Variant
+
+/** The transcript as `recorded` pieces, optionally cut or filtered, as one run of a carry-over case. */
+function carryRun(
+  name: string,
+  action: Action,
+  total: number,
+  shape: {
+    firstChunks?: number
+    dropChunksContaining?: string
+  } = {}
+): ReplayRun {
+  const run = transcriptRun(name, action, RECORDED, total)
+  let pieces = run.pieces
+  if (shape.firstChunks !== undefined)
+    pieces = pieces.slice(0, shape.firstChunks)
+  if (shape.dropChunksContaining !== undefined) {
+    const needle = shape.dropChunksContaining
+    pieces = pieces.filter((piece) => !piece.text.includes(needle))
+  }
+  return { ...run, pieces, recipe: { ...run.recipe, ...shape } }
+}
+
+const CARRY_CASES: ProgressCase[] = [
+  {
+    // `tmpProgress` persists across runs: the first run stops after the ETA chunk, and the second run's
+    // first emit still carries that run's ETA.
+    id: 'progress--carry-over--eta-persists',
+    variant: { carryOver: 'tmpProgress' },
+    runs: () => [
+      carryRun('install-capture-title', 'installing', manifestDownloadSize(), {
+        firstChunks: 12
+      }),
+      carryRun('install-capture-title', 'installing', manifestDownloadSize())
+    ]
+  },
+  {
+    // `currentDownloadSize` is kept across runs: the second run never prints `Download size:`.
+    id: 'progress--carry-over--download-size-kept',
+    variant: { carryOver: 'currentDownloadSize' },
+    runs: () => [
+      carryRun('install-capture-title', 'installing', manifestDownloadSize()),
+      carryRun('install-capture-title', 'installing', manifestDownloadSize(), {
+        dropChunksContaining: 'Download size:'
+      })
+    ]
+  },
+  {
+    id: 'progress--carry-over--aborted-then-full',
+    variant: { carryOver: 'aborted run then a full run' },
+    runs: () => [
+      carryRun('install-aborted', 'installing', manifestDownloadSize()),
+      carryRun('install-capture-title', 'installing', manifestDownloadSize())
+    ]
+  },
+  {
+    id: 'progress--carry-over--install-then-update',
+    variant: { carryOver: 'installing then updating on one instance' },
+    runs: () => [
+      carryRun('install-capture-title', 'installing', manifestDownloadSize()),
+      carryRun('update-progress-synthetic', 'updating', manifestDownloadSize())
+    ]
+  }
+]
+
+// ---------------------------------------------------------------------------------------------
+// Boundary cases: inline chunks for the percent rule and the five-field emit rule
+// ---------------------------------------------------------------------------------------------
+
+const MIB = 1024 * 1024
+
+const sizeLine = (mib: string) =>
+  `[cli] INFO: Download size: ${mib} MiB (Compression savings: 33.0%)\n`
+const etaLine = (eta: string) =>
+  `[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: ${eta}\n`
+const downloadedLines = (downloaded: string, down: string) =>
+  `[DLManager] INFO:  - Downloaded: ${downloaded} MiB, Written: 18.00 MiB\n` +
+  `[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n` +
+  `[DLManager] INFO:  + Download\t- ${down} MiB/s (raw) / 22.77 MiB/s (decompressed)\n`
+const diskLine = (disk: string) =>
+  `[DLManager] INFO:  + Disk\t- ${disk} MiB/s (write) / 0.00 MiB/s (read)\n`
+
+const inlineCase = (
+  name: string,
+  total: number,
+  texts: string[],
+  note: string
+): ProgressCase => ({
+  id: `progress--boundary--${name}`,
+  variant: { boundary: note },
+  runs: () => [
+    {
+      transcript: 'inline',
+      source: 'synthetic',
+      action: 'installing',
+      total,
+      pieces: texts.map((text) => ({ pipe: 'stderr' as const, text })),
+      recipe: { note }
+    }
+  ]
+})
+
+/** The four lines a full progress report spans, as the pieces legendary writes them in. */
+const report = (
+  size: string | null,
+  eta: string,
+  downloaded: string,
+  down: string,
+  disk: string
+): string[] => [
+  ...(size === null ? [] : [sizeLine(size)]),
+  etaLine(eta),
+  downloadedLines(downloaded, down),
+  diskLine(disk)
+]
+
+const BOUNDARY_CASES: ProgressCase[] = [
+  inlineCase(
+    'negative-percent',
+    100 * MIB,
+    report('500.00', '00:00:05', '1.00', '2.00', '3.00'),
+    'the cache share is negative, so percent is undefined and nothing is sent'
+  ),
+  inlineCase(
+    'percent-over-100',
+    manifestDownloadSize(),
+    report('138.60', '00:00:05', '200.00', '2.00', '3.00'),
+    'downloaded more than the total: percent is not clamped'
+  ),
+  inlineCase(
+    'zero-total',
+    0,
+    report('0.00', '00:00:05', '5.00', '2.00', '3.00'),
+    'a zero total divides by zero: percent is Infinity and is sent'
+  ),
+  inlineCase(
+    'zero-total-zero-downloaded',
+    0,
+    report('0.00', '00:00:05', '0.00', '2.00', '3.00'),
+    'zero over zero is NaN, which is not >= 0: percent is undefined and nothing is sent'
+  ),
+  inlineCase(
+    'undefined-total',
+    undefined as unknown as number,
+    report('10.00', '00:00:05', '5.00', '2.00', '3.00'),
+    'install() passes info.manifest?.download_size, which can be undefined: NaN percent, nothing is sent'
+  ),
+  inlineCase(
+    'zero-speeds',
+    manifestDownloadSize(),
+    report('138.60', '00:00:05', '5.00', '0.00', '0.00'),
+    'a speed of 0 counts as filled for the emit but is parsed again on the next chunk (falsy)'
+  ),
+  inlineCase(
+    'eta-first-wins',
+    manifestDownloadSize(),
+    [
+      sizeLine('138.60'),
+      etaLine('00:00:11'),
+      etaLine('00:00:06') + downloadedLines('5.00', '2.00'),
+      diskLine('3.00')
+    ],
+    'an ETA already held is not replaced by a later one before the next emit'
+  ),
+  inlineCase(
+    'no-download-size-line',
+    manifestDownloadSize(),
+    report(null, '00:00:05', '5.00', '2.00', '3.00'),
+    'no Download size: line, so the cache share is the whole total and percent is over 100'
+  ),
+  inlineCase(
+    'two-reports-one-chunk',
+    manifestDownloadSize(),
+    [
+      sizeLine('138.60') +
+        etaLine('00:00:11') +
+        downloadedLines('5.00', '2.00') +
+        diskLine('3.00') +
+        etaLine('00:00:06') +
+        downloadedLines('50.00', '4.00') +
+        diskLine('6.00')
+    ],
+    'two reports in one chunk: the first match of each field wins and only one update is sent'
+  )
+]
+
+const CASES: ProgressCase[] = [
+  ...TRANSCRIPT_CASES,
+  ...CARRY_CASES,
+  ...BOUNDARY_CASES
+]
 
 // ---------------------------------------------------------------------------------------------
 // The tests
@@ -371,6 +563,26 @@ describe('legendary progress oracle (91-07)', () => {
       const reference = await replay(mac!.runs())
       expect(eventsOf(rewritten)).toEqual(eventsOf(reference))
     }
+  })
+
+  it('every progress transcript is recorded at every variant', () => {
+    for (const { name } of PROGRESS_TRANSCRIPTS) {
+      for (const variant of VARIANTS) {
+        expect(ids).toContain(`progress--${name}--${variant.id}`)
+      }
+    }
+    expect(TRANSCRIPT_CASES.length).toBe(
+      PROGRESS_TRANSCRIPTS.length * VARIANTS.length
+    )
+  })
+
+  it('the fragmentation changes what is emitted (a line-split transcript alone would hide it)', () => {
+    const emitted = (variant: string) =>
+      resultsById.get(`progress--install-capture-title--${variant}`)?.runs[0]
+        ?.emitted
+    expect(emitted('recorded')).toBe(8)
+    expect(emitted('whole')).toBe(1)
+    expect(new Set(VARIANTS.map((v) => emitted(v.id))).size).toBeGreaterThan(2)
   })
 
   it('the recorded install case emits a progressUpdate with all five fields set', () => {

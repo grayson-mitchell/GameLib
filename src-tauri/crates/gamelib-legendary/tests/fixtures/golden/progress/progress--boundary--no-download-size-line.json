@@ -1,0 +1,94 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "boundary": "no Download size: line, so the cache share is the whole total and percent is over 100"
+  },
+  "runs": [
+    {
+      "transcript": "inline",
+      "source": "synthetic",
+      "action": "installing",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "note": "no Download size: line, so the cache share is the whole total and percent is over 100"
+      },
+      "emitted": 1,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:05\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:05"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 5.00 MiB, Written: 18.00 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 2.00 MiB/s (raw) / 22.77 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "5.00MB",
+            "eta": "00:00:05",
+            "percent": 103.61,
+            "downSpeed": 2
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "5.00MB",
+                  "eta": "00:00:05",
+                  "percent": 103.61,
+                  "diskSpeed": 3,
+                  "downSpeed": 2
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "5.00MB",
+                  "eta": "00:00:05",
+                  "percent": 103.61,
+                  "diskSpeed": 3,
+                  "downSpeed": 2
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 103.61%/5.00MB/00:00:05 Down: 2MB/s / Disk: 3MB/s"
+            }
+          ],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

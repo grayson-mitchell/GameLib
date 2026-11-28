@@ -1,0 +1,289 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "install-aborted",
+    "fragmentation": "line",
+    "crlf": false,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "install-aborted",
+      "source": "real",
+      "action": "installing",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "line",
+        "crlf": false,
+        "pathStyle": "macos"
+      },
+      "emitted": 1,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-use existing login session...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Parsing game manifest...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Install path: <SCRATCH>/installs-aborted/DemoOurFreeWorld301a6\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Selected CDN: egs-cloudfront-chunks.epicgamescdn.com (https)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLM] INFO: Found 0 missing files.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Install size: 206.36 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Download size: 138.60 MiB (Compression savings: 33.0%)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Reusable size: 0.00 MiB (chunks) / 0.00 MiB (unchanged / skipped)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[cli] INFO: Downloads are resumable, you can interrupt the download with CTRL-C and resume it using the same command later on.\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Download Manager running with process-id: 61179\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Starting download workers...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: Starting file writing worker...\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO: = Progress: 0.00% (0/218), Running for 00:00:00, ETA: 00:00:00\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Downloaded: 0.77 MiB, Written: 0.00 MiB\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "0.77MB",
+            "eta": "00:00:00",
+            "percent": 0.56
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  - Cache usage: 34.00 MiB, active tasks: 32\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "0.77MB",
+            "eta": "00:00:00",
+            "percent": 0.56
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Download\t- 0.76 MiB/s (raw) / 1.99 MiB/s (decompressed)\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "0.77MB",
+            "eta": "00:00:00",
+            "percent": 0.56,
+            "downSpeed": 0.76
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "0.77MB",
+                  "eta": "00:00:00",
+                  "percent": 0.56,
+                  "diskSpeed": 0,
+                  "downSpeed": 0.76
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "installing",
+                "progress": {
+                  "bytes": "0.77MB",
+                  "eta": "00:00:00",
+                  "percent": 0.56,
+                  "diskSpeed": 0,
+                  "downSpeed": 0.76
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 0.56%/0.77MB/00:00:00 Down: 0.76MB/s / Disk: 0MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 3 leaked semaphore objects to clean up at shutdown\n",
+          "frontend": [],
+          "bus": [],
+          "logs": [],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

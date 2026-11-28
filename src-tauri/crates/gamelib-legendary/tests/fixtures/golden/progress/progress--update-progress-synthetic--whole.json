@@ -1,0 +1,76 @@
+{
+  "fn": "LegendaryGame.onInstallOrUpdateOutput",
+  "app": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+  "variant": {
+    "transcript": "update-progress-synthetic",
+    "fragmentation": "whole",
+    "crlf": false,
+    "pathStyle": "macos"
+  },
+  "runs": [
+    {
+      "transcript": "update-progress-synthetic",
+      "source": "synthetic",
+      "action": "updating",
+      "totalDownloadSize": 145327437,
+      "recipe": {
+        "fragmentation": "whole",
+        "crlf": false,
+        "pathStyle": "macos"
+      },
+      "emitted": 1,
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[Core] INFO: Trying to re-use existing login session...\n[cli] INFO: Preparing download for \"Our Free World Demo\" (a65a0afe57db4cd1ae1d3f38e5c536a2)...\n[Core] INFO: Parsing game manifest...\n[Core] INFO: Install path: <SCRATCH>/installs/DemoOurFreeWorld301a6\n[Core] INFO: Selected CDN: egdownload.fastly-edge.com (https)\n[DLM] INFO: Found 0 missing files.\n[cli] INFO: Install size: 206.36 MiB\n[cli] INFO: Download size: 138.60 MiB (Compression savings: 33.0%)\n[cli] INFO: Reusable size: 0.00 MiB (chunks) / 0.00 MiB (unchanged / skipped)\n[cli] INFO: Downloads are resumable, you can interrupt the download with CTRL-C and resume it using the same command later on.\n[DLManager] INFO: Download Manager running with process-id: 60911\n[DLManager] INFO: Starting download workers...\n[DLManager] INFO: Starting file writing worker...\n[DLManager] INFO: = Progress: 8.26% (18/218), Running for 00:00:01, ETA: 00:00:11\n[DLManager] INFO:  - Downloaded: 9.95 MiB, Written: 18.00 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 9.85 MiB/s (raw) / 22.77 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 17.82 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 23.85% (52/218), Running for 00:00:02, ETA: 00:00:06\n[DLManager] INFO:  - Downloaded: 28.95 MiB, Written: 52.00 MiB\n[DLManager] INFO:  - Cache usage: 53.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 18.97 MiB/s (raw) / 49.91 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 33.94 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 48.17% (105/218), Running for 00:00:03, ETA: 00:00:03\n[DLManager] INFO:  - Downloaded: 41.27 MiB, Written: 104.29 MiB\n[DLManager] INFO:  - Cache usage: 37.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 12.23 MiB/s (raw) / 35.75 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 51.93 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 57.80% (126/218), Running for 00:00:04, ETA: 00:00:02\n[DLManager] INFO:  - Downloaded: 61.59 MiB, Written: 121.94 MiB\n[DLManager] INFO:  - Cache usage: 41.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 20.22 MiB/s (raw) / 20.90 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 17.56 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 57.80% (126/218), Running for 00:00:05, ETA: 00:00:03\n[DLManager] INFO:  - Downloaded: 80.59 MiB, Written: 121.94 MiB\n[DLManager] INFO:  - Cache usage: 60.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 18.97 MiB/s (raw) / 18.97 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 69.27% (151/218), Running for 00:00:06, ETA: 00:00:02\n[DLManager] INFO:  - Downloaded: 101.59 MiB, Written: 143.62 MiB\n[DLManager] INFO:  - Cache usage: 59.00 MiB, active tasks: 32\n[DLManager] INFO:  + Download\t- 20.95 MiB/s (raw) / 20.95 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 21.62 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 80.28% (175/218), Running for 00:00:07, ETA: 00:00:01\n[DLManager] INFO:  - Downloaded: 118.59 MiB, Written: 166.09 MiB\n[DLManager] INFO:  - Cache usage: 41.00 MiB, active tasks: 20\n[DLManager] INFO:  + Download\t- 16.83 MiB/s (raw) / 16.82 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 22.24 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: = Progress: 100.00% (218/218), Running for 00:00:08, ETA: 00:00:00\n[DLManager] INFO:  - Downloaded: 138.60 MiB, Written: 206.36 MiB\n[DLManager] INFO:  - Cache usage: 0.00 MiB, active tasks: 0\n[DLManager] INFO:  + Download\t- 19.83 MiB/s (raw) / 19.83 MiB/s (decompressed)\n[DLManager] INFO:  + Disk\t- 39.94 MiB/s (write) / 0.00 MiB/s (read)\n[DLManager] INFO: Waiting for installation to finish...\n[DLManager] INFO: All done! Download manager quitting...\n[cli] INFO: Finished installation process in 9.27 seconds.\n",
+          "frontend": [
+            {
+              "channel": "progressUpdate",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "updating",
+                "progress": {
+                  "bytes": "9.95MB",
+                  "eta": "00:00:11",
+                  "percent": 7.18,
+                  "diskSpeed": 17.82,
+                  "downSpeed": 9.85
+                }
+              }
+            }
+          ],
+          "bus": [
+            {
+              "channel": "progressUpdate-a65a0afe57db4cd1ae1d3f38e5c536a2",
+              "payload": {
+                "appName": "a65a0afe57db4cd1ae1d3f38e5c536a2",
+                "runner": "legendary",
+                "status": "updating",
+                "progress": {
+                  "bytes": "9.95MB",
+                  "eta": "00:00:11",
+                  "percent": 7.18,
+                  "diskSpeed": 17.82,
+                  "downSpeed": 9.85
+                }
+              }
+            }
+          ],
+          "logs": [
+            {
+              "level": "info",
+              "prefix": "Legendary",
+              "text": "Progress for Our Free World Demo: 7.18%/9.95MB/00:00:11 Down: 9.85MB/s / Disk: 17.82MB/s"
+            }
+          ],
+          "currentDownloadSize": 138.6,
+          "pending": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}
