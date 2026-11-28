@@ -16,7 +16,11 @@
 //! that file and fails if a test appears there without a twin here, or a twin names a function this file does
 //! not define. Two twins differ from the TS on purpose (D-22): replacing a Desktop item GameLib cannot prove
 //! it wrote is refused, so the TS's "replaced" outcome is the Rust "refused" one, and a proven item is
-//! replaced as before.
+//! replaced as before. Two cases beyond the twins also differ from the TS on purpose (quick 261128-t0m): an
+//! existing Applications bundle GameLib cannot prove it wrote is refused and left untouched, and one it can
+//! prove is replaced to exactly the recorded fresh-add golden. No recorded golden seeds an Applications bundle
+//! before an add, and 94-24 deleted the oracle, so the delta is recorded in prose here and in `mac.rs`, not in a
+//! `deltas.json` whose keys are recorded case ids.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

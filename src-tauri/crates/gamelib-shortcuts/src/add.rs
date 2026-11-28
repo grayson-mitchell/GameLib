@@ -18,7 +18,9 @@
 //! ([`crate::windows::icon`]); an icon that cannot be had gives an iconless shortcut, not a failure.
 //!
 //! Choices the TS did not make (D-22): the macOS Desktop link replaces only an item GameLib provably wrote
-//! (see [`crate::mac::link_desktop`]); anything else there is left alone and reported in `refused`. And
+//! (see [`crate::mac::link_desktop`]); anything else there is left alone and reported in `refused`. An existing
+//! `~/Applications` bundle is replaced only when GameLib provably wrote it, and anything else there is left
+//! alone and reported in `refused` (quick 261128-t0m, see [`crate::mac::write_mac_app`]). And
 //! the macOS bundle is not written at all when the shell executable it would launch is unknown (the TS threw
 //! and wrote nothing).
 //!

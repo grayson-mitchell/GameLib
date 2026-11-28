@@ -16,6 +16,18 @@
 //! fixed by quick 261128-9fj, which closed todo
 //! `.planning/todos/completed/2026-11-24-macos-shortcut-run-sh-breaks-on-single-quote-in-app-name.md`.
 //! `src/backend/protocol.ts`'s `searchParams.get` decodes the `%27` back to `'`.
+//!
+//! An existing bundle at the target is judged before anything is written, a deliberate divergence from
+//! the TS (and from this port before quick 261128-t0m), which created the folders over whatever was
+//! there and overwrote `Info.plist` and `run.sh`, keeping every other file. GameLib's own bundle,
+//! proven by [`is_gamelib_bundle`] (the proof the Desktop link and D-29 removal use), is removed with
+//! `clear_proven` and rewritten, so no stale file survives; that includes another game's GameLib
+//! bundle whose title sanitizes to the same name, because the proof does not tell games apart.
+//! Anything else (a foreign or missing `run.sh`, a file, a link) is [`MacAppRefused::Unproven`]: left
+//! untouched and reported. No recorded golden seeds an Applications bundle before an add and the TS
+//! oracle is gone (94-24), so the delta has no `deltas.json` entry; it is recorded here and pinned by
+//! `tests/golden_add.rs`. Closed todo:
+//! `.planning/todos/completed/2026-11-24-mac-shortcut-add-writes-into-existing-same-named-app.md`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -169,6 +181,8 @@ pub fn write_mac_app(
             if !is_gamelib_bundle(&bundle) {
                 return Err(MacAppRefused::Unproven(bundle));
             }
+            // GameLib's own launcher: removed and written fresh, so no file of an earlier add survives.
+            clear_proven(&bundle, false).map_err(io)?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(io(e)),
@@ -217,8 +231,9 @@ fn make_symlink(_target: &Path, _link: &Path) -> std::io::Result<()> {
     Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
-/// Removes a Desktop item already proven to be GameLib's: a symlink (unlinked, never followed) or a
-/// real bundle directory (`remove_dir_all` does not follow links inside it).
+/// Removes an item already proven to be GameLib's: a Desktop symlink (unlinked, never followed), or a
+/// real bundle directory (`remove_dir_all` does not follow links inside it), whether a legacy Desktop
+/// bundle or the Applications bundle before it is rewritten.
 fn clear_proven(item: &Path, is_link: bool) -> std::io::Result<()> {
     if !is_link {
         return fs::remove_dir_all(item);
