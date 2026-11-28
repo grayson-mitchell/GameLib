@@ -1,0 +1,189 @@
+---
+status: pending
+phase: 91-epic-legendary-runner
+source: [91-CONTEXT.md D-02 D-04 D-06 D-07 D-08 D-19 D-21 D-29 D-32]
+authored_by: 91-01
+run_by: the last plan of 91.1
+started:
+updated:
+---
+
+This is the live macOS gate contract for STO-01. STO-01 asks that Epic sign-in and sign-out, the library, install, update,
+repair, move, import and uninstall, launch, and the EOS overlay run from Rust over the bundled `legendary` binary, with the
+legendary TypeScript deleted, and with no new Keychain prompt and no loss of the user's Epic sign-in, library, installed games
+or per-game settings. It was authored by plan 91-01 before any Phase 91 code plan runs and is run by the last plan of Phase
+91.1, never by its author (live-gate-contract-authoring standing rule D-E). The phase was split (D-21): Phase 91 builds the
+crate, the parsers, the flows, the EOS ops and the download-manager shims, and Phase 91.1 cuts over sign-in and sign-out, the
+launch hooks, the native channels and the mirror, deletes the TypeScript and builds the signed build, so the gate is scored at
+the end of 91.1. Nothing in this file has run. Every row whose Rust emitter does not exist yet is CONDITIONAL and carries
+"re-check: 91.1 gate plan Task 1". Phase 91 depends on Phase 88.3 only and needs nothing from Lane A, the Steam phases
+(D-29). The gate is macOS only: Windows and Linux are covered by golden replay, and their live check rides with Phase 99
+(D-19).
+
+The gate touches the operator's real Epic account, two or three installed titles, one small free title that it installs and
+removes, the Epic login window and the EOS overlay. Nothing below edits any of them without a copy first (P3) and a restore
+step after the item that changed them. The operator names every title under `## Named inputs`; Claude never picks a title to
+install, move, update or uninstall. Items 5 and 6 are owed operator steps the overnight run could not do (D-32a).
+
+## Builds under test
+
+- **Base build (the install-over source):** the signed and notarized Phase 88.3 build, with Epic signed in on it before the
+  upgrade (the run order starts there). The 91.1 gate plan reads which build that is from the signed-builds record in
+  `.planning/phases/88-launch-pipeline/88-VALIDATION.md` at its own run, and uses whatever it records then.
+- **Phase 91.1 build (every item):** the signed and notarized build of the Phase 91.1 branch, recorded by the 91.1 plan that
+  builds it in `.planning/phases/91-epic-legendary-runner/91-VALIDATION.md` under its own signed-builds heading. Check it with
+  `codesign -dv --verbose=4 /Applications/GameLib.app` and `spctl -a -vv /Applications/GameLib.app` after the install.
+- **The two identities must match** (same Authority chain, same TeamIdentifier, same designated requirement), so the Keychain
+  ACLs the base build wrote for the app's other stores apply to the 91.1 build unchanged. A different identity makes a
+  Keychain prompt, or its absence, prove nothing about Phase 91.
+- A dev build (`pnpm tauri:dev`, which uses the dev vault and never touches the Keychain) or an unsigned build scores item 1
+  `blocked` (D-08), and nothing else stands in for it. Items 2 to 4 also run on the signed 91.1 build only, in one session.
+  Items 5 and 6 need no build.
+- Launch ordinals below (launch 1, launch 2, ...) count launches of the Phase 91.1 build only. The launches of the base build
+  in the run order are not numbered.
+
+## Deliberate behaviour changes
+
+Each is one line, with the decision that makes it deliberate. None is a regression when observed.
+
+- The Epic status check counts `major_outage` as offline, where the TypeScript counted only the literal `major`; `partial_outage`,
+  `degraded_performance` and `under_maintenance` do not count (D-27).
+- A move's final delete of the old folder goes through `gamelib-safety` and refuses when the folder's class is Unknown, where
+  the TypeScript removed it with a bare recursive remove (D-30).
+
+## Named inputs
+
+The operator writes these in this file, or tells Claude to write them into `"$S/notes.log"` and into the item result, before
+the run starts. Nothing is touched until each input an item needs is named. An input the operator cannot name scores the half
+of the item that needs it `blocked`, with the gap named.
+
+- **N1, the small free title (items 2 and 3, and item 1's kill if it is slow enough):** `title: ________  appName: ________`.
+  It defaults to the title plan 91-04 records in its SUMMARY and in `CAPTURE_TITLE.json` beside the transcript fixtures
+  (item 6 confirms or overrides it). It must be free, small, launchable and not already installed (Test 6 positive
+  observable: its game page shows Install, and `grep -c '<appName>'` of `legendaryConfig/legendary/installed.json` prints 0).
+- **N2, the native macOS Epic title (item 2's first launch):** `title: ________  appName: ________`. Already installed, a
+  native macOS build (its per-game log header reads `Native? true`). If N1 is itself a native macOS title, N2 may be N1.
+- **N3, the Windows Epic title on CrossOver (item 2's second launch):** `title: ________  appName: ________  bottle:
+  ________`. Already installed, a Windows build that runs under CrossOver. If N1 is itself a Windows title, N3 may be N1.
+- **N4, the kill title (item 1's kill -9):** `title: ________  appName: ________`. A not-installed title whose download keeps
+  the progress line moving for at least 60 seconds on the operator's link; it defaults to N1 if N1 is that slow. If no title
+  is slow enough the kill half of item 1 is `blocked` with that gap named (Structural Reachability Review, Test 2), and the
+  rest of the item is still scored.
+- **N5, the pending update (item 3's update half):** `title: ________` or `none`. An installed title whose Install tab shows
+  "update available" on the day. If none exists the update half is `blocked` with the gap named, and the update flow stays
+  pinned by its synthetic transcript and goldens (D-02).
+
+## Preflight
+
+Record each result in `"$S/notes.log"` before launch 1. Record process names, counts, found or absent, file names, hashes and
+`~` paths only; never a token, an account id, a display name, a cookie value or an exchange code.
+
+- **P1** session directory, created once: `S=/tmp/gamelib-gate-91-$(date -u +%Y-%m-%dT%H:%M:%SZ); mkdir -p "$S"`. Everything
+  this contract copies or captures goes under `$S`. Captures stay under `/tmp` and are never committed.
+- **P2** exactly one GameLib instance before every launch, and none while any file is copied: `pgrep -fl
+  'gamelib-shell|GameLib\.app|build/main/sidecar\.js'` prints nothing and `pgrep -f -- '--gamelib-reaper'` prints nothing
+  before the launch. A leftover process is quit or killed by pid and the check re-run. Also `pgrep -fl 'legendary'` prints
+  nothing before each install or move, so no earlier legendary run is still going.
+- **P3** the copies, with the app closed (P2 first), on the base build and before any item touches a file:
+  - `mkdir -p "$S/p3"`; `ditto` of `~/Library/Application Support/gamelib/legendaryConfig/legendary/installed.json` (install
+    paths only), of `~/Library/Application Support/gamelib/store_cache/legendary_*.json` (the files by name) and of
+    `~/Library/Application Support/gamelib/legendary_store/config.json` into `"$S/p3/"`, keeping their names.
+  - `user.json` holds the Epic tokens, so it is never copied anywhere: record only `ls -la` of
+    `~/Library/Application Support/gamelib/legendaryConfig/legendary/user.json` (present or absent, size, mtime) into
+    `notes.log`. Its restore path is item 4's own sign-in.
+  - `ditto` of `~/Library/Application Support/gamelib/GamesConfig/<appName>.json` for each of N1 to N4 that exist, and of
+    `~/Library/Application Support/gamelib/store/timestamp.json`, into `"$S/p3/"`.
+  - `ls -la` of each named installed title's install folder top level, and `ls -la ~/Library/Logs/GameLib/games/` into
+    `"$S/p3/listings-before.txt"`.
+  These copies are the restore path for every item.
+- **P4** the baseline, taken with the app closed and the base build still installed, saved to `"$S/baseline.txt"`: a `shasum -a
+  256` of each file copied in P3 (never of `user.json`), the count of entries in `installed.json`
+  (`node -e 'console.log(Object.keys(require(process.argv[1])).length)' <path>`, a number only), the `legendary_library`
+  entry count by the same method, the three keys `firstPlayed`, `lastPlayed`, `totalPlayed` of N2's and N3's entries in
+  `store/timestamp.json` (ISO strings and integer minutes only), and `ls -la` of
+  `~/Library/Application Support/gamelib/legendaryConfig/legendary/tmp/` (legendary keeps its resume data there; file names and
+  sizes only).
+- **P5** the Epic premise on the base build, positive observable, never an empty store: with the base build launched once by the
+  operator, the Login screen's Epic tile reads connected, the Library shows Epic titles including N2 and N3, and N1's game
+  page shows Install. Recorded as one word per observation (connected, library, installable). If Epic is signed out or
+  `expired` on the base build the operator signs in once now as ordinary use, then quits, and P2 is re-run. P3 and P4 are taken
+  AFTER P5.
+- **P6** the CrossOver premise for N3, with a timeout: `CX_BOTTLE=<bottle> timeout 20 wine --demo-status` (as the 88 gate and
+  Phase 87 do), and the result recorded as one word. A trial that has expired scores item 2's Windows half `blocked`.
+- **P7** the EOS overlay premise for item 4: the Store Settings EOS panel reads "The EOS Overlay is not installed" and offers
+  Install, read on the base build before anything is changed. If the overlay is already installed, item 4's install half is
+  `blocked` for that reason and the update check and the remove are still scored; the operator does not remove it by hand to
+  manufacture the premise.
+- **P8** the Keychain inventory without reading any secret: `security find-generic-password -s com.gamelib.launcher
+  >/dev/null 2>&1 && echo found || echo absent`. Never add `-w` or `-g`: they print or fetch the secret and can raise the very
+  dialog item 1 watches for. Epic keeps no Keychain item of its own (its tokens live in `user.json`), so this is a control for
+  the app as a whole: found means a slot exists that a changed signing identity or a stray read at boot could prompt for;
+  absent means item 1's no-prompt half is weak evidence and the result says so.
+- **P9** the known-fix premise for N3 (91-RESEARCH Pitfall 12, the scanner-gate lesson): read N3's game page GameLib fix row
+  and `ls -la` of `fixes/local/` and `overlays/` under the gamelib profile, and record whether a tier-1 or tier-2 fix applies
+  to N3. A fix that pre-empts the launch path is recorded, and the operator decides whether to name another title; the
+  catalogue `src/common/knownFixOverlayCatalogue.json` ships one overlay, `gst-libav-1.24.13`, for CrossOver on macOS.
+- **P10** how the network is turned off and on, for item 5 only: the Wi-Fi menu, or `networksetup -setairportpower <interface>
+  off` and `... on` (use the interface `networksetup -listallhardwareports` reports). Item 5 follows the offline rule: the
+  network is off only for the one capture command, then on, then the operator reports back, because the operator needs the
+  network to talk to Claude.
+
+## Tests
+
+### 1. Upgrade survival on the signed build
+expected: On the signed 91.1 build installed over the signed 88.3 build (matching identities), the first launch shows Epic signed in with no Keychain prompt (zero SecurityAgent events in `keychain-1.log` and none in the screen recording), the library, the installed games and each named title's per-game settings equal the P3 and P4 records, and a `kill -9` of the GameLib app pid sent inside an install's download phase (progress above 0 percent and below 100) reopens with that game incomplete and resumable (its Install action continues from a non-zero percent); a dev or unsigned build scores this item blocked.
+result: pending
+
+### 2. Install, launch and uninstall through the download queue
+expected: On the signed 91.1 build, the small free title N1 installs through the download queue (progress reaches 100 percent and the title reads installed), the native macOS Epic title N2 and the Windows Epic title N3 on CrossOver each start from Play and run, each per-game log carries the launch header and the game's own output and `totalPlayed` and `lastPlayed` in `store/timestamp.json` move at exit (88 D-29), and N1 then uninstalls with its install folder gone and its entry back to not installed, the per-game logs archived before the uninstall.
+result: pending
+
+### 3. Update, repair, move and import
+expected: With N1 installed again, an update (when N5 names a pending one) clears its "update available" text and the text stays cleared after a quit and relaunch, Verify (repair) finishes with the game still launching, Move to a new folder leaves the game launching from the new folder with the old folder gone, and after N1 is uninstalled with a `ditto` copy of its folder kept, Locate existing installation on the not-installed N1 adopts that copy as installed.
+result: pending
+
+### 4. Sign-out, sign-in and the EOS overlay lifecycle
+expected: Sign out from the Epic tile, then the Epic login shows Epic's credential form (it does not sign in by itself) and the archived `gamelib-launch-N.log` carries the cookie census with after-counts of zero and the post-clear verification line reporting 0 Epic-owned cookies remaining, signing in again loads the library, and in Store Settings the EOS overlay installs, its update check reports a version and it removes, each leaving the panel reading installed or not installed as the step says.
+result: pending
+
+### 5. Network-down capture (D-04)
+expected: With Epic signed in, the operator turns the network off, runs the one command `pnpm capture:legendary -- --case network-down` in a terminal, turns the network on again and replies "done", and the case `list-network-down` then reads `source: real` in its `meta.json` and is classified as the offline failure; the network is off for that one command only.
+result: [pending — owed, D-32a]
+
+### 6. Capture title confirmed (D-02)
+expected: The operator confirms the default capture title recorded in `CAPTURE_TITLE.json` and 91-04's SUMMARY, or names another small free title; if another, the lifecycle captures are re-run for it with `pnpm capture:legendary -- --list` naming the case ids, then `pnpm exec jest --runTestsByPath src/backend/__tests__/legendaryFixtureRedaction.test.ts` and `cd src-tauri && cargo test -p gamelib-legendary --test transcripts` are re-run and pass.
+result: [pending — owed, D-32a]
+
+## Run order
+
+Items 5 and 6 first: they need no build and no gate session. Reply words are "done" or "next", never the word that ends the Claude
+session. Then P1 and P2, P5 (on the base build: sign in to Epic if not signed in and let the library load), then P3, P4, P6, P7,
+P8 and P9 on the base build with the app closed. Then install the signed 91.1 build over it (same path, `/Applications/GameLib.app`,
+identities matched per `## Builds under test`). Then:
+
+1. **The first launch of the 91.1 build is item 1's no-prompt observation**, with the Keychain capture and a screen recording
+   already running before the app is opened (`## Evidence capture`). The operator opens GameLib, does nothing for 30 s, then
+   opens the Library. Nothing else is driven in this launch until the observation and the library, installed-games and
+   per-game-settings comparisons against P3 and P4 are recorded.
+2. **Item 1's kill -9** in the same launch: start the install of N4 from the game page, wait until `gamelib.log` shows a
+   progress line above 0 percent, then kill the GameLib app pid; archive the logs (`## Evidence capture`), record
+   `ls -la` of `legendaryConfig/legendary/tmp/` and N4's install folder, then reopen as launch 2 and read the game page and
+   the Install action. This is launch 2, so item 2 onward runs in launch 2 onward and the ordinal of each result is recorded.
+3. **Item 2**: install N1, launch N2 (turn Verbose logs on for N2 and N3 in the Advanced tab first and record that it was off),
+   archive N2's per-game log, launch N3, archive its log, and archive N1's own log too if N1 was launched; only then uninstall N1.
+4. **Item 3**: install N1 again; update (if N5 names one) and then quit and relaunch to read the badge; Verify; Move; `ditto` N1's
+   install folder to `"$S/import-src"` and uninstall N1; then Locate existing installation on N1 and read the result.
+5. **Item 4 last**, because it signs out and wipes the Epic session: the Epic tile's sign-out, archive `gamelib.log`, open the Epic
+   login and record what it shows, sign in again, then the EOS install, update check and remove from Store Settings.
+
+The restore step for each item is the P3 copy of what it touched, taken with the app closed (P2 first), and the operator
+decides whether to restore.
+
+## Summary
+
+total: 6
+passed: 0
+issues: 0
+pending: 6
+skipped: 0
+blocked: 0

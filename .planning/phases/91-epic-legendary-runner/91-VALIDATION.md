@@ -39,24 +39,24 @@ created: "2026-11-28"
 
 ## Per-Task Verification Map
 
-| Behavior | Requirement | Test Type | Automated Command | File Exists | Status |
-|----------|-------------|-----------|-------------------|-------------|--------|
-| Parsers pass real redacted transcripts at three fragmentations (+ CRLF) | STO-01 / SC3 | unit + golden | `cargo test -p gamelib-legendary --test transcripts` | ❌ W0 | ⬜ pending |
-| Committed fixtures carry no identifier/token/email/home path | STO-01 / SC3 | unit | `cargo test -p gamelib-legendary --test fixture_leak` | ❌ W0 | ⬜ pending |
-| argv builder equals TS `commandToArgsArray` | STO-01 | golden | `cargo test -p gamelib-legendary --test golden_argv` | ❌ W0 | ⬜ pending |
-| Library readers equal TS output | STO-01 | golden | `cargo test -p gamelib-legendary --test golden_library` | ❌ W0 | ⬜ pending |
-| install/update/repair/uninstall/move/import/sync-saves flows | STO-01 / SC1 | golden over scripted runner + stub binary | `cargo test -p gamelib-legendary --test golden_flows` | ❌ W0 | ⬜ pending |
-| Eight EOS ops + Windows/Linux enable/disable goldens | STO-01 / SC2 / D-06 / D-28 | golden | `cargo test -p gamelib-legendary --test golden_eos` | ❌ W0 | ⬜ pending |
-| Extra info / overrides / SDL replay | STO-01 | golden over Replay fetch | `cargo test -p gamelib-legendary --test golden_extra` | ❌ W0 | ⬜ pending |
-| Epic status `major_outage` delta | STO-01 / D-27 | golden + `deltas.json` | existing `epic_status` golden test in `gamelib-launch` | ✅ (update) | ⬜ pending |
-| Watcher / in-flight work holds a Registrant, exits in budget | STO-01 / D-17 | unit + proc harness | `cargo test -p gamelib-legendary shutdown` and `cargo test -p gamelib-proc` | ❌ W0 | ⬜ pending |
-| Shim / mirror / native-channel schedule rows | STO-01 / D-12 | Jest | `pnpm exec jest --runTestsByPath src/backend/__tests__/engineWineShimSchedule.test.ts src/backend/__tests__/storeMirrorSchedule.test.ts` | ✅ (amend) | ⬜ pending |
-| IPC contract and snapshot | STO-01 | gate | `pnpm check:ipc-contract` | ✅ | ⬜ pending |
-| Sign-out sequence golden (91.1) | STO-01 / D-10 | golden | `cargo test -p gamelib-legendary --test golden_logout` | ❌ W0 | ⬜ pending |
-| Launch argv/env matrix (91.1) | STO-01 / SC2 | golden | `cargo test -p gamelib-legendary --test golden_launch` | ❌ W0 | ⬜ pending |
-| `game_settings` merge equals `GameConfig.getSettings()` (91.1) | STO-01 / D-24 | golden | `cargo test -p gamelib-engine --test golden_game_settings` | ❌ W0 | ⬜ pending |
-| Hook router overrides every `ManagerHooks` op (91.1) | STO-01 | unit | `cargo test --bin gamelib-shell legendary_hooks` | ❌ W0 | ⬜ pending |
-| TS and registrations deleted; survivors exist (91.1) | STO-01 / SC4 | Jest gate | `pnpm exec jest --runTestsByPath src/backend/__tests__/legendaryPortComplete.test.ts` | ❌ W0 | ⬜ pending |
+| Behavior | Plan | Requirement | Test Type | Automated Command | File Exists | Status |
+|----------|------|-------------|-----------|-------------------|-------------|--------|
+| Parsers pass real redacted transcripts at three fragmentations (+ CRLF) | 91-06, 91-07, 91-11 | STO-01 / SC3 | unit + golden | `cargo test -p gamelib-legendary --test transcripts` | ❌ W0 | ⬜ pending |
+| Committed fixtures carry no identifier/token/email/home path | 91-03 | STO-01 / SC3 | unit | `pnpm exec jest --runTestsByPath src/backend/__tests__/legendaryFixtureRedaction.test.ts` | ❌ W0 | ⬜ pending |
+| argv builder equals TS `commandToArgsArray` | 91-06, 91-11 | STO-01 | golden | `cargo test -p gamelib-legendary --test golden_argv` | ❌ W0 | ⬜ pending |
+| Library readers equal TS output | 91-08, 91-12, 91-13 | STO-01 | golden | `cargo test -p gamelib-legendary --test golden_library` | ❌ W0 | ⬜ pending |
+| install/update/repair/uninstall/move/import/sync-saves flows | 91-09, 91-14, 91-15, 91-16 | STO-01 / SC1 | golden over scripted runner + stub binary | `cargo test -p gamelib-legendary --test golden_flows` | ❌ W0 | ⬜ pending |
+| Eight EOS ops + Windows/Linux enable/disable goldens | 91-10, 91-17 | STO-01 / SC2 / D-06 / D-28 | golden | `cargo test -p gamelib-legendary --test golden_eos` | ❌ W0 | ⬜ pending |
+| Extra info / overrides / SDL replay | 91-10, 91-18 | STO-01 | golden over Replay fetch | `cargo test -p gamelib-legendary --test golden_extra` | ❌ W0 | ⬜ pending |
+| Epic status `major_outage` delta | 91-05 | STO-01 / D-27 | golden + `deltas.json` | existing `epic_status` golden test in `gamelib-launch` | ✅ (update) | ⬜ pending |
+| Watcher / in-flight work holds a Registrant, exits in budget | 91-13, 91-14 | STO-01 / D-17 | unit + proc harness | `cargo test -p gamelib-legendary shutdown` and `cargo test -p gamelib-proc` | ❌ W0 | ⬜ pending |
+| Shim / mirror / native-channel schedule rows | 91-19, 91-20 | STO-01 / D-12 | Jest | `pnpm exec jest --runTestsByPath src/backend/__tests__/legendaryShimSchedule.test.ts` | ✅ (amend) | ⬜ pending |
+| IPC contract and snapshot | 91-19, 91-20 | STO-01 | gate | `pnpm check:ipc-contract` | ✅ | ⬜ pending |
+| Sign-out sequence golden (91.1) | 91.1 | STO-01 / D-10 | golden | `cargo test -p gamelib-legendary --test golden_logout` | ❌ W0 | ⬜ pending |
+| Launch argv/env matrix (91.1) | 91.1 | STO-01 / SC2 | golden | `cargo test -p gamelib-legendary --test golden_launch` | ❌ W0 | ⬜ pending |
+| `game_settings` merge equals `GameConfig.getSettings()` (91.1) | 91.1 | STO-01 / D-24 | golden | `cargo test -p gamelib-engine --test golden_game_settings` | ❌ W0 | ⬜ pending |
+| Hook router overrides every `ManagerHooks` op (91.1) | 91.1 | STO-01 | unit | `cargo test --bin gamelib-shell legendary_hooks` | ❌ W0 | ⬜ pending |
+| TS and registrations deleted; survivors exist (91.1) | 91.1 | STO-01 / SC4 | Jest gate | `pnpm exec jest --runTestsByPath src/backend/__tests__/legendaryPortComplete.test.ts` | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
