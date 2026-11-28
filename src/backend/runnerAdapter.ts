@@ -25,8 +25,8 @@ import type LogWriter from 'backend/logger/targetWriter'
  * (`launch_runner_call`) instead of in `ProcessRunner`. The boot wires it in (88.2-21) and the TS runner is deleted (88.2-24).
  *
  * What the adapter does around the one invoke:
- * - appends the runner's own writer to the caller's writers, as the TypeScript did, and hands each writer to Rust through
- *   `LogWriter.handOff()` (the TS facade stays the only rotator, D-30), the runner's own last;
+ * - hands Rust the caller's writers and then the runner's own, from a copy (the caller's array is left as it was), each
+ *   through `LogWriter.handOff()` (the TS facade stays the only rotator, D-30), the runner's own last;
  * - waits for the log forwarder to flush, so the lines the TypeScript logged before the call precede the ones Rust writes;
  * - opens a stream in the table of `runnerStream.ts` when the caller watches the output or the spawn, sends its id as the
  *   call's `streamId` with `observe: true`, and closes it when the call settles (which delivers anything still held);
@@ -168,9 +168,12 @@ export function createRunnerAdapter(deps: RunnerAdapterDeps): RunnerAdapter {
     // 88.2-22 (D-02): the caller names a Rust sanitizer; Rust redacts before any log write.
     const logSanitizer = options.logSanitizer
 
-    // Automatically add the relevant LogWriter for the runner, as the TypeScript did.
-    options.logWriters ??= []
-    options.logWriters.push(deps.getRunnerLogWriter(runnerProps.name))
+    // A copy: the caller's array is never changed, so a reused options object hands the runner's writer off once per call
+    // (quick 261129-ads).
+    const logWriters = [
+      ...(options.logWriters ?? []),
+      deps.getRunnerLogWriter(runnerProps.name)
+    ]
 
     const observe = !!options.onOutput || !!options.onSpawn
     const streamId = observe
@@ -187,7 +190,7 @@ export function createRunnerAdapter(deps: RunnerAdapterDeps): RunnerAdapter {
       // Claimed after the flush and sent with nothing awaited in between, so no line of a handed-off writer can slip in
       // between the claim of its rotation and the call that makes it.
       const logTargets: NonNullable<RunnerCallRequest['logTargets']> = []
-      for (const writer of options.logWriters) {
+      for (const writer of logWriters) {
         const handOff = writer.handOff()
         if (handOff) logTargets.push(handOff)
       }

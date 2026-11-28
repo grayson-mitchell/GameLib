@@ -159,13 +159,15 @@ describe('createRunnerAdapter.callRunner', () => {
     expect(r.events).toEqual(['flushed', 'invoke'])
   })
 
-  it('appends the runner writer to the caller writers and hands each off, the runner writer last, once', async () => {
+  it('hands each caller writer off and the runner writer last, once, and leaves the caller array as it was', async () => {
     const r = rig()
     const gameWriter = new LogWriter(GAME_TARGET, false)
-    const options: RunnerAdapterCallOptions = { logWriters: [gameWriter] }
+    const callerWriters = [gameWriter]
+    const options: RunnerAdapterCallOptions = { logWriters: callerWriters }
     await r.adapter.callRunner(['install', 'Fortnite'], runnerProps, options)
 
-    expect(options.logWriters).toEqual([gameWriter, r.runnerWriter])
+    expect(options.logWriters).toBe(callerWriters)
+    expect(options.logWriters).toEqual([gameWriter])
     const { channel, args } = invokeAt(r, 0)
     expect(channel).toBe(RUST_LAUNCH_RUNNER_CALL)
     const [request] = args as [{ logTargets: unknown }]
@@ -183,6 +185,36 @@ describe('createRunnerAdapter.callRunner', () => {
       { target: GAME_TARGET, disabled: false, rotate: false },
       { target: RUNNER_TARGET, disabled: false, rotate: false }
     ])
+  })
+
+  it('a reused options object hands the runner writer off once per call, not once per earlier call', async () => {
+    const r = rig()
+    const gameWriter = new LogWriter(GAME_TARGET, false)
+    const options: RunnerAdapterCallOptions = { logWriters: [gameWriter] }
+    await r.adapter.callRunner(['list'], runnerProps, options)
+    await r.adapter.callRunner(['list'], runnerProps, options)
+
+    const second = invokeAt(r, 1)
+    expect((second.args[0] as { logTargets: unknown }).logTargets).toEqual([
+      { target: GAME_TARGET, disabled: false, rotate: false },
+      { target: RUNNER_TARGET, disabled: false, rotate: false }
+    ])
+    expect(options.logWriters).toEqual([gameWriter])
+  })
+
+  it('a reused options object with no writers gains no logWriters and hands off only the runner writer', async () => {
+    const r = rig()
+    const options: RunnerAdapterCallOptions = {}
+    await r.adapter.callRunner(['list'], runnerProps, options)
+    await r.adapter.callRunner(['list'], runnerProps, options)
+
+    expect(options.logWriters).toBeUndefined()
+    const second = invokeAt(r, 1)
+    expect(
+      (
+        second.args[0] as { logTargets: Array<{ target: LogFrameTarget }> }
+      ).logTargets.map((t) => t.target)
+    ).toEqual([RUNNER_TARGET])
   })
 
   it('does not hand off a closed writer', async () => {
