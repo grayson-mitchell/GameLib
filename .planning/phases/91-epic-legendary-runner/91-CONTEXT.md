@@ -170,6 +170,55 @@ Making the EOS overlay work in-game on macOS is a new capability (D-07).
   In 91, decide whether an absent component warns, and with what wording, in one deliberate change
   recorded in `deltas.json`. Close the todo when it lands.
 
+### Overnight decisions (2026-11-28, set by the orchestrator, operator to confirm)
+The operator asked for an unattended overnight run ("don't stop for questions"). Research left ten
+open questions (`91-RESEARCH.md` § Open Questions). Each is settled below with research's
+recommendation. Each is reversible at review. The operator confirms or overturns them in the morning.
+
+- **D-21:** **Split into 91 and 91.1 (D-09).** **91** covers gate authoring, real captures, TS
+  oracles, the `gamelib-legendary` crate, parsers, disk readers, command flows (install, update,
+  repair, move, uninstall), EOS, extra info and the download-manager shims. **91.1** covers
+  sign-in/out, the per-game settings merge, launch hooks, native channels, the mirror and stub
+  cut-over, deletions, ownership and schedule amendments, the signed build and the live gate. Both
+  share this CONTEXT. `91-HUMAN-UAT.md` is authored in 91 and run at the end of 91.1.
+- **D-22 (Open Q1):** Only the Epic-only channels go native in 91.1: 9 auth/misc plus 8 EOS. The
+  ~19 generic runner-keyed channels stay sidecar-owned behind one thin, scheduled legendary TS stub
+  that calls typed `rustInvoke` shims. This follows the 88 `launch` and 90 D-04 router precedent.
+  Rows are deleted in 92 or 98. No per-channel fallback (83 D-04).
+- **D-23 (Open Q2):** The ~15 synchronous `getGameInfo()`/`isNative()` readers get a read-only,
+  Rust-fed mirror of the Epic library. This copies 89 D-01 and amends the `legendary-runtime` row.
+  The mirror is fed from the existing library events. It must not depend on Phase 89's push
+  plumbing, which is not built.
+- **D-24 (Open Q3):** `GameConfig.getSettings()` and `getFactoryDefaults` are ported into
+  `gamelib-engine::config` as the first 91.1 plan. They are golden-pinned against the TS (meets
+  D-16).
+- **D-25 (Open Q4):** `login` and `logoutLegendary` keep thin TS handlers that call a Rust shim and
+  then `noteSignInSucceeded`/`noteSignedOut`. No Rust-to-TS hook. Scheduled for deletion with the
+  sign-in fence owner.
+- **D-26 (Open Q5):** The `legendaryConfigStore` mirror moves from 91 to 92, following the
+  `humbleConfigStore` precedent. Rust becomes the sole writer in 91.1.
+- **D-27 (Open Q6, folded todo 1):** `major_outage` counts as offline. `partial_outage`,
+  `degraded_performance` and `under_maintenance` do not. Recorded as a `deltas.json` entry against
+  the documented Statuspage enum, because a live capture can only show `operational`. Folded todo 2
+  already landed in quick `261128-twz` and is not planned again.
+- **D-28 (Open Q7):** The "overlay launch env" golden (D-06) is the Linux
+  `eos-overlay enable --prefix` / is-enabled command sequence and log lines, plus the Wine launch
+  argv/env. No new overlay env variable is invented. CI never runs a real `eos-overlay
+  enable/remove`; it replays transcripts from a stub binary.
+- **D-29 (Open Q8):** Phase 91 depends on 88.3 only, per ROADMAP. 90-CONTEXT D-02's mention of
+  91 is stale. 91 never waits on Lane A.
+- **D-30 (Open Q9):** Move-install's final delete of the old folder goes through `gamelib-safety`.
+  This is the third deliberate delta. It is recorded in `deltas.json` and filed as a todo.
+- **D-31 (Open Q10):** `getLegendaryVersion` (in `utils/helperBinaries`) stays out of scope.
+  `egsSync` is Epic-only and in scope.
+- **D-32 (overnight run limits):** (a) Live operator checks (in-app sign-in, macOS EOS overlay
+  install/remove, the signed-build run, the network-off capture, the title pick) are recorded as
+  owed in `91-HUMAN-UAT.md`, and every plan that does not depend on them continues. (b) Nothing is
+  pushed to origin, so three-OS CI is owed for the morning. Plans run the local cargo/vitest
+  equivalents. (c) Real captures may use the operator's signed-in Epic account for read-only legendary
+  commands, plus install, update, repair, move and uninstall of one small free title into a
+  scratch install folder. Nothing larger.
+
 </decisions>
 
 <canonical_refs>

@@ -197,7 +197,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 90: Steam services and TypeScript depot path** — not planned (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
 - [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — not planned (runs the 90/89 live gate)
-- [ ] **Phase 91: Epic (legendary) runner** — not planned
+- [ ] **Phase 91: Epic (legendary) runner** — not planned (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
+- [ ] **Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate** — not planned (runs the 91 live gate)
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
 - [ ] **Phase 93: Download manager** — not planned
@@ -323,7 +324,7 @@ Milestone v0.11 Node Sidecar Retirement. Planned 2026-11-17 alongside v0.10; sta
 **Lanes** (set 2026-11-24 from the research's own dependency rules and a check of the TS imports; each lane runs in its own worktree):
 
 - **Lane A — Steam (sets the pace):** 87 → 88 → 88.1 → 88.2 → 88.3 → 89 → 90 → 90.1 → 90.2 → 95 → 96 → 97
-- **Lane B — runners:** after 88.3: 91 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
+- **Lane B — runners:** after 88.3: 91 → 91.1 → 92 → 92.1 → 93 (93 also waits for 90.1, because the download queue calls Steam install code: `cancelDelete`, `queueHeadRevalidation`, `gameRequirements`)
 - **Lane C — Humble and shortcuts:** 94, startable now (Humble imports only Steam *types*; shortcuts use `process/context` and the Rust steamfiles)
 - **Join:** 98 after 93, 94 and 97; then 99.
 
@@ -1271,11 +1272,22 @@ Plans:
 Plans:
 - [ ] TBD (run /gsd-plan-phase 91 to break down)
 
+### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
+
+**Goal:** Epic sign-in and sign-out, the per-game settings merge, legendary's launch hooks and the Epic-only channels run from Rust; the legendary TypeScript is deleted and the Phase 91 live gate is run.
+**Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.1)
+**Depends on:** Phase 91
+**Success Criteria**: 91's SC1 sign-in half, SC2 launch half and SC4 (deletions) are proven here; the live gate (`91-HUMAN-UAT.md`) stays at the end of 91.1 (D-09).
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 91.1 to break down)
+
 ### Phase 92: GOG runner
 
 **Goal**: GOG runs from Rust over the bundled gogdl and comet binaries.
 **Requirements**: STO-02 (split 2026-11-27, `92-CONTEXT.md` D-01, which also governs 92.1)
-**Depends on**: Phase 91
+**Depends on**: Phase 91.1
 **Research flag**: Needs deeper research (gogdl/comet binary formats, save-sync output, Windows kill and quoting)
 **Success Criteria** (what must be TRUE):
   1. A user can sign in to GOG, see the library, install, update, repair, move and uninstall a game, launch it, and sync cloud saves (goldens and three-OS CI in 92; the live proof is the 92.1 gate, D-02)
