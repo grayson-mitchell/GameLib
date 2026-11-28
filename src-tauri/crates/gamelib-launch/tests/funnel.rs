@@ -36,6 +36,9 @@
 //! - `gog-playtime-failure-runs-the-tail`: the TS let a GOG playtime post that failed skip the recent-game write, the
 //!   upload and `done`; Rust logs a warning and runs them (quick 261128-dta), so the replay gives the one case that
 //!   stops there the warning, the tail of `funnel--gog-playtime-posted` and its `done`.
+//! - `save-upload-sends-no-first-done`: quick 261128-dtb made the funnel announce the save upload with
+//!   `syncing-saves` alone, so the replay drops the `done` the TS sent right before it from the seven cases with
+//!   the upload.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
@@ -499,7 +502,29 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
         ));
         events.extend(sibling[post + 1..].iter().cloned());
     }
-    events
+    // The TS sent `done` right before the save upload's `syncing-saves`; Rust announces the upload with
+    // `syncing-saves` alone (quick 261128-dtb). This pass is last so that it also sees tails borrowed from a sibling
+    // case, and it is idempotent: a list borrowed through this function has already had it.
+    let mut kept: Vec<Value> = Vec::with_capacity(events.len());
+    for (at, event) in events.iter().enumerate() {
+        if is_status(event, "done")
+            && events
+                .get(at + 1)
+                .is_some_and(|next| is_status(next, "syncing-saves"))
+        {
+            note("save-upload-sends-no-first-done");
+            continue;
+        }
+        kept.push(event.clone());
+    }
+    kept
+}
+
+/// Whether `event` is the frontend's `gameStatusUpdate` with this `status`.
+fn is_status(event: &Value, status: &str) -> bool {
+    event["kind"] == "frontend"
+        && event["channel"] == "gameStatusUpdate"
+        && event["args"][0]["status"] == status
 }
 
 /// The golden's result with a rejected Play's message taken out (`rejection-text-is-a-fixed-word`).
@@ -1146,5 +1171,83 @@ fn a_rejected_gog_playtime_post_still_uploads_the_saves() {
     let last = tail.last().expect("the tail has events");
     assert_eq!(last["kind"], "frontend");
     assert_eq!(last["args"][0]["status"], "done");
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn a_cloud_saves_upload_sends_syncing_saves_without_a_done_first() {
+    let id = "funnel--saves-download-rejects-logs-and-goes-on";
+    let case = case_named(id);
+    let s = &case["scenario"];
+    assert_eq!(
+        s["gameSettings"]["autoSyncSaves"],
+        json!(true),
+        "{id}: gameSettings.autoSyncSaves"
+    );
+    assert_eq!(s["online"], json!(true), "{id}: online");
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{id}: hooks.launch.resolves"
+    );
+
+    let statuses = |events: &[Value]| -> Vec<String> {
+        events
+            .iter()
+            .filter(|e| e["kind"] == "frontend" && e["channel"] == "gameStatusUpdate")
+            .map(|e| e["args"][0]["status"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+    assert_eq!(
+        statuses(&got.events),
+        [
+            "syncing-saves",
+            "launching",
+            "launching",
+            "syncing-saves",
+            "done"
+        ],
+        "in\n{}",
+        pretty(&got.events)
+    );
+    let recorded = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+    assert_eq!(
+        statuses(recorded.as_array().expect("events.json is a list")),
+        [
+            "syncing-saves",
+            "launching",
+            "launching",
+            "done",
+            "syncing-saves",
+            "done"
+        ],
+        "the recorded statuses: the delta is exactly the one removal"
+    );
+
+    let upload = got
+        .events
+        .iter()
+        .rposition(|e| is_status(e, "syncing-saves"))
+        .expect("the upload's syncing-saves");
+    assert!(
+        got.events[upload - 1]["kind"] == "rust"
+            && got.events[upload - 1]["channel"] == "info_recent_add",
+        "the event before the upload's syncing-saves, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.events[upload + 1],
+        json!({
+            "kind": "log",
+            "level": "info",
+            "prefix": "Backend",
+            "text": "Uploading saves for Alpha",
+        }),
+        "the log after the upload's syncing-saves"
+    );
+
+    assert_eq!(got.events, expected_events(id, &used));
     assert_eq!(got.plays, vec![json!({ "status": "done" })]);
 }

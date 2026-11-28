@@ -7,7 +7,8 @@
 //! begins to exit.
 //!
 //! **Every branch of the TS funnel** is here, in the TS order (88.3-04 ported the tracer's path, 88.3-05 the
-//! rest): a missing install folder (the question, `done`, `abort`); the cloud-saves download and upload; the
+//! rest): a missing install folder (the question, `done`, `abort`); the cloud-saves download and upload (the
+//! upload is announced by `syncing-saves` alone, with no `done` before it, quick 261128-dtb); the
 //! hide-window rule; the display-sleep blocker, started once per context and stopped on every end that began
 //! after its start (87-73 RF2); the per-game log and its two forced warnings; every answer of the engine step
 //! (a refused, a thrown and a `use` whose overlay replaces the settings for everything after, and whose key is
@@ -799,8 +800,10 @@ async fn lead(
 
     recent_add(ctx, steps, runner, &app_name, &title);
 
+    // The upload is announced with `syncing-saves` alone (quick 261128-dtb). The TS sent `done` first, so the renderer
+    // saw the game finish and then turn busy again (D-20, recorded by 88.3-05). The `done` after the block is the
+    // launch's last status either way.
     if auto_sync_saves && ctx.engine.is_online() && !sidecar_lost {
-        send_status(ctx, &app_name, runner, "done");
         send_status(ctx, &app_name, runner, "syncing-saves");
         ctx.log_sink.general(
             Prefix::Backend,

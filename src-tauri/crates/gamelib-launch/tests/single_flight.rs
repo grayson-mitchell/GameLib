@@ -26,6 +26,9 @@
 //! - `recent-game-warning-text`: the TS warning printed its two arguments (`Recording recent game failed:`,
 //!   `Error: <reason>`); the Rust line is one string with the fixed reason (`Recording recent game failed:
 //!   <reason>`).
+//! - `save-upload-sends-no-first-done` (the funnel's `deltas.json`, quick 261128-dtb): the funnel announces the save
+//!   upload with `syncing-saves` alone, so the `done` right before it is dropped from the one launcher case with
+//!   cloud saves.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -524,7 +527,7 @@ fn to_driver_vocabulary(events: Vec<Value>) -> Vec<Value> {
 /// The golden's events with what the documented differences drop or reshape.
 fn expected_events(id: &str) -> Vec<Value> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    expected(id, "events.json")
+    let kept: Vec<Value> = expected(id, "events.json")
         .as_array()
         .expect("events.json is a list")
         .iter()
@@ -553,6 +556,23 @@ fn expected_events(id: &str) -> Vec<Value> {
                 _ => Some(event.clone()),
             }
         })
+        .collect();
+    // `save-upload-sends-no-first-done` (quick 261128-dtb): the funnel announces the save upload with `syncing-saves`
+    // alone, so the `done` the TS sent right before it is dropped.
+    let is_status = |event: &Value, status: &str| {
+        event["event"] == "frontend"
+            && event["channel"] == "gameStatusUpdate"
+            && event["args"][0]["status"] == status
+    };
+    kept.iter()
+        .enumerate()
+        .filter(|(at, event)| {
+            !(is_status(event, "done")
+                && kept
+                    .get(at + 1)
+                    .is_some_and(|next| is_status(next, "syncing-saves")))
+        })
+        .map(|(_, event)| event.clone())
         .collect()
 }
 
