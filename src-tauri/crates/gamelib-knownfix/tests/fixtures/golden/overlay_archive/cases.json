@@ -509,7 +509,7 @@
     ]
   },
   {
-    "id": "entry-smaller-than-the-pinned-size-is-accepted",
+    "id": "entry-smaller-than-the-pinned-size-is-refused",
     "steps": [
       {
         "op": "read",
