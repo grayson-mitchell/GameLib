@@ -1,5 +1,1072 @@
 [
   {
+    "id": "poll_events--adoptionState-adopted-no-pending-record",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "1000",
+        "seq": 1,
+        "adopted": true,
+        "signedIn": true
+      }
+    ]
+  },
+  {
+    "id": "poll_events--adoptionState-not-adopted-no-pending-record",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "1000",
+        "seq": 1,
+        "adopted": false,
+        "signedIn": true
+      }
+    ]
+  },
+  {
+    "id": "poll_events--adoptionState-not-adopted-signed-in-false",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "pendingAdoption": {
+        "1000": {
+          "steamPid": 4242,
+          "manifestPath": "/fake/steam/steamapps/appmanifest_1000.acf",
+          "baseline": {
+            "mtimeMs": 1,
+            "content": "baseline"
+          },
+          "recordedAt": 1
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "1000",
+        "seq": 1,
+        "adopted": false,
+        "signedIn": false
+      }
+    ]
+  },
+  {
+    "id": "poll_events--adoptionState-not-adopted-signed-in-null",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "pendingAdoption": {
+        "1000": {
+          "steamPid": 4242,
+          "manifestPath": "/fake/steam/steamapps/appmanifest_1000.acf",
+          "baseline": {
+            "mtimeMs": 1,
+            "content": "baseline"
+          },
+          "recordedAt": 1
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "1000",
+        "seq": 1,
+        "adopted": false,
+        "signedIn": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--adoptionState-not-adopted-signed-in-true",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "pendingAdoption": {
+        "1000": {
+          "steamPid": 4242,
+          "manifestPath": "/fake/steam/steamapps/appmanifest_1000.acf",
+          "baseline": {
+            "mtimeMs": 1,
+            "content": "baseline"
+          },
+          "recordedAt": 1
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "1000",
+        "seq": 1,
+        "adopted": false,
+        "signedIn": true
+      }
+    ]
+  },
+  {
+    "id": "poll_events--bridgeUninstalled-no-entry",
+    "tag": "none",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "bridgeUninstalled",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-01-installed-max-appid-max-seq",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "4294967295",
+          "title": "Test Game 4294967295",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "4294967295",
+        "seq": 9007199254740991,
+        "source": "native",
+        "installPath": "/steam/steamapps/common/Game",
+        "sizeOnDisk": "50000",
+        "buildid": "12345678"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "480",
+        "seq": 2,
+        "source": "bottle",
+        "installPath": "/Volumes/Games/SteamLibrary/steamapps/common/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sizeOnDisk": "",
+        "buildid": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-03-installed-non-numeric-size-64-char-buildid",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "480",
+        "seq": 3,
+        "source": "bridge",
+        "installPath": "/b/steamapps/common/",
+        "sizeOnDisk": "not-a-number",
+        "buildid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-04-installIncomplete",
+    "tag": "crash-boot-reconcile",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installIncomplete",
+        "appId": "480",
+        "seq": 4
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-05-updateDone-completed",
+    "tag": "update-badge",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "updateDone",
+        "appId": "480",
+        "seq": 5,
+        "completed": true
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-06-uninstalled-native-no-survivor",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "480",
+        "seq": 6,
+        "source": "native",
+        "survivor": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "480",
+        "seq": 7,
+        "source": "native",
+        "survivor": {
+          "source": "bottle",
+          "installPath": "/Volumes/Games/SteamLibrary/steamapps/common/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sizeOnDisk": "",
+          "buildid": null
+        }
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-08-bridgeUninstalled",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "bridgeUninstalled",
+        "appId": "480",
+        "seq": 8
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-09-forcedWindowsViaBottleCleared",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "480": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "forcedWindowsViaBottle": true
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "forcedWindowsViaBottleCleared",
+        "appId": "480",
+        "seq": 9
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-10-macArchVerdict-32",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "480",
+        "seq": 10,
+        "verdict": "32"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-11-macArchVerdict-64",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "480",
+        "seq": 11,
+        "verdict": "64"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-12-adoptionState-adopted",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "pendingAdoption": {
+        "480": {
+          "steamPid": 4242,
+          "manifestPath": "/fake/steam/steamapps/appmanifest_1000.acf",
+          "baseline": {
+            "mtimeMs": 1,
+            "content": "baseline"
+          },
+          "recordedAt": 1
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "480",
+        "seq": 13,
+        "adopted": true,
+        "signedIn": true
+      }
+    ]
+  },
+  {
+    "id": "poll_events--edge-13-adoptionState-not-adopted-signed-in-unknown",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "480",
+          "title": "Test Game 480",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "pendingAdoption": {
+        "480": {
+          "steamPid": 4242,
+          "manifestPath": "/fake/steam/steamapps/appmanifest_1000.acf",
+          "baseline": {
+            "mtimeMs": 1,
+            "content": "baseline"
+          },
+          "recordedAt": 1
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "adoptionState",
+        "appId": "480",
+        "seq": 14,
+        "adopted": false,
+        "signedIn": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--forcedWindowsViaBottleCleared-bridge-authoritative",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "206060",
+          "title": "Test Game 206060",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "206060": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "is_mac_native": false,
+          "forcedWindowsViaBottle": true
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "forcedWindowsViaBottleCleared",
+        "appId": "206060",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--forcedWindowsViaBottleCleared-corpus",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "forcedWindowsViaBottle": true
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "forcedWindowsViaBottleCleared",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--forcedWindowsViaBottleCleared-flag-false",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "forcedWindowsViaBottle": false
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "forcedWindowsViaBottleCleared",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--forcedWindowsViaBottleCleared-no-metadata-entry",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "forcedWindowsViaBottleCleared",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installIncomplete-corpus",
+    "tag": "crash-boot-reconcile",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installIncomplete",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installIncomplete-no-entry",
+    "tag": "crash-boot-reconcile",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installIncomplete",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installIncomplete-not-installed-entry",
+    "tag": "crash-boot-reconcile",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installIncomplete",
+        "appId": "1000",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-applied-twice",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      },
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 2,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-bottle-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "source": "bottle",
+        "installPath": "/fake/bottle/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-bridge-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "source": "bridge",
+        "installPath": "/fake/bridge/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-buildid-absent",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-buildid-zero",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "0"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100",
+        "seq": 1
+      }
+    ]
+  },
+  {
     "id": "poll_events--installed-native-existing-entry",
     "tag": "none",
     "seed": {
@@ -26,6 +1093,1000 @@
         "installPath": "/fake/steam/steamapps/common/TestGame",
         "sizeOnDisk": "1048576",
         "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-linux-host",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "platform": "linux",
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-mac-arch-known-fix-32",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "mac_arch_source": "known-fix"
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-mac-arch-macho-32",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "mac_arch_source": "macho"
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-mac-arch-verified",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "mac_arch_verified": true
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-no-entry",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-native-over-installed-entry",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/bottle/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "5368709120",
+        "buildid": "300"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--installed-stale-seq",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 5,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      },
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 3,
+        "source": "native",
+        "installPath": "/fake/other/steamapps/common/Other",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--lifecycle-installed-incomplete-installed-uninstalled",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "1048576",
+        "buildid": "100"
+      },
+      {
+        "kind": "installIncomplete",
+        "appId": "1000",
+        "seq": 2
+      },
+      {
+        "kind": "installed",
+        "appId": "1000",
+        "seq": 3,
+        "source": "native",
+        "installPath": "/fake/steam/steamapps/common/TestGame",
+        "sizeOnDisk": "2097152",
+        "buildid": "100"
+      },
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 4,
+        "source": "native",
+        "survivor": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-32-already-verified",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "mac_arch_verified": true
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "32"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-32-corpus",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "verdict": "32",
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-32-no-library-entry",
+    "tag": "none",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "32"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-32-over-known-fix-32",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "mac_arch_source": "known-fix"
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "32"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-32-report-enabled",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "settings": {
+      "shareDetectedFixes": true
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "32"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-64-contradiction-report-enabled",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "mac_arch_source": "known-fix"
+        }
+      }
+    },
+    "settings": {
+      "shareDetectedFixes": true
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "64"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-64-contradicts-known-fix-32",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "1000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "mac_arch": "32",
+          "mac_arch_source": "known-fix"
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "64"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--macArchVerdict-64-no-metadata-entry",
+    "tag": "none",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "macArchVerdict",
+        "appId": "1000",
+        "seq": 1,
+        "verdict": "64"
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-bottle-no-survivor-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/bottle/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "source": "bottle",
+        "survivor": null,
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-bottle-survivor-native",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/bottle/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 1,
+        "source": "bottle",
+        "survivor": {
+          "source": "native",
+          "installPath": "/fake/steam/steamapps/common/TestGame",
+          "sizeOnDisk": "2097152",
+          "buildid": "200"
+        }
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-bridge-authoritative",
+    "tag": "mac-steam-managed",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "206060",
+          "title": "Test Game 206060",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/bridge/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000,
+      "metadata": {
+        "206060": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "206060",
+        "seq": 1,
+        "source": "bridge",
+        "survivor": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-bridge-no-survivor",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/bridge/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 1,
+        "source": "bridge",
+        "survivor": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-bridge-survivor-native",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/bridge/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Windows",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 1,
+        "source": "bridge",
+        "survivor": {
+          "source": "native",
+          "installPath": "/fake/steam/steamapps/common/TestGame",
+          "sizeOnDisk": "2097152",
+          "buildid": "200"
+        }
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-native-no-entry",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "survivor": null
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-native-no-survivor-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "source": "native",
+        "survivor": null,
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-native-survivor-bottle-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "source": "native",
+        "survivor": {
+          "source": "bottle",
+          "installPath": "/fake/bottle/steamapps/common/TestGame",
+          "sizeOnDisk": "1048576",
+          "buildid": "100"
+        },
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-native-survivor-bridge-corpus",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "source": "native",
+        "survivor": {
+          "source": "bridge",
+          "installPath": "/fake/bridge/steamapps/common/TestGame",
+          "sizeOnDisk": "1048576",
+          "buildid": "100"
+        },
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--uninstalled-native-survivor-bridge-no-entry",
+    "tag": "refresh-during-install",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "survivor": {
+          "source": "bridge",
+          "installPath": "/fake/bridge/steamapps/common/TestGame",
+          "sizeOnDisk": "2097152",
+          "buildid": "200"
+        }
+      }
+    ]
+  },
+  {
+    "id": "poll_events--updateDone-completed-corpus",
+    "tag": "update-badge",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "updateDone",
+        "appId": "1000",
+        "completed": true,
+        "seq": 1
+      }
+    ]
+  },
+  {
+    "id": "poll_events--updateDone-completed-no-entry",
+    "tag": "update-badge",
+    "seed": {
+      "library": [],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "updateDone",
+        "appId": "1000",
+        "seq": 1,
+        "completed": true
+      }
+    ]
+  },
+  {
+    "id": "poll_events--updateDone-not-completed-corpus",
+    "tag": "update-badge",
+    "seed": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/fake/steam/steamapps/common/TestGame",
+            "install_size": "1 MiB",
+            "platform": "Mac",
+            "version": "100"
+          },
+          "canRunOffline": false
+        }
+      ],
+      "syncedAt": 1795953600000
+    },
+    "events": [
+      {
+        "kind": "updateDone",
+        "appId": "1000",
+        "completed": false,
+        "seq": 1
       }
     ]
   }

@@ -1,0 +1,55 @@
+{
+  "tag": "refresh-during-install",
+  "seed": {
+    "library": [],
+    "syncedAt": 1795953600000
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "uninstalled",
+        "appId": "1000",
+        "seq": 1,
+        "source": "native",
+        "survivor": null
+      },
+      "entryAfter": null,
+      "emits": [],
+      "reply": {
+        "title": "",
+        "bridgeAuthoritative": false
+      },
+      "rust": [],
+      "files": {
+        "steam_library": {
+          "games": [],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "4a9bbd901a2d9cbc6e34266d89b266318f435147d7b3914b8a21f12077116c15",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

@@ -39,6 +39,7 @@ import {
 } from 'fs'
 import { dirname, join } from 'path'
 import { runInThisContext } from 'vm'
+import type { AppSettings } from 'common/types'
 import type { SteamGameInfo } from 'common/types/steam'
 import * as environment from 'backend/constants/environment'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
@@ -52,6 +53,7 @@ import {
   createTestManagerDeps,
   createTestStores
 } from 'backend/testUtils/testServices'
+import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SteamMetadataCacheEntry } from 'backend/storeManagers/steam/stores'
@@ -179,6 +181,8 @@ export type OraclePlatform = 'darwin' | 'linux' | 'win32'
 export interface SteamLibOracleOptions {
   /** The host the case runs as. Default `darwin`, on every machine. */
   platform?: OraclePlatform
+  /** The global settings `deps.config.getSettings()` answers. Default: none set. */
+  settings?: Partial<AppSettings>
 }
 
 /**
@@ -286,6 +290,7 @@ export async function withSteamLibOracleProfile<T>(
       const deps = createTestManagerDeps({
         stores,
         clock,
+        config: createTestGlobalConfig(options.settings),
         steamSession: createTestSteamSession(),
         sendFrontendMessage,
         requestRustInvoke,
