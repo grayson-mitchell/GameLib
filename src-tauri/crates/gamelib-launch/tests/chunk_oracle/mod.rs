@@ -76,13 +76,27 @@ pub fn recorded_forms(chunks: &[(bool, &str)]) -> Forms {
     }
 }
 
-/// The forms Rust now answers from the same chunks: each stream's windowed texts concatenated raw and trimmed
-/// once; the error handler's text the raw stdout concatenation followed by the raw stderr one.
-pub fn new_forms(chunks: &[(bool, &str)]) -> Forms {
+/// The forms the `result-trimmed-once` delta alone answers (quick 261129-adr): each stream's last 50 texts
+/// concatenated raw and trimmed once; the error handler's text the raw stdout concatenation followed by the raw
+/// stderr one. The result now answers [`new_forms`] instead; the count pin measures it from this form.
+pub fn chunk_window_forms(chunks: &[(bool, &str)]) -> Forms {
     let out: Vec<&str> = chunks.iter().filter(|c| c.0).map(|c| c.1).collect();
     let err: Vec<&str> = chunks.iter().filter(|c| !c.0).map(|c| c.1).collect();
     let out = windowed(&out).concat();
     let err = windowed(&err).concat();
+    Forms {
+        stdout: js_trim(&out).to_string(),
+        stderr: js_trim(&err).to_string(),
+        error: format!("{out}{err}"),
+    }
+}
+
+/// The forms Rust now answers from the same chunks (quick 261129-adt, `result-window-bytes`): each stream as the
+/// child wrote it, read boundaries gone, trimmed once; the error handler's text the raw stdout then the raw stderr.
+/// No cut is made here, because the replay checks that every stream is under the byte cap first.
+pub fn new_forms(chunks: &[(bool, &str)]) -> Forms {
+    let out: String = chunks.iter().filter(|c| c.0).map(|c| c.1).collect();
+    let err: String = chunks.iter().filter(|c| !c.0).map(|c| c.1).collect();
     Forms {
         stdout: js_trim(&out).to_string(),
         stderr: js_trim(&err).to_string(),
@@ -132,7 +146,7 @@ mod tests {
         let was = recorded_forms(&chunks);
         assert_eq!(was.stdout, "{\"t\": \"AlphaGame\"}");
         assert_eq!(was.stderr, "err\ntail");
-        let now = new_forms(&chunks);
+        let now = chunk_window_forms(&chunks);
         assert_eq!(now.stdout, "{\"t\": \"Alpha Game\"}");
         assert_eq!(now.stderr, "err tail");
         assert_eq!(now.error, "{\"t\": \"Alpha Game\"}\nerr tail\n");
@@ -142,7 +156,7 @@ mod tests {
     fn the_trim_is_the_js_set_at_the_two_ends_only() {
         // U+FEFF is JS whitespace, U+0085 is not.
         let chunks = [(true, "\u{FEFF} a\n"), (true, "\n"), (true, "b \u{0085}")];
-        let now = new_forms(&chunks);
+        let now = chunk_window_forms(&chunks);
         assert_eq!(now.stdout, "a\n\nb \u{0085}");
         assert_eq!(recorded_forms(&chunks).stdout, "ab \u{0085}");
     }
@@ -151,9 +165,14 @@ mod tests {
     fn the_window_keeps_the_last_fifty_texts_of_a_stream() {
         let texts: Vec<String> = (0..60).map(|i| format!("l{i}\n")).collect();
         let chunks: Vec<(bool, &str)> = texts.iter().map(|t| (true, t.as_str())).collect();
-        let now = new_forms(&chunks);
+        let now = chunk_window_forms(&chunks);
         assert!(now.stdout.starts_with("l10\n"));
         assert!(now.stdout.ends_with("l59"));
+        // The byte window keeps the whole stream: 60 short lines are far under the cap.
+        let whole = new_forms(&chunks);
+        assert!(whole.stdout.starts_with("l0\n"));
+        assert!(whole.stdout.ends_with("l59"));
+        assert_eq!(whole.error, texts.concat());
     }
 
     #[test]

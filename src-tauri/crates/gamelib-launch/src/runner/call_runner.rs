@@ -1,8 +1,9 @@
 //! `callRunner`'s helper path (88.2-07, D-02, D-21): one store CLI command (legendary, gogdl, nile, comet,
 //! a sideload script) run as a `SpawnClass::Helper` through the context's spawn seam, with no timeout, the
 //! merged environment replacing the inherited one, the credential-free command line logged, every chunk
-//! handed to the caller's log writers and to an observer, and a result built from the last 50 chunks as the
-//! pipe delivered them (each stream joined and trimmed once, so a token a pipe cut in two reads stays whole).
+//! handed to the caller's log writers and to an observer, and a result built from the last `WINDOW_BYTES` of each
+//! stream as the child wrote it (read boundaries do not show, and each stream is trimmed once, so a token a pipe cut
+//! in two reads stays whole).
 //!
 //! A port of `callRunner` in `commandRunner.ts`; the differences are in `golden/runner/deltas.json`.
 //!
@@ -37,7 +38,7 @@ use super::redact::{
     redact_parts, reduce_in_text, reduce_part,
 };
 use super::sanitize::LogSanitizer;
-use super::stream::{ChunkWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
+use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
 use super::{lock, Flight, Registered, RunnerEvent, RunnerName, RunnerTables};
 use crate::ctx::LaunchCtx;
 use crate::game::capture;
@@ -450,21 +451,21 @@ struct Run {
     targets: Arc<Mutex<LogTargets>>,
     log_sanitizer: Option<LogSanitizer>,
     output: Arc<dyn OutputSink>,
-    stdout: Arc<Mutex<ChunkWindow>>,
-    stderr: Arc<Mutex<ChunkWindow>>,
+    stdout: Arc<Mutex<ByteWindow>>,
+    stderr: Arc<Mutex<ByteWindow>>,
 }
 
 /// The chunk callback of a run: each chunk to the caller's writers (through `sanitizer` when the call
 /// names one), then the observer, then the window. The sanitizer sees the writers' text only; the
-/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`). The window
-/// keeps it raw; a result trims each stream's joined text once (quick 261129-adr).
+/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`). The byte window
+/// keeps the last `WINDOW_BYTES` of each stream raw; a result trims each stream's tail once (quick 261129-adr, 261129-adt).
 fn chunk_callback(
     targets: Arc<Mutex<LogTargets>>,
     sanitizer: Option<LogSanitizer>,
     log: Arc<dyn LaunchLogSink>,
     output: Arc<dyn OutputSink>,
-    stdout: Arc<Mutex<ChunkWindow>>,
-    stderr: Arc<Mutex<ChunkWindow>>,
+    stdout: Arc<Mutex<ByteWindow>>,
+    stderr: Arc<Mutex<ByteWindow>>,
 ) -> ChunkSink {
     Box::new(move |pipe, text| {
         {
@@ -483,7 +484,7 @@ fn chunk_callback(
             Pipe::Stdout => &stdout,
             Pipe::Stderr => &stderr,
         };
-        lock(window).push_raw(text);
+        lock(window).push(text);
     })
 }
 
@@ -560,7 +561,7 @@ impl Run {
         // No timeout: a store CLI download or install runs as long as the transfer takes; the user
         // cancels through the abort id.
         spec.timeout = None;
-        // The result is built from the chunk windows, so the runner's own capture is not kept.
+        // The result is built from the byte windows, so the runner's own capture is not kept.
         spec.max_buffer = 0;
         spec.cancel = Some(self.abort.clone());
         spec.hide_window = false;
@@ -579,11 +580,7 @@ impl Run {
         }
 
         // The raw window text, stdout then stderr: the line-scoped rules read the child's own line ends.
-        let joined = format!(
-            "{}{}",
-            lock(&self.stdout).join(""),
-            lock(&self.stderr).join("")
-        );
+        let joined = format!("{}{}", lock(&self.stdout).text(), lock(&self.stderr).text());
         self.error_handler(&joined);
 
         // Ended by the abort id, a tracked kill or the app shutdown: a cancellation, never an error.
@@ -617,7 +614,7 @@ impl Run {
     }
 
     /// The game class (88.2-10, D-05, D-29): the game spawns into its own session (or Game Job) writing a
-    /// private capture file, Rust tails the file into the log writers, the observer and the window, the run
+    /// private capture file, Rust tails the file into the log writers, the observer and the byte window, the run
     /// is registered while it lasts, and it resolves when the game and its group have ended. Nothing in
     /// GameLib holds a pipe to the game. A run dropped by the shutdown token stops tailing and signals
     /// nothing, and the game keeps running.
@@ -701,11 +698,7 @@ impl Run {
             }
         };
         // The raw window text, stdout then stderr: the line-scoped rules read the child's own line ends.
-        let joined = format!(
-            "{}{}",
-            lock(&self.stdout).join(""),
-            lock(&self.stderr).join("")
-        );
+        let joined = format!("{}{}", lock(&self.stdout).text(), lock(&self.stderr).text());
         self.error_handler(&joined);
         // Ended by a registry kill (a stop, a quit) or by the abort id: a cancellation, never an error.
         if entry.was_killed() || self.abort.is_cancelled() {
@@ -958,8 +951,8 @@ pub async fn call_runner(
         targets,
         log_sanitizer: args.log_sanitizer,
         output: sink,
-        stdout: Arc::new(Mutex::new(ChunkWindow::new())),
-        stderr: Arc::new(Mutex::new(ChunkWindow::new())),
+        stdout: Arc::new(Mutex::new(ByteWindow::new())),
+        stderr: Arc::new(Mutex::new(ByteWindow::new())),
     };
 
     // Node 18.20.2 and later (the project needs 22) refuses to start a batch file without a shell: `spawn` throws
@@ -1100,6 +1093,7 @@ pub async fn abort_run(ctx: &LaunchCtx, abort_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runner::stream::WINDOW_BYTES;
 
     fn parts(words: &[&str]) -> Vec<String> {
         words.iter().map(|w| (*w).to_string()).collect()
@@ -1406,8 +1400,8 @@ mod tests {
     #[test]
     fn a_gog_token_reaches_the_log_sanitized_while_the_stream_and_the_window_get_it_raw() {
         let recorded = Arc::new(Recorded::default());
-        let stdout = Arc::new(Mutex::new(ChunkWindow::new()));
-        let stderr = Arc::new(Mutex::new(ChunkWindow::new()));
+        let stdout = Arc::new(Mutex::new(ByteWindow::new()));
+        let stderr = Arc::new(Mutex::new(ByteWindow::new()));
         let mut sink = chunk_callback(
             one_runner_writer(),
             Some(LogSanitizer::GogAuth),
@@ -1428,15 +1422,15 @@ mod tests {
         );
         assert!(written[0].contains("\"access_token\":\"<redacted>\""));
         assert_eq!(*lock(&recorded.streamed), vec![chunk.to_string()]);
-        assert_eq!(lock(&stdout).join(""), chunk);
+        assert_eq!(lock(&stdout).text(), chunk);
     }
 
     /// The result trims each stream's joined text once, so a token cut across two reads keeps its space.
     #[test]
     fn a_token_cut_across_two_reads_keeps_its_space_in_each_streams_text() {
         let recorded = Arc::new(Recorded::default());
-        let stdout = Arc::new(Mutex::new(ChunkWindow::new()));
-        let stderr = Arc::new(Mutex::new(ChunkWindow::new()));
+        let stdout = Arc::new(Mutex::new(ByteWindow::new()));
+        let stderr = Arc::new(Mutex::new(ByteWindow::new()));
         let mut sink = chunk_callback(
             one_runner_writer(),
             None,
@@ -1451,8 +1445,29 @@ mod tests {
         sink(Pipe::Stderr, "tail\n");
         assert_eq!(lock(&stdout).trimmed_text(), "Alpha Game");
         assert_eq!(lock(&stderr).trimmed_text(), "err tail");
-        // The window itself holds each read raw.
-        assert_eq!(lock(&stderr).join("|"), "err |tail\n");
+        // The window holds the streams as written, with nothing between the reads.
+        assert_eq!(lock(&stderr).text(), "err tail\n");
+    }
+
+    /// The result goes back to the sidecar as one JSON line on `launch_runner_call`, an unbounded channel
+    /// (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH` (10 MiB) is dropped
+    /// with no answer. serde_json writes a control byte as six characters.
+    #[test]
+    fn two_full_windows_of_control_bytes_fit_one_sidecar_reply() {
+        const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
+        let reply = |bytes: usize| {
+            let result = ExecResult {
+                stdout: "\u{1b}".repeat(bytes),
+                stderr: "\u{1b}".repeat(bytes),
+                full_command: "c".repeat(4096),
+                error: None,
+                abort: None,
+            };
+            serde_json::to_string(&result).unwrap().len()
+        };
+        assert!(reply(WINDOW_BYTES) < MAX_LINE_LENGTH);
+        // The old window of 50 reads of 64 KiB per stream did not.
+        assert!(reply(50 * RUNNER_READ_CHUNK) > MAX_LINE_LENGTH);
     }
 
     #[test]
@@ -1463,8 +1478,8 @@ mod tests {
             None,
             recorded.clone(),
             recorded.clone(),
-            Arc::new(Mutex::new(ChunkWindow::new())),
-            Arc::new(Mutex::new(ChunkWindow::new())),
+            Arc::new(Mutex::new(ByteWindow::new())),
+            Arc::new(Mutex::new(ByteWindow::new())),
         );
         sink(Pipe::Stderr, "token=SECRET");
         assert_eq!(*lock(&recorded.written), vec!["token=SECRET".to_string()]);
