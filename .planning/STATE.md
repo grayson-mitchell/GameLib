@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 21 of 22
 Status: Ready to execute
-Last activity: 2026-11-28 — Phase 88.3 plans 01-20 executed (21 release and 22 UAT await the operator); quick task 261128-4j2 completed: Add to Steam LaunchOptions percent-encodes the app name and runner; todo closed
+Last activity: 2026-11-28 — Phase 88.3 plans 01-20 executed (21 release and 22 UAT await the operator); quick task 261128-t0m completed: macOS shortcut add refuses or replaces a same-named .app; todo closed
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1451,6 +1451,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-4j2 | Add to Steam `LaunchOptions` percent-encodes the app name and runner (`launch_url(app_name, runner, true)`, the `.lnk` call) in Rust `steam/entry.rs`, so a `"` can no longer end the quoted launch URL; no TS to change (removed in 94-24). Hostile golden replays the encoded bytes via a permanent `steam/deltas.json` entry (oracle gone); 47/48 recorded LaunchOptions unchanged, appid and grid ids unmoved; removal already accepts both forms. Todo closed. | 2026-11-28 | 24903e2b9, cd47bab9d, 936ef351c | gamelib-shortcuts 203 passed / 1 ignored on Windows (lib 98, golden_steam 17); clippy 1.99.1/fmt green, shortcutsFixtureRedaction 8/8, planning-gates 12/12 | [261128-4j2-a-steam-shortcut-writes-the-app-name-and](./quick/261128-4j2-a-steam-shortcut-writes-the-app-name-and/) |
 | 261128-9fj | macOS run.sh escapes apostrophe in launch URL | 2026-11-28 | 5bc0831be | — | [261128-9fj-macos-run-sh-escapes-apostrophe-in-launc](./quick/261128-9fj-macos-run-sh-escapes-apostrophe-in-launc/) |
 | 261128-spr | Runner result window (`gamelib-launch` `ByteWindow`) keeps the last 4 MiB of raw output, cut on a UTF-8 boundary, instead of the last 50 pipe reads; callRunner trims the whole tail once (fixes `Alpha`+` Game` → `AlphaGame`), stderr no longer read-joined with `\n`. Recordings unchanged; replays derive the byte rule via a provenance-checked `window_oracle`, new `result-window-byte-tail` delta in runner/spawn_async/wine_launch. TS doc comments updated. Todo closed. | 2026-11-28 | 8596a6ef0, 5fe4496ce, 8024bc580, 1da64940b, f41ec7174 | gamelib-launch 299/0; clippy 1.99.1 -D warnings, fmt, planning-gates 12/12, prettier (3 TS) green | [261128-spr-runner-result-window-counts-bytes-not-ch](./quick/261128-spr-runner-result-window-counts-bytes-not-ch/) |
+| 261128-t0m | macOS shortcut add refuses a same-named `~/Applications/<title>.app` GameLib did not write (`MacAppRefused`, named in `refused`/`failed`, fixed-words log line) and replaces GameLib's own (proved by `is_gamelib_bundle`, removed by `clear_proven`, rewritten). Delta vs TS recorded in mac.rs/add.rs/golden_add.rs module docs. Todo closed; follow-ups filed (presence check reads foreign item as GameLib's; Linux/Windows writers overwrite foreign files). | 2026-11-28 | 14928d118, d002688b4, 6e469b79e, 0c35b55bf, 5219b815c | gamelib-shortcuts 209 passed / 0 failed / 1 ignored; fmt, clippy 1.99.1 -D warnings, planning-gates 12/12 green | [261128-t0m-refuse-or-replace-an-existing-same-named](./quick/261128-t0m-refuse-or-replace-an-existing-same-named/) |
 
 ## Deferred Items
 
