@@ -152,6 +152,9 @@ export interface AppSettings extends GameSettings {
   disablePlaytimeSync: boolean
   disableLogs: boolean
   disableAnimations: boolean
+  // Nothing reads this and no UI sets it. Kept declared because stored
+  // config.json files carry it; see settingsSchema.ts for the full reason.
+  // Retired with Discord presence (88.1, `discord-rpc-dropped`).
   discordRPC: boolean
   disableGOGPresence: boolean
   downloadNoHttps: boolean
