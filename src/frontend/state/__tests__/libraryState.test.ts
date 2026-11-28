@@ -386,7 +386,7 @@ describe('libraryState library data', () => {
     expect(lib().amazonLibrary).toEqual([])
   })
 
-  it('unscoped refresh sets arrays and flags, fetching only for empty caches', async () => {
+  it('unscoped refresh sets arrays and flags and never asks the backend again for an empty cache', async () => {
     mirror['legendary_library:library'] = [game('e', 'legendary')]
     useAuthState.setState({ epicUsername: 'u', gogUsername: 'u' })
     useLibraryState.setState({
@@ -394,14 +394,17 @@ describe('libraryState library data', () => {
       refreshingInTheBackground: false
     })
     await lib().refresh()
-    // epic cache full: no fetch; gog cache empty: fetched
-    expect(fetched).toEqual(['gog'])
-    expect(infos).toContain('No cache found, getting data from gog...')
+    // epic cache full: no fetch; gog cache empty: no fetch either (the store followers fill it)
+    expect(fetched).toEqual([])
+    expect(infos).toContain(
+      'GOG cache is empty after the library refresh; the library shows it when the store write lands'
+    )
+    expect(infos).not.toContain('No cache found, getting data from gog...')
     expect(infos).not.toContain(
       'No cache found, getting data from legendary...'
     )
     expect(lib().epicLibrary.map((g) => g.app_name)).toEqual(['e'])
-    expect(lib().gogLibrary.map((g) => g.app_name)).toEqual(['fresh'])
+    expect(lib().gogLibrary).toEqual([])
     expect(lib().refreshing).toBe(false)
     expect(lib().refreshingInTheBackground).toBe(true)
   })

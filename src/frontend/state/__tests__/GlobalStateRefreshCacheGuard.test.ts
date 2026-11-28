@@ -4,20 +4,31 @@
  *
  * WHAT IT PINS
  *
- * Each runner block in `refresh()` asks "is the CACHE empty, and must I
- * therefore fetch the library?". All of them used to ALSO test the length of
- * the in-memory array and refetch when that was empty even though the cache
- * was full. A fresh login empties the array before triggering the refresh, so
- * the guard then went to the network for data the cache already held.
- * Measured on the live GOG login: a full second library fetch, ~10 seconds
- * (debug/resolved/gog-login-ui-never-updates.md).
+ * `refresh()` only READS each runner's cache; it never asks the backend to
+ * refresh a runner, because `refreshLibrary` has already done that for the
+ * same scope before it calls `refresh()`. Two defects pinned here:
  *
- * Behaviour asserted: refresh never calls `window.api.refreshLibrary(runner)`
- * for a runner whose cache is non-empty - even when the in-memory array is
- * empty - and does call it for a runner whose cache is empty.
+ * 1. The blocks used to test the length of the in-memory array too and refetch
+ *    when that was empty even though the cache was full. A fresh login empties
+ *    the array before triggering the refresh, so the guard went to the network
+ *    for data the cache already held. Measured on the live GOG login: a full
+ *    second library fetch, ~10 seconds
+ *    (debug/resolved/gog-login-ui-never-updates.md).
+ * 2. The GOG and Amazon blocks re-requested the backend when the cache read
+ *    empty. Since 85-17 the RPC reply and the store push have no relative
+ *    order, so an empty read only means the refill has not landed yet, and
+ *    registerLibraryStoreFollowers applies it when it does. The re-request cost
+ *    a second full GOG library + gamesdb fetch on every reconnect after an
+ *    offline version-change launch
+ *    (todo 2026-11-25-gog-double-refresh-on-reconnect).
  *
- * Self-tested: a variant of the guard that re-adds the in-memory-length clause
- * is CONVICTED by the same assertions (anti-vacuity).
+ * Behaviour asserted: refresh never calls `window.api.refreshLibrary(runner)`,
+ * neither for a runner whose cache is non-empty (even when the in-memory array
+ * is empty) nor for one whose cache is empty.
+ *
+ * Self-tested: a variant that re-adds the in-memory-length clause, and one that
+ * re-requests an empty cache, are each CONVICTED by the same assertions
+ * (anti-vacuity).
  */
 import '../../testUtils/tauriWindow'
 import type { GameInfo } from 'common/types'
@@ -76,19 +87,21 @@ async function cacheGuardViolations(refresh: Refresh): Promise<string[]> {
     violations.push(`fetched ${fetched.join(',')} despite a full cache`)
   }
 
-  // Empty caches are still fetched: the guard is not simply deleted.
+  // Empty caches are not re-requested either: the store followers fill them.
   fetched = []
   delete mirror['gog_library:games']
   delete mirror['nile_library:library']
   await refresh()
-  if (fetched.join() !== 'gog,nile') {
-    violations.push(`did not fetch empty caches (fetched: ${fetched.join()})`)
+  if (fetched.length) {
+    violations.push(
+      `asked the backend again for an empty cache (fetched: ${fetched.join()})`
+    )
   }
   return violations
 }
 
 describe('libraryState.refresh() cache guards', () => {
-  it('guards on the CACHE only and still refetches when the cache IS empty', async () => {
+  it('reads the CACHE only and never asks the backend again, full cache or empty', async () => {
     await expect(
       cacheGuardViolations(() => useLibraryState.getState().refresh())
     ).resolves.toEqual([])
@@ -107,11 +120,24 @@ describe('libraryState.refresh() cache guards', () => {
       expect(violations[0]).toContain('despite a full cache')
     })
 
-    it('convicts a guard that was simply deleted (never fetches)', async () => {
-      const neverFetches: Refresh = async () => undefined
-      const violations = await cacheGuardViolations(neverFetches)
+    it('convicts the pre-fix shape that re-requests an empty cache', async () => {
+      // Regressed shape: read each cache, and ask the backend again for an empty one.
+      const reRequests: Refresh = async () => {
+        const gog = window.api.storeGet('gog_library', 'games', []) as unknown[]
+        if (!gog.length) await window.api.refreshLibrary('gog')
+        const nile = window.api.storeGet(
+          'nile_library',
+          'library',
+          []
+        ) as unknown[]
+        if (!nile.length) await window.api.refreshLibrary('nile')
+        await useLibraryState.getState().refresh()
+      }
+      const violations = await cacheGuardViolations(reRequests)
       expect(violations).toHaveLength(1)
-      expect(violations[0]).toContain('did not fetch empty caches')
+      expect(violations[0]).toContain(
+        'asked the backend again for an empty cache'
+      )
     })
   })
 
