@@ -19,7 +19,9 @@
 //!   does it through [`LaunchFlights::begin_owned`], [`LaunchFlights::wait`] and [`LaunchFlights::end`] (88.3-11):
 //!   the guard lives in a side table under an opaque [`FlightId`] the crate minted, and
 //!   [`LaunchFlights::release_owned_by_sidecar`] drops every one of them when the sidecar goes away, so their
-//!   joiners answer `abandoned` and nothing waits forever (Pitfall 8).
+//!   joiners answer `abandoned` and nothing waits forever (Pitfall 8). A `begin` that answers `join` parks that
+//!   join for the `wait` that follows it, so a leader that settles between the two calls still gives the joiner
+//!   its value (88.3 WR-07).
 //!
 //! The table holds a value, not a status: what a leader settles is up to its caller.
 
@@ -78,9 +80,16 @@ pub struct LaunchFlights {
     /// The guards of flights a leader outside Rust holds, by flight id. Kept beside `Inner` (not in it): a guard
     /// holds an `Arc<Inner>`, so a guard inside `Inner` would be a reference cycle.
     owned: Arc<Mutex<HashMap<String, FlightGuard>>>,
+    /// The joins a sidecar `begin` answered `join` to, by key, taken by the `wait` that follows it. A joiner is
+    /// bound to the flight it joined at `begin`, so a leader that settles between the two calls still gives it
+    /// its value instead of `abandoned` (88.3 WR-07). Receivers only (no guard), so no cycle with `Inner`.
+    parked: Arc<Mutex<HashMap<String, Vec<FlightJoin>>>>,
     /// Feeds the flight ids.
     minted: Arc<AtomicU64>,
 }
+
+/// How many joins one key parks. A sidecar that begins a join and never waits cannot grow the table.
+const PARKED_PER_KEY: usize = 64;
 
 /// The opaque handle of a flight a leader outside Rust holds: 32 lowercase hex digits the crate minted, never
 /// derived from the key. A caller can only end the flights it was handed the id of.
@@ -176,7 +185,17 @@ impl LaunchFlights {
     /// leader's guard goes into the side table under a fresh [`FlightId`]. Plain synchronous.
     pub fn begin_owned(&self, runner: &str, app_name: &str) -> Begin {
         match self.enter(runner, app_name) {
-            Enter::Join(_) => Begin::Join,
+            Enter::Join(join) => {
+                let mut parked = lock(&self.parked);
+                let queue = parked
+                    .entry(LaunchFlights::key_of(runner, app_name))
+                    .or_default();
+                if queue.len() >= PARKED_PER_KEY {
+                    queue.remove(0);
+                }
+                queue.push(join);
+                Begin::Join
+            }
             Enter::Lead(guard) => {
                 let id = FlightId::mint(self.minted.fetch_add(1, Ordering::SeqCst));
                 lock(&self.owned).insert(id.as_str().to_string(), guard);
@@ -186,8 +205,10 @@ impl LaunchFlights {
     }
 
     /// The joiner half for a key led by anyone (the funnel or a leader outside Rust): the leader's value,
-    /// [`ABANDONED`] when it ended without one or when nothing is in flight (the leader had already ended, so its
-    /// value is gone), or [`SHUTDOWN`].
+    /// [`ABANDONED`] when it ended without one or when nothing is in flight and no join is parked (the leader had
+    /// already ended, so its value is gone), or [`SHUTDOWN`]. A wait that follows a [`LaunchFlights::begin_owned`]
+    /// answer of `Join` takes the join that call parked, so it waits on the flight the begin joined even when that
+    /// leader settles before this call arrives.
     ///
     /// The lookup runs when this is called, not when the future is first polled: a caller that calls it and awaits
     /// later still joins the flight that was in flight at the call.
@@ -198,11 +219,24 @@ impl LaunchFlights {
         shutdown: &'a Shutdown,
     ) -> impl std::future::Future<Output = Result<Value, &'static str>> + 'a {
         let key = LaunchFlights::key_of(runner, app_name);
-        let join = lock(&self.inner.entries)
-            .get(&key)
-            .map(|existing| FlightJoin {
-                result: existing.result.clone(),
-            });
+        // The join `begin` answered, if one is parked: the flight it joined, even if that leader has since ended.
+        let parked = {
+            let mut parked = lock(&self.parked);
+            let taken = parked
+                .get_mut(&key)
+                .and_then(|queue| (!queue.is_empty()).then(|| queue.remove(0)));
+            if parked.get(&key).is_some_and(Vec::is_empty) {
+                parked.remove(&key);
+            }
+            taken
+        };
+        let join = parked.or_else(|| {
+            lock(&self.inner.entries)
+                .get(&key)
+                .map(|existing| FlightJoin {
+                    result: existing.result.clone(),
+                })
+        });
         async move {
             match join {
                 Some(join) => join.wait(shutdown).await,
@@ -227,6 +261,8 @@ impl LaunchFlights {
     /// Drops every flight a leader outside Rust holds, so each key is free again and each joiner answers
     /// [`ABANDONED`]. Called when the sidecar goes away. Answers how many were released.
     pub fn release_owned_by_sidecar(&self) -> usize {
+        // A join parked for a sidecar that is gone is never waited on.
+        lock(&self.parked).clear();
         let released: Vec<FlightGuard> =
             lock(&self.owned).drain().map(|(_, guard)| guard).collect();
         // Dropped outside the lock: a guard's drop takes the table's lock.
@@ -374,6 +410,44 @@ mod tests {
         assert_eq!(waiter.await, Ok(json!(true)));
         assert!(!flights.end(&id, json!(false)), "ended once");
         assert!(flights.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_join_keeps_its_flight_when_the_leader_ends_before_the_wait_arrives() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        let Begin::Lead(id) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead");
+        };
+        assert_eq!(flights.begin_owned("steam", "480"), Begin::Join);
+        // The leader settles between the joiner's `begin` and its `wait` (88.3 WR-07).
+        assert!(flights.end(&id, json!(true)));
+        assert!(flights.is_empty());
+        assert_eq!(
+            flights.wait("steam", "480", &shutdown).await,
+            Ok(json!(true))
+        );
+        // The join was taken: a wait with no begin before it finds nothing in flight.
+        assert_eq!(
+            flights.wait("steam", "480", &shutdown).await,
+            Err(ABANDONED)
+        );
+    }
+
+    #[tokio::test]
+    async fn parked_joins_are_dropped_with_the_sidecar() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        let Begin::Lead(id) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead");
+        };
+        assert_eq!(flights.begin_owned("steam", "480"), Begin::Join);
+        assert!(flights.end(&id, json!(true)));
+        assert_eq!(flights.release_owned_by_sidecar(), 0);
+        assert_eq!(
+            flights.wait("steam", "480", &shutdown).await,
+            Err(ABANDONED)
+        );
     }
 
     #[test]
