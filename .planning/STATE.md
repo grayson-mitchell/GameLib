@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-01-PLAN.md
-last_updated: "2026-11-28T11:06:57.699Z"
+stopped_at: Completed 91-02-PLAN.md
+last_updated: "2026-11-28T11:14:00.025Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 91 execution started
-state_head: 309e6e764bd4ed8c1ac52ff27e3652f6f2e69085
+state_head: f1241d6b5df81dd13c345dc2c45426600d142435
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 2 of 20
+Plan: 3 of 20
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -599,6 +599,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 88.3 P20 | ~40min | 2 tasks | 12 files |
 | Phase 88.3 P21 | ~3h (CI and release waits) | 3 tasks | 5 files |
 | Phase 91 P01 | 5 min | 2 tasks | 2 files |
+| Phase 91 P02 | 25 min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -1352,6 +1353,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 88.3]: 88.3-21: pushed head P' 703112588 (origin/main merged onto P in a separate worktree, one clippy-ratchet fix); three-OS CI green (rust-test.yml run 46124286666, attempt 2 after two non-88.3 timing flakes); signed Phase 88 build v0.14.0 (release-tauri.yml run 46127186829, release/v0.14.0 at 3c74ced18) has designated requirement 68d712d0... equal to 0.13.2's, Gate (88.3): pending; local main not integrated with origin (diverged)
 - [Phase 91]: 91-01: Epic gate preflight never copies user.json (Epic tokens); only presence, size and mtime are recorded
 - [Phase 91]: 91-01: gate contract adds N4 (slow title for the kill -9) and N5 (pending-update title) after the reachability review
+- [Phase 91]: 91-02: test-only dispatch ops (legendary_test_echo, legendary_test_panic) are gated on the testing feature, never in OPS or CLI_ONLY_OPS
 
 ### Pending Todos
 
@@ -1660,8 +1662,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T11:06:52.263Z
-Stopped at: Completed 91-01-PLAN.md
+Last session: 2026-11-28T11:13:40.221Z
+Stopped at: Completed 91-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
