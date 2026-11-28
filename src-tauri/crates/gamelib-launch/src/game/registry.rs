@@ -183,9 +183,18 @@ impl AdoptedEntry {
     /// marks the entry ended so no later kill signals anything. `false` when `shutdown` fired first.
     pub async fn finish_session(&self, shutdown: &CancellationToken, poll: Duration) -> bool {
         loop {
-            if let Ok(_gate) = self.gate.try_lock() {
-                self.ended.store(true, Ordering::SeqCst);
-                return true;
+            // A poisoned gate (a panic inside a kill or its observer) is acquired, as `lock()` and
+            // `end.rs::try_lock_game` treat it: otherwise the watch would spin until shutdown.
+            match self.gate.try_lock() {
+                Ok(_gate) => {
+                    self.ended.store(true, Ordering::SeqCst);
+                    return true;
+                }
+                Err(std::sync::TryLockError::Poisoned(_)) => {
+                    self.ended.store(true, Ordering::SeqCst);
+                    return true;
+                }
+                Err(std::sync::TryLockError::WouldBlock) => {}
             }
             tokio::select! {
                 biased;
