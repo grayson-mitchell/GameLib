@@ -1,7 +1,7 @@
 //! `run_launch` (88.3-04, D-01): `launchEventCallback` and `runLaunchEventCallback` of `launcher.ts`, ported.
 //!
 //! One Play of one game. The funnel enters the single-flight table first (a second Play of the same game joins
-//! the first and gets its result, WR-03), then, as the leader, runs in a task of its own so that a caller who
+//! the first, gets its result and is told so with the notice the Steam dispatch shows, WR-03, quick 261128-dtf), then, as the leader, runs in a task of its own so that a caller who
 //! goes away neither stops the launch nor strands the Plays that joined it. The task holds a
 //! `Shutdown` registrant for as long as the launch is in flight and ends with `launch:shutdown` when the app
 //! begins to exit.
@@ -40,7 +40,7 @@ use gamelib_engine::launch::step::{Purpose, SelectArgs, SelectKind, SelectReply}
 use gamelib_info::recent::AddArgs;
 use gamelib_knownfix::types::Runner;
 use gamelib_log::{Level, Prefix};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use super::flights::Enter;
 use super::log::LaunchLog;
@@ -63,6 +63,26 @@ use crate::runner::RunnerName;
 /// What a launch ends with when it is not a status: a fixed text, never an error message.
 type Failure = String;
 
+/// The notice a second Play of a game in flight shows: the Steam dispatch's (`launchDispatch.ts`
+/// `notifyAlreadyLaunching`), whose key is shared so that both launch paths say the same thing (quick 261128-dtf).
+const ALREADY_STARTING_KEY: &str = "gamelib:steam.bridge.alreadyLaunching";
+const ALREADY_STARTING_DEFAULT: &str =
+    "This game is already starting. Wait for its window to open.";
+
+/// Tells the user their Play joined a launch in flight: an OS notification titled with the manager's title for the game.
+/// A context with no UI (the CLI, a headless run) answers at once and asks no title.
+async fn notify_already_starting(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) {
+    let Some(ui) = &ctx.engine.ui else {
+        return;
+    };
+    let title = crate::runner::error_handler::title_for(ctx, runner, app_name).await;
+    let body = ctx
+        .engine
+        .i18n
+        .t(ALREADY_STARTING_KEY, ALREADY_STARTING_DEFAULT, &Map::new());
+    ui.notify(&title, &body);
+}
+
 /// `launchEventCallback`: one Play. `Err` is a fixed `launch:<reason>` text: `no-hooks` and `facts:<word>` (the
 /// managers could not be asked), `unported:<branch>` (see the module comment), `shutdown`, `panic`, and, for a
 /// Play that joined a launch which failed, the leader's own text.
@@ -84,7 +104,16 @@ pub async fn run_launch(
                     runner.as_str()
                 ),
             );
-            match join.wait(&ctx.engine.shutdown).await {
+            // The notice races the wait, so a slow title never holds the joiner past its leader, and a leader that
+            // settles first needs no notice (quick 261128-dtf).
+            let wait = join.wait(&ctx.engine.shutdown);
+            tokio::pin!(wait);
+            let answer = tokio::select! {
+                biased;
+                answer = &mut wait => answer,
+                () = notify_already_starting(ctx, runner, &params.app_name) => wait.await,
+            };
+            match answer {
                 Ok(value) => from_flight(&value),
                 Err(word) => Err(format!("launch:{word}")),
             }

@@ -17,6 +17,7 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::paths::LogTarget;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+use gamelib_engine::sinks::EngineUi;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -120,6 +121,35 @@ pub struct TapeEmitter(pub Tape);
 impl FrontendEmitter for TapeEmitter {
     fn emit(&self, channel: &str, args: Vec<Value>) {
         (self.0)(json!({ "kind": "frontend", "channel": channel, "args": args }));
+    }
+}
+
+/// The UI of a replay: every call goes on the tape in the TS recorder's vocabulary, so a call the golden does not
+/// hold is a mismatch, not a silent pass.
+pub struct TapeUi(pub Tape);
+
+impl EngineUi for TapeUi {
+    fn notify(&self, title: &str, body: &str) {
+        (self.0)(json!({ "kind": "notify", "title": title, "body": body }));
+    }
+
+    fn show_dialog(&self, title: &str, body: &str, kind: &str, ack_id: &str) -> bool {
+        (self.0)(json!({
+            "kind": "showDialog",
+            "title": title,
+            "body": body,
+            "type": kind,
+            "ackId": ack_id,
+        }));
+        true
+    }
+
+    fn raise_main_window(&self) {
+        (self.0)(json!({ "kind": "raiseMainWindow" }));
+    }
+
+    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+        (self.0)(json!({ "kind": "sendToSidecar", "channel": channel, "args": args }));
     }
 }
 
@@ -266,9 +296,23 @@ impl FunnelRig {
         steps: Arc<dyn FunnelSteps>,
         shell: Arc<dyn FunnelShell>,
     ) -> LaunchCtx {
+        self.ctx_with(platform, online, hooks, steps, shell, |engine| engine)
+    }
+
+    /// [`FunnelRig::ctx`] with a caller's own engine additions (a UI, a catalog), applied after the recorders and
+    /// the online flag.
+    pub fn ctx_with(
+        &self,
+        platform: Platform,
+        online: bool,
+        hooks: Arc<dyn ManagerHooks>,
+        steps: Arc<dyn FunnelSteps>,
+        shell: Arc<dyn FunnelShell>,
+        engine: impl FnOnce(EngineCtx) -> EngineCtx,
+    ) -> LaunchCtx {
         let root = self.home.root().to_path_buf();
         let app_folder = self.app_folder();
-        let engine = Arc::new(
+        let engine = Arc::new(engine(
             EngineCtx::new(
                 Arc::clone(&self.host),
                 self.clock.clone(),
@@ -284,7 +328,7 @@ impl FunnelRig {
             )
             .with_emitter(Arc::new(TapeEmitter(self.tape.clone())))
             .with_online(online),
-        );
+        ));
         let knownfix = Arc::new(KnownFixCtx::new(
             engine.clone(),
             Some(root.join("public").join("fixes")),

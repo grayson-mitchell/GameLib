@@ -1,21 +1,22 @@
 //! The Rust replay of `golden/single_flight` (88.3-02 recorded it from the real TypeScript): every case over
-//! [`LaunchFlights`], and the launcher cases through `run_launch` with recorders, so the joiner line and the
-//! absence of a second log are compared. Then the Rust-only tests of what the TS table could not be asked: a
-//! leader that never answers, a panicking leader, a cancelled joiner, two keys, and two pairs that join to one text.
+//! [`LaunchFlights`], and the launcher cases through `run_launch` with recorders, so the joiner line, its notice and
+//! the absence of a second log are compared. Then the Rust-only tests of what the TS table could not be asked: a
+//! leader that never answers, a panicking leader, a cancelled joiner, a joiner whose title never answers, two keys,
+//! and two pairs that join to one text.
 //!
 //! A case is a step list (`begin`, `settle`, `reject`, `await`, `probe`, and for the launcher family `call` and
 //! `finish`). The driver runs each step, then lets every task run until the tape stops changing (a flush), then
 //! reports a caller's result once, in caller order, on the tape: the order the TS recorder wrote them in.
 //!
 //! **Documented differences** (this file's copy of what `deltas.json` of the funnel documents, plus the ones
-//! only this slice meets; `golden/single_flight/deltas.json` holds one, the last in the list):
+//! only this slice meets; `golden/single_flight/deltas.json` holds two, the last two in the list):
 //! - `events-bus-emit`: the Rust funnel emits the frontend message only; `bus` events are dropped.
 //! - `open-game-log`: the TS driver recorded the moment its log writer was created. The Rust funnel owns the
 //!   writer and has no such call; what the event proved (a joiner opens no second log) is compared through the
 //!   one `rotate: true` frame, the one `launch` and the one `Launching` line the golden holds.
 //! - `onjoin-notifier-is-the-callers`: the TS table called a notifier on a join; `LaunchFlights::enter` answers
-//!   `Join` and the caller notifies (the funnel writes the WR-03 line, the Steam dispatch of 88.3-11 shows its
-//!   notice). A notifier that throws or rejects therefore cannot reach the table; the driver writes the recorded
+//!   `Join` and the caller notifies (the funnel writes the WR-03 line and, since quick 261128-dtf, shows the
+//!   already-starting notice, and the Steam dispatch of 88.3-11 shows its own). A notifier that throws or rejects therefore cannot reach the table; the driver writes the recorded
 //!   `onJoin` event itself and the joiner still receives the leader's value.
 //! - `same-promise-identity`: the TS joiner received the owner's own promise object. A Rust joiner receives the
 //!   leader's value through a watch channel; the identity has no counterpart, so `samePromiseAsOwner` is
@@ -32,6 +33,8 @@
 //! - `flight-key-is-the-runner-and-app-name-pair` (`golden/single_flight/deltas.json`, quick 261128-dte): the table
 //!   keys by the pair, so the colon case's second caller leads and stays pending, and the event `key` stays the
 //!   recorded text as a label.
+//! - `non-steam-join-shows-the-already-starting-notice` (`golden/single_flight/deltas.json`, quick 261128-dtf): the
+//!   launcher replay's context writes its UI calls to the tape, and the joiner's notice follows its WR-03 line.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -44,6 +47,8 @@ use std::sync::{Arc, Mutex};
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::Platform;
+use gamelib_engine::sinks::EngineUi;
+use gamelib_engine::testing::{RecordingUi, UiEvent};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::flights::{Begin, Enter, FlightGuard, FlightId, LaunchFlights};
 use gamelib_launch::funnel::shell::testing::RecordingShell;
@@ -58,7 +63,7 @@ use gamelib_launch::runner::RunnerName;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
-use common::funnel_rig::FunnelRig;
+use common::funnel_rig::{FunnelRig, TapeUi};
 use common::{fixtures, lock, read_json};
 
 /// The cases this file compares: every case of the golden (its MANIFEST count). 88.3-04 compared 23 of the 24
@@ -70,6 +75,12 @@ const SINGLE_FLIGHT_FLOOR: usize = 24;
 const PAIR_KEY_DELTA: &str = "flight-key-is-the-runner-and-app-name-pair";
 /// The one case whose recording holds the collision of two pairs that join to one text.
 const COLON_CASE: &str = "single-flight--the-key-is-runner-and-app-name-joined-by-a-colon";
+/// This test's own copy of the second delta's name in `golden/single_flight/deltas.json`.
+const JOIN_NOTICE_DELTA: &str = "non-steam-join-shows-the-already-starting-notice";
+/// The one case whose recording holds a WR-03 joiner line: the only place the notice is owed.
+const JOIN_CASE: &str = "launcher_launchSingleFlight--launcheventcallback-single-flight-wr-03-runs-the-body-once-for-two-concurrent-calls-and-shares-the-result";
+/// This test's own copy of the notice's default text, the Steam dispatch's (`gamelib:steam.bridge.alreadyLaunching`).
+const ALREADY_STARTING_TEXT: &str = "This game is already starting. Wait for its window to open.";
 
 /// The TS key text `<runner>:<appName>`, which the golden's events carry as their `key` label. The table keys by the
 /// pair (quick 261128-dte), so this is a label only.
@@ -113,6 +124,18 @@ struct GateHooks {
     tape: Option<Tape>,
     /// The launch hook panics when its game ends: a leader that dies mid-launch.
     panics: bool,
+    /// What `game_title` answers.
+    title: TitleAnswer,
+}
+
+/// How a [`GateHooks`] answers `game_title`.
+enum TitleAnswer {
+    /// The app name, at once.
+    AppName,
+    /// The given answer, at once.
+    Given(Result<String, HookError>),
+    /// Never: a title hook that hangs.
+    Never,
 }
 
 impl GateHooks {
@@ -123,6 +146,7 @@ impl GateHooks {
             launches: AtomicUsize::new(0),
             tape,
             panics: false,
+            title: TitleAnswer::AppName,
         }
     }
 
@@ -142,8 +166,17 @@ impl ManagerHooks for GateHooks {
         _runner: RunnerName,
         app_name: &str,
     ) -> BoxFuture<Result<String, HookError>> {
-        let title = app_name.to_string();
-        Box::pin(async move { Ok(title) })
+        let answer = match &self.title {
+            TitleAnswer::AppName => Some(Ok(app_name.to_string())),
+            TitleAnswer::Given(answer) => Some(answer.clone()),
+            TitleAnswer::Never => None,
+        };
+        Box::pin(async move {
+            match answer {
+                Some(answer) => answer,
+                None => std::future::pending().await,
+            }
+        })
     }
 
     fn force_uninstall(
@@ -502,12 +535,13 @@ fn launcher_side(rig: &FunnelRig, scenario: &Value) -> LauncherSide {
     if let Some(reason) = scenario["recentAddRejects"].as_str() {
         steps = steps.with_recent_add(Err(reason.to_string()));
     }
-    let ctx = rig.ctx(
+    let ctx = rig.ctx_with(
         Platform::Linux,
         scenario["online"].as_bool().unwrap(),
         hooks.clone(),
         Arc::new(steps),
         Arc::new(RecordingShell::new().with_tape(rig.tape.clone())),
+        |engine| engine.with_ui(Arc::new(TapeUi(rig.tape.clone()))),
     );
     LauncherSide { ctx, hooks }
 }
@@ -652,6 +686,30 @@ fn pair_key_reshape(
     (events, result)
 }
 
+/// `non-steam-join-shows-the-already-starting-notice`: after each WR-03 joiner line a `notify` event is inserted, with
+/// the app of the latest `call` step as its title. The joiner's notice that the TS never showed. Answers the events
+/// and whether anything was inserted.
+fn join_notice_reshape(events: Vec<Value>) -> (Vec<Value>, bool) {
+    let mut app = Value::Null;
+    let mut inserted = false;
+    let mut out = Vec::with_capacity(events.len() + 1);
+    for event in events {
+        if event["event"] == "step" && event["op"] == "call" {
+            app = event["app"].clone();
+        }
+        let joins = event["event"] == "log"
+            && event["text"]
+                .as_str()
+                .is_some_and(|text| text.ends_with("already in progress; joining it (WR-03)"));
+        out.push(event);
+        if joins {
+            out.push(json!({ "event": "notify", "title": app, "body": ALREADY_STARTING_TEXT }));
+            inserted = true;
+        }
+    }
+    (out, inserted)
+}
+
 fn pretty(events: &[Value]) -> String {
     events
         .iter()
@@ -707,6 +765,11 @@ fn golden_single_flight_compared_at_its_floor() {
         if !callers.is_empty() {
             (want, want_result) = pair_key_reshape(&callers, want, want_result);
             applied.insert(PAIR_KEY_DELTA.to_string());
+        }
+        let (noticed, inserted) = join_notice_reshape(want);
+        want = noticed;
+        if inserted {
+            applied.insert(JOIN_NOTICE_DELTA.to_string());
         }
         assert_eq!(
             events,
@@ -868,6 +931,127 @@ fn a_panicking_leader_releases_and_its_joiner_answers_abandoned() {
             ctx.flights.enter("legendary", "alpha"),
             Enter::Lead(_)
         ));
+    });
+}
+
+/// A second Play of a game whose launch is in flight shows the notice the Steam dispatch shows: the manager's title,
+/// or the app name when the hook fails or answers an empty string, and the catalog's text. The leader shows none.
+#[test]
+fn a_joiner_is_told_the_game_is_already_starting() {
+    let answers: [(Result<String, HookError>, &str); 3] = [
+        (Ok("Quail Deluxe".to_string()), "Quail Deluxe"),
+        (Ok(String::new()), "alpha"),
+        (Err(HookError("gone")), "alpha"),
+    ];
+    for (answer, title) in answers {
+        let rig = FunnelRig::new();
+        let locales = rig.home.root().join("locales").join("en");
+        std::fs::create_dir_all(&locales).unwrap();
+        std::fs::write(
+            locales.join("gamelib.json"),
+            r#"{ "steam": { "bridge": { "alreadyLaunching": "Already on its way." } } }"#,
+        )
+        .unwrap();
+        let catalog = Arc::new(gamelib_i18n::Catalog::load(
+            &rig.home.root().join("locales"),
+            "en",
+        ));
+        let mut hooks = GateHooks::new(facts_json(), None);
+        hooks.title = TitleAnswer::Given(answer);
+        let hooks = Arc::new(hooks);
+        let ui = Arc::new(RecordingUi::new());
+        let ctx = rig.ctx_with(
+            Platform::Linux,
+            true,
+            hooks.clone(),
+            Arc::new(RecordingSteps::new()),
+            Arc::new(RecordingShell::new()),
+            |engine| {
+                engine
+                    .with_ui(ui.clone() as Arc<dyn EngineUi>)
+                    .with_i18n(catalog)
+            },
+        );
+        runtime().block_on(async {
+            let play = |ctx: LaunchCtx| {
+                tokio::spawn(async move {
+                    run_launch(
+                        &ctx,
+                        params(RunnerName::Legendary, "alpha"),
+                        &FunnelHost::default(),
+                    )
+                    .await
+                })
+            };
+            let leader = play(ctx.clone());
+            settle_tasks().await;
+            assert_eq!(ui.events(), vec![], "the leader shows no notice");
+            let joiner = play(ctx.clone());
+            settle_tasks().await;
+            assert_eq!(
+                ui.events(),
+                vec![UiEvent::Notify {
+                    title: title.to_string(),
+                    body: "Already on its way.".to_string(),
+                }],
+                "the joiner is told once"
+            );
+
+            hooks.finish(0, true);
+            assert_eq!(leader.await.unwrap(), Ok(LaunchStatus::Done));
+            assert_eq!(joiner.await.unwrap(), Ok(LaunchStatus::Done));
+            assert_eq!(ui.events().len(), 1, "no second notice");
+            assert!(ctx.flights.is_empty());
+        });
+    }
+}
+
+/// The notice never holds the joiner past its leader: a title hook that never answers still lets the joiner end with
+/// the leader's status. No timer is involved, an implementation that awaits the title first fails the
+/// `is_finished` assertion.
+#[test]
+fn a_joiner_whose_title_never_answers_still_ends_with_its_leader() {
+    let rig = FunnelRig::new();
+    let mut hooks = GateHooks::new(facts_json(), None);
+    hooks.title = TitleAnswer::Never;
+    let hooks = Arc::new(hooks);
+    let ui = Arc::new(RecordingUi::new());
+    let ctx = rig.ctx_with(
+        Platform::Linux,
+        true,
+        hooks.clone(),
+        Arc::new(RecordingSteps::new()),
+        Arc::new(RecordingShell::new()),
+        |engine| engine.with_ui(ui.clone() as Arc<dyn EngineUi>),
+    );
+    runtime().block_on(async {
+        let play = |ctx: LaunchCtx| {
+            tokio::spawn(async move {
+                run_launch(
+                    &ctx,
+                    params(RunnerName::Legendary, "alpha"),
+                    &FunnelHost::default(),
+                )
+                .await
+            })
+        };
+        let leader = play(ctx.clone());
+        settle_tasks().await;
+        let joiner = play(ctx.clone());
+        settle_tasks().await;
+        assert_eq!(ctx.flights.len(), 1);
+        assert!(!joiner.is_finished(), "the joiner waits for its leader");
+
+        hooks.finish(0, true);
+        assert_eq!(leader.await.unwrap(), Ok(LaunchStatus::Done));
+        settle_tasks().await;
+        assert!(
+            joiner.is_finished(),
+            "the joiner ends with its leader, though its title never answered"
+        );
+        assert_eq!(joiner.await.unwrap(), Ok(LaunchStatus::Done));
+        assert_eq!(ui.events(), vec![], "no title, so no notice");
+        assert!(ctx.flights.is_empty());
     });
 }
 
@@ -1218,8 +1402,8 @@ fn the_single_flight_deltas_file_records_the_pair_key() {
     let deltas = read_json(&golden_dir().join("deltas.json"));
     let deltas = deltas.as_object().expect("deltas.json is an object");
     assert_eq!(
-        deltas.keys().map(String::as_str).collect::<Vec<_>>(),
-        [PAIR_KEY_DELTA]
+        deltas.keys().cloned().collect::<BTreeSet<_>>(),
+        BTreeSet::from([PAIR_KEY_DELTA.to_string(), JOIN_NOTICE_DELTA.to_string()])
     );
     let reason = deltas[PAIR_KEY_DELTA]
         .as_str()
@@ -1266,6 +1450,49 @@ fn the_single_flight_deltas_file_records_the_pair_key() {
         result,
         json!({ "received": { "first": { "value": 1 } }, "pending": ["second"] })
     );
+}
+
+/// The second delta: `deltas.json` names it with a reason that opens with the quick id, exactly the WR-03 case needs
+/// it, and the reshape inserts the one notice event right after the recorded joiner line.
+#[test]
+fn the_single_flight_deltas_file_records_the_join_notice() {
+    let deltas = read_json(&golden_dir().join("deltas.json"));
+    let reason = deltas[JOIN_NOTICE_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(reason.starts_with("quick 261128-dtf:"), "{reason}");
+
+    let needing: Vec<String> = cases()
+        .iter()
+        .map(case_id)
+        .filter(|id| join_notice_reshape(expected_events(id)).1)
+        .collect();
+    assert_eq!(needing, [JOIN_CASE.to_string()]);
+
+    let recorded = expected_events(JOIN_CASE);
+    assert!(
+        recorded.iter().all(|e| e["event"] != "notify"),
+        "the recording holds no notify event, so the delta is still needed"
+    );
+    let wr03 = json!({
+        "event": "log",
+        "level": "info",
+        "prefix": "Backend",
+        "text": "Launch of Quail (legendary) already in progress; joining it (WR-03)"
+    });
+    let finish = json!({ "event": "step", "op": "finish", "launch": 0, "value": true });
+    let (reshaped, inserted) = join_notice_reshape(recorded.clone());
+    assert!(inserted);
+    let notice = json!({ "event": "notify", "title": "Quail", "body": ALREADY_STARTING_TEXT });
+    let at = reshaped
+        .iter()
+        .position(|e| *e == notice)
+        .expect("the notice is inserted");
+    assert_eq!(reshaped[at - 1], wr03, "right after the WR-03 line");
+    assert_eq!(reshaped[at + 1], finish, "right before the finish step");
+    let mut without = reshaped.clone();
+    without.remove(at);
+    assert_eq!(without, recorded, "exactly one event is inserted");
 }
 
 #[test]
