@@ -1,0 +1,320 @@
+{
+  "schema_version": 1,
+  "batch_id": "261128-dt6",
+  "created_at": "2026-11-27T20:56:37.522Z",
+  "options": {},
+  "base_revision": "a832fa684507af6d4bc34fdcd0255142822d45ba",
+  "items": [
+    {
+      "quick_id": "261128-dt7",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-launch-wine-check-and-persist-failures-escape-the-launch-with-nothing-released.md (a failing Wine check or bottle-wine persist escapes the launch with blocker, log and status left open); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/src/hooks.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        ".planning/todos/pending/2026-11-28-launch-wine-check-and-persist-failures-escape-the-launch-with-nothing-released.md",
+        ".planning/todos/completed/2026-11-28-launch-wine-check-and-persist-failures-escape-the-launch-with-nothing-released.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "238abf36c",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dt8",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-rejected-before-launch-script-strands-the-display-blocker.md (a rejected before-launch script strands the display-sleep blocker and sends no done); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel/deltas.json",
+        ".planning/todos/pending/2026-11-28-rejected-before-launch-script-strands-the-display-blocker.md",
+        ".planning/todos/completed/2026-11-28-rejected-before-launch-script-strands-the-display-blocker.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 1,
+      "commit": "da1fdffa5",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dt9",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-rejected-after-launch-script-skips-the-whole-launch-tail.md (a rejected after-launch script skips the whole launch tail); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel/deltas.json",
+        ".planning/todos/pending/2026-11-28-rejected-after-launch-script-skips-the-whole-launch-tail.md",
+        ".planning/todos/completed/2026-11-28-rejected-after-launch-script-skips-the-whole-launch-tail.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 2,
+      "commit": "66560c947",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dta",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-rejected-gog-playtime-post-rejects-the-whole-launch.md (a rejected GOG playtime post rejects the whole launch: no recent game, no save upload, no done); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8",
+        "261128-dt9"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel/deltas.json",
+        ".planning/todos/pending/2026-11-28-rejected-gog-playtime-post-rejects-the-whole-launch.md",
+        ".planning/todos/completed/2026-11-28-rejected-gog-playtime-post-rejects-the-whole-launch.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 3,
+      "commit": "4d667aa9a",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dtb",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-launch-sends-done-in-the-middle-of-a-cloud-saves-launch.md (a cloud-saves launch sends done, then syncing-saves, then done again); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8",
+        "261128-dt9",
+        "261128-dta"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        "src-tauri/crates/gamelib-launch/tests/single_flight.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel/deltas.json",
+        "src/frontend/state/libraryState.ts",
+        "src/frontend/state/__tests__/libraryState.test.ts",
+        ".planning/todos/pending/2026-11-28-launch-sends-done-in-the-middle-of-a-cloud-saves-launch.md",
+        ".planning/todos/completed/2026-11-28-launch-sends-done-in-the-middle-of-a-cloud-saves-launch.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 4,
+      "commit": "1f0020bb7",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dtc",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-launch-total-played-counts-from-before-the-pre-launch-work.md (played time counts from before the save download, engine step and before script); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8",
+        "261128-dt9",
+        "261128-dta",
+        "261128-dtb"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/src/funnel/playtime.rs",
+        "src-tauri/crates/gamelib-launch/src/funnel/session.rs",
+        "src-tauri/crates/gamelib-launch/src/game/readopt.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel/deltas.json",
+        ".planning/todos/pending/2026-11-28-launch-total-played-counts-from-before-the-pre-launch-work.md",
+        ".planning/todos/completed/2026-11-28-launch-total-played-counts-from-before-the-pre-launch-work.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 5,
+      "commit": "bf2553927",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dtd",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-launch-funnel-reads-the-global-and-game-settings-three-to-five-times.md (the launch funnel reads global settings three to five times and verboseLogs from two stores); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8",
+        "261128-dt9",
+        "261128-dta",
+        "261128-dtb",
+        "261128-dtc"
+      ],
+      "planned_files": [
+        "src/backend/launchrust/funnelHooks.ts",
+        "src/backend/launchrust/__tests__/managerHooks.test.ts",
+        "src-tauri/crates/gamelib-launch/src/hooks.rs",
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/tests/funnel.rs",
+        "src-tauri/crates/gamelib-launch/src/bin/stub_game.rs",
+        "src-tauri/crates/gamelib-launch/tests/single_flight.rs",
+        "src-tauri/crates/gamelib-launch/tests/stub_game.rs",
+        ".planning/todos/pending/2026-11-28-launch-funnel-reads-the-global-and-game-settings-three-to-five-times.md",
+        ".planning/todos/completed/2026-11-28-launch-funnel-reads-the-global-and-game-settings-three-to-five-times.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 6,
+      "commit": "0b1c6fa8f",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dte",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-launch-flight-key-joins-runner-and-app-name-by-a-colon.md (the launch single-flight key joins runner and app name with a colon, so two pairs can share a flight); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dtb",
+        "261128-dtd"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/flights.rs",
+        "src-tauri/crates/gamelib-launch/tests/single_flight.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight/deltas.json",
+        ".planning/todos/pending/2026-11-28-launch-flight-key-joins-runner-and-app-name-by-a-colon.md",
+        ".planning/todos/completed/2026-11-28-launch-flight-key-joins-runner-and-app-name-by-a-colon.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 7,
+      "commit": "d40ae080f",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dtf",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-non-steam-launch-join-is-silent-while-steam-tells-the-user.md (a second Play of a non-Steam game joins silently while Steam shows an already-starting notice); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8",
+        "261128-dt9",
+        "261128-dta",
+        "261128-dtb",
+        "261128-dtc",
+        "261128-dtd",
+        "261128-dte"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/src/runner/error_handler.rs",
+        "src-tauri/crates/gamelib-launch/tests/common/funnel_rig.rs",
+        "src-tauri/crates/gamelib-launch/tests/single_flight.rs",
+        "src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight/deltas.json",
+        ".planning/todos/pending/2026-11-28-non-steam-launch-join-is-silent-while-steam-tells-the-user.md",
+        ".planning/todos/completed/2026-11-28-non-steam-launch-join-is-silent-while-steam-tells-the-user.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 8,
+      "commit": "0e2bead50",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dtg",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-steam-restart-flight-answers-false-to-a-play-pressed-meanwhile.md (a Play pressed during a Steam restart for adoption is answered false, same as a failed launch); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/backend/storeManagers/steam/restartFlightValue.ts",
+        "src/backend/storeManagers/steam/adoptionStatus.ts",
+        "src/backend/storeManagers/steam/launchDispatch.ts",
+        "src/backend/launchrust/flights.ts",
+        "src/backend/storeManagers/steam/__tests__/adoptionStatus.test.ts",
+        "src/backend/storeManagers/steam/__tests__/launchDispatch.test.ts",
+        ".planning/todos/pending/2026-11-28-steam-restart-flight-answers-false-to-a-play-pressed-meanwhile.md",
+        ".planning/todos/completed/2026-11-28-steam-restart-flight-answers-false-to-a-play-pressed-meanwhile.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "250c602d8",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261128-dth",
+      "client_id": null,
+      "description": "Fix the todo at .planning/todos/pending/2026-11-28-quit-killed-record-with-no-after-script-is-kept-and-logged-as-owed.md (a quit-killed launch with no after script keeps its record and logs a script as owed); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
+      "status": "complete",
+      "depends_on": [
+        "261128-dt7",
+        "261128-dt8",
+        "261128-dt9",
+        "261128-dta",
+        "261128-dtb",
+        "261128-dtc",
+        "261128-dtd",
+        "261128-dte",
+        "261128-dtf",
+        "261128-dtg"
+      ],
+      "planned_files": [
+        "src-tauri/crates/gamelib-launch/src/funnel/session.rs",
+        "src-tauri/crates/gamelib-launch/src/game/record.rs",
+        "src-tauri/crates/gamelib-launch/src/game/readopt.rs",
+        "src-tauri/crates/gamelib-launch/src/funnel/run.rs",
+        "src-tauri/crates/gamelib-launch/tests/readopt.rs",
+        "src-tauri/crates/gamelib-launch/tests/stub_game.rs",
+        ".planning/todos/pending/2026-11-28-quit-killed-record-with-no-after-script-is-kept-and-logged-as-owed.md",
+        ".planning/todos/completed/2026-11-28-quit-killed-record-with-no-after-script-is-kept-and-logged-as-owed.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 9,
+      "commit": "d38b4ac97",
+      "failure_reason": null
+    }
+  ]
+}
