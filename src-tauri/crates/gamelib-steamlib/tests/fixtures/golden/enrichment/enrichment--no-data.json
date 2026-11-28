@@ -1,0 +1,144 @@
+{
+  "tag": "none",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "steps": [
+    {
+      "input": {
+        "appId": "1000",
+        "current": {
+          "runner": "steam",
+          "app_name": "1000",
+          "title": "Test Game 1000",
+          "art_cover": "",
+          "art_square": "",
+          "is_installed": false,
+          "install": {},
+          "canRunOffline": false
+        },
+        "replies": [
+          {
+            "reply": {
+              "ok": true,
+              "result": {
+                "kind": "noData"
+              }
+            }
+          }
+        ]
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      },
+      "emits": [
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": true
+            }
+          ]
+        },
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": false
+            }
+          ]
+        }
+      ],
+      "reply": null,
+      "rust": [
+        {
+          "channel": "steamcm_store_enrich",
+          "args": [
+            {
+              "appId": "1000",
+              "cached": null,
+              "current": {
+                "runner": "steam",
+                "app_name": "1000",
+                "title": "Test Game 1000",
+                "art_cover": "",
+                "art_square": "",
+                "is_installed": false,
+                "install": {},
+                "canRunOffline": false
+              },
+              "knownFixMac32": false
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "kind": "noData"
+            }
+          }
+        }
+      ],
+      "storeWrites": [],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": null
+      },
+      "fileSha256": {
+        "steam_library": "8522378666864439fe141554ad65d37f26c4fc13feb7808de161eb188868c371",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,310 @@
+{
+  "tag": "refresh-during-install",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000,
+    "metadata": {
+      "1000": {
+        "art_cover": "",
+        "art_square": "",
+        "extra": {
+          "reqs": []
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "input": {
+        "snapshot": [],
+        "live": [],
+        "result": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false,
+              "is_delisted": true
+            }
+          ],
+          "metadataUpdates": {
+            "1000": {
+              "art_cover": "",
+              "art_square": "",
+              "extra": {
+                "reqs": []
+              },
+              "is_delisted": true
+            }
+          }
+        }
+      },
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": false,
+        "install": {},
+        "canRunOffline": false,
+        "is_delisted": true
+      },
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false,
+              "is_delisted": true
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "written": 1,
+        "staleSkipped": 0
+      },
+      "rust": [
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        },
+        {
+          "channel": "steamfiles_read_library_folders",
+          "args": [
+            {
+              "path": "<HOME>/Steam/steamapps/libraryfolders.vdf"
+            }
+          ],
+          "reply": {
+            "exists": true,
+            "parsed": true,
+            "readError": null,
+            "paths": [
+              "<HOME>/steam-lib"
+            ]
+          }
+        },
+        {
+          "channel": "steamfiles_scan_acfs",
+          "args": [
+            {
+              "steamappsDirs": [
+                "<HOME>/steam-lib/steamapps"
+              ]
+            }
+          ],
+          "reply": {
+            "records": [],
+            "skipped": [],
+            "missingDirs": []
+          }
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_metadata",
+          "op": "set",
+          "key": "1000"
+        },
+        {
+          "store": "store_cache/steam_metadata",
+          "op": "set",
+          "key": "__timestamp.1000"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        },
+        {
+          "store": "store_cache/steam_sync",
+          "op": "set",
+          "key": "syncedAt"
+        },
+        {
+          "store": "store_cache/steam_sync",
+          "op": "set",
+          "key": "__timestamp.syncedAt"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": false,
+              "is_delisted": true
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953600000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "1000": {
+            "art_cover": "",
+            "art_square": "",
+            "extra": {
+              "reqs": []
+            },
+            "is_delisted": true
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "1000": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "d1ec82f5011317cf3e5d7eca68f9ba74d0bbf76f780c7d6ea22063e66d7882ad",
+        "steam_sync": "d94b657ccadf12ee5cfae719a56a0697ee2466e2b4274c59be9e08186917f4a4",
+        "steam_metadata": "85e3832544426f4a2b542460380596f85441353578501975a9a20ab9de52c7d3"
+      }
+    }
+  ]
+}
