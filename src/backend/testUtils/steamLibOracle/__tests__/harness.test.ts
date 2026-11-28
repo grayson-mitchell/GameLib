@@ -127,6 +127,34 @@ describe('steam library oracle harness', () => {
     })
   })
 
+  it('digests a store file with the profile root rewritten to <HOME>, so the digest does not move per run', async () => {
+    const digests: (string | null)[] = []
+    for (let i = 0; i < 2; i++) {
+      await withSteamLibOracleProfile((p) => {
+        seedSteamLibraryState(p.deps, {
+          library: [
+            {
+              runner: 'steam',
+              app_name: '1',
+              title: 'T',
+              art_cover: '',
+              art_square: '',
+              is_installed: true,
+              install: { install_path: join(p.home, 'steamapps', 'common') },
+              canRunOffline: false
+            }
+          ]
+        })
+        const recorded = recordFiles(p.userData, p.home)
+        expect(JSON.stringify(recorded.files)).toContain('<HOME>/steamapps')
+        expect(JSON.stringify(recorded.files)).not.toContain(p.home)
+        digests.push(recorded.fileSha256.steam_library)
+      })
+    }
+    expect(digests[0]).toMatch(/^[0-9a-f]{64}$/)
+    expect(digests[1]).toBe(digests[0])
+  })
+
   it('replaces the profile root with <HOME> and nothing else', async () => {
     await withSteamLibOracleProfile((p) => {
       const out = normalisePaths(

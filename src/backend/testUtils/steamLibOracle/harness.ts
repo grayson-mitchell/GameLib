@@ -56,6 +56,7 @@ import {
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import type { ManagerDeps } from 'backend/services/types'
+import type { StoreFrame } from 'backend/stores/storeFrames'
 import type { SteamMetadataCacheEntry } from 'backend/storeManagers/steam/stores'
 
 export type SteamLibGoldenMode = 'write' | 'compare'
@@ -174,6 +175,18 @@ export interface RecordedRustCall {
   reply: unknown
 }
 
+/**
+ * One store write a case made, in order: which store, the op and the key. The value is left out (the
+ * file bytes a step records say what was written); this says how many writes there were and where.
+ *
+ * @public the shape of a golden step's `storeWrites` (89-04 contract)
+ */
+export interface RecordedStoreWrite {
+  store: string
+  op: string
+  key?: string
+}
+
 type RustScript = (args: unknown[]) => unknown
 
 export type OraclePlatform = 'darwin' | 'linux' | 'win32'
@@ -205,10 +218,26 @@ export interface SteamLibOracleProfile {
   readonly emits: RecordedEmit[]
   /** Rust requests since the last `takeRecorded`, in order. */
   readonly rust: RecordedRustCall[]
+  /** Store frames (set, delete, clear, replace; never flush) since the last `takeRecorded`. */
+  readonly storeWrites: RecordedStoreWrite[]
   /** Scripts the reply of one Rust channel (a value, or a function of the request args). */
   scriptRust(channel: string, reply: unknown): void
   /** Returns what was recorded since the last call and starts a new recording. */
-  takeRecorded(): { emits: RecordedEmit[]; rust: RecordedRustCall[] }
+  takeRecorded(): {
+    emits: RecordedEmit[]
+    rust: RecordedRustCall[]
+    storeWrites: RecordedStoreWrite[]
+  }
+}
+
+function storeWritesOf(frames: readonly StoreFrame[]): RecordedStoreWrite[] {
+  return frames
+    .filter((f) => f.op !== 'flush')
+    .map((f) => ({
+      store: f.store,
+      op: f.op,
+      ...(f.key !== undefined ? { key: f.key } : {})
+    }))
 }
 
 /** Plain, JSON-safe copy of a value; `undefined` becomes `null`. */
@@ -253,7 +282,8 @@ export async function withSteamLibOracleProfile<T>(
       const scripts = new Map<string, unknown>()
 
       const clock = createFakeClock(PINNED_NOW_MS)
-      const root = createTestStoreRoot(userData)
+      const frames: StoreFrame[] = []
+      const root = createTestStoreRoot(userData, { recordFrames: frames })
       const stores = createTestStores({}, root)
 
       const requestRustInvoke = ((channel: string, args: unknown[]) => {
@@ -306,12 +336,18 @@ export async function withSteamLibOracleProfile<T>(
         deps,
         emits,
         rust,
+        get storeWrites() {
+          return storeWritesOf(frames)
+        },
         scriptRust: (channel, reply) => {
           scripts.set(channel, reply)
         },
         takeRecorded: () => {
-          const taken = { emits: emits.splice(0), rust: rust.splice(0) }
-          return taken
+          return {
+            emits: emits.splice(0),
+            rust: rust.splice(0),
+            storeWrites: storeWritesOf(frames.splice(0))
+          }
         }
       })
     } finally {
@@ -402,9 +438,16 @@ export function snapshotSteamLibFiles(
  * A snapshot as a step records it: `files` holds each file parsed (so a diff reads), `fileSha256`
  * the digest of the exact bytes (so a tab or a key order cannot slip past the parse).
  *
+ * When `home` is given, the profile root (and its real path) is rewritten to `<HOME>` in the text
+ * before it is parsed and hashed, so a file that carries a profile path (an install path) digests the
+ * same on every machine and every run. The digest is then of the exact bytes with that one rewrite.
+ *
  * @public consumed by the Steam library oracles from 89-04 on (this plan's contract names it)
  */
-export function recordFiles(userData: string): {
+export function recordFiles(
+  userData: string,
+  home?: string
+): {
   files: Record<SteamLibFileKey, unknown>
   fileSha256: Record<SteamLibFileKey, string | null>
 } {
@@ -412,12 +455,29 @@ export function recordFiles(userData: string): {
   const files = {} as Record<SteamLibFileKey, unknown>
   const fileSha256 = {} as Record<SteamLibFileKey, string | null>
   for (const key of Object.keys(STEAMLIB_FILES) as SteamLibFileKey[]) {
-    const text = snapshot[key]
+    const raw = snapshot[key]
+    const text =
+      raw === null || home === undefined ? raw : rewriteHome(raw, home)
     files[key] = text === null ? null : (JSON.parse(text) as unknown)
     fileSha256[key] =
       text === null ? null : createHash('sha256').update(text).digest('hex')
   }
   return { files, fileSha256 }
+}
+
+/** The profile root, and its real path (`/private/var/...` on macOS), spelled `<HOME>`. */
+function rewriteHome(text: string, home: string): string {
+  let real = home
+  try {
+    real = realpathSync(home)
+  } catch {
+    // The profile is gone or never existed: the given spelling is all there is to replace.
+  }
+  let out = text
+  for (const spelling of [real, home]) {
+    if (spelling.length > 1) out = out.split(spelling).join('<HOME>')
+  }
+  return out
 }
 
 /**
@@ -427,17 +487,7 @@ export function recordFiles(userData: string): {
  * @public consumed by the Steam library oracles from 89-04 on (this plan's contract names it)
  */
 export function normalisePaths<T>(value: T, home: string): T {
-  let real = home
-  try {
-    real = realpathSync(home)
-  } catch {
-    // The profile is gone or never existed: the given spelling is all there is to replace.
-  }
-  let text = JSON.stringify(value)
-  for (const spelling of [real, home]) {
-    if (spelling.length > 1) text = text.split(spelling).join('<HOME>')
-  }
-  return JSON.parse(text) as T
+  return JSON.parse(rewriteHome(JSON.stringify(value), home)) as T
 }
 
 // ---------------------------------------------------------------------------------------------
