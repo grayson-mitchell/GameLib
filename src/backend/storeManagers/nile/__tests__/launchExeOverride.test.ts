@@ -95,33 +95,36 @@ type HarnessOpts = {
 const WINE: WineInstallation = { type: 'wine', bin: '/usr/bin/wine', name: 'w' }
 
 function launchHarness(opts: HarnessOpts = {}) {
-  const runRunnerCommand = jest.fn(async (_argv: string[], _opts: unknown) => ({
-    stdout: '',
-    stderr: ''
-  }))
+  const runRunnerCommand = jest.fn((_argv: string[], _opts: unknown) =>
+    Promise.resolve({ stdout: '', stderr: '' })
+  )
+  const sent = jest.fn()
   const deps = createTestManagerDeps({
-    requestRustInvoke: (async (channel: string, args: unknown[]) => {
+    requestRustInvoke: ((channel: string, args: unknown[]) => {
       if (channel === RUST_KNOWNFIX_LAUNCH_OVERRIDES) {
-        return {
+        return Promise.resolve({
           launchArgs: opts.launchArgs ?? [],
           exeOverride: opts.exeOverride ?? null
-        }
+        })
       }
       if (channel === RUST_ENGINE_LAUNCH_SETTINGS_GET) {
-        return (args[0] as { stored: unknown }).stored
+        return Promise.resolve((args[0] as { stored: unknown }).stored)
       }
-      return undefined
+      return Promise.resolve(undefined)
     }) as never,
+    sendFrontendMessage: sent as never,
     launcher: {
-      prepareLaunch: jest.fn(async () => ({ success: true })),
-      setupWrapperEnvVars: jest.fn(async () => ({})),
-      setupEnvVars: jest.fn(async () => ({})),
-      getKnownFixesEnvVariables: jest.fn(async () => ({})),
-      setupWrappers: jest.fn(async () => opts.wrappers ?? []),
-      prepareWineLaunch: jest.fn(async () => ({
-        success: true,
-        envVars: {}
-      }))
+      prepareLaunch: jest.fn(() => Promise.resolve({ success: true })),
+      setupWrapperEnvVars: jest.fn(() => Promise.resolve({})),
+      setupEnvVars: jest.fn(() => Promise.resolve({})),
+      getKnownFixesEnvVariables: jest.fn(() => Promise.resolve({})),
+      setupWrappers: jest.fn(() => Promise.resolve(opts.wrappers ?? [])),
+      prepareWineLaunch: jest.fn(() =>
+        Promise.resolve({
+          success: true,
+          envVars: {}
+        })
+      )
     } as never,
     libraryManagers: { nile: { runRunnerCommand } } as never
   })
@@ -155,7 +158,7 @@ function launchHarness(opts: HarnessOpts = {}) {
       .filter((line) =>
         line.includes('nile cannot launch a different executable')
       )
-  return { launch, argv, logWriter, phraseLines }
+  return { launch, argv, logWriter, phraseLines, sent }
 }
 
 const ALL_THREE: HarnessOpts = {
@@ -187,6 +190,14 @@ describe('NileGameManager.launch: no exe override reaches nile (r52-D1)', () => 
       GAME_ID
     ])
     expect(h.phraseLines()).toHaveLength(0)
+    expect(h.sent).toHaveBeenCalledWith(
+      'gameStatusUpdate',
+      expect.objectContaining({
+        appName: GAME_ID,
+        runner: 'nile',
+        status: 'playing'
+      })
+    )
   })
 
   describe.each<[string, HarnessOpts]>([
