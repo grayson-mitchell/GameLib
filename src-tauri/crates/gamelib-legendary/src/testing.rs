@@ -194,7 +194,7 @@ pub fn golden_case_input_in_order(slice: &str, case: &str) -> Vec<(String, Value
 }
 
 /// How a transcript is cut into the pieces a parser is handed (the TS `FragmentMode`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Fragmentation {
     /// The chunks as captured.
     Recorded,

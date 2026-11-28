@@ -11,13 +11,20 @@
 //! concatenated stream, answers differently.
 //!
 //! Quirks copied as the TypeScript has them (91-07 "D-20 candidates"; the todos are in `.planning/todos/pending`):
-//! - `legendary-progress-state-carries-over-between-runs` (the pending fields and `currentDownloadSize` survive
-//!   a run that stopped part way, so the next run's first update can carry the old ETA and the old size);
+//! - `legendary-progress-state-carries-over-between-runs` (the pending fields survive a run that stopped part
+//!   way, so the next run's first update can carry the old ETA);
+//! - `legendary-progress-download-size-kept-across-runs` (`current_download_size` is never cleared, so a run that
+//!   prints no `Download size:` line computes its percent from the previous run's);
 //! - `legendary-progress-percent-uses-rounded-total-and-is-not-clamped` (percent is built from the manifest
-//!   size rounded to MiB with two decimals, can pass 100, is dropped when negative, and is `Infinity` for a
-//!   zero total with something downloaded);
+//!   size rounded to MiB with two decimals, and can pass 100);
+//! - `legendary-progress-negative-percent-wedges-the-parser` (a negative percent is dropped, and the first-match
+//!   fields then stay put, so the parser can stay silent for a whole run);
+//! - `legendary-progress-zero-total-sends-infinity-and-undefined-total-sends-nothing` (a zero total with
+//!   something downloaded is an `Infinity` percent that is sent; a NaN total sends nothing);
 //! - `legendary-progress-zero-speed-counts-as-unfilled` (a speed of 0 is re-read from the next chunk, and a chunk
 //!   without the line overwrites it with nothing);
+//! - `legendary-progress-first-eta-wins-until-the-next-update` (`eta` and `bytes` keep their first match until an
+//!   update resets them);
 //! - `legendary-progress-mid-line-split-loses-the-value` (nothing is buffered across chunks).
 //!
 //! Every pattern spells its JS semantics out over a `regex` without Unicode tables: `.` is "not a line
