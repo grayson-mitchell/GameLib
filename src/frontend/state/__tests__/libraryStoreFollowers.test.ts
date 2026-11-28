@@ -27,6 +27,7 @@ import {
 } from 'common/types/sidecarTransport'
 import { hydrateStoreSnapshot } from 'preload/tauriTransport'
 import { resetAllStores } from '../storeKit'
+import useAuthState from '../authState'
 import useLibraryState, {
   readInitialLibrary,
   registerLibraryStoreFollowers
@@ -256,4 +257,65 @@ describe('a runner-scoped refresh whose store push lands after the RPC response 
 
     expect(names(useLibraryState.getState().epicLibrary)).toEqual(['e1'])
   })
+})
+
+/**
+ * Todo 2026-11-25-gog-double-refresh-on-reconnect (quick 261128-u6z).
+ *
+ * After an offline version-change launch, `Connectivity: online` runs the deferred clear
+ * (`clearAndRefresh` in shellFilesFlowRegistration.ts), which empties the GOG, Epic and Amazon caches
+ * and pushes `refreshLibrary` to the renderer. The renderer's push handler
+ * (`handleRefreshLibrary` in initStateSubscriptions.ts) runs `refreshLibrary` with origin 'push', which
+ * awaits ONE all-runner backend refresh and then calls `refresh()`. `refresh()` reads each runner's
+ * cache from the store snapshot, still empty because that write's `storeChanged` has not landed (the
+ * same 85-17 Pitfall 8 order the describe above reproduces: this file's test shell answers the RPC at
+ * once and sends no push), so its empty-cache guard fetched the store a second time.
+ */
+describe('a push refresh after the version-change clear fetches each signed-in store once (quick 261128-u6z)', () => {
+  it.each([
+    ['gog', 'gogUsername', 'gogLibrary', 'gog_library', 'games']
+  ] as const)(
+    '%s: one backend refresh, and the library fills when the push lands',
+    async (runner, authKey, stateKey, store, key) => {
+      disposeFollowers = registerLibraryStoreFollowers()
+      useAuthState.setState({
+        epicUsername: null,
+        gogUsername: null,
+        amazonUserId: null,
+        [authKey]: 'signed-in'
+      })
+      // The version-change clear has landed in the renderer's snapshot.
+      pushCacheWrite(store, key, [])
+
+      const invokes: { channel: string; args: unknown[] }[] = []
+      const previous = route.handler
+      route.handler = (cmd, payload) => {
+        if (cmd === SIDECAR_INVOKE) {
+          invokes.push(payload as { channel: string; args: unknown[] })
+        }
+        return previous(cmd, payload)
+      }
+
+      // The push handler's exact options.
+      await useLibraryState.getState().refreshLibrary({
+        checkForUpdates: false,
+        runInBackground: true,
+        origin: 'push'
+      })
+
+      const fetches = invokes.filter(
+        (i) => i.channel === 'refreshLibrary' || i.channel === 'readConfig'
+      )
+      expect(fetches.map((i) => i.channel)).toEqual(['refreshLibrary'])
+      expect(fetches[0].args[0] ?? null).toBeNull()
+
+      // The write's push lands afterwards and the follower fills the library.
+      const fresh = [game('fresh-1', runner), game('fresh-2', runner)]
+      pushCacheWrite(store, key, fresh)
+      expect(names(useLibraryState.getState()[stateKey])).toEqual([
+        'fresh-1',
+        'fresh-2'
+      ])
+    }
+  )
 })
