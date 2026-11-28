@@ -368,18 +368,63 @@ fn text_deltas() -> BTreeMap<String, String> {
 }
 
 /// The case the Rust is expected to reproduce: the golden itself, unless `id` has a recorded delta, which is
-/// one substitution in the TS's own `run.sh` bytes (the single-quoted launch URL with every `'` written
-/// `%27`). Panics when the delta does not apply. Copied from `golden_text.rs` like `golden_dir` and `Profile`.
+/// one substitution in the TS's own bytes: on darwin the single-quoted launch URL of `run.sh` with every `'`
+/// written `%27`, on linux the `Exec=` line of every `.desktop` file with the URL percent-encoded, every `%`
+/// doubled and the whole in double quotes. Panics when the delta does not apply. Copied from `golden_text.rs`
+/// like `golden_dir` and `Profile`.
 fn with_text_delta(id: &str, case: &Value) -> Value {
     let Some(reason) = text_deltas().remove(id) else {
         return case.clone();
     };
     assert!(!reason.trim().is_empty(), "{id}: the delta has no reason");
-    assert_eq!(
-        case["platform"].as_str(),
-        Some("darwin"),
-        "{id}: a run.sh delta on a non-darwin case"
+    match case["platform"].as_str() {
+        Some("darwin") => darwin_run_sh_delta(id, case),
+        Some("linux") => linux_desktop_delta(id, case),
+        other => panic!("{id}: a text delta on a {other:?} case"),
+    }
+}
+
+/// The linux delta: in every `.desktop` entry the TS's `Exec=xdg-open <raw URL>` line becomes the quoted,
+/// percent-encoded, `%`-doubled form. Panics when the anchor is not in an entry exactly once or when no
+/// entry is rewritten.
+fn linux_desktop_delta(id: &str, case: &Value) -> Value {
+    let input = &case["input"];
+    let app_name = input["appName"].as_str().expect("appName");
+    let runner = input["runner"].as_str().expect("runner");
+    let anchor = format!("\nExec=xdg-open {}\n", launch_url(app_name, runner, false));
+    let fixed = format!(
+        "\nExec=xdg-open \"{}\"\n",
+        launch_url(app_name, runner, true).replace('%', "%%")
     );
+    let mut out = case.clone();
+    let mut rewritten = 0;
+    for entries in out["tree"].as_object_mut().expect("a tree").values_mut() {
+        for entry in entries.as_array_mut().expect("tree entries") {
+            if !entry["path"]
+                .as_str()
+                .is_some_and(|p| p.ends_with(".desktop"))
+            {
+                continue;
+            }
+            let utf8 = entry["utf8"].as_str().expect(".desktop utf8").to_string();
+            assert_eq!(
+                utf8.matches(&anchor).count(),
+                1,
+                "{id}: the TS's Exec line is not in the .desktop exactly once"
+            );
+            entry["utf8"] = Value::String(utf8.replacen(&anchor, &fixed, 1));
+            rewritten += 1;
+        }
+    }
+    assert!(
+        rewritten > 0,
+        "{id}: the delta is unused, no .desktop entry"
+    );
+    out
+}
+
+/// The darwin delta: the single-quoted launch URL of `run.sh`, with every `'` written `%27`.
+fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
     let input = &case["input"];
     let ts_url = launch_url(
         input["appName"].as_str().expect("appName"),
@@ -1134,7 +1179,7 @@ async fn linux_both_desktop_files_exec_the_steam_gamelib_url() {
     for file in [desktop, menu] {
         let text = fs::read_to_string(&file).expect("the entry");
         assert!(
-            text.contains("Exec=xdg-open gamelib://launch?appName=230070&runner=steam"),
+            text.contains("Exec=xdg-open \"gamelib://launch?appName=230070&runner=steam\""),
             "{text}"
         );
     }

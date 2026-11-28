@@ -12,11 +12,17 @@
 //! refuses (FND-02, D-22), so those cases replay against the recorded delta: the item is left and
 //! the Desktop link is reported refused.
 //!
-//! The apostrophe cases (`golden/text/deltas.json`, 8 darwin cases) are the TS writing `'` raw inside the
-//! single-quoted launch URL of `run.sh`, which closes the quotes early (quick 261128-9fj). The Rust writes it
-//! `%27`, so those cases replay against the TS bytes with that one substitution applied
-//! ([`with_text_delta`]), never against a run.sh typed here; no recorded case file is edited. The delta set
-//! is held to the cases' own inputs by `the_text_deltas_are_exactly_the_apostrophe_cases`.
+//! Two groups of cases replay against a recorded delta (`golden/text/deltas.json`) instead of the TS bytes
+//! alone, each the TS bytes with one substitution applied ([`with_text_delta`]), never against bytes typed
+//! here; no recorded case file is edited:
+//!
+//! - the 8 darwin apostrophe cases: the TS writes `'` raw inside the single-quoted launch URL of `run.sh`,
+//!   which closes the quotes early (quick 261128-9fj). The Rust writes it `%27`;
+//! - every linux case whose tree holds a `.desktop` file (quick 261128-r51): the TS writes the launch URL
+//!   raw and unquoted after `Exec=xdg-open`. The Rust writes it percent-encoded, every `%` as `%%`, inside
+//!   the Desktop Entry spec's double quotes.
+//!
+//! The delta set is held to the cases' own inputs by `the_text_deltas_are_exactly_the_cases_the_rust_rewrites`.
 //!
 //! A host that cannot make symlinks (a Windows account without the privilege) compares everything
 //! but the link and says so on stderr; on CI that is a panic, not a skip.
@@ -387,19 +393,77 @@ fn run_sh_command_line(case: &Value) -> String {
 }
 
 /// The case the Rust is expected to reproduce: the golden itself, unless `id` has a recorded delta. A
-/// delta is exactly one substitution in the TS's own bytes: the single-quoted launch URL, with every `'`
-/// written `%27`. It panics when the delta does not apply (empty reason, not darwin, no `'` in the TS
-/// URL, or the TS URL not found in `run.sh` exactly once).
+/// delta is exactly the substitution its platform's writer makes in the TS's own bytes. It panics when
+/// the delta does not apply (empty reason, a platform with no delta, or the TS text not found exactly
+/// once).
 fn with_text_delta(id: &str, case: &Value) -> Value {
     let Some(reason) = text_deltas().remove(id) else {
         return case.clone();
     };
     assert!(!reason.trim().is_empty(), "{id}: the delta has no reason");
-    assert_eq!(
-        platform_of(case),
-        "darwin",
-        "{id}: a run.sh delta on a non-darwin case"
+    match platform_of(case) {
+        "darwin" => darwin_run_sh_delta(id, case),
+        "linux" => linux_desktop_delta(id, case),
+        other => panic!("{id}: a text delta on a {other} case"),
+    }
+}
+
+/// Whether a recorded tree entry is a `.desktop` file.
+fn is_desktop_entry(entry: &Value) -> bool {
+    entry["path"]
+        .as_str()
+        .is_some_and(|p| p.ends_with(".desktop"))
+}
+
+/// Whether a case's tree holds a `.desktop` file.
+fn has_desktop_entry(case: &Value) -> bool {
+    case["tree"].as_object().is_some_and(|tree| {
+        tree.values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .any(is_desktop_entry)
+    })
+}
+
+/// The linux delta: in every `.desktop` entry the TS's `Exec=xdg-open <raw URL>` line becomes the quoted,
+/// percent-encoded, `%`-doubled form. It panics when the anchor is not in an entry exactly once or when no
+/// entry is rewritten.
+fn linux_desktop_delta(id: &str, case: &Value) -> Value {
+    let input = &case["input"];
+    let app_name = input["appName"].as_str().expect("appName");
+    let runner = input["runner"].as_str().expect("runner");
+    let anchor = format!("\nExec=xdg-open {}\n", launch_url(app_name, runner, false));
+    let fixed = format!(
+        "\nExec=xdg-open \"{}\"\n",
+        launch_url(app_name, runner, true).replace('%', "%%")
     );
+    let mut out = case.clone();
+    let mut rewritten = 0;
+    for entries in out["tree"].as_object_mut().expect("a tree").values_mut() {
+        for entry in entries.as_array_mut().expect("tree entries") {
+            if !is_desktop_entry(entry) {
+                continue;
+            }
+            let utf8 = entry["utf8"].as_str().expect(".desktop utf8").to_string();
+            assert_eq!(
+                utf8.matches(&anchor).count(),
+                1,
+                "{id}: the TS's Exec line is not in the .desktop exactly once"
+            );
+            entry["utf8"] = Value::String(utf8.replacen(&anchor, &fixed, 1));
+            rewritten += 1;
+        }
+    }
+    assert!(
+        rewritten > 0,
+        "{id}: the delta is unused, no .desktop entry"
+    );
+    out
+}
+
+/// The darwin delta: the single-quoted launch URL of `run.sh`, with every `'` written `%27`. It panics
+/// when the TS URL holds no `'` or is not found in `run.sh` exactly once.
+fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
     let input = &case["input"];
     let ts_url = launch_url(
         input["appName"].as_str().expect("appName"),
@@ -488,6 +552,7 @@ fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
 
 /// One Linux text case: what `addShortcuts` does on linux, then the tree comparison.
 fn replay_linux(id: &str, case: &Value) -> Result<bool, String> {
+    let case = &with_text_delta(id, case);
     let profile = Profile::new();
     let input = &case["input"];
     let title = input["title"].as_str().expect("title");
@@ -697,10 +762,31 @@ fn the_subshell_hostile_run_sh_is_byte_identical() {
     println!("hostile subshell cases replayed: {}", hostile.len());
 }
 
-/// The delta set is the apostrophe cases and nothing else, computed from the cases' own inputs: a delta
-/// that goes unused, or an apostrophe case without one, fails here.
+/// The `Exec=` value of every `.desktop` entry of a case.
+fn desktop_exec_values(case: &Value) -> Vec<String> {
+    let mut values = Vec::new();
+    for entries in case["tree"].as_object().expect("a tree").values() {
+        for entry in entries.as_array().expect("tree entries") {
+            if !is_desktop_entry(entry) {
+                continue;
+            }
+            let utf8 = entry["utf8"].as_str().expect(".desktop utf8");
+            let value = utf8
+                .split("\nExec=")
+                .nth(1)
+                .and_then(|rest| rest.split("\nTerminal=").next())
+                .unwrap_or_else(|| panic!("no Exec line in {utf8:?}"));
+            values.push(value.to_string());
+        }
+    }
+    values
+}
+
+/// The delta set is the darwin apostrophe cases plus the linux cases whose tree holds a `.desktop` file,
+/// computed from the cases' own inputs: a delta that goes unused, or a rewritten case without one, fails
+/// here.
 #[test]
-fn the_text_deltas_are_exactly_the_apostrophe_cases() {
+fn the_text_deltas_are_exactly_the_cases_the_rust_rewrites() {
     let cases = text_cases();
     let deltas = text_deltas();
     let has_apostrophe = |case: &Value| {
@@ -710,18 +796,40 @@ fn the_text_deltas_are_exactly_the_apostrophe_cases() {
     };
     let want: BTreeSet<&String> = cases
         .iter()
-        .filter(|(_, c)| platform_of(c) == "darwin" && has_apostrophe(c))
+        .filter(|(_, c)| match platform_of(c) {
+            "darwin" => has_apostrophe(c),
+            "linux" => has_desktop_entry(c),
+            _ => false,
+        })
         .map(|(id, _)| id)
         .collect();
     let got: BTreeSet<&String> = deltas.keys().collect();
-    assert!(!got.is_empty(), "no run.sh deltas are recorded");
+    assert!(!got.is_empty(), "no text deltas are recorded");
     assert_eq!(
         got, want,
-        "deltas.json does not list exactly the apostrophe cases"
+        "deltas.json does not list exactly the cases the Rust rewrites"
     );
     for (id, reason) in &deltas {
         assert!(!reason.trim().is_empty(), "{id}: an empty reason");
         let case = &cases[id];
+        if platform_of(case) == "linux" {
+            let ts = desktop_exec_values(case);
+            let rust = desktop_exec_values(&with_text_delta(id, case));
+            assert!(!ts.is_empty(), "{id}: no .desktop Exec line");
+            for exec in &ts {
+                assert!(
+                    !exec.starts_with("xdg-open \""),
+                    "{id}: the TS Exec line is already quoted: {exec:?}"
+                );
+            }
+            for exec in &rust {
+                assert!(
+                    exec.starts_with("xdg-open \"gamelib://launch?") && exec.ends_with('"'),
+                    "{id}: the delta-applied Exec line is {exec:?}"
+                );
+            }
+            continue;
+        }
         let before = run_sh_command_line(case).matches('\'').count();
         let after = run_sh_command_line(&with_text_delta(id, case))
             .matches('\'')

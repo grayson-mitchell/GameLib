@@ -24,9 +24,26 @@ use crate::launch_url::launch_url;
 /// Node's `mode` option, and only when the file is created.
 pub const DESKTOP_COPY_MODE: u32 = 0o777;
 
-/// The `.desktop` text: `Icon=` only when an icon was found, `Exec=` with the raw launch URL.
+/// The one argument `Exec=xdg-open` hands the protocol handler: the percent-encoded launch URL (the
+/// `.lnk` arm's encoder), every `%` written `%%`, inside double quotes.
+///
+/// The Desktop Entry spec (`exec-variables`) says "If an argument contains a reserved character the
+/// argument must be quoted", and the URL always holds `?` and `&`, both reserved, so it is always quoted.
+/// "Quoting must be done by enclosing the argument between double quotes and escaping the double quote
+/// character, backtick character, dollar sign and backslash character": the encoder never emits any of
+/// those four (it leaves only letters, digits and `-_.!~*'()`), so nothing inside the quotes needs a
+/// backslash, and `'` stays literal inside double quotes. "Implementations must undo quoting before
+/// expanding field codes" and "Literal percentage characters must be escaped as %%": the encoded URL is
+/// full of `%XX`, which a launcher would read as a field code (GLib drops an unknown one, so `a%20b`
+/// would arrive as `a0b`), so each `%` is written `%%`.
+fn exec_launch_arg(app_name: &str, runner: &str) -> String {
+    let url = launch_url(app_name, runner, true).replace('%', "%%");
+    format!("\"{url}\"")
+}
+
+/// The `.desktop` text: `Icon=` only when an icon was found, `Exec=` with the quoted launch URL.
 pub fn desktop_entry(title: &str, app_name: &str, runner: &str, icon: Option<&Path>) -> String {
-    let launch = launch_url(app_name, runner, false);
+    let launch = exec_launch_arg(app_name, runner);
     let icon_line = icon
         .map(|icon| format!("Icon={}\n", icon.display()))
         .unwrap_or_default();
@@ -71,8 +88,36 @@ mod tests {
         assert!(with.contains("\nIcon=/i/a.jpg\nCategories=Game;\n"));
         assert!(!without.contains("Icon="));
         assert_eq!(with.replace("Icon=/i/a.jpg\n", ""), without);
-        assert!(without.starts_with("[Desktop Entry]\nName=T\nExec=xdg-open gamelib://launch?"));
+        assert!(without.starts_with("[Desktop Entry]\nName=T\nExec=xdg-open \"gamelib://launch?"));
         assert!(without.ends_with("Type=Application\nCategories=Game;\n"));
+    }
+
+    #[test]
+    fn the_exec_argument_holds_nothing_the_double_quotes_must_escape() {
+        let samples: Vec<String> = (0u8..=127)
+            .map(|b| char::from(b).to_string())
+            .chain([
+                "ünï-日本".to_string(),
+                "🎮-𝒳".to_string(),
+                "100%%u %f".to_string(),
+            ])
+            .collect();
+        for sample in &samples {
+            let arg = exec_launch_arg(sample, sample);
+            assert!(
+                arg.starts_with('"') && arg.ends_with('"'),
+                "{sample:?}: {arg}"
+            );
+            let inner = &arg[1..arg.len() - 1];
+            assert!(!inner.contains(['"', '`', '$', '\\']), "{sample:?}: {arg}");
+            // Every % is half of a %% pair.
+            let mut chars = inner.chars();
+            while let Some(c) = chars.next() {
+                if c == '%' {
+                    assert_eq!(chars.next(), Some('%'), "{sample:?}: {arg}");
+                }
+            }
+        }
     }
 
     #[test]
