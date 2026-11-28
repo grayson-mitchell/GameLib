@@ -339,6 +339,9 @@ const useLibraryStateRaw = create<LibraryState>()(
         )
 
         // in these cases we just add the new status
+        // A game that ends into its save upload goes playing -> syncing-saves -> done. The funnel no longer sends a
+        // done between the first two (quick 261128-dtb), so syncing-saves has to replace the entry; before, the done
+        // had removed it first.
         if (
           [
             'installing',
@@ -346,6 +349,7 @@ const useLibraryStateRaw = create<LibraryState>()(
             'playing',
             'extracting',
             'launching',
+            'syncing-saves',
             'winetricks',
             'redist',
             'drm-setup',

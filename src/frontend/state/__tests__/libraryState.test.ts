@@ -705,6 +705,20 @@ describe('libraryState handleGameStatus (hot path)', () => {
     ])
   })
 
+  it('a game that ends into its save upload shows syncing-saves, then leaves on done (quick 261128-dtb)', async () => {
+    await push({ appName: 'a', status: 'playing' })
+    await push({ appName: 'a', status: 'syncing-saves' })
+    expect(lib().libraryStatus.map((g) => [g.appName, g.status])).toEqual([
+      ['a', 'syncing-saves']
+    ])
+    expect(refreshCalls).toEqual([])
+    await push({ appName: 'a', status: 'done' })
+    expect(lib().libraryStatus).toEqual([])
+    expect(refreshCalls).toEqual([
+      { runInBackground: true, library: 'legendary', origin: 'game-status' }
+    ])
+  })
+
   it('removes the entry on error', async () => {
     await push({ appName: 'a' })
     await push({ appName: 'a', status: 'error' })
