@@ -1063,6 +1063,107 @@ describe('a cache clear during an in-flight refresh (version-change-clear-races-
       'Gog'
     )
   })
+
+  it('a clear between games stops the interrupted pass before the remaining fetches', async () => {
+    const ids = ['1', '2', '3']
+    galaxy(ids)
+    let converted = 0
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      converted += 1
+      if (converted === 1) clearGogCaches()
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    // Pass one asked for game 1 only (it stopped at the top of the next iteration); pass two
+    // asked for all three. A pass that fetched on would have asked for 2 and 3 twice.
+    expect(gamesdbRequests).toEqual(['1', '1', '2', '3'])
+    expect(storedGameNames()).toEqual(['gog-redist', '1', '2', '3'])
+    for (const id of ids) {
+      expect(storedApiInfo.get(`gog_${id}`)).toEqual(
+        expect.objectContaining({ id, etag: `fresh-${id}` })
+      )
+    }
+  })
+
+  it('a sign-out during the refresh writes no library back', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      // GOGUser.logout: the signed-out account's caches are cleared.
+      clearGogCaches()
+      mockIsLoggedIn.mockReturnValue(false)
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    expect(storedGameNames() ?? []).toEqual([])
+    expect(
+      Object.keys(storedApiInfo.store).filter((key) => key.startsWith('gog_'))
+    ).toEqual([])
+    expect(gettingLibraryCount()).toBe(1)
+  })
+
+  it('clears on every pass stop after 3 passes, leaving both caches as the clear left them', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      clearGogCaches()
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    expect(gettingLibraryCount()).toBe(3)
+    expect(
+      jest
+        .mocked(logError)
+        .mock.calls.filter(([message]) =>
+          String(message).includes('each of 3 library refresh passes')
+        )
+    ).toHaveLength(1)
+    expect(storedGameNames() ?? []).toEqual([])
+    expect(
+      Object.keys(storedApiInfo.store).filter((key) => key.startsWith('gog_'))
+    ).toEqual([])
+  })
+
+  it('a refresh asked for after the clear joins the post-clear pass instead of racing it', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    let converted = 0
+    let joined: Promise<unknown> | undefined
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      converted += 1
+      if (converted === 2) {
+        clearGogCaches()
+        // A second caller (the sidecar's refreshLibrary handler) arriving mid-pass, not awaited.
+        joined = manager.refresh()
+      }
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+    await joined
+
+    expect(gettingLibraryCount()).toBe(2)
+    for (const id of GAME_IDS) {
+      expect(storedApiInfo.get(`gog_${id}`)).toEqual(
+        expect.objectContaining({ id, etag: `fresh-${id}` })
+      )
+    }
+    expect(storedGameNames()).toEqual(['gog-redist', '1', '2'])
+  })
 })
 
 // The persisted entries below are the real shape `refresh()` writes (`is_installed: false`, no
