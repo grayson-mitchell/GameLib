@@ -6,10 +6,10 @@ current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
 status: executing
 stopped_at: Completed 88.3-21-PLAN.md
-last_updated: "2026-11-28T09:51:06.180Z"
+last_updated: "2026-11-28T10:02:08.015Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: b3dcef3df9d31d0d6ccc5a91d7c59b0e07ea28b4
+state_head: f8d0e81d5c3cc0ea5b5f9b6a18522349deac525c
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 22 of 22
 Status: Ready to execute
-Last activity: 2026-11-28 - Completed quick task 261128-t6t: Game output capture files are removed once the game is over
+Last activity: 2026-11-28 - Completed quick task 261128-v90: Redact every occurrence of a repeated sensitive runner flag in getRunnerCallWithoutCredentials
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1460,6 +1460,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-twz | Epic status check: an unlisted service logs a warning and answers online, no offline notification | 2026-11-28 | 8f07d1f98, c5179c813, d759cc645 | — | [261128-twz-epic-status-check-no-offline-notificatio](./quick/261128-twz-epic-status-check-no-offline-notificatio/) |
 | 261128-uwy | Close the stale runWineCommand wrappers-shift todo: the TS runner is gone and the adapter and Rust never touch the caller's list | 2026-11-28 | 7924dc74c | — | [261128-uwy-close-the-stale-runwinecommand-wrappers-](./quick/261128-uwy-close-the-stale-runwinecommand-wrappers-/) |
 | 261128-t6t | Game output capture files are removed once the game is over (both game arms after the tail drains, re-adoption's three proved-over points), kept while re-adoptable; launch files named <label>-<safe tail>-<12 hex SHA-256> so distinct names never collide; todo closed. | 2026-11-28 | 55944d023, 37bd97629, fb3806388 | cargo test -p gamelib-launch green (171 unit, 17 stub_game, 21 readopt, goldens unchanged); fmt + host/Windows clippy clean; planning-gates 12/12 | [261128-t6t-game-output-capture-files-under-launches](./quick/261128-t6t-game-output-capture-files-under-launches/) |
+| 261128-v90 | Redact every occurrence of a repeated sensitive runner flag in getRunnerCallWithoutCredentials | 2026-11-28 | f8d0e81d5 | — | [261128-v90-redact-every-occurrence-of-a-repeated-se](./quick/261128-v90-redact-every-occurrence-of-a-repeated-se/) |
 
 ## Deferred Items
 
