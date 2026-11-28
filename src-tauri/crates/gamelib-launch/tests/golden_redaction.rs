@@ -7,6 +7,12 @@
 //! `sanitize-*` vector is run through the sanitizer it is named for. A count floor lives here next to the
 //! replay, so editing `vectors.json` alone cannot lower the bar.
 //!
+//! Two vectors no longer hold the TypeScript output: `redact-plain-repeated-flag` and
+//! `redact-ps-repeated-flag` both recorded the TS leak of a repeated flag's second value, and quick
+//! 261128-v90 re-recorded their `output` to the every-occurrence form. Nothing re-records them, because the
+//! TS runner is gone. Every other vector is as the oracle wrote it. This replay has no deltas.json: it
+//! compares byte for byte, so this paragraph is the record of the change.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 

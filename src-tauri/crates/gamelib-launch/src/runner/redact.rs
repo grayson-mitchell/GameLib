@@ -1,5 +1,9 @@
 //! `getRunnerCallWithoutCredentials` and `quoteIfNecessary`: the only producer of a runner's command line
-//! that is ever written to a log (88.2-07, D-02, T-88.2-10). An exact port of `commandRunner.ts`.
+//! that is ever written to a log (88.2-07, D-02, T-88.2-10). The module began as a port of
+//! `commandRunner.ts` and diverges from it on purpose since quick 261128-v90: every occurrence of a
+//! credential flag is redacted, where the TS redacted only the first, and a flag standing in another
+//! flag's value slot redacts its own value too, on both branches. The TS runner is gone, and the two
+//! goldens that recorded its leak were re-recorded.
 //!
 //! The eight flags are matched by exact array element, never by prefix, so `--code` can never swallow
 //! `--code-verifier` or the other way round. On the PowerShell branch the arguments are not array
@@ -16,7 +20,8 @@
 
 use std::collections::BTreeMap;
 
-/// The runner flags whose value is a credential, in the order the TS loop visits them.
+/// The runner flags whose value is a credential. They are matched by exact element, and their order does
+/// not change the result (quick 261128-v90).
 pub const SENSITIVE_FLAGS: [&str; 8] = [
     "--code",
     "--token",
@@ -47,42 +52,62 @@ fn is_line_terminator(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// The PowerShell branch of one flag: replaces the value of the first
-/// `` `"<flag>`"","`"(.*?)`"" `` match in the `-ArgumentList` string with `<redacted>`, as the TS
-/// `String.replace` with a non-global regular expression does. `(.*?)` is lazy (the first closing
-/// `` `"" `` wins) and does not cross a line terminator; a start that cannot complete is passed over
-/// and the next occurrence of the opening text is tried.
-fn redact_wrapped(argument_list: &str, flag: &str) -> String {
-    let open = format!("`\"{flag}`\"\",\"`\"");
+/// The PowerShell branch: replaces the value of every completing
+/// `` `"<flag>`"","`"(.*?)`"" `` match of every given flag in the `-ArgumentList` string with
+/// `<redacted>`, found on the list as passed in. `(.*?)` is lazy (the first closing `` `"" `` wins) and does
+/// not cross a line terminator; an opening that cannot complete is passed over and the next occurrence of
+/// the opening text is tried. All ranges are found before any is replaced, so one replacement cannot hide
+/// another opening: in the wrapped `--code --code x` the second opening starts inside the first, and both
+/// values are redacted, as on the argv branch (quick 261128-v90).
+fn redact_wrapped(argument_list: &str, flags: &[&str]) -> String {
     let close = "`\"\"";
-    let mut from = 0;
-    while let Some(found) = argument_list[from..].find(&open) {
-        let start = from + found;
-        let value_start = start + open.len();
-        let rest = &argument_list[value_start..];
-        // The first line terminator or closing text, whichever comes first.
-        let stop = rest
-            .char_indices()
-            .find(|(i, c)| is_line_terminator(*c) || rest[*i..].starts_with(close));
-        if let Some((i, _)) = stop {
-            if rest[i..].starts_with(close) {
-                let value_end = value_start + i;
-                return format!(
-                    "{}{}{}",
-                    &argument_list[..value_start],
-                    REDACTED,
-                    &argument_list[value_end..]
-                );
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for flag in flags {
+        let open = format!("`\"{flag}`\"\",\"`\"");
+        let mut from = 0;
+        while let Some(found) = argument_list[from..].find(&open) {
+            let start = from + found;
+            let value_start = start + open.len();
+            let rest = &argument_list[value_start..];
+            // The first line terminator or closing text, whichever comes first.
+            let stop = rest
+                .char_indices()
+                .find(|(i, c)| is_line_terminator(*c) || rest[*i..].starts_with(close));
+            if let Some((i, _)) = stop {
+                if rest[i..].starts_with(close) {
+                    ranges.push((value_start, value_start + i));
+                }
             }
+            // Always on from the opening's start, so a flag that is itself the previous flag's value is
+            // found. `start` is a char boundary; move one character on.
+            from = start
+                + argument_list[start..]
+                    .chars()
+                    .next()
+                    .map_or(1, char::len_utf8);
         }
-        // `start` is a char boundary; move one character on.
-        from = start
-            + argument_list[start..]
-                .chars()
-                .next()
-                .map_or(1, char::len_utf8);
     }
-    argument_list.to_string()
+    if ranges.is_empty() {
+        return argument_list.to_string();
+    }
+    ranges.sort_unstable();
+    // Overlapping ranges cannot arise from well-formed input; merge them so the rewrite is defined anyway.
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        match merged.last_mut() {
+            Some(last) if start < last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    let mut out = String::with_capacity(argument_list.len());
+    let mut at = 0;
+    for (start, end) in merged {
+        out.push_str(&argument_list[at..start]);
+        out.push_str(REDACTED);
+        at = end;
+    }
+    out.push_str(&argument_list[at..]);
+    out
 }
 
 /// The non-PowerShell redaction: the element after every occurrence of a credential flag, matched by
@@ -197,15 +222,11 @@ pub fn get_runner_call_without_credentials(
 ) -> String {
     let modified: Vec<String> = if runner_path == "powershell" {
         let mut modified: Vec<String> = command.to_vec();
-        for flag in SENSITIVE_FLAGS {
-            // `indexOf('-ArgumentList') + 1` is 0 when absent; a missing member is skipped.
-            let Some(position) = modified.iter().position(|part| part == "-ArgumentList") else {
-                continue;
-            };
-            let Some(argument_list) = modified.get(position + 1) else {
-                continue;
-            };
-            modified[position + 1] = redact_wrapped(argument_list, flag);
+        // `indexOf('-ArgumentList') + 1` is 0 when absent; a missing member is skipped.
+        if let Some(position) = modified.iter().position(|part| part == "-ArgumentList") {
+            if let Some(argument_list) = modified.get(position + 1) {
+                modified[position + 1] = redact_wrapped(argument_list, &SENSITIVE_FLAGS);
+            }
         }
         modified
     } else {
@@ -286,7 +307,7 @@ mod tests {
     #[test]
     fn the_powershell_pattern_does_not_cross_a_line_terminator() {
         let list = "`\"--code`\"\",\"`\"abc\ndef`\"\"";
-        let got = redact_wrapped(list, "--code");
+        let got = redact_wrapped(list, &["--code"]);
         assert_eq!(got, list, "the lazy match cannot span a newline");
     }
 
@@ -294,7 +315,7 @@ mod tests {
     fn the_powershell_pattern_tries_the_next_opening_when_the_first_cannot_complete() {
         let first = "`\"--code`\"\",\"`\"a\nb";
         let second = "`\"--code`\"\",\"`\"s3cret`\"\"";
-        let got = redact_wrapped(&format!("{first} {second}"), "--code");
+        let got = redact_wrapped(&format!("{first} {second}"), &["--code"]);
         assert!(got.contains("<redacted>"), "{got}");
         assert!(!got.contains("s3cret"), "{got}");
     }
@@ -500,5 +521,81 @@ mod tests {
             redact_parts(&argv(&["a", "--code", "--code", "--code", "y-synth"])),
             argv(&["a", "--code", "<redacted>", "<redacted>", "<redacted>"])
         );
+    }
+
+    /// The `-ArgumentList` member of the production wrapped shape for `parts`.
+    fn member(parts: &[&str]) -> String {
+        crate::runner::call_runner::powershell_command("runner", &argv(parts))
+            .pop()
+            .expect("a non-empty argument list")
+    }
+
+    #[test]
+    fn every_occurrence_of_a_repeated_flag_is_redacted_in_the_argument_list() {
+        let input = ["auth", "--code", "first-synth", "--code", "second-synth"];
+        assert_eq!(
+            redact_wrapped(&member(&input), &SENSITIVE_FLAGS),
+            member(&["auth", "--code", "<redacted>", "--code", "<redacted>"])
+        );
+        let words = crate::runner::call_runner::powershell_command("runner", &argv(&input));
+        let got = get_runner_call_without_credentials(&words, &[], &BTreeMap::new(), "powershell");
+        assert!(!got.contains("-synth"), "{got}");
+        assert_eq!(got.matches("<redacted>").count(), 2, "{got}");
+    }
+
+    #[test]
+    fn every_occurrence_of_three_repeats_is_redacted_in_the_argument_list_past_an_opening_that_cannot_complete(
+    ) {
+        let input = [
+            "--token", "t1-synth", "--token", "a\nb", "--token", "t2-synth", "x", "--token",
+            "t3-synth",
+        ];
+        assert_eq!(
+            redact_wrapped(&member(&input), &SENSITIVE_FLAGS),
+            member(&[
+                "--token",
+                "<redacted>",
+                "--token",
+                "a\nb",
+                "--token",
+                "<redacted>",
+                "x",
+                "--token",
+                "<redacted>"
+            ])
+        );
+    }
+
+    #[test]
+    fn every_occurrence_a_flag_in_a_value_slot_redacts_its_own_value_too_in_the_argument_list_as_in_the_argv(
+    ) {
+        // Trailing-flag argv are excluded: the argv branch grows the list by one element, and the wrapped
+        // shape has no following element to match.
+        let cases: [&[&str]; 6] = [
+            &["--code", "--token", "x-synth"],
+            &["--token", "--code", "x-synth"],
+            &["--code", "--code", "x-synth"],
+            &["a", "--code", "--code", "--code", "y-synth"],
+            &["auth", "--code", "first-synth", "--code", "second-synth"],
+            &[
+                "--code-verifier",
+                "v-synth",
+                "--code",
+                "c-synth",
+                "--password",
+                "p-synth",
+                "--code",
+                "c2-synth",
+            ],
+        ];
+        for input in cases {
+            let expected: Vec<String> = redact_parts(&argv(input));
+            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+            assert_eq!(
+                redact_wrapped(&member(input), &SENSITIVE_FLAGS),
+                member(&expected),
+                "{input:?}"
+            );
+        }
     }
 }

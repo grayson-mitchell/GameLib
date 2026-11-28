@@ -448,7 +448,7 @@
       ],
       "runnerPath": "powershell"
     },
-    "output": "powershell -NoProfile Start-Process \"`\"/opt/legendary`\"\" -Wait -NoNewWindow -ArgumentList \"`\"auth`\"\",\"`\"--code`\"\",\"`\"<redacted>`\"\",\"`\"--code`\"\",\"`\"second-synth`\"\""
+    "output": "powershell -NoProfile Start-Process \"`\"/opt/legendary`\"\" -Wait -NoNewWindow -ArgumentList \"`\"auth`\"\",\"`\"--code`\"\",\"`\"<redacted>`\"\",\"`\"--code`\"\",\"`\"<redacted>`\"\""
   },
   {
     "name": "redact-env-equal-value-skipped",
