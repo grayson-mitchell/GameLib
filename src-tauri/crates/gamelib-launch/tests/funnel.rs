@@ -39,6 +39,9 @@
 //! - `save-upload-sends-no-first-done`: quick 261128-dtb made the funnel announce the save upload with
 //!   `syncing-saves` alone, so the replay drops the `done` the TS sent right before it from the seven cases with
 //!   the upload.
+//! - `total-played-rounds-to-the-nearest-minute`: quick 261128-dtc made the stored total round the session to the
+//!   nearest minute where the TS floored it, so the replay checks each recorded `totalPlayed` is the floor, then
+//!   compares the rounded value.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
@@ -420,6 +423,15 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
         used.lock().unwrap().insert(delta);
     };
     let events = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+    // What the rig seeds as the stored total and what the session adds, in minutes: the recorded `totalPlayed` is the
+    // TS floor of their sum, and Rust rounds it (quick 261128-dtc).
+    let scenario = &case_named(id)["scenario"];
+    let stored_total = if scenario["tsStore"]["hasApp"].as_bool().unwrap_or(false) {
+        scenario["tsStore"]["totalPlayed"].as_f64().unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    let session_minutes = scenario["sessionMs"].as_f64().unwrap_or(0.0) / 60_000.0;
     let mut events: Vec<Value> = events
         .as_array()
         .expect("events.json is a list")
@@ -438,6 +450,23 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
                 return None;
             }
             let mut event = event.clone();
+            if kind == "tsStore"
+                && event["key"]
+                    .as_str()
+                    .is_some_and(|key| key.ends_with(".totalPlayed"))
+            {
+                let floored = (stored_total + session_minutes).floor();
+                assert_eq!(
+                    event["value"].as_i64(),
+                    Some(floored as i64),
+                    "{id}: the recorded total is the TS floor of the stored total plus the session"
+                );
+                let rounded = (stored_total + session_minutes).round();
+                if rounded != floored {
+                    note("total-played-rounds-to-the-nearest-minute");
+                    event["value"] = json!(rounded as i64);
+                }
+            }
             if kind == "log" {
                 if let Some(parts) = event["text"].as_array() {
                     note("recent-game-warning-text");
@@ -1380,4 +1409,47 @@ fn the_gog_playtime_post_counts_from_the_launch_hook() {
         pretty(&got.events)
     );
     assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn the_stored_total_rounds_the_session_to_the_nearest_minute() {
+    let base = case_named(TRACER);
+    let s = &base["scenario"];
+    assert_eq!(
+        s["tsStore"]["hasApp"],
+        json!(false),
+        "{TRACER}: tsStore.hasApp"
+    );
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{TRACER}: hooks.launch.resolves"
+    );
+    for (session_ms, minutes) in [
+        (29_000u64, 0i64),
+        (30_000, 1),
+        (89_000, 1),
+        (90_000, 2),
+        (150_000, 3),
+    ] {
+        let mut case = base.clone();
+        case["scenario"]["sessionMs"] = json!(session_ms);
+        let used: Used = Arc::default();
+        let got = replay(&case, &used);
+        let totals: Vec<Value> = got
+            .events
+            .iter()
+            .filter(|e| {
+                e["kind"] == "tsStore" && e["op"] == "set" && e["key"] == "alpha.totalPlayed"
+            })
+            .map(|e| e["value"].clone())
+            .collect();
+        assert_eq!(
+            totals,
+            vec![json!(minutes)],
+            "a session of {session_ms} ms, in
+{}",
+            pretty(&got.events)
+        );
+    }
 }

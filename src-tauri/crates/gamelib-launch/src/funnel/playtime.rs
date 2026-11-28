@@ -4,9 +4,9 @@
 //!
 //! **Play time** counts from the launch hook, as runs-for-me does (quick 261128-dtc). The TS took
 //! `startPlayingDate` before any pre-launch work, so its session included the save download, the engine step and
-//! the before script. The session is the whole minutes since then (`Math.floor` of the stored total plus the
-//! fractional session), and a store
-//! that refuses a write is a fixed warning, never a failed launch.
+//! the before script. The session's minutes are added to the stored total and rounded to the nearest minute (quick
+//! 261128-dtc; the TS floored), so the store stays whole minutes, as the renderer and the GOG server's total read
+//! it. A store that refuses a write is a fixed warning, never a failed launch.
 //!
 //! **Runs for me** is `common/runsForMe.ts` and `backend/runsForMe/index.ts`: a per-game tri-state kept as one
 //! whole-record `games` map keyed `<appName>_<runner>` (a dotted app name is a dot path to the store, so the map
@@ -108,7 +108,8 @@ impl PlayTimes {
     }
 
     /// The end of a session: `lastPlayed`, then `totalPlayed` as the stored total plus the session's minutes,
-    /// floored. `started_ms` is the launch hook's instant (quick 261128-dtc).
+    /// rounded to the nearest minute (quick 261128-dtc). The TS floored it, so every session lost up to a minute;
+    /// Rust's `round` is `Math.round` for every non-negative total. `started_ms` is the launch hook's instant.
     pub fn record_session_end(
         &self,
         ctx: &LaunchCtx,
@@ -128,7 +129,7 @@ impl PlayTimes {
             .and_then(|value| value.to_value().as_f64())
             .unwrap_or(0.0);
         let session_minutes = ended_ms.saturating_sub(started_ms) as f64 / 1000.0 / 60.0;
-        let total = (session_minutes + stored_total).floor();
+        let total = (session_minutes + stored_total).round();
         self.set(ctx, &format!("{app_name}.totalPlayed"), json!(total as i64));
     }
 }
