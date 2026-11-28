@@ -30,16 +30,20 @@ export async function raiseWineWindow(
 }
 
 /**
- * `C:\Games\X\X.exe -arg` -> `X.exe`; null when there is no `.exe`. A twin (D-24, 88.3-20): the Steam bottle monitor calls it
- * inline to name the Windows process a bottle's matched commands belong to, so it cannot be an async shim. Moved here unchanged
- * from the deleted `utils/wineWindowRaise.ts`, and pinned by the name vectors of `golden/window_raise` (`raise.shims.test.ts`).
- * Its last caller moves with the bottle lifecycle in Phase 96, which deletes it.
+ * `C:\Games\X\X.exe -arg` -> `X.exe`; `D:/Games/X.exe` -> `X.exe`; null when no `.exe` ends the program path. The program path ends at
+ * the first `.exe` followed by a space or the end of the text (so `run.exe other.exe` -> `run.exe`, `b.exe.bak` -> null), and the name
+ * is what follows the last backslash or forward slash before it. It answers what its Rust twin `windows_exe_name_from_command` answers
+ * (quick 261128-r55, `golden/window_raise/deltas.json`, `exe-name-cut-at-the-program-exe-on-either-separator`). A twin (D-24, 88.3-20):
+ * the Steam bottle monitor calls it inline to name the Windows process a bottle's matched commands belong to, so it cannot be an async
+ * shim. Moved here from the deleted `utils/wineWindowRaise.ts`, and pinned by the name vectors of `golden/window_raise`
+ * (`raise.shims.test.ts`). Its last caller moves with the bottle lifecycle in Phase 96, which deletes it.
  */
 export function windowsExeNameFromCommand(command: string): string | null {
-  const idx = command.toLowerCase().indexOf('.exe')
+  // Search the original text, never a case-folded copy: U+0130 lower-cases to two code units and would slide the cut.
+  const idx = command.search(/\.exe(?= |$)/i)
   if (idx === -1) return null
   const upToExe = command.slice(0, idx + 4)
-  const lastSep = upToExe.lastIndexOf('\\')
+  const lastSep = Math.max(upToExe.lastIndexOf('\\'), upToExe.lastIndexOf('/'))
   const name = lastSep === -1 ? upToExe : upToExe.slice(lastSep + 1)
   return name || null
 }

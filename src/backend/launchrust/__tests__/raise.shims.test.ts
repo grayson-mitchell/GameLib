@@ -2,7 +2,9 @@
  * The window raiser transport (Phase 88.3, 88.3-13): the shim sends one `launch_window_raise` call, the glue the boot builds swallows a rejection
  * (the TS raise never rejected) and sends the pids and names as given (Rust filters them). The raise loop itself is replayed in Rust
  * (`gamelib-launch`'s `golden_window_raise.rs`). `windowsExeNameFromCommand`, the exe-name twin the bottle monitor still calls, is
- * pinned here to the name vectors of the same golden (88.3-20), which the TS driver recorded before it was deleted.
+ * pinned here to the name vectors of the same golden (88.3-20), which the TS driver recorded before it was deleted. Two rows are compared
+ * under the documented delta `exe-name-cut-at-the-program-exe-on-either-separator` (quick 261128-r55), and six parity vectors are shared
+ * with `raise.rs`'s unit test.
  */
 import { RUST_LAUNCH_WINDOW_RAISE } from 'common/types/sidecarTransport'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
@@ -195,8 +197,53 @@ describe('windowsExeNameFromCommand', () => {
     expect(recorded.rows.map((r) => r.input)).toEqual(exeCase?.inputs)
   })
 
-  it.each(recorded.rows.map((r) => [r.input, r.output] as const))(
-    'replays the golden name vector %j as %j',
+  // The test's own copies of the delta's literals (quick 261128-r55).
+  const EXE_NAME_DELTA = 'exe-name-cut-at-the-program-exe-on-either-separator'
+  const EXE_NAME_DELTA_ROWS: Record<string, string | null> = {
+    'D:/Games/Forward/Slash.exe': 'Slash.exe',
+    'C:\\a\\b.exe.bak': null
+  }
+
+  it.each(
+    recorded.rows.map(
+      (r) =>
+        [
+          r.input,
+          r.input in EXE_NAME_DELTA_ROWS
+            ? EXE_NAME_DELTA_ROWS[r.input]
+            : r.output
+        ] as const
+    )
+  )('replays the golden name vector %j as %j', (input, output) => {
+    expect(windowsExeNameFromCommand(input)).toBe(output)
+  })
+
+  it('the exe-name delta is documented and still needed (quick 261128-r55)', () => {
+    const deltas = JSON.parse(
+      readFileSync(join(GOLDEN, 'deltas.json'), 'utf8')
+    ) as Record<string, unknown>
+    const reason = deltas[EXE_NAME_DELTA]
+    expect(typeof reason).toBe('string')
+    expect(String(reason).startsWith('quick 261128-r55:')).toBe(true)
+    for (const [input, output] of Object.entries(EXE_NAME_DELTA_ROWS)) {
+      const row = recorded.rows.find((r) => r.input === input)
+      expect(row).toBeDefined()
+      expect(row?.output).not.toBe(output)
+    }
+  })
+
+  // The same six vectors as `raise.rs`'s unit test (`exe_names_are_cut_at_the_exe_that_ends_the_program_path`).
+  const PARITY_VECTORS: [string, string | null][] = [
+    ['/Volumes/Games/Fallout 2/fallout2.exe -windowed', 'fallout2.exe'],
+    ['C:\\Games\\Mixed/bin\\x64/game.exe -dx11', 'game.exe'],
+    ['C:\\a\\b.exe.bak\\c.exe -x', 'c.exe'],
+    ['game.exes', null],
+    ['C:\\\u0130\\\u0130.exe -x', '\u0130.exe'],
+    ['C:\\\u00e9\\\u00e9.exe', '\u00e9.exe']
+  ]
+
+  it.each(PARITY_VECTORS)(
+    'answers %j as %j, as the Rust twin does',
     (input, output) => {
       expect(windowsExeNameFromCommand(input)).toBe(output)
     }
