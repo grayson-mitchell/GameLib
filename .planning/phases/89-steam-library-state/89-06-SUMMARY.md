@@ -88,7 +88,7 @@ coverage:
 - **Duration:** about 50 min (the start time was not captured at the start of the run)
 - **Completed:** 2026-11-29
 - **Tasks:** 3 (a tracer and two auto tasks), plus one added session case
-- **Files:** 3 test files created plus 92 fixture files under three golden slices; no production code changed
+- **Files:** 3 test files created plus 98 fixture files (95 cases and 3 manifests) under three golden slices; no production code changed
 
 ## Accomplishments
 

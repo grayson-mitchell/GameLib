@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-05-PLAN.md
-last_updated: "2026-11-28T23:24:49.969Z"
+stopped_at: Completed 89-06-PLAN.md
+last_updated: "2026-11-28T23:41:56.229Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 1a96ea73832111c46a2db4a59ed934a2a045bb52
+state_head: fb2d37a03e7dd25af61f35233d9ad6f568086101
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 6 of 21
+Plan: 7 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -604,6 +604,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P03 | 25 min | 2 tasks | 35 files |
 | Phase 89 P04 | 50 min | 3 tasks | 4 files |
 | Phase 89 P05 | 25 min | 3 tasks | 47 files |
+| Phase 89 P06 | 50 min | 3 tasks | 101 files |
 
 ## Accumulated Context
 
@@ -1362,6 +1363,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-04: Refresh cases run buildRustRefreshInputs and applyRustRefreshResult directly (not syncOwnedLibraryRust) so a case controls what lands between snapshot and apply; floors refresh_apply 11, enrichment 8, write_sites 24
 - [Phase 89]: 89-05: the entry schema string bound is measured in code points (zod 4), not UTF-16 units; golden/persist records both measures and the Rust port must count chars()
 - [Phase 89]: 89-05: A6 recorded in golden/reconcile as separate init and focus steps (init-sequence, crash-mid-*); init runs no install-state reconcile, so 89-09 files the boot-time difference as a named delta
+- [Phase 89]: 89-06: golden floors are the recorded counts (updates 45, session 19, mac_arch 31); the Steam-running probe is spied, a bridge app is provisioned on disk, the session oracle records its own push chain, and the steam_metadata dual-writer is recorded in both orders
 
 ### Pending Todos
 
@@ -1673,8 +1675,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T23:24:43.243Z
-Stopped at: Completed 89-05-PLAN.md
+Last session: 2026-11-28T23:41:49.708Z
+Stopped at: Completed 89-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

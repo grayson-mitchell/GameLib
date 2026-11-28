@@ -1198,7 +1198,7 @@ Plans:
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
   4. `steamPollEventRegistration.ts` and the TS poll remnants and their sidecar registrations are deleted in this phase
 
-**Plans:** 5/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
+**Plans:** 6/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 
 Plans:
 **Wave 1**
@@ -1209,7 +1209,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 89-04-PLAN.md — goldens: Refresh apply, enrichment and the direct write sites
 - [x] 89-05-PLAN.md — goldens: persist bytes, resume breadcrumbs and reconcile
-- [ ] 89-06-PLAN.md — goldens: Mac arch, update cache and session flags
+- [x] 89-06-PLAN.md — goldens: Mac arch, update cache and session flags
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 89-07-PLAN.md — gamelib-steamlib owner, install field group and coalesced byte-compatible persistence
