@@ -1,6 +1,7 @@
 //! The runner against real children (88.2-07), the Rust twins of the four `Layer-2: real children` tests of
 //! `commandRunner.test.ts` plus the cases the scripted replay cannot show: a real exit code, a real signal,
-//! the stderr join, an abort that kills the child's whole group, and a 60-read transcript keeping the last 50.
+//! the trim-once result text, an abort that kills the child's whole group, and a 60-read transcript keeping
+//! the last 50.
 //!
 //! Every child runs through `SpecProcRunner` (a `SpawnClass::Helper` tokio child) on a fresh `FakeHome`
 //! environment, never the real profile. Unix only: the children are `/bin/sh` scripts.
@@ -323,7 +324,7 @@ async fn a_child_ended_by_a_signal_is_an_error_naming_it() {
 }
 
 #[tokio::test]
-async fn stderr_chunks_join_with_a_newline_and_stdout_chunks_with_nothing() {
+async fn each_stream_is_its_reads_joined_as_read_and_trimmed_once() {
     let rig = Rig::new("runner-real-join-");
     let script = "echo e1 >&2; sleep 0.3; echo e2 >&2; echo o1; sleep 0.3; echo o2";
     let observer = Observer::new();
@@ -332,12 +333,32 @@ async fn stderr_chunks_join_with_a_newline_and_stdout_chunks_with_nothing() {
         .await;
     assert_eq!(result.error, None, "{result:?}");
     assert_eq!(result.stderr, "e1\ne2");
-    assert_eq!(result.stdout, "o1o2");
+    assert_eq!(result.stdout, "o1\no2");
     assert!(result.full_command.starts_with("/bin/sh -c "));
 }
 
-// A 60-read transcript keeps the last 50 reads (the window counts chunks, not bytes), each chunk trimmed
-// and joined with nothing: what the observer saw, last 50, is what the result holds.
+// A token a pipe cuts at a space keeps the space on each stream (quick 261129-adr): the window keeps each read
+// raw and the result trims the joined text once, so no space is lost and no newline is added.
+#[tokio::test]
+async fn a_token_split_across_two_reads_keeps_its_space_on_each_stream() {
+    let rig = Rig::new("runner-real-split-");
+    let script = r#"printf '{"title": "Alpha '; printf 'err ' >&2; sleep 0.3; printf 'Game"}\n'; printf 'tail\n' >&2"#;
+    let observer = Observer::new();
+    let result = rig
+        .run(rig.args(script, "real-split", true), observer.clone())
+        .await;
+    assert_eq!(result.error, None, "{result:?}");
+    assert!(
+        observer.stdout_chunks().len() >= 2,
+        "the reply was read in one chunk: {:?}",
+        observer.stdout_chunks()
+    );
+    assert_eq!(result.stdout, r#"{"title": "Alpha Game"}"#);
+    assert_eq!(result.stderr, "err tail");
+}
+
+// A 60-read transcript keeps the last 50 reads (the window counts chunks, not bytes), joined with nothing and
+// trimmed once: what the observer saw, last 50, is what the result holds.
 #[tokio::test]
 async fn a_sixty_chunk_transcript_keeps_the_last_fifty_reads() {
     let rig = Rig::new("runner-real-window-");
@@ -349,18 +370,18 @@ async fn a_sixty_chunk_transcript_keeps_the_last_fifty_reads() {
     assert_eq!(result.error, None, "{result:?}");
     let seen = observer.stdout_chunks();
     assert!(!seen.is_empty());
-    let kept: Vec<String> = seen
+    let kept: String = seen
         .iter()
         .rev()
         .take(50)
         .rev()
-        .map(|c| c.trim().to_string())
+        .map(String::as_str)
         .collect();
-    assert_eq!(result.stdout, kept.join(""));
+    assert_eq!(result.stdout, kept.trim());
     assert!(result.stdout.ends_with("line60"));
     if seen.len() > 50 {
         assert!(
-            !result.stdout.contains("line1line2"),
+            !result.stdout.starts_with("line1\n"),
             "the oldest reads left the window"
         );
     }
