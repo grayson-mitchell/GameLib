@@ -18,6 +18,7 @@
 //! The count constant below equals the cases on disk and the committed manifest, so editing the JSON alone cannot
 //! lower the bar, and each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -30,12 +31,15 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
-use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::disk::{third_party, Thrown};
 use gamelib_legendary::testing::{golden_dir, manifest_of};
+use gamelib_legendary::{dispatch_sync, library};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_proc::SpecProcRunner;
-use gamelib_store::host::StoreHost;
+use gamelib_store::host::{Origin, Store, StoreHost};
 use gamelib_store::json::{self, Json, Obj};
+use gamelib_store::ops::Op;
+use gamelib_store::table::row_for_key;
 use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
@@ -150,9 +154,170 @@ fn rig(seed: &str) -> Rig {
 // A case's plan: what the golden does not record
 // ---------------------------------------------------------------------------------------------------------
 
+/// What a recorded call returned, narrowed to one field (`getGameInfo(...)?.title` in the TS).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Proj {
+    Title,
+    IsInstalled,
+    SavePath,
+}
+
+/// What the TS case did to the profile between its calls.
+enum Mutation {
+    Write { rel: &'static str, text: String },
+    Remove { rel: &'static str },
+}
+
+/// What the TS case put in a store before its calls.
+enum Setup {
+    /// `macArchStore.set('verdicts', { 'legendary:<app>': { mac_arch, checkedAt: 1 } })`
+    MacArch {
+        app: &'static str,
+        verdict: &'static str,
+    },
+    /// `installStore.set(app, info)`
+    InstallInfo { app: &'static str, info: Value },
+}
+
 struct Plan {
     /// Whether the TS ran `rig.boot()` (`init()`) before the calls.
     boot: bool,
+    setup: Vec<Setup>,
+    /// Each applied immediately before the call at its index.
+    mutations: Vec<(usize, Mutation)>,
+    projections: Vec<(usize, Proj)>,
+}
+
+/// `library.oracle.test.ts`'s `metadataFile(app, title, override)`: a whole `metadata/<app>.json` with a
+/// made-up catalog entry. Only what the cases that rewrite a file vary is a parameter.
+fn metadata_file(app: &str, title: &str, platforms: &[&str], namespace: &str) -> String {
+    serde_json::to_string_pretty(&json!({
+        "app_name": app,
+        "app_title": title,
+        "asset_infos": {},
+        "base_urls": [],
+        "metadata": {
+            "ageGatings": {},
+            "applicationId": app,
+            "categories": [{ "path": "games" }, { "path": "applications" }],
+            "creationDate": "2020-01-01T00:00:00.000Z",
+            "customAttributes": {},
+            "description": format!("{title} is a made-up catalog entry."),
+            "developer": "Oracle Studio",
+            "developerId": "oracle-studio",
+            "endOfSupport": false,
+            "entitlementName": app,
+            "entitlementType": "EXECUTABLE",
+            "eulaIds": ["egstore"],
+            "id": format!("{app}-catalog-id"),
+            "keyImages": [],
+            "lastModifiedDate": "2020-01-01T00:00:00.000Z",
+            "namespace": namespace,
+            "releaseInfo": [{ "appId": app, "id": format!("{app}-release-id"), "platform": platforms }],
+            "status": "ACTIVE",
+            "title": title,
+            "unsearchable": false
+        }
+    }))
+    .unwrap()
+}
+
+/// `installedFile([mac(app, title, { save_path })])`: one Mac entry in the key order `installedEntry` writes (the
+/// order is part of what the replay compares, so the text is spelled out rather than built from a map).
+fn installed_file_mac(app: &str, title: &str, save_path: Option<&str>) -> String {
+    let save_path = save_path.map_or("null".to_string(), |p| format!("{p:?}"));
+    format!(
+        r#"{{
+  "{app}": {{
+    "app_name": "{app}",
+    "base_urls": [],
+    "can_run_offline": true,
+    "egl_guid": "{app}-egl-guid",
+    "executable": "{app}.app",
+    "install_path": "/Applications/Oracle Games/{title}",
+    "install_size": 123456789,
+    "install_tags": [],
+    "is_dlc": false,
+    "launch_parameters": "",
+    "needs_verification": false,
+    "platform": "Mac",
+    "prereq_info": null,
+    "requires_ot": false,
+    "save_path": {save_path},
+    "title": "{title}",
+    "version": "1.0.0"
+  }}
+}}
+"#
+    )
+}
+
+/// `installInfo(launchOptions, ownedDlc)` of the TS test: the least a launch-options case reads.
+fn install_info(launch_options: Value, owned_dlc: Value) -> Value {
+    json!({
+        "game": { "launch_options": launch_options, "owned_dlc": owned_dlc },
+        "manifest": { "app_name": "synthetic", "disk_size": 1, "download_size": 1 }
+    })
+}
+
+fn launch_options_plan(id: &str) -> Option<(&'static str, Option<Value>)> {
+    let safe = json!({ "name": "Safe Mode", "parameters": "-safe" });
+    let exec = json!({ "app_name": "DlcExec", "title": "Dlc Exec Title" });
+    let args = json!({ "app_name": "DlcArgs", "title": "Dlc Args Title" });
+    let plain = json!({ "app_name": "DlcPlain", "title": "Dlc Plain Title" });
+    let no_metadata = json!({ "app_name": "DlcNoMetadata", "title": "Dlc No Metadata Title" });
+    let not_installed =
+        json!({ "app_name": "DlcNotInstalled", "title": "Dlc Not Installed Title" });
+    let exec_with_args =
+        json!({ "app_name": "DlcExecWithArgs", "title": "Dlc Exec With Args Title" });
+    let branch = id.strip_prefix("library--getlaunchoptions--")?;
+    Some(match branch {
+        "not-installed-has-none" => ("LaunchNotInstalled", None),
+        "third-party-managed-has-none" => (
+            "LaunchManaged",
+            Some(install_info(json!([safe]), json!([]))),
+        ),
+        "launch-options-from-cached-install-info" => {
+            ("LaunchBase", Some(install_info(json!([safe]), json!([]))))
+        }
+        "executable-dlc-is-a-dlc-option" => (
+            "LaunchBase",
+            Some(install_info(json!([safe]), json!([exec]))),
+        ),
+        "executable-dlc-ignores-additional-command-line" => (
+            "LaunchBase",
+            Some(install_info(json!([]), json!([exec_with_args]))),
+        ),
+        "additional-command-line-dlc-is-a-basic-option" => {
+            ("LaunchBase", Some(install_info(json!([]), json!([args]))))
+        }
+        "dlc-without-additional-command-line-is-skipped" => {
+            ("LaunchBase", Some(install_info(json!([]), json!([plain]))))
+        }
+        "dlc-metadata-missing-warns-and-is-skipped" => (
+            "LaunchBase",
+            Some(install_info(json!([]), json!([no_metadata]))),
+        ),
+        "dlc-not-installed-is-skipped" => (
+            "LaunchBase",
+            Some(install_info(json!([safe]), json!([not_installed]))),
+        ),
+        "every-kind-of-dlc-in-owned-order" => (
+            "LaunchBase",
+            Some(install_info(
+                json!([safe]),
+                json!([
+                    args,
+                    not_installed,
+                    exec,
+                    plain,
+                    no_metadata,
+                    exec_with_args
+                ]),
+            )),
+        ),
+        other => panic!("no launch options plan for {other}"),
+    })
 }
 
 fn plan_of(id: &str) -> Plan {
@@ -164,7 +329,92 @@ fn plan_of(id: &str) -> Plan {
     ]
     .iter()
     .any(|prefix| id.starts_with(prefix));
-    Plan { boot: !no_boot }
+    let mut plan = Plan {
+        boot: !no_boot,
+        setup: Vec::new(),
+        mutations: Vec::new(),
+        projections: Vec::new(),
+    };
+    let normal = "metadata/OracleNormal.json";
+    match id {
+        "library--getgameinfo--cached-until-force-reload" => {
+            plan.projections = vec![(0, Proj::Title), (1, Proj::Title), (2, Proj::Title)];
+            plan.mutations = vec![(
+                1,
+                Mutation::Write {
+                    rel: normal,
+                    text: metadata_file(
+                        "OracleNormal",
+                        "Oracle Normal Renamed",
+                        &["Mac"],
+                        "oracle-namespace",
+                    ),
+                },
+            )];
+        }
+        "library--getgameinfo--force-reload-of-unreadable-file-keeps-old-entry" => {
+            plan.projections = vec![(0, Proj::Title), (1, Proj::Title)];
+            plan.mutations = vec![(1, Mutation::Remove { rel: normal })];
+        }
+        "library--getgameinfo--force-reload-of-skipped-title-keeps-old-entry" => {
+            plan.projections = vec![(0, Proj::Title), (1, Proj::Title)];
+            plan.mutations = vec![(
+                1,
+                Mutation::Write {
+                    rel: normal,
+                    text: metadata_file("OracleNormal", "Oracle Normal", &["Windows"], "ue"),
+                },
+            )];
+        }
+        "library--loadfile--mac-arch-verdict-recorded" => {
+            plan.setup = vec![Setup::MacArch {
+                app: "OracleArch",
+                verdict: "32",
+            }];
+        }
+        "library--refreshinstalled--corrupted-after-valid-empties-the-set" => {
+            plan.mutations = vec![(
+                1,
+                Mutation::Write {
+                    rel: "installed.json",
+                    text: "{ not json".to_string(),
+                },
+            )];
+        }
+        "library--installstate--true-reloads-with-the-installed-entry" => {
+            plan.projections = vec![(0, Proj::IsInstalled)];
+            plan.mutations = vec![(
+                1,
+                Mutation::Write {
+                    rel: "installed.json",
+                    text: installed_file_mac("OracleState", "Oracle State", None),
+                },
+            )];
+        }
+        "library--installstate--false-clears-the-install" => {
+            plan.projections = vec![(0, Proj::IsInstalled)];
+        }
+        "library--staleness--save-path-stale-until-refresh-installed" => {
+            plan.projections = vec![(0, Proj::SavePath), (2, Proj::SavePath)];
+            plan.mutations = vec![(
+                0,
+                Mutation::Write {
+                    rel: "installed.json",
+                    text: installed_file_mac(
+                        "Iris",
+                        "Phoenix Point",
+                        Some("/qop/NEW-fresh-save-path"),
+                    ),
+                },
+            )];
+        }
+        _ => {
+            if let Some((app, Some(info))) = launch_options_plan(id) {
+                plan.setup = vec![Setup::InstallInfo { app, info }];
+            }
+        }
+    }
+    plan
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -174,15 +424,71 @@ fn plan_of(id: &str) -> Plan {
 #[derive(Debug, PartialEq)]
 enum Action {
     Init,
+    LoadGamesInAccount,
+    RefreshInstalled,
     GameInfo { app: String, force: bool },
+    InstallState { app: String, installed: bool },
+    LaunchOptions { app: String },
+    AddThirdParty { app: String, platform: String },
+    RemoveThirdParty { app: String },
+    GetInstalledGames,
 }
 
-/// The call a label names: `getGameInfo("X")`, `getGameInfo("X", true)` and the like, with any `after ...`
-/// remark after the closing parenthesis dropped.
+/// The call a label names: `getGameInfo("X")`, `getGameInfo("X", true)`, `addInstalledGame(A, Windows)` and the
+/// like, with any `after ...` remark after the closing parenthesis dropped.
 fn parse_label(label: &str) -> Result<Action, String> {
     let call = &label[..label.find(')').map_or(label.len(), |i| i + 1)];
-    if call == "init()" {
-        return Ok(Action::Init);
+    match call {
+        "init()" => return Ok(Action::Init),
+        "loadGamesInAccount()" => return Ok(Action::LoadGamesInAccount),
+        "refreshInstalled()" => return Ok(Action::RefreshInstalled),
+        "getInstalledGames()" => return Ok(Action::GetInstalledGames),
+        _ => {}
+    }
+    let quoted = |prefix: &str| -> Option<String> {
+        call.strip_prefix(prefix)
+            .and_then(|r| r.strip_suffix("\")"))
+            .map(str::to_string)
+    };
+    if let Some(app) = quoted("getLaunchOptions(\"") {
+        return Ok(Action::LaunchOptions { app });
+    }
+    if let Some(args) = call
+        .strip_prefix("installState(\"")
+        .and_then(|r| r.strip_suffix(')'))
+    {
+        let (app, state) = args
+            .split_once("\", ")
+            .ok_or_else(|| format!("{label}: no state"))?;
+        let installed = match state {
+            "true" => true,
+            "false" => false,
+            other => return Err(format!("{label}: state {other:?}")),
+        };
+        return Ok(Action::InstallState {
+            app: app.to_string(),
+            installed,
+        });
+    }
+    if let Some(args) = call
+        .strip_prefix("addInstalledGame(")
+        .and_then(|r| r.strip_suffix(')'))
+    {
+        let (app, platform) = args
+            .split_once(", ")
+            .ok_or_else(|| format!("{label}: no platform"))?;
+        return Ok(Action::AddThirdParty {
+            app: app.to_string(),
+            platform: platform.to_string(),
+        });
+    }
+    if let Some(app) = call
+        .strip_prefix("removeInstalledGame(")
+        .and_then(|r| r.strip_suffix(')'))
+    {
+        return Ok(Action::RemoveThirdParty {
+            app: app.to_string(),
+        });
     }
     if let Some(args) = call
         .strip_prefix("getGameInfo(\"")
@@ -217,6 +523,16 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
             dispatch_sync("legendary_library_init", &[], ctx).expect("library_init answers");
             Outcome::Result(None)
         }
+        Action::LoadGamesInAccount => {
+            // No op of its own: `legendary_library_init` is this and `refresh_installed` together.
+            library::load_games_in_account(ctx);
+            Outcome::Result(None)
+        }
+        Action::RefreshInstalled => {
+            dispatch_sync("legendary_refresh_installed", &[], ctx)
+                .expect("refresh_installed answers");
+            Outcome::Result(None)
+        }
         Action::GameInfo { app, force } => {
             let arg = json!({ "appName": app, "forceReload": force });
             match dispatch_sync("legendary_game_info", &[arg], ctx) {
@@ -225,7 +541,47 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
                 Err(error) => Outcome::Threw(error),
             }
         }
+        Action::InstallState { app, installed } => {
+            match library::install_state(ctx, app, *installed) {
+                Ok(()) => Outcome::Result(None),
+                Err(Thrown) => Outcome::Threw("install_state:failed".to_string()),
+            }
+        }
+        Action::LaunchOptions { app } => {
+            match dispatch_sync(
+                "legendary_launch_options",
+                &[json!({ "appName": app })],
+                ctx,
+            ) {
+                Ok(options) => Outcome::Result(Some(options)),
+                Err(error) => Outcome::Threw(error),
+            }
+        }
+        Action::AddThirdParty { app, platform } => {
+            third_party::add_installed_game(ctx, app, platform);
+            Outcome::Result(None)
+        }
+        Action::RemoveThirdParty { app } => match third_party::remove_installed_game(ctx, app) {
+            Ok(()) => Outcome::Result(None),
+            Err(Thrown) => Outcome::Threw("remove_installed_game:failed".to_string()),
+        },
+        Action::GetInstalledGames => Outcome::Result(Some(Value::Array(
+            third_party::get_installed_games(ctx)
+                .iter()
+                .map(|(name, entry)| json!([name, entry.to_value()]))
+                .collect(),
+        ))),
     }
+}
+
+/// `getGameInfo(...)?.<field>`: the one field of what the call returned.
+fn project(result: Option<Value>, proj: Proj) -> Option<Value> {
+    let field = match proj {
+        Proj::Title => "title",
+        Proj::IsInstalled => "is_installed",
+        Proj::SavePath => "save_path",
+    };
+    result.and_then(|value| value.get(field).cloned())
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -324,8 +680,27 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             || format!("{key} is not empty in the golden"),
         )?;
     }
+    const KNOWN_KEYS: [&str; 10] = [
+        "case",
+        "fn",
+        "seed",
+        "calls",
+        "storeWrites",
+        "frontend",
+        "logs",
+        "state",
+        "files",
+        "extraAcceptedByLegendaryExtraSchema",
+    ];
+    for (key, _) in top.iter() {
+        check(KNOWN_KEYS.contains(&key.as_str()), || {
+            format!("the golden has a facet this replay does not compare: {key}")
+        })?;
+    }
     let plan = plan_of(id);
     let rig = rig(seed);
+    let stores = apply_setup(&rig, &plan.setup);
+    let seeded_files = config_files(&rig);
     if plan.boot {
         run_action(&rig, &Action::Init);
     }
@@ -337,7 +712,18 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
     for (index, expected) in calls.iter().enumerate() {
         let label = text_of(expected.get("call"), "call")?;
         let action = parse_label(label)?;
-        let outcome = run_action(&rig, &action);
+        for (at, mutation) in &plan.mutations {
+            if *at == index {
+                apply_mutation(&rig, mutation);
+            }
+        }
+        let outcome = match (
+            run_action(&rig, &action),
+            plan.projections.iter().find(|p| p.0 == index),
+        ) {
+            (Outcome::Result(got), Some((_, proj))) => Outcome::Result(project(got, *proj)),
+            (other, _) => other,
+        };
         let want_threw = expected.get("threw");
         let want_result = expected.get("result");
         match outcome {
@@ -398,7 +784,220 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
             String::from_utf8_lossy(&json::to_compact_bytes(want_state))
         )
     })?;
+
+    // The facets only some cases record.
+    if let Some(files) = top.get("files") {
+        let Json::Obj(files) = files else {
+            return Err("files is not an object".to_string());
+        };
+        for (name, want) in files.iter() {
+            let got = std::fs::read_to_string(rig.ctx.paths.config_dir.join(name))
+                .map_or(Json::Null, Json::Str);
+            check(&got == want, || {
+                format!("file {name}: {got:?}, golden {want:?}")
+            })?;
+        }
+        // The one file this crate writes is the third-party list: every other file is as the seed had it.
+        let mut others = config_files(&rig);
+        let mut seeded = seeded_files.clone();
+        others.remove("third-party-installed.json");
+        seeded.remove("third-party-installed.json");
+        check(others == seeded, || {
+            "a file other than third-party-installed.json changed".to_string()
+        })?;
+    }
+    if let Some(accepted) = top.get("extraAcceptedByLegendaryExtraSchema") {
+        let info = dispatch_sync(
+            "legendary_game_info",
+            &[json!({ "appName": "Iris" })],
+            &rig.ctx,
+        )
+        .map_err(|e| format!("Iris: {e}"))?;
+        check(
+            Json::Bool(extra_is_accepted(&info["extra"])) == *accepted,
+            || {
+                format!(
+                    "extra {:?} against the golden's {accepted:?}",
+                    info["extra"]
+                )
+            },
+        )?;
+    }
+
+    // This plan writes no store: what a case seeded is as it was, and what it did not seed is not created.
+    for (store, rev) in &stores {
+        check(store.rev() == *rev, || "a store was written".to_string())?;
+    }
+    let user_data = &rig.ctx.launch.engine.paths.user_data;
+    for (setup_present, rel) in [
+        (
+            plan.setup
+                .iter()
+                .any(|s| matches!(s, Setup::MacArch { .. })),
+            "store/mac-arch.json",
+        ),
+        (
+            plan.setup
+                .iter()
+                .any(|s| matches!(s, Setup::InstallInfo { .. })),
+            "store_cache/legendary_install_info.json",
+        ),
+    ] {
+        check(setup_present || !user_data.join(rel).exists(), || {
+            format!("{rel} was created")
+        })?;
+    }
     Ok(())
+}
+
+/// What `legendaryGameInfoSchema.shape.extra` accepts of an entry's `extra`: `about` with a text description and
+/// short description, a `reqs` array and a text `storeUrl` (the strict object of `gameInfoSchema.ts`; the zod
+/// schema itself is TypeScript).
+fn extra_is_accepted(extra: &Value) -> bool {
+    let about = &extra["about"];
+    about["description"].is_string()
+        && about["shortDescription"].is_string()
+        && extra["reqs"].is_array()
+        && extra["storeUrl"].is_string()
+        && extra.as_object().is_some_and(|o| {
+            o.keys()
+                .all(|k| ["about", "reqs", "storeUrl"].contains(&k.as_str()))
+        })
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The profile: setup, mutations, snapshots
+// ---------------------------------------------------------------------------------------------------------
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+/// `Date()` as Node prints it, in UTC: what the TS `CacheStore` writes beside every value.
+fn js_date_text(ms: u64) -> String {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let seconds = (ms / 1_000) as i64;
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{} {} {day:02} {year} {:02}:{:02}:{:02} GMT+0000 (Coordinated Universal Time)",
+        DAYS[((days + 4).rem_euclid(7)) as usize],
+        MONTHS[(month - 1) as usize],
+        of_day / 3_600,
+        of_day % 3_600 / 60,
+        of_day % 60
+    )
+}
+
+fn open_store(rig: &Rig, key: &str) -> Arc<Store> {
+    let row = row_for_key(key).unwrap_or_else(|| panic!("no store row {key}"));
+    let path = rig
+        .ctx
+        .launch
+        .engine
+        .paths
+        .user_data
+        .join(&row.dir)
+        .join(format!("{}.json", row.name.as_deref().unwrap()));
+    rig.ctx.launch.engine.host.open_row(row, path).unwrap()
+}
+
+fn set_in(store: &Store, key: &str, value: Json) {
+    store
+        .apply(
+            Op::Set {
+                key: key.to_string(),
+                value,
+            },
+            Origin::Rust,
+        )
+        .unwrap_or_else(|e| panic!("seeding {key}: {e:?}"));
+}
+
+/// Seeds what the TS case put in a store, and answers each seeded store with the revision it is at, so the case
+/// can prove it never wrote one.
+fn apply_setup(rig: &Rig, setup: &[Setup]) -> Vec<(Arc<Store>, u64)> {
+    let mut stores = Vec::new();
+    for item in setup {
+        match item {
+            Setup::MacArch { app, verdict } => {
+                let store = open_store(rig, "store/mac-arch");
+                let entry = json::parse(
+                    format!(r#"{{"legendary:{app}":{{"mac_arch":"{verdict}","checkedAt":1}}}}"#)
+                        .as_bytes(),
+                )
+                .unwrap();
+                set_in(&store, "verdicts", entry);
+                stores.push((store.clone(), store.rev()));
+            }
+            Setup::InstallInfo { app, info } => {
+                let store = open_store(rig, "store_cache/legendary_install_info");
+                set_in(&store, app, Json::from(info.clone()));
+                let now = rig.ctx.launch.engine.clock.now_ms();
+                set_in(
+                    &store,
+                    &format!("__timestamp.{app}"),
+                    Json::Str(js_date_text(now)),
+                );
+                stores.push((store.clone(), store.rev()));
+            }
+        }
+    }
+    stores
+}
+
+fn apply_mutation(rig: &Rig, mutation: &Mutation) {
+    match mutation {
+        Mutation::Write { rel, text } => {
+            let target = rig.ctx.paths.config_dir.join(rel);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(target, text).unwrap();
+        }
+        Mutation::Remove { rel } => {
+            std::fs::remove_file(rig.ctx.paths.config_dir.join(rel)).unwrap()
+        }
+    }
+}
+
+/// Every file under the config directory, by relative path.
+fn config_files(rig: &Rig) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.insert(rel, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(
+        &rig.ctx.paths.config_dir,
+        &rig.ctx.paths.config_dir,
+        &mut out,
+    );
+    out
 }
 
 fn golden_of(id: &str) -> Json {
@@ -541,4 +1140,486 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
         replay_case(TRACER, &reordered).is_err(),
         "a reordered entry was not caught"
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Every case
+// ---------------------------------------------------------------------------------------------------------
+
+fn case_ids() -> Vec<String> {
+    let mut ids: Vec<String> = std::fs::read_dir(golden_dir(SLICE))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
+        .filter(|n| n.starts_with("library--"))
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Every golden/library case, the staleness titles included, replays; the count is the manifest's.
+#[test]
+fn every_golden_library_case_replays() {
+    let ids = case_ids();
+    let mut failures = Vec::new();
+    for id in &ids {
+        if let Err(error) = replay_case(id, &golden_of(id)) {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    println!(
+        "golden library: compared {} floor {LIBRARY_FLOOR}",
+        ids.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases differ:\n{}",
+        failures.len(),
+        ids.len(),
+        failures.join("\n\n")
+    );
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(
+        ids.len(),
+        count,
+        "cases compared against the manifest count"
+    );
+    assert!(ids.len() >= floor && ids.len() >= LIBRARY_FLOOR);
+    // Every staleness title of getGameInfoForceReloadStaleness.test.ts has its named case.
+    for id in [
+        "library--staleness--save-path-stale-until-refresh-installed",
+        "library--staleness--description-omitted-defaults-to-empty",
+        "library--staleness--description-null-defaults-to-empty",
+    ] {
+        assert!(ids.iter().any(|i| i == id), "{id} is not replayed");
+    }
+}
+
+/// The edits below reach the facets the tracer does not: logs and their delta, a thrown error, a file the case
+/// writes, a projected field, a stale cache and an order.
+#[test]
+fn a_planted_mismatch_in_the_other_facets_fails_the_replay() {
+    let text = |s: &str| Json::Str(s.to_string());
+    let cases: Vec<(&str, Vec<(&str, Json)>)> = vec![
+        (
+            "library--refreshinstalled--corrupted-file-logs-and-is-empty",
+            vec![
+                (
+                    "the error class of a log line",
+                    planted(
+                        &golden_of("library--refreshinstalled--corrupted-file-logs-and-is-empty"),
+                        &["logs", "0", "text"],
+                        text("Corrupted installed.json file, cannot load installed games TypeError: x"),
+                    ),
+                ),
+                (
+                    "the prefix of a log line",
+                    planted(
+                        &golden_of("library--refreshinstalled--corrupted-file-logs-and-is-empty"),
+                        &["logs", "0", "text"],
+                        text("Corrupted installed.json files, cannot load installed games SyntaxError: x"),
+                    ),
+                ),
+                (
+                    "the level of a log line",
+                    planted(
+                        &golden_of("library--refreshinstalled--corrupted-file-logs-and-is-empty"),
+                        &["logs", "0", "level"],
+                        text("warning"),
+                    ),
+                ),
+            ],
+        ),
+        (
+            "library--loadfile--categories-missing-throws",
+            vec![(
+                "a call that threw becoming a result",
+                planted(
+                    &golden_of("library--loadfile--categories-missing-throws"),
+                    &["calls", "0"],
+                    json::parse(br#"{"call":"getGameInfo(\"OracleNoCategories\")","result":{}}"#)
+                        .unwrap(),
+                ),
+            )],
+        ),
+        (
+            "library--thirdparty--remove-an-absent-app-drops-the-last-entry",
+            vec![(
+                "the third-party file's bytes",
+                planted(
+                    &golden_of("library--thirdparty--remove-an-absent-app-drops-the-last-entry"),
+                    &["files", "third-party-installed.json"],
+                    text(r#"[["ThirdA","Windows"],["ThirdB","Mac"]]"#),
+                ),
+            )],
+        ),
+        (
+            "library--getgameinfo--cached-until-force-reload",
+            vec![(
+                "a projected title (the cache must not reload by itself)",
+                planted(
+                    &golden_of("library--getgameinfo--cached-until-force-reload"),
+                    &["calls", "1", "result"],
+                    text("Oracle Normal Renamed"),
+                ),
+            )],
+        ),
+        (
+            "library--getlaunchoptions--every-kind-of-dlc-in-owned-order",
+            vec![(
+                "the order of the launch options",
+                planted(
+                    &golden_of("library--getlaunchoptions--every-kind-of-dlc-in-owned-order"),
+                    &["calls", "0", "result"],
+                    json::parse(br#"[{"name":"Safe Mode","parameters":"-safe"}]"#).unwrap(),
+                ),
+            )],
+        ),
+        (
+            "library--staleness--description-null-defaults-to-empty",
+            vec![(
+                "the schema verdict",
+                planted(
+                    &golden_of("library--staleness--description-null-defaults-to-empty"),
+                    &["extraAcceptedByLegendaryExtraSchema"],
+                    Json::Bool(false),
+                ),
+            )],
+        ),
+    ];
+    for (id, edits) in cases {
+        assert!(
+            replay_case(id, &golden_of(id)).is_ok(),
+            "{id} replays unedited"
+        );
+        for (what, edited) in edits {
+            assert!(
+                replay_case(id, &edited).is_err(),
+                "{id}: {what} was not caught"
+            );
+        }
+    }
+}
+
+/// `deltas.json` names the one difference, and the replay's two rules for it hold on their own.
+#[test]
+fn deltas_names_exactly_the_log_fixed_text_difference() {
+    let bytes = std::fs::read(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let Json::Obj(deltas) = json::parse(&bytes).unwrap() else {
+        panic!("deltas.json is not an object")
+    };
+    let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, ["legendary-log-fixed-text"]);
+    let prose = deltas.get(keys[0]).and_then(Json::as_str).unwrap();
+    assert!(
+        prose.contains("Prohibition 1"),
+        "the delta names its reason"
+    );
+
+    // The rule for a line the TS ended with the JavaScript error object.
+    assert!(log_text_matches(
+        "Failed to parse metadata for X: Error: ENOENT: no such file or directory, open '<CONFIG>/m.json'",
+        "Failed to parse metadata for X: unreadable"
+    ));
+    assert!(log_text_matches(
+        "Corrupted installed.json file, cannot load installed games SyntaxError: <JSON parse error>",
+        "Corrupted installed.json file, cannot load installed games invalid-json"
+    ));
+    assert!(log_text_matches(
+        "Failed to read third-party-installed.json TypeError: thirdPartyData.map is not a function",
+        "Failed to read third-party-installed.json unexpected-shape"
+    ));
+    // A line the TS wrote whole is compared whole, and a wrong category is not the delta.
+    assert!(log_text_matches(
+        "Incomplete metadata for X",
+        "Incomplete metadata for X"
+    ));
+    assert!(!log_text_matches(
+        "Incomplete metadata for X",
+        "Incomplete metadata for Y"
+    ));
+    assert!(!log_text_matches(
+        "Failed to parse metadata for X: Error: ENOENT: x",
+        "Failed to parse metadata for X: invalid-json"
+    ));
+    assert!(!log_text_matches(
+        "Failed to parse metadata for X: Error: ENOENT: x",
+        "Failed to parse metadata for X: Error: ENOENT: x"
+    ));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What the goldens cannot say
+// ---------------------------------------------------------------------------------------------------------
+
+fn op(rig: &Rig, name: &str, args: &[Value]) -> Result<Value, String> {
+    dispatch_sync(name, args, &rig.ctx)
+}
+
+/// The names of `metadata/` come in byte order whatever order the files were made in (Node's `readdirSync`).
+#[test]
+fn load_games_in_account_takes_the_names_in_byte_order() {
+    let rig = rig("not-installed-windows");
+    let metadata = &rig.ctx.paths.metadata_dir;
+    std::fs::remove_dir_all(metadata).unwrap();
+    std::fs::create_dir_all(metadata).unwrap();
+    // (Names that differ only in case would be one file on a case-insensitive file system.)
+    for name in ["zeta", "Mid", "alpha", "Beta", "a.b", "9nine", "Yank"] {
+        std::fs::write(metadata.join(format!("{name}.json")), "{}").unwrap();
+    }
+    std::fs::write(metadata.join("readme.txt"), "not metadata").unwrap();
+    library::load_games_in_account(&rig.ctx);
+    let names: Vec<String> = rig.ctx.library().all_games.iter().cloned().collect();
+    assert_eq!(
+        names,
+        ["9nine", "Beta", "Mid", "Yank", "a.b", "alpha", "zeta"]
+    );
+}
+
+#[test]
+fn the_games_list_is_the_loaded_library_in_load_order() {
+    let rig = rig("init-two-games");
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    assert_eq!(op(&rig, "legendary_games_list", &[]), Ok(json!([])));
+    for app in ["OracleTwo", "OracleOne"] {
+        op(&rig, "legendary_game_info", &[json!({ "appName": app })]).unwrap();
+    }
+    let list = op(&rig, "legendary_games_list", &[]).unwrap();
+    let titles: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Oracle Two", "Oracle One"]);
+}
+
+#[test]
+fn a_bad_argument_is_the_fixed_text_and_an_app_name_cannot_leave_the_metadata_folder() {
+    let rig = rig("not-installed-windows");
+    let secret = "/Users/someone/secret-profile-path";
+    for name in [
+        "legendary_library_init",
+        "legendary_refresh_installed",
+        "legendary_games_list",
+    ] {
+        for bad in [vec![json!(secret)], vec![json!({ "n": secret })]] {
+            assert_eq!(op(&rig, name, &bad), Err(format!("{name}:bad-args")));
+        }
+    }
+    for name in ["legendary_game_info", "legendary_launch_options"] {
+        let want = Err(format!("{name}:bad-args"));
+        for bad in [
+            vec![],
+            vec![json!(secret)],
+            vec![json!({})],
+            vec![json!({ "appName": 5 })],
+            vec![json!({ "appName": "X", "extra": secret })],
+            vec![json!({ "appName": "X" }), json!(1)],
+            vec![json!({ "appName": "../../outside" })],
+            vec![json!({ "appName": "a/b" })],
+            vec![json!({ "appName": "a\\b" })],
+            vec![json!({ "appName": "a\u{0}b" })],
+        ] {
+            assert_eq!(op(&rig, name, &bad), want, "{bad:?}");
+        }
+    }
+    assert_eq!(
+        op(
+            &rig,
+            "legendary_game_info",
+            &[json!({ "appName": "X", "forceReload": "yes" })]
+        ),
+        Err("legendary_game_info:bad-args".to_string())
+    );
+}
+
+/// T-91-27: a DLC name from a cached install info that climbs out of the metadata folder is not read.
+#[test]
+fn a_dlc_app_name_that_climbs_out_of_the_metadata_folder_is_not_read() {
+    let rig = rig("launch-options");
+    // A file where the climbing name would land: `metadata/../../x.json` is `<legendaryConfig>/x.json`.
+    let outside = rig.ctx.paths.config_dir.parent().unwrap().join("x.json");
+    std::fs::write(
+        &outside,
+        r#"{"metadata":{"customAttributes":{"AdditionalCommandLine":{"value":"-pwned"}}}}"#,
+    )
+    .unwrap();
+    apply_mutation(
+        &rig,
+        &Mutation::Write {
+            rel: "installed.json",
+            text: r#"{"LaunchBase":{"app_name":"LaunchBase","platform":"Windows","executable":"Game.exe"},"../../x":{"app_name":"../../x","executable":""}}"#.to_string(),
+        },
+    );
+    let info = install_info(
+        json!([]),
+        json!([{ "app_name": "../../x", "title": "Climber" }]),
+    );
+    apply_setup(
+        &rig,
+        &[Setup::InstallInfo {
+            app: "LaunchBase",
+            info,
+        }],
+    );
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let options = op(
+        &rig,
+        "legendary_launch_options",
+        &[json!({ "appName": "LaunchBase" })],
+    )
+    .unwrap();
+    assert_eq!(options, json!([]));
+    let logs = rig.recorder.lines.lock().unwrap().clone();
+    assert!(
+        logs.iter().any(|(level, _, text)| *level == Level::Warning
+            && text
+                == "Failed to load DLC metadata for ../../x (base game is LaunchBase): unreadable"),
+        "{logs:?}"
+    );
+}
+
+#[test]
+fn launch_options_need_the_cached_install_info_until_the_runner_path_lands() {
+    let rig = rig("launch-options");
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let ask = || {
+        op(
+            &rig,
+            "legendary_launch_options",
+            &[json!({ "appName": "LaunchBase" })],
+        )
+    };
+    // No cached info: the TS would run `legendary info`, which is 91-13's.
+    assert_eq!(
+        ask(),
+        Err("legendary_launch_options:install-info-not-cached".to_string())
+    );
+    // Fresh, it answers.
+    let info = install_info(
+        json!([{ "name": "Safe Mode", "parameters": "-safe" }]),
+        json!([]),
+    );
+    let stores = apply_setup(
+        &rig,
+        &[Setup::InstallInfo {
+            app: "LaunchBase",
+            info: info.clone(),
+        }],
+    );
+    assert_eq!(
+        ask(),
+        Ok(json!([{ "name": "Safe Mode", "parameters": "-safe" }]))
+    );
+    // Seven hours old: older than the six an entry lives, so it is absent (the TS also deletes it).
+    let store = &stores[0].0;
+    let now = rig.ctx.launch.engine.clock.now_ms();
+    set_in(
+        store,
+        "__timestamp.LaunchBase",
+        Json::Str(js_date_text(now - 7 * 60 * 60 * 1_000)),
+    );
+    assert_eq!(
+        ask(),
+        Err("legendary_launch_options:install-info-not-cached".to_string())
+    );
+    // Five hours old: still fresh.
+    set_in(
+        store,
+        "__timestamp.LaunchBase",
+        Json::Str(js_date_text(now - 5 * 60 * 60 * 1_000)),
+    );
+    assert!(ask().is_ok());
+    // No timestamp: absent, like `CacheStore.get`.
+    store
+        .apply(
+            Op::Delete {
+                key: "__timestamp.LaunchBase".to_string(),
+            },
+            Origin::Rust,
+        )
+        .unwrap();
+    assert_eq!(
+        ask(),
+        Err("legendary_launch_options:install-info-not-cached".to_string())
+    );
+    // An entry with no manifest is not usable either.
+    set_in(
+        store,
+        "__timestamp.LaunchBase",
+        Json::Str(js_date_text(now)),
+    );
+    let mut bare = info;
+    bare.as_object_mut().unwrap().remove("manifest");
+    set_in(store, "LaunchBase", Json::from(bare));
+    assert_eq!(
+        ask(),
+        Err("legendary_launch_options:install-info-not-cached".to_string())
+    );
+}
+
+/// T-91-28: a malformed document is a logged, empty or skipped result, never a panic.
+#[test]
+fn malformed_files_never_panic() {
+    let rig = rig("normal-game");
+    op(&rig, "legendary_library_init", &[]).unwrap();
+    let not_panic = |result: &Result<Value, String>| {
+        assert!(
+            !matches!(result, Err(e) if e.ends_with(":panic")),
+            "{result:?}"
+        );
+    };
+    for text in [
+        "",
+        "[]",
+        "null",
+        "5",
+        "\"text\"",
+        "{}",
+        "{\"metadata\":null}",
+        "{\"metadata\":[]}",
+        "{\"metadata\":{\"categories\":[null]}}",
+        "{\"metadata\":{\"categories\":[],\"releaseInfo\":[null]}}",
+        "{\"metadata\":{\"categories\":[],\"releaseInfo\":[{\"platform\":\"Mac\"}]}}",
+        "{\"metadata\":{\"categories\":[],\"releaseInfo\":[{}],\"title\":5}}",
+        "{\"metadata\":{\"categories\":[],\"releaseInfo\":[{}],\"title\":\"T\",\"keyImages\":[null]}}",
+        "{\"metadata\":{\"categories\":[],\"releaseInfo\":[{}],\"title\":\"T\",\"dlcItemList\":5}}",
+        "\u{feff}{}",
+    ] {
+        apply_mutation(
+            &rig,
+            &Mutation::Write {
+                rel: "metadata/OracleNormal.json",
+                text: text.to_string(),
+            },
+        );
+        not_panic(&op(
+            &rig,
+            "legendary_game_info",
+            &[json!({ "appName": "OracleNormal", "forceReload": true })],
+        ));
+    }
+    for text in ["", "[", "null", "5", "\"abc\"", "[null]", "{\"a\":null}"] {
+        for rel in ["installed.json", "third-party-installed.json"] {
+            apply_mutation(
+                &rig,
+                &Mutation::Write {
+                    rel,
+                    text: text.to_string(),
+                },
+            );
+        }
+        not_panic(&op(&rig, "legendary_refresh_installed", &[]));
+        let _ = third_party::remove_installed_game(&rig.ctx, "OracleNormal");
+        third_party::add_installed_game(&rig.ctx, "OracleNormal", "Mac");
+    }
+    // A directory where a file belongs is an unreadable file, not a crash.
+    let dir = rig.ctx.paths.installed_json.clone();
+    std::fs::remove_file(&dir).unwrap();
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::remove_file(&rig.ctx.paths.third_party_installed_json).unwrap();
+    not_panic(&op(&rig, "legendary_refresh_installed", &[]));
+    assert!(rig.ctx.library().installed_games.is_empty());
 }

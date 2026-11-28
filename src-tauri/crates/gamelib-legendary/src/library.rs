@@ -16,11 +16,11 @@
 //!   `dotted.app.name` (`library--loadgamesinaccount--filenames`).
 
 use gamelib_log::Level;
-use gamelib_store::json::Json;
+use gamelib_store::json::{Json, Obj};
 use gamelib_store::table::row_for_key;
 
 use crate::ctx::{LegendaryCtx, LibraryState};
-use crate::disk::{self, opt_member, Thrown};
+use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
 
 /// `loadGamesInAccount`: the app name of every `metadata/*.json` into `allGames`.
 ///
@@ -120,4 +120,302 @@ pub fn game_info(
         load_file_into(ctx, &mut state, app_name)?;
     }
     Ok(state.library.get(app_name).cloned())
+}
+
+/// `installState(appName, state)`. `true` reloads the file (`loadFile`; the answer is ignored, as in the TS).
+/// `false` marks the loaded entry not installed, with an empty `install`, and drops the installed record; a title
+/// that was never loaded is an exception in the TS (it sets a property of `undefined`) and changes nothing.
+pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Result<(), Thrown> {
+    let mut state = ctx.library();
+    if installed {
+        // This assumes that fileName and appName are same. If that changes, this will break.
+        load_file_into(ctx, &mut state, app_name)?;
+        return Ok(());
+    }
+    let Some(Json::Obj(entry)) = state.library.get_mut(app_name) else {
+        return Err(Thrown);
+    };
+    entry.insert_js("is_installed", Json::Bool(false));
+    entry.insert_js("install", Json::Obj(Obj::new()));
+    state.installed_games.shift_remove(app_name);
+    Ok(())
+}
+
+/// `Array.from(library.values())`: the list `refresh` persists and `getListOfGames` answers.
+pub fn games_list(ctx: &LegendaryCtx) -> Vec<Json> {
+    ctx.library().library.values().cloned().collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The cached install info
+// ---------------------------------------------------------------------------------------------------------
+
+/// How long a `CacheStore` entry lives (`max_value_lifespan` defaults to six hours), in minutes.
+const CACHE_LIFESPAN_MINUTES: f64 = 360.0;
+
+/// Days from 1970-01-01 to a civil date (proleptic Gregorian).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// `new Date(text).getTime()` for the two shapes a cache timestamp can have: the `Date()` text the TS store
+/// writes (`Sun Nov 29 2026 14:03:22 GMT+0100 (Central European Standard Time)`) and an ISO 8601 text. `None`
+/// is `NaN` (any other text): an unreadable timestamp is never "expired", exactly as `NaN > lifespan` is false.
+/// An ISO text without an offset is read as UTC.
+pub fn parse_js_date_ms(text: &str) -> Option<i64> {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let text = text.trim();
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    if let [_, month, day, year, time, zone, ..] = tokens.as_slice() {
+        let month = MONTHS.iter().position(|m| m == month)? as i64 + 1;
+        let offset_minutes = match zone.strip_prefix("GMT")? {
+            "" => 0,
+            o if o.len() == 5 && o.is_ascii() && (o.starts_with('+') || o.starts_with('-')) => {
+                let sign = if o.starts_with('-') { -1 } else { 1 };
+                let hours: i64 = o[1..3].parse().ok()?;
+                let minutes: i64 = o[3..5].parse().ok()?;
+                sign * (hours * 60 + minutes)
+            }
+            _ => return None,
+        };
+        let mut clock = time.split(':');
+        let (h, m, s): (i64, i64, i64) = (
+            clock.next()?.parse().ok()?,
+            clock.next()?.parse().ok()?,
+            clock.next()?.parse().ok()?,
+        );
+        let days = days_from_civil(year.parse().ok()?, month, day.parse().ok()?);
+        return Some(((days * 86_400 + h * 3_600 + m * 60 + s) - offset_minutes * 60) * 1_000);
+    }
+    // ISO: YYYY-MM-DD[THH:mm[:ss[.sss]]][Z|(+|-)HH:mm]
+    let (date, rest) = match text.split_once('T') {
+        Some((date, rest)) => (date, Some(rest)),
+        None => (text, None),
+    };
+    let mut parts = date.split('-');
+    let (year, month, day): (i64, i64, i64) = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    let mut seconds = days_from_civil(year, month, day) * 86_400;
+    let mut millis = 0;
+    if let Some(rest) = rest {
+        let (clock, offset) = match rest.find(['Z', '+', '-']) {
+            Some(at) => rest.split_at(at),
+            None => (rest, ""),
+        };
+        let mut fields = clock.split(':');
+        let h: i64 = fields.next()?.parse().ok()?;
+        let m: i64 = fields.next()?.parse().ok()?;
+        let s_text = fields.next().unwrap_or("0");
+        let (s, fraction) = s_text.split_once('.').unwrap_or((s_text, "0"));
+        let s: i64 = s.parse().ok()?;
+        millis = format!("{fraction:0<3}")[..3].parse::<i64>().ok()?;
+        seconds += h * 3_600 + m * 60 + s;
+        if let Some(sign @ ('+' | '-')) = offset.chars().next() {
+            let (oh, om) = offset[1..].split_once(':')?;
+            let minutes = oh.parse::<i64>().ok()? * 60 + om.parse::<i64>().ok()?;
+            seconds -= if sign == '-' { -minutes } else { minutes } * 60;
+        }
+    }
+    Some(seconds * 1_000 + millis)
+}
+
+/// `legendary_install_info`'s entry for `app_name`, read as `CacheStore.get` reads it: absent when the key or its
+/// `__timestamp.<key>` is missing or empty, and absent once the entry is older than six hours (the TS also deletes
+/// it, a write this module does not make). The entry is returned whole, whether or not it holds a manifest.
+pub fn cached_install_info(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {
+    let row = row_for_key("store_cache/legendary_install_info")?;
+    let path = ctx
+        .launch
+        .engine
+        .paths
+        .user_data
+        .join(&row.dir)
+        .join(format!("{}.json", row.name.as_deref()?));
+    let store = ctx.launch.engine.host.open_row(row, path).ok()?;
+    let entry = store.get(app_name)?;
+    let stamp = store.get(&format!("__timestamp.{app_name}"));
+    if !is_truthy(stamp.as_ref()) {
+        return None;
+    }
+    let written_ms = match stamp.as_ref()? {
+        Json::Str(text) => parse_js_date_ms(text),
+        number @ Json::Num(_) => number.as_f64().map(|n| n as i64),
+        _ => None,
+    };
+    if let Some(written_ms) = written_ms {
+        let elapsed_ms = ctx.launch.engine.clock.now_ms() as i64 - written_ms;
+        if elapsed_ms as f64 / 1_000.0 / 60.0 > CACHE_LIFESPAN_MINUTES {
+            return None;
+        }
+    }
+    Some(entry)
+}
+
+/// Why `launch_options` has no answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchOptionsError {
+    /// There is no cached install info (with a manifest) for the title, so the TS would run `legendary info`.
+    /// That runner path belongs to 91-13; until then the op says so.
+    NotCached,
+    /// A JavaScript exception the TS let escape.
+    Thrown,
+}
+
+/// `getLaunchOptions(appName)` over the cached install info: the options of the game, then one per DLC that is
+/// itself launchable (an installed DLC with an executable) or adds command-line parameters
+/// (`AdditionalCommandLine` of its metadata). A title that is not installed, or is managed by a third-party
+/// launcher, has none.
+pub fn launch_options(ctx: &LegendaryCtx, app_name: &str) -> Result<Vec<Json>, LaunchOptionsError> {
+    let info = game_info(ctx, app_name, false).map_err(|_| LaunchOptionsError::Thrown)?;
+    let install_platform = info
+        .as_ref()
+        .and_then(|i| opt_member(opt_member(Some(i), "install"), "platform").cloned());
+    let managed = info
+        .as_ref()
+        .is_some_and(|i| is_truthy(opt_member(Some(i), "thirdPartyManagedApp")));
+    if !is_truthy(install_platform.as_ref()) || managed {
+        return Ok(Vec::new());
+    }
+
+    // `getInstallInfo`, cached branch.
+    let install_info = cached_install_info(ctx, app_name)
+        .filter(|cache| is_truthy(opt_member(Some(cache), "manifest")))
+        .ok_or(LaunchOptionsError::NotCached)?;
+    ctx.log(Level::Debug, "Using cached install info");
+
+    let thrown = |_: Thrown| LaunchOptionsError::Thrown;
+    let game = member(Some(&install_info), "game").map_err(thrown)?;
+    let Some(Json::Arr(base_options)) = member(game, "launch_options").map_err(thrown)? else {
+        return Err(LaunchOptionsError::Thrown);
+    };
+    let mut options: Vec<Json> = base_options.clone();
+    let Some(Json::Arr(owned_dlc)) = member(game, "owned_dlc").map_err(thrown)? else {
+        return Err(LaunchOptionsError::Thrown);
+    };
+
+    // Some DLCs are also launch-able.
+    for dlc in owned_dlc {
+        let dlc_app = member(Some(dlc), "app_name").map_err(thrown)?;
+        let dlc_title = member(Some(dlc), "title").map_err(thrown)?;
+        // `installedGames.get(dlc.app_name)`: no entry (or one that is falsy) skips the DLC.
+        let installed_info = match dlc_app {
+            Some(Json::Str(name)) => ctx.library().installed_games.get(name).cloned(),
+            _ => None,
+        };
+        if !is_truthy(installed_info.as_ref()) {
+            continue;
+        }
+        // If the DLC itself is executable it is an option of its own, and its AdditionalCommandLine is not
+        // looked at (the one example found, Unreal Editor for Fortnite, suggests so).
+        if is_truthy(opt_member(installed_info.as_ref(), "executable")) {
+            let mut option = Obj::new();
+            option.insert_js("type", Json::Str("dlc".to_string()));
+            if let Some(app) = dlc_app {
+                option.insert_js("dlcAppName", app.clone());
+            }
+            if let Some(title) = dlc_title {
+                option.insert_js("dlcTitle", title.clone());
+            }
+            options.push(Json::Obj(option));
+            continue;
+        }
+
+        // Otherwise, if it specifies additional command-line parameters for the main game, it is a basic option.
+        let Some(Json::Str(dlc_name)) = dlc_app else {
+            continue;
+        };
+        let metadata = match disk::metadata::read_game_metadata(&ctx.paths, dlc_name) {
+            Ok(metadata) => Some(metadata),
+            Err(failure) => {
+                ctx.log(
+                    Level::Warning,
+                    &format!(
+                        "Failed to load DLC metadata for {dlc_name} (base game is {app_name}): {}",
+                        failure.as_str()
+                    ),
+                );
+                None
+            }
+        };
+        // `metadata?.metadata.customAttributes?.AdditionalCommandLine`
+        let Some(document) = non_nullish(metadata.as_ref()) else {
+            continue;
+        };
+        let attributes =
+            member(opt_member(Some(document), "metadata"), "customAttributes").map_err(thrown)?;
+        let command_line = opt_member(attributes, "AdditionalCommandLine");
+        if !is_truthy(command_line) {
+            continue;
+        }
+        let mut option = Obj::new();
+        option.insert_js("type", Json::Str("basic".to_string()));
+        if let Some(title) = dlc_title {
+            option.insert_js("name", title.clone());
+        }
+        if let Some(parameters) = member(command_line, "value").map_err(thrown)? {
+            option.insert_js("parameters", parameters.clone());
+        }
+        options.push(Json::Obj(option));
+    }
+    Ok(options)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_names_come_in_byte_order_whatever_order_the_directory_listed() {
+        let listed = |names: &[&str]| app_names_of(names.iter().map(|n| n.to_string()).collect());
+        let want = vec!["", "Alpha", "Zed", "beta", "dotted.app.name"];
+        for order in [
+            vec![
+                "Zed.json",
+                "beta.json",
+                ".json",
+                "notes.txt",
+                "Alpha.json",
+                "dotted.app.name.json",
+            ],
+            vec![
+                "dotted.app.name.json",
+                "Alpha.json",
+                "notes.txt",
+                ".json",
+                "beta.json",
+                "Zed.json",
+            ],
+        ] {
+            assert_eq!(listed(&order), want, "{order:?}");
+        }
+    }
+
+    #[test]
+    fn a_js_date_text_reads_as_the_instant_it_names() {
+        // 2026-11-29T13:03:22Z, recorded from node (`Date.UTC(2026, 10, 29, 13, 3, 22)`).
+        let utc = 1_795_957_402_000;
+        for text in [
+            "Sun Nov 29 2026 14:03:22 GMT+0100 (Central European Standard Time)",
+            "Sun Nov 29 2026 13:03:22 GMT+0000 (Coordinated Universal Time)",
+            "Sun Nov 29 2026 08:03:22 GMT-0500 (Eastern Standard Time)",
+            "2026-11-29T13:03:22Z",
+            "2026-11-29T13:03:22.000+00:00",
+            "2026-11-29T14:03:22+01:00",
+        ] {
+            assert_eq!(parse_js_date_ms(text), Some(utc), "{text}");
+        }
+        assert_eq!(parse_js_date_ms("1970-01-01"), Some(0));
+        assert_eq!(parse_js_date_ms("not a date"), None);
+        assert_eq!(parse_js_date_ms(""), None);
+    }
 }

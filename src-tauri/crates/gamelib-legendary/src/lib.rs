@@ -19,6 +19,7 @@ pub mod parse;
 pub mod testing;
 
 use ctx::LegendaryCtx;
+use gamelib_store::json::Json;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::Value;
@@ -38,8 +39,11 @@ pub const OPS: &[&str] = &[];
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_game_info",
+    "legendary_games_list",
     "legendary_is_logged_in",
+    "legendary_launch_options",
     "legendary_library_init",
+    "legendary_refresh_installed",
 ];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
@@ -57,8 +61,9 @@ fn test_ops() -> &'static [&'static str] {
     }
 }
 
-/// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread or a
-/// panic (`<op>:panic`).
+/// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread, a panic
+/// (`<op>:panic`) or an op's own fixed failure text (`<op>:failed` where the TypeScript threw,
+/// `legendary_launch_options:install-info-not-cached` until 91-13).
 pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
     let Some(name) = OPS
         .iter()
@@ -107,8 +112,51 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Err(disk::Thrown) => Err(format!("{op}:failed")),
             }
         }
+        // `refreshInstalled`: `installed.json` then the third-party list into the installed map. Arguments
+        // `[]`. Answers `null`.
+        "legendary_refresh_installed" => {
+            decode::<NoArgs>(op, args)?;
+            library::refresh_installed(ctx);
+            Ok(Value::Null)
+        }
+        // `Array.from(library.values())`, the list `refresh` persists and `getListOfGames` answers. Arguments
+        // `[]`. Answers an array of `LegendaryGameInfo`.
+        "legendary_games_list" => {
+            decode::<NoArgs>(op, args)?;
+            Ok(Value::Array(
+                library::games_list(ctx)
+                    .iter()
+                    .map(Json::to_value)
+                    .collect(),
+            ))
+        }
+        // `getLaunchOptions(appName)` over the install info in the `legendary_install_info` store. Arguments
+        // `[{ appName }]`. Answers the launch options array (empty for a title that is not installed or is
+        // managed by a third-party launcher). A title with no cached install info answers
+        // `<op>:install-info-not-cached` until 91-13 gives it the runner path; an exception the TS let escape
+        // answers `<op>:failed`.
+        "legendary_launch_options" => {
+            let a = decode_one::<AppArgs>(op, args)?;
+            if !disk::is_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            match library::launch_options(ctx, &a.app_name) {
+                Ok(options) => Ok(Value::Array(options.iter().map(Json::to_value).collect())),
+                Err(library::LaunchOptionsError::NotCached) => {
+                    Err(format!("{op}:install-info-not-cached"))
+                }
+                Err(library::LaunchOptionsError::Thrown) => Err(format!("{op}:failed")),
+            }
+        }
         _ => Err(format!("unknown op: {op}")),
     }
+}
+
+/// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AppArgs {
+    app_name: String,
 }
 
 /// The argument of `legendary_game_info`. An app name with a path separator or a NUL is `<op>:bad-args`, so it

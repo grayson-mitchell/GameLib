@@ -91,8 +91,11 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         CLI_ONLY_OPS,
         [
             "legendary_game_info",
+            "legendary_games_list",
             "legendary_is_logged_in",
-            "legendary_library_init"
+            "legendary_launch_options",
+            "legendary_library_init",
+            "legendary_refresh_installed"
         ]
     );
 }
