@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 5/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 6/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
 **Wave 1**
@@ -1278,7 +1278,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 91-04-PLAN.md — real install/update/repair/move/import/uninstall transcripts of one small title; EOS size probe
-- [ ] 91-06-PLAN.md — legendary TS oracle harness and scripted runner; golden/argv and golden/classify
+- [x] 91-06-PLAN.md — legendary TS oracle harness and scripted runner; golden/argv and golden/classify
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 91-07-PLAN.md — golden/progress over real transcripts at four fragmentations, CRLF and platform rewrites

@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-04-PLAN.md
+stopped_at: Completed 91-06-PLAN.md
 last_updated: "2026-11-28T12:13:19.085Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 91 execution started
-state_head: 3aa2bc7006fe181361937a8980b52bc237dd8e18
+state_head: 75e7982535e6ef2d5ef0c474a8e55c1194a63142
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 6 of 20
+Plan: 7 of 20
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -1670,7 +1670,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-11-28T12:13:13.453Z
-Stopped at: Completed 91-04-PLAN.md
+Stopped at: Completed 91-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
