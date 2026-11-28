@@ -552,7 +552,23 @@ export default class GOGLibraryManager implements LibraryManager {
    * MAX_REFRESH_PASSES. The cap keeps this inside the bounded-boot-work rule: init() runs
    * refresh() at boot, and a clear on every pass must end in an error, not a loop.
    */
-  async refresh(): Promise<ExecResult> {
+  refresh(): Promise<ExecResult> {
+    // One pass runs at a time: a second pass would call use_in_memory() on apiInfoCache again,
+    // replacing the first pass's batch, and the first pass's commit() or discard() would then
+    // take the second out of in-memory mode. A caller arriving mid-pass (the sidecar's
+    // refreshLibrary handler, a getInstallInfo fallback) waits on the one in flight, restart loop
+    // included, so a refresh asked for after a clear gets the post-clear pass.
+    if (this.refreshInFlight) return this.refreshInFlight
+    const run = this.refreshUntilNoClear().finally(() => {
+      if (this.refreshInFlight === run) this.refreshInFlight = undefined
+    })
+    this.refreshInFlight = run
+    return run
+  }
+
+  private refreshInFlight: Promise<ExecResult> | undefined
+
+  private async refreshUntilNoClear(): Promise<ExecResult> {
     for (let pass = 1; pass <= MAX_REFRESH_PASSES; pass++) {
       const result = await this.refreshPass()
       if (result !== CACHES_CLEARED) return result
@@ -638,6 +654,9 @@ export default class GOGLibraryManager implements LibraryManager {
     let failedFetches = 0
     this.deps.stores.gog.apiInfoCache.use_in_memory() // Prevent blocking operations
     for (const game of filteredApiArray) {
+      // A clear landed: the games fetched so far are about to be thrown away, and the next pass
+      // refetches every one of them, so do not fetch the rest.
+      if (this.cacheClearGeneration() !== clearedAt) break
       let retries = 5
       let fetched = false
       while (retries > 0) {
