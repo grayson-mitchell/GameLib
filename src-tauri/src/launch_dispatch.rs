@@ -1162,7 +1162,8 @@ fn window_raise_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Val
 
 /// The `launch_window_raise` `rustInvoke` arm (88.3-13, D-19, D-21): brings a Wine game's window to the front on macOS. The raise
 /// runs `osascript` as a Helper through the context's spawn seam, at most 12 attempts 1.5 s apart and one 2.5 s settle re-raise
-/// (about 21 s), so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`; the app shutdown ends it. It answers `null`, and a
+/// (about 21 s without a prompt; the `osascript` itself has no limit, since a first run waits on the Automation consent
+/// prompt), so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. It answers `null`, and a
 /// failed `osascript` is a warning line, never an error. There is no sidecar fallback: before [`install`] the answer is
 /// `launch_window_raise:not-ready`.
 pub(crate) fn rpc_launch_window_raise(args: &[Value]) -> Result<Value, String> {

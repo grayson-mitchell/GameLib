@@ -300,7 +300,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 88.3 plan 11: launch_flight_wait is the joiner half of the one Rust single-flight table; it waits for the whole dispatch of the
     // leader it joined (a game session can be hours), and ends on the leader's settle, on the release at sidecar EOF or on the shutdown.
     // launch_flight_begin and launch_flight_end are lookups under one lock and stay bounded. Not dialog channels.
-    'RUST_LAUNCH_FLIGHT_WAIT'
+    'RUST_LAUNCH_FLIGHT_WAIT',
+    // Phase 88.3 plan 13 (WR-08): launch_window_raise runs osascript with no time limit of its own, because a first run waits on the
+    // Automation consent prompt for as long as the person takes; the shutdown token ends it. Not a dialog channel.
+    'RUST_LAUNCH_WINDOW_RAISE'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

@@ -88,6 +88,7 @@ import {
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LAUNCH_WINDOW_RAISE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_DIALOG_MESSAGE,
   RUST_DIALOG_OPEN,
@@ -283,6 +284,12 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the whole dispatch of the leader it joined (a Steam launch or a game session), which can be hours. It ends when the leader settles,
  * when the leader's flight is released because the sidecar went away (the shell answers `abandoned` to every joiner at sidecar EOF)
  * and on the shutdown token. `launch_flight_begin` and `launch_flight_end` are lookups under one lock and stay bounded.
+ *
+ * Twenty-ninth (Phase 88.3, 88.3-13, WR-08 of the 88.3 review): `launch_window_raise` runs `osascript` as a Helper with no time limit of its
+ * own, by design: a first run waits on the Automation consent prompt for as long as the person takes. Its loop is bounded (at most 12 attempts
+ * 1.5 s apart and one 2.5 s settle re-raise, about 21 s without a prompt), but a prompt on the table outlasts any wall-clock value, and a 60 s
+ * cut-off there would log a failed raise while Rust carries on. The shutdown token and the raise's registrant end it, so no entry can outlive
+ * the sidecar.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -337,7 +344,8 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_WAIT
+  RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LAUNCH_WINDOW_RAISE
 ]
 
 /**

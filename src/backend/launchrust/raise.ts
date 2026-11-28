@@ -10,7 +10,9 @@ import type { SpawnAsync } from 'backend/spawnAsync'
  * launch and the common launch (Phase 96). The body of {@link raiseWineWindow} is one returned typed call (D-06); the schedule in
  * `engineWineShimSchedule.test.ts` pins that and the phase that deletes it.
  *
- * The call answers when the raise is over, about 21 s at most, inside the 60 s `rustInvoke` bound.
+ * The call answers when the raise is over: about 21 s at most without a prompt, but the `osascript` it runs has no time limit of its own (a
+ * first run waits on the Automation consent prompt for as long as the person takes), so the channel is unbounded
+ * (`UNBOUNDED_RUST_CHANNELS`) and ends on the raise's own result or the shutdown, never on the 60 s `rustInvoke` bound.
  */
 
 /** One raise, as the `launch_window_raise` zod schema takes it: the pids and names are filtered in Rust (the all-digit pids, the non-empty names). */
