@@ -166,6 +166,30 @@ fn assert_other_spelling_keeps_shared_dir(other: &str) {
     );
 }
 
+/// The mirror of [`assert_other_spelling_keeps_shared_dir`]: `other` names a folder that is not
+/// `common/Studio` on this platform, so removing `Studio` deletes the whole folder.
+#[cfg(unix)]
+fn assert_other_spelling_is_a_different_folder(other: &str) {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa, _v, _s) = setup(&tmp);
+    let studio = sa.join("common/Studio");
+    fs::create_dir_all(&studio).unwrap();
+    put(&sa, "10", "Studio");
+    put(&sa, "11", other);
+    let res = remove_copy(&r, "10", AcfSource::Bottle);
+    assert!(
+        matches!(
+            res,
+            RemoveCopyResult::Removed {
+                manifest_only: false,
+                ..
+            }
+        ),
+        "other installdir {other:?}: expected a full removal, got {res:?}"
+    );
+    assert!(!studio.exists(), "other installdir {other:?}: Studio kept");
+}
+
 #[test]
 fn keeps_shared_dir_when_other_installdir_is_nested() {
     assert_other_spelling_keeps_shared_dir("Studio/GameB");
@@ -185,6 +209,13 @@ fn keeps_shared_dir_when_other_installdir_has_trailing_separator() {
 fn keeps_shared_dir_when_other_installdir_has_dot_prefix() {
     assert_other_spelling_keeps_shared_dir(".\\Studio");
     assert_other_spelling_keeps_shared_dir("./Studio");
+}
+
+/// 80-REVIEW A/WR-01 (D-07): a `.` segment between the folder and a child is skipped, so
+/// `Studio/./GameB` lives in `common/Studio` and is a conflict.
+#[test]
+fn keeps_shared_dir_when_other_installdir_has_dot_segment() {
+    assert_other_spelling_keeps_shared_dir("Studio/./GameB");
 }
 
 #[cfg(windows)]
@@ -207,6 +238,47 @@ fn keeps_shared_dir_when_other_installdir_is_unparseable() {
     ] {
         assert_other_spelling_keeps_shared_dir(other);
     }
+}
+
+/// 80-REVIEW A/WR-01 (D-07): macOS and Windows volumes are case-insensitive by default, so
+/// `studio/GameB` is `common/Studio/GameB` there.
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn case_differing_other_spelling_is_a_conflict() {
+    assert_other_spelling_keeps_shared_dir("studio/GameB");
+    assert_other_spelling_keeps_shared_dir("STUDIO");
+}
+
+/// The negation of the case above: on Linux `studio` and `Studio` are two folders, so the other
+/// manifest does not hold `Studio` and the full removal goes ahead.
+#[cfg(target_os = "linux")]
+#[test]
+fn case_differing_other_spelling_is_distinct_on_linux() {
+    assert_other_spelling_is_a_different_folder("studio/GameB");
+}
+
+/// Win32 strips a trailing dot or space, unix does not: `Studio.` and `Studio ` are folders of
+/// their own there (the negation of the `#[cfg(windows)]` case above).
+#[cfg(unix)]
+#[test]
+fn trailing_dot_or_space_is_distinct_on_unix() {
+    assert_other_spelling_is_a_different_folder("Studio.");
+    assert_other_spelling_is_a_different_folder("Studio ");
+}
+
+/// A NUL cannot name a folder, so the form is unparseable and counts as a conflict.
+#[test]
+fn nul_in_other_installdir_is_a_conflict() {
+    assert_other_spelling_keeps_shared_dir("Stu\0dio");
+    assert_other_spelling_keeps_shared_dir("Studio\0/GameB");
+}
+
+/// An NTFS alternate-data-stream form carries a `:`, which `top_level_segment` rejects, so the
+/// form is unparseable and counts as a conflict.
+#[test]
+fn alternate_data_stream_form_is_a_conflict() {
+    assert_other_spelling_keeps_shared_dir("Studio:stream");
+    assert_other_spelling_keeps_shared_dir("Studio/GameB:stream");
 }
 
 /// A co-installed manifest in a different top-level folder is not a conflict.
