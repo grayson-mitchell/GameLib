@@ -1,0 +1,32 @@
+{
+  "case": "eos--updateInfo--macos-not-installed-skips-the-run",
+  "op": "updateInfo",
+  "seed": null,
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "updateInfo()"
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

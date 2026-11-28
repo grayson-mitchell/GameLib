@@ -1,0 +1,35 @@
+{
+  "case": "eos--getStatus--linux-not-installed",
+  "op": "getStatus",
+  "seed": null,
+  "platform": "linux",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getStatus()",
+      "result": {
+        "isInstalled": false
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

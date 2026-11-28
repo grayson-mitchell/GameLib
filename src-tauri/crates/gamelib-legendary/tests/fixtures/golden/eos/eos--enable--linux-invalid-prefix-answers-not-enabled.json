@@ -1,0 +1,46 @@
+{
+  "case": "eos--enable--linux-invalid-prefix-answers-not-enabled",
+  "op": "enable",
+  "seed": "installed-elsewhere",
+  "platform": "linux",
+  "input": {
+    "gameSettings": {
+      "winePrefix": "<HOME>/prefixes/oracle",
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      }
+    },
+    "setupFiles": {
+      "<HOME>/prefixes/oracle/system.reg": "WINE REGISTRY Version 2\n;; a stand-in user.reg\n"
+    },
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "A prefix folder with no `user.reg` is declined silently: no runner call, `wasEnabled: false` (a FIXME in the TS says to tell the user)."
+    ]
+  },
+  "calls": [
+    {
+      "call": "enable(a65a0afe57db4cd1ae1d3f38e5c536a2)",
+      "result": {
+        "wasEnabled": false
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

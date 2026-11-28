@@ -1,0 +1,41 @@
+{
+  "case": "eos--remove--macos-string-true-is-refused",
+  "op": "remove",
+  "seed": "installed-elsewhere",
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "T-91-24: the destructive remove is gated on `confirmed === true` (the literal); anything else is refused with a warning and no runner call, whatever it would be in a truthiness test."
+    ]
+  },
+  "calls": [
+    {
+      "call": "remove('true')",
+      "result": false
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "EOS Overlay removal refused: confirmation was not the literal `true`"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

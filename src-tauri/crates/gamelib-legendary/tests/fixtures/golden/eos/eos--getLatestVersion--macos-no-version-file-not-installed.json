@@ -1,0 +1,35 @@
+{
+  "case": "eos--getLatestVersion--macos-no-version-file-not-installed",
+  "op": "getLatestVersion",
+  "seed": null,
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "The version file is not created when the overlay isn't installed: the answer is empty with no runner call."
+    ]
+  },
+  "calls": [
+    {
+      "call": "getLatestVersion()",
+      "result": ""
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

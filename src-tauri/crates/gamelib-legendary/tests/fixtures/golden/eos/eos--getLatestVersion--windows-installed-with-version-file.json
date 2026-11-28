@@ -1,0 +1,33 @@
+{
+  "case": "eos--getLatestVersion--windows-installed-with-version-file",
+  "op": "getLatestVersion",
+  "seed": "installed-with-version",
+  "platform": "windows",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getLatestVersion()",
+      "result": "3.4.5-oracle"
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

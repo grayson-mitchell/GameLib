@@ -1,0 +1,101 @@
+{
+  "case": "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line",
+  "op": "isEnabled",
+  "seed": null,
+  "platform": "windows",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "step": "eos-overlay info [--prefix <p>]: the enabled probe, aborted from its observer on `Overlay enabled`",
+        "fragment": "whole",
+        "transcript": {
+          "caseId": "eos-info-windows-registry-no-other-yes",
+          "source": "synthetic",
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Overlay information:\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Installed version: <VERSION>\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Installed path: C:\\Games\\Oracle\\eos_overlay\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Enabled Overlay path: C:\\Games\\Oracle\\eos_overlay\\EOSOverlayRenderer-Win64-Shipping.exe\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Registry key HKLM\\SOFTWARE\\Epic Games\\EOS present: Yes\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Overlay enabled: No\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "Pitfall 13: the same output delivered as one chunk. `Overlay enabled: No` shares a chunk with `present: Yes`, so the `includes('Yes')` test reads true (a quirk kept as recorded, D-15)."
+    ]
+  },
+  "calls": [
+    {
+      "call": "isEnabled(a65a0afe57db4cd1ae1d3f38e5c536a2)",
+      "result": true
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "eos-overlay",
+        "info"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Checking if EOS Overlay is enabled",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": true,
+      "error": null
+    }
+  ],
+  "abortCalls": [
+    "98bc04bc842e4906993fd6d6644ffb8d"
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "case": "eos--isEnabled--linux-vulkan-layer-lines-no",
+  "op": "isEnabled",
+  "seed": null,
+  "platform": "linux",
+  "input": {
+    "gameSettings": {
+      "winePrefix": "<HOME>/prefixes/oracle",
+      "wineVersion": {
+        "type": "wine",
+        "name": "Wine-Oracle",
+        "bin": "/opt/oracle/wine/bin/wine"
+      }
+    },
+    "setupFiles": {
+      "<HOME>/prefixes/oracle/user.reg": "WINE REGISTRY Version 2\n;; a stand-in user.reg\n"
+    },
+    "runnerScript": [
+      {
+        "step": "eos-overlay info [--prefix <p>]: the enabled probe, aborted from its observer on `Overlay enabled`",
+        "fragment": "recorded",
+        "transcript": {
+          "caseId": "eos-info-linux-vulkan-no",
+          "source": "synthetic",
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "chunks": [
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Overlay information:\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Installed path: <HOME>/eos_overlay\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Vulkan overlay layer (64-bit) registered: Yes\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Vulkan overlay layer (32-bit) registered: Yes\n"
+            },
+            {
+              "pipe": "stderr",
+              "text": "[cli] INFO: Overlay enabled: No\n"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "Pitfall 13: the layer lines say `Yes` in their own chunks; only the `Overlay enabled` chunk is read, so the answer is false."
+    ]
+  },
+  "calls": [
+    {
+      "call": "isEnabled(a65a0afe57db4cd1ae1d3f38e5c536a2)",
+      "result": false
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "eos-overlay",
+        "info",
+        "--prefix",
+        "<HOME>/prefixes/oracle"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Checking if EOS Overlay is enabled",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": true,
+      "error": null
+    }
+  ],
+  "abortCalls": [
+    "98bc04bc842e4906993fd6d6644ffb8d"
+  ]
+}

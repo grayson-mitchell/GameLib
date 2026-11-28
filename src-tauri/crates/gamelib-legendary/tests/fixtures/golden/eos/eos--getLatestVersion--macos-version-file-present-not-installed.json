@@ -1,0 +1,33 @@
+{
+  "case": "eos--getLatestVersion--macos-version-file-present-not-installed",
+  "op": "getLatestVersion",
+  "seed": "version-only",
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getLatestVersion()",
+      "result": "3.4.5-oracle"
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

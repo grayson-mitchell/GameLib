@@ -1,0 +1,140 @@
+{
+  "case": "eos--install--macos-aborted-during-the-install-run",
+  "op": "install",
+  "seed": null,
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "step": "eos-overlay install --path <default>, no -y: the size probe, aborted from its observer",
+        "fragment": "recorded",
+        "transcript": "eos-install-size-probe"
+      },
+      {
+        "step": "eos-overlay install -y --path <default>: the install",
+        "fragment": "recorded",
+        "transcript": "eos-install"
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "The renderer cancels (`aborts.call` with the overlay app name) while the `-y` run is delivering output: the run answers `abort: true`, no error is returned and `done` is still sent."
+    ]
+  },
+  "calls": [
+    {
+      "call": "install()"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "eos-overlay",
+        "install",
+        "--path",
+        "<TOOLS>/eos_overlay"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Getting EOS Overlay install size",
+      "logWriters": [],
+      "observes": true
+    },
+    {
+      "commandParts": [
+        "eos-overlay",
+        "install",
+        "-y",
+        "--path",
+        "<TOOLS>/eos_overlay"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Installing EOS Overlay",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing"
+      }
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing"
+      }
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": true,
+      "error": null
+    },
+    {
+      "abort": true,
+      "error": null
+    }
+  ],
+  "abortCalls": [
+    "98bc04bc842e4906993fd6d6644ffb8d",
+    "98bc04bc842e4906993fd6d6644ffb8d"
+  ],
+  "overlayGame": {
+    "setCurrentDownloadSizeCalls": [
+      258998272
+    ]
+  }
+}

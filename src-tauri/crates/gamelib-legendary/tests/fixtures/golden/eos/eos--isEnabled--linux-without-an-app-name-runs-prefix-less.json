@@ -1,0 +1,68 @@
+{
+  "case": "eos--isEnabled--linux-without-an-app-name-runs-prefix-less",
+  "op": "isEnabled",
+  "seed": null,
+  "platform": "linux",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "step": "eos-overlay info [--prefix <p>]: the enabled probe, aborted from its observer on `Overlay enabled`",
+        "fragment": "recorded",
+        "transcript": "eos-info-enabled-yes"
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "`appName` is optional: without one the prefix is null and the probe carries no `--prefix`, even on Linux."
+    ]
+  },
+  "calls": [
+    {
+      "call": "isEnabled()",
+      "result": true
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "eos-overlay",
+        "info"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Checking if EOS Overlay is enabled",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": true,
+      "error": null
+    }
+  ],
+  "abortCalls": [
+    "98bc04bc842e4906993fd6d6644ffb8d"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "case": "eos--getStatus--macos-installed-elsewhere-warns",
+  "op": "getStatus",
+  "seed": "installed-elsewhere",
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getStatus()",
+      "result": {
+        "isInstalled": true,
+        "version": "1.2.3",
+        "install_path": "/Opt/Oracle/eos_overlay"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "EOS Overlay is not installed in default location, permission issues might arise"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

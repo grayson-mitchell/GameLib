@@ -1,0 +1,62 @@
+{
+  "case": "eos--updateInfo--windows-installed-runs-status",
+  "op": "updateInfo",
+  "seed": "installed-elsewhere",
+  "platform": "windows",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "step": "status: the update-info run (the status-json capture answers; its text is not read)",
+        "fragment": "recorded",
+        "transcript": "status-json"
+      }
+    ]
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "updateInfo()"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "status"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Updating EOS Overlay information",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": false,
+      "error": null
+    }
+  ],
+  "abortCalls": []
+}

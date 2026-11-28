@@ -21,7 +21,7 @@
   },
   "meta": {
     "notes": [
-      "The probe is the real 91-04 capture: it ends at the `Download size:` line, whose match aborts the run from its observer (`aborts.call` with the overlay app name). The install run is the synthetic `eos-install` transcript (a real `eos-overlay install -y` never runs, D-28)."
+      "The probe is the real 91-04 capture: it ends at the `Download size:` line, whose match aborts the run from its observer (`aborts.call` with the overlay app name). The install run is the synthetic `eos-install` transcript (a real `eos-overlay install -y` never runs, D-28). `install` sets the size in bytes on the overlay's game entry, and the install run's own `Download size:` line then overwrites it with the MiB figure."
     ]
   },
   "calls": [

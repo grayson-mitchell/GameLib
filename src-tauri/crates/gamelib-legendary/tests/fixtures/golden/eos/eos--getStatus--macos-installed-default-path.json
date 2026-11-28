@@ -1,0 +1,41 @@
+{
+  "case": "eos--getStatus--macos-installed-default-path",
+  "op": "getStatus",
+  "seed": null,
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {
+      "<CONFIG>/overlay_install.json": "{\n  \"version\": \"1.2.3\",\n  \"install_path\": \"<TOOLS>/eos_overlay\"\n}\n"
+    },
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": [
+      "The overlay is installed in `<tools>/eos_overlay`, which depends on the profile: the version file is written by the case (`input.setupFiles`), and no warning is logged."
+    ]
+  },
+  "calls": [
+    {
+      "call": "getStatus()",
+      "result": {
+        "isInstalled": true,
+        "version": "1.2.3",
+        "install_path": "<TOOLS>/eos_overlay"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

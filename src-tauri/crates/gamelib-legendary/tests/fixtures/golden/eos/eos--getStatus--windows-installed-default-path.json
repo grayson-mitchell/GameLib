@@ -1,0 +1,39 @@
+{
+  "case": "eos--getStatus--windows-installed-default-path",
+  "op": "getStatus",
+  "seed": null,
+  "platform": "windows",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {
+      "<CONFIG>/overlay_install.json": "{\n  \"version\": \"1.2.3\",\n  \"install_path\": \"<TOOLS>/eos_overlay\"\n}\n"
+    },
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getStatus()",
+      "result": {
+        "isInstalled": true,
+        "version": "1.2.3",
+        "install_path": "<TOOLS>/eos_overlay"
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}

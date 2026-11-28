@@ -1,0 +1,69 @@
+{
+  "case": "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error",
+  "op": "getLatestVersion",
+  "seed": "installed-elsewhere",
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "step": "status: the update-info run (the status-json capture answers; its text is not read)",
+        "fragment": "recorded",
+        "transcript": "status-json"
+      }
+    ]
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "getLatestVersion()",
+      "result": ""
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "status"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Updating EOS Overlay information",
+      "logWriters": [],
+      "observes": false
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "EOS Overlay information not found after manual update. User is probably not logged in anymore"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": false,
+      "error": null
+    }
+  ],
+  "abortCalls": []
+}

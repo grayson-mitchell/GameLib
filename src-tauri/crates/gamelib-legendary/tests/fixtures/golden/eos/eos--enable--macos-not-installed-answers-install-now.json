@@ -1,0 +1,36 @@
+{
+  "case": "eos--enable--macos-not-installed-answers-install-now",
+  "op": "enable",
+  "seed": null,
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": []
+  },
+  "meta": {
+    "notes": []
+  },
+  "calls": [
+    {
+      "call": "enable(a65a0afe57db4cd1ae1d3f38e5c536a2)",
+      "result": {
+        "wasEnabled": false,
+        "installNow": true
+      }
+    }
+  ],
+  "runnerCalls": [],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [],
+  "bus": [],
+  "logs": [],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [],
+  "abortCalls": []
+}
