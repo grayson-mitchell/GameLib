@@ -176,6 +176,60 @@ async function gameMakerGraphicsDefault(
   }
 }
 
+/** The JSON kind of a value as a warning phrases it, never the value itself. */
+function jsonKind(value: unknown): string {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'a list'
+  switch (typeof value) {
+    case 'string':
+      return 'a string'
+    case 'number':
+      return 'a number'
+    case 'boolean':
+      return 'a boolean'
+    default:
+      return 'an object'
+  }
+}
+
+/** A key as a warning shows it: escaped so a control character cannot break the log line, cut at 64 characters. */
+function shownKey(key: string): string {
+  const escaped = JSON.stringify(key).slice(1, -1)
+  return escaped.length > 64 ? `${escaped.slice(0, 64)}...` : escaped
+}
+
+/**
+ * The tier-1 `envVariables` of a fix as env entries, under the same shape rule as Rust's `known_fix_env` (quick
+ * 261129-cn8). The reader hands the file's value on unchecked, so it is `unknown` here: a value that is not an object
+ * gives no entries and one warning; inside an object a string is kept, a number or boolean is kept as its `String()`
+ * text, and a null, list or object value is dropped with one warning for its key. A warning names the key and the JSON
+ * kind and never a value, so no bridged game gets index keys, `null` or `[object Object]` in its environment.
+ */
+function tier1EnvEntries(appId: string, raw: unknown): EnviromentVariable[] {
+  if (raw === undefined) return []
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    logWarning(
+      `Steam ${appId}: 'envVariables' must be an object of string values, ignoring ${jsonKind(raw)}.`,
+      LogPrefix.Steam
+    )
+    return []
+  }
+  const entries: EnviromentVariable[] = []
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string') {
+      entries.push({ key, value })
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      entries.push({ key, value: String(value) })
+    } else {
+      logWarning(
+        `Steam ${appId}: 'envVariables' value '${shownKey(key)}' must be a string, ignoring ${jsonKind(value)}.`,
+        LogPrefix.Steam
+      )
+    }
+  }
+  return entries
+}
+
 /** What the bridge known-fix applier reaches through a slice (66.1 R3). */
 export type BridgeKnownFixDeps = Pick<ManagerDeps, 'commandRunner'> &
   StatusUpdateDeps &
@@ -345,9 +399,9 @@ export async function applySteamBridgeKnownFixes(
     // GOG's fixes-win precedence. setupWineEnvVars (CX_BOTTLE) still wins, so
     // a fix can never redirect the bottle. options.env would be overridden
     // by setupEnvVars.
-    const tier1Entries = Object.entries(fixes?.envVariables ?? {}).map(
-      ([key, value]) => ({ key, value: String(value) })
-    )
+    // The tier-1 entries follow the shape rule of Rust's `known_fix_env` (quick 261129-cn8): string values only, with
+    // a number or boolean as its `String()` text.
+    const tier1Entries = tier1EnvEntries(appId, fixes?.envVariables)
     const merged = [
       ...(bridgeBottleSettings.enviromentOptions ?? []),
       ...tier1Entries
