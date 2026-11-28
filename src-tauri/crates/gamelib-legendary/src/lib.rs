@@ -1,0 +1,186 @@
+//! The Epic Games services over the legendary runner (Phase 91, STO-01): the config-directory layout, the
+//! legendary-state readers and the runner flows, ported from the TypeScript sidecar. Each plan adds its
+//! modules and ops here.
+//!
+//! Tauri-free, no environment reads, no `keyring`, and a child process only ever through `gamelib-launch`'s
+//! runner (so through `gamelib-proc`). Everything an op needs arrives in [`ctx::LegendaryCtx`]. Every op goes
+//! through [`dispatch`], which answers `unknown op: <op>` for a name in neither [`OPS`] nor [`CLI_ONLY_OPS`].
+//!
+//! This crate may depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`,
+//! `gamelib-engine` and `gamelib-info`; none of them ever depends on it (`cargo tree -i gamelib-legendary`
+//! lists only the CLI).
+
+pub mod ctx;
+pub mod disk;
+
+use ctx::LegendaryCtx;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::Value;
+use std::future::Future;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::pin::Pin;
+use std::sync::OnceLock;
+use std::task::{Context, Poll};
+use tokio::runtime::{Builder, Handle, Runtime};
+
+/// Ops that have an app channel (README section 2). Keep sorted. Empty until 91-14, which puts install and
+/// update here for 91-19's channels; an op moves from [`CLI_ONLY_OPS`] to here in the commit that gives it
+/// an app channel.
+pub const OPS: &[&str] = &[];
+
+/// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
+/// Keep sorted, and disjoint from [`OPS`].
+pub const CLI_ONLY_OPS: &[&str] = &["legendary_is_logged_in"];
+
+/// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
+#[cfg(feature = "testing")]
+pub const TEST_OPS: &[&str] = &["legendary_test_echo", "legendary_test_panic"];
+
+fn test_ops() -> &'static [&'static str] {
+    #[cfg(feature = "testing")]
+    {
+        TEST_OPS
+    }
+    #[cfg(not(feature = "testing"))]
+    {
+        &[]
+    }
+}
+
+/// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread or a
+/// panic (`<op>:panic`).
+pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
+    let Some(name) = OPS
+        .iter()
+        .copied()
+        .chain(CLI_ONLY_OPS.iter().copied())
+        .chain(test_ops().iter().copied())
+        .find(|o| *o == op)
+    else {
+        return Err(format!("unknown op: {op}"));
+    };
+    guarded(name, ctx, route(name, args, ctx)).await
+}
+
+/// Each plan adds its arms here, in step with `OPS` and `CLI_ONLY_OPS`. A bad argument is the fixed
+/// `<op>:bad-args` and never echoes what was sent.
+async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
+    #[cfg(feature = "testing")]
+    if let Some(done) = test_route(op, args) {
+        return done;
+    }
+    match op {
+        // `LegendaryUser.isLoggedIn`: `existsSync(<config>/user.json)`. Arguments `[]`. Answers a boolean.
+        "legendary_is_logged_in" => {
+            decode::<NoArgs>(op, args)?;
+            Ok(Value::Bool(disk::user::is_logged_in(&ctx.paths)))
+        }
+        _ => Err(format!("unknown op: {op}")),
+    }
+}
+
+/// An op that takes no argument: exactly `[]`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoArgs {}
+
+/// The arguments of an op decoded strictly: the whole argument list is the JSON array a struct (or tuple
+/// struct) with `deny_unknown_fields` reads, so a missing, extra or mistyped argument fails. The error is the
+/// fixed `<op>:bad-args`: what the renderer or the CLI sent never reaches it.
+fn decode<T: DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
+    serde_json::from_value(Value::Array(args.to_vec())).map_err(|_| format!("{op}:bad-args"))
+}
+
+/// The one object argument of an op, decoded strictly (the arg structs deny unknown fields).
+#[cfg(feature = "testing")]
+fn decode_one<T: DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
+    let [arg] = args else {
+        return Err(format!("{op}:bad-args"));
+    };
+    serde_json::from_value(arg.clone()).map_err(|_| format!("{op}:bad-args"))
+}
+
+#[cfg(feature = "testing")]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EchoArgs {
+    n: u64,
+}
+
+/// The test-only arms: `echo` proves the strict decode and a success, `panic` the `<op>:panic` arm.
+#[cfg(feature = "testing")]
+fn test_route(op: &str, args: &[Value]) -> Option<Result<Value, String>> {
+    match op {
+        "legendary_test_echo" => Some(decode_one::<EchoArgs>(op, args).map(|a| Value::from(a.n))),
+        "legendary_test_panic" => panic!("test panic"),
+        _ => None,
+    }
+}
+
+/// The op wrapper (D-17): `work` runs holding a `Shutdown` registrant for exactly its lifetime and is raced
+/// against the shutdown token, answering `<op>:shutdown` when cancelled and `<op>:panic` when it panics. Once
+/// shutdown has begun, `work` is not started at all.
+pub async fn guarded<F>(op: &str, ctx: &LegendaryCtx, work: F) -> Result<Value, String>
+where
+    F: Future<Output = Result<Value, String>>,
+{
+    let shutdown = &ctx.launch.engine.shutdown;
+    let _registrant = shutdown.register("legendary");
+    let token = shutdown.token();
+    let work = std::pin::pin!(work);
+    let mut work = CatchUnwind(work);
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => Err(format!("{op}:shutdown")),
+        done = &mut work => match done {
+            Ok(result) => result,
+            Err(()) => Err(format!("{op}:panic")),
+        },
+    }
+}
+
+/// `futures::FutureExt::catch_unwind` for one future, without the crate: a panic in `poll` is an
+/// `Err(())` and the future is never polled again.
+struct CatchUnwind<'a, F>(Pin<&'a mut F>);
+
+impl<F: Future> Future for CatchUnwind<'_, F> {
+    type Output = Result<F::Output, ()>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.get_mut();
+        match catch_unwind(AssertUnwindSafe(|| this.0.as_mut().poll(cx))) {
+            Ok(Poll::Ready(value)) => Poll::Ready(Ok(value)),
+            Ok(Poll::Pending) => Poll::Pending,
+            Err(_) => Poll::Ready(Err(())),
+        }
+    }
+}
+
+/// The crate-owned runtime the synchronous entry point blocks on. Two workers, like the other service
+/// crates': the shell's `rustInvoke` workers may call in concurrently.
+fn runtime() -> Result<&'static Runtime, String> {
+    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            Builder::new_multi_thread()
+                .worker_threads(2)
+                .thread_name("legendary")
+                .enable_all()
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// [`dispatch`] for a plain thread: blocks on the crate's own runtime. Called from inside a tokio
+/// runtime it answers `<op>:wrong-thread` instead of panicking in `block_on`.
+pub fn dispatch_sync(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
+    if Handle::try_current().is_ok() {
+        return Err(format!("{op}:wrong-thread"));
+    }
+    runtime()
+        .map_err(|e| format!("{op}:no-runtime ({e})"))?
+        .block_on(dispatch(op, args, ctx))
+}

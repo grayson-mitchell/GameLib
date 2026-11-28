@@ -1829,6 +1829,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-legendary"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-legendary",
+ "gamelib-log",
+ "gamelib-proc",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "gamelib-legendary-cli"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-legendary",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "serde_json",
+]
+
+[[package]]
 name = "gamelib-log"
 version = "0.1.0"
 dependencies = [

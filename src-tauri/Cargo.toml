@@ -515,5 +515,7 @@ members = [
   "crates/gamelib-launch-cli",
   "crates/gamelib-humble",
   "crates/gamelib-shortcuts",
+  "crates/gamelib-legendary",
+  "crates/gamelib-legendary-cli",
 ]
 resolver = "2"

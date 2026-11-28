@@ -1,0 +1,55 @@
+[package]
+name = "gamelib-legendary"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free Epic Games services over the legendary runner (Phase 91, STO-01): the config-directory layout, the
+# legendary-state readers and the runner flows, from the TypeScript sidecar. No `tauri`, no `keyring` (the shell
+# owns the Keychain), no `shlex` crate (Pitfall 12 in gamelib-launch's Cargo.toml: it disagrees with the npm lexer
+# the argument builders port), and no environment reads: the roots and the snap fact arrive in `LegendaryCtx`.
+# May depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine` and
+# `gamelib-info`; none of them ever depends on this crate (the one-way rule, proved with `cargo tree -i`).
+gamelib-launch = { path = "../gamelib-launch" }
+# The spawn seam for the runner's children (`SpawnClass::Helper`; `Game` only for what must outlive GameLib).
+gamelib-proc = { path = "../gamelib-proc" }
+# Persisted state goes through the one store owner (Phase 85), never file I/O of this crate's own.
+gamelib-store = { path = "../gamelib-store" }
+gamelib-core = { path = "../gamelib-core" }
+gamelib-engine = { path = "../gamelib-engine" }
+gamelib-info = { path = "../gamelib-info" }
+gamelib-log = { path = "../gamelib-log" }
+# `rt-multi-thread` like the other service crates: the shell calls `dispatch_sync` from several plain worker
+# threads, and concurrent `block_on` calls on a current-thread runtime stall.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+# Test seams: the extra dispatch ops that pin the contract (echo, panic) and the launch crate's own seams.
+testing = ["gamelib-launch/testing"]
+# The transcript-replaying stub binary behind the flow tests. Never part of a shipped build: the shell never
+# enables it, and the binary has `required-features`.
+harness = ["testing"]
+
+[[bin]]
+name = "gamelib-legendary-stub"
+path = "src/bin/legendary_stub.rs"
+required-features = ["harness"]
+
+[dev-dependencies]
+gamelib-legendary = { path = ".", features = ["testing", "harness"] }
+gamelib-testutil = { path = "../gamelib-testutil" }
+# The scaffold tests build a `LaunchCtx` the way the launch CLI does.
+gamelib-knownfix = { path = "../gamelib-knownfix" }
+gamelib-wine = { path = "../gamelib-wine" }
+tempfile = "3"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

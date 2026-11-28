@@ -184,7 +184,9 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * gamelib-shortcuts: icns 0.5, the one new crate of the phase (the macOS .icns writer, D-13; default features off so no
  * JPEG 2000 decoder is linked; research Package Legitimacy Audit verdict OK). Its only dependency,
  * byteorder, was already locked, as were reqwest, rustls, url, percent-encoding, regex, jiff,
- * crc32fast, image, tokio, serde and serde_json).
+ * crc32fast, image, tokio, serde and serde_json), and by Phase 91-02 (gamelib-legendary and
+ * gamelib-legendary-cli alone: tokio, serde, serde_json and tempfile were already locked, so no
+ * third-party name enters the tree).
  */
 const CARGO_LOCK_PATH = join(
   __dirname,
@@ -236,7 +238,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "find-msvc-tools", "fixedbitset", "flate2", "fnv", "foldhash", "foreign-types",
   "foreign-types-macros", "foreign-types-shared", "form_urlencoded", "fs_extra", "futures-channel", "futures-core",
   "futures-executor", "futures-io", "futures-lite", "futures-macro", "futures-sink", "futures-task",
-  "futures-util", "gamelib-core", "gamelib-depot", "gamelib-depot-cli", "gamelib-engine", "gamelib-engine-cli", "gamelib-humble", "gamelib-i18n", "gamelib-info", "gamelib-info-cli", "gamelib-knownfix", "gamelib-knownfix-cli", "gamelib-launch", "gamelib-launch-cli", "gamelib-log", "gamelib-proc", "gamelib-safety", "gamelib-scan", "gamelib-scan-cli", "gamelib-shell", "gamelib-shortcuts",
+  "futures-util", "gamelib-core", "gamelib-depot", "gamelib-depot-cli", "gamelib-engine", "gamelib-engine-cli", "gamelib-humble", "gamelib-i18n", "gamelib-info", "gamelib-info-cli", "gamelib-knownfix", "gamelib-knownfix-cli", "gamelib-launch", "gamelib-launch-cli", "gamelib-legendary", "gamelib-legendary-cli", "gamelib-log", "gamelib-proc", "gamelib-safety", "gamelib-scan", "gamelib-scan-cli", "gamelib-shell", "gamelib-shortcuts",
   "gamelib-steamcm", "gamelib-steamcm-cli", "gamelib-steamfiles", "gamelib-steamfiles-cli", "gamelib-steampoll", "gamelib-steampoll-cli", "gamelib-store", "gamelib-store-cli", "gamelib-testutil", "gamelib-wine", "gamelib-wine-cli", "gdk", "gdk-pixbuf",
   "gdk-pixbuf-sys", "gdk-sys", "gdkwayland-sys", "gdkx11", "gdkx11-sys", "generic-array",
   "gethostname", "getrandom", "gilrs", "gilrs-core", "gio", "gio-sys",
