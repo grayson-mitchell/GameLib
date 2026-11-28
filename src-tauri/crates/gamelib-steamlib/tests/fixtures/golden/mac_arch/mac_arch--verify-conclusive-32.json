@@ -1,0 +1,201 @@
+{
+  "tag": "mac-steam-managed",
+  "seed": {
+    "library": [
+      {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false
+      }
+    ],
+    "syncedAt": 1795953540000
+  },
+  "appleSilicon": true,
+  "knownFix32": false,
+  "steps": [
+    {
+      "input": {
+        "op": "verifyMacArchGroundTruth",
+        "source": "native"
+      },
+      "reply": null,
+      "entryAfter": {
+        "runner": "steam",
+        "app_name": "1000",
+        "title": "Test Game 1000",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "/fake/steam/steamapps/common/TestGame",
+          "install_size": "1 MiB",
+          "platform": "Mac",
+          "version": "100"
+        },
+        "canRunOffline": false,
+        "mac_arch": "32"
+      },
+      "metadataEntryAfter": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"mac_arch\":\"32\",\"mac_arch_source\":\"macho\",\"mac_arch_verified\":true}",
+      "metadataFileText": "{\n\t\"1000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"mac_arch\": \"32\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"mac_arch_verified\": true\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+      "emits": [
+        {
+          "channel": "pushGameToLibrary",
+          "args": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false,
+              "mac_arch": "32"
+            }
+          ]
+        },
+        {
+          "channel": "dialog:showMessageBox",
+          "args": [
+            {
+              "title": "gamelib:box.steam.mac32Detected.title",
+              "message": "gamelib:box.steam.mac32Detected.message",
+              "buttons": [
+                "gamelib:box.steam.mac32Detected.confirm",
+                "gamelib:box.cancel"
+              ],
+              "cancelId": 1
+            }
+          ]
+        }
+      ],
+      "rust": [
+        {
+          "channel": "steampoll_mac_arch_verdict",
+          "args": [
+            {
+              "installPath": "/fake/steam/steamapps/common/TestGame"
+            }
+          ],
+          "reply": "32"
+        },
+        {
+          "channel": "knownfix_report_detected",
+          "args": [
+            {
+              "appId": "1000",
+              "key": "macArch",
+              "op": "add",
+              "detector": "macho",
+              "enabled": false
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "storeWrites": [
+        {
+          "store": "store_cache/steam_metadata",
+          "op": "set",
+          "key": "1000"
+        },
+        {
+          "store": "store_cache/steam_metadata",
+          "op": "set",
+          "key": "__timestamp.1000"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "games"
+        },
+        {
+          "store": "store_cache/steam_library",
+          "op": "set",
+          "key": "__timestamp.games"
+        }
+      ],
+      "files": {
+        "steam_library": {
+          "games": [
+            {
+              "runner": "steam",
+              "app_name": "1000",
+              "title": "Test Game 1000",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": true,
+              "install": {
+                "install_path": "/fake/steam/steamapps/common/TestGame",
+                "install_size": "1 MiB",
+                "platform": "Mac",
+                "version": "100"
+              },
+              "canRunOffline": false,
+              "mac_arch": "32"
+            }
+          ],
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 3
+            }
+          },
+          "__timestamp": {
+            "games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_sync": {
+          "syncedAt": 1795953540000,
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "syncedAt": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        },
+        "steam_metadata": {
+          "1000": {
+            "art_cover": "",
+            "art_square": "",
+            "extra": {
+              "reqs": []
+            },
+            "mac_arch": "32",
+            "mac_arch_source": "macho",
+            "mac_arch_verified": true
+          },
+          "__internal__": {
+            "gamelib": {
+              "schemaVersion": 1
+            }
+          },
+          "__timestamp": {
+            "1000": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+          }
+        }
+      },
+      "fileSha256": {
+        "steam_library": "ac9d5690887edb1b4b3052f4eb8b961d9fc49899ebb5b392740c9ad03612cc82",
+        "steam_sync": "57a47827e4c4d78cb8ac77d9a2c6e3f5c0c2655a8880af03c045322a92adbba0",
+        "steam_metadata": "6f288b3af5bc9b6d03744a004e56c1b3cb960f82ad901f1953233f6b73b495e4"
+      }
+    }
+  ]
+}
