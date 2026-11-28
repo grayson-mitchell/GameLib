@@ -378,15 +378,8 @@ export default class NileGameManager implements Game {
       return false
     }
 
-    let exeOverrideFlag: string[] = []
-    if (launchArguments?.type === 'altExe') {
-      exeOverrideFlag = ['--override-exe', launchArguments.executable]
-    } else if (gameSettings.targetExe) {
-      exeOverrideFlag = ['--override-exe', gameSettings.targetExe]
-    }
-
-    // Known-fix launchArgs / exeOverride (quick 261029-mbl). Precedence:
-    // altExe > user targetExe > known-fix exeOverride > default.
+    // nile 1.2.0's launch takes no executable option (quick 261128-r52, r52-D1): its own fuel.json
+    // Main.Command runs. Every source of an override is ignored and logged once.
     const knownFix = await settleKnownFixLaunchOverrides(
       this.id,
       readKnownFixLaunchOverrides(
@@ -396,15 +389,26 @@ export default class NileGameManager implements Game {
         gameInfo.install.install_path
       )
     )
+    const ignoredExeSources: string[] = []
+    if (launchArguments?.type === 'altExe') {
+      ignoredExeSources.push(
+        `the link's alternative executable (${launchArguments.executable})`
+      )
+    }
+    if (gameSettings.targetExe) {
+      ignoredExeSources.push(
+        `the Alternative executable setting (${gameSettings.targetExe})`
+      )
+    }
     if (knownFix.exeOverride) {
-      if (exeOverrideFlag.length) {
-        logInfo(
-          `Known-fix exeOverride for ${this.id} not used, the user's executable setting wins`,
-          LogPrefix.Nile
-        )
-      } else {
-        exeOverrideFlag = ['--override-exe', knownFix.exeOverride]
-      }
+      ignoredExeSources.push(
+        `the known fix's exeOverride (${knownFix.exeOverride})`
+      )
+    }
+    if (ignoredExeSources.length) {
+      void logWriter.logWarning(
+        `Ignoring ${ignoredExeSources.join(' and ')}: nile cannot launch a different executable, so the game's own executable runs`
+      )
     }
 
     let commandEnv = {
@@ -486,7 +490,6 @@ export default class NileGameManager implements Game {
         : ''
 
     const commandParts = nileLaunchCommandParts({
-      exeOverrideFlag,
       wineFlag,
       launchArgumentArgs: launchArgumentsArgs,
       launcherArgs: gameSettings.launcherArgs,
