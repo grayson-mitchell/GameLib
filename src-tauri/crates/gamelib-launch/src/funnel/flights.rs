@@ -2,7 +2,8 @@
 //! point, joins the first launch instead of starting another (WR-03). The Rust twin of `launchSingleFlight.ts`.
 //!
 //! The table is keyed `<runner>:<appName>`, as the TS key is (a colon joins them; D-20 candidate: `('a', 'b:c')`
-//! and `('a:b', 'c')` share one flight, which the closed set of runner names makes unreachable today).
+//! and `('a:b', 'c')` share one flight, which the closed set of runner names makes unreachable for the funnel
+//! and the `launch_flight_*` ops make unreachable by refusing a colon in the runner).
 //!
 //! - **One decision, one lock.** [`LaunchFlights::enter`] decides lead or join under one `Mutex` and never
 //!   awaits while it holds it, so two calls cannot both lead. A caller must call it before its first await.

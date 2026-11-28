@@ -1174,6 +1174,15 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
                 "launch_flight_begin",
                 json!({ "runner": "a/b", "appName": "x" }),
             ),
+            // A colon in the runner would let ('a:b', 'c') share a flight with ('a', 'b:c') (88.3 WR-04).
+            (
+                "launch_flight_begin",
+                json!({ "runner": "a:b", "appName": "c" }),
+            ),
+            (
+                "launch_flight_wait",
+                json!({ "runner": "a:b", "appName": "c" }),
+            ),
             (
                 "launch_flight_begin",
                 json!({ "runner": "steam", "appName": "" }),

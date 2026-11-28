@@ -588,10 +588,12 @@ struct FlightKeyArgs {
 }
 
 /// The key of a flight call: a runner and an app name that pass the id check the kill ops hold ids to. A key is
-/// text the table joins with a colon, never a path.
+/// text the table joins with a colon, never a path, so a runner may not hold a colon: with none in the runner,
+/// the first colon always splits the key the same way and `('a:b', 'c')` cannot share a flight with
+/// `('a', 'b:c')` (88.3 WR-04).
 fn flight_key_arg(call: &Value) -> Option<FlightKeyArgs> {
     let call: FlightKeyArgs = serde_json::from_value(call.clone()).ok()?;
-    (run_id(&call.runner) && run_id(&call.app_name)).then_some(call)
+    (run_id(&call.runner) && !call.runner.contains(':') && run_id(&call.app_name)).then_some(call)
 }
 
 /// The object argument of `launch_flight_end`.
