@@ -88,6 +88,12 @@ const VERSION_BOUNDED: &str = "version-probe-bounded";
 /// GPU had no subsystem ids or no driver, the Rust prints the delta's `rust` word and keeps every line.
 const GPU_FIELD_UNKNOWN: &str = "gpu-field-unknown";
 
+/// The delta kind for a probe that cannot start. The TS rejected the whole read there (so its scenario
+/// scripts nothing past the failing probe); the Rust falls back as a timeout does and goes on. The delta
+/// scripts the probes the TS never reached (each must be `null` in the recorded scenario), appends their
+/// spawns to the recorded ones, and gives the read the Rust now answers in `rust`.
+const SPAWN_FAILURE_FALLS_BACK: &str = "spawn-failure-falls-back";
+
 /// One documented difference between the TS golden and the Rust answer.
 struct Delta {
     id: String,
@@ -95,6 +101,10 @@ struct Delta {
     kind: String,
     rust: Option<Value>,
     programs: Vec<String>,
+    /// `spawn-failure-falls-back`: the scripts for the probes the TS never reached.
+    scripts: Option<Value>,
+    /// `spawn-failure-falls-back`: those probes' spawns, in the golden's own shape.
+    spawns: Vec<Value>,
 }
 
 struct Deltas {
@@ -122,7 +132,8 @@ impl Deltas {
                         "env-inherited",
                         VERSION_DIRECT_SPAWN,
                         VERSION_BOUNDED,
-                        GPU_FIELD_UNKNOWN
+                        GPU_FIELD_UNKNOWN,
+                        SPAWN_FAILURE_FALLS_BACK
                     ]
                     .contains(&kind.as_str()),
                     "unknown delta kind {kind}"
@@ -140,6 +151,8 @@ impl Deltas {
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    scripts: d.get("scripts").cloned(),
+                    spawns: d["spawns"].as_array().cloned().unwrap_or_default(),
                 }
             })
             .collect();
@@ -159,6 +172,16 @@ impl Deltas {
                 && d.kind != GPU_FIELD_UNKNOWN
                 && (d.id == id || (d.kind == "env-inherited" && d.id == "*"))
         })?;
+        self.used.lock().unwrap().insert(at);
+        Some(&self.entries[at])
+    }
+
+    /// The `spawn-failure-falls-back` delta of the case `id`, marked used.
+    fn falls_back(&self, id: &str) -> Option<&Delta> {
+        let at = self
+            .entries
+            .iter()
+            .position(|d| d.kind == SPAWN_FAILURE_FALLS_BACK && d.id == id)?;
         self.used.lock().unwrap().insert(at);
         Some(&self.entries[at])
     }
@@ -213,7 +236,9 @@ impl Deltas {
     /// What the golden says the case's `file` holds, with its documented delta applied.
     fn expected(&self, id: &str, file: &str, want: Value) -> Value {
         match self.find(id, file) {
-            Some(d) if d.kind == "replace" => d.rust.clone().expect("replace needs rust"),
+            Some(d) if d.kind == "replace" || d.kind == SPAWN_FAILURE_FALLS_BACK => {
+                d.rust.clone().expect("replace needs rust")
+            }
             Some(d) => {
                 // `env-inherited`: the spawns of the listed programs add their variables to the
                 // inherited environment instead of replacing it.
@@ -781,7 +806,25 @@ fn caches_of(ctx: &InfoCtx) -> Value {
 fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
     let id = case["id"].as_str().expect("case id");
     let dir = fixtures().join("expected").join(id);
-    let scenario = &case["scenario"];
+    let recorded = &case["scenario"];
+    // A probe that could not start no longer ends the read: answer the probes the TS never reached.
+    let falls_back = deltas.falls_back(id);
+    let mut scenario_with_scripts = recorded.clone();
+    if let Some(d) = falls_back {
+        for (key, script) in d
+            .scripts
+            .as_ref()
+            .and_then(Value::as_object)
+            .expect("a spawn-failure-falls-back delta scripts the probes the TS never reached")
+        {
+            assert!(
+                recorded[key].is_null(),
+                "{id}: the delta scripts {key}, which the TS recorded"
+            );
+            scenario_with_scripts[key] = script.clone();
+        }
+    }
+    let scenario = &scenario_with_scripts;
     let machine = Machine::of(scenario);
     let home_text = machine.home.root().to_string_lossy().into_owned();
     let caches_before = caches_of(&machine.ctx);
@@ -851,15 +894,17 @@ fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
         ));
     }
 
+    let mut recorded_spawns = read_json(&dir.join("spawns.json"));
+    if let Some(d) = falls_back {
+        recorded_spawns
+            .as_array_mut()
+            .expect("spawns.json is an array")
+            .extend(d.spawns.iter().cloned());
+    }
     let want_spawns = deltas.expected(
         id,
         "spawns.json",
-        expected_spawns(
-            &read_json(&dir.join("spawns.json")),
-            deltas,
-            &home_text,
-            scenario,
-        ),
+        expected_spawns(&recorded_spawns, deltas, &home_text, scenario),
     );
     let got_spawns = Value::Array(machine.runner.spawns().iter().map(spawn_shape).collect());
     if want_spawns != got_spawns {

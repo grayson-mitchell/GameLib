@@ -2997,14 +2997,17 @@ mod tests {
     }
 
     #[test]
-    fn a_system_information_read_with_no_runner_fails_with_fixed_text_and_is_not_cached() {
-        // `test_ctx` installs no spawn runner, so the first probe cannot start: the read answers the
-        // program it could not run and nothing else, and a second read tries again.
+    fn a_system_information_read_with_no_runner_answers_the_fallbacks() {
+        // `test_ctx` installs no spawn runner, so no probe can start: the read still answers, with zero
+        // memory and no GPU. The CPU and OS come from the real host, so they are not pinned.
         let home = FakeHome::new("info-dispatch-");
         let ctx = Arc::new(test_ctx(&home, None));
         for _ in 0..2 {
-            let answer = tauri::async_runtime::block_on(system_info_value(Arc::clone(&ctx), true));
-            assert_eq!(answer, Err("getSystemInfo: spawn free failed".to_string()));
+            let answer = tauri::async_runtime::block_on(system_info_value(Arc::clone(&ctx), true))
+                .expect("a probe that cannot start no longer fails the read");
+            assert_eq!(answer["memory"]["total"], json!(0));
+            assert_eq!(answer["memory"]["used"], json!(0));
+            assert_eq!(answer["GPUs"], json!([]));
         }
     }
 
@@ -3020,7 +3023,10 @@ mod tests {
             copy_system_info_with(Some(&ctx), None),
             Err("the clipboard is not ready")
         );
-        // A context whose probes cannot start: the read fails, nothing is written.
+        // A context whose shutdown has begun: the guarded read answers at once with an error, so the
+        // copy fails and nothing is written.
+        let cancelled = Arc::new(test_ctx(&home, None));
+        cancelled.shutdown.token().cancel();
         let written = Arc::new(Mutex::new(Vec::<String>::new()));
         let sink = Arc::clone(&written);
         let writer: ClipboardWriter = Arc::new(move |text| {
@@ -3028,7 +3034,7 @@ mod tests {
             Ok(())
         });
         assert_eq!(
-            copy_system_info_with(Some(&ctx), Some(&writer)),
+            copy_system_info_with(Some(&cancelled), Some(&writer)),
             Err("the system information read failed")
         );
         assert!(written.lock().unwrap().is_empty());

@@ -24,7 +24,7 @@ pub async fn get_memory_info(
     host: &dyn HostFacts,
 ) -> Result<MemoryInfo, ProbeError> {
     match ctx.platform {
-        Platform::Linux => memory_linux(ctx).await,
+        Platform::Linux => Ok(memory_linux(ctx).await),
         Platform::Mac => memory_macos(ctx, host).await,
         Platform::Windows => Ok(memory_windows(host)),
     }
@@ -33,8 +33,10 @@ pub async fn get_memory_info(
 /// `free -b` with `LANG=C` added to the environment, so the labelled line is English whatever the
 /// user's locale. The TS replaced the environment with a copy of its own plus `LANG`; this crate reads
 /// no environment, so the runner adds `LANG` to the one the child inherits (the same variables).
-async fn memory_linux(ctx: &InfoCtx) -> Result<MemoryInfo, ProbeError> {
-    let out = run_probe(
+/// A `free` that cannot start gives zero memory, as a timeout does, and one fixed note: never the
+/// error text (prohibition 1).
+async fn memory_linux(ctx: &InfoCtx) -> MemoryInfo {
+    match run_probe(
         ctx,
         "info.sysinfo.free",
         "free",
@@ -42,12 +44,20 @@ async fn memory_linux(ctx: &InfoCtx) -> Result<MemoryInfo, ProbeError> {
         &[("LANG", "C")],
         false,
     )
-    .await?;
-    let (total, used) = parse_free(&out.stdout);
-    Ok(MemoryInfo {
-        total: to_bytes(total),
-        used: to_bytes(used),
-    })
+    .await
+    {
+        Err(_) => {
+            ctx.note("Could not read memory: free missing or failed");
+            MemoryInfo::default()
+        }
+        Ok(out) => {
+            let (total, used) = parse_free(&out.stdout);
+            MemoryInfo {
+                total: to_bytes(total),
+                used: to_bytes(used),
+            }
+        }
+    }
 }
 
 /// `stdout.match(/^\S*:\s*(\d*)\s*(\d*)/m)`: the first line start from which a run of non-space
