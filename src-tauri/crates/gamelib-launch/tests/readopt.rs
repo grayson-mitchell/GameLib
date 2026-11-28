@@ -19,6 +19,9 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::playtime::iso_string;
 use gamelib_launch::funnel::session::{SessionFacts, SessionGuard};
+use gamelib_launch::game::capture::{
+    capture_file, capture_file_labelled, capture_files_of_launch, create_capture,
+};
 use gamelib_launch::game::readopt::{
     announce, start, start_bounded, start_with_host, READOPT_RECORD_CAP,
 };
@@ -439,10 +442,19 @@ async fn the_sideload_wine_site_finds_its_session() {
     assert_eq!(record.pid, pid);
     assert_eq!(record.runner, "sideload", "the funnel's runner, not `wine`");
     assert_eq!(record.app_name, app);
+    let capture = capture_file_labelled(&app_folder(&home), "wine", app);
+    assert!(
+        capture.exists(),
+        "the capture file lives while the game runs"
+    );
     tokio::time::timeout(LIMIT, run)
         .await
         .expect("the run settles")
         .expect("task");
+    assert!(
+        !capture.exists(),
+        "the Wine arm removes its capture file once the game is over"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -660,6 +672,16 @@ fn write_record(home: &FakeHome, record: &LaunchRecord) -> PathBuf {
     path
 }
 
+/// Plants a few bytes in every capture file `app` (under the sideload runner) may have, and answers them.
+fn plant_captures(home: &FakeHome, app: &str) -> Vec<PathBuf> {
+    let paths = capture_files_of_launch(&app_folder(home), RunnerName::Sideload, app);
+    for path in &paths {
+        create_capture(path).expect("create the capture file");
+        std::fs::write(path, b"game output\n").expect("write the capture file");
+    }
+    paths
+}
+
 /// The stub as a game of its own session that idles until it is ended, with its handle kept by the caller (the
 /// record names the game, and the test, not a funnel, is its parent). Its leader and stamp are the proof.
 fn spawn_idle_game(home: &FakeHome, strays: &mut Strays) -> (GameHandle, u32, u64) {
@@ -743,10 +765,23 @@ async fn a_record_whose_game_is_gone_is_removed_without_playtime() {
     let home = FakeHome::new("readopt-gone-");
     let ctx = ctx_over(&home);
     let path = write_record(&home, &running_record("stubapp", dead_pid(), 12345));
+    let captures = plant_captures(&home, "stubapp");
+    // Another game's capture is not this game's to remove.
+    let other = capture_file(&app_folder(&home), RunnerName::Sideload, "otherapp");
+    create_capture(&other).expect("create the other capture");
 
     let report = start(&ctx);
     assert_eq!((report.adopted, report.removed), (0, 1));
     assert!(!path.exists());
+    assert_eq!(
+        captures.len(),
+        2,
+        "a sideload has a runner and a wine capture"
+    );
+    for capture in &captures {
+        assert!(!capture.exists(), "a game that is gone keeps no capture");
+    }
+    assert!(other.exists(), "another game's capture is untouched");
     assert!(!ctx.registry.games_running());
     assert_eq!(stored(&home, "stubapp", "lastPlayed"), None);
     assert_eq!(stored(&home, "stubapp", "totalPlayed"), None);
@@ -765,12 +800,16 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
     record.killed_at_ms = Some(now_ms());
     record.after_script = Some(after_script(&script, "stubapp"));
     let path = write_record(&home, &record);
+    let captures = plant_captures(&home, "stubapp");
 
     let report = start_with_host(&ctx, &script_host());
     assert_eq!(
         (report.adopted, report.owed_scripts, report.skipped),
         (0, 1, 0)
     );
+    for capture in &captures {
+        assert!(!capture.exists(), "the quit's kill ended the game");
+    }
     wait_async("the owed after script to run", || marker.exists()).await;
     wait_async("the record to be removed after the script", || {
         !path.exists()
@@ -903,11 +942,18 @@ async fn a_stop_of_an_adopted_game_ends_it_through_its_proof() {
     let mut record = running_record("stubapp", pid, stamp);
     record.after_script = Some(after_script(&script, "stubapp"));
     let path = write_record(&home, &record);
+    let captures = plant_captures(&home, "stubapp");
 
     let report = start_with_host(&ctx, &script_host());
     assert_eq!(report.adopted, 1, "{report:?}");
     assert!(ctx.registry.games_running(), "the quit dialog would ask");
     assert!(probe::is_alive(pid));
+    for capture in &captures {
+        assert!(
+            capture.exists(),
+            "a running re-adopted game keeps its capture"
+        );
+    }
 
     let stopped = ctx
         .registry
@@ -919,9 +965,43 @@ async fn a_stop_of_an_adopted_game_ends_it_through_its_proof() {
         !ctx.registry.games_running() && !path.exists() && ctx.sessions.is_empty()
     })
     .await;
+    for capture in &captures {
+        assert!(
+            !capture.exists(),
+            "the proved-over game's capture is removed"
+        );
+    }
     // A Stop is not the quit: play time and the after script, as at the end of a live launch.
     assert!(stored(&home, "stubapp", "lastPlayed").is_some());
     wait_async("the after script", || marker.exists()).await;
+}
+
+/// A watch ended by the shutdown token leaves the game running and its record on disk, so its capture file
+/// stays too: a resumed tail would read from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_adopted_game_keeps_its_capture_when_gamelib_closes_first() {
+    let home = FakeHome::new("readopt-keep-capture-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+    let captures = plant_captures(&home, "stubapp");
+
+    let report = start(&ctx);
+    assert_eq!(report.adopted, 1, "{report:?}");
+    ctx.engine.shutdown.token().cancel();
+    wait_async("the watch to end on the shutdown token", || {
+        !ctx.registry.games_running()
+    })
+    .await;
+    assert!(
+        probe::is_alive(pid),
+        "the shutdown must leave the game running"
+    );
+    assert!(path.exists(), "the record stays for the next start");
+    for capture in &captures {
+        assert!(capture.exists(), "the capture stays while the game runs");
+    }
 }
 
 /// D-31 for a re-adopted game: the quit's kill (`kill_all`) records play time at the kill, marks the record

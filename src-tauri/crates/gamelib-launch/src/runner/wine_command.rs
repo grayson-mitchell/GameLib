@@ -466,7 +466,11 @@ async fn run_game(
     };
     let handle = match ctx.game_spawner.spawn(&spawn) {
         Ok(handle) => handle,
-        Err(e) => return Ran::SpawnFailed(format!("spawn {}: {e}", prepared.program)),
+        Err(e) => {
+            // No game exists, so the empty file the spawn was to fill has nothing to keep for.
+            capture::discard_capture(ctx, &path);
+            return Ran::SpawnFailed(format!("spawn {}: {e}", prepared.program));
+        }
     };
     // The TS wrote the header from `onSpawn`, right after the caller's own `onSpawn`.
     shared.output.spawned(handle.pid);
@@ -510,10 +514,14 @@ async fn run_game(
     match ended {
         // GameLib is going away; the game is left running.
         Ended::Shutdown => Ran::Shutdown,
-        Ended::Finished(status) => Ran::Ended {
-            code: status.and_then(|s| s.code()),
-            stopped: entry.was_killed() || abort.is_cancelled(),
-        },
+        Ended::Finished(status) => {
+            // The tail has drained the file to its end and the game is over: nothing can re-adopt it.
+            capture::discard_capture(ctx, &path);
+            Ran::Ended {
+                code: status.and_then(|s| s.code()),
+                stopped: entry.was_killed() || abort.is_cancelled(),
+            }
+        }
     }
 }
 

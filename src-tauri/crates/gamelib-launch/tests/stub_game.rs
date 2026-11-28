@@ -1546,12 +1546,19 @@ async fn force_quit_survival_then_re_adopt() {
         "the game died with the stand-in shell"
     );
     assert!(path.exists(), "the record outlives the shell");
+    // The capture file outlives it too: a re-adoption may resume from it.
+    let capture = capture_file(&user_data, RunnerName::Sideload, "stubapp");
+    assert!(capture.exists(), "the capture file outlives the shell");
 
     // The next start.
     let recorded = Arc::new(Recorded::default());
     let ctx = ctx_in(&user_data, recorded.clone());
     let report = gamelib_launch::game::readopt::start_with_host(&ctx, &script_host());
     assert_eq!(report.adopted, 1, "{report:?}");
+    assert!(
+        capture.exists(),
+        "a re-adopted game that is running keeps its capture file"
+    );
     assert_eq!(
         (report.removed, report.owed_scripts, report.skipped),
         (0, 0, 0)
@@ -1594,6 +1601,10 @@ async fn force_quit_survival_then_re_adopt() {
     );
     wait_until("the after script's marker", || marker.exists());
     assert!(ctx.sessions.is_empty());
+    assert!(
+        !capture.exists(),
+        "the proved-over game's capture file is removed"
+    );
     assert!(
         lock(&recorded.lines).iter().all(|(_, rotate)| !rotate),
         "no line claimed a rotation"

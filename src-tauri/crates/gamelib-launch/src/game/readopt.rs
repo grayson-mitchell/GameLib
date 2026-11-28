@@ -26,8 +26,11 @@
 //! record `quitKilled`, so the tail only says so and leaves the record for the next start.
 //!
 //! **Not captured (D-09).** A re-adopted game's output is not tailed any more: the game's log gains one fixed line
-//! saying so, appended with no rotation. `.planning/todos/pending/2026-11-27-resume-log-capture-for-a-re-adopted-game-from-its-capture-file.md`
-//! owns the idea of resuming from the capture file.
+//! saying so, appended with no rotation. Its capture file stays on disk while the game runs, and is removed once
+//! the game is proved over: a running record whose game is gone or not ours, a `quitKilled` record, and the exit
+//! watch after `finish_session` (not when the watch ends on the shutdown token, since the game runs on).
+//! `.planning/todos/pending/2026-11-27-resume-log-capture-for-a-re-adopted-game-from-its-capture-file.md`
+//! owns the idea of resuming from the capture file; a resumed tail must drain it before the watch's removal.
 //!
 //! Every line written to `gamelib.log` is fixed text: a count, a word, never a path, a pid or a record's content.
 
@@ -40,6 +43,7 @@ use gamelib_proc::adopt::{identify, AdoptProof, Identity, Member};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
+use super::capture::{capture_files_of_launch, discard_capture};
 use super::end::GROUP_POLL;
 use super::record::{
     is_ours_regular_file, read_record, record_path, remove_record, LaunchRecord, RecordError,
@@ -154,6 +158,15 @@ fn record_names(dir: &Path) -> Vec<String> {
     names
 }
 
+/// Removes every capture file of a launch whose game is proved over. Called only where the game is known to be
+/// over (a record's game gone or not ours, a `quitKilled` record, the exit watch after `finish_session`), never
+/// for a misfiled or unreadable record, whose fields are untrusted.
+fn discard_launch_captures(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) {
+    for path in capture_files_of_launch(&ctx.engine.paths.app_folder, runner, app_name) {
+        discard_capture(ctx, &path);
+    }
+}
+
 fn general(ctx: &LaunchCtx, level: Level, text: &str) {
     ctx.log_sink.general(Prefix::Backend, level, text);
 }
@@ -247,6 +260,8 @@ fn process_record(ctx: &LaunchCtx, host: &RunnerHost, path: &Path, report: &mut 
                     } else {
                         report.skipped += 1;
                     }
+                    // The game is gone either way, so its output has nothing left to be resumed for.
+                    discard_launch_captures(ctx, runner, &record.app_name);
                 }
             }
         }
@@ -265,6 +280,8 @@ fn owed_script(
     path: &Path,
     report: &mut ReadoptReport,
 ) {
+    // The quit's kill ended the game: its output has nothing left to be resumed for.
+    discard_launch_captures(ctx, runner, &record.app_name);
     let Some(args) = record.after_script.clone() else {
         // Owes nothing: its play time was recorded at the quit.
         if remove_record(path).is_ok() {
@@ -453,6 +470,9 @@ async fn watch(
     if !adopted.finish_session(&token, GROUP_POLL).await {
         return;
     }
+    // The game is proved over, whichever branch follows: its capture file is not needed any more. The adopted
+    // entry and the session are still registered, so a new launch of this game cannot have recreated it.
+    discard_launch_captures(&ctx, runner, app_name);
 
     if session.quit_killed() {
         // Play time was recorded at the kill and the record says `quitKilled` (the kill's observer).
