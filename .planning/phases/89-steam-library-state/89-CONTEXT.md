@@ -184,6 +184,17 @@ operator chose these, and each one supersedes the cited decision where they diff
 - **D-29 (scopes D-11):** **Only Rust poll statuses use the run ledger in 89.** The run-token
   ledger orders the statuses that Rust emits. `steamLaunchWatch` and the other TS `gameStatusUpdate`
   emitters keep emitting directly until 90 ports them. The ledger API must let 90 plug them in.
+- **D-30 (reads SC4, operator 2026-11-29):** **Only the event-path TS poll remnants are deleted in
+  89.** Everything that serves the event path goes in this phase. The poll-control modules
+  `library/installPolling.ts`, `library/uninstallPolling.ts` (start/stop), `library/runningPoll.ts`
+  and `pollRust/rustSteamPoll.ts` survive because their callers are Phase 90 TS. Each is a
+  schedule-test row with deleting phase 90, and the 89-21 census (89-19 before the 2026-11-29 plan split) enforces this. ROADMAP SC4 is
+  clarified to match.
+- **D-31 (reads SC1, operator 2026-11-29):** **Update badges keep the pull model.** The renderer
+  still reads `getSteamUpdateInfo` on demand (today's behavior, D-18), while the Rust owner holds the
+  update-state cache with no TS owner. Library, install and session changes are pushed live through
+  `pushGameToLibrary`/`gameStatusUpdate`. No renderer push is added for badges. ROADMAP SC1 is
+  clarified to match.
 
 ### Claude's Discretion
 - The crate: a new `gamelib-steamlib` (+cli) as `82-STATE-OWNERSHIP.md` names it, or modules in

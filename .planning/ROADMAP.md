@@ -193,7 +193,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88.1: Launch builders and prepare steps** — 24/24 plans (20 in 15 waves + 4 gap closure for CR-01); completed 2026-11-28, re-verified passed 8/8 after gap closure (SVC-03 part 2 of 4; D-30)
 - [x] **Phase 88.2: Command runner and game processes** — 31/31 plans (25 in 18 waves + 6 gap closure for G-88.2-1, G-88.2-2); completed 2026-11-28, UAT complete and re-verified passed 13/13 after gap closure (SVC-03 part 3 of 4; D-30)
 - [ ] **Phase 88.3: Launch funnel, re-adoption and the live gate** — not planned (runs the Phase 88 live gate)
-- [ ] **Phase 89: Steam library state** — not planned
+- [ ] **Phase 89: Steam library state** — 21 plans in 17 waves; planned 2026-11-28, revised 2026-11-29 (89-13 and 89-17 split)
 - [ ] **Phase 90: Steam services and TypeScript depot path** — not planned (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
 - [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — not planned (runs the 90/89 live gate)
@@ -1198,10 +1198,63 @@ Plans:
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
   4. `steamPollEventRegistration.ts` and the TS poll remnants and their sidecar registrations are deleted in this phase
 
-**Plans:** 0 plans
+**Plans:** 21 plans in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 89 to break down)
+**Wave 1**
+- [ ] 89-01-PLAN.md — golden harness and golden/poll_events, recorded from the TS handler
+- [ ] 89-02-PLAN.md — close Phase 80 A-WR-01/A-WR-02 with the missing tests; file the D-09 and IN-04 todos
+- [ ] 89-03-PLAN.md — one test seam for every Steam test write to the library
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 89-04-PLAN.md — goldens: Refresh apply, enrichment and the direct write sites
+- [ ] 89-05-PLAN.md — goldens: persist bytes, resume breadcrumbs and reconcile
+- [ ] 89-06-PLAN.md — goldens: Mac arch, update cache and session flags
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 89-07-PLAN.md — gamelib-steamlib owner, install field group and coalesced byte-compatible persistence
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 89-08-PLAN.md — resume and owner_meta field groups: breadcrumbs, Refresh merge, enrichment
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 89-09-PLAN.md — boot hydration, the bounded reconcile and the uninstall observation
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 89-10-PLAN.md — session flags (token registers), the run ledger and the update-state cache
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 89-11-PLAN.md — Mac arch group, one-way frames and the StateSink apply of every poll event
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 89-12-PLAN.md — mirror protocol, op table and the sixteen steamlib native channels
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 89-13-PLAN.md — shell installs the owner: boot open, frames, READY resend, exit flush; opens the no-live-run window (A11)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 89-14-PLAN.md — polls feed the owner in-process; outbox/ack/seq deleted in the crate and the shell
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 89-15-PLAN.md — sidecar read-only mirror, boot pull, one-way listeners; the Phase 80 handler deleted
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 89-16-PLAN.md — install and resume writers to shims
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 89-17-PLAN.md — Refresh, enrichment, reconcile and restore-local writers to shims
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 89-18-PLAN.md — session flags to shims; the native in-flight push deleted
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 89-19-PLAN.md — update-cache and Mac arch writers to shims (badges stay pulled, D-31); the repo-wide write ban
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 89-20-PLAN.md — steam_library/steam_sync TS mirrors deleted; read-only mirror; the 82-STATE-OWNERSHIP amendment; closes the A11 window
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 89-21-PLAN.md — D-25 census (D-30 survivors), design records, ROADMAP SC1/SC4 wording, D-20 sweep and the full gate
 
 ### Phase 90: Steam services and TypeScript depot path
 
