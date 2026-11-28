@@ -6,10 +6,10 @@ current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
 status: executing
 stopped_at: Completed 88.3-21-PLAN.md
-last_updated: "2026-11-28T10:02:08.015Z"
+last_updated: "2026-11-28T10:48:11.479Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: f8d0e81d5c3cc0ea5b5f9b6a18522349deac525c
+state_head: ba6a97c1899c0d3a61a93a584841326b54fa2474
 progress:
   total_phases: 26
   completed_phases: 23
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 22 of 22
 Status: Ready to execute
-Last activity: 2026-11-28 - Completed quick task 261128-v90: Redact every occurrence of a repeated sensitive runner flag in getRunnerCallWithoutCredentials
+Last activity: 2026-11-28 - Completed quick task 261128-vqs: Resume log capture for a re-adopted game from its capture file
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1461,6 +1461,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261128-uwy | Close the stale runWineCommand wrappers-shift todo: the TS runner is gone and the adapter and Rust never touch the caller's list | 2026-11-28 | 7924dc74c | — | [261128-uwy-close-the-stale-runwinecommand-wrappers-](./quick/261128-uwy-close-the-stale-runwinecommand-wrappers-/) |
 | 261128-t6t | Game output capture files are removed once the game is over (both game arms after the tail drains, re-adoption's three proved-over points), kept while re-adoptable; launch files named <label>-<safe tail>-<12 hex SHA-256> so distinct names never collide; todo closed. | 2026-11-28 | 55944d023, 37bd97629, fb3806388 | cargo test -p gamelib-launch green (171 unit, 17 stub_game, 21 readopt, goldens unchanged); fmt + host/Windows clippy clean; planning-gates 12/12 | [261128-t6t-game-output-capture-files-under-launches](./quick/261128-t6t-game-output-capture-files-under-launches/) |
 | 261128-v90 | Redact every occurrence of a repeated sensitive runner flag in getRunnerCallWithoutCredentials | 2026-11-28 | f8d0e81d5 | — | [261128-v90-redact-every-occurrence-of-a-repeated-se](./quick/261128-v90-redact-every-occurrence-of-a-repeated-se/) |
+| 261128-vqs | A re-adopted game's per-game log resumes from the captureOffset in its launch record (RECORD_VERSION 2, v1 reads with no offset) through open_resumable's checks; live tail keeps the offset current (first advance, then ≤ every 5 s, flush on shutdown) under one record write lock; refused file or no offset keeps the D-09 line; todo closed. | 2026-11-28 | 40898a6f0, fd4c2098e, ba6a97c18 | cargo test -p gamelib-launch green (184 unit, 31 readopt, 18 stub_game incl. force_quit_survival_then_re_adopt, goldens); fmt + host/Windows clippy clean; planning-gates 12/12; live check OWED | [261128-vqs-resume-log-capture-for-a-re-adopted-game](./quick/261128-vqs-resume-log-capture-for-a-re-adopted-game/) |
 
 ## Deferred Items
 
