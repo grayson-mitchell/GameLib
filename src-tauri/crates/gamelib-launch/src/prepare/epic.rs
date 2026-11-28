@@ -105,11 +105,16 @@ impl From<FetchError> for StatusFailure {
     }
 }
 
-/// What the TS decision called back: the notification, the unreachable warning or the error line.
+/// What the decision called back: the notification, the unreachable warning, the unlisted-service warning or
+/// the error line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Callback {
     /// `deps.notify()`.
     Notify,
+    /// The status page lists no component named the service, so its status is unknown (the delta
+    /// `epic-status-unlisted-service-is-unknown`, quick 261128-twz). The caller logs one fixed-text warning
+    /// and shows nothing. The TS has no such callback: it called `notify` here.
+    Unlisted,
     /// `deps.onUnreachable(error)`.
     Unreachable,
     /// `deps.onError(error)`, with the category the fixed-text line names.
@@ -235,6 +240,13 @@ pub async fn epic_service_offline(ctx: &LaunchCtx, service: EpicService) -> bool
     match &check.callback {
         None => {}
         Some(Callback::Notify) => notify(ctx, service),
+        Some(Callback::Unlisted) => log_warn(
+            ctx,
+            &format!(
+                "Epic status page does not list {}, treating it as online for this launch/install check",
+                service.name()
+            ),
+        ),
         Some(Callback::Unreachable) => log_warn(
             ctx,
             "Could not reach the Epic status page, treating Epic as offline for this launch/install check",
@@ -319,15 +331,39 @@ mod tests {
     }
 
     #[test]
-    fn a_service_the_page_does_not_list_notifies_and_answers_online() {
-        let data = components(json!([{"name": "Other", "status": "major"}]));
-        assert_eq!(
-            check(&data, EpicService::EpicGamesStore),
-            Check {
-                offline: false,
-                callback: Some(Callback::Notify)
-            }
-        );
+    fn a_service_the_page_does_not_list_is_unknown_and_answers_online() {
+        let unlisted = Check {
+            offline: false,
+            callback: Some(Callback::Unlisted),
+        };
+        let cases = [
+            (
+                "other services only",
+                components(json!([{"name": "Other", "status": "major"}])),
+                EpicService::EpicGamesStore,
+            ),
+            (
+                "an empty list",
+                components(json!([])),
+                EpicService::EpicGamesStore,
+            ),
+            (
+                "a components string",
+                components(json!("Epic Games Store")),
+                EpicService::EpicGamesStore,
+            ),
+            (
+                "another service listed as major",
+                components(json!([
+                    {"name": "Epic Games Store", "status": "major"},
+                    {"name": "Rocket League", "status": "major"}
+                ])),
+                EpicService::Fortnite,
+            ),
+        ];
+        for (what, data, service) in cases {
+            assert_eq!(check(&data, service), unlisted, "{what}");
+        }
     }
 
     #[test]

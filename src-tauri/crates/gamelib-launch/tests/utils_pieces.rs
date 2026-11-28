@@ -7,10 +7,15 @@
 //! case. The online flag is `EngineCtx.online`, the notification goes through a recording `EngineUi` with the
 //! real English catalogue, and the log is a recording `EngineLog`.
 //!
-//! The one documented difference is `epic-status-log-fixed-text` in `deltas.json` (prohibition 1): the TS logged
-//! the error object, so its two log lines end with a JavaScript error text or an error code. Rust's lines are
-//! fixed text with a category (`status(503)`, `unexpected-response`) and never the status URL. Level, line prefix
-//! and count are compared; the suffix is replaced by the rule below.
+//! Two differences are documented in `deltas.json`, and each must be used by a case. The first is
+//! `epic-status-log-fixed-text` (prohibition 1): the TS logged the error object, so its two log lines end with a
+//! JavaScript error text or an error code. Rust's lines are fixed text with a category (`status(503)`,
+//! `unexpected-response`) and never the status URL. Level, line prefix and count are compared; the suffix is
+//! replaced by the rule below. The second is `epic-status-unlisted-service-is-unknown` (quick 261128-twz): the TS
+//! showed the offline notification for a service the status page does not list and answered online, and Rust
+//! treats that as an unknown status. The notification is replaced by one fixed warn line, and the pure
+//! decision's `notify` by `unlisted`. It applies only where the golden's notify-and-online signature and the
+//! recorded components list (the service is not listed) agree, and a case where only one holds fails.
 //!
 //! A count floor lives in this file, so editing the JSON alone cannot lower the bar, and an empty case list
 //! fails.
@@ -86,6 +91,12 @@ const ORACLE_VERSION: &str = "oracle";
 
 /// The delta this slice records: the log lines carry fixed text, not the JavaScript error.
 const FIXED_TEXT_DELTA: &str = "epic-status-log-fixed-text";
+
+/// The delta of quick 261128-twz: an unlisted service is an unknown status, not an offline notice.
+const UNLISTED_DELTA: &str = "epic-status-unlisted-service-is-unknown";
+
+/// The deltas `golden/epic_status/deltas.json` documents, each of which a case must use.
+const EPIC_DELTAS: [&str; 2] = [FIXED_TEXT_DELTA, UNLISTED_DELTA];
 
 /// The codes `EPIC_NETWORK_ERROR_CODES` of `epicServiceStatus.ts` lists, which make a plain errno-style object a
 /// network-level failure.
@@ -328,16 +339,43 @@ fn same_fixed_line(want: &(String, String), got: &(&str, String)) -> bool {
     false
 }
 
-fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> Result<(), String> {
+/// Whether the recorded `components` value is one the decision answers "not listed" for: a string, or an
+/// array with no entry named `service` and no `null` entry (which the TS threw on). Anything else is the error
+/// answer or a listed service, not this delta's.
+fn lists_no_such_service(components: &Value, service: EpicService) -> bool {
+    match components {
+        Value::String(_) => true,
+        Value::Array(entries) => entries.iter().all(|entry| {
+            !entry.is_null() && entry.get("name").and_then(Value::as_str) != Some(service.name())
+        }),
+        _ => false,
+    }
+}
+
+/// The warn line Rust logs for an unlisted service. The text is written here and not imported, so the oracle
+/// stays independent of the code under test.
+fn unlisted_line(service: EpicService) -> (String, String) {
+    (
+        "warn".to_string(),
+        format!(
+            "Epic status page does not list {}, treating it as online for this launch/install check",
+            service.name()
+        ),
+    )
+}
+
+fn replay_is_offline(
+    case: &Value,
+    deltas_used: &mut BTreeSet<&'static str>,
+    unlisted: &mut usize,
+) -> Result<(), String> {
     let id = case["id"].as_str().unwrap();
     let call = &case["call"];
     let dir = golden_dir().join("expected").join(id);
     let online = call["online"].as_bool().unwrap();
     let rig = Rig::new(id, online);
-    let got = runtime().block_on(epic_service_offline(
-        &rig.ctx,
-        service_of(call["type"].as_str().unwrap()),
-    ));
+    let service = service_of(call["type"].as_str().unwrap());
+    let got = runtime().block_on(epic_service_offline(&rig.ctx, service));
 
     let want = read_json(&dir.join("result.json"));
     if want != json!(got) {
@@ -345,6 +383,16 @@ fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> 
     }
 
     let events = read_json(&dir.join("events.json"));
+    // The TS's own absent signature is an online answer with a notification, the one path that did both. The
+    // recorded side is a components list that does not list the service. The delta applies only where both hold.
+    let signature = want == json!(false) && !golden_notifications(&events).is_empty();
+    let recorded = call["reply"]["kind"] == "components"
+        && lists_no_such_service(&call["reply"]["components"], service);
+    if signature != recorded {
+        return Err(format!(
+            "{id}: the golden's notify-and-online signature is {signature} but the recorded components list says an unlisted service is {recorded}"
+        ));
+    }
     let shown: Vec<(String, String)> = rig
         .ui
         .events()
@@ -354,18 +402,23 @@ fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> 
             other => panic!("{id}: an unexpected UI call {other:?}"),
         })
         .collect();
-    if golden_notifications(&events) != shown {
+    let want_notifications = if signature {
+        Vec::new()
+    } else {
+        golden_notifications(&events)
+    };
+    if want_notifications != shown {
         return Err(format!(
-            "{id}: notifications want {:?} got {shown:?}",
-            golden_notifications(&events)
+            "{id}: notifications want {want_notifications:?} got {shown:?}"
         ));
     }
 
     let want_lines = golden_log_lines(&events);
     let got_lines = rig.log.lines();
-    if want_lines.len() != got_lines.len() {
+    let extra = usize::from(signature);
+    if want_lines.len() + extra != got_lines.len() {
         return Err(format!(
-            "{id}: log lines want {want_lines:?} got {got_lines:?}"
+            "{id}: log lines want {want_lines:?} (plus the unlisted warning: {signature}) got {got_lines:?}"
         ));
     }
     for (want, got) in want_lines.iter().zip(got_lines.iter()) {
@@ -374,6 +427,15 @@ fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> 
             return Err(format!("{id}: log line want {want:?} got {got:?}"));
         }
         deltas_used.insert(FIXED_TEXT_DELTA);
+    }
+    if signature {
+        let want = unlisted_line(service);
+        let got = &got_lines[want_lines.len()];
+        if (want.0.as_str(), want.1.as_str()) != (got.0, got.1.as_str()) {
+            return Err(format!("{id}: log line want {want:?} got {got:?}"));
+        }
+        deltas_used.insert(UNLISTED_DELTA);
+        *unlisted += 1;
     }
 
     // The request: the golden's `requests.json` is the one GET (or none), and the replay fails on any request
@@ -435,19 +497,29 @@ fn replay_network_level(case: &Value) -> Result<(), String> {
 fn callback_name(callback: &Callback) -> &'static str {
     match callback {
         Callback::Notify => "notify",
+        // No TS name: this is the delta `epic-status-unlisted-service-is-unknown`'s.
+        Callback::Unlisted => "unlisted",
         Callback::Unreachable => "onUnreachable",
         Callback::Error(_) => "onError",
     }
 }
 
-fn replay_check(case: &Value) -> Result<(), String> {
+fn replay_check(
+    case: &Value,
+    deltas_used: &mut BTreeSet<&'static str>,
+    unlisted: &mut usize,
+) -> Result<(), String> {
     let id = case["id"].as_str().unwrap();
     let mut results = Vec::new();
     let mut events = Vec::new();
-    for (run, entry) in case["call"]["runs"].as_array().unwrap().iter().enumerate() {
-        let service = entry["type"]
+    let runs = case["call"]["runs"].as_array().unwrap();
+    let service_of_run = |entry: &Value| {
+        entry["type"]
             .as_str()
-            .map_or(EpicService::default(), service_of);
+            .map_or(EpicService::default(), service_of)
+    };
+    for (run, entry) in runs.iter().enumerate() {
+        let service = service_of_run(entry);
         let check = if let Some(data) = entry["fetch"].get("resolve") {
             check_epic_service_offline(Ok(data), service)
         } else {
@@ -466,15 +538,40 @@ fn replay_check(case: &Value) -> Result<(), String> {
         return Err(format!("{id}: result want {want} got {results:?}"));
     }
     // The golden's callback events also carry the JavaScript error object; only the name and order compare.
-    let want_events: Vec<Value> = read_json(&dir.join("events.json"))
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| match e["kind"].as_str().unwrap() {
-            "callback" => json!({ "kind": "callback", "name": e["name"] }),
-            _ => e.clone(),
-        })
-        .collect();
+    // A golden `notify` run that answered online is the TS's absent signature. It is rewritten to `unlisted` only
+    // where the recorded components list agrees (the service is not listed); where only one holds, the case fails.
+    let mut want_events: Vec<Value> = Vec::new();
+    let mut current_run = 0usize;
+    for e in read_json(&dir.join("events.json")).as_array().unwrap() {
+        match e["kind"].as_str().unwrap() {
+            "run" => {
+                current_run = e["run"].as_u64().unwrap() as usize;
+                want_events.push(e.clone());
+            }
+            "callback" => {
+                let mut name = e["name"].clone();
+                if name == "notify" {
+                    let entry = &runs[current_run];
+                    let signature = want[current_run] == json!(false);
+                    let recorded = entry["fetch"].get("resolve").is_some_and(|data| {
+                        lists_no_such_service(&data["components"], service_of_run(entry))
+                    });
+                    if signature != recorded {
+                        return Err(format!(
+                            "{id}: run {current_run}: the golden's notify-and-online signature is {signature} but the recorded components list says an unlisted service is {recorded}"
+                        ));
+                    }
+                    if signature {
+                        name = json!("unlisted");
+                        deltas_used.insert(UNLISTED_DELTA);
+                        *unlisted += 1;
+                    }
+                }
+                want_events.push(json!({ "kind": "callback", "name": name }));
+            }
+            _ => want_events.push(e.clone()),
+        }
+    }
     if want_events != events {
         return Err(format!("{id}: events want {want_events:?} got {events:?}"));
     }
@@ -504,6 +601,7 @@ fn every_golden_epic_status_case_replays() {
     let mut failures = Vec::new();
     let mut deltas_used = BTreeSet::new();
     let mut compared = 0usize;
+    let mut unlisted = 0usize;
     for case in cases {
         let op = case["call"]["op"].as_str().unwrap();
         assert!(
@@ -512,16 +610,18 @@ fn every_golden_epic_status_case_replays() {
             case["id"]
         );
         let outcome = match op {
-            "isOffline" => replay_is_offline(case, &mut deltas_used),
+            "isOffline" => replay_is_offline(case, &mut deltas_used, &mut unlisted),
             "networkLevel" => replay_network_level(case),
-            _ => replay_check(case),
+            _ => replay_check(case, &mut deltas_used, &mut unlisted),
         };
         compared += 1;
         if let Err(problem) = outcome {
             failures.push(problem);
         }
     }
-    println!("golden epic_status: compared {compared} floor {EPIC_STATUS_FLOOR}");
+    println!(
+        "golden epic_status: compared {compared} floor {EPIC_STATUS_FLOOR} unlisted {unlisted}"
+    );
     assert!(
         failures.is_empty(),
         "{} case(s) differ:\n{}",
@@ -538,16 +638,18 @@ fn every_golden_epic_status_case_replays() {
         .keys()
         .map(String::as_str)
         .collect();
+    let expected: BTreeSet<&str> = EPIC_DELTAS.into_iter().collect();
     assert_eq!(
-        documented,
-        BTreeSet::from([FIXED_TEXT_DELTA]),
-        "deltas.json documents exactly the fixed-text delta"
+        documented, expected,
+        "deltas.json documents exactly the fixed-text and unlisted-service deltas"
     );
-    assert!(
-        deltas[FIXED_TEXT_DELTA].as_str().unwrap().len() > 40,
-        "a delta without a reason of its own is not documented"
-    );
-    assert_eq!(deltas_used, BTreeSet::from([FIXED_TEXT_DELTA]));
+    for delta in EPIC_DELTAS {
+        assert!(
+            deltas[delta].as_str().unwrap().len() > 40,
+            "{delta}: a delta without a reason of its own is not documented"
+        );
+    }
+    assert_eq!(deltas_used, expected);
 }
 
 #[test]
