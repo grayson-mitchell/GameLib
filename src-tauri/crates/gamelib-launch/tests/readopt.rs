@@ -924,6 +924,50 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
     );
 }
 
+/// 88.3 WR-02: a Play on the game while the owed script runs writes its own `running` record to the same path.
+/// The owed task's cleanup must not remove it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_owed_script_leaves_a_newer_launchs_record_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = FakeHome::new("readopt-owed-new-");
+    let ctx = ctx_over(&home);
+    let marker = home.root().join("owed-ran.txt");
+    let mut record = running_record("stubapp", dead_pid(), 12345);
+    record.state = RecordState::QuitKilled;
+    record.killed_at_ms = Some(now_ms());
+    // The newer launch's record, staged beside the home, then copied over the owed one by the script itself.
+    let newer = running_record("stubapp", std::process::id(), 777);
+    let staged = home.root().join("staged-record.json");
+    write_atomic(&staged, &newer).expect("staged");
+    let script = home.root().join("after.sh");
+    record.after_script = Some(after_script(&script, "stubapp"));
+    let path = write_record(&home, &record);
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncp '{}' '{}'\n: > '{}'\n",
+            staged.display(),
+            path.display(),
+            marker.display()
+        ),
+    )
+    .expect("script");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("mode");
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.owed_scripts, 1);
+    wait_async("the owed after script to run", || marker.exists()).await;
+    // The task's cleanup runs after the script returns: wait for its registrant to go, then look.
+    assert_eq!(
+        ctx.engine.shutdown.drain(Duration::from_secs(5)),
+        Vec::<&'static str>::new()
+    );
+    let kept = read_record(&path).expect("the newer launch's record stays");
+    assert_eq!(kept.state, RecordState::Running);
+    assert_eq!(kept.pid, newer.pid);
+}
+
 /// T-88.3-21: a boot reads at most 64 records and stops at its deadline; the rest stay on disk with one line.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_boot_scan_stops_at_its_record_cap_and_its_deadline() {

@@ -315,10 +315,25 @@ fn owed_script(
         let log = LaunchLog::open_appending(ctx.log_sink.clone(), &record.app_name, runner);
         let end = run_after_script(&ctx, &host, args, &log).await;
         // A script the shutdown stopped is still owed: its record stays for the next start.
-        if end != ScriptEnd::Stopped {
+        if end != ScriptEnd::Stopped && still_the_owed_record(&path, &record) {
             let _ = remove_record(&path);
         }
     });
+}
+
+/// Whether the file at `path` is still the owed record this task started from (the same quit-killed launch).
+/// A Play on the game while the script ran wrote its own `running` record to the same path; that one is the new
+/// launch's and must outlive the script (88.3 WR-02). A file that cannot be read has nothing to protect.
+fn still_the_owed_record(path: &Path, owed: &LaunchRecord) -> bool {
+    match read_record(path) {
+        Ok(now) => {
+            now.state == RecordState::QuitKilled
+                && now.pid == owed.pid
+                && now.stamp == owed.stamp
+                && now.killed_at_ms == owed.killed_at_ms
+        }
+        Err(_) => true,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
