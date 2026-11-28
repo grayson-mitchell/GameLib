@@ -113,38 +113,36 @@ async function enterSteamFlight(
  * The backend re-derives the direct-launch verdict at click time (T-81-24): a game that does not
  * qualify (Steam DRM, not launchable) answers false and nothing is launched. The Steam launch is
  * the thing that was just refused, so there is no Steam fallback here.
+ *
+ * Like Play, a press during Restart Steam now waits the restart out and then runs its own direct
+ * launch (quick 261128-dtg).
  */
 export function dispatchSteamLaunchWithoutSteamOnce(
   deps: LaunchDispatchDeps,
   appName: string
 ): Promise<boolean> {
-  return deps.appRuntime.launchFlights.singleFlightLaunch(
-    'steam',
-    appName,
-    () => notifyAlreadyLaunching(deps, appName),
-    async () => {
-      const game = deps.libraryManagers.steam.getGame(appName)
-      const verdict = await game.getDirectLaunchVerdict()
-      if (!verdict.applies) {
-        logInfo(
-          `dispatchSteamLaunchWithoutSteamOnce: appId ${appName} does not qualify for a direct launch; nothing launched`,
-          LogPrefix.Steam
-        )
-        return false
-      }
-      const launched = await game.launchWithoutSteam()
-      if (!launched) return false
-      try {
-        await addRecentGame(deps, game.getGameInfo())
-      } catch (err) {
-        logWarning(
-          ['dispatchSteamLaunchWithoutSteamOnce: addRecentGame failed:', err],
-          LogPrefix.Steam
-        )
-      }
-      return true
+  return enterSteamFlight(deps, appName, async () => {
+    const game = deps.libraryManagers.steam.getGame(appName)
+    const verdict = await game.getDirectLaunchVerdict()
+    if (!verdict.applies) {
+      logInfo(
+        `dispatchSteamLaunchWithoutSteamOnce: appId ${appName} does not qualify for a direct launch; nothing launched`,
+        LogPrefix.Steam
+      )
+      return false
     }
-  )
+    const launched = await game.launchWithoutSteam()
+    if (!launched) return false
+    try {
+      await addRecentGame(deps, game.getGameInfo())
+    } catch (err) {
+      logWarning(
+        ['dispatchSteamLaunchWithoutSteamOnce: addRecentGame failed:', err],
+        LogPrefix.Steam
+      )
+    }
+    return true
+  })
 }
 
 function notifyAlreadyLaunching(

@@ -54,6 +54,10 @@ import {
 } from '../launchDispatch'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { createFakeLaunchFlightTransport } from 'backend/testUtils/fakeLaunchFlightTransport'
+import {
+  isSteamRestartFlightValue,
+  STEAM_RESTART_FLIGHT_VALUE
+} from '../restartFlightValue'
 
 describe('dispatchSteamLaunch', () => {
   const appId = '999002'
@@ -331,5 +335,139 @@ describe('Phase 81 D-05: the one-shot launch without Steam from the refused-rest
     await expect(b).resolves.toBe(true)
     expect(withoutMock).toHaveBeenCalledTimes(1)
     expect(notifyMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('quick 261128-dtg: a Steam Play that joined Restart Steam now runs its own launch', () => {
+  const appId = '999006'
+  const launchMock = jest.fn()
+  const withoutMock = jest.fn()
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    deps.appRuntime = createTestAppRuntime()
+    launchMock.mockResolvedValue(true)
+    withoutMock.mockResolvedValue(true)
+    addRecentGameMock.mockResolvedValue(undefined)
+    getGameMock.mockReturnValue({
+      launch: (...args: unknown[]) => launchMock(...args),
+      launchWithoutSteam: (...args: unknown[]) => withoutMock(...args),
+      getDirectLaunchVerdict: () => Promise.resolve({ applies: true }),
+      getSettings: () => Promise.resolve({}),
+      getGameInfo: () => ({
+        app_name: appId,
+        title: 'Some Steam Game',
+        runner: 'steam'
+      })
+    })
+  })
+
+  /** Leads the Steam flight the way `restartSteamNowForAdoption` does, until `release()`. */
+  function leadRestart() {
+    let release!: () => void
+    const held = new Promise<void>((res) => {
+      release = res
+    })
+    const settled = deps.appRuntime.launchFlights.singleFlightLaunch(
+      'steam',
+      appId,
+      () => undefined,
+      async () => {
+        await held
+        return STEAM_RESTART_FLIGHT_VALUE
+      }
+    )
+    return { settled, release }
+  }
+
+  it('a Play that joins a restart runs nothing until it settles, then launches once with one notice', async () => {
+    const restart = leadRestart()
+    const play = dispatchSteamLaunch(deps, appId)
+    await new Promise(setImmediate)
+    expect(launchMock).not.toHaveBeenCalled()
+    expect(notifyMock).toHaveBeenCalledTimes(1)
+    restart.release()
+    await expect(play).resolves.toBe(true)
+    expect(launchMock).toHaveBeenCalledTimes(1)
+    expect(addRecentGameMock).toHaveBeenCalledTimes(1)
+    expect(notifyMock).toHaveBeenCalledTimes(1)
+    await expect(restart.settled).resolves.toEqual(STEAM_RESTART_FLIGHT_VALUE)
+  })
+
+  it('two Plays that join one restart launch once after it, one notice per press', async () => {
+    const restart = leadRestart()
+    let resolveLaunch!: (v: boolean) => void
+    launchMock.mockReturnValue(
+      new Promise<boolean>((res) => {
+        resolveLaunch = res
+      })
+    )
+    const a = dispatchSteamLaunch(deps, appId)
+    const b = dispatchSteamLaunch(deps, appId)
+    await new Promise(setImmediate)
+    restart.release()
+    await new Promise(setImmediate)
+    resolveLaunch(true)
+    await expect(a).resolves.toBe(true)
+    await expect(b).resolves.toBe(true)
+    expect(launchMock).toHaveBeenCalledTimes(1)
+    expect(addRecentGameMock).toHaveBeenCalledTimes(1)
+    expect(notifyMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('the one-shot Launch without Steam that joins a restart runs its own direct launch after it', async () => {
+    const restart = leadRestart()
+    const once = dispatchSteamLaunchWithoutSteamOnce(deps, appId)
+    await new Promise(setImmediate)
+    expect(withoutMock).not.toHaveBeenCalled()
+    restart.release()
+    await expect(once).resolves.toBe(true)
+    expect(withoutMock).toHaveBeenCalledTimes(1)
+    expect(launchMock).not.toHaveBeenCalled()
+  })
+
+  it('a Play that joins a Play whose launch failed answers that failure and never enters again', async () => {
+    const table = createFakeLaunchFlightTransport()
+    deps.appRuntime = createTestAppRuntime(table.deps)
+    let resolveLaunch!: (v: boolean) => void
+    launchMock.mockReturnValue(
+      new Promise<boolean>((res) => {
+        resolveLaunch = res
+      })
+    )
+    const a = dispatchSteamLaunch(deps, appId)
+    const b = dispatchSteamLaunch(deps, appId)
+    await new Promise(setImmediate)
+    resolveLaunch(false)
+    await expect(a).resolves.toBe(false)
+    await expect(b).resolves.toBe(false)
+    expect(launchMock).toHaveBeenCalledTimes(1)
+    expect(
+      table.sent.filter((s) => s.channel === 'launch_flight_begin')
+    ).toHaveLength(2)
+  })
+
+  it('the restart value is recognised by its exact shape only', () => {
+    expect(isSteamRestartFlightValue(STEAM_RESTART_FLIGHT_VALUE)).toBe(true)
+    expect(
+      isSteamRestartFlightValue(
+        JSON.parse(JSON.stringify(STEAM_RESTART_FLIGHT_VALUE))
+      )
+    ).toBe(true)
+    for (const other of [
+      true,
+      false,
+      null,
+      undefined,
+      'steamRestart',
+      [],
+      {},
+      { rejected: true },
+      { steamRestart: false },
+      { steamRestart: 'true' },
+      { steamRestart: true, extra: 1 }
+    ]) {
+      expect(isSteamRestartFlightValue(other)).toBe(false)
+    }
   })
 })
