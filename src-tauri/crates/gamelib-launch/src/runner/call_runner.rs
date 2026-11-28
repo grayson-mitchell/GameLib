@@ -1,7 +1,8 @@
 //! `callRunner`'s helper path (88.2-07, D-02, D-21): one store CLI command (legendary, gogdl, nile, comet,
 //! a sideload script) run as a `SpawnClass::Helper` through the context's spawn seam, with no timeout, the
 //! merged environment replacing the inherited one, the credential-free command line logged, every chunk
-//! handed to the caller's log writers and to an observer, and a result built from the last 50 chunks.
+//! handed to the caller's log writers and to an observer, and a result built from the last 50 chunks as the
+//! pipe delivered them (each stream joined and trimmed once, so a token a pipe cut in two reads stays whole).
 //!
 //! A port of `callRunner` in `commandRunner.ts`; the differences are in `golden/runner/deltas.json`.
 //!
@@ -455,7 +456,8 @@ struct Run {
 
 /// The chunk callback of a run: each chunk to the caller's writers (through `sanitizer` when the call
 /// names one), then the observer, then the window. The sanitizer sees the writers' text only; the
-/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`).
+/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`). The window
+/// keeps it raw; a result trims each stream's joined text once (quick 261129-adr).
 fn chunk_callback(
     targets: Arc<Mutex<LogTargets>>,
     sanitizer: Option<LogSanitizer>,
@@ -481,7 +483,7 @@ fn chunk_callback(
             Pipe::Stdout => &stdout,
             Pipe::Stderr => &stderr,
         };
-        lock(window).push_trimmed(text);
+        lock(window).push_raw(text);
     })
 }
 
@@ -576,6 +578,7 @@ impl Run {
             return self.classify_failure(&out.stderr, false);
         }
 
+        // The raw window text, stdout then stderr: the line-scoped rules read the child's own line ends.
         let joined = format!(
             "{}{}",
             lock(&self.stdout).join(""),
@@ -591,7 +594,7 @@ impl Run {
     }
 
     /// The result of a run that ended on its own: a signal and a non-zero exit are errors (a store CLI that
-    /// caught SIGTERM and failed, or an abort when the user cancelled), anything else is the windows' text.
+    /// caught SIGTERM and failed, or an abort when the user cancelled), anything else is each window's text, joined and trimmed once.
     fn settle(&self, code: Option<i32>, signal: Option<i32>) -> ExecResult {
         if let Some(signal) = signal {
             return self.classify_failure(
@@ -605,8 +608,8 @@ impl Run {
             }
         }
         ExecResult {
-            stdout: lock(&self.stdout).join(""),
-            stderr: lock(&self.stderr).join("\n"),
+            stdout: lock(&self.stdout).trimmed_text(),
+            stderr: lock(&self.stderr).trimmed_text(),
             full_command: self.safe_command.clone(),
             error: None,
             abort: None,
@@ -697,6 +700,7 @@ impl Run {
                 }
             }
         };
+        // The raw window text, stdout then stderr: the line-scoped rules read the child's own line ends.
         let joined = format!(
             "{}{}",
             lock(&self.stdout).join(""),
@@ -1425,6 +1429,30 @@ mod tests {
         assert!(written[0].contains("\"access_token\":\"<redacted>\""));
         assert_eq!(*lock(&recorded.streamed), vec![chunk.to_string()]);
         assert_eq!(lock(&stdout).join(""), chunk);
+    }
+
+    /// The result trims each stream's joined text once, so a token cut across two reads keeps its space.
+    #[test]
+    fn a_token_cut_across_two_reads_keeps_its_space_in_each_streams_text() {
+        let recorded = Arc::new(Recorded::default());
+        let stdout = Arc::new(Mutex::new(ChunkWindow::new()));
+        let stderr = Arc::new(Mutex::new(ChunkWindow::new()));
+        let mut sink = chunk_callback(
+            one_runner_writer(),
+            None,
+            recorded.clone(),
+            recorded,
+            stdout.clone(),
+            stderr.clone(),
+        );
+        sink(Pipe::Stdout, "Alpha ");
+        sink(Pipe::Stderr, "err ");
+        sink(Pipe::Stdout, "Game");
+        sink(Pipe::Stderr, "tail\n");
+        assert_eq!(lock(&stdout).trimmed_text(), "Alpha Game");
+        assert_eq!(lock(&stderr).trimmed_text(), "err tail");
+        // The window itself holds each read raw.
+        assert_eq!(lock(&stderr).join("|"), "err |tail\n");
     }
 
     #[test]

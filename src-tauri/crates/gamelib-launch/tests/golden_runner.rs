@@ -33,7 +33,17 @@
 //! recorded files stay as the TS wrote them and the replay rewrites the WANT side (the spawn argv, `fullCommand`,
 //! the writers' header and the general lines) through `tests/ps_oracle/mod.rs`, which calls no `gamelib_launch`
 //! function. `VERBATIM_RUNNER_STRINGS` pins how many recorded strings that is.
+//!
+//! The result's stdout and stderr and the error handler's text are compared under the `result-trimmed-once` delta
+//! (quick 261129-adr): the TS trimmed each chunk as it was pushed to the window, so a token a pipe cut at a space
+//! lost the space (and a stderr cut gained a newline), and stdout read in more than one chunk lost the line
+//! breaks between the reads; Rust keeps the chunks raw and trims each stream's joined text once. The recorded
+//! files stay as the TS wrote them and the replay derives the expected strings from each case's recorded chunks
+//! through `tests/chunk_oracle/mod.rs`, which calls no `gamelib_launch` function. A game-class case stays under
+//! `game-merged-streams`. `TRIM_ONCE_RESULT_STRINGS` and `TRIM_ONCE_ERROR_TEXTS` pin how many recorded strings
+//! that moves.
 
+mod chunk_oracle;
 mod log_oracle;
 mod ps_oracle;
 
@@ -730,6 +740,28 @@ struct Outcome {
 /// Windows form (a Windows process has no SIGTERM to die of), so those cases are counted apart there.
 const NOT_REPLAYABLE_HERE: &str = "not replayable on this host";
 
+/// One step's chunks as the oracle takes them: `(is_stdout, text)` in the order read.
+fn oracle_chunks(step: &Step) -> Vec<(bool, &str)> {
+    step.chunks
+        .iter()
+        .map(|c| (c.stream == "stdout", c.text.as_str()))
+        .collect()
+}
+
+/// Every step of a helper case as its `(recorded, new)` window forms (`result-trimmed-once`).
+fn trim_once_steps(case: &Case) -> Vec<(chunk_oracle::Forms, chunk_oracle::Forms)> {
+    case.script
+        .iter()
+        .map(|step| {
+            let chunks = oracle_chunks(step);
+            (
+                chunk_oracle::recorded_forms(&chunks),
+                chunk_oracle::new_forms(&chunks),
+            )
+        })
+        .collect()
+}
+
 fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     let expected = fixtures().join("golden/runner/expected").join(&case.id);
     if let Some(direct) = &case.direct {
@@ -940,8 +972,8 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
     let norm = |v: &Value| walk(v, &fold_text);
     // `game-merged-streams`: the error handler is given the window's text, which for a game is one stream
-    // read from one file, so it holds the whitespace the helper's per-chunk trim took off between chunks;
-    // a game's text is compared without whitespace.
+    // read from one file, so it holds the whitespace the TS helper's per-chunk trim (what the golden recorded)
+    // took off between chunks; a game's text is compared without whitespace.
     let merged = |text: &str| {
         if is_game {
             text.chars()
@@ -985,16 +1017,28 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             }
         } else {
             let mut want = want.clone();
+            let ended_on_its_own = want.get("error").is_none() && want.get("abort").is_none();
             // `game-merged-streams`: a game's output is one capture file, so a run that ended on its own
-            // answers everything it printed as stdout (trimmed as the window trims it) and no stderr.
-            if is_game && want.get("error").is_none() && want.get("abort").is_none() {
+            // answers everything it printed as stdout (trimmed once, as every result is) and no stderr.
+            if is_game && ended_on_its_own {
                 let printed: String = case
                     .script
                     .get(index)
                     .map(|step| step.chunks.iter().map(|c| c.text.as_str()).collect())
                     .unwrap_or_default();
-                want["stdout"] = Value::String(fold_text(printed.trim()));
+                want["stdout"] = Value::String(fold_text(chunk_oracle::js_trim(&printed)));
                 want["stderr"] = Value::String(String::new());
+            } else if ended_on_its_own {
+                // `result-trimmed-once`: the recorded text is the TS's per-chunk-trimmed window.
+                for (key, kind) in [
+                    ("stdout", chunk_oracle::Kind::Stdout),
+                    ("stderr", chunk_oracle::Kind::Stderr),
+                ] {
+                    let recorded = want[key].as_str().unwrap_or_default().to_string();
+                    let now = chunk_oracle::rewrite(&trim_once_steps(case), kind, &recorded)
+                        .map_err(|why| format!("{id}: {why}"))?;
+                    want[key] = Value::String(now);
+                }
             }
             if got != want {
                 return Err(format!("{id}: result {index} is {got}, want {want}"));
@@ -1114,30 +1158,40 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
         .unwrap_or_default()
         .into_iter()
         .filter(|c| c["seam"] != "searchForExecutableOnPath" && c["seam"] != "commandToArgsArray")
-        .map(|c| match c["seam"].as_str() {
-            Some("abort.create") => {
-                json!(["create", id_class(c["id"].as_str().unwrap_or_default())])
-            }
-            Some("abort.remove") => json!([
-                "remove",
-                id_class(c["id"].as_str().unwrap_or_default()),
-                c["aborted"]
-            ]),
-            _ => {
-                let error = c["error"].as_str().unwrap_or_default();
-                json!([
-                    "error",
-                    if is_spawn_failure(error) {
-                        "<spawn failure>".to_string()
-                    } else {
-                        merged(error)
-                    },
-                    c["appName"],
-                    c["runner"]
-                ])
-            }
+        .map(|c| -> Result<Value, String> {
+            Ok(match c["seam"].as_str() {
+                Some("abort.create") => {
+                    json!(["create", id_class(c["id"].as_str().unwrap_or_default())])
+                }
+                Some("abort.remove") => json!([
+                    "remove",
+                    id_class(c["id"].as_str().unwrap_or_default()),
+                    c["aborted"]
+                ]),
+                _ => {
+                    let error = c["error"].as_str().unwrap_or_default();
+                    json!([
+                        "error",
+                        if is_spawn_failure(error) {
+                            "<spawn failure>".to_string()
+                        } else if is_game {
+                            merged(error)
+                        } else {
+                            // `result-trimmed-once`: the handler is given the raw window text.
+                            chunk_oracle::rewrite(
+                                &trim_once_steps(case),
+                                chunk_oracle::Kind::Error,
+                                error,
+                            )
+                            .map_err(|why| format!("{id}: {why}"))?
+                        },
+                        c["appName"],
+                        c["runner"]
+                    ])
+                }
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     let got_seq: Vec<Value> = recorded_events
         .iter()
         .filter_map(|e| match e {
@@ -1612,6 +1666,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "general-log-paths-and-env-reduced",
         "powershell-verbatim-literals",
         "general-log-launch-form",
+        "result-trimmed-once",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");
@@ -1695,4 +1750,77 @@ fn the_powershell_delta_rewrites_the_recorded_wrapper() {
         "recorded runner strings changed ({cases} cases)"
     );
     assert_eq!(cases, 9, "cases holding a rewritten string");
+}
+
+/// The recorded result strings (a stdout or a stderr) and error-handler texts the `result-trimmed-once` delta
+/// moves in the helper cases (pinned: a different count means the oracle's rules or the recordings moved).
+/// Measured when the delta landed: 5 result strings in 4 cases and 11 error-handler texts in 10 cases.
+const TRIM_ONCE_RESULT_STRINGS: usize = 5;
+const TRIM_ONCE_ERROR_TEXTS: usize = 11;
+
+#[test]
+fn the_trim_once_delta_moves_the_recorded_results() {
+    let (mut results, mut result_cases) = (0usize, 0usize);
+    let (mut errors, mut error_cases) = (0usize, 0usize);
+    let mut nile = None;
+    for case in load_cases() {
+        if case.direct.is_some() || class_of(&case.call_site) == "game" {
+            continue;
+        }
+        let steps = trim_once_steps(&case);
+        let dir = fixtures().join("golden/runner/expected").join(&case.id);
+
+        let mut in_results = 0usize;
+        let recorded = read_json(&dir.join("result.json"));
+        for item in recorded["results"].as_array().cloned().unwrap_or_default() {
+            if item.get("error").is_some() || item.get("abort").is_some() {
+                continue;
+            }
+            for (key, kind) in [
+                ("stdout", chunk_oracle::Kind::Stdout),
+                ("stderr", chunk_oracle::Kind::Stderr),
+            ] {
+                let was = item[key].as_str().unwrap_or_default();
+                let now = chunk_oracle::rewrite(&steps, kind, was).expect("one new form");
+                in_results += usize::from(now != was);
+                if case.id == "runner-transcript-nile-json-split" && key == "stdout" {
+                    nile = Some(now);
+                }
+            }
+        }
+        results += in_results;
+        result_cases += usize::from(in_results > 0);
+
+        let mut in_errors = 0usize;
+        let calls = read_json(&dir.join("calls.json"));
+        for call in calls.as_array().cloned().unwrap_or_default() {
+            if call["seam"] != "errorHandler" {
+                continue;
+            }
+            let was = call["error"].as_str().unwrap_or_default();
+            if is_spawn_failure(was) {
+                continue;
+            }
+            let now = chunk_oracle::rewrite(&steps, chunk_oracle::Kind::Error, was)
+                .expect("one new form");
+            in_errors += usize::from(now != was);
+        }
+        errors += in_errors;
+        error_cases += usize::from(in_errors > 0);
+    }
+    assert_eq!(
+        results, TRIM_ONCE_RESULT_STRINGS,
+        "recorded result strings changed ({result_cases} cases)"
+    );
+    assert_eq!(result_cases, 4, "cases holding a changed result string");
+    assert_eq!(
+        errors, TRIM_ONCE_ERROR_TEXTS,
+        "recorded error-handler texts changed ({error_cases} cases)"
+    );
+    assert_eq!(error_cases, 10, "cases holding a changed error text");
+    let nile = nile.expect("the nile json split case is recorded");
+    assert!(
+        nile.contains("Alpha Game") && nile.contains("Beta Quest"),
+        "{nile}"
+    );
 }

@@ -1,6 +1,7 @@
 //! What the runner writes to and reads from while a child runs: the log hand-off (the caller's log
 //! writers, as typed targets), the log sink they go through, the output sink a caller that watches the
-//! stream is given, and the 50-chunk window the result is built from (88.2-07, D-02, D-30 interim).
+//! stream is given, and the 50-chunk window the result is built from: raw chunks, joined and trimmed once
+//! (88.2-07, D-02, D-30 interim; quick 261129-adr).
 //!
 //! Every log entry here is a `gamelib_log` entry for a typed target, never a path; the sink is the one
 //! seam, so the app writes through `gamelib-log` and a test records.
@@ -188,8 +189,9 @@ impl OutputSink for UiOutputSink {
 /// How many chunks a result keeps.
 pub const WINDOW_CHUNKS: usize = 50;
 
-/// `memoryLog`: the last [`WINDOW_CHUNKS`] chunks (a chunk, not a line and not a byte count; a chunk
-/// may be multi-line, and a run that writes more than 64 KiB in one read keeps all of it).
+/// `memoryLog`: the last [`WINDOW_CHUNKS`] chunks, each as the pipe delivered it (a chunk, not a line and
+/// not a byte count; a chunk may be multi-line, and a run that writes more than 64 KiB in one read keeps
+/// all of it). A result trims the joined text once ([`ChunkWindow::trimmed_text`]), never each chunk.
 #[derive(Debug, Default)]
 pub struct ChunkWindow {
     chunks: VecDeque<String>,
@@ -208,10 +210,11 @@ impl ChunkWindow {
         }
     }
 
-    /// Keeps `chunk` with the whitespace JavaScript's `trim` strips taken off both ends (a blank chunk
-    /// is kept as an empty one, so it still takes a place in the window).
-    pub fn push_trimmed(&mut self, chunk: &str) {
-        self.push_raw(chunk.trim_matches(is_js_space));
+    /// The window oldest first, joined with nothing, then trimmed once at both ends by the whitespace
+    /// JavaScript's `trim` strips. This is a result's text: a token a pipe cut in two reads is whole
+    /// again, and the line breaks between reads are kept (quick 261129-adr).
+    pub fn trimmed_text(&self) -> String {
+        self.join("").trim_matches(is_js_space).to_string()
     }
 
     /// The window oldest first, joined by `separator`.
@@ -248,14 +251,22 @@ mod tests {
     }
 
     #[test]
-    fn a_trimmed_push_strips_js_whitespace_and_keeps_a_blank_chunk_as_a_place() {
+    fn a_token_split_across_chunks_is_whole_again_in_the_trimmed_text() {
         let mut window = ChunkWindow::new();
-        window.push_trimmed("  a\n");
-        window.push_trimmed("\n \n");
-        window.push_trimmed("\u{0085}b\u{FEFF}");
+        window.push_raw("{\"t\": \"Alpha ");
+        window.push_raw("Game\"}\n");
+        assert_eq!(window.trimmed_text(), "{\"t\": \"Alpha Game\"}");
+    }
+
+    #[test]
+    fn the_trimmed_text_trims_the_js_set_once_at_the_two_ends_only() {
+        let mut window = ChunkWindow::new();
+        window.push_raw("\u{FEFF} a\n");
+        window.push_raw("\n");
+        window.push_raw("b \u{0085}");
         assert_eq!(window.len(), 3);
-        // U+0085 is not JS whitespace, U+FEFF is.
-        assert_eq!(window.join("|"), "a||\u{0085}b");
+        // U+FEFF is JS whitespace, U+0085 is not; the inside of the text is not touched.
+        assert_eq!(window.trimmed_text(), "a\n\nb \u{0085}");
     }
 
     #[test]
