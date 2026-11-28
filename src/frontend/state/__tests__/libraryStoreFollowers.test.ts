@@ -273,7 +273,15 @@ describe('a runner-scoped refresh whose store push lands after the RPC response 
  */
 describe('a push refresh after the version-change clear fetches each signed-in store once (quick 261128-u6z)', () => {
   it.each([
-    ['gog', 'gogUsername', 'gogLibrary', 'gog_library', 'games']
+    ['gog', 'gogUsername', 'gogLibrary', 'gog_library', 'games'],
+    [
+      'legendary',
+      'epicUsername',
+      'epicLibrary',
+      'legendary_library',
+      'library'
+    ],
+    ['nile', 'amazonUserId', 'amazonLibrary', 'nile_library', 'library']
   ] as const)(
     '%s: one backend refresh, and the library fills when the push lands',
     async (runner, authKey, stateKey, store, key) => {
