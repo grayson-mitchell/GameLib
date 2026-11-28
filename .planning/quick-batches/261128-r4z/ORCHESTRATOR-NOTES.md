@@ -16,3 +16,9 @@ Decisions needing the user's review:
 - complete + verified: r50 (f95e00a44), r51 (940a6bccb), r52 (f51e7043a), r53 (257d51acb).
 - r54, r55, r56, r57: planned + checked (all passed), NOT executed.
 - Resume: `/gsd-quick-batch --resume 261128-r4z` (isolation none, so it runs sequentially; executor brief in this folder).
+
+## Resumed and finished (2026-11-28, run 3)
+- `quick-batch resume` refused closed: base diverged 60fbb2e19 -> 952f14b28. All 13 intervening commits were this batch's own (isolation none commits to main), so with the user's approval the resume ran without `--current-base-revision`. Tooling gap: under isolation none every resume after a completed item trips this check.
+- r54-r57 executed sequentially and verified (all passed); completed via `quick-batch complete`.
+- Fixed: 261128-r51-PLAN.md carried stray `</content>`/`</invoke>` lines (from 952f14b28), failing planning-envelope-tag-gate.
+- For review: r57's #[cfg(unix)] tests and tighten_dir are uncompiled locally — proof owed to rust-test.yml macOS/ubuntu legs after push. r55: bottleProcessMonitor G8 host-path test fails on Windows only (pre-existing). r56 commit trailer names Sonnet 5.5 (the executor's model).
