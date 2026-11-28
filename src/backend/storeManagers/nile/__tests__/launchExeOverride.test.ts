@@ -10,51 +10,14 @@
  * This suite drives `NileGameManager.launch()` itself and parses the argv it hands to
  * `libraryManagers.nile.runRunnerCommand` against the option set nile actually has.
  *
- * Mock strategy follows gog/__tests__/gogImportGame.test.ts: `resetMocks: true` in this project's jest config
- * means every mock implementation is set up again in beforeEach. Modules that pull process, fs or IPC graphs
- * are mocked; `runnerLaunchArgv`, `shlex`, `compatibility_layers`, the known-fix shims and the engine twin stay
- * real, so the composition under test is the shipped one.
+ * No module is mocked (quick 261128-wyx: the backend-di-ceilings jestMock ratchet admits no new site).
+ * Every collaborator `launch()` calls arrives through the ManagerDeps slice the constructor takes, built
+ * with `createTestManagerDeps` overrides (the pattern `src/backend/__tests__/runnerCallSites.test.ts` uses
+ * for NileGame), plus instance spies on `getGameInfo`, `getSettings` and `isNative`. `resetMocks: true` in
+ * this project's jest config is why every fake and spy is created inside `launchHarness()`. The host
+ * platform does not move the argv: `isNative` is spied, `isWindows` only gates a spread of an empty env
+ * object, and `isLinux` only gates the UMU branch, which no row here reaches.
  */
-
-jest.mock('backend/logger', () => ({
-  LogPrefix: { Nile: 'Nile', Backend: 'Backend' },
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  createGameLogWriter: jest.fn()
-}))
-jest.mock('backend/dialog/dialog', () => ({
-  showDialogBoxModalAuto: jest.fn()
-}))
-jest.mock('i18next', () => ({
-  t: (_key: string, fallback: string) => fallback
-}))
-jest.mock('backend/utils', () => ({
-  sendGameStatusUpdate: jest.fn(),
-  sendProgressUpdate: jest.fn(),
-  moveOnUnix: jest.fn(),
-  moveOnWindows: jest.fn(),
-  shutdownWine: jest.fn()
-}))
-jest.mock('backend/humbleshortcuts/shortcuts', () => ({
-  addShortcuts: jest.fn(),
-  removeShortcuts: jest.fn(),
-  removeNonSteamGame: jest.fn()
-}))
-jest.mock('../setup', () => ({ __esModule: true, default: jest.fn() }))
-jest.mock('backend/storeManagers/storeManagerCommon/umuGameId', () => ({
-  resolveLaunchUmuId: jest.fn()
-}))
-jest.mock('backend/launchrust/runner', () => ({ trackedKill: jest.fn() }))
-jest.mock('backend/storeManagers/storeManagerCommon/bestEffortKill', () => ({
-  bestEffortTrackedKill: jest.fn()
-}))
-jest.mock('backend/constants/environment', () => ({
-  isLinux: false,
-  isMac: false,
-  isWindows: false
-}))
 
 import NileGameManager from '../games'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
