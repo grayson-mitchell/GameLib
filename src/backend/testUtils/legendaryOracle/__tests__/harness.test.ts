@@ -27,7 +27,9 @@ import {
   normalisePaths,
   recordDelta,
   syncManifest,
+  syncSeeds,
   withLegendaryOracleProfile,
+  writeOrCheckSeed,
   writeOrCompareGolden,
   type FragmentMode,
   type LegendaryGoldenOptions
@@ -108,6 +110,60 @@ describe('golden compare and write', () => {
     expect(
       readFileSync(join(root, 'golden', 'argv', 'deltas.json'), 'utf8')
     ).toBe('{\n  "a": "one",\n  "b": "two"\n}\n')
+  })
+})
+
+describe('seeds', () => {
+  let root: string
+  let write: LegendaryGoldenOptions
+  let compare: LegendaryGoldenOptions
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'gamelib-legendary-seed-'))
+    write = { root, mode: 'write' }
+    compare = { root, mode: 'compare' }
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  const files = { 'installed.json': '{}\n', 'metadata/A.json': '{"a":1}\n' }
+
+  it('writes the tree, compares it clean and names a hand edit or a stray file without its content', () => {
+    const dir = writeOrCheckSeed('library', 'one', files, write)
+    expect(dir).toBe(join(root, 'golden', 'library', 'seed', 'one'))
+    expect(writeOrCheckSeed('library', 'one', files, compare)).toBe(dir)
+    writeFileSync(join(dir, 'installed.json'), '{"edited":true}\n')
+    expect(() => writeOrCheckSeed('library', 'one', files, compare)).toThrow(
+      /one: installed\.json differs/
+    )
+    writeFileSync(join(dir, 'installed.json'), files['installed.json'])
+    writeFileSync(join(dir, 'extra.json'), '{}')
+    expect(() => writeOrCheckSeed('library', 'one', files, compare)).toThrow(
+      /one: the committed files differ/
+    )
+  })
+
+  it('refuses a seed with no file, an unsafe seed id and an unsafe path', () => {
+    expect(() => writeOrCheckSeed('library', 'none', {}, write)).toThrow(
+      /no file/
+    )
+    expect(() => writeOrCheckSeed('library', '../x', files, write)).toThrow(
+      /not a plain name/
+    )
+    for (const bad of ['../x', '/abs', 'a//b', 'a\\b', './x']) {
+      expect(() =>
+        writeOrCheckSeed('library', 'bad', { [bad]: '{}' }, write)
+      ).toThrow(/not a plain relative path/)
+    }
+  })
+
+  it('syncSeeds removes a stale seed in write mode and fails on one in compare mode', () => {
+    writeOrCheckSeed('library', 'keep', files, write)
+    writeOrCheckSeed('library', 'stale', files, write)
+    expect(() => syncSeeds('library', ['keep'], compare)).toThrow()
+    syncSeeds('library', ['keep'], write)
+    expect(existsSync(join(root, 'golden', 'library', 'seed', 'stale'))).toBe(
+      false
+    )
+    syncSeeds('library', ['keep'], compare)
   })
 })
 

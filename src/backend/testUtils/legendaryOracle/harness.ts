@@ -401,6 +401,114 @@ export function recordDelta(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Seeds
+// ---------------------------------------------------------------------------------------------
+
+/** A relative seed path is plain: no empty or dot segment, no backslash, not absolute. */
+function assertSeedPath(rel: string): void {
+  const plain =
+    rel !== '' &&
+    !rel.startsWith('/') &&
+    !rel.includes('\\') &&
+    rel.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+  if (!plain) {
+    throw new Error(
+      `seed path ${JSON.stringify(rel)} is not a plain relative path`
+    )
+  }
+}
+
+/** Every file under `dir` as a sorted, `/`-separated path relative to it; a missing dir has none. */
+function filesUnder(dir: string, prefix = ''): string[] {
+  if (!existsSync(dir)) return []
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`
+    if (entry.isDirectory()) out.push(...filesUnder(join(dir, entry.name), rel))
+    else out.push(rel)
+  }
+  return out.sort()
+}
+
+const seedRootOf = (slice: string, options?: LegendaryGoldenOptions): string =>
+  join(goldenDir(slice, options), 'seed')
+
+/**
+ * A seed is a legendary config tree a case runs over, committed as `golden/<slice>/seed/<seedId>/` so the
+ * Rust replay copies the very same files. The test builds the files; this keeps them honest like a golden:
+ * write mode writes the tree, compare mode asserts the committed tree holds exactly these files with exactly
+ * these bytes (a hand edit therefore fails), and returns the directory to hand `withLegendaryOracleProfile`
+ * as `seedDir`. A failure names the seed and the file, never the content.
+ */
+export function writeOrCheckSeed(
+  slice: string,
+  seedId: string,
+  files: Readonly<Record<string, string>>,
+  options?: LegendaryGoldenOptions
+): string {
+  assertCaseId(seedId)
+  const rels = Object.keys(files).sort()
+  if (rels.length === 0) {
+    throw new Error(`seed ${slice}/${seedId} has no file (git cannot hold it)`)
+  }
+  rels.forEach(assertSeedPath)
+  const dir = join(seedRootOf(slice, options), seedId)
+  if (legendaryGoldenMode(options) === 'write') {
+    rmSync(dir, { recursive: true, force: true })
+    for (const rel of rels) {
+      const target = join(dir, ...rel.split('/'))
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, files[rel] ?? '')
+    }
+    return dir
+  }
+  const onDisk = filesUnder(dir)
+  if (JSON.stringify(onDisk) !== JSON.stringify(rels)) {
+    throw new Error(
+      `seed ${slice}/${seedId}: the committed files differ from the test's (${onDisk.length} on disk, ${rels.length} built); record with GAMELIB_WRITE_LEGENDARY_GOLDEN=1`
+    )
+  }
+  for (const rel of rels) {
+    const text = readFileSync(join(dir, ...rel.split('/')), 'utf8')
+    if (text !== files[rel]) {
+      throw new Error(
+        `seed ${slice}/${seedId}: ${rel} differs from the test's; record with GAMELIB_WRITE_LEGENDARY_GOLDEN=1`
+      )
+    }
+  }
+  return dir
+}
+
+/**
+ * Write mode removes seed folders no case uses any more; compare mode asserts the committed `seed/` folder
+ * holds exactly the seeds the cases use (a stale seed is a fixture nothing reads).
+ */
+export function syncSeeds(
+  slice: string,
+  seedIds: readonly string[],
+  options?: LegendaryGoldenOptions
+): void {
+  const root = seedRootOf(slice, options)
+  const wanted = [...new Set(seedIds)].sort()
+  if (legendaryGoldenMode(options) === 'write') {
+    if (!existsSync(root)) return
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!wanted.includes(entry.name)) {
+        rmSync(join(root, entry.name), { recursive: true, force: true })
+      }
+    }
+    return
+  }
+  const onDisk = existsSync(root)
+    ? readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+    : []
+  expect(onDisk).toEqual(wanted)
+}
+
+// ---------------------------------------------------------------------------------------------
 // Transcripts
 // ---------------------------------------------------------------------------------------------
 

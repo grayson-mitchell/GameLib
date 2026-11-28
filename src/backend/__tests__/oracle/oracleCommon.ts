@@ -15,7 +15,7 @@ export const dropRealpathPrefix = <T>(value: T): T =>
 export const json = (value: unknown): string =>
   `${JSON.stringify(value, null, 2)}\n`
 
-export type LogLevel = 'debug' | 'info' | 'warning'
+export type LogLevel = 'debug' | 'info' | 'warning' | 'error'
 
 /** One call of a `backend/logger` function a module under test made. */
 export interface LogLine {
@@ -29,7 +29,8 @@ export interface LogLine {
 const LOGGER_FN = {
   debug: 'logDebug',
   info: 'logInfo',
-  warning: 'logWarning'
+  warning: 'logWarning',
+  error: 'logError'
 } as const
 
 /**
