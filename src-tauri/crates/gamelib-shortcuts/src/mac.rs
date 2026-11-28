@@ -78,6 +78,32 @@ impl std::fmt::Display for DesktopRefused {
 
 impl std::error::Error for DesktopRefused {}
 
+/// Why the Applications bundle was not written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacAppRefused {
+    /// Something is at the Applications path that GameLib cannot prove it wrote (FND-02, D-22): left
+    /// alone, nothing written into it or deleted.
+    Unproven(PathBuf),
+    /// The bundle could not be written (or the Applications path is unknown, or the clear of a proven
+    /// bundle failed).
+    Io(String),
+}
+
+impl std::fmt::Display for MacAppRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MacAppRefused::Unproven(path) => write!(
+                f,
+                "not written: {} is not a GameLib shortcut and was left in place",
+                path.display()
+            ),
+            MacAppRefused::Io(error) => f.write_str(error),
+        }
+    }
+}
+
+impl std::error::Error for MacAppRefused {}
+
 /// The `Info.plist` text, with the icon key pair when `with_icon`.
 fn info_plist(with_icon: bool) -> String {
     let icon = if with_icon { PLIST_ICON_KEYS } else { "" };
@@ -120,6 +146,10 @@ fn make_executable(_path: &Path) -> std::io::Result<()> {
 /// `Contents/Resources/shortcut.icns`. An icon that cannot be read or decoded gives the iconless
 /// bundle, not an error (D-04, D-09 item 5). `icon_png` is whatever the icon lookup found (its
 /// extension may say jpg: the decoder goes by content).
+///
+/// What already stands at the bundle path is judged first, the way [`link_desktop`] judges the Desktop
+/// item: anything [`is_gamelib_bundle`] cannot prove GameLib wrote is [`MacAppRefused::Unproven`] and
+/// nothing is written.
 pub fn write_mac_app(
     paths: &ShortcutPaths,
     title: &str,
@@ -127,12 +157,22 @@ pub fn write_mac_app(
     runner: &str,
     shell_exe: &Path,
     icon_png: Option<&Path>,
-) -> Result<MacAppWritten, String> {
+) -> Result<MacAppWritten, MacAppRefused> {
     let (_, menu) = shortcut_files(Platform::Mac, paths, title, None);
-    let bundle = menu.ok_or_else(|| "no Applications path".to_string())?;
+    let bundle = menu.ok_or_else(|| MacAppRefused::Io("no Applications path".to_string()))?;
     let resources = bundle.join("Contents").join("Resources");
     let macos = bundle.join("Contents").join("MacOS");
-    let io = |e: std::io::Error| e.to_string();
+    let io = |e: std::io::Error| MacAppRefused::Io(e.to_string());
+
+    match fs::symlink_metadata(&bundle) {
+        Ok(_) => {
+            if !is_gamelib_bundle(&bundle) {
+                return Err(MacAppRefused::Unproven(bundle));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(io(e)),
+    }
 
     fs::create_dir_all(&resources).map_err(io)?;
     let icon = write_icon(icon_png, &resources);

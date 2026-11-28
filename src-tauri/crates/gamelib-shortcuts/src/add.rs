@@ -40,7 +40,7 @@ use crate::game::{ShortcutGame, ShortcutSettings};
 use crate::icons::{get_icon, IconInput};
 use crate::launch_url::launch_url;
 use crate::linux::{write_desktop_file, DESKTOP_COPY_MODE};
-use crate::mac::{link_desktop, write_mac_app, DesktopRefused};
+use crate::mac::{link_desktop, write_mac_app, DesktopRefused, MacAppRefused};
 use crate::notice;
 use crate::paths::shortcut_files;
 use crate::windows::icon::{resolve_windows_shortcut_icon, IconGame};
@@ -392,7 +392,15 @@ async fn add_mac(
                     attempts.wrote(&written.bundle);
                     bundle = Some(written.bundle);
                 }
-                Err(error) => attempts.failure(&files.menu, error),
+                Err(refusal) => {
+                    if matches!(refusal, MacAppRefused::Unproven(_)) {
+                        ctx.note(
+                            "shortcuts add: an existing Applications bundle GameLib did not write was left in place",
+                        );
+                        attempts.refused.push(files.menu.clone());
+                    }
+                    attempts.failure(&files.menu, refusal);
+                }
             }
         }
     }
