@@ -16,7 +16,8 @@
  * recorded fact: under the chain the events read `sent 0, settled 0, sent 1, settled 1`, never
  * `sent 0, sent 1, settled 1, settled 0`. A step runs its ops synchronously, back to back (a fast set
  * then delete), and then waits for the chain to go quiet. `rustView` is what Rust holds after each
- * push is delivered, in delivery order: the flags a consumer that only sees the pushes ends up with,
+ * push is delivered, in delivery order (a rejected push never reaches it): the flags a consumer that only
+ * sees the pushes ends up with,
  * and what 89-10's token protocol must converge to in any delivery order (the STM-01 probe
  * "interrupted or parallel").
  *
@@ -54,7 +55,7 @@ const MODE = steamLibGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const SESSION_FLOOR = 18
+export const SESSION_FLOOR = 19
 
 // ---------------------------------------------------------------------------------------------
 // The case model
@@ -146,6 +147,15 @@ function sessionCases(): SessionCase[] {
       rejectPushes: [0],
       latencyTurns: [2]
     }),
+    // A rejected `false` is only logged, never retried: Rust keeps the app in flight until the next
+    // push for it, while the TS flags (and the poll) say it is not.
+    caseOf(
+      'native-push-rejected-last-leaves-rust-in-flight',
+      [[set(A), del(A)]],
+      {
+        rejectPushes: [1]
+      }
+    ),
     // A session built without the Rust seam tracks the flags and pushes nothing.
     caseOf('native-no-rust-no-push', [[set(A), set(B), del(A), clear]], {
       noRust: true
@@ -214,7 +224,8 @@ async function runSessionCase(c: SessionCase): Promise<unknown> {
         inFlight: boolean
       }
       events.push({ kind: 'sent', push, appId, inFlight })
-      rustView[appId] = inFlight
+      // A rejected call never reached Rust's state, so it does not move the view.
+      if (!c.rejectPushes?.includes(push)) rustView[appId] = inFlight
       outstanding += 1
       return turns(c.latencyTurns?.[push] ?? 0).then(() => {
         outstanding -= 1
@@ -459,6 +470,20 @@ describe('steam session oracle', () => {
     ])
     expect(s.warnings).toHaveLength(1)
     expect(s.warnings[0]).toContain('steampoll native in-flight push failed')
+  })
+
+  it('leaves Rust holding an app in flight when the push that cleared it was rejected', async () => {
+    const [s] = (await recordedOf(
+      'native-push-rejected-last-leaves-rust-in-flight'
+    )) as [RecordedStep]
+    expect(s.flagsAfter.isNativeInstallInFlight[A]).toBe(false)
+    expect(s.rustView).toEqual({ [A]: true })
+    expect(s.events.map((e) => [e.kind, e.inFlight])).toEqual([
+      ['sent', true],
+      ['settled', true],
+      ['sent', false],
+      ['rejected', false]
+    ])
   })
 
   it('tracks the flags and pushes nothing when the session has no Rust seam', async () => {
