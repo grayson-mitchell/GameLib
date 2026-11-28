@@ -358,6 +358,9 @@ fn the_redaction_deltas_file_records_the_decisions() {
     for (name, _) in REPEATED_FLAG_VECTORS {
         assert!(reason.contains(name), "the reason names {name}");
     }
+    for phrase in ["<flag>=<redacted>", "NAME=<redacted>", "261127-u6h"] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
     assert!(
         !reason.contains("<HOME>"),
         "the reason names no home placeholder"

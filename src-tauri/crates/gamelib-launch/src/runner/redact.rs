@@ -10,6 +10,9 @@
 //! replays every `golden/redaction` vector against this module, under that delta; the runner goldens
 //! replay it through every call here.
 //!
+//! An element `<flag>=value` is redacted on both branches, and a caller-added env variable with a credential word in
+//! its name prints `NAME=<redacted>` (quick 261129-21u; the delta is in `golden/redaction/deltas.json`).
+//!
 //! The full credential-free form goes to the per-game log writers. `gamelib.log` is uploadable, so its
 //! lines get the general-log form built from the reductions here (quick 261127-u6h, 88.2 prohibition 1):
 //! the runner and every absolute argument of two or more segments reduced to a file name
@@ -30,6 +33,34 @@ pub const SENSITIVE_FLAGS: [&str; 8] = [
     "--access-token",
     "--refresh-token",
 ];
+
+/// The words that mark a caller-added environment variable as holding a credential: the env counterpart of
+/// [`SENSITIVE_FLAGS`]. A variable is credential-named when one `_`-separated segment of its name equals one of
+/// these, ASCII case-insensitively (`GOG_TOKEN`, `my_api_key`, `SSH_AUTH_SOCK`; not `TOKENIZER` or `BYPASS`). The
+/// match is by name only: a credential under a name that holds none of these words still prints (recorded in
+/// `golden/redaction/deltas.json`, quick 261129-21u).
+pub const SENSITIVE_ENV_WORDS: [&str; 11] = [
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIAL",
+    "CREDENTIALS",
+    "COOKIE",
+    "SESSION",
+    "AUTH",
+    "APIKEY",
+    "KEY",
+];
+
+/// Whether `name` has a `_`-separated segment equal, ASCII case-insensitively, to a [`SENSITIVE_ENV_WORDS`] word.
+fn is_sensitive_env_name(name: &str) -> bool {
+    name.split('_').any(|segment| {
+        SENSITIVE_ENV_WORDS
+            .iter()
+            .any(|word| segment.eq_ignore_ascii_case(word))
+    })
+}
 
 /// The text every credential is replaced with.
 pub const REDACTED: &str = "<redacted>";
@@ -74,12 +105,25 @@ fn wrapped_value_end(rest: &str) -> Option<usize> {
 /// right and without overlap, as a JavaScript `/g` replace would; the TS replaced only the first (delta
 /// `repeated-flag-equals-form-and-credential-env-redacted`, quick 261129-21u).
 fn redact_wrapped(argument_list: &str, flag: &str) -> String {
-    let open = format!("'\"{flag}\"','\"");
+    redact_after(argument_list, &format!("'\"{flag}\"','\""))
+}
+
+/// The `<flag>=<value>` form of one flag on the PowerShell branch: a word `'"<flag>=<value>"'` keeps the flag and
+/// the `=` and has its value replaced with `<redacted>`, by the same lazy, no-line-terminator, every-match rule as
+/// [`redact_wrapped`]. The opening text holds the flag whole and the `=`, so `--code=` never matches
+/// `--code-verifier=` or `--codex=` (delta `repeated-flag-equals-form-and-credential-env-redacted`).
+fn redact_wrapped_equals(argument_list: &str, flag: &str) -> String {
+    redact_after(argument_list, &format!("'\"{flag}="))
+}
+
+/// Every match of `open` in `argument_list`, with the text after it up to the word's closing quote (see
+/// [`wrapped_value_end`]) replaced by `<redacted>`.
+fn redact_after(argument_list: &str, open: &str) -> String {
     let mut out = String::with_capacity(argument_list.len());
     // `copied` is how much of the input is already in `out`; `from` is where the search resumes.
     let mut copied = 0;
     let mut from = 0;
-    while let Some(found) = argument_list[from..].find(&open) {
+    while let Some(found) = argument_list[from..].find(open) {
         let start = from + found;
         let value_start = start + open.len();
         if let Some(i) = wrapped_value_end(&argument_list[value_start..]) {
@@ -101,13 +145,24 @@ fn redact_wrapped(argument_list: &str, flag: &str) -> String {
     out
 }
 
-/// The non-PowerShell redaction: the element after every element equal to a credential flag, in the argv as
+/// The non-PowerShell redaction: an element `<flag>=value` becomes `<flag>=<redacted>`, and the element after every element equal to a credential flag, in the argv as
 /// given, is replaced with [`REDACTED`] (a trailing flag grows the list, as the TS array assignment does). The
 /// TS redacted only the element after the first occurrence of each flag; every occurrence is redacted here
 /// (delta `repeated-flag-equals-form-and-credential-env-redacted`, quick 261129-21u). Runs on the unwrapped
 /// arguments, whatever the runner is called.
 pub fn redact_parts(command: &[String]) -> Vec<String> {
     let mut modified: Vec<String> = command.to_vec();
+    // The `<flag>=value` form: one element, matched by the exact flag plus `=` (never a bare prefix, so
+    // `--code=` never takes `--code-verifier=` or `--codex=`). Done first: a value that follows a flag is
+    // replaced whole below.
+    for part in modified.iter_mut() {
+        if let Some(flag) = SENSITIVE_FLAGS.iter().find(|flag| {
+            part.strip_prefix(**flag)
+                .is_some_and(|rest| rest.starts_with('='))
+        }) {
+            *part = format!("{flag}={REDACTED}");
+        }
+    }
     // Decide from the input slice, so a redacted value is never re-tested as a flag.
     for (index, part) in command.iter().enumerate() {
         if !SENSITIVE_FLAGS.contains(&part.as_str()) {
@@ -194,7 +249,8 @@ pub fn changed_env_names(
 ///
 /// - `command`: the runner's argv (an array, never the legendary command object: the adapter
 ///   converts it first).
-/// - `env`: the variables the caller added, in the caller's own order.
+/// - `env`: the variables the caller added, in the caller's own order. A variable whose name is credential-named
+///   ([`SENSITIVE_ENV_WORDS`]) prints as `NAME=<redacted>`.
 /// - `own_env`: GameLib's own environment; a variable the caller set to the very value GameLib already
 ///   has is not listed.
 /// - `runner_path`: the runner executable as it appears on the line (`powershell` selects the
@@ -215,7 +271,8 @@ pub fn get_runner_call_without_credentials(
             let Some(argument_list) = modified.get(position + 1) else {
                 continue;
             };
-            modified[position + 1] = redact_wrapped(argument_list, flag);
+            let list = redact_wrapped(argument_list, flag);
+            modified[position + 1] = redact_wrapped_equals(&list, flag);
         }
         modified
     } else {
@@ -227,7 +284,11 @@ pub fn get_runner_call_without_credentials(
         if own_env.get(key) == Some(value) {
             continue;
         }
-        words.push(format!("{key}={}", quote_if_necessary(value)));
+        if is_sensitive_env_name(key) {
+            words.push(format!("{key}={REDACTED}"));
+        } else {
+            words.push(format!("{key}={}", quote_if_necessary(value)));
+        }
     }
     words.push(quote_if_necessary(runner_path));
     words.extend(modified.iter().map(|part| quote_if_necessary(part)));
@@ -500,6 +561,127 @@ mod tests {
             redact_wrapped(list, "--code"),
             "'\"auth\"','\"--code\"','\"<redacted>\"','\"--code\"','\"<redacted>\"'"
         );
+    }
+
+    #[test]
+    fn a_flag_written_with_an_equals_sign_has_its_value_redacted() {
+        for flag in SENSITIVE_FLAGS {
+            let element = format!("{flag}=s3cret");
+            assert_eq!(
+                line(&["auth", &element, "--keep", "v"], "r"),
+                format!("r auth {flag}=<redacted> --keep v")
+            );
+            assert_eq!(
+                redact_parts(&argv(&["auth", &element, "--keep", "v"])),
+                argv(&["auth", &format!("{flag}=<redacted>"), "--keep", "v"])
+            );
+            // The same flag on the PowerShell branch, as the wrapper writes it.
+            let list = format!("'\"auth\"','\"{flag}=s3cret\"','\"--keep\"'");
+            let got = line(&["-NoProfile", "-ArgumentList", &list], "powershell");
+            assert!(!got.contains("s3cret"), "{got}");
+            assert!(got.contains(&format!("{flag}=<redacted>")), "{got}");
+            assert!(got.contains("--keep"), "{got}");
+        }
+        assert_eq!(line(&["--code="], "r"), "r --code=<redacted>");
+        assert_eq!(
+            line(&["--code-verifier=v1"], "r"),
+            "r --code-verifier=<redacted>"
+        );
+        assert_eq!(line(&["--codex=1", "--codes"], "r"), "r --codex=1 --codes");
+        assert_eq!(
+            redact_parts(&argv(&["--codex=1", "--codes"])),
+            argv(&["--codex=1", "--codes"])
+        );
+        let list = "'\"--password=pw\"','\"--password=pw2\"'";
+        assert_eq!(
+            line(&["-ArgumentList", list], "powershell"),
+            "powershell -ArgumentList '\"--password=<redacted>\"','\"--password=<redacted>\"'"
+        );
+        // A word of the verbatim list that merely holds the text is left alone: the value of `--code=` ends at
+        // the word's closing quote.
+        assert_eq!(
+            redact_wrapped_equals("'\"--codex=1\"'", "--code"),
+            "'\"--codex=1\"'"
+        );
+    }
+
+    #[test]
+    fn a_credential_named_env_variable_prints_with_its_value_redacted() {
+        let env: Vec<(String, String)> = [
+            ("GOG_TOKEN", "s3cret"),
+            ("my_api_key", "k"),
+            ("SSH_AUTH_SOCK", "/tmp/a"),
+            ("TOKENIZER", "t"),
+            ("BYPASS", "b"),
+            ("WINEPREFIX", "/pfx/a b"),
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect();
+        assert_eq!(
+            get_runner_call_without_credentials(&argv(&["list"]), &env, &BTreeMap::new(), "r"),
+            "GOG_TOKEN=<redacted> my_api_key=<redacted> SSH_AUTH_SOCK=<redacted> TOKENIZER=t BYPASS=b WINEPREFIX=\"/pfx/a b\" r list"
+        );
+        // A credential-named variable whose value equals GameLib's own is still skipped.
+        let own: BTreeMap<String, String> = [("GOG_TOKEN".to_string(), "s3cret".to_string())]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            get_runner_call_without_credentials(&argv(&["list"]), &env[..1], &own, "r"),
+            "r list"
+        );
+    }
+
+    #[test]
+    fn the_redaction_follows_the_shape_powershell_command_emits() {
+        let secrets = [
+            "sec-code-1",
+            "sec-token",
+            "sec-verifier",
+            "sec-password",
+            "sec-serial",
+            "sec-client",
+            "sec-access",
+            "sec-refresh",
+            "sec-code-2",
+            "sec-eq",
+            "hu$$ter 2\\x",
+        ];
+        let mut parts: Vec<String> = vec!["auth".to_string()];
+        for (flag, secret) in SENSITIVE_FLAGS.iter().zip(secrets) {
+            parts.push((*flag).to_string());
+            parts.push(secret.to_string());
+        }
+        parts.extend(argv(&[
+            "--code",
+            secrets[8],
+            "--client-id=sec-eq",
+            "--keep",
+        ]));
+        parts.extend(argv(&["C:\\games\\my game", "plain"]));
+        // A value with a space and a backslash behind a flag.
+        parts.extend(argv(&["--password", secrets[10]]));
+        let command =
+            crate::runner::call_runner::powershell_command("C:\\tools\\legendary.exe", &parts);
+        let got =
+            get_runner_call_without_credentials(&command, &[], &BTreeMap::new(), "powershell");
+        for secret in secrets {
+            assert!(!got.contains(secret), "{secret} survived: {got}");
+        }
+        assert!(!got.contains("hu$$ter"), "{got}");
+        for word in [
+            "auth",
+            "--keep",
+            "plain",
+            "my game",
+            "--client-id=<redacted>",
+        ] {
+            assert!(got.contains(word), "{word} missing: {got}");
+        }
+        let plain = get_runner_call_without_credentials(&parts, &[], &BTreeMap::new(), "r");
+        for secret in secrets {
+            assert!(!plain.contains(secret), "{secret} survived: {plain}");
+        }
     }
 
     #[test]
