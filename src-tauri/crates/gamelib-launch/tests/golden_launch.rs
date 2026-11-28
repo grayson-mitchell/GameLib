@@ -60,7 +60,9 @@ use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::deps::testing::ScriptedPrepareDeps;
-use gamelib_launch::prepare::launch::{prepare_launch, PrepareHost, PrepareLaunchArgs};
+use gamelib_launch::prepare::launch::{
+    prepare_launch, PrepareHost, PrepareLaunchArgs, PrepareLaunchReply,
+};
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
@@ -592,16 +594,23 @@ fn compare_events(id: &str, rig: &Rig, events: &Value, used: &mut Used) -> Resul
     Ok(())
 }
 
-fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
-    let id = case["id"].as_str().unwrap();
-    let dir = golden_dir().join("expected").join(id);
-    let input = read_json(&dir.join("input.json"));
+/// One run of the step over a recorded case directory: the rig it ran on, the recorded spawn script, the
+/// in-process calls it made (as requests) and the step's own answer.
+struct PrepareRun {
+    rig: Rig,
+    expected_spawns: Value,
+    calls: Vec<Value>,
+    outcome: Result<PrepareLaunchReply, String>,
+}
+
+/// Run `prepare_launch` for the case in `dir` over `input` (the recorded `input.json`, or an edit of it).
+/// The scripted runner, the CrossOver wine seed and the HOME all come from the case's own recording.
+fn run_prepare(id: &str, dir: &Path, input: &Value) -> PrepareRun {
     let platform = platform_of(input["os"].as_str().unwrap()).expect("a known OS");
     assert_eq!(
         input["globalSettings"]["discordRPC"], false,
         "{id}: a case with Discord presence on"
     );
-    used.0.insert("discord-rpc-dropped");
 
     // The runner is scripted over the fake HOME's own paths, so the HOME is made first.
     let home = FakeHome::new("launch-prepare-");
@@ -617,7 +626,7 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
         std::fs::create_dir_all(Path::new(&wine_bin).parent().unwrap()).unwrap();
         std::fs::write(&wine_bin, "").unwrap();
     }
-    let runner = scripted_runner(&input, &expected_spawns, profile.env.clone(), &wine_bin);
+    let runner = scripted_runner(input, &expected_spawns, profile.env.clone(), &wine_bin);
     let epic = input["epicStatusExchange"].as_str();
     let rig = Rig::new(
         home,
@@ -627,7 +636,7 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
         runner,
     );
 
-    let args = args_of(&rig.profile, &input);
+    let args = args_of(&rig.profile, input);
     let host = rig.profile.host(&input["host"]);
     let mut deps = ScriptedPrepareDeps::new(&rig.ctx, &host.wine);
     deps.system_info = Some(system_info_text(&input["systemInfo"], platform));
@@ -639,9 +648,31 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
     deps.runtime_installed = input["umu"]["installed"].as_bool().unwrap();
     deps.download_answer = input["umu"]["downloadAnswer"].as_bool().unwrap();
 
-    let reply = runtime()
+    let outcome = runtime()
         .block_on(prepare_launch(&rig.ctx, &deps, args, &host))
-        .map_err(|e| format!("{id}: the step failed: {e}"))?;
+        .map_err(|e| format!("{id}: the step failed: {e}"));
+    let calls = deps.calls().iter().map(|call| call.to_request()).collect();
+    PrepareRun {
+        rig,
+        expected_spawns,
+        calls,
+        outcome,
+    }
+}
+
+fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
+    let id = case["id"].as_str().unwrap();
+    let dir = golden_dir().join("expected").join(id);
+    let input = read_json(&dir.join("input.json"));
+    used.0.insert("discord-rpc-dropped");
+    let PrepareRun {
+        rig,
+        expected_spawns,
+        calls: got_calls,
+        outcome,
+    } = run_prepare(id, &dir, &input);
+    let epic = input["epicStatusExchange"].as_str();
+    let reply = outcome?;
 
     let want_result = read_json(&dir.join("result.json"));
     if want_result != reply.result_value() {
@@ -709,7 +740,6 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
         .filter(|r| r["kind"] != "http")
         .cloned()
         .collect();
-    let got_calls: Vec<Value> = deps.calls().iter().map(|call| call.to_request()).collect();
     if want_calls != got_calls {
         return Err(format!(
             "{id}: requests want {} got {}",
@@ -868,6 +898,91 @@ fn every_golden_prepare_launch_case_replays() {
             "the delta {delta} was never used by a case"
         );
     }
+}
+
+/// The recorded Linux cases whose gamescope group builds a command (upscaling or limiter on, a non-empty
+/// `gameScopeCommand` in the recorded result), as `(id, directory, input)`.
+fn gamescope_cases() -> Vec<(String, PathBuf, Value)> {
+    let cases = read_json(&golden_dir().join("cases.json"));
+    let mut found = Vec::new();
+    for case in cases.as_array().expect("cases.json is an array") {
+        let id = case["id"].as_str().unwrap().to_string();
+        let dir = golden_dir().join("expected").join(&id);
+        let input = read_json(&dir.join("input.json"));
+        let group = &input["gameSettings"]["gamescope"];
+        let on = |key: &str| group[key].as_bool().unwrap_or(false);
+        let builds = read_json(&dir.join("result.json"))["gameScopeCommand"]
+            .as_array()
+            .is_some_and(|argv| !argv.is_empty());
+        if input["os"] == "linux" && (on("enableUpscaling") || on("enableLimiter")) && builds {
+            found.push((id, dir, input));
+        }
+    }
+    found
+}
+
+/// A recorded gamescope group with the value fields as numbers, the empty ones as null and the switches as
+/// 1 and 0: the forms a hand-edited `GamesConfig/<app>.json` can hold where the UI writes text.
+fn make_gamescope_non_string(group: &mut Value) {
+    let group = group.as_object_mut().expect("a gamescope group");
+    for key in ["gameWidth"] {
+        if let Some(number) = group[key]
+            .as_str()
+            .and_then(|text| text.parse::<u64>().ok())
+        {
+            group.insert(key.to_string(), json!(number));
+        }
+    }
+}
+
+/// The TS handed gamescope a number's `String()` text, which is the text the string case recorded, so a
+/// recorded prepare_launch case must answer the same with its gamescope values turned into numbers. The
+/// V8-recorded `golden/gamescope` cases (`recordedAt` in `cases.json`) are the evidence for that relation.
+#[test]
+#[cfg(unix)]
+fn a_non_string_gamescope_setting_answers_the_recorded_text_case() {
+    let mut failures = Vec::new();
+    let (mut replayed, mut upscaling, mut limiter) = (0usize, 0usize, 0usize);
+    for (id, dir, mut input) in gamescope_cases() {
+        let is_upscaling = input["gameSettings"]["gamescope"]["enableUpscaling"] == true;
+        if !is_upscaling {
+            continue;
+        }
+        make_gamescope_non_string(&mut input["gameSettings"]["gamescope"]);
+        let run = run_prepare(&id, &dir, &input);
+        replayed += 1;
+        upscaling += usize::from(is_upscaling);
+        limiter += usize::from(!is_upscaling);
+        match run.outcome {
+            Err(problem) => failures.push(problem),
+            Ok(reply) => {
+                let want = read_json(&dir.join("result.json"));
+                if want != reply.result_value() {
+                    failures.push(format!(
+                        "{id}: result want {want} got {}",
+                        reply.result_value()
+                    ));
+                } else if let Err(problem) = run.rig.replay.finish() {
+                    failures.push(format!("{id}: {problem}"));
+                }
+            }
+        }
+    }
+    println!(
+        "golden prepare_launch non-string gamescope: replayed {replayed} (upscaling {upscaling}, limiter {limiter})"
+    );
+    assert!(
+        failures.is_empty(),
+        "{} case(s) differ:\n{}",
+        failures.len(),
+        failures
+            .iter()
+            .take(8)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    assert_eq!((replayed, upscaling, limiter), (65, 65, 0));
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //!   join vectors, the tier-1 known-fix env over seeded layers, `removeQuoteIfNecessary`,
 //!   `isMacSonomaOrHigher` with its log lines, the `setupWineEnvVars` library-folder incident cases and
 //!   `setupEnvVars` over settings that carry no wine on Windows (88.1-21, CR-01);
-//! - `golden/gamescope` (65 cases): `buildGameScopeCommand` rows and the `gamescope --help` probe over a
+//! - `golden/gamescope` (66 cases): `buildGameScopeCommand` rows and the `gamescope --help` probe over a
 //!   scripted spawn seam.
 //!
 //! A count floor lives in this file next to each replay (equal to the MANIFEST's), so editing the JSON
@@ -37,8 +37,8 @@ use serde_json::{json, Value};
 
 /// `golden/builders` holds 124 cases, the MANIFEST floor; a later edit may raise this, never lower it.
 const BUILDERS_FLOOR: usize = 124;
-/// `golden/gamescope` holds 65 cases, the MANIFEST floor.
-const GAMESCOPE_FLOOR: usize = 65;
+/// `golden/gamescope` holds 66 cases, the MANIFEST floor.
+const GAMESCOPE_FLOOR: usize = 66;
 
 /// Every `call.op` of `golden/builders` this file replays. The test fails when `cases.json` holds a kind
 /// that is not listed, so a new kind cannot be counted without being compared.

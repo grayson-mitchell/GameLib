@@ -1492,5 +1492,22 @@
         "throws": "spawn ENOENT"
       }
     }
+  },
+  {
+    "id": "cmd-numeric-game-width",
+    "recordedAt": "51329e5d648b308756ec03220b970dbe1edb3361",
+    "call": {
+      "op": "build",
+      "builds": [
+        {
+          "help": "usage ... -F, --filter ...",
+          "settings": {
+            "enableUpscaling": true,
+            "gameWidth": 1920,
+            "gameHeight": "1080"
+          }
+        }
+      ]
+    }
   }
 ]

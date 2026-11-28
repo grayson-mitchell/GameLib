@@ -1,0 +1,124 @@
+diff --git a/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts b/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts
+index f51d426d3..31475193a 100644
+--- a/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts
++++ b/src/backend/__tests__/oracle/launchGamescope.oracle.test.ts
+@@ -64,7 +64,7 @@ import type { GameSettings } from 'common/types'
+ const CRATE = 'gamelib-launch'
+ const SLICE = 'gamescope'
+ /** The case count this plan committed; a later edit may raise it, never lower it. */
+-const GAMESCOPE_FLOOR = 65
++const GAMESCOPE_FLOOR = 66
+ /** The call site the probe's spawn is recorded under; its class is in `golden/classes.json`. */
+ const PROBE_SITE = 'prepare_launch.gamescope_help'
+ const BIN = '/usr/bin/gamescope'
+@@ -120,6 +120,8 @@ interface GamescopeCase {
+   title?: string
+   /** The pairwise row a generated case stands for. */
+   axes?: Row
++  /** The commit whose TS recorded this case, for a case added after the original recording (88.1-21). */
++  recordedAt?: string
+   call: Op
+ }
+ 
+@@ -401,15 +403,60 @@ function namedCases(): GamescopeCase[] {
+   ]
+ }
+ 
++/**
++ * The commit these cases were recorded at (quick 261128-thg). A hand-edited GamesConfig can hold a
++ * number, null, a boolean, a list or an object where the UI writes text; the TS pushed the value into the
++ * argv as it was. The recorded answer holds each such element as its `String()` text (see `buildOne`).
++ */
++const NON_STRING_AT = '51329e5d648b308756ec03220b970dbe1edb3361'
++
++/** Settings the type forbids and a hand-edited file can hold. */
++const loose = (settings: object): Partial<Settings> =>
++  settings as unknown as Partial<Settings>
++
++function nonStringCases(): GamescopeCase[] {
++  return [
++    {
++      id: 'cmd-numeric-game-width',
++      recordedAt: NON_STRING_AT,
++      call: {
++        op: 'build',
++        builds: [
++          {
++            help: NEW_HELP,
++            settings: loose({
++              enableUpscaling: true,
++              gameWidth: 1920,
++              gameHeight: '1080'
++            })
++          }
++        ]
++      }
++    }
++  ]
++}
++
+ function gamescopeCases(): GamescopeCase[] {
+-  return [...pairwiseCases(), ...axisCases(), ...probeCases(), ...namedCases()]
++  return [
++    ...pairwiseCases(),
++    ...axisCases(),
++    ...probeCases(),
++    ...namedCases(),
++    ...nonStringCases()
++  ]
+ }
+ 
+ // ---------------------------------------------------------------------------------------------
+ // Running one case
+ // ---------------------------------------------------------------------------------------------
+ 
+-/** One build's answer: the argv, or `{ error }` when the builder threw. */
++/**
++ * One build's answer: the argv, or `{ error }` when the builder threw. Every element that is not a string
++ * is recorded as its `String()` text, which is the text Node's spawn hands the child (measured on Node 22:
++ * `spawnSync('printf', ['[%s]', 1920, 1.5, [1920,1080], {}, [], true])` printed
++ * `[1920][1.5][1920,1080][[object Object]][][true]`). The Rust argv is `Vec<String>`, so this is the one
++ * form both sides can share. The cases before 261128-thg hold only strings, so their recording is unchanged.
++ */
+ function buildOne(build: Build): unknown {
+   try {
+     return buildGameScopeCommand({
+@@ -417,7 +464,9 @@ function buildOne(build: Build): unknown {
+       settings: { ...base, ...build.settings },
+       helpStderr: build.help,
+       showMangohud: build.showMangohud
+-    })
++    }).map((element: unknown) =>
++      typeof element === 'string' ? element : String(element)
++    )
+   } catch (error) {
+     return { error: (error as Error).message }
+   }
+@@ -519,6 +568,27 @@ describeSkipOnWindows('gamescope oracle (88.1-01)', () => {
+     expect(uncoveredPairs(PAIR_AXES, rows)).toEqual([])
+   })
+ 
++  describe('non-string settings (261128-thg)', () => {
++    it('the TS pushed the number itself into the argv, and the recording holds its text', async () => {
++      const c = byId('cmd-numeric-game-width')
++      if (c.call.op !== 'build') throw new Error('expected a build case')
++      const build = c.call.builds[0]
++      const argv = buildGameScopeCommand({
++        bin: BIN,
++        settings: { ...base, ...build.settings },
++        helpStderr: build.help,
++        showMangohud: build.showMangohud
++      }) as unknown[]
++      const element = argv[argv.indexOf('-w') + 1]
++      expect(typeof element).toBe('number')
++      expect(element).toBe(1920)
++      const { result } = await recordCase(c)
++      expect(result).toEqual([
++        [BIN, '-w', '1920', '-h', '1080', '--']
++      ])
++    })
++  })
++
+   describe('the help probe forms', () => {
+     it('a normal exit returns stderr, a timeout and a spawn error return the empty string', async () => {
+       const stderr = await recordCase(byId('probe-stderr'))

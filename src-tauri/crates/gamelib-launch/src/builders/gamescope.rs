@@ -225,6 +225,95 @@ mod tests {
         assert_eq!(err, ShlexError::QuotedEof);
     }
 
+    fn decode(json: &str) -> Result<GamescopeSettings, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
+    fn build_text(json: &str) -> Vec<String> {
+        build_gamescope_command("g", &decode(json).unwrap(), NEW, false).unwrap()
+    }
+
+    #[test]
+    fn a_number_or_null_in_a_value_field_is_its_text_or_no_flag() {
+        // The number 0 is falsy (no flag); the string "0" is not.
+        assert_eq!(
+            build_text(
+                r#"{"enableUpscaling": true, "gameWidth": 1920, "gameHeight": null,
+                    "upscaleWidth": 0, "upscaleHeight": "0"}"#
+            ),
+            ["g", "-w", "1920", "-H", "0", "--"]
+        );
+    }
+
+    #[test]
+    fn a_float_reads_the_way_js_prints_it() {
+        // Expected texts from `node -p`: String(JSON.parse("60.0")) is "60", String(1e21) is "1e+21".
+        assert_eq!(
+            build_text(r#"{"enableLimiter": true, "fpsLimiter": 60.0, "fpsLimiterNoFocus": 1e21}"#),
+            ["g", "-r", "60", "-o", "1e+21", "--"]
+        );
+    }
+
+    #[test]
+    fn a_list_an_object_and_a_boolean_in_a_value_field_read_as_their_js_text() {
+        assert_eq!(
+            build_text(
+                r#"{"enableUpscaling": true, "gameWidth": true, "gameHeight": false,
+                    "upscaleWidth": [1920, 1080], "upscaleHeight": []}"#
+            ),
+            ["g", "-w", "true", "-W", "1920,1080", "-H", "", "--"]
+        );
+        assert_eq!(
+            build_text(r#"{"enableLimiter": true, "fpsLimiter": {}}"#),
+            ["g", "-r", "[object Object]", "--"]
+        );
+    }
+
+    #[test]
+    fn the_switches_follow_js_truthiness() {
+        for on in ["1", "\"yes\"", "[]", "{}", "true"] {
+            let got = build_text(&format!(r#"{{"enableLimiter": {on}, "fpsLimiter": "60"}}"#));
+            assert_eq!(got, ["g", "-r", "60", "--"], "{on} turns it on");
+        }
+        for off in ["0", "null", "\"\"", "false"] {
+            let got = build_text(&format!(
+                r#"{{"enableLimiter": {off}, "fpsLimiter": "60"}}"#
+            ));
+            assert_eq!(got, ["g", "--"], "{off} leaves it off");
+        }
+        assert_eq!(
+            build_text(r#"{"enableForceGrabCursor": 1}"#),
+            ["g", "--force-grab-cursor", "--"]
+        );
+    }
+
+    #[test]
+    fn only_a_string_selects_a_method_or_window_type() {
+        assert_eq!(
+            build_text(
+                r#"{"enableUpscaling": true, "upscaleMethod": ["fsr"], "windowType": {"type": "fullscreen"}}"#
+            ),
+            ["g", "--"]
+        );
+        assert_eq!(
+            build_text(r#"{"enableUpscaling": true, "upscaleMethod": 1, "windowType": 2}"#),
+            ["g", "--"]
+        );
+        assert_eq!(
+            build_text(
+                r#"{"enableUpscaling": true, "upscaleMethod": "fsr", "windowType": "fullscreen"}"#
+            ),
+            ["g", "-F", "fsr", "-f", "--"]
+        );
+    }
+
+    #[test]
+    fn a_non_string_additional_options_still_fails_the_decode() {
+        assert!(decode(r#"{"additionalOptions": 1920}"#).is_err());
+        assert!(decode(r#"{"additionalOptions": ["--foo"]}"#).is_err());
+        assert_eq!(build_text(r#"{"additionalOptions": null}"#), ["g", "--"]);
+    }
+
     fn probe(output: SpecOutput) -> (String, Vec<gamelib_engine::testing::RecordedSpawn>) {
         let runner =
             ScriptedSpecRunner::new(Vec::new()).on("/usr/bin/gamescope", &["--help"], output);
