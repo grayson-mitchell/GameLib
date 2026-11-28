@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use super::host::{HostFacts, OS_RELEASE_PATHS};
-use super::{line_after_key, run_probe, ProbeError};
+use super::{line_after_key, run_probe};
 use crate::ctx::{InfoCtx, Platform};
 
 /// `{ name, version? }`. A missing version is filled by the caller from `os.release()`.
@@ -25,11 +25,11 @@ impl OsDetail {
 }
 
 /// `getOsInfo`: the probe of the platform the context says the app runs on.
-pub async fn get_os_info(ctx: &InfoCtx, host: &dyn HostFacts) -> Result<OsDetail, ProbeError> {
+pub async fn get_os_info(ctx: &InfoCtx, host: &dyn HostFacts) -> OsDetail {
     match ctx.platform {
         Platform::Windows => os_info_windows(ctx).await,
-        Platform::Linux => Ok(os_info_linux(host)),
-        Platform::Mac => Ok(OsDetail::named("macOS")),
+        Platform::Linux => os_info_linux(host),
+        Platform::Mac => OsDetail::named("macOS"),
     }
 }
 
@@ -82,9 +82,10 @@ pub(crate) fn parse_os_release(contents: &str) -> OsDetail {
 }
 
 /// `Get-CimInstance -Class Win32_OperatingSystem`, parsed as `{ Caption, Version }`; any other answer
-/// is "Unknown Windows Version". A PowerShell that cannot start rejects the whole read.
-async fn os_info_windows(ctx: &InfoCtx) -> Result<OsDetail, ProbeError> {
-    let out = run_probe(
+/// is "Unknown Windows Version". A PowerShell that cannot start gives the same answer, as a timeout's
+/// empty output does, plus one fixed note (never the error text, prohibition 1).
+async fn os_info_windows(ctx: &InfoCtx) -> OsDetail {
+    match run_probe(
         ctx,
         "info.sysinfo.powershell_os",
         "powershell",
@@ -104,8 +105,14 @@ async fn os_info_windows(ctx: &InfoCtx) -> Result<OsDetail, ProbeError> {
         &[],
         true,
     )
-    .await?;
-    Ok(parse_windows_os(&out.stdout))
+    .await
+    {
+        Err(_) => {
+            ctx.note("Could not read the Windows version: powershell missing or failed");
+            OsDetail::named("Unknown Windows Version")
+        }
+        Ok(out) => parse_windows_os(&out.stdout),
+    }
 }
 
 pub(crate) fn parse_windows_os(stdout: &str) -> OsDetail {

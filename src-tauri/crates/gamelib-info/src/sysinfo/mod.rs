@@ -3,8 +3,10 @@
 //! launch log prints and Settings shows. The goldens (`golden/sysinfo`, 88.1-05) record the TS.
 //!
 //! - Every probe is one [`gamelib_core::process::ProcSpec`] through the context's `proc` runner (a
-//!   Helper, D-21) with the TS's 30 s bound; a missing binary rejects the read where the TS rejected it
-//!   and a timeout or a non-zero exit reaches the same fallback.
+//!   Helper, D-21) with the TS's 30 s bound; a missing binary, a timeout and a non-zero exit all reach
+//!   the same fallback (a missing binary adds one fixed note; the TS rejected the whole read there, see
+//!   `deltas.json`, kind `spawn-failure-falls-back`). The read fails only for a host that lists no CPU
+//!   and for a cancelled read.
 //! - Everything the TS read from Node (`os.cpus()`, `os.release()`, the os-release file, the
 //!   environment) comes through [`host::HostFacts`] (D-13).
 //! - A probe failure logs fixed text through the context's log: never a hostname, hardware id, query or
@@ -40,11 +42,12 @@ use versions::{resolve_runner_bins, runner_versions, RunnerBins, SoftwareVersion
 /// `genericSpawnWrapper`'s default bound for a system probe (`DEFAULT_TIMEOUT_MS`).
 pub const PROBE_TIMEOUT: Duration = Duration::from_millis(30_000);
 
-/// Why a system-information read failed outright (the TS rejected the whole promise).
+/// Why a system-information read failed outright, or why one probe could not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbeError {
     /// A probe's program could not be started (the TS: `spawn <program> ENOENT`). Names the program,
-    /// a fixed identifier of this crate's, never anything the system answered.
+    /// a fixed identifier of this crate's, never anything the system answered. Every probe caller falls
+    /// back on it, so it never ends a read.
     Spawn(String),
     /// The host reported no CPU (`os.cpus() returned no CPUs`).
     NoCpus,
@@ -173,7 +176,8 @@ struct ProbeParts {
 }
 
 /// The probes of `fetchSystemInfo` in the TS's order: the CPU list, memory, GPUs, the operating system and
-/// the Steam Deck check. The first probe that cannot start rejects the whole read.
+/// the Steam Deck check. A probe that cannot start reaches the fallback a timeout reaches, with one fixed
+/// note, so no probe rejects the read (it fails later only for a host that lists no CPU).
 async fn probe_parts(
     ctx: &InfoCtx,
     host: &dyn HostFacts,
@@ -182,7 +186,7 @@ async fn probe_parts(
     let cpus = host.cpu_models();
     let memory = get_memory_info(ctx, host).await;
     let named = gpu::get_gpu_info(ctx, resolver).await;
-    let os = get_os_info(ctx, host).await?;
+    let os = get_os_info(ctx, host).await;
     let steam_deck = steam_deck_info(
         cpus.first().map(String::as_str),
         &named.gpus,

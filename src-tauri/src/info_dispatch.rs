@@ -1097,8 +1097,7 @@ fn parse_get_system_info(args: &[Value]) -> Result<bool, Rejection> {
 }
 
 /// One system-information read of the context, shared through its cache when `cache` (D-24): the fixed
-/// text of a failure is `getSystemInfo: <what failed>` (a program the probes name or a fixed sentence,
-/// never an answer a program gave).
+/// text of a failure is `getSystemInfo: <what failed>` (a fixed sentence, never an answer a program gave).
 async fn read_system_info(info: &InfoCtx, cache: bool) -> Result<Arc<SystemInformation>, String> {
     gamelib_info::sysinfo::get_system_info(info, cache)
         .await
