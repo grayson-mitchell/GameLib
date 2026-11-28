@@ -8,6 +8,9 @@
  *                                                    `list-network-down`, run with the network off)
  *   pnpm capture:legendary -- --read-only            every read-only and failure case, then the capture
  *                                                    title (CAPTURE_TITLE.json)
+ *   pnpm capture:legendary -- --lifecycle            91-04: install, info, dry-run, repair, update, move,
+ *                                                    uninstall, import, sync-saves, an aborted install and the
+ *                                                    EOS size probe of the capture title, in one scratch profile
  *
  * THE REAL-PROFILE ARM (D-01, D-18, the two-profile rule in CLAUDE.md). This tool is the one named, justified
  * place where a defect or a transcript can only come from a POPULATED profile: legendary's output for a
@@ -40,10 +43,12 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
+  statfsSync,
   writeFileSync
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
@@ -309,25 +314,54 @@ interface Recorded {
   exit: { code: number | null; signal: string | null }
 }
 
+interface RunOptions {
+  timeoutMs?: number
+  /**
+   * Kill the run (SIGTERM, SIGKILL after 10 s) the first time this is true of everything printed so far.
+   * This is what the TypeScript observers do through `aborts.call` (the EOS size probe) or what an operator
+   * does to an install in progress (`install-aborted`).
+   */
+  killWhen?: (printed: string) => boolean
+  /**
+   * Stop recording at the chunk that tripped `killWhen`. The TypeScript observer aborts at its first match,
+   * so what arrives after it (a prompt, a shutdown warning) is a timing artefact of the kill, not output.
+   */
+  stopAtKill?: boolean
+}
+
 /** Run legendary with stdin closed, recording each `data` event with the delay since the previous one. */
 function runRecorded(
   argv: string[],
   env: NodeJS.ProcessEnv,
-  cwd: string
+  cwd: string,
+  options: RunOptions = {}
 ): Promise<Recorded> {
   return new Promise((resolve, reject) => {
     const chunks: Chunk[] = []
     let last = Date.now()
+    let printed = ''
+    let killed = false
+    let hardKill: NodeJS.Timeout | undefined
     const child = spawn(legendaryBin(), argv, {
       env,
       cwd,
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    const timer = setTimeout(() => child.kill('SIGKILL'), CASE_TIMEOUT_MS)
+    const timer = setTimeout(
+      () => child.kill('SIGKILL'),
+      options.timeoutMs ?? CASE_TIMEOUT_MS
+    )
     const record = (pipe: Chunk['pipe']) => (text: string) => {
+      if (killed && options.stopAtKill === true) return
       const at = Date.now()
       chunks.push({ pipe, text, delayMs: at - last })
       last = at
+      printed += text
+      if (!killed && options.killWhen?.(printed) === true) {
+        killed = true
+        child.kill('SIGTERM')
+        hardKill = setTimeout(() => child.kill('SIGKILL'), 10_000)
+      }
     }
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
@@ -335,10 +369,12 @@ function runRecorded(
     child.stderr.on('data', record('stderr'))
     child.on('error', (error) => {
       clearTimeout(timer)
+      clearTimeout(hardKill)
       reject(error)
     })
     child.on('close', (code, signal) => {
       clearTimeout(timer)
+      clearTimeout(hardKill)
       resolve({ chunks, exit: { code, signal } })
     })
   })
@@ -351,6 +387,10 @@ interface CaseOutcome {
   exit: Recorded['exit']
   /** Parsed `info --json` stdout of this run, kept in memory for the title pick only. */
   stdout: string
+  /** Everything the run printed, unredacted; in memory only, never written. */
+  raw: string
+  /** The redacted chunks that were written. */
+  chunks: Chunk[]
   appName?: string
   platform?: string
 }
@@ -390,6 +430,87 @@ function writeCase(
   )
   writeFileSync(join(out, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`)
   updateManifest()
+}
+
+interface FinishArgs {
+  id: string
+  dir: string
+  argv: string[]
+  run: Recorded
+  session: Session
+  /** The scratch profile the run lived in, replaced by `<SCRATCH>`. */
+  profileRoot: string
+  synthetic: boolean
+  /** Extra `meta.json` keys (labels, sizes, parameter names; never a secret). */
+  extraMeta?: Record<string, unknown>
+}
+
+/**
+ * Redact one recorded run, refuse it on a parser match-count change or a surviving literal, and write it.
+ * Throws, naming labels only, when a check refuses it.
+ */
+function finishCase(a: FinishArgs): CaseOutcome {
+  const { run, session } = a
+  const roots: RedactRoots = {
+    home: [homedir()],
+    userName: userInfo().username,
+    scratch: [...new Set([a.profileRoot, realpathSync(a.profileRoot)])],
+    repo: [...new Set([REPO_ROOT, realpathSync(REPO_ROOT)])]
+  }
+  const redacted = redactChunks(run.chunks, session.literals, roots)
+
+  const rawCounts = chunkMatchCounts(run.chunks)
+  const redactedCounts = chunkMatchCounts(redacted.chunks)
+  const differing = matchCountDifferences(rawCounts, redactedCounts)
+  if (differing.length > 0) {
+    throw new Error(
+      `${a.id}: redaction changed the parser match counts for ${differing.join(', ')}. Nothing was written.`
+    )
+  }
+
+  const argvCounts: ReplaceCounts = { ...redacted.replaced }
+  const argv = a.argv.map((arg) =>
+    redactText(arg, session.literals, roots, argvCounts)
+  )
+  const meta = {
+    legendaryVersion: legendaryVersion(),
+    capturedOn: `macos-${process.arch}`,
+    capturedDate: nowDate(),
+    source: a.synthetic ? 'synthetic' : 'real',
+    owedLive: a.synthetic,
+    argv,
+    env: { LANG: 'en_US.UTF-8' },
+    redaction: { version: 1, replaced: argvCounts },
+    parserMatchCounts: redactedCounts,
+    exit: run.exit,
+    ...a.extraMeta
+  }
+
+  // The final gate: every byte about to be written, scanned for the in-memory literals.
+  const bytes = [
+    joinPipe(redacted.chunks, 'stdout'),
+    joinPipe(redacted.chunks, 'stderr'),
+    JSON.stringify(meta)
+  ].join('\n')
+  const left = leftoverLiterals(bytes, session.literals, roots)
+  if (left.length > 0) {
+    throw new Error(
+      `${a.id}: the redacted text still holds ${left.join(', ')}. Nothing was written.`
+    )
+  }
+
+  writeCase(a.dir, redacted.chunks, meta)
+  return {
+    id: a.id,
+    dir: a.dir,
+    source: a.synthetic ? 'synthetic' : 'real',
+    exit: run.exit,
+    stdout: joinPipe(run.chunks, 'stdout'),
+    raw: run.chunks.map((c) => c.text).join(''),
+    chunks: redacted.chunks,
+    appName: a.argv[0] === 'info' ? a.argv[1] : undefined,
+    platform: a.argv[0] === 'info' ? a.argv[a.argv.length - 1] : undefined
+  }
 }
 
 /** Run one case against a fresh profile and write it. Throws, naming labels only, when a check refuses it. */
@@ -449,66 +570,15 @@ async function captureCase(
       )
     }
 
-    const roots: RedactRoots = {
-      home: [homedir()],
-      userName: userInfo().username,
-      scratch: [...new Set([profile.root, realpathSync(profile.root)])],
-      repo: [...new Set([REPO_ROOT, realpathSync(REPO_ROOT)])]
-    }
-    const redacted = redactChunks(run.chunks, session.literals, roots)
-
-    const rawCounts = chunkMatchCounts(run.chunks)
-    const redactedCounts = chunkMatchCounts(redacted.chunks)
-    const differing = matchCountDifferences(rawCounts, redactedCounts)
-    if (differing.length > 0) {
-      throw new Error(
-        `${def.id}: redaction changed the parser match counts for ${differing.join(', ')}. Nothing was written.`
-      )
-    }
-
-    const replaced: ReplaceCounts = redacted.replaced
-    const argvCounts: ReplaceCounts = { ...replaced }
-    const argv = def.argv.map((arg) =>
-      redactText(arg, session.literals, roots, argvCounts)
-    )
-    const meta = {
-      legendaryVersion: legendaryVersion(),
-      capturedOn: `macos-${process.arch}`,
-      capturedDate: nowDate(),
-      source: synthetic ? 'synthetic' : 'real',
-      owedLive: synthetic,
-      argv,
-      env: { LANG: 'en_US.UTF-8' },
-      redaction: { version: 1, replaced: argvCounts },
-      parserMatchCounts: redactedCounts,
-      exit: run.exit
-    }
-
-    // The final gate: every byte about to be written, scanned for the in-memory literals.
-    const bytes = [
-      joinPipe(redacted.chunks, 'stdout'),
-      joinPipe(redacted.chunks, 'stderr'),
-      JSON.stringify(meta)
-    ].join('\n')
-    const left = leftoverLiterals(bytes, session.literals, roots)
-    if (left.length > 0) {
-      throw new Error(
-        `${def.id}: the redacted text still holds ${left.join(', ')}. Nothing was written.`
-      )
-    }
-
-    const dir = def.dir ?? def.id
-    writeCase(dir, redacted.chunks, meta)
-    return {
+    return finishCase({
       id: def.id,
-      dir,
-      source: synthetic ? 'synthetic' : 'real',
-      exit: run.exit,
-      stdout: joinPipe(run.chunks, 'stdout'),
-      appName: def.argv[0] === 'info' ? def.argv[1] : undefined,
-      platform:
-        def.argv[0] === 'info' ? def.argv[def.argv.length - 1] : undefined
-    }
+      dir: def.dir ?? def.id,
+      argv: def.argv,
+      run,
+      session,
+      profileRoot: profile.root,
+      synthetic
+    })
   } finally {
     profile.dispose()
   }
@@ -594,6 +664,280 @@ function writeLeakHashes(literals: RedactLiterals): void {
   )
 }
 
+interface CaptureTitle {
+  appName: string
+  platform: 'Mac' | 'Windows'
+  downloadSizeBytes: number
+}
+
+const INSTALL_TIMEOUT_MS = 1_200_000
+const STEP_TIMEOUT_MS = 600_000
+
+/** The launch parameters legendary printed, by NAME only (D-03, Pitfall 2, A2); a value never leaves memory. */
+function authParameterNames(raw: string): string[] {
+  const names = new Set<string>()
+  for (const match of raw.matchAll(/(-(?:AUTH_\w+|[Ee]pic\w*))(?==|\s|$)/g)) {
+    if (match[1] !== undefined) names.add(match[1])
+  }
+  return [...names].sort()
+}
+
+/**
+ * 91-04 (D-02, D-28, D-32c): the state-changing lifecycle of ONE small free title, in one fake-HOME profile
+ * and one config copy, because each step needs the previous step's `installed.json`. The scratch base
+ * `<profile>/installs` and every move target live inside the profile; `dispose()` removes the copy and the
+ * install. The operator's real config, `installed.json` and install folders are only ever read (the copy),
+ * and nothing here runs a real `eos-overlay install -y`, `remove`, `enable` or `disable`: the size probe is
+ * killed at its first `Download size:` line, exactly as the TypeScript observer aborts it (T-91-13).
+ */
+async function runLifecycle(session: Session): Promise<number> {
+  const titlePath = join(TRANSCRIPTS, 'CAPTURE_TITLE.json')
+  if (!session.hasUser || !existsSync(titlePath)) {
+    console.error(
+      'No signed-in config or no CAPTURE_TITLE.json: the lifecycle cannot run for real (D-32a: owed).'
+    )
+    return 2
+  }
+  const title = readJson<CaptureTitle>(titlePath)
+  const app = title.appName
+  const platform = title.platform
+
+  const profile = createFakeHomeProfile({
+    prefix: 'gamelib-legendary-capture-'
+  })
+  let failed = 0
+  try {
+    const cfg = join(profile.root, 'legendary-config')
+    cpSync(REAL_CONFIG, cfg, {
+      recursive: true,
+      filter: (src) => !/[\\/]tmp([\\/]|$)/.test(src.slice(REAL_CONFIG.length))
+    })
+    if (session.carriedUser !== undefined) {
+      writeFileSync(join(cfg, 'user.json'), session.carriedUser)
+    }
+    const userBefore = readFileSync(join(cfg, 'user.json'), 'utf8')
+    const installs = join(profile.root, 'installs')
+    mkdirSync(installs, { recursive: true })
+
+    // T-91-11: three times the download, free, before anything is fetched.
+    const fs = statfsSync(profile.root)
+    const free = fs.bavail * fs.bsize
+    if (free < 3 * title.downloadSizeBytes) {
+      console.error(
+        'Less than three times the title download size is free; the lifecycle was not run (owed).'
+      )
+      return 2
+    }
+
+    const env = {
+      ...profile.childEnv({ PATH: process.env.PATH ?? '' }),
+      LEGENDARY_CONFIG_PATH: cfg,
+      LANG: 'en_US.UTF-8'
+    }
+
+    const step = async (
+      id: string,
+      argv: string[],
+      options: RunOptions & {
+        dir?: string
+        extraMeta?: (raw: string) => Record<string, unknown>
+      } = {}
+    ): Promise<CaseOutcome | undefined> => {
+      try {
+        const run = await runRecorded(argv, env, profile.root, {
+          timeoutMs: STEP_TIMEOUT_MS,
+          ...options
+        })
+        const raw = run.chunks.map((c) => c.text).join('')
+        const outcome = finishCase({
+          id,
+          dir: options.dir ?? id,
+          argv,
+          run,
+          session,
+          profileRoot: profile.root,
+          synthetic: false,
+          extraMeta: options.extraMeta?.(raw)
+        })
+        console.log(
+          `captured ${outcome.dir} (real, exit ${String(outcome.exit.code ?? outcome.exit.signal)})`
+        )
+        return outcome
+      } catch (error) {
+        failed += 1
+        console.error(error instanceof Error ? error.message : 'capture failed')
+        return undefined
+      }
+    }
+
+    const installedPath = (): string | undefined => {
+      try {
+        const installed = readJson<Record<string, { install_path?: string }>>(
+          join(cfg, 'installed.json')
+        )
+        return installed[app]?.install_path
+      } catch {
+        return undefined
+      }
+    }
+
+    // 1. The tracer: the real install progress stream.
+    const install = await step(
+      'install-capture-title',
+      [
+        'install',
+        app,
+        '--platform',
+        platform,
+        '--base-path',
+        installs,
+        '--skip-dlcs',
+        '-y',
+        '--skip-sdl'
+      ],
+      {
+        timeoutMs: INSTALL_TIMEOUT_MS,
+        extraMeta: (raw) => ({
+          title: {
+            appName: app,
+            platform,
+            downloadSizeLine:
+              raw.match(/Download size: ([\d.]+) MiB/)?.[1] ?? null
+          }
+        })
+      }
+    )
+    if (install === undefined || install.exit.code !== 0) {
+      console.error(
+        'The install did not succeed; the rest of the lifecycle needs it and was not run.'
+      )
+      return 1
+    }
+
+    await step('info-json-installed', [
+      'info',
+      app,
+      '--json',
+      '--platform',
+      platform
+    ])
+    // On this Mac a Windows title with no `--wine` hits CrossOver's missing default bottle (a real, useful
+    // failure shape); with `--wine` the dry run reaches the launch parameters (Pitfall 2, A2).
+    await step('launch-dry-run-no-bottle', ['launch', app, '--dry-run'], {
+      extraMeta: (raw) => ({ authParameterNames: authParameterNames(raw) })
+    })
+    await step(
+      'launch-dry-run-installed',
+      ['launch', app, '--dry-run', '--wine', '/usr/bin/true'],
+      { extraMeta: (raw) => ({ authParameterNames: authParameterNames(raw) }) }
+    )
+    await step('repair-capture-title', ['repair', app, '-y', '--skip-sdl'], {
+      timeoutMs: INSTALL_TIMEOUT_MS
+    })
+    await step('update-capture-title', ['update', app, '-y', '--skip-sdl'], {
+      timeoutMs: INSTALL_TIMEOUT_MS
+    })
+
+    // The TypeScript moves the files itself (`moveOnUnix`), then runs `move <app> <new-base> --skip-move`.
+    const from = installedPath()
+    const movedBase = join(profile.root, 'moved')
+    let movedDir: string | undefined
+    if (from !== undefined && existsSync(from)) {
+      mkdirSync(movedBase, { recursive: true })
+      movedDir = join(movedBase, basename(from))
+      renameSync(from, movedDir)
+      await step('move-skip-move', ['move', app, movedBase, '--skip-move'])
+    } else {
+      failed += 1
+      console.error('The installed folder was not found; move was not run.')
+    }
+    await step('uninstall-keep-files', ['uninstall', app, '-y', '--keep-files'])
+    if (movedDir !== undefined) {
+      await step('import-capture-title', [
+        'import',
+        app,
+        movedDir,
+        '--with-dlcs',
+        '--platform',
+        platform
+      ])
+    }
+    await step('sync-saves-accept-path', [
+      'sync-saves',
+      app,
+      '--skip-upload',
+      '--skip-download',
+      '--accept-path'
+    ])
+    // Reordered from the plan (the abort case needs the title not installed): the real final uninstall first.
+    await step('uninstall-capture-title', ['uninstall', app, '-y'])
+
+    await step('install-unknown-app', [
+      'install',
+      'gamelibunknownapp',
+      '--platform',
+      platform,
+      '--base-path',
+      installs,
+      '--skip-dlcs',
+      '-y',
+      '--skip-sdl'
+    ])
+    await step('import-missing-folder', [
+      'import',
+      app,
+      join(profile.root, 'no-such-folder'),
+      '--with-dlcs',
+      '--platform',
+      platform
+    ])
+
+    // An install killed after its first ETA chunk, into a fresh scratch base; the partial folder stays in the
+    // profile until `dispose()`.
+    const abortedBase = join(profile.root, 'installs-aborted')
+    mkdirSync(abortedBase, { recursive: true })
+    await step(
+      'install-aborted',
+      [
+        'install',
+        app,
+        '--platform',
+        platform,
+        '--base-path',
+        abortedBase,
+        '--skip-dlcs',
+        '-y',
+        '--skip-sdl'
+      ],
+      {
+        timeoutMs: INSTALL_TIMEOUT_MS,
+        killWhen: (printed) => /ETA: \d\d:\d\d:\d\d/.test(printed)
+      }
+    )
+
+    // D-28, T-91-13: the EOS size probe only, killed at its Download size line.
+    await step(
+      'eos-install-size-probe',
+      ['eos-overlay', 'install', '--path', join(profile.root, 'eos_overlay')],
+      {
+        killWhen: (printed) => /Download size: ([\d.]+) MiB/.test(printed),
+        stopAtKill: true
+      }
+    )
+
+    // Whether the copy's token was refreshed (a flag only): the real config is never written either way.
+    const userAfter = readFileSync(join(cfg, 'user.json'), 'utf8')
+    console.log(
+      `token refreshed in the copy: ${String(userAfter !== userBefore)}`
+    )
+    return failed === 0 ? 0 : 1
+  } finally {
+    const name = basename(profile.root)
+    profile.dispose()
+    console.log(`disposed scratch profile ${name}`)
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
   if (process.platform !== 'darwin') {
     console.error('capture:legendary runs on macOS only.')
@@ -604,6 +948,11 @@ async function main(argv: string[]): Promise<number> {
     return 2
   }
   const cases = buildCases()
+  if (argv.includes('--lifecycle')) {
+    const { literals, hasUser } = readLiterals()
+    mkdirSync(FIXTURES, { recursive: true })
+    return runLifecycle({ literals, hasUser })
+  }
   if (argv.includes('--list')) {
     for (const c of cases) console.log(c.id)
     return 0
@@ -617,7 +966,7 @@ async function main(argv: string[]): Promise<number> {
         : []
   if (wanted.length === 0) {
     console.error(
-      'Usage: pnpm capture:legendary -- --list | --case <id> | --read-only'
+      'Usage: pnpm capture:legendary -- --list | --case <id> | --read-only | --lifecycle'
     )
     return 2
   }
