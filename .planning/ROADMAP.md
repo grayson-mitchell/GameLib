@@ -1267,10 +1267,29 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 0 plans
+**Plans:** 20 plans (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 91 to break down)
+- [ ] 91-01-PLAN.md — the live gate contract 91-HUMAN-UAT.md (run at the end of 91.1) with its Structural Reachability Review
+- [ ] 91-02-PLAN.md — gamelib-legendary and -cli scaffold, dispatch contract, the transcript-replaying stub binary
+- [ ] 91-03-PLAN.md — capture tool, redaction, leak test, real read-only and failure transcripts, default capture title
+- [ ] 91-04-PLAN.md — real install/update/repair/move/import/uninstall transcripts of one small title; EOS size probe
+- [ ] 91-05-PLAN.md — Epic status counts `major_outage` as offline (D-27), folded todo closed
+- [ ] 91-06-PLAN.md — legendary TS oracle harness and scripted runner; golden/argv and golden/classify
+- [ ] 91-07-PLAN.md — golden/progress over real transcripts at four fragmentations, CRLF and platform rewrites
+- [ ] 91-08-PLAN.md — golden/library and golden/library_runner from the TS
+- [ ] 91-09-PLAN.md — golden/flows and golden/move from the TS
+- [ ] 91-10-PLAN.md — golden/eos and golden/extra (recorded exchanges) from the TS
+- [ ] 91-11-PLAN.md — Rust argv builder and parsers; SC3 over every real transcript
+- [ ] 91-12-PLAN.md — Rust disk readers and in-memory library
+- [ ] 91-13-PLAN.md — the runner seam over call_runner; refresh, install info, update check
+- [ ] 91-14-PLAN.md — Rust install and update with progress, retries, third-party installers, cancel and shutdown
+- [ ] 91-15-PLAN.md — Rust repair, uninstall, import, sync-saves, force-uninstall, EGL sync, install-path change
+- [ ] 91-16-PLAN.md — shared move-install in gamelib-launch, old-folder delete through gamelib-safety (D-30)
+- [ ] 91-17-PLAN.md — the eight EOS overlay ops on macOS, Windows and Linux
+- [ ] 91-18-PLAN.md — extra info, game overrides and SDL over the engine Fetch; full local suite
+- [ ] 91-19-PLAN.md — shell legendary context and the install/update rustInvoke channels (D-12 shell half)
+- [ ] 91-20-PLAN.md — D-12 typed shims cut the download manager over to Rust; schedule test; full local suite
 
 ### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
 
