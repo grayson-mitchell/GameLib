@@ -50,14 +50,14 @@ Filled in by the planner/executor per task. Requirement-level map; the Sub-phase
 | SVC-03 / SC1 | 88.1 | spawn traces: native, Wine/Proton/CrossOver, gamescope/mangohud, overlay, pre/post (argv, full env, cwd, class, order) | Rust replay of TS traces | `cargo test -p gamelib-launch --test golden_launch` | ✅ | ✅ green (P `ab7876c01`, 88.1-20); three-OS CI green at P' `5a3f55564` (rust-test.yml run 46052246559: 3 passed on windows-latest, 4 on ubuntu-latest and macos-latest); re-run green at `887a0564c` (4 passed, validate-phase 88.1, 2026-11-28) |
 | SVC-03 / SC1 | 88 | known-fix reader, layering, registry, overlay archive/install, fetch | replay + ported incident tests | `cargo test -p gamelib-knownfix` | ✅ | ✅ green (P `68979200f`, 88-17; three-OS CI green at P' `c5ae345ae`) |
 | SVC-03 / SC1 | 88.2 | runner command argv/env, redacted log line, streamed line sequence | replay | `cargo test -p gamelib-launch --test golden_runner` | ✅ | ✅ green at P `6a2265258` (golden_runner 93 of 93, redaction 88, wine_launch 41 plus 16 wine_command, wine_path 16, script 18, spawn_async 33, error_handler 108; three-OS CI green at P' `25bc3b526`: rust-test.yml run 45959503130, all three legs, see `## CI proof (88.2)`) |
-| SVC-03 / SC2 | 88.3 | funnel order, status events, single-flight join, release on failure | funnel oracle replay | `cargo test -p gamelib-launch --test funnel` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` on macOS (funnel 5 passed, `golden funnel: compared 59 floor 59`; single_flight 13 passed, `golden single_flight: compared 24 floor 24`; runs_for_me `compared 58 floor 58`; window_raise `compared 25 floor 25`), see `## Phase proof (88.3)`; three-OS CI pending the push |
+| SVC-03 / SC2 | 88.3 | funnel order, status events, single-flight join, release on failure | funnel oracle replay | `cargo test -p gamelib-launch --test funnel` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` on macOS (funnel 5 passed, `golden funnel: compared 59 floor 59`; single_flight 13 passed, `golden single_flight: compared 24 floor 24`; runs_for_me `compared 58 floor 58`; window_raise `compared 25 floor 25`), see `## Phase proof (88.3)`; three-OS CI green at P' `703112588` (rust-test.yml run 46124286666, all three legs: funnel 5, single_flight 13, golden_runs_for_me and golden_window_raise on each; see `## CI proof (88.3)`) |
 | SVC-03 / SC2 | 88.2 | stub game: start, quit-kill, survives parent SIGKILL (three OS) | CI smoke + orphan harness | `cargo test -p gamelib-proc` ; `cargo test -p gamelib-launch --test stub_game` | ✅ | ✅ green at P `6a2265258` on macOS (gamelib-proc 60 passed; stub_game 5 passed) and on three-OS CI at P' `25bc3b526` (rust-test.yml run 45959503130: stub_game 5 passed on each leg; gamelib-proc orphans 9 on windows-latest including the A5 arm, 13 on macos-latest and ubuntu-latest); green at P `0e8778606` after the 88.2 gap closure (macOS clean-worktree proof, re-recorded from `9001fbbe8` after the macOS clippy ratchet went green again; three-OS CI green at P' `5a3f55564` after the 88.2 gap closure: rust-test.yml run 46052246559, all three legs, the thirteen windows-latest arms and five unix arms `ok`; the first push at `0f3d39f16` raced two tests, fixed in `0e8778606`, see `## CI proof (88.2 gap closure)`) |
-| SVC-03 / SC2 | 88.3 | stub game: single-flight join through the funnel (three OS, D-04, D-16) | CI smoke | `cargo test -p gamelib-launch --test stub_game` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` on macOS (stub_game 16 passed, incl. `two_plays_through_the_funnel_spawn_one_game`); three-OS CI pending the push |
+| SVC-03 / SC2 | 88.3 | stub game: single-flight join through the funnel (three OS, D-04, D-16) | CI smoke | `cargo test -p gamelib-launch --test stub_game` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` on macOS (stub_game 16 passed, incl. `two_plays_through_the_funnel_spawn_one_game`); three-OS CI green at P' `703112588` (rust-test.yml run 46124286666: stub_game 15 passed on windows-latest, 16 on macos-latest and ubuntu-latest; see `## CI proof (88.3)`) |
 | SVC-03 / SC2 | 88.2 | Windows quoting against a real exe | Windows-leg cross-check | `cargo test -p gamelib-launch --test windows_quoting` | ✅ | ✅ green on windows-latest at P' `25bc3b526` (2 passed, rust-test.yml run 45959503130); the binary runs 0 tests on macOS and Linux by design, so Windows CI is the only evidence |
 | SVC-03 / SC2 | 88.3 | live: launches, single flight + quit (D-27 game-running prompt), Force Quit survival + re-adopt, known fix + scripts | operator, signed build | `88-HUMAN-UAT.md` | ✅ authored by 88-01 (not yet run) | ⬜ pending |
 | SVC-03 / SC3 | 88.1 | anti-cheat at launch; utils pieces (`errorHandler`, `askForceUninstall`, `isEpicServiceOffline`, `isMacSonomaOrHigher` both ways, `removeQuoteIfNecessary`, D-28 `check_wine_before_launch`/`download_default_wine`; `errorHandler` and `askForceUninstall` land with 88.2's runner, per the 82 amendment) | replay + unit | `cargo test -p gamelib-launch --test utils_pieces` | ✅ | ✅ green (P `ab7876c01`, 88.1-20); three-OS CI green at P' `5a3f55564` (rust-test.yml run 46052246559: 6 passed on each leg); re-run green at `887a0564c` (6 passed, validate-phase 88.1, 2026-11-28) |
-| SVC-03 / SC4 | 88.3 | TS and registrations deleted, only scheduled shims remain | Jest gate | `pnpm jest src/backend/__tests__/launchPortComplete.test.ts src/backend/__tests__/engineWineShimSchedule.test.ts` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` (2 suites, 373 tests; `funnelOraclePortComplete`, `funnelPortComplete`, `singleFlightPortComplete`, `windowRaiserPortComplete`, `launchSurvivors`, `noRollbackFlag` pass, `rowsDueIn(SCHEDULE, 88.3)` is empty) |
-| D-08/D-10 | 88.3 | re-adoption (pid + start match, reused pid no match, stale record removed, exit playtime + after-script) | Rust tests | `cargo test -p gamelib-launch --test readopt` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` on macOS (readopt 20 passed; gamelib-proc `adopted_*` orphan arms 6 passed in `orphans` 23; stub_game `force_quit_survival_then_re_adopt` and `force_quit_of_a_wine_shaped_game_re_adopts_by_its_member` ok); three-OS CI pending the push |
+| SVC-03 / SC4 | 88.3 | TS and registrations deleted, only scheduled shims remain | Jest gate | `pnpm jest src/backend/__tests__/launchPortComplete.test.ts src/backend/__tests__/engineWineShimSchedule.test.ts` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` (2 suites, 373 tests; `funnelOraclePortComplete`, `funnelPortComplete`, `singleFlightPortComplete`, `windowRaiserPortComplete`, `launchSurvivors`, `noRollbackFlag` pass, `rowsDueIn(SCHEDULE, 88.3)` is empty); re-proved at the merged head `efe16829a` in a clean worktree (same two suites green inside `pnpm test:ci`'s 1113 passed) and green on CI at P' `703112588` (test.yml run 46124286663) |
+| D-08/D-10 | 88.3 | re-adoption (pid + start match, reused pid no match, stale record removed, exit playtime + after-script) | Rust tests | `cargo test -p gamelib-launch --test readopt` | ✅ | ✅ green at P `e448f5a0a759ee349f934e4c36307fff406130d0` on macOS (readopt 20 passed; gamelib-proc `adopted_*` orphan arms 6 passed in `orphans` 23; stub_game `force_quit_survival_then_re_adopt` and `force_quit_of_a_wine_shaped_game_re_adopts_by_its_member` ok); three-OS CI green at P' `703112588` (rust-test.yml run 46124286666: readopt 17 passed on windows-latest, 20 on macos-latest and ubuntu-latest; gamelib-proc `adopted_*` orphan arms 5 on windows-latest, 7 on macos-latest and ubuntu-latest; the Wine-shaped member arm is unix only by design; see `## CI proof (88.3)`) |
 | D-19 | all | channel parity and IPC snapshot | gen + Jest | `pnpm check:ipc-contract` | ✅ | ✅ green at 88 (P `68979200f`, 88-17); stays a per-sub-phase row |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -956,8 +956,9 @@ golden error_handler: compared 108 floor 108
 
 ### Per-task map: 88.3 rows
 
-The funnel, stub_game join, readopt and SC4 gate rows above are set to green for local (macOS) evidence at P, each with "three-OS CI pending
-the push" where CI is part of the claim. The live row (`88-HUMAN-UAT.md`) stays `pending` for 88.3-22.
+The funnel, stub_game join, readopt and SC4 gate rows above were set to green for local (macOS) evidence at P (88.3-21 Task 1) and now carry the three-OS CI
+run ids of P' `703112588` (88.3-21 Task 3, `## CI proof (88.3)`). The live row (`88-HUMAN-UAT.md`) stays `pending` for 88.3-22, which runs against the signed build
+under `## Signed builds (88.3)`.
 
 ### Decisions proven by this plan's evidence, and what is deferred
 
@@ -969,6 +970,32 @@ amended by D-27, and D-07 (88.2); 88.3 builds on them (the adopted entries of D-
 
 Flagged assumption (spec-less edge probe): SVC-03's edge-coverage row is `unclassified` and unresolved; the D-14 matrix stands in for edge
 coverage and is not claimed as a verified edge.
+
+### Re-proof at the pushed head (88.3-21 Task 3)
+
+P (above) is the head the plan began at. Before the push origin/main had ten commits that P lacked (the "CI proof (88.3)" section says which), so the head that was
+pushed is a merge of them onto P plus one fix commit: the merge `efe16829a` (`git merge --no-ff origin/main`, clean) and `703112588`, the pushed head P2. The
+Task 1 proof was re-run from a clean `git worktree add` of the merge (own `pnpm install --frozen-lockfile`, `pnpm exec vite build`, `pnpm build:sidecar-sea`, `.build-tools/zig`
+copied in), same commands, same order, macOS arm64:
+
+P2: 7031125888ec62c99d3c4b1024b014b5f1cb3258
+
+| Step | Command | Exit | Outcome at the merge `efe16829a` (and after the fix, where noted) |
+|------|---------|------|--------------------------------------------------------------------|
+| 1-3 | `pnpm install --frozen-lockfile`, `pnpm exec vite build`, `pnpm build:sidecar-sea` | 0 | pass |
+| 4 | `cargo test -p gamelib-proc -- --nocapture` | 0 | pass, 87 passed, 0 failed (6 test binaries, as at P) |
+| 5 | `cargo test -p gamelib-launch -p gamelib-launch-cli -p gamelib-wine -p gamelib-engine -p gamelib-knownfix -p gamelib-info -- --nocapture` | 0 | pass, 1604 passed, 0 failed (94 test binaries, as at P) |
+| 6 | `cargo test --bin gamelib-shell` | 0 | pass, 1068 passed, 0 failed, 2 ignored (1065 at P; the merge adds the shell tests of quick 261128-7wv) |
+| 7 | darwin clippy ratchet | 1, then 0 | at the merge: `FAIL: 1 new warning(s) for unused_imports` (`src/shortcuts_dispatch.rs:40`, from quick 261128-7wv, not 88.3); after `703112588`: `PASS (darwin, toolchain 1.99.1)`, `dead_code` 1 of 1, `non_snake_case` 2 of 2 |
+| 8-14 | `pnpm check:ipc-contract`, `pnpm planning-gates` (12/12), `pnpm codecheck`, `pnpm lint` (0 errors, tests and production PASS), `pnpm find-deadcode` (308 baselined), `pnpm backend-di-ceilings`, `pnpm smoke:sidecar`, `pnpm smoke:exit-check -- --mode eof` (8 ms) | 0 | all pass |
+| 15 | `pnpm test:ci` | 1 | 1113 suites passed, 5 skipped, 2 failed; 26083 tests passed, 39 skipped, 6 failed: the same six as at P (`valveClient` 'rejects a symlink entry', `iconGeometry.oracle` 5 tests), none 88.3's, named in `deferred-items.md` |
+
+The four 88.3 replays at the merge print the same lines as at P: `golden funnel: compared 59 floor 59`, `golden single_flight: compared 24 floor 24`,
+`golden runs_for_me: compared 58 floor 58`, `golden window_raise: compared 25 floor 25` (and `golden window_raise tracer: compared 1 floor 1`). Every `compared` line
+the cargo output of steps 4 and 5 printed (31 distinct lines: the 88.3 four, the 88.1 and 88.2 replays at their floors, the fetcher, overlay and report case counts) is identical to P's:
+`diff` of the two sorted line sets is empty.
+After the fix commit only the clippy ratchet and `cargo test --bin gamelib-shell shortcuts_dispatch` (24 passed) were re-run locally; the fix moves two `use` names into a
+`#[cfg(test)]` module, and the whole of rust-test.yml, codecheck.yml and test.yml then ran at `703112588` on CI (`## CI proof (88.3)`).
 
 ## Phase 99 handoff (88.3)
 
@@ -986,6 +1013,148 @@ Each item is for Phase 99 (the two todos `2026-11-27-phase-99-real-title-launche
 5. **A Linux Wine or Proton launch**: prefix, runner environment, and member-based re-adoption of a Wine-shaped game with a real runner.
 
 macOS is not on this list: its real-title launches are 88.3-22's live gate.
+
+## CI proof (88.3)
+
+Measured by plan 88.3-21 Task 3, 2026-11-28, after the operator chose `push-and-build` in Task 2 (push now, dispatch the signed build, follow-up CI-fix
+commits allowed without asking again). Every push was a plain `git push` through `.husky/pre-push` (no `--no-verify`, no force); the hook passed.
+
+Before the push `git fetch origin main` showed origin/main at `82a443057`, ten commits ahead of Task 1's P (`e448f5a0a`, quick tasks
+261128-7wv and 261128-935 and a merge: the Windows shell-folder registry read, the abort-controller log level; they touch `gamelib-shortcuts`,
+`shortcuts_dispatch.rs`, `ipc_contract.rs`, `rust_dispatch.rs` and the sidecar's known-folders and abort handler, and none of the 88.3 crates), so
+`git push origin main` could not fast-forward and `git diff --name-only P HEAD` was no longer a `.planning/`-only list. P therefore moved, as the plan
+allows: the main checkout carried unrelated dirty files (STATE.md among them), so the merge was made in a separate worktree under the session scratchpad
+(branch `phase-88.3-p2`, since removed): `git merge --no-ff origin/main` (clean, no conflicts; merge commit `efe16829a`), then the proof of Task 1 was
+re-run from that clean worktree (see "Re-proof at the pushed head" under `## Phase proof (88.3)`). The re-proof found one red the merge brought in
+(the clippy ratchet, below), fixed in `703112588`; the pushed head is `703112588`. The open-time check ran immediately before the push with nothing in
+between: `git fetch origin main` (origin/main `82a443057`, an ancestor of the head, so a fast-forward) and `git diff --name-only 703112588 HEAD` empty. The
+push was `git push origin phase-88.3-p2:main` from that worktree (`82a443057..703112588`).
+
+P': 7031125888ec62c99d3c4b1024b014b5f1cb3258
+
+| Workflow | Leg | Run id | Conclusion |
+|----------|-----|--------|------------|
+| rust-test.yml | windows-latest | 46124286666 | success |
+| rust-test.yml | macos-latest | 46124286666 | success |
+| rust-test.yml | ubuntu-latest | 46124286666 | success |
+| codecheck.yml | ubuntu-latest | 46124286624 | success |
+| test.yml | ubuntu-latest | 46124286663 | success |
+
+stub_game windows-latest: 15 passed
+stub_game macos-latest: 16 passed
+stub_game ubuntu-latest: 16 passed
+adopted windows-latest: 5 passed
+adopted macos-latest: 7 passed
+adopted ubuntu-latest: 7 passed
+
+The three rust-test.yml legs are the three jobs of the one run 46124286666 at P'. `gh run view 46124286666` reports `success`, attempt 2. On the first
+attempt the ubuntu-latest job passed and the other two failed, each on one test that is not 88.3's and in a crate 88.3 does not touch; the two failed
+jobs were re-run once with `gh run rerun 46124286666 --failed` (no code change) and both passed:
+
+| Leg (attempt 1) | Failing test | What it said |
+|-----------------|--------------|--------------|
+| macos-latest | `gamelib-depot` `tests/fetch.rs` `a_long_outage_after_fetching_began_demotes_no_host` (the only failure; the other 20 passed) | `assertion left == right failed, left: 0 right: 1` at `fetch.rs:600`, the host-stats attempt count read around a 300 ms sleep, a timing race over a dropped-connection listener |
+| windows-latest | `gamelib-shortcuts` `golden_windows` `a_real_powershell_run_writes_a_lnk_holding_the_launch_url` (the only failure; the other 7 passed) | `powershell did not exit within 30000ms` for the real PowerShell run, a slow runner start (the same arm passed at `887a0564c`, run 46113682103) |
+
+Both are timing-bound arms against a real network listener or a real PowerShell; neither touches `gamelib-proc` or `gamelib-launch`. This is a re-run of
+a flaky arm, not a fix, and nothing was changed for it. Because `cargo test` ran with `--no-fail-fast` and the clippy ratchet step comes after it,
+the re-run is also the first time the ratchet ran at this head on the macOS and Windows legs; it passed on both (the ubuntu-latest leg does not run it).
+Three other workflows ran at P' on their first attempt and are not rows of the table: `lint.yml` 46124286605 (success) and `audit.yml` (Supply-chain
+audit) 46124286661 (success); `codecheck.yml` and `test.yml` are in the table. `test.yml` ran `pnpm test:ci` green on CI at P', so the six local reds
+(`valveClient`, `iconGeometry.oracle`, named in `deferred-items.md`) are not failures of the pushed tree.
+
+88.3 binaries observed running in each rust-test.yml leg's log (`Running tests/<name>.rs` then `test result: ok`, 0 failed). Counts differ because the
+Windows leg skips unix-only arms and runs Windows-only arms in their place:
+
+| Binary | windows-latest | macos-latest | ubuntu-latest |
+|--------|----------------|--------------|---------------|
+| gamelib-proc `orphans` | ok, 19 passed | ok, 23 passed | ok, 23 passed |
+| funnel | ok, 5 passed | ok, 5 passed | ok, 5 passed |
+| single_flight | ok, 13 passed | ok, 13 passed | ok, 13 passed |
+| readopt | ok, 17 passed | ok, 20 passed | ok, 20 passed |
+| stub_game | ok, 15 passed | ok, 16 passed | ok, 16 passed |
+| golden_runs_for_me | ok, 2 passed | ok, 8 passed | ok, 2 passed |
+| golden_window_raise | ok, 6 passed | ok, 6 passed | ok, 6 passed |
+
+D-16's named arms, from the same logs: on windows-latest, macos-latest and ubuntu-latest the `adopted_*` orphan arms ran and passed (windows-latest the
+five Windows ones: `windows_adopted_job_matches_after_the_leader_exits_while_the_parent_holds_it`, `windows_adopted_job_with_a_wrong_stamp_is_gone`,
+`windows_adopted_leader_matches_after_parent_terminate`, `windows_adopted_proof_with_a_wrong_stamp_is_not_ours`,
+`windows_kill_adopted_tree_on_an_empty_job_is_gone`; macos-latest and ubuntu-latest the seven unix ones, the six `adopted_*` arms and
+`kill_adopted_tree_on_an_empty_group_is_gone`). The stub-game families `through_the_funnel` (2 arms), `quit_kill` (7 arms) and `re_adopt`
+(`force_quit_survival_then_re_adopt`, plus `force_quit_of_a_wine_shaped_game_re_adopts_by_its_member` on the two unix legs) ran and passed on all three.
+`force_quit_of_a_wine_shaped_game_re_adopts_by_its_member` is `#[cfg(unix)]` by design (the source comment at `stub_game.rs:1554`: on Windows the member proof
+is the Game Job, whose name goes with its last handle, so only a live leader is re-adopted there), so it does not run on windows-latest and is not claimed
+there; the Windows re-adoption of a live leader is `force_quit_survival_then_re_adopt` and the `windows_adopted_*` orphan arms. Real-title launches on
+Windows and Linux are not claimed; they are Phase 99's (`## Phase 99 handoff (88.3)`).
+
+### What the merge brought in, and the one fix commit
+
+The merge of origin/main (`efe16829a`) left one red that no 88.3 commit caused. origin/main at `82a443057` already failed rust-test.yml run
+46120984180 on macos-latest and windows-latest at the clippy ratchet step ("1 new warning for unused_imports"), and the clean-worktree re-proof
+reproduced it locally on darwin: `src/shortcuts_dispatch.rs:40` imported `RegValue` and `RegValueType` (quick 261128-7wv) at module level while only
+the test module uses them.
+
+| Commit | What was found | Fix |
+|--------|----------------|-----|
+| 703112588 | clippy ratchet `FAIL: 1 new warning(s) for unused_imports, which has no ceiling` at the merged head; origin/main had the same red on CI | the two names moved from the module's `use` line into `mod tests`'s imports (one file, `src-tauri/src/shortcuts_dispatch.rs`, +2 -1); the ratchet printed `PASS (darwin, toolchain 1.99.1)` and `cargo test --bin gamelib-shell shortcuts_dispatch` passed 24 of 24 |
+
+`git diff --name-only e448f5a0a 703112588` outside `.planning/` is the ten origin commits' files plus that one; none is under `gamelib-launch`,
+`gamelib-proc` or `gamelib-engine`.
+
+### Local main after the push
+
+The main checkout's `main` was not moved onto the pushed head. While this plan ran, other work landed further commits on local `main` (34 beyond `703112588` when this section was written) (quick tasks
+261128-spr, t0m, tpe and tot: the runner result window in bytes, the macOS shortcut `.app` refusal, the Discord toggle), none of them pushed or
+CI-proven, and `main` and origin/main now diverge (local ahead of origin by those commits plus this plan's, behind it by the merge `efe16829a`, the ten
+origin commits and `703112588`). Integrating them is for whoever pushes next (`git pull` or a merge, then the pre-push hook); this plan did not push
+those commits and did not rewrite local `main`.
+
+## Signed builds (88.3)
+
+### Phase 88 build (88.3-21)
+
+Operator decision `push-and-build` (version: the default, 0.14.0, above 0.13.2). Same workflow (`release-tauri.yml`), same Apple secrets, `dry_run=false`
+from a version-bumped release branch, as 87-68 and 87-78. Exactly one dispatch was made: `gh workflow run release-tauri.yml --ref release/v0.14.0 -f dry_run=false`.
+
+- **Source:** branch `release/v0.14.0` at `3c74ced18bdb5487ab2af1d82d2173f6d838b661` = `703112588` (main on origin, the head of the three-OS green CI proof above) + `3c74ced18`
+  `chore(88.3-21): bump version to 0.14.0` (package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json and the `gamelib-shell` entry of src-tauri/Cargo.lock, one line
+  each, 0.11.0 to 0.14.0). Cut in a separate worktree under the session scratchpad (removed afterwards); the main checkout never left `main`. The branch is pushed to
+  origin and kept; it was cut once and never re-cut.
+- **Run:** release-tauri.yml `46127186829`, `workflow_dispatch` on `release/v0.14.0`, `dry_run=false`; all three legs success (ubuntu-22.04, windows-latest, macos-latest aarch64).
+- **Artifact:** draft release `GameLib v0.14.0` (tag `v0.14.0`, draft and pre-release, NOT published; 8 assets: the aarch64 app tar and dmg, the AppImage, the NSIS setup, their `.sig`
+  files and `latest.json`). `gh release list` before (13 lines, recorded before the push) against after differs only by that draft (`diff`: one added line,
+  `GameLib v0.14.0  Draft  v0.14.0  2026-11-28T08:54:15Z`); no existing draft was written to. Downloaded into the session scratchpad:
+  - `GameLib_0.14.0_aarch64.app.tar.gz` (101904109 bytes), sha256 `d163cd92156197c6dda45364def2d0c3d698f94aa001d5702c62fc7dec2f1d2e`
+  - `GameLib_0.14.0_aarch64.dmg` (100763320 bytes), sha256 `213dd28eb1bf3d95fd6ab958bb1480b0a64f0045e01cf84ed64c226dc4ffcc0c`
+  - Checks ran on `GameLib.app` extracted from the app tar. `CFBundleShortVersionString` = `0.14.0`. Nothing was installed, opened or launched.
+- **`codesign -dv --verbose=4`:** `Identifier=com.gamelib.shell`; `Format=app bundle with Mach-O thin (arm64)`; `Authority=Developer ID Application: grayson mitchell (S7U223QWXJ)` ->
+  `Developer ID Certification Authority` -> `Apple Root CA`; `TeamIdentifier=S7U223QWXJ`; flags `0x10000(runtime)`; `Notarization Ticket=stapled`;
+  `CDHash=8687e3e16c2b8ebbd23ab3aae6aff35b921d398a`. `codesign --verify --deep --strict` passes (exit 0).
+- **Designated requirement:** the `designated =>` line hashes to sha256 `68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91`, equal to the installed app's
+  (`/Applications/GameLib.app`, `0.13.2`, read now, CDHash `edf24f35b2e8062cc92161803261c4281501a255`) and to the value recorded for 0.13.2, 0.13.1, 0.13.0 and Phase 86.
+- **`spctl -a -vv`:** `accepted`, `source=Notarized Developer ID`, `origin=Developer ID Application: grayson mitchell (S7U223QWXJ)`.
+- **`xcrun stapler validate GameLib.app`:** `The validate action worked!` (stapled). The `.dmg` itself carries no stapled ticket (`does not have a ticket stapled to it`); the app inside
+  is notarized and stapled, as for 0.13.2.
+- **88.3 code in the artifact:** the op name `launch_readopted_announce` is present in `Contents/MacOS/gamelib-shell` of the new build (2 occurrences by `grep -a -o`) and absent from
+  the installed 0.13.2's (0 occurrences). The build's content is otherwise established by its source commit above.
+- **Latest signed Phase 87 build:** `87-VALIDATION.md` was re-read: "Phase 87 gap build 2 (87-78)" (0.13.2) is still the newest section; no later 87 build supersedes it.
+
+| Property | Installed 0.13.2 (87-78, run 45791635064) / 0.13.1 / 0.13.0 / Phase 86 | Phase 88 build (run 46127186829) | Equal |
+|----------|--------------------------------------------------------------------------|----------------------------------|-------|
+| Identifier | `com.gamelib.shell` | `com.gamelib.shell` | yes |
+| Leaf authority | Developer ID Application: grayson mitchell (S7U223QWXJ) | same | yes |
+| Chain | Developer ID Certification Authority -> Apple Root CA | same | yes |
+| TeamIdentifier | `S7U223QWXJ` | `S7U223QWXJ` | yes |
+| Designated requirement sha256 | `68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91` | `68d712d0b6d7e715a10a8e79e81b6a50faf2098af411591169238f56d7888b91` | yes |
+| spctl | accepted, Notarized Developer ID | accepted, Notarized Developer ID | yes |
+| stapler (app) | stapled | stapled | yes |
+| Version | 0.13.2 | 0.14.0 | differs, as intended (an upgrade) |
+| CDHash | `edf24f35...` (0.13.2) | `8687e3e1...` | differs, as expected for a different build |
+| `launch_readopted_announce` in `gamelib-shell` | absent | present | differs, as intended (88.3 code) |
+
+The identities match, so the gate is `pending`: the live gate (88.3-22) is owed and runs against this build.
+
+Gate (88.3): pending (identities match: signed Phase 88 build v0.14.0, run 46127186829, `release/v0.14.0` at 3c74ced18 = main 703112588 + the version bump, same Identifier, Developer ID leaf, TeamIdentifier S7U223QWXJ and designated requirement sha256 68d712d0... as 0.13.2, 0.13.1, 0.13.0 and Phase 86; notarized and stapled; contains the 88.3 code, `launch_readopted_announce` present where 0.13.2 has none)
 
 ## Validation Sign-Off
 
