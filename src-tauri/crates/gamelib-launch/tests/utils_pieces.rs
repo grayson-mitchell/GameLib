@@ -7,10 +7,15 @@
 //! case. The online flag is `EngineCtx.online`, the notification goes through a recording `EngineUi` with the
 //! real English catalogue, and the log is a recording `EngineLog`.
 //!
-//! The one documented difference is `epic-status-log-fixed-text` in `deltas.json` (prohibition 1): the TS logged
-//! the error object, so its two log lines end with a JavaScript error text or an error code. Rust's lines are
-//! fixed text with a category (`status(503)`, `unexpected-response`) and never the status URL. Level, line prefix
-//! and count are compared; the suffix is replaced by the rule below.
+//! The documented differences are the keys of `deltas.json`, each required to be used by a case or the test
+//! fails:
+//! - `epic-status-log-fixed-text` (prohibition 1): the TS logged the error object, so its two log lines end with
+//!   a JavaScript error text or an error code. Rust's lines are fixed text with a category (`status(503)`,
+//!   `unexpected-response`) and never the status URL. Level, line prefix and count are compared; the suffix is
+//!   replaced by the rule below.
+//! - `epic-status-major-outage-is-offline` (quick 261129-21o): the TS counted only the literal `major` as
+//!   offline, so a `major_outage` component answered online. Rust answers offline with the notification. The 3
+//!   `-status-major_outage` cases are compared against that answer in place of the recorded one.
 //!
 //! A count floor lives in this file, so editing the JSON alone cannot lower the bar, and an empty case list
 //! fails.
@@ -52,7 +57,7 @@ use gamelib_launch::prepare::deps::testing::{Call, ScriptedPrepareDeps};
 use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
 use gamelib_launch::prepare::epic::{
-    check_epic_service_offline, epic_service_offline, Callback, EpicService, StatusFailure,
+    check_epic_service_offline, epic_service_offline, Callback, Check, EpicService, StatusFailure,
 };
 use gamelib_launch::prepare::launch::RunnerArg;
 use gamelib_store::host::StoreHost;
@@ -85,6 +90,15 @@ const ORACLE_VERSION: &str = "oracle";
 
 /// The delta this slice records: the log lines carry fixed text, not the JavaScript error.
 const FIXED_TEXT_DELTA: &str = "epic-status-log-fixed-text";
+
+/// quick 261129-21o: a `major_outage` component is offline (the TS answered online).
+const MAJOR_OUTAGE_DELTA: &str = "epic-status-major-outage-is-offline";
+
+/// Every delta reason this quick adds opens with this prefix.
+const QUICK_PREFIX: &str = "quick 261129-21o:";
+
+/// The notification body of `epic.offline-notification-body` in the English catalogue.
+const OFFLINE_BODY: &str = "Online services may not work fully as Epic Games servers are offline!";
 
 /// The codes `EPIC_NETWORK_ERROR_CODES` of `epicServiceStatus.ts` lists, which make a plain errno-style object a
 /// network-level failure.
@@ -265,6 +279,86 @@ fn service_of(name: &str) -> EpicService {
     EpicService::parse(name).unwrap_or_else(|| panic!("unknown service {name}"))
 }
 
+/// What the status page said about one asked service, read from a recorded input the way the TS loop did.
+#[derive(Debug, PartialEq, Eq)]
+enum Asked {
+    /// The first object named like the service, with its `status` when that is a string.
+    Status(Option<String>),
+    /// No component is named like the service.
+    Absent,
+    /// The TS threw: `components` is not iterable or an entry is `null`.
+    Unreadable,
+}
+
+fn asked(data: &Value, service: &str) -> Asked {
+    let Some(components) = data.as_object().and_then(|object| object.get("components")) else {
+        return Asked::Unreadable;
+    };
+    let entries = match components {
+        Value::Array(entries) => entries,
+        Value::String(_) => return Asked::Absent,
+        _ => return Asked::Unreadable,
+    };
+    for entry in entries {
+        if entry.is_null() {
+            return Asked::Unreadable;
+        }
+        let Some(object) = entry.as_object() else {
+            continue;
+        };
+        if object.get("name").and_then(Value::as_str) == Some(service) {
+            return Asked::Status(
+                object
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+            );
+        }
+    }
+    Asked::Absent
+}
+
+/// The delta a recorded answer takes, when it takes one.
+fn delta_of(asked: &Asked) -> Option<&'static str> {
+    match asked {
+        Asked::Status(Some(status)) if status == "major_outage" => Some(MAJOR_OUTAGE_DELTA),
+        _ => None,
+    }
+}
+
+/// The decision inputs of a case, as `(data, service)`: an `isOffline` case that is online and replied with a
+/// components list gives one, a `check` case gives one per run that resolved with data, any other gives none.
+fn decision_inputs(case: &Value) -> Vec<(Value, String)> {
+    let call = &case["call"];
+    match call["op"].as_str().unwrap() {
+        "isOffline" if call["online"] == true && call["reply"]["kind"] == "components" => {
+            vec![(
+                json!({ "components": call["reply"]["components"] }),
+                call["type"].as_str().unwrap().to_string(),
+            )]
+        }
+        "check" => call["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|run| {
+                let data = run["fetch"].get("resolve")?;
+                let service = run["type"].as_str().unwrap_or("Epic Games Store");
+                Some((data.clone(), service.to_string()))
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The deltas each decision input of the case takes.
+fn case_deltas(case: &Value) -> Vec<Option<&'static str>> {
+    decision_inputs(case)
+        .iter()
+        .map(|(data, service)| delta_of(&asked(data, service)))
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------------
 // isOffline
 // ---------------------------------------------------------------------------------------------
@@ -339,20 +433,35 @@ fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> 
     ));
 
     let want = read_json(&dir.join("result.json"));
+    let events = read_json(&dir.join("events.json"));
+    let service = call["type"].as_str().unwrap();
+    let delta = case_deltas(case).first().copied().flatten();
+    if delta == Some(MAJOR_OUTAGE_DELTA) {
+        // The recorded golden holds the TS answer the delta replaces; Rust answers offline with the notice.
+        if want != json!(false)
+            || !golden_notifications(&events).is_empty()
+            || !golden_log_lines(&events).is_empty()
+        {
+            return Err(format!(
+                "{id}: the golden no longer holds the TS answer the delta replaces"
+            ));
+        }
+        let shown = shown_notifications(id, &rig);
+        let title = format!("{service} offline");
+        if !got || shown != [(title, OFFLINE_BODY.to_string())] || !rig.log.lines().is_empty() {
+            return Err(format!(
+                "{id}: major outage want true + one notification + no log, got {got} {shown:?} {:?}",
+                rig.log.lines()
+            ));
+        }
+        deltas_used.insert(MAJOR_OUTAGE_DELTA);
+        return finish_requests(id, &rig, &dir, online);
+    }
     if want != json!(got) {
         return Err(format!("{id}: result want {want} got {got}"));
     }
 
-    let events = read_json(&dir.join("events.json"));
-    let shown: Vec<(String, String)> = rig
-        .ui
-        .events()
-        .into_iter()
-        .map(|event| match event {
-            UiEvent::Notify { title, body } => (title, body),
-            other => panic!("{id}: an unexpected UI call {other:?}"),
-        })
-        .collect();
+    let shown = shown_notifications(id, &rig);
     if golden_notifications(&events) != shown {
         return Err(format!(
             "{id}: notifications want {:?} got {shown:?}",
@@ -375,8 +484,24 @@ fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> 
         deltas_used.insert(FIXED_TEXT_DELTA);
     }
 
-    // The request: the golden's `requests.json` is the one GET (or none), and the replay fails on any request
-    // the recording does not hold and on any recorded one that was not made.
+    finish_requests(id, &rig, &dir, online)
+}
+
+/// The notifications the rig's UI showed, as `(title, body)`.
+fn shown_notifications(id: &str, rig: &Rig) -> Vec<(String, String)> {
+    rig.ui
+        .events()
+        .into_iter()
+        .map(|event| match event {
+            UiEvent::Notify { title, body } => (title, body),
+            other => panic!("{id}: an unexpected UI call {other:?}"),
+        })
+        .collect()
+}
+
+/// The request: the golden's `requests.json` is the one GET (or none), and the replay fails on any request
+/// the recording does not hold and on any recorded one that was not made.
+fn finish_requests(id: &str, rig: &Rig, dir: &Path, online: bool) -> Result<(), String> {
     rig.replay
         .finish()
         .map_err(|problem| format!("{id}: {problem}"))?;
@@ -439,7 +564,32 @@ fn callback_name(callback: &Callback) -> &'static str {
     }
 }
 
-fn replay_check(case: &Value) -> Result<(), String> {
+/// A run that takes a delta: Rust must give the delta's answer, and that answer maps back to the recorded
+/// TS pair, which the comparison below then requires the golden to hold.
+fn recorded_pair(
+    id: &str,
+    delta: &'static str,
+    check: Check,
+    deltas_used: &mut BTreeSet<&'static str>,
+) -> Result<Check, String> {
+    let want = match delta {
+        MAJOR_OUTAGE_DELTA => Check {
+            offline: true,
+            callback: Some(Callback::Notify),
+        },
+        other => panic!("{id}: no replay rule for the delta {other}"),
+    };
+    if check != want {
+        return Err(format!("{id}: delta {delta} want {want:?} got {check:?}"));
+    }
+    deltas_used.insert(delta);
+    Ok(Check {
+        offline: false,
+        callback: None,
+    })
+}
+
+fn replay_check(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> Result<(), String> {
     let id = case["id"].as_str().unwrap();
     let mut results = Vec::new();
     let mut events = Vec::new();
@@ -448,7 +598,11 @@ fn replay_check(case: &Value) -> Result<(), String> {
             .as_str()
             .map_or(EpicService::default(), service_of);
         let check = if let Some(data) = entry["fetch"].get("resolve") {
-            check_epic_service_offline(Ok(data), service)
+            let check = check_epic_service_offline(Ok(data), service);
+            match delta_of(&asked(data, service.name())) {
+                Some(delta) => recorded_pair(id, delta, check, deltas_used)?,
+                None => check,
+            }
         } else {
             let failure = failure_of(&entry["fetch"]["reject"]).unwrap();
             check_epic_service_offline(Err(&failure), service)
@@ -513,7 +667,7 @@ fn every_golden_epic_status_case_replays() {
         let outcome = match op {
             "isOffline" => replay_is_offline(case, &mut deltas_used),
             "networkLevel" => replay_network_level(case),
-            _ => replay_check(case),
+            _ => replay_check(case, &mut deltas_used),
         };
         compared += 1;
         if let Err(problem) = outcome {
@@ -537,16 +691,84 @@ fn every_golden_epic_status_case_replays() {
         .keys()
         .map(String::as_str)
         .collect();
+    let all = BTreeSet::from([FIXED_TEXT_DELTA, MAJOR_OUTAGE_DELTA]);
     assert_eq!(
-        documented,
-        BTreeSet::from([FIXED_TEXT_DELTA]),
-        "deltas.json documents exactly the fixed-text delta"
+        documented, all,
+        "deltas.json documents exactly the deltas this replay applies"
     );
-    assert!(
-        deltas[FIXED_TEXT_DELTA].as_str().unwrap().len() > 40,
-        "a delta without a reason of its own is not documented"
-    );
-    assert_eq!(deltas_used, BTreeSet::from([FIXED_TEXT_DELTA]));
+    for delta in &all {
+        assert!(
+            deltas[*delta].as_str().unwrap().len() > 40,
+            "a delta without a reason of its own is not documented"
+        );
+    }
+    assert!(deltas[MAJOR_OUTAGE_DELTA]
+        .as_str()
+        .unwrap()
+        .starts_with(QUICK_PREFIX));
+    assert_eq!(deltas_used, all);
+}
+
+/// Each quick 261129-21o delta applies to exactly the cases it names, nothing else in the golden changes, and
+/// no `prepare_launch` case takes one (its Epic answers are replayed on unix only, so this pins them here).
+#[test]
+fn the_epic_status_deltas_name_exactly_the_cases_they_change() {
+    let cases = read_json(&golden_dir().join("cases.json"));
+    let cases = cases.as_array().unwrap();
+    let taking = |delta: &'static str| -> BTreeSet<String> {
+        cases
+            .iter()
+            .filter(|case| case_deltas(case).contains(&Some(delta)))
+            .map(|case| case["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let majors: BTreeSet<String> = [
+        "epic-epic-games-store-status-major_outage",
+        "epic-fortnite-status-major_outage",
+        "epic-rocket-league-status-major_outage",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(taking(MAJOR_OUTAGE_DELTA), majors);
+
+    // Every recorded notification is `<service> offline` with the catalogue body.
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let events = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+        for (title, body) in golden_notifications(&events) {
+            if case["call"]["op"] == "isOffline" {
+                assert_eq!(
+                    title,
+                    format!("{} offline", case["call"]["type"].as_str().unwrap())
+                );
+            }
+            assert_eq!(body, OFFLINE_BODY, "{id}");
+        }
+    }
+
+    // The unix prepare_launch replay's Epic inputs: 64 recorded, none of them takes a delta.
+    let taking_any: BTreeSet<String> = cases
+        .iter()
+        .filter(|case| case_deltas(case).iter().any(Option::is_some))
+        .map(|case| case["id"].as_str().unwrap().to_string())
+        .collect();
+    let expected = golden_dir().join("../prepare_launch/expected");
+    let mut named = 0;
+    for entry in std::fs::read_dir(&expected).unwrap() {
+        let input = entry.unwrap().path().join("input.json");
+        if !input.is_file() {
+            continue;
+        }
+        if let Some(exchange) = read_json(&input)["epicStatusExchange"].as_str() {
+            named += 1;
+            assert!(
+                !taking_any.contains(exchange),
+                "{input:?} names {exchange}, which takes a delta"
+            );
+        }
+    }
+    assert_eq!(named, 64);
 }
 
 #[test]
