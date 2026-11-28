@@ -11,7 +11,8 @@
 //! written is one fixed `gamelib.log` line.
 //!
 //! **Files (T-88.3-15, RESEARCH V12).** A write creates the temp sibling with `create_new` and mode 0600, syncs it
-//! and renames it over the target, and refuses a symlink at the target or at the `launches` folder. A read takes a
+//! and renames it over the target, and refuses a symlink at the target or at the `launches` folder (the capture
+//! file's folder goes through the same `ensure_dir` check). A read takes a
 //! regular file only (opened `O_NOFOLLOW` on unix), at most [`RECORD_MAX_BYTES`], owned by the current user and
 //! readable by nobody else, decoded strictly (`deny_unknown_fields`, one `version`). A record is only ever a
 //! claim: whoever acts on one proves the process again (`gamelib_proc::adopt`) before it signals anything.
@@ -139,8 +140,10 @@ pub fn record_path(app_folder: &Path, runner: RunnerName, app_name: &str) -> Pat
         .join(format!("{}-{}.json", runner.as_str(), safe_name(app_name)))
 }
 
-/// The folder the record goes in: made (0700 on unix) when missing, refused when it is a symlink.
-fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
+/// The one function that makes the `launches` folder, called by both of its writers ([`write_atomic`] here and
+/// `capture::create_capture`): made (0700 on unix) when missing, refused when it is a symlink or another
+/// non-directory, whichever file is written first.
+pub(crate) fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
     match std::fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_dir() => Ok(()),
         Ok(_) => Err(RecordError::NotRegular),
