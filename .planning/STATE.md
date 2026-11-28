@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-05-PLAN.md
-last_updated: "2026-11-28T11:30:16.780Z"
+stopped_at: Completed 91-04-PLAN.md
+last_updated: "2026-11-28T12:13:19.085Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 91 execution started
-state_head: 966e491c0c09abc64e0e2d98efc91c5a453b4f19
+state_head: 3aa2bc7006fe181361937a8980b52bc237dd8e18
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 5 of 20
+Plan: 6 of 20
 Status: Ready to execute
 Last activity: 2026-11-28 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -602,6 +602,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P02 | 25 min | 2 tasks | 15 files |
 | Phase 91 P03 | 40 min | 2 tasks | 49 files |
 | Phase 91 P05 | 14 min | 2 tasks | 8 files |
+| Phase 91 P04 | 45 min | 2 tasks | 51 files |
 
 ## Accumulated Context
 
@@ -1359,6 +1360,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-03: capture title is Our Free World Demo (a65a0afe57db4cd1ae1d3f38e5c536a2, Windows build, 145 MB); no owned base game has a real Mac build under 1 GiB
 - [Phase 91]: 91-03: the capture tool carries a refreshed user.json forward in memory only; list-network-down stays synthetic and owed (91-HUMAN-UAT item 5)
 - [Phase 91]: 91-05: major_outage and the literal major are offline (D-27), as the delta epic-status-major-outage-is-offline; the Epic status replay lives in tests/utils_pieces.rs, not golden_launch.rs; the live response holds no outage so major_outage rests on the documented Statuspage enum
+- [Phase 91]: 91-04: lifecycle captured in one scratch profile; aborted install runs after the final uninstall; launch dry-run uses --wine /usr/bin/true to reach the auth parameters; EOS mutations stay synthetic
 
 ### Pending Todos
 
@@ -1667,8 +1669,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-28T11:30:11.127Z
-Stopped at: Completed 91-05-PLAN.md
+Last session: 2026-11-28T12:13:13.453Z
+Stopped at: Completed 91-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
