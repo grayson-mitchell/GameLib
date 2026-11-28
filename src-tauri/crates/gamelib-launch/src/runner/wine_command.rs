@@ -22,8 +22,9 @@
 //! `wineserver --wait` is a Helper capped at 30 minutes. The three lines this module writes to the general
 //! log (`Running Wine command:`, `Wine command failed to run:` and the `wineserver --wait` warning) carry no
 //! path (quick 261127-u6h): each deep absolute part is reduced to its file name, the failed program is named by
-//! its file name and the prefix by its folder. The per-game `Wine Command:` header keeps the full command. The caller's
-//! `commandParts` and `wrappers` lists are only read: the argv is built on a copy.
+//! its file name and the prefix by its folder. A game-class run (a launch) writes `Running Wine command:
+//! args=<redacted N>` instead, with no argument text (quick 261129-21r). The per-game `Wine Command:` header keeps
+//! the full command. The caller's `commandParts` and `wrappers` lists are only read: the argv is built on a copy.
 //!
 //! The differences from the TS that remain are `golden/wine_launch/deltas.json`'s, and:
 //!
@@ -51,7 +52,7 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use super::call_runner::{SpawnClassArg, RUNNER_READ_CHUNK};
+use super::call_runner::{redacted_argument_count, SpawnClassArg, RUNNER_READ_CHUNK};
 use super::redact::{file_name_of, reduce_in_text, reduce_part};
 use super::stream::{ChunkWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
 use super::{lock, RunnerEvent};
@@ -278,18 +279,22 @@ pub async fn launch_wine_command(
         .or(install_folder)
         .unwrap_or_else(|| prepared.wine_prefix.clone());
 
+    // A game-class run (a launch) writes the launch form, no argument text (quick 261129-21r): the line is
+    // uploadable and a launcher argument can hold a home path anywhere in it. A helper keeps the reduced parts.
+    let logged_parts = if class == SpawnClassArg::Game {
+        redacted_argument_count(prepared.debug_parts.len())
+    } else {
+        prepared
+            .debug_parts
+            .iter()
+            .map(|part| reduce_part(part))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
     ctx.log_sink.general(
         Prefix::Backend,
         Level::Debug,
-        &format!(
-            "Running Wine command: {}",
-            prepared
-                .debug_parts
-                .iter()
-                .map(|part| reduce_part(part))
-                .collect::<Vec<_>>()
-                .join(" ")
-        ),
+        &format!("Running Wine command: {logged_parts}"),
     );
 
     let shared = Arc::new(Shared {

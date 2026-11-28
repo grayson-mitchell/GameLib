@@ -123,6 +123,12 @@ pub fn recorded_env_names(cmd: &str) -> Vec<String> {
     split_recorded_env(cmd).0
 }
 
+/// The arguments of a launch form line, with no runner in front: `args=<redacted N>` (quick 261129-21r). The
+/// `Running Wine command:` line of a game-class Wine run carries only this, because it never named the runner.
+pub fn redacted_args(part_count: usize) -> String {
+    format!("args=<redacted {part_count}>")
+}
+
 /// The launch form of a game-class command line (quick 261129-21r): the runner by its last path segment (quoted
 /// when it holds a space and is not already quoted), `args=<redacted N>` with N the non-empty caller parts, and
 /// ` (env: A, B)` when the caller changed variables. Derived from the case input here, never from the recorded
@@ -134,7 +140,7 @@ pub fn launch_form(runner_bin: &str, part_count: usize, env_names: &[String]) ->
     } else {
         name.to_string()
     };
-    let mut out = format!("{name} args=<redacted {part_count}>");
+    let mut out = format!("{name} {}", redacted_args(part_count));
     if !env_names.is_empty() {
         out.push_str(&format!(" (env: {})", env_names.join(", ")));
     }
@@ -205,6 +211,11 @@ fn the_oracle_writes_the_launch_form() {
         recorded_env_names("A=\"a b\" B=2 <HOME>/Games/Game/game.exe -flag"),
         vec!["A".to_string(), "B".to_string()]
     );
+}
+
+#[test]
+fn the_oracle_writes_the_redacted_args() {
+    assert_eq!(redacted_args(3), "args=<redacted 3>");
 }
 
 #[test]
