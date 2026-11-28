@@ -1,0 +1,501 @@
+{
+  "case": "eos--install--macos-fresh",
+  "op": "install",
+  "seed": null,
+  "platform": "mac",
+  "input": {
+    "gameSettings": null,
+    "setupFiles": {},
+    "runnerScript": [
+      {
+        "step": "eos-overlay install --path <default>, no -y: the size probe, aborted from its observer",
+        "fragment": "recorded",
+        "transcript": "eos-install-size-probe"
+      },
+      {
+        "step": "eos-overlay install -y --path <default>: the install",
+        "fragment": "recorded",
+        "transcript": "eos-install"
+      }
+    ]
+  },
+  "meta": {
+    "notes": [
+      "The probe is the real 91-04 capture: it ends at the `Download size:` line, whose match aborts the run from its observer (`aborts.call` with the overlay app name). The install run is the synthetic `eos-install` transcript (a real `eos-overlay install -y` never runs, D-28)."
+    ]
+  },
+  "calls": [
+    {
+      "call": "install()"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "eos-overlay",
+        "install",
+        "--path",
+        "<TOOLS>/eos_overlay"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Getting EOS Overlay install size",
+      "logWriters": [],
+      "observes": true
+    },
+    {
+      "commandParts": [
+        "eos-overlay",
+        "install",
+        "-y",
+        "--path",
+        "<TOOLS>/eos_overlay"
+      ],
+      "runner": {
+        "name": "legendary",
+        "logPrefix": "Legendary",
+        "bin": "<RUNNER_BIN>",
+        "dir": "<RUNNER_DIR>"
+      },
+      "env": {
+        "LEGENDARY_CONFIG_PATH": "<CONFIG>"
+      },
+      "abortId": "98bc04bc842e4906993fd6d6644ffb8d",
+      "logMessagePrefix": "Installing EOS Overlay",
+      "logWriters": [],
+      "observes": true
+    }
+  ],
+  "rustInvocations": [],
+  "storeWrites": [],
+  "frontend": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing"
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "9.95MB",
+          "eta": "00:00:11",
+          "percent": 4.03,
+          "diskSpeed": 17.82,
+          "downSpeed": 9.85
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "28.95MB",
+          "eta": "00:00:06",
+          "percent": 11.72,
+          "diskSpeed": 33.94,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "41.27MB",
+          "eta": "00:00:03",
+          "percent": 16.71,
+          "diskSpeed": 51.93,
+          "downSpeed": 12.23
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "61.59MB",
+          "eta": "00:00:02",
+          "percent": 24.94,
+          "diskSpeed": 17.56,
+          "downSpeed": 20.22
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "80.59MB",
+          "eta": "00:00:03",
+          "percent": 32.63,
+          "diskSpeed": 0,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "101.59MB",
+          "eta": "00:00:02",
+          "percent": 41.13,
+          "diskSpeed": 21.62,
+          "downSpeed": 20.95
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "118.59MB",
+          "eta": "00:00:01",
+          "percent": 48.01,
+          "diskSpeed": 22.24,
+          "downSpeed": 16.83
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "138.60MB",
+          "eta": "00:00:00",
+          "percent": 56.11,
+          "diskSpeed": 39.94,
+          "downSpeed": 19.83
+        }
+      }
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "bus": [
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing"
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "9.95MB",
+          "eta": "00:00:11",
+          "percent": 4.03,
+          "diskSpeed": 17.82,
+          "downSpeed": 9.85
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "28.95MB",
+          "eta": "00:00:06",
+          "percent": 11.72,
+          "diskSpeed": 33.94,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "41.27MB",
+          "eta": "00:00:03",
+          "percent": 16.71,
+          "diskSpeed": 51.93,
+          "downSpeed": 12.23
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "61.59MB",
+          "eta": "00:00:02",
+          "percent": 24.94,
+          "diskSpeed": 17.56,
+          "downSpeed": 20.22
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "80.59MB",
+          "eta": "00:00:03",
+          "percent": 32.63,
+          "diskSpeed": 0,
+          "downSpeed": 18.97
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "101.59MB",
+          "eta": "00:00:02",
+          "percent": 41.13,
+          "diskSpeed": 21.62,
+          "downSpeed": 20.95
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "118.59MB",
+          "eta": "00:00:01",
+          "percent": 48.01,
+          "diskSpeed": 22.24,
+          "downSpeed": 16.83
+        }
+      }
+    },
+    {
+      "channel": "progressUpdate-98bc04bc842e4906993fd6d6644ffb8d",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "installing",
+        "progress": {
+          "bytes": "138.60MB",
+          "eta": "00:00:00",
+          "percent": 56.11,
+          "diskSpeed": 39.94,
+          "downSpeed": 19.83
+        }
+      }
+    },
+    {
+      "channel": "gameStatusUpdate",
+      "payload": {
+        "appName": "98bc04bc842e4906993fd6d6644ffb8d",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 4.03%/9.95MB/00:00:11 Down: 9.85MB/s / Disk: 17.82MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 11.72%/28.95MB/00:00:06 Down: 18.97MB/s / Disk: 33.94MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 16.71%/41.27MB/00:00:03 Down: 12.23MB/s / Disk: 51.93MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 24.94%/61.59MB/00:00:02 Down: 20.22MB/s / Disk: 17.56MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 32.63%/80.59MB/00:00:03 Down: 18.97MB/s / Disk: 0MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 41.13%/101.59MB/00:00:02 Down: 20.95MB/s / Disk: 21.62MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 48.01%/118.59MB/00:00:01 Down: 16.83MB/s / Disk: 22.24MB/s"
+    },
+    {
+      "level": "warning",
+      "prefix": "Legendary",
+      "text": "Requested game 98bc04bc842e4906993fd6d6644ffb8d was not found in library"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for 98bc04bc842e4906993fd6d6644ffb8d, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "info",
+      "prefix": "Legendary",
+      "text": "Progress for : 56.11%/138.60MB/00:00:00 Down: 19.83MB/s / Disk: 39.94MB/s"
+    }
+  ],
+  "state": {
+    "library": [],
+    "installedGames": [],
+    "allGames": []
+  },
+  "runnerResults": [
+    {
+      "abort": true,
+      "error": null
+    },
+    {
+      "abort": false,
+      "error": null
+    }
+  ],
+  "abortCalls": [
+    "98bc04bc842e4906993fd6d6644ffb8d"
+  ],
+  "overlayGame": {
+    "setCurrentDownloadSizeCalls": [
+      258998272
+    ],
+    "currentDownloadSize": 247
+  }
+}
