@@ -6,16 +6,16 @@ current_phase: "88.3"
 current_phase_name: Launch funnel, re-adoption and the live gate
 status: executing
 stopped_at: Completed 88.3-21-PLAN.md
-last_updated: "2026-11-28T10:48:11.479Z"
+last_updated: "2026-11-28T18:16:37.050Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: ba6a97c1899c0d3a61a93a584841326b54fa2474
+state_head: ce7c8ba077ac73f6785f3a84dfe0cc967e4e440f
 progress:
-  total_phases: 26
+  total_phases: 27
   completed_phases: 23
   total_plans: 344
   completed_plans: 531
-  percent: 88
+  percent: 85
 ---
 
 # Project State
@@ -80,7 +80,7 @@ Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
 Plan: 22 of 22
 Status: Ready to execute
 Last activity: 2026-11-28 - Completed quick task 261128-vqs: Resume log capture for a re-adopted game from its capture file
-Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
+Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -648,6 +648,7 @@ Entries for phases before 44 live in STATE-HISTORY.md § Roadmap Evolution archi
 - Phase 66.2 inserted after Phase 66: Split from Phase 66 at plan time (2026-11-10): ~50 plans at full depth; see ROADMAP § Phase 66
 - Phase 66.3 inserted after Phase 66: Split from Phase 66 at plan time (2026-11-10): ~50 plans at full depth; see ROADMAP § Phase 66
 - Phase 66.4 inserted after Phase 66.3: Split from Phase 66.3 at plan time (2026-11-11, D-66.3-04): long tail, census-to-test flip, poller revive, live macOS smoke + Windows UAT
+- Phase 91.1 inserted after Phase 91: Split from 91 at plan-phase (91 D-21): launch hooks, save sync, sign-out, legendary TS deletion and the live gate; STO-01 part 2 of 2
 
 ### Decisions
 

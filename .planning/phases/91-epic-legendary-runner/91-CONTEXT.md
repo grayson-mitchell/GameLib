@@ -132,6 +132,31 @@ Making the EOS overlay work in-game on macOS is a new capability (D-07).
 - **D-09a (plan-phase, 2026-11-29):** the planner decides whether 91 splits, along the research
   seam (91: parsers, sign-in, library, game ops, EOS; 91.1: launch hooks, save sync, deletion,
   gate at the end). The user approves any split.
+- **D-21 (plan-phase, 2026-11-29, user-approved): 91 splits into 91 and 91.1** (the 88 D-30 shape).
+  The planner sized the phase at about 38 plans, and 88.3's live gate (88.3-22) has not run, so
+  launch-file citations could move under gap plans. 91.1 shares this CONTEXT, RESEARCH, PATTERNS
+  and VALIDATION and has no separate discuss step. Threat IDs are T-91-NN and T-91.1-NN.
+  - **91** (can start now): the Wave-1 writing (`91-HUMAN-UAT.md`, the 82-STATE-OWNERSHIP amendment
+    with C5 and each row assigned to 91 or 91.1), the `gamelib-legendary` crate and CI wiring,
+    capture tooling and the signed-in captures (one blocking-human checkpoint collecting every
+    operator ask), TS goldens recorded first, runner and Windows-quoting rows, parsers, library
+    and stores and the `installed.json` poll watcher, the Epic-only native channels and the D-12a
+    facade and mirror, the consumer reroute, game ops (install, update, repair, move, import,
+    uninstall, third-party) with the shared move/download helpers in `gamelib-launch`, the D-12
+    install/update shims (re-emitting `progressUpdate-<app>`), sign-in (D-11), and the EOS overlay.
+    It closes on goldens and three-OS CI, with no signed build and no operator session.
+  - **91.1** (planned after 88.3 is complete): launch goldens and the Rust `ManagerHooks` impl for
+    legendary, the shared wine-flags builder and store-setup slot, save sync, **sign-out (D-10)**,
+    the `major_outage` rule, `legendaryPortComplete.test.ts` and the TS deletion, the signed 91.1
+    build, and the live gate (`91-HUMAN-UAT.md`, run on a signed 91.1 build over the signed 88.3
+    build).
+  - **Refinements (all four approved):** (a) the state flips land in 91: Rust takes the five
+    store mirrors, `legendary-runtime` and `installed-json-watcher`, and 91 deletes their TS owners
+    in the same plans (no two library owners). (b) Facade rows may carry `deletedBy: 91.1`, and
+    91.1 joins `ALLOWED_DELETED_BY`. (c) The `major_outage` rule moves to 91.1, and 91 keeps parity
+    with the current rule. (d) Sign-out (D-10, including the `LoginWindowSeam` trait, the Rust
+    `classifyCookieRead` twin, the `EPIC_COOKIE_DOMAINS` lockstep test and the four ported TS test
+    files) moves to 91.1, which gives roughly 24 and 14 plans.
 
 ### Carried forward (already decided, not re-asked)
 - **D-13:** Goldens are recorded from the TS before porting, in the 88 D-11 shape with the Phase 82
