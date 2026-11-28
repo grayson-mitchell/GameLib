@@ -14,8 +14,9 @@
 //! (a refused, a thrown and a `use` whose overlay replaces the settings for everything after, and whose key is
 //! released after the after-script, a failed release logged and never replacing the result); the Wine check,
 //! only when the game is not native and no engine controls the launch, with its two `wineVersion` writes;
-//! the before and after scripts; the launch hook with the presence calls; the play time, the macOS runs-for-me
-//! record, the GOG playtime post and the recent-game write; and the exit of a launch made without a window.
+//! the before and after scripts; the launch hook with the presence calls; the play time (counted from the launch
+//! hook, quick 261128-dtc), the macOS runs-for-me record, the GOG playtime post and the recent-game write; and the
+//! exit of a launch made without a window.
 //! Nothing calls `run_launch` until 88.3-06 adds the op.
 //!
 //! Every line the funnel writes to `gamelib.log` is the TS's fixed text, with the app name and title the TS line
@@ -370,10 +371,12 @@ async fn lead(
             .cloned()
     });
 
-    // `startPlayingDate`, taken before any pre-launch work: the session includes it (D-20 candidate).
-    let start_ms = ctx.engine.clock.now_ms();
+    // The instant of the Play, before any pre-launch work. `firstPlayed` (a date) and the launch record carry it. The
+    // play time counts from the launch hook's instant instead (quick 261128-dtc): the TS counted from here, so a
+    // session included the save download, the engine step and the before script.
+    let launch_started_at_ms = ctx.engine.clock.now_ms();
     let play_times = PlayTimes::open(ctx);
-    play_times.first_played_if_new(ctx, &app_name, start_ms);
+    play_times.first_played_if_new(ctx, &app_name, launch_started_at_ms);
 
     ctx.log_sink.general(
         Prefix::Backend,
@@ -620,8 +623,9 @@ async fn lead(
 
     send_status(ctx, &app_name, runner, "launching");
 
-    // Quick 261029-mkz: taken right at launch, NOT the start date (which precedes the pre-launch work): the play
-    // signal is the time the game ran.
+    // Taken right at the launch hook, NOT the Play's instant (which precedes the pre-launch work): the time the game
+    // ran. The play signal (runs-for-me, quick 261029-mkz) and every play-time write (`lastPlayed`, `totalPlayed`,
+    // the GOG post, quick 261128-dtc) count from it.
     let launched_at_ms = ctx.engine.clock.now_ms();
     let hand_off = LaunchHookArgs {
         launch_arguments,
@@ -635,7 +639,7 @@ async fn lead(
         ctx,
         runner,
         &app_name,
-        start_ms,
+        launch_started_at_ms,
         launched_at_ms,
         launch_script_args(
             ScriptStage::After,
@@ -769,7 +773,7 @@ async fn lead(
 
     // Update playtime and last played date.
     let finished_ms = ctx.engine.clock.now_ms();
-    play_times.record_session_end(ctx, &app_name, start_ms, finished_ms);
+    play_times.record_session_end(ctx, &app_name, launched_at_ms, finished_ms);
 
     if runner == RunnerName::Gog && !sidecar_lost {
         if facts.global.disable_playtime_sync {
@@ -784,7 +788,11 @@ async fn lead(
             // recent-game write, the upload and `done` (D-20). Every word gets the warning, `unavailable` included:
             // the TS always made the post.
             if let Err(HookError(word)) = hooks
-                .update_gog_playtime(&app_name, &iso_string(start_ms), &iso_string(finished_ms))
+                .update_gog_playtime(
+                    &app_name,
+                    &iso_string(launched_at_ms),
+                    &iso_string(finished_ms),
+                )
                 .await
             {
                 ctx.log_sink.general(
@@ -879,15 +887,8 @@ pub(crate) fn begin_session(
         let app_name = app_name.to_string();
         Arc::new(move |id| {
             let killed_at = ctx.engine.clock.now_ms();
-            // The session's own start time, as the tail would have used it (`startPlayingDate`).
-            record_session_playtime(
-                &ctx,
-                runner,
-                &app_name,
-                launch_started_at_ms,
-                start_playing_at_ms,
-                killed_at,
-            );
+            // The launch hook's instant, as the tail counts from it (quick 261128-dtc).
+            record_session_playtime(&ctx, runner, &app_name, start_playing_at_ms, killed_at);
             record::mark_quit_killed(&ctx, id, killed_at);
         })
     };

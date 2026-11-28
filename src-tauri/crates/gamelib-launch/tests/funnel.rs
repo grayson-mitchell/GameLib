@@ -48,7 +48,9 @@
 //! bottle-wine persist that fail). Quick 261128-dt7 made those end the way the engine step's failure does, so each
 //! is compared against the golden's own prefix and the engine-throws release tail. These are not golden cases and
 //! use no delta. One more test scripts a rejected GOG playtime post over `funnel--pairwise-05` to show the save upload
-//! still runs, compared against that golden's own tail.
+//! still runs, compared against that golden's own tail. Two more give the save download, the engine step and the
+//! before script wall time through `preLaunchMs` over `funnel--pairwise-05`: one shows the play time counts from the
+//! launch hook (quick 261128-dtc), the other that the GOG post does too. Both compare against that golden.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -61,6 +63,7 @@ use std::sync::{Arc, Mutex};
 use gamelib_engine::ctx::Platform;
 use gamelib_launch::funnel::shell::testing::RecordingShell;
 use gamelib_launch::funnel::steps::testing::RecordingSteps;
+use gamelib_launch::funnel::testing::Tape;
 use gamelib_launch::funnel::{run::run_launch, FunnelHost, LaunchParams};
 use gamelib_launch::hooks::testing::RecordingHooks;
 use gamelib_launch::hooks::{HookError, LaunchFacts, LaunchHookReply};
@@ -148,7 +151,39 @@ fn replay(case: &Value, used: &Used) -> Replay {
     replay_with(case, used, |hooks| hooks)
 }
 
+/// The tape the hooks and the steps write to. Without `preLaunchMs` it is the rig's tape itself. With it, each event is
+/// forwarded to the rig's tape and then costs the fake clock the time the scenario gives that pre-launch work.
+fn timed_tape(rig: &FunnelRig, costs: Option<&Value>) -> Tape {
+    let Some(costs) = costs.cloned() else {
+        return rig.tape.clone();
+    };
+    let tape = rig.tape.clone();
+    let clock = Arc::clone(&rig.clock);
+    Arc::new(move |event: Value| {
+        let cost = pre_launch_cost(&costs, &event);
+        tape(event);
+        clock.0.fetch_add(cost, Ordering::SeqCst);
+    })
+}
+
+/// What an event costs the fake clock: the save download (a `syncSaves` hook whose first argument is
+/// `--skip-upload`), the engine step, and the before script. A key the scenario leaves out costs nothing.
+fn pre_launch_cost(costs: &Value, event: &Value) -> u64 {
+    let key = match event["kind"].as_str() {
+        Some("hook") if event["hook"] == "syncSaves" && event["args"][0] == "--skip-upload" => {
+            "savesDownload"
+        }
+        Some("rust") if event["channel"] == "engine_launch_select" => "engineStep",
+        Some("script") if event["when"] == "before" => "beforeScript",
+        _ => return 0,
+    };
+    costs[key].as_u64().unwrap_or(0)
+}
+
 /// `replay`, with `adjust` applied to the recording hooks just before they are installed.
+///
+/// `preLaunchMs` is never in `cases.json`. A test adds it in memory to give the save download, the engine step and
+/// the before script wall time on the fake clock, which the TS recorder's clock never had (quick 261128-dtc).
 fn replay_with(
     case: &Value,
     used: &Used,
@@ -169,6 +204,7 @@ fn replay_with(
         rig.seed_total_played(&app_name, &s["tsStore"]["totalPlayed"]);
     }
     rig.listen_to_play_time();
+    let tape = timed_tape(&rig, s.get("preLaunchMs"));
 
     // `game.getGameInfo()`: the install folder is named in the fake HOME, present or absent as the scenario says.
     let mut install = serde_json::Map::new();
@@ -215,7 +251,7 @@ fn replay_with(
                 clock.0.fetch_add(session_ms, Ordering::SeqCst);
             })
         })
-        .with_tape(rig.tape.clone());
+        .with_tape(tape.clone());
     match answer_of(&s["hooks"]["launch"]) {
         Ok(launched) => {
             hooks = hooks.with_launch(Ok(LaunchHookReply {
@@ -249,7 +285,7 @@ fn replay_with(
             .expect("a channel has an answer")
             .map(|_| ())
     };
-    let mut steps = RecordingSteps::new().with_tape(rig.tape.clone());
+    let mut steps = RecordingSteps::new().with_tape(tape.clone());
     steps = steps
         .with_select_script(answers_of(rust, "engine_launch_select"))
         .with_check_wine_script(answers_of(rust, "launch_check_wine_before_launch"))
@@ -1249,5 +1285,99 @@ fn a_cloud_saves_upload_sends_syncing_saves_without_a_done_first() {
     );
 
     assert_eq!(got.events, expected_events(id, &used));
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+/// The scenario of `funnel--pairwise-05` the two launch-hook timing tests give pre-launch work to, asserted so a
+/// changed recording cannot quietly change what they prove.
+fn timed_pairwise_case() -> Value {
+    let base = "funnel--pairwise-05";
+    let mut case = case_named(base);
+    let s = &case["scenario"];
+    assert_eq!(s["runner"], "gog", "{base}: runner");
+    assert_eq!(s["online"], json!(true), "{base}: online");
+    assert_eq!(
+        s["gameSettings"]["autoSyncSaves"],
+        json!(true),
+        "{base}: gameSettings.autoSyncSaves"
+    );
+    assert_eq!(
+        s["scripts"]["before"]["resolves"],
+        json!(true),
+        "{base}: scripts.before.resolves"
+    );
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{base}: hooks.launch.resolves"
+    );
+    assert_eq!(
+        s["tsStore"],
+        json!({ "hasApp": true, "totalPlayed": 120 }),
+        "{base}: tsStore"
+    );
+    assert_eq!(s["sessionMs"], json!(90_000), "{base}: sessionMs");
+    assert_eq!(
+        s["globalSettings"]["disablePlaytimeSync"],
+        json!(true),
+        "{base}: globalSettings.disablePlaytimeSync"
+    );
+    // 90 s of pre-launch work, as long as the game ran.
+    case["scenario"]["preLaunchMs"] =
+        json!({ "savesDownload": 20_000, "engineStep": 10_000, "beforeScript": 60_000 });
+    case
+}
+
+#[test]
+fn the_played_time_counts_from_the_launch_hook_not_from_the_pre_launch_work() {
+    let base = "funnel--pairwise-05";
+    let case = timed_pairwise_case();
+    let used: Used = Arc::default();
+    let want = expected_events(base, &used);
+    let got = replay(&case, &used);
+
+    // The game ends after 90 s of pre-launch work and 90 s of play: its end is 3 minutes after the Play.
+    let mut want_timed = want.clone();
+    let last_played = want_timed
+        .iter_mut()
+        .find(|e| e["kind"] == "tsStore" && e["key"] == "gog-app.lastPlayed")
+        .expect("the golden writes lastPlayed");
+    assert_eq!(last_played["value"], json!("2026-01-01T00:01:30.000Z"));
+    last_played["value"] = json!("2026-01-01T00:03:00.000Z");
+
+    if let Some(difference) = first_difference(&got.events, &want_timed) {
+        panic!("{difference}");
+    }
+    // The reader: the total grows by the session alone, whatever the rounding makes of it.
+    let total = |events: &[Value]| {
+        events
+            .iter()
+            .find(|e| e["kind"] == "tsStore" && e["key"] == "gog-app.totalPlayed")
+            .map(|e| e["value"].clone())
+            .expect("a totalPlayed write")
+    };
+    assert_eq!(total(&got.events), total(&want));
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn the_gog_playtime_post_counts_from_the_launch_hook() {
+    let mut case = timed_pairwise_case();
+    case["scenario"]["globalSettings"]["disablePlaytimeSync"] = json!(false);
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+
+    let posts: Vec<&Value> = got
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+        .collect();
+    assert_eq!(posts.len(), 1, "one post, in\n{}", pretty(&got.events));
+    assert_eq!(
+        posts[0]["args"],
+        json!(["2026-01-01T00:01:30.000Z", "2026-01-01T00:03:00.000Z"]),
+        "the post counts the 90 s the game ran, in\n{}",
+        pretty(&got.events)
+    );
     assert_eq!(got.plays, vec![json!({ "status": "done" })]);
 }

@@ -469,14 +469,7 @@ async fn watch(
     }
 
     let ended_ms = ctx.engine.clock.now_ms();
-    record_session_playtime(
-        &ctx,
-        runner,
-        app_name,
-        record.launch_started_at_ms,
-        record.start_playing_at_ms,
-        ended_ms,
-    );
+    record_session_playtime(&ctx, runner, app_name, record.start_playing_at_ms, ended_ms);
     if let Some(args) = record.after_script.clone() {
         if run_after_script(&ctx, &host, args, &log).await == ScriptEnd::Stopped {
             // The play time is recorded: what is owed now is only the script, as after a quit.

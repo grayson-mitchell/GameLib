@@ -39,9 +39,11 @@ pub struct SessionId(pub u64);
 pub struct SessionFacts {
     pub runner: RunnerName,
     pub app_name: String,
-    /// `startPlayingDate` of the funnel: taken before any pre-launch work.
+    /// The instant of the Play, taken before any pre-launch work. `firstPlayed` and the record carry it, and no play
+    /// time counts from it (quick 261128-dtc).
     pub launch_started_at_ms: u64,
-    /// Taken right at the launch hook's call: the time the game ran from.
+    /// Taken right at the launch hook's call: the time the game ran from, and what every play-time write counts
+    /// from.
     pub start_playing_at_ms: u64,
     /// The after-script's arguments, when the game has one: they ride in the record so a crash owes the script.
     pub after_script: Option<ScriptRunArgs>,

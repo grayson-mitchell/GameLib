@@ -2,9 +2,10 @@
 //! `totalPlayed` (82 amendment row `timestampStore`, target 88.3) and the macOS "Runs for me" record
 //! (82 amendment row `runsForMeStore`, target 88.3), both through the store host.
 //!
-//! **Play time** is the TS launcher's own arithmetic, copied as recorded: `startPlayingDate` is taken before any
-//! pre-launch work (so a session includes the save download, the engine step and the before script), the session
-//! is the whole minutes since then (`Math.floor` of the stored total plus the fractional session), and a store
+//! **Play time** counts from the launch hook, as runs-for-me does (quick 261128-dtc). The TS took
+//! `startPlayingDate` before any pre-launch work, so its session included the save download, the engine step and
+//! the before script. The session is the whole minutes since then (`Math.floor` of the stored total plus the
+//! fractional session), and a store
 //! that refuses a write is a fixed warning, never a failed launch.
 //!
 //! **Runs for me** is `common/runsForMe.ts` and `backend/runsForMe/index.ts`: a per-game tri-state kept as one
@@ -107,7 +108,7 @@ impl PlayTimes {
     }
 
     /// The end of a session: `lastPlayed`, then `totalPlayed` as the stored total plus the session's minutes,
-    /// floored. `started_ms` is the instant taken before the pre-launch work.
+    /// floored. `started_ms` is the launch hook's instant (quick 261128-dtc).
     pub fn record_session_end(
         &self,
         ctx: &LaunchCtx,
@@ -133,18 +134,17 @@ impl PlayTimes {
 }
 
 /// What a session that ended outside the funnel's own tail records (88.3-07's quit-kill, 88.3-09's re-adopted
-/// game): `lastPlayed` and `totalPlayed` from the launch's own start, as the funnel's tail writes them, then, but
-/// for Steam (its launch promise tracks a hand-off, not the game), the macOS runs-for-me record from the time the
-/// game ran.
+/// game): `lastPlayed` and `totalPlayed`, then, but for Steam (its launch promise tracks a hand-off, not the game),
+/// the macOS runs-for-me record, all from the launch hook's instant, as the funnel's tail writes them (quick
+/// 261128-dtc).
 pub fn record_session_playtime(
     ctx: &LaunchCtx,
     runner: RunnerName,
     app_name: &str,
-    launch_started_at_ms: u64,
     start_playing_at_ms: u64,
     ended_ms: u64,
 ) {
-    PlayTimes::open(ctx).record_session_end(ctx, app_name, launch_started_at_ms, ended_ms);
+    PlayTimes::open(ctx).record_session_end(ctx, app_name, start_playing_at_ms, ended_ms);
     if runner != RunnerName::Steam {
         let elapsed = ended_ms.saturating_sub(start_playing_at_ms);
         record_play_session(
