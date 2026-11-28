@@ -468,7 +468,8 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             }
             Ok(Value::Bool(abort_run(ctx, abort_id).await))
         }
-        // The tier-1 `envVariables` of a game, raw (`{}` when none). Arguments `[appName, runner]`.
+        // The tier-1 `envVariables` of a game as an object of string values (`{}` when none; numbers and booleans as
+        // their `String()` text, anything else dropped with a warning, quick 261129-cn8). Arguments `[appName, runner]`.
         "launch_known_fix_env" => {
             let [Value::String(app_name), Value::String(runner)] = args else {
                 return Err(bad());
@@ -477,7 +478,12 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
                 return Err(bad());
             }
             let runner = Runner::parse(runner).ok_or_else(bad)?;
-            Ok(known_fix_env::known_fix_env(ctx, app_name, runner))
+            let env = known_fix_env::known_fix_env(ctx, app_name, runner);
+            Ok(Value::Object(
+                env.into_iter()
+                    .map(|(key, value)| (key, Value::String(value)))
+                    .collect(),
+            ))
         }
         // `setupEnvVars`. Arguments `[settings, installPath | null, host]`.
         "launch_setup_env_vars" => {
@@ -1539,6 +1545,74 @@ mod tests {
                 .unwrap_err();
             assert_eq!(err, "launch_check_wine_before_launch:bad-args", "{args:?}");
             assert!(!err.contains(secret));
+        }
+    }
+
+    /// Seeds the local tier-1 layer (`<root>/fixes/local/`) the `ctx(home)` helper reads.
+    fn seed_local_fix(home: &FakeHome, file: &str, content: &Value) {
+        let dir = home.root().join("fixes").join("local");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(file), serde_json::to_vec(content).unwrap()).unwrap();
+    }
+
+    async fn known_fix_env_answer(ctx: &LaunchCtx) -> Value {
+        dispatch("launch_known_fix_env", &[json!("app1"), json!("gog")], ctx)
+            .await
+            .unwrap()
+    }
+
+    /// The tier-1 input of the unix-only `golden/prepare_wine` replay's `named-tier1-env-variables` case
+    /// (and its 27 recorded cases that carry `ORACLE_COUNT=3`): a number reaches the overlay request as its
+    /// `String()` text, so dropping numbers would turn that replay red on the CI Linux and macOS legs.
+    #[tokio::test]
+    async fn the_known_fix_env_op_keeps_the_oracle_seed_the_prepare_wine_replay_relies_on() {
+        let home = FakeHome::new("launch-lib-");
+        seed_local_fix(
+            &home,
+            "app1-gog.json",
+            &json!({"envVariables": {"ORACLE_FLAG": "on", "ORACLE_COUNT": 3}}),
+        );
+        let ctx = ctx(&home);
+        assert_eq!(
+            known_fix_env_answer(&ctx).await,
+            json!({"ORACLE_COUNT": "3", "ORACLE_FLAG": "on"})
+        );
+        let direct = builders::known_fix_env::known_fix_env(&ctx, "app1", Runner::Gog);
+        assert_eq!(
+            direct.into_iter().collect::<Vec<_>>(),
+            vec![
+                ("ORACLE_COUNT".to_string(), "3".to_string()),
+                ("ORACLE_FLAG".to_string(), "on".to_string()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_known_fix_env_op_drops_values_that_are_not_strings_and_non_object_shapes() {
+        let home = FakeHome::new("launch-lib-");
+        let ctx = ctx(&home);
+        for (env_variables, want) in [
+            (
+                json!({"A": "1", "N": null, "L": [1], "O": {}}),
+                json!({"A": "1"}),
+            ),
+            (
+                json!({"N": 5, "ZERO": 0, "T": true, "F": false, "S": ""}),
+                json!({"N": "5", "ZERO": "0", "T": "true", "F": "false", "S": ""}),
+            ),
+            (json!("A=1"), json!({})),
+            (json!(["A=1"]), json!({})),
+            (json!(5), json!({})),
+            (json!(true), json!({})),
+            (json!(null), json!({})),
+            (json!({}), json!({})),
+        ] {
+            seed_local_fix(
+                &home,
+                "app1-gog.json",
+                &json!({"envVariables": env_variables.clone()}),
+            );
+            assert_eq!(known_fix_env_answer(&ctx).await, want, "{env_variables}");
         }
     }
 

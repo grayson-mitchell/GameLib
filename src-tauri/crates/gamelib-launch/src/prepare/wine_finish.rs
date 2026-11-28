@@ -22,7 +22,7 @@ use std::path::Path;
 
 use gamelib_engine::ctx::Platform;
 use gamelib_engine::dxvk::DxvkTool;
-use gamelib_engine::jsutil::{js_to_string, js_truthy};
+use gamelib_engine::jsutil::js_truthy;
 use gamelib_knownfix::catalogue::catalogue;
 use gamelib_knownfix::overlay::env::{log_known_fix_env, EnvLine};
 use gamelib_wine::tools::ToolsHost;
@@ -117,23 +117,6 @@ fn overlay_base_env(host: &gamelib_wine::wine_cmd::WineHost) -> BTreeMap<String,
                 .map(|value| (key.to_string(), value.to_string()))
         })
         .collect()
-}
-
-/// The tier-1 env as the TS normalised it: `Object.entries(raw)` with every value `String()`ed (WR-06), and
-/// nothing for a value that is not an object. A list is an object to JavaScript, with its indices as keys.
-fn tier1_entries(raw: &Value) -> Vec<(String, String)> {
-    match raw {
-        Value::Object(map) => map
-            .iter()
-            .map(|(key, value)| (key.clone(), js_to_string(value)))
-            .collect(),
-        Value::Array(items) => items
-            .iter()
-            .enumerate()
-            .map(|(index, value)| (index.to_string(), js_to_string(value)))
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 fn warn(ctx: &LaunchCtx, line: &str) {
@@ -261,10 +244,11 @@ pub async fn prepare_wine_finish(
         );
     }
 
-    // Tier-2 overlays: installed on demand, env merged last. The tier-1 env is normalised with `String()`
-    // (WR-06) because the overlay call takes a pure string map, and is skipped for a store that merges its own.
+    // Tier-2 overlays: installed on demand, env merged last. The tier-1 env is already a string map, shape-checked
+    // in `known_fix_env` (numbers and booleans as their `String()` text, WR-06; quick 261129-cn8), because the
+    // overlay call takes a pure string map. It is skipped for a store that merges its own.
     let tier1: Vec<(String, String)> = if args.merges_tier1_env {
-        tier1_entries(&known_fix_env(ctx, app_name, runner))
+        known_fix_env(ctx, app_name, runner).into_iter().collect()
     } else {
         Vec::new()
     };

@@ -1,5 +1,53 @@
 [
   {
+    "id": "known-fix-env-boolean-value",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {
+      "F": "false",
+      "T": "true"
+    },
+    "reason": "quick 261129-cn8: the TS returned `envVariables` as the file held it, so the booleans came back as booleans and only became text later, in each consumer. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. The text is the same as every consumer already made (true gives \"true\", false gives \"false\"), so no warning is logged."
+  },
+  {
+    "id": "known-fix-env-env-variables-is-a-list",
+    "file": "events.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "level": "warning",
+        "text": "Known fixes for 'app1' (local layer): 'envVariables' must be an object of string values, ignoring a list."
+      }
+    ],
+    "reason": "quick 261129-cn8: the TS logged nothing for an envVariables that is a list and returned it as it was. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. A non-object envVariables answers {} with one warning, so the log names the kind (a list) and not the items."
+  },
+  {
+    "id": "known-fix-env-env-variables-is-a-list",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {},
+    "reason": "quick 261129-cn8: the TS returned `envVariables` as the file held it, so a list envVariables reached the managers' spread and prepareWineLaunch as index keys (0=A=1). The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. A non-object envVariables answers {}."
+  },
+  {
+    "id": "known-fix-env-env-variables-is-a-string",
+    "file": "events.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "level": "warning",
+        "text": "Known fixes for 'app1' (local layer): 'envVariables' must be an object of string values, ignoring a string."
+      }
+    ],
+    "reason": "quick 261129-cn8: the TS logged nothing for an envVariables that is a string and returned it as it was. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. A non-object envVariables answers {} with one warning, so the log names the kind (a string) and not the text."
+  },
+  {
+    "id": "known-fix-env-env-variables-is-a-string",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {},
+    "reason": "quick 261129-cn8: the TS returned `envVariables` as the file held it, so a string envVariables reached the managers' spread as index keys (0=A, 1==, 2=1). The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. A non-object envVariables answers {}."
+  },
+  {
     "id": "known-fix-env-local-malformed-bundled-valid",
     "file": "events.json",
     "kind": "parser-message",
@@ -10,6 +58,65 @@
     "file": "events.json",
     "kind": "parser-message",
     "reason": "The warning for a malformed fix file is 'Known fixes could not be applied (<layer> layer), ignoring.\\n<message>' and the text after 'ignoring.\\n' is the JSON parser's own message, which differs between V8 (recorded) and serde_json. The replay compares the line up to and including 'ignoring.\\n' and requires a non-empty message after it, as golden/reader of gamelib-knownfix does."
+  },
+  {
+    "id": "known-fix-env-null-and-array-values",
+    "file": "events.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "level": "warning",
+        "text": "Known fixes for 'app1' (local layer): 'envVariables' value 'LIST' must be a string, ignoring a list."
+      },
+      {
+        "level": "warning",
+        "text": "Known fixes for 'app1' (local layer): 'envVariables' value 'NULLED' must be a string, ignoring null."
+      }
+    ],
+    "reason": "quick 261129-cn8: the TS logged nothing for a null or list value and let both through as they were. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. One warning per dropped key, in key order (LIST, then NULLED), each naming the key and the kind, never the items."
+  },
+  {
+    "id": "known-fix-env-null-and-array-values",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {},
+    "reason": "quick 261129-cn8: the TS returned `envVariables` as the file held it, so a null value reached a game's environment as null and a list value as 1,two. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. Both entries are dropped."
+  },
+  {
+    "id": "known-fix-env-number-value",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {
+      "N": "5",
+      "ZERO": "0"
+    },
+    "reason": "quick 261129-cn8: the TS returned `envVariables` as the file held it, so the numbers 5 and 0 came back as numbers and only became text later, in each consumer. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. The text is the same as every consumer already made (5 gives \"5\", 0 gives \"0\"), so no warning is logged."
+  },
+  {
+    "id": "known-fix-env-object-value",
+    "file": "events.json",
+    "kind": "replace",
+    "rust": [
+      {
+        "level": "warning",
+        "text": "Known fixes for 'app1' (local layer): 'envVariables' value 'O' must be a string, ignoring an object."
+      }
+    ],
+    "reason": "quick 261129-cn8: the TS logged nothing for an object value and let it through as it was. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. The one warning names the key (O) and the kind (an object), never the nested content."
+  },
+  {
+    "id": "known-fix-env-object-value",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {},
+    "reason": "quick 261129-cn8: the TS returned `envVariables` as the file held it, so an object value reached a game's environment as [object Object]. The Rust now answers an object of string values: a string is kept, a number or boolean is kept as its JavaScript String() text (WR-06, as prepareWineLaunch always normalised it) and anything else is dropped with a warning that names the app, the layer, the key and the JSON kind, never the value. The O entry is dropped."
+  },
+  {
+    "id": "known-fix-env-runner-sideload",
+    "file": "result.json",
+    "kind": "replace",
+    "rust": {},
+    "reason": "quick 261129-cn3: the sideload title's known-fix env is now empty because the gamelib-knownfix reader no longer opens '<appName>-undefined.json' for a runner with no store word (golden/reader delta sideload-has-no-fix-file). The TS recorded {\"RUNNER\":\"sideload\"} from the seeded app1-undefined.json."
   },
   {
     "id": "launcher_wineLibFolders--h3-setupwineenvvars-library-folder-error-linux-wine-with-no-lib-paths-the-error-is-still-logged",
@@ -49,12 +156,5 @@
       "error": "The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again."
     },
     "reason": "quick 261129-adw: the TS let shlex's own 'Got EOF while in a quoted string' escape setupWrappers, so the launch failed with no hint of which setting caused it. The Rust names the setting: the 1-based row of the wrapper command and what is wrong with its arguments, in fixed text that never carries the arguments or the wrapper path. prepareLaunch refuses the same launch first with that text as its failureReason, which the managers show in the Launch aborted dialog. The shlex-split-* rows keep npm shlex's own messages: split itself is unchanged."
-  },
-  {
-    "id": "known-fix-env-runner-sideload",
-    "file": "result.json",
-    "kind": "replace",
-    "rust": {},
-    "reason": "quick 261129-cn3: the sideload title's known-fix env is now empty because the gamelib-knownfix reader no longer opens '<appName>-undefined.json' for a runner with no store word (golden/reader delta sideload-has-no-fix-file). The TS recorded {\"RUNNER\":\"sideload\"} from the seeded app1-undefined.json."
   }
 ]
