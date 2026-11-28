@@ -24,6 +24,8 @@ import {
 } from 'backend/testUtils/testServices'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
+import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
+import type { AppSettings } from 'common/types'
 import type { ManagerDeps } from 'backend/services/types'
 import LegendaryLibraryManager from 'backend/storeManagers/legendary/library'
 import {
@@ -32,10 +34,16 @@ import {
   type LegendaryOracleProfileOptions
 } from './harness'
 import {
+  createScriptedProcessRunner,
   createScriptedRunner,
   createScriptedRustInvoke,
+  createScriptedSpawnAsync,
+  type ProcessRunStep,
   type RunnerScriptStep,
-  type ScriptedRunner
+  type ScriptedProcessRunner,
+  type ScriptedRunner,
+  type ScriptedSpawnAsync,
+  type SpawnScriptStep
 } from './scriptedRunner'
 
 /** The rust channel `isEpicServiceOffline` asks. */
@@ -50,6 +58,16 @@ export interface LibraryRigOptions {
   online?: boolean
   /** The legendary runner script; absent means any runner call is unscripted. */
   script?: readonly RunnerScriptStep[]
+  /** The global settings `config.getSettings()` answers (a flow reads `maxWorkers`, `disableLogs` and the like). */
+  settings?: Partial<AppSettings>
+  /** More rust channels to answer (the shortcut ops), next to `launch_epic_service_offline`; each ask is recorded. */
+  rustChannels?: Readonly<Record<string, (args: unknown[]) => unknown>>
+  /** The `deps.spawnAsync` script; absent means any call is unscripted. Its calls are recorded as `spawnCalls`. */
+  spawn?: readonly SpawnScriptStep[]
+  /** The `deps.runner.run` script; absent means any call is unscripted. Its calls are recorded as `processCalls`. */
+  processRunner?: readonly ProcessRunStep[]
+  /** Records every emit on the backend event bus as `bus`. */
+  bus?: boolean
   /** Runs once the rig exists, before the case (seed a store, say); its store writes are not recorded. */
   setup?: (rig: LibraryRig) => void | Promise<void>
 }
@@ -77,6 +95,10 @@ export interface LibraryRig {
   readonly manager: LegendaryLibraryManager
   /** Present when `script` was given. */
   readonly runner: ScriptedRunner | undefined
+  /** Present when `spawn` was given. */
+  readonly spawn: ScriptedSpawnAsync | undefined
+  /** Present when `processRunner` was given. */
+  readonly processRunner: ScriptedProcessRunner | undefined
   readonly rustInvocations: ReadonlyArray<[string, unknown[]]>
   /** `init()` under fake timers: the Mac arch sweep it schedules must never fire in a case. */
   boot(): Promise<void>
@@ -144,14 +166,29 @@ export async function withLibraryRig<T>(
           normalise: (text) => profile.normalise(text)
         })
       : undefined
-    const rust = createScriptedRustInvoke(
-      options.epicOffline === undefined
+    const rust = createScriptedRustInvoke({
+      ...(options.epicOffline === undefined
         ? {}
-        : { [EPIC_OFFLINE_CHANNEL]: () => options.epicOffline }
-    )
+        : { [EPIC_OFFLINE_CHANNEL]: () => options.epicOffline }),
+      ...options.rustChannels
+    })
+    const normalise = (text: string) => profile.normalise(text)
+    const scriptedSpawn = options.spawn
+      ? createScriptedSpawnAsync(options.spawn, { normalise })
+      : undefined
+    const scriptedProcess = options.processRunner
+      ? createScriptedProcessRunner(options.processRunner, { normalise })
+      : undefined
     const deps = createTestManagerDeps({
       paths: profile.paths,
       stores,
+      ...(options.settings
+        ? { config: createTestGlobalConfig(options.settings) }
+        : {}),
+      ...(scriptedSpawn ? { spawnAsync: scriptedSpawn } : {}),
+      ...(scriptedProcess
+        ? { runner: scriptedProcess as unknown as ManagerDeps['runner'] }
+        : {}),
       onlineMonitor: createTestOnlineMonitor({
         online: options.online ?? true
       }),
@@ -194,6 +231,19 @@ export async function withLibraryRig<T>(
     }
     watch('library')
     watch('install')
+    const busEmits: Sent[] = []
+    if (options.bus) {
+      const events = deps.appRuntime.events as unknown as {
+        emit: (event: string, ...args: unknown[]) => boolean
+      }
+      const emit = events.emit.bind(events)
+      const spy = jest.spyOn(events, 'emit') as unknown as jest.SpyInstance
+      spy.mockImplementation(((event: string, ...args: unknown[]) => {
+        busEmits.push({ channel: event, payload: snapshot(args[0]) })
+        return emit(event, ...args)
+      }) as never)
+      spies.push(spy)
+    }
     const restoreLogs = spyLogs(logs, () => 0, [
       'debug',
       'info',
@@ -206,6 +256,8 @@ export async function withLibraryRig<T>(
       deps,
       manager,
       runner: scriptedRunner,
+      spawn: scriptedSpawn,
+      processRunner: scriptedProcess,
       rustInvocations: rust.invocations,
       async boot() {
         jest.useFakeTimers()
@@ -231,11 +283,16 @@ export async function withLibraryRig<T>(
         const body = {
           calls: [...calls],
           ...(scriptedRunner ? { runnerCalls: [...scriptedRunner.calls] } : {}),
-          ...(options.epicOffline === undefined
+          ...(options.epicOffline === undefined && !options.rustChannels
             ? {}
             : { rustInvocations: rust.invocations.map(([c, a]) => [c, a]) }),
+          ...(scriptedSpawn ? { spawnCalls: [...scriptedSpawn.calls] } : {}),
+          ...(scriptedProcess
+            ? { processCalls: [...scriptedProcess.calls] }
+            : {}),
           storeWrites: [...storeWrites],
           frontend: [...frontend],
+          ...(options.bus ? { bus: [...busEmits] } : {}),
           logs: logs.map(({ level, prefix, text }) => ({
             level,
             prefix,

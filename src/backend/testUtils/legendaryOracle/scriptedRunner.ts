@@ -29,6 +29,7 @@ import type { CallRunnerOptions, ExecResult } from 'common/types'
 import type { CommandRunner } from 'backend/services/types'
 import type { RunnerProps } from 'backend/runnerAdapter'
 import type { SpawnAsync } from 'backend/spawnAsync'
+import type { ProcessRunner } from 'backend/process/types'
 import type { RequestRustInvoke } from 'backend/host'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import type { LogFrameTarget } from 'common/types/sidecarTransport'
@@ -427,4 +428,90 @@ export function createScriptedRustInvoke(
     }
   }) as unknown as RequestRustInvoke
   return { requestRustInvoke, invocations }
+}
+
+// ---------------------------------------------------------------------------------------------
+// ProcessRunner.run
+// ---------------------------------------------------------------------------------------------
+
+/** What answers one `deps.runner.run` call: a result, or a rejection with this message. */
+export interface ProcessRunStep {
+  command?: string
+  argv?: readonly string[]
+  match?: (command: string, argv: readonly string[]) => boolean
+  result?: {
+    code?: number | null
+    stdout?: string
+    stderr?: string
+    timedOut?: boolean
+  }
+  /** The call rejects with `new Error(throws)`, as a spawn failure does. */
+  throws?: string
+  repeat?: boolean
+}
+
+/** One `runner.run` call as recorded: argv as a vector, and the options that matter to a probe. */
+interface RecordedProcessCall {
+  command: string
+  args: string[]
+  timeoutMs?: number
+  stdin?: string
+}
+
+export type ScriptedProcessRunner = Pick<ProcessRunner, 'run'> & {
+  readonly calls: readonly RecordedProcessCall[]
+}
+
+/**
+ * A `deps.runner` whose `run` answers named steps and rejects any other call naming its command and argv.
+ * Only `run` exists: a probe (`rsync --version`, `lipo -archs`) is the one member the flows under test use.
+ */
+export function createScriptedProcessRunner(
+  script: readonly ProcessRunStep[],
+  options: ScriptedRunnerOptions = {}
+): ScriptedProcessRunner {
+  const normalise = options.normalise ?? ((text: string) => text)
+  const steps = script.map((step) => ({ step, used: false }))
+  const calls: RecordedProcessCall[] = []
+  const run: ProcessRunner['run'] = async (command, argv, runOptions) => {
+    // A probe's answer arrives on a later turn, as a child's does.
+    await Promise.resolve()
+    const recorded: RecordedProcessCall = {
+      command: normalise(command),
+      args: argv.map(normalise)
+    }
+    if (runOptions?.timeoutMs !== undefined) {
+      recorded.timeoutMs = runOptions.timeoutMs
+    }
+    if (runOptions?.stdin !== undefined) recorded.stdin = runOptions.stdin
+    calls.push(recorded)
+    const entry = steps.find(({ step, used }) => {
+      if (used && !step.repeat) return false
+      if (step.command !== undefined && step.command !== command) return false
+      if (step.argv !== undefined) {
+        if (step.argv.length !== argv.length) return false
+        if (step.argv.some((part, i) => part !== argv[i])) return false
+      }
+      return step.match ? step.match(command, argv) : true
+    })
+    if (!entry) {
+      return unscripted(
+        `process runner call: ${command} ${JSON.stringify([...argv])}`
+      )
+    }
+    entry.used = true
+    const { step } = entry
+    if (step.throws !== undefined) throw new Error(step.throws)
+    return {
+      code: step.result?.code === undefined ? 0 : step.result.code,
+      signal: null,
+      stdout: step.result?.stdout ?? '',
+      stderr: step.result?.stderr ?? '',
+      timedOut: step.result?.timedOut ?? false,
+      aborted: false,
+      truncated: false,
+      pid: undefined
+    }
+  }
+  return { run, calls }
 }
