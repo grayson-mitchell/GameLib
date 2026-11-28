@@ -394,6 +394,45 @@ describe('createRunnerAdapter.runWineCommand', () => {
     expect(parsed[0]).not.toHaveProperty('observe')
   })
 
+  // The TS runner deleted in 88.2-24 (686537757) took the first wrapper out of the caller's own list as the spawned
+  // binary, so a launch retried with the same prepared options ran without that wrapper and raised no error. This pins
+  // that the second call still sees the whole list and that each wire request carries a copy of it. The todo is
+  // 2026-11-27-run-wine-command-shifts-the-first-wrapper.
+  it('sends the whole wrappers list on every call when a caller reuses one prepared options object', async () => {
+    const r = rig(() => ({ stdout: 'ok', stderr: '', code: 0 }))
+    const commandParts = ['cmd', '/c', 'echo', 'x']
+    const wrappers = ['gamemoderun', 'mangohud']
+    const options = { wrappers, trackKey: 'key-1' }
+    const first = await r.adapter.runWineCommand({
+      gameSettings: WINE_SETTINGS,
+      commandParts,
+      options
+    })
+    const second = await r.adapter.runWineCommand({
+      gameSettings: WINE_SETTINGS,
+      commandParts,
+      options
+    })
+    expect(first).toEqual({ stdout: 'ok', stderr: '', code: 0 })
+    expect(second).toEqual({ stdout: 'ok', stderr: '', code: 0 })
+
+    const sent: unknown[] = []
+    for (const index of [0, 1]) {
+      const { channel, args } = invokeAt(r, index)
+      expect(channel).toBe(RUST_LAUNCH_WINE_COMMAND)
+      const parsed = rustInvokeArgs[RUST_LAUNCH_WINE_COMMAND].parse(args)
+      expect(parsed[0].options?.wrappers).toEqual(['gamemoderun', 'mangohud'])
+      const raw = (args[0] as { options: { wrappers: string[] } }).options
+        .wrappers
+      expect(raw).not.toBe(wrappers)
+      sent.push(raw)
+    }
+    expect(sent[0]).not.toBe(sent[1])
+
+    expect(wrappers).toEqual(['gamemoderun', 'mangohud'])
+    expect(options.wrappers).toBe(wrappers)
+  })
+
   it('sends the flags, the wrapper-less options as absent and the game spawn class', async () => {
     const r = rig(() => ({ stdout: '', stderr: '' }))
     await r.adapter.runWineCommand({
