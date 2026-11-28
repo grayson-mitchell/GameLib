@@ -161,6 +161,30 @@ metadata fetch path and its limiter (D-05, Phase 90); the bridge (95–97).
   before porting, and the phase's last plan leaves no TS or registrations for any ported module
   except the D-01 mirror and its scheduled shims.
 
+### Research amendments (operator, 2026-11-28)
+Research (`89-RESEARCH.md`) found four places where the code contradicts a decision above. The
+operator chose these, and each one supersedes the cited decision where they differ.
+- **D-26 (amends D-03):** **Rust owns the flags and TS keeps the join handles.** Rust owns the
+  native-in-flight and aborted flags and `bridgeFailedThisSession`, fed by an order-insensitive
+  token shim that replaces `MirroredInFlightMap`'s serialised push (the TS push
+  `steampoll_native_in_flight` is still deleted). `nativeInstallsInFlight`,
+  `bridgeLaunchesInFlight` and `bridgeLaunchBottles` stay TS as Promise join-handle tables, because
+  they are compared by identity and need a synchronous check-then-register. Each is a schedule-test
+  row: `nativeInstallsInFlight` is deleted in 90 and the two bridge tables in 96.
+- **D-27 (amends SC2 / D-08):** **Two ack-less one-way frames survive.** The handler file, the
+  `steamPollStateEvent` channel and all outbox/ack/seq code are deleted. `steamAdoptionState` and
+  `steamMacArchVerdict` survive as one-way frames with no ack, retry or outbox. Their TS listeners
+  are schedule-test rows deleted in 90.
+- **D-28 (amends D-04 / D-06 / D-24):** **Two mirror rows are rescheduled.** The `steam_metadata`
+  TS mirror moves from 89 to 97, because its sync read-modify-write consumers (`bridgeVerdict.ts`)
+  cannot be shimmed. The `macArchStore` mirror moves from 89 to 92, because it has no Steam
+  consumer (only GOG/Legendary through `recovery.ts`). For Steam, Rust writes the entry's mac-arch
+  field and does not write `macArchStore`. `steam_library` and `steam_sync` are still deleted in 89.
+  `82-STATE-OWNERSHIP.md` and `storeMirrorSchedule.test.ts` are amended together.
+- **D-29 (scopes D-11):** **Only Rust poll statuses use the run ledger in 89.** The run-token
+  ledger orders the statuses that Rust emits. `steamLaunchWatch` and the other TS `gameStatusUpdate`
+  emitters keep emitting directly until 90 ports them. The ledger API must let 90 plug them in.
+
 ### Claude's Discretion
 - The crate: a new `gamelib-steamlib` (+cli) as `82-STATE-OWNERSHIP.md` names it, or modules in
   `gamelib-steampoll`, keeping a one-way dependency (the polls feed the actor, never the reverse).
