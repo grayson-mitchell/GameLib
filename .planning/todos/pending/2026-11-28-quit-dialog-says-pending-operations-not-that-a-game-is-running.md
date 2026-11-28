@@ -41,3 +41,8 @@ playing" (or "Cancel") instead of Yes and No.
 
 - New strings go through `deps.t` with English defaults, and the i18n gates must stay green.
 - Choosing No must stay the fail-safe (see the cancelId comment block in `quitHandler.ts`).
+
+## Seen again on the signed build (88.3-22, 2026-11-28)
+
+On the signed v0.14.0 build the dialog read exactly "There are pending operations, are you sure?" with a game running
+(88-HUMAN-UAT item 2, launch 3; R88F3). No new todo was filed for it.

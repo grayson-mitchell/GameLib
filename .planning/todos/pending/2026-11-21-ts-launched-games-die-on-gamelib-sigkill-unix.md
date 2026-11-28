@@ -34,3 +34,17 @@ the bridge slices (Phases 95-97) spawn games through `gamelib_proc::spawn::spawn
 this is the accepted D-15 interim. Blocked on those phases; recheck when Phase 88 lands.
 
 Recorded in `83-HUMAN-UAT.md` ("Known behaviour change (D-15)") and in the 83-08 SUMMARY.
+
+## 88.3-22 update, 2026-11-29: resolved for non-bridge launches, proven live
+
+Phase 88 (D-05) moved non-bridge game launches into Rust: the game is spawned as `SpawnClass::Game`, in its own session,
+never registered with the reaper, so a GameLib SIGKILL no longer takes it down. The live gate (`88-HUMAN-UAT.md` item 3,
+run 88.3-22 on the signed v0.14.0 build, CDHash `8687e3e1...`) proves it on a CrossOver title: `kill -9` of the app pid
+only, then the reaper and sidecar were gone within 2 s while the game's processes (a wineserver, `nile`, the Wine
+wrapper and two game executables) kept their pids, process groups and start times. The reopen printed
+`launch re-adoption: 1 adopted, 0 removed, 0 owed scripts, 0 skipped`, the card and the page showed Playing, and at the
+game's exit playtime was recorded and the after-launch script ran. The native macOS half was proven live on the
+dev build only (item 3 of the earlier session), not on the signed one.
+
+Still open, so the file stays in `pending/` with its triage keys unchanged: **bridge (Steam) launches** keep the D-15
+interim until Phases 95 to 97, and no bridge title was used in the gate (a Steam bridge title is excluded by design).

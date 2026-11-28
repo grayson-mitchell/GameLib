@@ -1,11 +1,11 @@
 ---
-status: testing
+status: partial
 phase: 88-launch-pipeline
 source: [88-CONTEXT.md D-05 D-08 D-09 D-16 D-17 D-27 D-29 D-30 D-31]
 authored_by: 88-01
 run_by: 88.3-22
-started:
-updated: 2026-11-28T17:52:39.000Z
+started: 2026-11-28T17:59:13.000Z
+updated: 2026-11-29T07:50:00.000Z
 ---
 
 This is the live macOS gate contract for SVC-03 (launching any game builds the same command line and environment from Rust and
@@ -122,19 +122,19 @@ Record each result in `"$S/notes.log"` before launch 1. Record process names, co
 
 ### 1. Launches
 expected: On the signed Phase 88 build, a native macOS game (GOG or Epic), a Windows game on CrossOver and a Windows game on the Staging fallback each start and run from Play, the per-game log carries the launch header and the game's own output, and `totalPlayed` and `lastPlayed` in `store/timestamp.json` are updated when each game exits.
-result: [pending] Reset by operator choice before the signed-build run (88.3-22). The prior dev-build result does not count under D-30 and is kept only as history: pass. Run 2026-11-28 on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build. Native macOS: SOMA (Epic via legendary). Its per-game log has the launch header (`Native? true`, install folder, system info) and Soma's own output, and its play time was recorded when it ended (by GameLib's Quit, item 3). CrossOver: Caravan SandWitch (Amazon via nile), `engine=crossover build=26.3.0.39832 reason=cx-healthy`. It was closed from in-game; the log has the header, the game output and the end marker, and `lastPlayed` moved to the exit. Staging: the same title pinned to `Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)` (`reason=override`), played 18:07:50 to 18:13:34, `totalPlayed` went from 7 to 12, and `lastPlayed` moved to the exit. Each launch's record in `launches/` was removed at the exit. An Amazon id holds dots, so its `timestamp.json` entry is nested under `amzn1 → adg → product`, as the TS store wrote it before.
+result: pass. Signed v0.14.0 (CDHash 8687e3e1...) installed over 0.13.2; launches 1, 2 and 5 (ordinals as in `## Run record`). Native macOS: SOMA (Epic via legendary), launch 1. Its per-game log has the launch header, `Native? true`, `Game Settings:`, the game's own legendary output and `End of log`, and `lastPlayed` moved 18:02:31Z to 18:12:07Z. `totalPlayed` stayed 9 on that ~20 s session (the counter is whole minutes), so a playtime increase at a normal exit is not shown for the native title; playtime was written at the quit kill in launch 3 (9 to 11). CrossOver: Caravan SandWitch (Amazon via nile), launch 1, `engine=crossover build=26.3.0.39832 reason=cx-healthy`, first-match 07:12:24 local, `lastPlayed` moved; `totalPlayed` stayed 15 on a short session, and its exit in launch 5 recorded 19 to 21. Staging: the same title in launch 2 under `no-crossover.sb` (shell pid 79261, one instance), `engine=pinned name="Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)"` `reason=cx-missing`, a bottle engine switch crossover to pinned, first-match 07:18:41 local, game exit 18:22:31Z, `totalPlayed` 15 to 19, `lastPlayed` at the exit, per-game log `End of log`. The operator reports the game runs slow on Wine, the same as in earlier tests, and attributes it to Wine; not scored. `refused a store write:` and `store frame rejected` are absent from all six archived `gamelib.log` files (0 lines each).
 
 ### 2. Single flight and quit
 expected: A second Play while the first is launching (a `gamelib://launch/<runner>/<appName>` link opened during the launch) produces one game process and the single-flight joiner line in `gamelib.log`; quitting GameLib with the game running shows the pending-operations dialog, No (cancelId 0, and Esc) keeps GameLib and the game running, Yes kills the game's whole tree through gamelib-proc before the exit stage starts (88.2-25), and the exit then finishes inside its own 5 s budget (amended by 88.3-22: the kill is not inside that budget), playtime is recorded at the kill (D-31), and the after-launch script runs at the next GameLib boot, not at quit.
-result: [pending] Reset by operator choice before the signed-build run (88.3-22). The prior dev-build result does not count under D-30 and is kept only as history: pass. Run 2026-11-28 on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build, with SOMA (legendary) and a marker after-launch script. A `gamelib://launch?appName=Emu&runner=legendary` link was relayed through the single-instance socket while SOMA's launch was in flight (the game already running). `gamelib.log` printed `Launch of Emu (legendary) already in progress; joining it (WR-03)` and one Soma process stayed. At Cmd+Q the pending-operations dialog appeared; No kept GameLib and Soma running. At the second Cmd+Q, Yes ended Soma: the quit was handed over at 18:19:52 and Soma was killed at 18:19:56, a window that includes the time to click Yes. `totalPlayed` went from 7 to 9 and `lastPlayed` was set to the kill, the record read `quitKilled` with the after script, and the marker file did not exist. The next boot wrote `launch re-adoption: 0 adopted, 0 removed, 1 owed scripts, 0 skipped`, the marker was written at 18:20:42, and the record was removed. Follow-up todo: the dialog's wording ("There are pending operations, are you sure?") does not say that a game is running or that Yes closes it.
+result: issue. Launch 3 (shell pid 86456, one instance), signed v0.14.0. One half fails: Esc does not cancel the quit dialog (R88F1). Passed in the same launch: SOMA (Emu, legendary) running; at 18:28:10Z `gamelib://launch?appName=Emu&runner=legendary` was opened and `gamelib.log` printed `[Backend] Launch of Emu (legendary) already in progress; joining it (WR-03)` (the delivery line `delivered OS deep link to sidecar: ok` just above it); the Soma process count was 1 before the link and 1 after (pid 88107, unchanged) and the per-game log holds one launch header. P9 held: only `/Applications/GameLib.app` claimed `gamelib:` after the approved unregistrations. Cmd+Q 1 (18:28:51Z) showed the dialog, whose text the operator read as "There are pending operations, are you sure?" (generic, R88F3), and No kept GameLib and SOMA running. Cmd+Q 2 (18:29:22Z), Esc: the operator reports the system beeps and nothing happens, the dialog stays and does not act as No, which fails the item (R88F1). Cmd+Q 3 (18:30:05Z), Yes: `SOMA (Emu) was ended by the quit; its after script is owed to the next start` at 18:30:09Z, `exit finished in 51 ms`, GameLib exited, `totalPlayed` 9 to 11 and `lastPlayed` 18:30:08.939Z (the kill); `script-order.txt` stayed at 6 lines, so the after script did not run at the quit; the record kept in `launches/` read quitKilled with its owed script. Launch 4's boot at 18:31:09Z printed `launch re-adoption: 0 adopted, 0 removed, 1 owed scripts, 0 skipped` and `script-order.txt` gained `after 18:31:09Z` (7 lines): the after-script half passes from launch 4. The Yes kill finishing before the exit stage and the exit inside 5 s are read from the 51 ms line and the kill-then-exit order in `gamelib.log` (the quit-kill's own timing is not a logged duration).
 
 ### 3. Force Quit survival and re-adopt
 expected: `kill -9` of the GameLib app pid mid-game leaves the game's pid alive in its own session (the CrossOver title, whose Wine loader has already exited, is still a running game while its recorded session is alive); reopening GameLib shows the game as Playing once the renderer is ready (the re-adopted status is re-sent after `frontendReady`), the per-game log gains the re-adopted line and no further captured output, and when the game exits playtime is recorded and the after-launch script runs.
-result: [pending] Reset by operator choice before the signed-build run (88.3-22). The prior dev-build result does not count under D-30 and is kept only as history: pass. Run 2026-11-28 on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build, with SOMA (Epic via legendary, native macOS). Start-up wrote `launch re-adoption: 0 adopted`. `kill -9` of `gamelib-shell` ended the shell, the sidecar and the reaper; Soma (pid 19069, the recorded member, whose legendary leader 19066 had exited) kept running. The next start wrote `launch re-adoption: 1 adopted, 0 removed, 0 owed scripts, 0 skipped`, the per-game log gained the re-adopted line, and the game showed as Playing. Quit asked about the running game and Yes ended Soma: `totalPlayed` went from 2 to 7 and `lastPlayed` moved to the kill, and the per-game log got its end marker. Not exercised: a CrossOver title, and the after-launch script (SOMA has none). Two todos were filed: the quit-killed record is kept and logged as "owed" with no script, and the `launches` folder is 0755.
+result: pass. Launches 4 and 5, signed v0.14.0, on the CrossOver title Caravan SandWitch (Amazon via nile) with the P8 scripts attached (the dev run's two gaps: a CrossOver title and an after script). Before the kill at 18:32:55Z the recorded game processes were the title's wineserver (pid 91256), `nile` (91298, its own group), the Wine wrapper (91300) and two game executables (91303, 91305), all started 07:31:58 to 07:32:02 local; none shared a process group with the app pid 90443, the reaper 90446 or the sidecar 90452, each of which led its own. `kill -9` went to the app pid 90443 only. 2 s later no GameLib process remained (reaper and sidecar drained) and all five game pids were alive with the same process groups and start times; the game pids and start times were again unchanged at the reopen assertion at 18:33:02Z. Reopen: boot at 18:33:03Z printed `launch re-adoption: 1 adopted, 0 removed, 0 owed scripts, 0 skipped`; the operator saw Playing on the card and on the game page after the renderer was up; the per-game log (the same file, its header still readable at line 4) gained `GameLib restarted while this game was running and has re-adopted it. No further output of this session is captured.` at line 53. The game exited from in-game: `totalPlayed` 19 to 21, `lastPlayed` 18:33:55.518Z, the post script ran at the exit (`script-order.txt` `post 18:33:55Z`, 9 lines in all, plus the per-game log's `UAT post-launch script output` and `End of log`), and the `launches/` record was removed. Recorded and not scored (Test 4): no captured game output after the re-adopted line. `refused a store write:` and `store frame rejected` absent from `launch4-gamelib.log` and launch 5's `gamelib.log`.
 
 ### 4. Known fix and scripts
 expected: A title with a known-fix overlay and an env or exe override applies both on launch (the overlay present under `overlays/`, the override visible in the launch evidence and the exe override named relative), and the pre-launch script, the game and the after-launch script run in that order with each script's output in the per-game log, scored from `script-order.txt` and the per-game log.
-result: [pending] Reset by operator choice before the signed-build run (88.3-22). The prior dev-build result does not count under D-30 and is kept only as history: pass. Run 2026-11-28 on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build, with Caravan SandWitch (Amazon via nile, CrossOver 26.3). The operator approved a local fix pair under `fixes/local/` (tier 1: `envVariables` `GAMELIB_UAT_KNOWN_FIX=item4`, at first also `exeOverride`; tier 2: `overlays` `gst-libav-1.24.13`), removed after the run. `gamelib.log` printed `overlay gst-libav-1.24.13 already installed, verified` and `known-fix env applied: GAMELIB_UAT_KNOWN_FIX=item4 (tier-1); GST_PLUGIN_PATH=~/…/overlays/gst-libav-1.24.13/…`. On the first run the exe override was named relative (`known-fix launchArgs [], exeOverride CaravanSandWitch.exe`), but nile has no `--override-exe`, so the game did not start (`No game match`, todo filed, pre-existing since 261029-mbl). The second run had no exe override. `script-order.txt` reads: before at 18:28:08, then the game (spawned 18:28:12, first match 18:28:13), then after at 18:31:29 at the game's exit. The per-game log has `UAT before-launch script output` before the launch and `UAT after-launch script output` before its end marker.
+result: pass. Launch 1 (known-fix env, scripts) and launch 1b (overlay), signed v0.14.0, on Caravan SandWitch (Amazon via nile) with a local fix pair the runner wrote under `fixes/local/` with the operator's approval (tier 1 `envVariables` `GAMELIB_UAT_KNOWN_FIX=item4`, tier 2 overlay `gst-libav-1.24.13`; both files removed at the restore). `gamelib.log` printed `overlay gst-libav-1.24.13 already installed, verified` and `known-fix env applied: GAMELIB_UAT_KNOWN_FIX=item4 (tier-1); GST_PLUGIN_PATH=~/Library/Application Support/GameLib/overlays/gst-libav-1.24.13/...` (launch 1b; the env line also appears in launch 1). `script-order.txt` has pre 18:16:54Z then post 18:17:24Z at the exit (launch 1b), with the game's launch at 18:16:57Z between them from the logs, and the same order in launch 1 (pre 18:14:28Z, game 18:14:31Z, post 18:14:59Z); the per-game log has `UAT pre-launch script output` before the launch, the env line, `UAT post-launch script output` after, then `End of log`. Gaps: no `exeOverride` was exercised (nile has no `--override-exe`, so the half is the env override, which the item allows); launch 1's first overlay entry was rejected (`target does not match the catalogue`) because the runner wrote it without a `target`, a runner error fixed to `gstreamer-plugin-path` and re-run as launch 1b, which is why the overlay evidence is from 1b. Launch 1b is outside the contract's five launches; it was run to repair that runner error.
 
 ## Run order
 
@@ -384,11 +384,12 @@ Gate (88.3): pending (identities match: signed Phase 88 build v0.14.0, run 46127
 
 ### Prior results on a dev build do not count
 
-Items 1 to 4 already carry results from an earlier session (commits `15e83d028`, `a1e08b920`, `137376b93`, `5cb816c95`,
+Items 1 to 4 carried results from an earlier session (commits `15e83d028`, `a1e08b920`, `137376b93`, `5cb816c95`,
 `4431091ea`), each recorded as run "on the dev build (`pnpm tauri:dev`, main at c8dd0b0b3), not the signed build". Under D-30 a
-dev build scores every item `blocked` and nothing stands in for the signed build, so those results are evidence of the dev build
-only. They stay in the items until 88.3-22 Task 3 rewrites each from the signed run; the Summary block and `status` below still
-show that dev run until then. What the dev run left unexercised, and so owed on the signed build, is in the list below.
+dev build scores every item `blocked` and nothing stands in for the signed build, so those results were evidence of the dev build
+only. At the operator's choice they were reset to `[pending]` before the signed run (`5acd50d13`), and 88.3-22 Task 3 has now
+rewritten each from the signed run. What the dev run left unexercised, and so owed on the signed build, is in the list below; the
+run record says which of them the signed run covered.
 
 ### Literal rows, resolved
 
@@ -435,11 +436,113 @@ What the dev-build run did not exercise, or that a signed run can only show:
 7. The quit dialog's wording is the generic pending-operations text (a todo is open); the gate scores that it appears and that No,
    Esc and Yes act as item 2 says.
 
+## Run record
+
+Run by plan 88.3-22 with the operator, 2026-11-28 17:59Z to 18:35Z (`gamelib.log` writes the local clock, UTC+13; times are UTC
+unless marked local). `$S` is `/tmp/gamelib-gate-88-2026-11-28T17:59:13Z` (P1), never committed. The orchestrator ran the
+runner's side; the operator reported what only a person can see. The transcript is `$S/notes.log` (85 lines) with five
+`=== GATE LAUNCH N` delimiters, plus a separately labelled `=== LAUNCH 1b` for the overlay re-run.
+
+- **Build:** installed `/Applications/GameLib.app` 0.14.0, `Identifier=com.gamelib.shell`, `CDHash=8687e3e16c2b8ebbd23ab3aae6aff35b921d398a`
+  (equal to 88.3-21's record), `TeamIdentifier=S7U223QWXJ`, `Authority=Developer ID Application: grayson mitchell (S7U223QWXJ)`,
+  `codesign` verify ok, `spctl` accepted (`source=Notarized Developer ID`), stapler validate ok, designated requirement sha256
+  `68d712d0b6d7e715...` (equal to 0.13.2). The gate line was `pending`, so every item ran on it. A brief 0.14.0 boot happened at
+  18:09:50Z straight after the install and ended before the P2 re-check at 18:10:21Z; it is not a gate launch.
+- **P5 as run:** native SOMA (Epic via legendary); CrossOver and Staging both Caravan SandWitch (Amazon via nile); known fix:
+  Caravan SandWitch with a runner-written local fix pair (operator-approved). The operator first named Balrum (native GOG) for item 4
+  and Schedule I (a Steam bridge title, rejected under P5) for a Windows role; Balrum was switched out because tier-2 overlays
+  apply only on the Wine path (`wine_finish.rs`). No exe override was exercised (nile cannot honour one).
+- **P2:** a dev instance (`target/debug`) was running at preflight and was killed with the operator's approval. **P9:** extra
+  `gamelib:` claimants (the Trash copy, the `target/debug` bundle, two scratchpad extracts and later the mounted dmg) were
+  unregistered with `lsregister -u` with approval; only `/Applications/GameLib.app` claimed the scheme for every launch.
+- **P3/P4:** `ditto` of the profile, the game logs, Caravan's CrossOver bottle (the `shared` prefix named in its `GamesConfig`
+  does not exist on disk; the real bottle is the per-game CrossOver one), SOMA's saves and the whole Balrum install, all before
+  anything changed. `baseline.txt` (114 lines). P6: network on throughout, no offline step. P7: `no-crossover.sb` copied. P8:
+  `pre.sh`, `post.sh`, `after.sh` written by the runner and attached through Settings.
+- **Launches:** 1 plain (item 1 native and CrossOver, item 4 env and scripts); 1b plain (item 4 overlay re-run, see item 4);
+  2 under `sandbox-exec -f no-crossover.sb` (shell pid 79261; item 1 Staging); 3 plain (shell pid 86456; item 2); 4 plain
+  (shell pid 90443, written to `shell-pid-4.txt`; item 2's after-script half, then item 3 to the kill); 5 plain, the reopen
+  (item 3). One instance per launch, P2 clean before every launch and after every quit; each launch's `gamelib.log` and per-game
+  logs were archived before the next one and the killed launch's log before the reopen. The dialog's text and buttons, Playing
+  on the card and the game window came from the operator.
+- **Live re-check owed, as covered:** (1) every item ran on the signed build; (2) item 3 ran on a CrossOver title, with the game's
+  processes (not a leader pid) proven alive; (3) item 3's after script at the exit and item 2's at the next boot both ran;
+  (4) per-game logs carried the header, output and script lines (Verbose logs were evidently on for the gate titles: the header,
+  `Game Settings:` and script-output rows are all present); (5) the Staging half ran on the signed app and one bundle claimed the
+  scheme; (6) the exe-override half was **not** run (nile), only the env half; (7) the dialog's wording is the generic text and
+  Esc fails.
+- **Deviations from the run order and the contract:** launch 1b was added (a runner error, not a product defect); `shell-pid-N.txt`
+  exists for launch 4 only, the other pids are in `notes.log` (launch 1's was not recorded); no `preexisting-gamelib.log*` pair
+  exists, only a pre-launch-1 copy of `gamelib.log` named `gamelib-pre-launch1.log`; the item 2 link was opened while the game was running rather than
+  while its status was `launching` (the flight is held until the game exits, Test 2); the exit-budget evidence for item 2 is the
+  51 ms exit line, not a measured kill-to-exit time.
+- **Runner error:** launch 1's overlay entry omitted `target`; the app rejected it (`target does not match the catalogue`). The
+  entry was corrected to target `gstreamer-plugin-path` and re-run as launch 1b.
+- **Restore (18:34:56Z, P2 clean):** `GamesConfig/Emu.json` and Caravan's `GamesConfig` file restored from `profile-before` (`cmp`
+  equal); the added `fixes/local/` pair removed (0 entries, matching the baseline). Nothing else was restored, by the operator's
+  default. Caravan's own `GamesConfig` already carried a before and an after script path from an earlier session's scratchpad
+  before the gate; it was restored as it was, and the operator may clear it.
+
+## Findings and observations
+
+**Findings**
+
+- **R88F1, item 2 (issue): Esc does not dismiss the quit dialog on macOS.** Launch 3, Cmd+Q 2 at 18:29:22Z: the system beeps and
+  nothing happens; the dialog stays and does not act as No. The operator says an Esc fix was made some time ago and calls this a
+  regression. Suspected file (read, not run): `src-tauri/src/dialogs.rs`, `rpc_dialog_message`. The macOS `NSAlert` plus Esc monitor
+  (the 2026-11-13 fix, `completed/2026-11-13-launch-prompt-esc-does-not-dismiss.md`) is applied to three-button prompts only; a
+  two-button box, which is what `quitHandler.ts` sends, goes through rfd `OkCancelCustom`, the CFUserNotification path that file's
+  own comments say has no Esc for custom labels. Todo filed: `2026-11-29-quit-dialog-esc-beeps-on-macos-and-does-not-cancel.md`.
+
+**Observations (not findings)**
+
+- **R88F2, not scored: GameLib's window stays in front of the game window on a CrossOver launch** (Caravan SandWitch, launch 1).
+  The Wine window raiser is a documented non-gate (`## Withdrawn from live scoring`) and Epic, GOG and Amazon launches do not call
+  it, which fits; the cause was not proven. Todo filed: `2026-11-29-gamelib-window-stays-in-front-of-a-crossover-game-window.md`.
+- **R88F3: the quit dialog's wording is the generic "There are pending operations, are you sure?"** with a game running (launch 3).
+  An open todo covers it (`2026-11-28-quit-dialog-says-pending-operations-not-that-a-game-is-running.md`, which gained a dated
+  line); no new todo.
+- **R88F4:** a per-game `launch.log` line printed the full home path (seen in launch 1b by the runner; `gamelib.log` prints `~`
+  paths). Not scored, since prohibition 1 covers `gamelib.log`. The open todo
+  `2026-11-25-launch-command-log-line-carries-the-raw-home-path-and-env.md` is about the TS command line and may not be the same
+  line; this was not checked, and nothing new was filed.
+- **R88F5:** on a ~20 s native session `totalPlayed` did not move (whole minutes); see item 1.
+- **R88F6:** item 4's exe-override half is still unproven live; nile (Amazon) cannot honour an override, so it needs a legendary or
+  GOG title.
+- **R88F7:** the quit-Yes kill's own duration is not logged, so item 2's budget wording rests on the 51 ms `exit finished` line
+  and the order of the lines.
+
+## Closing inventory
+
+`$S` holds 22 entries (6.5G, mostly the P3 copies): `notes.log` (85 lines), `baseline.txt` (114), `script-order.txt` (9: pre, post,
+pre, post, pre, post, after, pre, post), `gamelib.log` archives for launch 1 (295 lines), 1b (180), 2 (200), 3 (229), 4 (178) and
+5 (158), `gamelib-pre-launch1.log`, `launch2-stdout.log` (51), `shell-pid-4.txt`, `no-crossover.sb`, `pre.sh`, `post.sh`,
+`after.sh`, and the P3 copies (`profile-before/`, `game-logs-before/`, `bottles-before/`, `saves-before/`) with each launch's
+per-game logs under `launch1/games` and the others. Restores: both `GamesConfig` files byte-equal to `profile-before`; the local
+fix pair removed. Nothing else was restored. The captures hold account data and paths, stay under `$S` and are deleted by the
+operator after Phase 88 is verified.
+
 ## Summary
 
 total: 4
-passed: 0
-issues: 0
-pending: 4
+passed: 3
+issues: 1
+pending: 0
 skipped: 0
 blocked: 0
+
+## Gaps
+
+- gap_id: G-88-2-ESC
+  truth: "Esc at the quit dialog acts as No: GameLib and the running game keep running (item 2, cancelId 0)"
+  status: failed
+  reason: "88.3-22 live run, launch 3: on the signed v0.14.0 build, Esc at the quit dialog beeps and nothing happens (R88F1)"
+  severity: medium
+  test: 2
+  root_cause: "suspected, not run: the macOS NSAlert plus Esc monitor covers three-button prompts only, and the two-button quit dialog goes through rfd OkCancelCustom (CFUserNotification), which has no Esc for custom labels"
+  artifacts:
+    - path: "src-tauri/src/dialogs.rs"
+      issue: "rpc_dialog_message routes two-button boxes on macOS to rfd, not the Esc-aware NSAlert"
+  missing:
+    - "route two-button macOS boxes through the NSAlert with the Esc monitor, then re-run item 2's Esc step live"
+  todo: ".planning/todos/pending/2026-11-29-quit-dialog-esc-beeps-on-macos-and-does-not-cancel.md"
