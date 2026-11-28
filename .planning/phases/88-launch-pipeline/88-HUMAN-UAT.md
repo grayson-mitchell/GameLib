@@ -1,11 +1,11 @@
 ---
-status: partial
+status: complete
 phase: 88-launch-pipeline
 source: [88-CONTEXT.md D-05 D-08 D-09 D-16 D-17 D-27 D-29 D-30 D-31]
 authored_by: 88-01
 run_by: 88.3-22
 started: 2026-11-28T17:59:13.000Z
-updated: 2026-11-29T07:50:00.000Z
+updated: 2026-11-29T12:00:00.000Z
 ---
 
 This is the live macOS gate contract for SVC-03 (launching any game builds the same command line and environment from Rust and
@@ -126,7 +126,7 @@ result: pass. Signed v0.14.0 (CDHash 8687e3e1...) installed over 0.13.2; launche
 
 ### 2. Single flight and quit
 expected: A second Play while the first is launching (a `gamelib://launch/<runner>/<appName>` link opened during the launch) produces one game process and the single-flight joiner line in `gamelib.log`; quitting GameLib with the game running shows the pending-operations dialog, No (cancelId 0, and Esc) keeps GameLib and the game running, Yes kills the game's whole tree through gamelib-proc before the exit stage starts (88.2-25), and the exit then finishes inside its own 5 s budget (amended by 88.3-22: the kill is not inside that budget), playtime is recorded at the kill (D-31), and the after-launch script runs at the next GameLib boot, not at quit.
-result: issue. Launch 3 (shell pid 86456, one instance), signed v0.14.0. One half fails: Esc does not cancel the quit dialog (R88F1). Passed in the same launch: SOMA (Emu, legendary) running; at 18:28:10Z `gamelib://launch?appName=Emu&runner=legendary` was opened and `gamelib.log` printed `[Backend] Launch of Emu (legendary) already in progress; joining it (WR-03)` (the delivery line `delivered OS deep link to sidecar: ok` just above it); the Soma process count was 1 before the link and 1 after (pid 88107, unchanged) and the per-game log holds one launch header. P9 held: only `/Applications/GameLib.app` claimed `gamelib:` after the approved unregistrations. Cmd+Q 1 (18:28:51Z) showed the dialog, whose text the operator read as "There are pending operations, are you sure?" (generic, R88F3), and No kept GameLib and SOMA running. Cmd+Q 2 (18:29:22Z), Esc: the operator reports the system beeps and nothing happens, the dialog stays and does not act as No, which fails the item (R88F1). Cmd+Q 3 (18:30:05Z), Yes: `SOMA (Emu) was ended by the quit; its after script is owed to the next start` at 18:30:09Z, `exit finished in 51 ms`, GameLib exited, `totalPlayed` 9 to 11 and `lastPlayed` 18:30:08.939Z (the kill); `script-order.txt` stayed at 6 lines, so the after script did not run at the quit; the record kept in `launches/` read quitKilled with its owed script. Launch 4's boot at 18:31:09Z printed `launch re-adoption: 0 adopted, 0 removed, 1 owed scripts, 0 skipped` and `script-order.txt` gained `after 18:31:09Z` (7 lines): the after-script half passes from launch 4. The Yes kill finishing before the exit stage and the exit inside 5 s are read from the 51 ms line and the kill-then-exit order in `gamelib.log` (the quit-kill's own timing is not a logged duration).
+result: pass. Scored pass by the operator on 2026-11-29 after the R88F1 fix (`650b13dfd`, two-button macOS boxes now use the Esc-aware NSAlert). The Esc re-check was a `pnpm tauri:dev` build, not a signed one: at Cmd+Q with a game Playing, Esc closed the dialog and Yes killed the game and exited; Return (No by code, the first button is the NSAlert default) and a Dock Quit from an inactive app were not live-checked. Original run on the signed v0.14.0 build, launch 3 (shell pid 86456, one instance), where only the Esc half failed (R88F1). Passed in that launch: SOMA (Emu, legendary) running; at 18:28:10Z `gamelib://launch?appName=Emu&runner=legendary` was opened and `gamelib.log` printed `[Backend] Launch of Emu (legendary) already in progress; joining it (WR-03)` (the delivery line `delivered OS deep link to sidecar: ok` just above it); the Soma process count was 1 before the link and 1 after (pid 88107, unchanged) and the per-game log holds one launch header. P9 held: only `/Applications/GameLib.app` claimed `gamelib:` after the approved unregistrations. Cmd+Q 1 (18:28:51Z) showed the dialog, whose text the operator read as "There are pending operations, are you sure?" (generic, R88F3), and No kept GameLib and SOMA running. Cmd+Q 2 (18:29:22Z), Esc: the operator reports the system beeps and nothing happens, the dialog stays and does not act as No, which fails the item (R88F1). Cmd+Q 3 (18:30:05Z), Yes: `SOMA (Emu) was ended by the quit; its after script is owed to the next start` at 18:30:09Z, `exit finished in 51 ms`, GameLib exited, `totalPlayed` 9 to 11 and `lastPlayed` 18:30:08.939Z (the kill); `script-order.txt` stayed at 6 lines, so the after script did not run at the quit; the record kept in `launches/` read quitKilled with its owed script. Launch 4's boot at 18:31:09Z printed `launch re-adoption: 0 adopted, 0 removed, 1 owed scripts, 0 skipped` and `script-order.txt` gained `after 18:31:09Z` (7 lines): the after-script half passes from launch 4. The Yes kill finishing before the exit stage and the exit inside 5 s are read from the 51 ms line and the kill-then-exit order in `gamelib.log` (the quit-kill's own timing is not a logged duration).
 
 ### 3. Force Quit survival and re-adopt
 expected: `kill -9` of the GameLib app pid mid-game leaves the game's pid alive in its own session (the CrossOver title, whose Wine loader has already exited, is still a running game while its recorded session is alive); reopening GameLib shows the game as Playing once the renderer is ready (the re-adopted status is re-sent after `frontendReady`), the per-game log gains the re-adopted line and no further captured output, and when the game exits playtime is recorded and the after-launch script runs.
@@ -493,6 +493,8 @@ runner's side; the operator reported what only a person can see. The transcript 
   (the 2026-11-13 fix, `completed/2026-11-13-launch-prompt-esc-does-not-dismiss.md`) is applied to three-button prompts only; a
   two-button box, which is what `quitHandler.ts` sends, goes through rfd `OkCancelCustom`, the CFUserNotification path that file's
   own comments say has no Esc for custom labels. Todo filed: `2026-11-29-quit-dialog-esc-beeps-on-macos-and-does-not-cancel.md`.
+  **Resolved 2026-11-29** by `650b13dfd` (debug session `resolved/quit-dialog-esc-beeps-on-macos.md`; the suspected cause was
+  confirmed); live re-check on a `pnpm tauri:dev` build, Esc closes the dialog; item 2 scored pass.
 
 **Observations (not findings)**
 
@@ -525,8 +527,8 @@ operator after Phase 88 is verified.
 ## Summary
 
 total: 4
-passed: 3
-issues: 1
+passed: 4
+issues: 0
 pending: 0
 skipped: 0
 blocked: 0
@@ -535,14 +537,16 @@ blocked: 0
 
 - gap_id: G-88-2-ESC
   truth: "Esc at the quit dialog acts as No: GameLib and the running game keep running (item 2, cancelId 0)"
-  status: failed
+  status: resolved
+  resolved_by: 650b13dfd
+  resolved_at: 2026-11-29
   reason: "88.3-22 live run, launch 3: on the signed v0.14.0 build, Esc at the quit dialog beeps and nothing happens (R88F1)"
   severity: medium
   test: 2
-  root_cause: "suspected, not run: the macOS NSAlert plus Esc monitor covers three-button prompts only, and the two-button quit dialog goes through rfd OkCancelCustom (CFUserNotification), which has no Esc for custom labels"
+  root_cause: "confirmed by the debug session: the macOS NSAlert plus Esc monitor covers three-button prompts only, and the two-button quit dialog goes through rfd OkCancelCustom (CFUserNotification), which has no Esc for custom labels"
   artifacts:
     - path: "src-tauri/src/dialogs.rs"
       issue: "rpc_dialog_message routes two-button boxes on macOS to rfd, not the Esc-aware NSAlert"
   missing:
     - "route two-button macOS boxes through the NSAlert with the Esc monitor, then re-run item 2's Esc step live"
-  todo: ".planning/todos/pending/2026-11-29-quit-dialog-esc-beeps-on-macos-and-does-not-cancel.md"
+  todo: ".planning/todos/completed/2026-11-29-quit-dialog-esc-beeps-on-macos-and-does-not-cancel.md"
