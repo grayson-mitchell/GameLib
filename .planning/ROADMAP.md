@@ -1270,26 +1270,47 @@ Plans:
 **Plans:** 20 plans (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
+**Wave 1**
 - [ ] 91-01-PLAN.md — the live gate contract 91-HUMAN-UAT.md (run at the end of 91.1) with its Structural Reachability Review
 - [ ] 91-02-PLAN.md — gamelib-legendary and -cli scaffold, dispatch contract, the transcript-replaying stub binary
 - [ ] 91-03-PLAN.md — capture tool, redaction, leak test, real read-only and failure transcripts, default capture title
-- [ ] 91-04-PLAN.md — real install/update/repair/move/import/uninstall transcripts of one small title; EOS size probe
 - [ ] 91-05-PLAN.md — Epic status counts `major_outage` as offline (D-27), folded todo closed
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 91-04-PLAN.md — real install/update/repair/move/import/uninstall transcripts of one small title; EOS size probe
 - [ ] 91-06-PLAN.md — legendary TS oracle harness and scripted runner; golden/argv and golden/classify
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 91-07-PLAN.md — golden/progress over real transcripts at four fragmentations, CRLF and platform rewrites
 - [ ] 91-08-PLAN.md — golden/library and golden/library_runner from the TS
 - [ ] 91-09-PLAN.md — golden/flows and golden/move from the TS
 - [ ] 91-10-PLAN.md — golden/eos and golden/extra (recorded exchanges) from the TS
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 91-11-PLAN.md — Rust argv builder and parsers; SC3 over every real transcript
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 91-12-PLAN.md — Rust disk readers and in-memory library
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 91-13-PLAN.md — the runner seam over call_runner; refresh, install info, update check
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 91-14-PLAN.md — Rust install and update with progress, retries, third-party installers, cancel and shutdown
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 91-15-PLAN.md — Rust repair, uninstall, import, sync-saves, force-uninstall, EGL sync, install-path change
-- [ ] 91-16-PLAN.md — shared move-install in gamelib-launch, old-folder delete through gamelib-safety (D-30)
-- [ ] 91-17-PLAN.md — the eight EOS overlay ops on macOS, Windows and Linux
-- [ ] 91-18-PLAN.md — extra info, game overrides and SDL over the engine Fetch; full local suite
 - [ ] 91-19-PLAN.md — shell legendary context and the install/update rustInvoke channels (D-12 shell half)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 91-16-PLAN.md — shared move-install in gamelib-launch, old-folder delete through gamelib-safety (D-30)
 - [ ] 91-20-PLAN.md — D-12 typed shims cut the download manager over to Rust; schedule test; full local suite
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 91-17-PLAN.md — the eight EOS overlay ops on macOS, Windows and Linux
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 91-18-PLAN.md — extra info, game overrides and SDL over the engine Fetch; full local suite
 
 ### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
 

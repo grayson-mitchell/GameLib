@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "88.3"
-current_phase_name: Launch funnel, re-adoption and the live gate
+current_phase: 91
+current_phase_name: Epic (legendary) runner
 status: executing
 stopped_at: Completed 88.3-21-PLAN.md
-last_updated: "2026-11-28T09:21:14.414Z"
+last_updated: "2026-11-28T10:56:28.332Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 88.3 execution started
-state_head: 7924dc74c10fbd6a6f604a1f6571d7e4f46dc01b
+state_head: 6f1f48aaf42dd997130284d00bf9f66dba055fa9
 progress:
-  total_phases: 26
+  total_phases: 27
   completed_phases: 23
-  total_plans: 323
+  total_plans: 343
   completed_plans: 531
-  percent: 88
+  percent: 85
 ---
 
 # Project State
@@ -76,11 +76,11 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 88.3 (Launch funnel, re-adoption and the live gate) — EXECUTING
+Phase: 91 (Epic (legendary) runner) — READY TO EXECUTE
 Plan: 22 of 22
 Status: Ready to execute
 Last activity: 2026-11-28 - Completed quick task 261128-uwy: Close the stale runWineCommand wrappers-shift todo: the TS runner is gone and the adapter and Rust never touch the caller's list
-Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
+Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 
 ## Native-Install Arc Phase Map (21–25)
 

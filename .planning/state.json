@@ -576,7 +576,7 @@
     {
       "number": "88.3",
       "name": "Launch funnel, re-adoption and the live gate",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "89",
@@ -601,7 +601,7 @@
     {
       "number": "91",
       "name": "Epic (legendary) runner",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "91.1",
@@ -667,7 +667,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 35 of 52 · 88% · executing"
+    "reason": "Phase 40 of 52 · 85% · executing"
   },
-  "updated_at": "2026-11-28T10:01:15.245Z"
+  "updated_at": "2026-11-28T10:56:28.355Z"
 }
