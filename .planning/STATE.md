@@ -1492,6 +1492,14 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261129-adv | os-release values read unquoted for both quote styles in the System Information OS line | 2026-11-29 | 37d5c3ee0 | — | .planning/quick/261129-adv-fix-the-todo-at-planning-todos-pending-2026-11-25-os-release |
 | 261129-adt | The runner result keeps the last 512 KiB of each stream, not the last 50 chunks | 2026-11-29 | 049ed3ae5 | — | .planning/quick/261129-adt-fix-the-todo-at-planning-todos-pending-2026-11-27-runner-res |
 | 261129-adq | PowerShell literals double typographic apostrophes and the runner form quotes arguments Windows-style | 2026-11-29 | 966230cab | — | .planning/quick/261129-adq-fix-the-todo-at-planning-todos-pending-2026-11-29-powershell |
+| 261129-cn1 | A title that sanitizes to nothing names its shortcut files by the app name | 2026-11-29 | 034cd2f27 | — | .planning/quick/261129-cn1-fix-the-todo-at-planning-todos-pending-2026-11-24-shortcut-t |
+| 261129-cn2 | fetchRemoteKnownFixes accepts an app name that merely starts with two dots | 2026-11-29 | 53c04001a | — | .planning/quick/261129-cn2-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fixe |
+| 261129-cn3 | The known-fix readers have no fix file for a sideload game (no store word) | 2026-11-29 | 31239c2cc | — | .planning/quick/261129-cn3-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fix |
+| 261129-cn6 | A push-origin library refresh asks the backend once; GOG and Amazon fill through the store followers | 2026-11-29 | b940911cb | — | .planning/quick/261129-cn6-fix-the-todo-at-planning-todos-pending-2026-11-25-gog-double |
+| 261129-cn4 | The overlay archive reader refuses an entry smaller than its pinned size (Rust and TS twin) | 2026-11-29 | 2b9d47fbf | — | .planning/quick/261129-cn4-fix-the-todo-at-planning-todos-pending-2026-11-25-overlay-ar |
+| 261129-cn5 | The hostile-archive install case reaches the ../x path check it is named for | 2026-11-29 | ff807c30f | — | .planning/quick/261129-cn5-fix-the-todo-at-planning-todos-pending-2026-11-25-overlay-in |
+| 261129-cn7 | A cache clear landing in a GOG refresh drops that pass and runs it again; overlapping refreshes share one pass | 2026-11-29 | 5a3221450 | — | .planning/quick/261129-cn7-fix-the-todo-at-planning-todos-pending-2026-11-25-version-ch |
+| 261129-cn8 | A tier-1 known fix's envVariables reaches the game's env only as a string map (Rust, TS settle, Steam bridge) | 2026-11-29 | 5d0ecd4a2 | — | .planning/quick/261129-cn8-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fix |
 
 ## Deferred Items
 
