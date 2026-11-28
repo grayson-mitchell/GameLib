@@ -23,8 +23,15 @@
 //! program by its file name and the prefix by its folder. The recorded `events.json` lines stay as the TS wrote
 //! them; the expected text of an exact line is derived with `tests/log_oracle/mod.rs`, which does not call the
 //! production reduction, and every general line is checked to carry no rig placeholder and no deep path.
+//!
+//! The result window counts bytes, not reads, since quick 261128-spr (the `result-window-byte-tail` delta): the
+//! TS kept the last 50 reads of each stream, and one recorded helper response (the 50-chunk case) holds the
+//! text that rule makes. The recorded response stays as the TS wrote it; the replay checks that it is the
+//! 50-read rule's text of the recorded chunks, then derives the byte rule's text with
+//! `tests/window_oracle/mod.rs`, which calls no production code.
 
 mod log_oracle;
+mod window_oracle;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -1177,16 +1184,42 @@ fn compare_wine_launch(
     let want = read_json(&expected.join("result.json"));
     let got = norm(played.result.to_json());
     let mut want_response = want["response"].clone();
-    if is_game && want_response.get("code").is_some() {
-        // `game-merged-streams`: a game's output is one capture file, so everything it printed is stdout.
-        let printed: String = case
-            .script
-            .first()
-            .map(|s| s.chunks.iter().map(|c| c.text.as_str()).collect())
-            .unwrap_or_default();
-        if want_response["code"] != Value::Null {
-            want_response["stdout"] = Value::String(rig.norm_text(&printed));
-            want_response["stderr"] = Value::String(String::new());
+    if want_response.get("code").is_some() {
+        let step_reads = |stream: Option<&str>| {
+            window_oracle::reads(
+                case.script
+                    .first()
+                    .into_iter()
+                    .flat_map(|s| s.chunks.iter())
+                    .map(|c| (c.stream.as_str(), c.text.as_str())),
+                stream,
+            )
+        };
+        if is_game {
+            // `game-merged-streams`: a game's output is one capture file, so everything it printed is stdout.
+            if want_response["code"] != Value::Null {
+                let printed = window_oracle::tail(&step_reads(None));
+                want_response["stdout"] = Value::String(rig.norm_text(&printed));
+                want_response["stderr"] = Value::String(String::new());
+            }
+        } else {
+            // `result-window-byte-tail`: prove the recording is the 50-read rule's text of its chunks, then
+            // derive the byte rule's text of the same chunks.
+            let (out, err) = (step_reads(Some("stdout")), step_reads(Some("stderr")));
+            let (recorded_out, recorded_err) = (
+                window_oracle::recorded_raw(&out),
+                window_oracle::recorded_raw(&err),
+            );
+            if want_response["stdout"].as_str() != Some(recorded_out.as_str())
+                || want_response["stderr"].as_str() != Some(recorded_err.as_str())
+            {
+                return Err(format!(
+                    "{id}: the response is not the recorded window of its chunks: recorded {want_response}, \
+                     the 50-read rule makes stdout {recorded_out:?} and stderr {recorded_err:?}"
+                ));
+            }
+            want_response["stdout"] = Value::String(window_oracle::tail(&out));
+            want_response["stderr"] = Value::String(window_oracle::tail(&err));
         }
     }
     if got != want_response {
@@ -2005,6 +2038,63 @@ fn the_general_log_delta_reduces_the_recorded_wine_lines() {
     assert_eq!(cases, 21, "cases holding a changed line");
 }
 
+/// The responses the `result-window-byte-tail` delta changes (pinned: a different count means the oracle's
+/// rules or the recordings moved).
+const WINDOW_DELTA_RESULTS: usize = 1;
+
+#[test]
+fn the_window_delta_changes_the_response_it_names() {
+    let mut ids = Vec::new();
+    for case in launch_cases() {
+        if class_of(&case.call_site) == "game" {
+            continue;
+        }
+        let want = read_json(
+            &fixtures()
+                .join("golden/wine_launch/expected")
+                .join(&case.id)
+                .join("result.json"),
+        );
+        let response = &want["response"];
+        if response.get("code").is_none() {
+            continue;
+        }
+        let reads = |stream: &str| {
+            window_oracle::reads(
+                case.script
+                    .first()
+                    .into_iter()
+                    .flat_map(|s| s.chunks.iter())
+                    .map(|c| (c.stream.as_str(), c.text.as_str())),
+                Some(stream),
+            )
+        };
+        let (out, err) = (reads("stdout"), reads("stderr"));
+        assert_eq!(
+            response["stdout"].as_str(),
+            Some(window_oracle::recorded_raw(&out).as_str()),
+            "{}",
+            case.id
+        );
+        assert_eq!(
+            response["stderr"].as_str(),
+            Some(window_oracle::recorded_raw(&err).as_str()),
+            "{}",
+            case.id
+        );
+        if window_oracle::tail(&out) != window_oracle::recorded_raw(&out)
+            || window_oracle::tail(&err) != window_oracle::recorded_raw(&err)
+        {
+            ids.push(case.id.clone());
+        }
+    }
+    assert_eq!(ids.len(), WINDOW_DELTA_RESULTS, "{ids:?}");
+    assert_eq!(
+        ids[0],
+        "commandRunner--layer-2-runwinecommand-characterization-66-1-mh-4-layer-2-keeps-the-last-50-chunks-of-each-stream-memory-log-semantics-a5"
+    );
+}
+
 #[test]
 fn the_launch_replay_applies_no_delta_of_the_wine_crate_and_names_its_own() {
     let wine_deltas = read_json(&wine_command_dir().join("deltas.json"));
@@ -2031,6 +2121,7 @@ fn the_launch_replay_applies_no_delta_of_the_wine_crate_and_names_its_own() {
         "game-merged-streams",
         "helper-spawn-not-reported",
         "general-log-paths-and-env-reduced",
+        "result-window-byte-tail",
     ] {
         assert!(
             launch_deltas[key].as_str().is_some_and(|t| t.len() > 40),

@@ -223,10 +223,10 @@ fn a_program_that_cannot_start_is_an_error_not_a_result() {
     assert_ne!(message, "launch_spawn_async:bad-args");
 }
 
-/// A child that prints 200 lines answers an output that ends with its last line (the window keeps the tail of
-/// the stream, joined untrimmed; the 50-chunk bound itself is the golden's).
+/// A child that prints 200 lines answers all of them, raw (the window counts bytes, not reads, so however the
+/// pipe cut the output the answer is the output: quick 261128-spr).
 #[test]
-fn a_chatty_child_answers_the_tail_of_its_output() {
+fn a_chatty_child_answers_its_whole_output() {
     let s = setup();
     let answer = runtime()
         .block_on(run(
@@ -238,5 +238,6 @@ fn a_chatty_child_answers_the_tail_of_its_output() {
         ))
         .expect("a result");
     let stdout = answer["stdout"].as_str().unwrap();
-    assert!(stdout.ends_with("line-199\n"), "{stdout}");
+    let printed: String = (0..200).map(|i| format!("line-{i}\n")).collect();
+    assert_eq!(stdout, printed);
 }

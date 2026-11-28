@@ -12,10 +12,15 @@
 //! editing the JSON alone cannot lower the bar.
 //!
 //! `tsOnly` cases (the adapter's own unsupported-option TypeError) stay with the TS adapter and are not
-//! replayed. One documented difference (`golden/spawn_async/deltas.json`, `spawn-error-text`): a spawn failure
-//! is worded by the OS, so a failing call is compared on being an error, not on its text.
+//! replayed. Two documented differences (`golden/spawn_async/deltas.json`): `spawn-error-text`, a spawn failure
+//! is worded by the OS, so a failing call is compared on being an error, not on its text; and
+//! `result-window-byte-tail` (quick 261128-spr), the answer is the last 4 MiB of each stream, not the last 50
+//! reads. The recorded answers stay as the TS wrote them: the replay checks that each is the 50-read rule's
+//! text of the recorded chunks, then derives the byte rule's text with `tests/window_oracle/mod.rs`, which
+//! calls no production code.
 
 mod common;
+mod window_oracle;
 
 use std::sync::{Arc, Mutex};
 
@@ -85,6 +90,39 @@ impl OutputSink for Watcher {
     fn chunk(&self, _pipe: Pipe, text: &str) {
         lock(&self.chunks).push(text.to_string());
     }
+}
+
+/// The texts of one stream of a case's one step, from its recorded chunks.
+fn reads_of<'a>(case: &'a Case, stream: &str) -> Vec<&'a str> {
+    window_oracle::reads(
+        case.script
+            .first()
+            .into_iter()
+            .flat_map(|step| step.chunks.iter())
+            .map(|c| (c.stream.as_str(), c.text.as_str())),
+        Some(stream),
+    )
+}
+
+/// `result-window-byte-tail`: the recorded answer, proven to be the 50-read rule's text of the case's chunks
+/// (an `Err` names what the rule makes instead), with its stdout and stderr replaced by the byte rule's text.
+fn byte_rule_answer(case: &Case, recorded: &Value) -> Result<Value, String> {
+    let (out, err) = (reads_of(case, "stdout"), reads_of(case, "stderr"));
+    let (recorded_out, recorded_err) = (
+        window_oracle::recorded_raw(&out),
+        window_oracle::recorded_raw(&err),
+    );
+    if recorded["stdout"].as_str() != Some(recorded_out.as_str())
+        || recorded["stderr"].as_str() != Some(recorded_err.as_str())
+    {
+        return Err(format!(
+            "recorded {recorded}, the 50-read rule makes stdout {recorded_out:?} and stderr {recorded_err:?}"
+        ));
+    }
+    let mut want = recorded.clone();
+    want["stdout"] = Value::String(window_oracle::tail(&out));
+    want["stderr"] = Value::String(window_oracle::tail(&err));
+    Ok(want)
 }
 
 fn replay(case: &Case) -> Result<(), String> {
@@ -158,6 +196,9 @@ fn replay(case: &Case) -> Result<(), String> {
         (Err(message), Some(_)) if !message.is_empty() => {}
         (Ok(got), None) => {
             let got = serde_json::to_value(got).map_err(|e| format!("{id}: {e}"))?;
+            let want = byte_rule_answer(case, &want).map_err(|why| {
+                format!("{id}: the answer is not the recorded window of its chunks: {why}")
+            })?;
             if got != want {
                 return Err(format!("{id}: answered {got}, want {want}"));
             }
@@ -269,8 +310,8 @@ fn the_tracer_spawn_async_replays_with_its_spawn_its_chunks_and_its_answer() {
     println!("golden_spawn_async tracer compared {n} floor {TRACER_FLOOR}");
 }
 
-/// Every non-`tsOnly` recorded case: the options, the timeout vectors, the abort, the 50-chunk windows and the
-/// spawn errors.
+/// Every non-`tsOnly` recorded case: the options, the timeout vectors, the abort, the recorded windows (derived
+/// under the byte rule) and the spawn errors.
 #[test]
 fn every_spawn_async_golden_replays_through_the_op() {
     let all = cases();
@@ -308,11 +349,46 @@ fn a_replay_with_a_changed_call_fails() {
     assert!(replay(&case).is_err(), "a run that did not time out");
 }
 
-/// `spawn-error-text` is named with a reason.
+/// The answers the `result-window-byte-tail` delta changes (pinned: a different count means the oracle's rules
+/// or the recordings moved).
+const WINDOW_DELTA_RESULTS: usize = 4;
+
 #[test]
-fn the_deltas_file_names_the_spawn_error_text_delta() {
+fn the_window_delta_changes_the_cases_it_names() {
+    let mut ids = Vec::new();
+    for case in cases().iter().filter(|c| !c.ts_only) {
+        let expected = fixtures()
+            .join("golden/spawn_async/expected")
+            .join(&case.id);
+        let want = read_json(&expected.join("result.json"));
+        if want.get("rejected").is_some() {
+            continue;
+        }
+        let byte = byte_rule_answer(case, &want).unwrap_or_else(|why| panic!("{}: {why}", case.id));
+        if byte != want {
+            ids.push(case.id.clone());
+        }
+    }
+    ids.sort();
+    let mut want = vec![
+        "spawn-async-both-over-fifty-interleaved".to_string(),
+        "spawn-async-stderr-over-fifty".to_string(),
+        "spawn-async-stdout-fifty-one".to_string(),
+        "spawnAsync--createspawnasync-keeps-only-the-last-50-chunks".to_string(),
+    ];
+    want.sort();
+    assert_eq!(ids, want);
+    assert_eq!(ids.len(), WINDOW_DELTA_RESULTS);
+}
+
+/// Every delta is named with a reason.
+#[test]
+fn the_deltas_file_names_every_delta() {
     let deltas = read_json(&fixtures().join("golden/spawn_async/deltas.json"));
-    assert!(deltas["spawn-error-text"]
-        .as_str()
-        .is_some_and(|t| t.len() > 40));
+    for key in ["spawn-error-text", "result-window-byte-tail"] {
+        assert!(
+            deltas[key].as_str().is_some_and(|t| t.len() > 40),
+            "spawn_async/deltas.json lacks a reason for {key}"
+        );
+    }
 }
