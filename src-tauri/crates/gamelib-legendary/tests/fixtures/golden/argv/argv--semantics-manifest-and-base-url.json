@@ -1,0 +1,20 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "install",
+    "appName": "Fortnite",
+    "--manifest": "https://example.invalid/m.manifest",
+    "--base-url": "https://cdn.example.invalid/",
+    "--preferred-cdn": "cloudflare.epicgamescdn.com"
+  },
+  "argv": [
+    "install",
+    "Fortnite",
+    "--manifest",
+    "https://example.invalid/m.manifest",
+    "--base-url",
+    "https://cdn.example.invalid/",
+    "--preferred-cdn",
+    "cloudflare.epicgamescdn.com"
+  ]
+}

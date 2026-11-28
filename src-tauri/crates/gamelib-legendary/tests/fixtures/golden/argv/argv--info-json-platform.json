@@ -1,0 +1,16 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "info",
+    "appName": "Fortnite",
+    "--json": true,
+    "--platform": "Windows"
+  },
+  "argv": [
+    "info",
+    "Fortnite",
+    "--json",
+    "--platform",
+    "Windows"
+  ]
+}

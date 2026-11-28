@@ -1,0 +1,16 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "egl-sync",
+    "-y": true,
+    "--enable-sync": true,
+    "--egl-wine-prefix": "<HOME>/prefix"
+  },
+  "argv": [
+    "egl-sync",
+    "-y",
+    "--enable-sync",
+    "--egl-wine-prefix",
+    "<HOME>/prefix"
+  ]
+}

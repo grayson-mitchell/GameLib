@@ -1,0 +1,15 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "Fortnite",
+    "extraArguments": "",
+    "--override-exe": "<HOME>/Games/alt.exe"
+  },
+  "argv": [
+    "launch",
+    "Fortnite",
+    "--override-exe",
+    "<HOME>/Games/alt.exe"
+  ]
+}

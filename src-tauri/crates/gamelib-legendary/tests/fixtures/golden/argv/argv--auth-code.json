@@ -1,0 +1,12 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "auth",
+    "--code": "0123456789abcdef"
+  },
+  "argv": [
+    "auth",
+    "--code",
+    "0123456789abcdef"
+  ]
+}

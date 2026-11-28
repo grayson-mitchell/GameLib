@@ -1,0 +1,20 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "update",
+    "appName": "Fortnite",
+    "-y": true,
+    "--skip-sdl": true,
+    "--max-workers": 6,
+    "--no-https": true
+  },
+  "argv": [
+    "update",
+    "Fortnite",
+    "-y",
+    "--skip-sdl",
+    "--max-workers",
+    "6",
+    "--no-https"
+  ]
+}

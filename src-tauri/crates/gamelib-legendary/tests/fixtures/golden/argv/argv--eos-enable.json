@@ -1,0 +1,11 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "eos-overlay",
+    "action": "enable"
+  },
+  "argv": [
+    "eos-overlay",
+    "enable"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "--version": true
+  },
+  "argv": [
+    "--version"
+  ]
+}

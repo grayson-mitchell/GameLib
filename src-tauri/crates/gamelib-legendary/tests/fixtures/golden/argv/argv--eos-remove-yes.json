@@ -1,0 +1,13 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "-y": true,
+    "subcommand": "eos-overlay",
+    "action": "remove"
+  },
+  "argv": [
+    "eos-overlay",
+    "remove",
+    "-y"
+  ]
+}

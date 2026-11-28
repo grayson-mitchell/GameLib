@@ -1,0 +1,15 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "Fortnite",
+    "extraArguments": "--foo=bar -- -baz"
+  },
+  "argv": [
+    "launch",
+    "Fortnite",
+    "--foo=bar",
+    "--",
+    "-baz"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "install",
+    "appName": "Fortnite",
+    "--max-workers": 16,
+    "--dl-timeout": 30,
+    "--max-shared-memory": 5000
+  },
+  "argv": [
+    "install",
+    "Fortnite",
+    "--max-workers",
+    "16",
+    "--dl-timeout",
+    "30",
+    "--max-shared-memory",
+    "5000"
+  ]
+}

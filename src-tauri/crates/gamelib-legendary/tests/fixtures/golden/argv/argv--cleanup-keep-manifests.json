@@ -1,0 +1,11 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "cleanup",
+    "--keep-manifests": true
+  },
+  "argv": [
+    "cleanup",
+    "--keep-manifests"
+  ]
+}

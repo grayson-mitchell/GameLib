@@ -1,0 +1,30 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "install",
+    "appName": "Fortnite",
+    "--platform": "Windows",
+    "--base-path": "<HOME>/Games",
+    "--skip-dlcs": true,
+    "-y": true,
+    "--max-workers": 2,
+    "sdlList": [
+      "required"
+    ]
+  },
+  "argv": [
+    "install",
+    "Fortnite",
+    "--install-tag=",
+    "--install-tag",
+    "required",
+    "--platform",
+    "Windows",
+    "--base-path",
+    "<HOME>/Games",
+    "--skip-dlcs",
+    "-y",
+    "--max-workers",
+    "2"
+  ]
+}

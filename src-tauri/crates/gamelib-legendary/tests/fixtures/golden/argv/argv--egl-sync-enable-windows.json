@@ -1,0 +1,13 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "egl-sync",
+    "-y": true,
+    "--enable-sync": true
+  },
+  "argv": [
+    "egl-sync",
+    "-y",
+    "--enable-sync"
+  ]
+}

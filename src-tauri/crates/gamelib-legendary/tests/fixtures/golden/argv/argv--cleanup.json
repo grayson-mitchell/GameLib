@@ -1,0 +1,9 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "cleanup"
+  },
+  "argv": [
+    "cleanup"
+  ]
+}

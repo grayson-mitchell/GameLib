@@ -1,0 +1,9 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "Fortnite",
+    "extraArguments": "-a 'b c"
+  },
+  "threw": "Error: Got EOF while in a quoted string"
+}

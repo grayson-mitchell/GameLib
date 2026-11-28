@@ -1,0 +1,13 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "info",
+    "appName": "Ünï cödé app",
+    "--json": true
+  },
+  "argv": [
+    "info",
+    "Ünï cödé app",
+    "--json"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "uninstall",
+    "appName": "Fortnite",
+    "-y": true,
+    "--keep-files": false
+  },
+  "argv": [
+    "uninstall",
+    "Fortnite",
+    "-y"
+  ]
+}

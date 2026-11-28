@@ -1,0 +1,18 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "import",
+    "appName": "Fortnite",
+    "installationDirectory": "<HOME>/Applications/Some Game",
+    "--with-dlcs": true,
+    "--platform": "Mac"
+  },
+  "argv": [
+    "import",
+    "Fortnite",
+    "<HOME>/Applications/Some Game",
+    "--with-dlcs",
+    "--platform",
+    "Mac"
+  ]
+}

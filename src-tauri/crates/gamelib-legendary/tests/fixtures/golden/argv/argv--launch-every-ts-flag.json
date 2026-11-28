@@ -1,0 +1,38 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "Fortnite",
+    "extraArguments": "-windowed",
+    "gameArguments": [
+      "-fullscreen=0"
+    ],
+    "--wine": "<HOME>/wine/bin/wine64",
+    "--wrapper": "gamemoderun",
+    "--skip-version-check": true,
+    "--language": "de",
+    "--override-exe": "<HOME>/Games/Fortnite/alt.exe",
+    "--offline": true,
+    "--origin": true,
+    "--ubisoft": true
+  },
+  "argv": [
+    "launch",
+    "Fortnite",
+    "-windowed",
+    "--wine",
+    "<HOME>/wine/bin/wine64",
+    "--wrapper",
+    "gamemoderun",
+    "--skip-version-check",
+    "--language",
+    "de",
+    "--override-exe",
+    "<HOME>/Games/Fortnite/alt.exe",
+    "--offline",
+    "--origin",
+    "--ubisoft",
+    "--",
+    "-fullscreen=0"
+  ]
+}

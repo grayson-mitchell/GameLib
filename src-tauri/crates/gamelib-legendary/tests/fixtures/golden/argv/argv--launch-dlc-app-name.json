@@ -1,0 +1,12 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "a5ee1a2e3b7c4d45b2a4a1a8d6b5f1c0",
+    "extraArguments": ""
+  },
+  "argv": [
+    "launch",
+    "a5ee1a2e3b7c4d45b2a4a1a8d6b5f1c0"
+  ]
+}

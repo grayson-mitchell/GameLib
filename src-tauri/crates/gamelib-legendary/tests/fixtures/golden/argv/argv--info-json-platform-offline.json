@@ -1,0 +1,18 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "info",
+    "appName": "Fortnite",
+    "--json": true,
+    "--platform": "Mac",
+    "--offline": true
+  },
+  "argv": [
+    "info",
+    "Fortnite",
+    "--json",
+    "--platform",
+    "Mac",
+    "--offline"
+  ]
+}

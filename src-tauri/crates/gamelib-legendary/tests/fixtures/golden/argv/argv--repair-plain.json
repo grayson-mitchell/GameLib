@@ -1,0 +1,15 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "repair",
+    "appName": "Fortnite",
+    "-y": true,
+    "--skip-sdl": true
+  },
+  "argv": [
+    "repair",
+    "Fortnite",
+    "-y",
+    "--skip-sdl"
+  ]
+}

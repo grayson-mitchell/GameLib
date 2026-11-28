@@ -1,0 +1,14 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "ubisoft-app",
+    "extraArguments": "",
+    "--ubisoft": true
+  },
+  "argv": [
+    "launch",
+    "ubisoft-app",
+    "--ubisoft"
+  ]
+}

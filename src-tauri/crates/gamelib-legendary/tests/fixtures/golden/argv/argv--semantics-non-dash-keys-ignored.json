@@ -1,0 +1,13 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "status",
+    "appName": "ignored-for-status",
+    "extraArguments": "ignored too",
+    "--json": true
+  },
+  "argv": [
+    "status",
+    "--json"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "status",
+    "--offline": true,
+    "--json": true
+  },
+  "argv": [
+    "status",
+    "--offline",
+    "--json"
+  ]
+}

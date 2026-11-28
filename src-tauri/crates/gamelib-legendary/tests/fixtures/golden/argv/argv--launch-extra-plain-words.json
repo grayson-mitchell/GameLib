@@ -1,0 +1,14 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "Fortnite",
+    "extraArguments": "-windowed -nosplash"
+  },
+  "argv": [
+    "launch",
+    "Fortnite",
+    "-windowed",
+    "-nosplash"
+  ]
+}

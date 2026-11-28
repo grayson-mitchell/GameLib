@@ -1,0 +1,14 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "eos-overlay",
+    "action": "install",
+    "--path": "<HOME>/tools/eos_overlay"
+  },
+  "argv": [
+    "eos-overlay",
+    "install",
+    "--path",
+    "<HOME>/tools/eos_overlay"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "install",
+    "appName": "Fortnite",
+    "-y": true
+  },
+  "argv": [
+    "install",
+    "Fortnite",
+    "-y"
+  ]
+}

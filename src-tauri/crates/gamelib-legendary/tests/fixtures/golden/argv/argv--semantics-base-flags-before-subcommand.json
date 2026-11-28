@@ -1,0 +1,16 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "-A": 15,
+    "-J": true,
+    "subcommand": "status",
+    "--json": true
+  },
+  "argv": [
+    "status",
+    "-A",
+    "15",
+    "-J",
+    "--json"
+  ]
+}

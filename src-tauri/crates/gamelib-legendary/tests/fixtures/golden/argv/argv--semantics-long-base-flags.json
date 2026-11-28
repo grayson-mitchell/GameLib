@@ -1,0 +1,18 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "list",
+    "--debug": true,
+    "--pretty-json": true,
+    "--api-timeout": 60,
+    "--yes": true
+  },
+  "argv": [
+    "list",
+    "--debug",
+    "--pretty-json",
+    "--api-timeout",
+    "60",
+    "--yes"
+  ]
+}

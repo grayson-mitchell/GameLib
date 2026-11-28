@@ -1,0 +1,15 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "move",
+    "appName": "Fortnite",
+    "newBasePath": "<HOME>/Games2",
+    "--skip-move": true
+  },
+  "argv": [
+    "move",
+    "Fortnite",
+    "<HOME>/Games2",
+    "--skip-move"
+  ]
+}

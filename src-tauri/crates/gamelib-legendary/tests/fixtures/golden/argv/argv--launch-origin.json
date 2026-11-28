@@ -1,0 +1,14 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "launch",
+    "appName": "Origin.OFR.50.0001234",
+    "extraArguments": "",
+    "--origin": true
+  },
+  "argv": [
+    "launch",
+    "Origin.OFR.50.0001234",
+    "--origin"
+  ]
+}

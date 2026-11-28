@@ -1,0 +1,16 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "-y": true,
+    "subcommand": "install",
+    "appName": "Fortnite",
+    "--base-path": "<HOME>/Games"
+  },
+  "argv": [
+    "install",
+    "Fortnite",
+    "-y",
+    "--base-path",
+    "<HOME>/Games"
+  ]
+}

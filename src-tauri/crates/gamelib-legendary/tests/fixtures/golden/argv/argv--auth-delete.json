@@ -1,0 +1,11 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "auth",
+    "--delete": true
+  },
+  "argv": [
+    "auth",
+    "--delete"
+  ]
+}

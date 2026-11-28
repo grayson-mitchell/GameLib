@@ -1,0 +1,18 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "sync-saves",
+    "appName": "Fortnite",
+    "--skip-download": true,
+    "--save-path": "<HOME>/Saves",
+    "-y": true
+  },
+  "argv": [
+    "sync-saves",
+    "Fortnite",
+    "--skip-download",
+    "--save-path",
+    "<HOME>/Saves",
+    "-y"
+  ]
+}

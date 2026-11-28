@@ -1,0 +1,14 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "eos-overlay",
+    "action": "info",
+    "--prefix": "<HOME>/prefix"
+  },
+  "argv": [
+    "eos-overlay",
+    "info",
+    "--prefix",
+    "<HOME>/prefix"
+  ]
+}

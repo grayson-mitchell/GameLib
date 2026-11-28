@@ -1,0 +1,11 @@
+{
+  "fn": "commandToArgsArray",
+  "input": {
+    "subcommand": "list",
+    "--third-party": true
+  },
+  "argv": [
+    "list",
+    "--third-party"
+  ]
+}
