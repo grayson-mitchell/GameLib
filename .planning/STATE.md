@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-09-PLAN.md
-last_updated: "2026-11-29T01:13:58.733Z"
+stopped_at: Completed 89-10-PLAN.md
+last_updated: "2026-11-29T01:38:35.112Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 8faf76d9874395c2838d926be8d211fee7524731
+state_head: 110e99abcadf21377c64329467d5450991ab74af
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 10 of 21
+Plan: 11 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -608,6 +608,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P07 | 70 min | 3 tasks | 17 files |
 | Phase 89 P08 | 20 min | 3 tasks | 17 files |
 | Phase 89 P09 | 45 min | 3 tasks | 14 files |
+| Phase 89 P10 | 35 min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -1377,6 +1378,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: Reconcile is bounded by RECONCILE_BOUND_MS 10 s, the shutdown token and a registrant held only while it runs; a stalled root leaves the entries that need it untouched, a failed read skips the pass (89-09)
 - [Phase 89]: steam_metadata is written by the owner one dot-path sub-key at a time, never a whole entry (89-09)
 - [Phase 89]: ReconcileInput carries bridge_allowlist and uninstall_observe a bridge_authoritative flag: the allowlist is TS state, the metadata half is read in Rust (89-09)
+- [Phase 89]: Session flags are three per-appId max registers (begun, ended, aborted) raised by token, so any delivery order converges and a late Begin cannot re-arm a finished run (89-10)
+- [Phase 89]: RunLedger orders statuses per run token and rank; begin_run is public for Phase 90, only Rust poll statuses use it in 89 (89-10)
+- [Phase 89]: decide takes the recorded PICS time beside the prior state and the owner exposes update_needs_pics, because the owner now holds the cache the TS consulted before its batched PICS call (89-10)
 
 ### Pending Todos
 
@@ -1688,8 +1692,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T01:13:52.252Z
-Stopped at: Completed 89-09-PLAN.md
+Last session: 2026-11-29T01:38:28.530Z
+Stopped at: Completed 89-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
