@@ -242,3 +242,46 @@ pub fn seed_of(case: &Json) -> (Vec<Json>, Option<u64>) {
     let synced_at = seed.get("syncedAt").map(as_u64);
     (library, synced_at)
 }
+
+impl Fixture {
+    /// [`Fixture::open`] against an explicit shutdown registry, so a test can cancel and drain it
+    /// without touching the process-wide one.
+    pub fn open_with_shutdown(
+        &self,
+        handle: Handle,
+        shutdown: gamelib_core::shutdown::Shutdown,
+    ) -> Owner {
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        let owner_host: Arc<dyn OwnerHost> = self.recording.clone();
+        Owner::open_with_shutdown(
+            self.host.clone(),
+            &self.user_data,
+            clock,
+            owner_host,
+            handle,
+            shutdown,
+        )
+        .expect("open owner")
+    }
+}
+
+/// A one-entry library the persistence tests change.
+pub fn game(app_id: &str) -> Json {
+    parse_text(&format!(
+        r#"{{"runner":"steam","app_name":"{app_id}","title":"Test Game {app_id}","art_cover":"","art_square":"","is_installed":false,"install":{{}},"canRunOffline":false}}"#
+    ))
+}
+
+pub fn parse_text(text: &str) -> Json {
+    json::parse(text.as_bytes()).expect("parse json text")
+}
+
+/// Prints a summary line past libtest's capture. `println!` is captured for a passing test, and the
+/// plans' verify commands grep for these lines in a plain `cargo test` run; a direct write to the
+/// stdout handle is not captured.
+pub fn report(line: &str) {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}

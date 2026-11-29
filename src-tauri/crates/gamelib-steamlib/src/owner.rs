@@ -1,11 +1,13 @@
 //! The owner: entries, one `rev`, and the ordered effect queue (D-03).
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use gamelib_core::clock::Clock;
+use gamelib_core::shutdown::{global, Registrant, Shutdown};
 use gamelib_steampoll::host::Notification;
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{Json, Obj};
@@ -13,8 +15,8 @@ use indexmap::IndexMap;
 use serde_json::Value;
 use tokio::runtime::Handle;
 
-use crate::entry::app_id_of;
-use crate::persist::{Persist, PersistClass};
+use crate::entry::{app_id_of, clamp_entry};
+use crate::persist::{run_coalescer, Persist, PersistClass};
 
 /// The OS the install group reports for a native install (`hostInstallPlatform` in the TS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +58,8 @@ pub trait OwnerHost: Send + Sync + 'static {
     fn host_platform(&self) -> HostPlatform {
         HostPlatform::current()
     }
-    /// One log line. AppId, kind and counts only: never a path, a title or an argument (T-28-04).
+    /// One log line. AppId, field, kind and counts only: never a path, a title or an argument
+    /// (T-28-04).
     fn log(&self, line: &str) {
         eprintln!("gamelib-steamlib: {line}");
     }
@@ -85,31 +88,52 @@ pub(crate) struct Slot {
     pub(crate) rev: u64,
 }
 
+/// Bounds the (appId, field) pairs remembered for the one-line-per-pair truncation log.
+const CLAMP_LOG_CAP: usize = 4_096;
+
 pub(crate) struct State {
     /// Insertion order is the order `games` is written in.
     pub(crate) entries: IndexMap<String, Slot>,
     pub(crate) rev: u64,
+    /// The last Refresh time, as `steam_sync.json` holds it.
+    pub(crate) synced_at: Option<u64>,
     pub(crate) effects: VecDeque<Effect>,
     /// Some thread is delivering `effects` right now.
     pub(crate) draining: bool,
     /// Bumped by every change that has to reach the disk; the file is current when it equals
-    /// `persisted_gen`.
+    /// `persisted_gen`. The sync stamp has its own pair.
     pub(crate) change_gen: u64,
     pub(crate) persisted_gen: u64,
+    pub(crate) sync_gen: u64,
+    pub(crate) sync_persisted_gen: u64,
+    /// Held while a write is pending (D-12): the exit waits for it.
+    pub(crate) pending: Option<Registrant>,
+    /// Error kinds already logged since the last successful write.
+    pub(crate) failure_logged: HashSet<io::ErrorKind>,
+    /// (appId, field) pairs already logged as truncated.
+    pub(crate) clamp_logged: HashSet<(String, String)>,
+    /// Writes that put bytes on disk.
+    pub(crate) writes: u64,
 }
 
 pub(crate) struct Inner {
     pub(crate) state: Mutex<State>,
     pub(crate) host: Arc<dyn OwnerHost>,
     pub(crate) persist: Persist,
-    #[allow(dead_code)] // the coalescer of the persistence task is spawned on it
-    pub(crate) handle: Handle,
+    pub(crate) shutdown: Shutdown,
 }
 
 impl Inner {
     /// Poison-tolerant: a panic in one op must not wedge the library for the rest of the session.
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        // Lets an idle coalescer see its `Weak` is gone and end.
+        self.persist.wake.notify_one();
     }
 }
 
@@ -134,14 +158,29 @@ impl Drop for DrainGuard<'_> {
 }
 
 impl Owner {
-    /// Opens `steam_library` under `user_data` and loads `games` into the entries. A missing file is an
-    /// empty library; a file that is not a JSON object is `InvalidData` and is never overwritten.
+    /// Opens `steam_library` and `steam_sync` under `user_data`, loads `games` into the entries and
+    /// spawns the persistence coalescer on `handle`. A missing file is an empty library; a file that is
+    /// not a JSON object is `InvalidData` and is never overwritten. Pending writes register with
+    /// `gamelib_core::shutdown::global()`.
     pub fn open(
         host: Arc<StoreHost>,
         user_data: &Path,
         clock: Arc<dyn Clock>,
         owner_host: Arc<dyn OwnerHost>,
         handle: Handle,
+    ) -> io::Result<Owner> {
+        Owner::open_with_shutdown(host, user_data, clock, owner_host, handle, global().clone())
+    }
+
+    /// [`Owner::open`] against an explicit shutdown registry (the tests give each owner its own, so
+    /// cancelling one never reaches another).
+    pub fn open_with_shutdown(
+        host: Arc<StoreHost>,
+        user_data: &Path,
+        clock: Arc<dyn Clock>,
+        owner_host: Arc<dyn OwnerHost>,
+        handle: Handle,
+        shutdown: Shutdown,
     ) -> io::Result<Owner> {
         let persist = Persist::open(&host, user_data, clock)?;
         let mut entries: IndexMap<String, Slot> = IndexMap::new();
@@ -164,22 +203,40 @@ impl Owner {
                 );
             }
         }
+        let synced_at = persist
+            .sync
+            .get_opt("syncedAt")
+            .and_then(|j| j.as_f64())
+            .filter(|f| f.is_finite() && *f >= 0.0)
+            .map(|f| f as u64);
         let state = State {
             entries,
             rev: 0,
+            synced_at,
             effects: VecDeque::new(),
             draining: false,
             change_gen: 0,
             persisted_gen: 0,
+            sync_gen: 0,
+            sync_persisted_gen: 0,
+            pending: None,
+            failure_logged: HashSet::new(),
+            clamp_logged: HashSet::new(),
+            writes: 0,
         };
-        Ok(Owner {
-            inner: Arc::new(Inner {
-                state: Mutex::new(state),
-                host: owner_host,
-                persist,
-                handle,
-            }),
-        })
+        let wake = persist.wake.clone();
+        let inner = Arc::new(Inner {
+            state: Mutex::new(state),
+            host: owner_host,
+            persist,
+            shutdown: shutdown.clone(),
+        });
+        handle.spawn(run_coalescer(
+            Arc::downgrade(&inner),
+            wake,
+            shutdown.token(),
+        ));
+        Ok(Owner { inner })
     }
 
     /// The entry for `app_id`.
@@ -213,9 +270,24 @@ impl Owner {
         self.len() == 0
     }
 
+    /// The last Refresh time, if one is recorded.
+    pub fn synced_at(&self) -> Option<u64> {
+        self.inner.lock().synced_at
+    }
+
     /// The OS a native install is reported for.
     pub fn host_platform(&self) -> HostPlatform {
         self.inner.host.host_platform()
+    }
+
+    /// How many writes have put bytes on disk (diagnostics and the persistence tests).
+    pub fn persist_writes(&self) -> u64 {
+        self.inner.lock().writes
+    }
+
+    /// Whether a change is waiting for a write.
+    pub fn is_dirty(&self) -> bool {
+        self.inner.is_dirty()
     }
 
     /// Queues a frontend emit behind every effect already queued (the polls emit `gameStatusUpdate`
@@ -234,9 +306,73 @@ impl Owner {
         self.kick();
     }
 
-    /// Writes what is pending now. Task 1 of 89-07 writes straight away; the persistence task bounds it.
-    pub fn flush(&self) -> io::Result<()> {
-        self.inner.write_now().map(|_| ())
+    /// Records the time of a Refresh. Persisted with the next write, as `steam_sync.json`'s `syncedAt`.
+    pub fn set_synced_at(&self, ms: u64) {
+        let mut st = self.inner.lock();
+        st.synced_at = Some(ms);
+        self.inner.mark_sync_changed(&mut st);
+    }
+
+    /// Replaces the whole library, in order, as `library.clear()` followed by a `set` per entry does
+    /// (Refresh, and the reconcile that restores a library). Every string is truncated to the entry
+    /// bound. Nothing is pushed. An entry that is not an object or has no appId is dropped.
+    pub fn replace_entries(&self, games: Vec<Json>, class: PersistClass) -> OpReply {
+        let mut to_log = Vec::new();
+        let reply = {
+            let mut st = self.inner.lock();
+            st.rev += 1;
+            let rev = st.rev;
+            let mut next: IndexMap<String, Slot> = IndexMap::with_capacity(games.len());
+            for mut game in games {
+                let Some(app_id) = app_id_of(&game).map(str::to_string) else {
+                    continue;
+                };
+                if !matches!(game, Json::Obj(_)) {
+                    continue;
+                }
+                let cut = clamp_entry(&mut game);
+                Self::note_clamped(&mut st, &app_id, cut, &mut to_log);
+                // An entry whose value did not change keeps the rev it had.
+                let kept = st
+                    .entries
+                    .get(&app_id)
+                    .filter(|old| old.entry == game)
+                    .map(|old| old.rev);
+                next.insert(
+                    app_id,
+                    Slot {
+                        entry: game,
+                        rev: kept.unwrap_or(rev),
+                    },
+                );
+            }
+            st.entries = next;
+            self.inner.mark_library_changed(&mut st, class);
+            OpReply { rev, entry: None }
+        };
+        self.after_op(class, to_log);
+        reply
+    }
+
+    /// Writes what is pending now, and says whether it finished within `bound` (the exit drain's
+    /// entry, handed its share of `ExitBudget::DEFAULT`). The write runs on its own thread so a bound
+    /// that is short, or zero, returns at once; the write then still lands (the pending registrant is
+    /// held until it does).
+    pub fn flush(&self, bound: Duration) -> bool {
+        if !self.inner.is_dirty() {
+            return true;
+        }
+        let inner = self.inner.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let spawned = std::thread::Builder::new()
+            .name("steamlib-flush".to_string())
+            .spawn(move || {
+                let _ = tx.send(inner.write_logged());
+            });
+        if spawned.is_err() {
+            return false;
+        }
+        rx.recv_timeout(bound).unwrap_or(false)
     }
 
     /// Edits an existing entry under the lock, pushes it, and persists per `class`. An absent entry is
@@ -249,6 +385,7 @@ impl Owner {
         extra: Vec<Effect>,
         edit: impl FnOnce(&mut Obj),
     ) -> OpReply {
+        let mut to_log = Vec::new();
         let reply = {
             let mut st = self.inner.lock();
             let current = st.entries.get(app_id).map(|s| s.entry.clone());
@@ -257,6 +394,8 @@ impl Owner {
                     if let Json::Obj(o) = &mut next {
                         edit(o);
                     }
+                    let cut = clamp_entry(&mut next);
+                    Self::note_clamped(&mut st, app_id, cut, &mut to_log);
                     st.rev += 1;
                     let rev = st.rev;
                     if let Some(slot) = st.entries.get_mut(app_id) {
@@ -267,9 +406,7 @@ impl Owner {
                         channel: "pushGameToLibrary",
                         args: vec![next.to_value()],
                     });
-                    if class != PersistClass::Skip {
-                        st.change_gen += 1;
-                    }
+                    self.inner.mark_library_changed(&mut st, class);
                     OpReply {
                         rev,
                         entry: Some(next),
@@ -283,21 +420,34 @@ impl Owner {
             st.effects.extend(extra);
             reply
         };
-        // Persist, then push: the TS persistAndPush stores before it sends.
-        if class == PersistClass::Immediate {
-            self.write_logged();
-        }
-        self.kick();
+        self.after_op(class, to_log);
         reply
     }
 
-    /// Writes now, logging a failure instead of returning it (the entry stays dirty).
-    pub(crate) fn write_logged(&self) {
-        if let Err(e) = self.inner.write_now() {
-            self.inner
-                .host
-                .log(&format!("steam_library write failed ({:?})", e.kind()));
+    /// Records which truncations are new, for one log line per (appId, field).
+    fn note_clamped(st: &mut State, app_id: &str, fields: Vec<String>, to_log: &mut Vec<String>) {
+        for field in fields {
+            if st.clamp_logged.len() >= CLAMP_LOG_CAP {
+                st.clamp_logged.clear();
+            }
+            if st.clamp_logged.insert((app_id.to_string(), field.clone())) {
+                to_log.push(format!(
+                    "string over the entry bound truncated app {app_id} field {field}"
+                ));
+            }
         }
+    }
+
+    /// What follows an op once the lock is released: the log lines, the `Immediate` write (persist
+    /// first, push after, as the TS persistAndPush does), then the queued effects.
+    fn after_op(&self, class: PersistClass, to_log: Vec<String>) {
+        for line in to_log {
+            self.inner.host.log(&line);
+        }
+        if class == PersistClass::Immediate {
+            self.inner.write_logged();
+        }
+        self.kick();
     }
 
     /// Delivers queued effects in order, on the calling thread, unless another thread already is.

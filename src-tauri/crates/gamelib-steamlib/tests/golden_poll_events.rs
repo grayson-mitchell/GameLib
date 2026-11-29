@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use common::*;
 use gamelib_steamlib::groups::{AcfSource, InstallFields};
 use gamelib_steamlib::owner::HostPlatform;
@@ -40,7 +42,10 @@ fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> usize {
             }
             other => panic!("{id}: step {n}: kind `{other}` is not replayed yet"),
         }
-        owner.flush().expect("flush");
+        assert!(
+            owner.flush(Duration::from_secs(10)),
+            "{id}: step {n}: flush"
+        );
 
         let after = step.get("entryAfter").expect("entryAfter");
         match (owner.get(app_id), after) {
