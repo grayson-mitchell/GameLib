@@ -27,7 +27,6 @@
 mod common;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use common::*;
@@ -37,8 +36,6 @@ use gamelib_steamlib::reconcile::{
     InstalledMap, ReconcileFs, ReconcileInput, ReconcileMode, SteampollFs, RECONCILE_BOUND_MS,
 };
 use gamelib_steampoll::acf_state::{AcfState, PollRoots};
-use gamelib_store::atomic::write_atomic;
-use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
 use serde_json::Value;
 use tokio::runtime::Handle;
@@ -57,42 +54,6 @@ const APP: &str = "1000";
 // ---------------------------------------------------------------------------------------------
 // Counting the writes that reach each file
 // ---------------------------------------------------------------------------------------------
-
-#[derive(Default)]
-struct Counts {
-    library: AtomicUsize,
-    sync: AtomicUsize,
-    metadata: AtomicUsize,
-}
-
-impl Counts {
-    fn reset(&self) {
-        for c in [&self.library, &self.sync, &self.metadata] {
-            c.store(0, Ordering::SeqCst);
-        }
-    }
-    fn of(&self, name: &str) -> usize {
-        match name {
-            "steam_library" => &self.library,
-            "steam_sync" => &self.sync,
-            _ => &self.metadata,
-        }
-        .load(Ordering::SeqCst)
-    }
-}
-
-fn counting_host(counts: &Arc<Counts>) -> StoreHost {
-    let counts = Arc::clone(counts);
-    StoreHost::with_writer(Arc::new(move |path, bytes, durability| {
-        match path.file_name().and_then(|n| n.to_str()) {
-            Some("steam_library.json") => counts.library.fetch_add(1, Ordering::SeqCst),
-            Some("steam_sync.json") => counts.sync.fetch_add(1, Ordering::SeqCst),
-            Some("steam_metadata.json") => counts.metadata.fetch_add(1, Ordering::SeqCst),
-            _ => 0,
-        };
-        write_atomic(path, bytes, durability)
-    }))
-}
 
 /// The value writes (not the `__timestamp.` frames of the same write) the TS made to one store.
 fn ts_value_writes(step: &Json, store: &str) -> usize {

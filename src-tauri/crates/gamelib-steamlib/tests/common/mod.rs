@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gamelib_core::clock::Clock;
@@ -12,6 +12,7 @@ use gamelib_info::cache_view::CacheView;
 use gamelib_steamlib::owner::{HostPlatform, Owner, OwnerHost};
 use gamelib_steamlib::persist::{STEAM_LIBRARY, STEAM_SYNC};
 use gamelib_steampoll::host::Notification;
+use gamelib_store::atomic::write_atomic;
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{self, Json, Num};
 use gamelib_testutil::FakeHome;
@@ -411,4 +412,42 @@ pub fn golden_events(step: &Json) -> Vec<(String, Vec<Value>)> {
 /// `(count, floor)`-free sha of a store file's text with the profile root written as `<HOME>`.
 pub fn sha_normalised(text: &str, home: &str) -> String {
     sha256_hex(&text.replace(home, "<HOME>"))
+}
+
+// How many writes reach each file
+
+#[derive(Default)]
+pub struct Counts {
+    pub library: AtomicUsize,
+    pub sync: AtomicUsize,
+    pub metadata: AtomicUsize,
+}
+
+impl Counts {
+    pub fn reset(&self) {
+        for c in [&self.library, &self.sync, &self.metadata] {
+            c.store(0, Ordering::SeqCst);
+        }
+    }
+    pub fn of(&self, name: &str) -> usize {
+        match name {
+            "steam_library" => &self.library,
+            "steam_sync" => &self.sync,
+            _ => &self.metadata,
+        }
+        .load(Ordering::SeqCst)
+    }
+}
+
+pub fn counting_host(counts: &Arc<Counts>) -> StoreHost {
+    let counts = Arc::clone(counts);
+    StoreHost::with_writer(Arc::new(move |path, bytes, durability| {
+        match path.file_name().and_then(|n| n.to_str()) {
+            Some("steam_library.json") => counts.library.fetch_add(1, Ordering::SeqCst),
+            Some("steam_sync.json") => counts.sync.fetch_add(1, Ordering::SeqCst),
+            Some("steam_metadata.json") => counts.metadata.fetch_add(1, Ordering::SeqCst),
+            _ => 0,
+        };
+        write_atomic(path, bytes, durability)
+    }))
 }
