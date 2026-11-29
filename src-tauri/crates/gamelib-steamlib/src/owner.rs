@@ -18,6 +18,7 @@ use tokio::runtime::Handle;
 use crate::entry::{app_id_of, clamp_entry};
 use crate::metadata::rewrite_stale_art;
 use crate::persist::{run_coalescer, Persist, PersistClass};
+use crate::session::SessionFlags;
 
 /// The OS the install group reports for a native install (`hostInstallPlatform` in the TS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,6 +116,8 @@ pub(crate) struct State {
     pub(crate) clamp_logged: HashSet<(String, String)>,
     /// Writes that put bytes on disk.
     pub(crate) writes: u64,
+    /// The native in-flight flags and the bridge-failed set (D-26).
+    pub(crate) session: SessionFlags,
 }
 
 pub(crate) struct Inner {
@@ -277,6 +280,7 @@ impl Owner {
             failure_logged: HashSet::new(),
             clamp_logged: HashSet::new(),
             writes: 0,
+            session: SessionFlags::new(),
         };
         let wake = persist.wake.clone();
         let inner = Arc::new(Inner {

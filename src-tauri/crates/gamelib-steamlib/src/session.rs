@@ -1,0 +1,172 @@
+//! The session flags: which apps have a native install in flight (D-03 group 2, D-26).
+//!
+//! Rust owns the flags and the TS keeps the promise-bearing join tables (`nativeInstallsInFlight`,
+//! `bridgeLaunchesInFlight`, `bridgeLaunchBottles`): a promise cannot cross the process boundary, a flag
+//! can. The install poll reads [`Owner::native_in_flight`] every tick.
+//!
+//! # Why three max registers
+//!
+//! The TS used to push `{appId, inFlight}` down one promise chain so that a fast set then delete could
+//! not land in Rust as false-then-true (80-REVIEW C-WR-06). That ordering lived in the sender. Here it
+//! lives in the receiver. Per appId the owner keeps three registers, `begun`, `ended` and `aborted`.
+//! Each op carries the token of the run it belongs to (the TS gives every `Begin` a fresh per-boot
+//! counter value and sends `End` and `Aborted` with the token of the `Begin` they close), and raises its
+//! register to `max(register, token)`:
+//!
+//! - in flight is `begun > ended`;
+//! - aborted is `aborted == begun` while in flight.
+//!
+//! A register only rises, and `max` is commutative, associative and idempotent, so any delivery order of
+//! one sequence converges on the same registers and therefore the same flags. An `End` that arrives
+//! before its `Begin` leaves `ended` at the run's token, and the `Begin` that follows cannot lift
+//! `begun` above it: the app is not in flight, which is the in-order answer. The registers are never
+//! removed, because dropping one would forget the `End` that makes a late `Begin` harmless.
+//!
+//! Tokens are positive. A token of 0 cannot raise a register and is ignored.
+//!
+//! The bridge-failed set (`bridgeFailedThisSession`) is a plain set with no run behind it. Its `Mark` and
+//! `Clear` do not commute (mark then clear is not clear then mark), so unlike the native flags it relies
+//! on being delivered in the order the TS made the calls: the TS sends them from one async function
+//! each, never concurrently for one appId.
+
+use std::collections::HashMap;
+
+use crate::owner::Owner;
+
+/// An appId longer than this is not an appId; the op is ignored, so a bad caller cannot grow the
+/// registers with arbitrary text.
+pub const SESSION_APP_ID_MAX_BYTES: usize = 64;
+
+/// The three ops a native install sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NativeOp {
+    /// The install began: the run with this token is in flight.
+    Begin,
+    /// The install ended (finished, failed or was cancelled): the run with this token is over.
+    End,
+    /// The user stopped the install: the run with this token is aborting.
+    Aborted,
+}
+
+/// What the owner holds per appId.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NativeRegisters {
+    pub begun: u64,
+    pub ended: u64,
+    pub aborted: u64,
+}
+
+impl NativeRegisters {
+    /// Raises the register `op` names to `max(register, token)`. Returns whether it rose.
+    pub fn raise(&mut self, op: NativeOp, token: u64) -> bool {
+        let register = match op {
+            NativeOp::Begin => &mut self.begun,
+            NativeOp::End => &mut self.ended,
+            NativeOp::Aborted => &mut self.aborted,
+        };
+        if token > *register {
+            *register = token;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// A run began that has not ended.
+    pub fn in_flight(&self) -> bool {
+        self.begun > self.ended
+    }
+
+    /// The run in flight was stopped.
+    pub fn is_aborted(&self) -> bool {
+        self.in_flight() && self.aborted == self.begun
+    }
+}
+
+/// The session flags of every app.
+#[derive(Debug, Default)]
+pub struct SessionFlags {
+    native: HashMap<String, NativeRegisters>,
+}
+
+impl SessionFlags {
+    pub fn new() -> SessionFlags {
+        SessionFlags::default()
+    }
+
+    /// Applies one op and returns the flags it leaves: `(in_flight, aborted)`. `changed` is whether those
+    /// flags differ from before it (a register can rise without the flags moving, an `End` that arrives
+    /// before its `Begin`).
+    pub fn apply(&mut self, app_id: &str, token: u64, op: NativeOp) -> NativeFlagsChange {
+        let before = self.flags(app_id);
+        if token > 0 && !app_id.is_empty() && app_id.len() <= SESSION_APP_ID_MAX_BYTES {
+            self.native
+                .entry(app_id.to_string())
+                .or_default()
+                .raise(op, token);
+        }
+        let after = self.flags(app_id);
+        NativeFlagsChange {
+            in_flight: after.0,
+            aborted: after.1,
+            changed: before != after,
+        }
+    }
+
+    /// `(in_flight, aborted)` for `app_id`; an app never heard of is not in flight.
+    pub fn flags(&self, app_id: &str) -> (bool, bool) {
+        self.native
+            .get(app_id)
+            .map(|r| (r.in_flight(), r.is_aborted()))
+            .unwrap_or((false, false))
+    }
+
+    pub fn native_in_flight(&self, app_id: &str) -> bool {
+        self.flags(app_id).0
+    }
+
+    /// The registers of `app_id`, for the tests.
+    pub fn registers(&self, app_id: &str) -> Option<NativeRegisters> {
+        self.native.get(app_id).copied()
+    }
+}
+
+/// What [`SessionFlags::apply`] reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeFlagsChange {
+    pub in_flight: bool,
+    pub aborted: bool,
+    pub changed: bool,
+}
+
+/// What a session op reports: the owner's `rev` after it and the app's flags (read-your-writes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionReply {
+    pub rev: u64,
+    pub in_flight: bool,
+    pub aborted: bool,
+}
+
+impl Owner {
+    /// Applies a native-install op (`steamlib_session_native`). The owner's `rev` moves only when the
+    /// app's flags do; an op that leaves them as they were (a repeat, a stale token, an `End` that
+    /// arrives before its `Begin`) moves nothing.
+    pub fn session_native(&self, app_id: &str, token: u64, op: NativeOp) -> SessionReply {
+        let mut st = self.inner.lock();
+        let change = st.session.apply(app_id, token, op);
+        if change.changed {
+            st.rev += 1;
+        }
+        SessionReply {
+            rev: st.rev,
+            in_flight: change.in_flight,
+            aborted: change.aborted,
+        }
+    }
+
+    /// Whether a native install of `app_id` is in flight. A cheap read under the owner lock: the install
+    /// poll calls it every tick.
+    pub fn native_in_flight(&self, app_id: &str) -> bool {
+        self.inner.lock().session.native_in_flight(app_id)
+    }
+}
