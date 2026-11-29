@@ -447,6 +447,37 @@ pub fn golden_events(step: &Json) -> Vec<(String, Vec<Value>)> {
         .collect()
 }
 
+/// The reports the golden's Rust-side calls name, as the owner hands them to the shell.
+pub fn golden_reports(step: &Json) -> Vec<(String, String, String, String)> {
+    jarr(step, "rust")
+        .iter()
+        .filter(|r| jstr(r, "channel") == "knownfix_report_detected")
+        .map(|r| {
+            let a = &jarr(r, "args")[0];
+            (
+                jstr(a, "appId").to_string(),
+                jstr(a, "key").to_string(),
+                jstr(a, "op").to_string(),
+                jstr(a, "detector").to_string(),
+            )
+        })
+        .collect()
+}
+
+pub fn reports_of(reports: &[KnownFixReport]) -> Vec<(String, String, String, String)> {
+    reports
+        .iter()
+        .map(|r| {
+            (
+                r.app_id.clone(),
+                r.key.to_string(),
+                r.op.as_str().to_string(),
+                r.detector.to_string(),
+            )
+        })
+        .collect()
+}
+
 /// `(count, floor)`-free sha of a store file's text with the profile root written as `<HOME>`.
 pub fn sha_normalised(text: &str, home: &str) -> String {
     sha256_hex(&text.replace(home, "<HOME>"))

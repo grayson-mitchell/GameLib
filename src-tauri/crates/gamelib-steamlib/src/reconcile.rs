@@ -820,7 +820,7 @@ impl Owner {
 
     /// `clearForcedWindowsViaBottle`: the flag goes to `false` when it is exactly `true`; an absent entry
     /// or any other value is left alone.
-    fn clear_forced_windows(&self, app_id: &str) {
+    pub(crate) fn clear_forced_windows(&self, app_id: &str) {
         let set = self
             .metadata_entry(app_id)
             .is_some_and(|m| m.get("forcedWindowsViaBottle") == Some(&Json::Bool(true)));

@@ -9,16 +9,20 @@
 //! The owner has no `seq`: the polls call it in process, so there is no replay to guard against, and the
 //! TS handler's last-applied-seq map is not carried.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use gamelib_steampoll::events::StateEvent;
 use gamelib_steampoll::host::{ApplyOutcome, BoxFuture, PollRun, PollRunKind, StateSink};
 use gamelib_store::json::Json;
 
 use crate::groups::{AcfSource, InstallFields, ResumeOp};
+use crate::mac_arch::MacArch;
 use crate::owner::Owner;
 use crate::persist::PersistClass;
 use crate::runs::{RunKind, RunToken};
+
+/// The one-way frame that carries an adoption reading to the sidecar: `[{appId, adopted, signedIn}]`.
+pub const ADOPTION_STATE_FRAME: &str = "steamAdoptionState";
 
 fn run_kind(kind: PollRunKind) -> RunKind {
     match kind {
@@ -40,7 +44,10 @@ impl Owner {
             .to_string()
     }
 
-    /// Applies one event, synchronously.
+    /// Applies one event, synchronously. One arm per kind, and no catch-all: a ninth kind must be decided here.
+    ///
+    /// The reply is the entry's title after the apply, and for `installed` whether the Mach-O check is
+    /// worth running (the host platform is the owner host's, so a test can say it is a Mac or not).
     fn apply_event(&self, ev: StateEvent) -> ApplyOutcome {
         let class = PersistClass::Coalesced;
         let app_id = ev.app_id().to_string();
@@ -61,18 +68,58 @@ impl Owner {
                     source,
                 };
                 self.install_set(&app_id, &fields, class);
-                // The Mach-O check lands with the Mac arch group (89-11 task 2).
-                mac_arch_check = false;
+                mac_arch_check = self.mac_arch_check_needed(&app_id, source, self.host_platform());
             }
             StateEvent::InstallIncomplete { .. } => {
                 self.resume(&app_id, ResumeOp::MarkIncomplete);
             }
-            StateEvent::UpdateDone { .. }
-            | StateEvent::Uninstalled { .. }
-            | StateEvent::BridgeUninstalled { .. }
-            | StateEvent::ForcedWindowsViaBottleCleared { .. }
-            | StateEvent::MacArchVerdict { .. }
-            | StateEvent::AdoptionState { .. } => {}
+            StateEvent::UpdateDone { completed, .. } => {
+                self.update_invalidate(&app_id);
+                // A completed update re-pushes the entry as held; nothing about it changed.
+                if completed {
+                    if let Some(entry) = self.get(&app_id) {
+                        self.emit("pushGameToLibrary", vec![entry.to_value()]);
+                    }
+                }
+            }
+            StateEvent::Uninstalled { survivor, .. } => match survivor {
+                Some(survivor) => {
+                    let fields = InstallFields {
+                        install_path: survivor.install_path,
+                        size_on_disk: survivor.size_on_disk,
+                        buildid: survivor.buildid,
+                        source: AcfSource::parse(&survivor.source),
+                    };
+                    self.install_survivor(&app_id, &fields, class);
+                }
+                None => {
+                    self.install_clear(&app_id, class);
+                }
+            },
+            StateEvent::BridgeUninstalled { .. } => {
+                self.bridge_uninstalled(&app_id, class);
+            }
+            StateEvent::ForcedWindowsViaBottleCleared { .. } => {
+                self.clear_forced_windows(&app_id);
+            }
+            StateEvent::MacArchVerdict { verdict, .. } => match MacArch::parse(&verdict) {
+                Some(verdict) => {
+                    self.apply_mac_arch_verdict(&app_id, verdict);
+                }
+                None => self.inner.host.log(&format!(
+                    "app {app_id}: a Mac arch verdict that is not 32 or 64 was ignored"
+                )),
+            },
+            // D-27: the adoption record and the page status are TS state until Phase 90, so the owner
+            // forwards the reading and that is all: one frame, no ack, no retry, no outbox.
+            StateEvent::AdoptionState {
+                adopted, signed_in, ..
+            } => {
+                self.send_frame(
+                    ADOPTION_STATE_FRAME,
+                    vec![json!({"appId": app_id, "adopted": adopted, "signedIn": signed_in})],
+                );
+            }
         }
         ApplyOutcome {
             title: self.title_of(&app_id),

@@ -23,7 +23,7 @@ use gamelib_core::clock::Clock;
 use gamelib_info::cache_view::{CacheParams, CacheView, InvalidateCheck};
 use gamelib_steamlib::groups::AcfSource;
 use gamelib_steamlib::mac_arch::{MacArch, MAC_ARCH_VERDICT_FRAME};
-use gamelib_steamlib::owner::{HostPlatform, KnownFixOp, KnownFixReport, Owner};
+use gamelib_steamlib::owner::{HostPlatform, KnownFixOp, Owner};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -37,7 +37,6 @@ const META: CacheParams = CacheParams {
 };
 
 const PROBE_CHANNEL: &str = "steampoll_mac_arch_verdict";
-const REPORT_CHANNEL: &str = "knownfix_report_detected";
 const DIALOG_CHANNEL: &str = "dialog:showMessageBox";
 
 fn platform_of(case: &Json) -> HostPlatform {
@@ -54,37 +53,6 @@ fn flag(case: &Json, key: &str) -> bool {
 
 fn meta_flag(entry: &Option<Json>, key: &str) -> bool {
     entry.as_ref().and_then(|e| e.get(key)) == Some(&Json::Bool(true))
-}
-
-/// The reports the golden's Rust-side calls name, as the owner hands them to the shell.
-fn golden_reports(step: &Json) -> Vec<(String, String, String, String)> {
-    jarr(step, "rust")
-        .iter()
-        .filter(|r| jstr(r, "channel") == REPORT_CHANNEL)
-        .map(|r| {
-            let a = &jarr(r, "args")[0];
-            (
-                jstr(a, "appId").to_string(),
-                jstr(a, "key").to_string(),
-                jstr(a, "op").to_string(),
-                jstr(a, "detector").to_string(),
-            )
-        })
-        .collect()
-}
-
-fn reports_of(reports: &[KnownFixReport]) -> Vec<(String, String, String, String)> {
-    reports
-        .iter()
-        .map(|r| {
-            (
-                r.app_id.clone(),
-                r.key.to_string(),
-                r.op.as_str().to_string(),
-                r.detector.to_string(),
-            )
-        })
-        .collect()
 }
 
 /// The verdict the probe's recorded reply carried, when it carried one.

@@ -1,12 +1,24 @@
-//! Replays the install-kind cases of `golden/poll_events` against the owner: the entry, the emits and
-//! the bytes of the files the TS handler produced. An install-kind case is one whose every step is an
-//! `installed`, `uninstalled` or `bridgeUninstalled` event; the other kinds belong to the plans that
-//! port their groups (89-10, 89-11). A case that also holds an `installIncomplete` event is replayed by
-//! its own test, through the resume group (`ResumeOp::MarkIncomplete`, 89-08).
+//! Replays all of `golden/poll_events` against the owner through `StateSink::apply`, the trait the polls
+//! call in 89-14: the entry, the emits, the one-way frames, the known-fix reports, the reply the poll reads
+//! and the bytes of the three store files the TS handler produced.
 //!
-//! `reply` is not compared: `macArchCheck` and `bridgeAuthoritative` are answers the polls will get
-//! in process once the sink is wired, not state the owner writes. A case in `deltas.json` is the TS
-//! state truncated at the entry bound (D-08), checked against an independent reference.
+//! The TS handler is the oracle for every kind. Where the owner differs by design the difference is checked
+//! against the golden, not skipped:
+//!
+//! - D-04: the i386 prompt (`dialog:showMessageBox`) stays TS. The owner sends the one-way
+//!   `steamMacArchVerdict` frame the TS listener starts it from, so a golden dialog is replaced by a frame:
+//!   one frame per applied verdict, and a dialog in the golden exactly when that frame says `32`.
+//! - D-27: the adoption record and the page status (`steamAdoptionStatusChanged`, the unwatch) are TS state
+//!   until Phase 90. The owner sends one `steamAdoptionState` frame for every `adoptionState` event, and
+//!   writes nothing and emits nothing itself.
+//! - The shell, not the owner, decides whether a known-fix report leaves the machine, so the golden's
+//!   `enabled` flag is not compared; the appId, key, op and detector are.
+//! - D-08: a case in `deltas.json` is the TS state truncated at the entry bound, checked against an
+//!   independent reference.
+//!
+//! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
+//! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
+//! applied.
 
 mod common;
 
@@ -15,31 +27,23 @@ use std::time::Duration;
 
 use common::*;
 use gamelib_steamlib::entry::STRING_MAX_CODE_POINTS;
-use gamelib_steamlib::groups::{AcfSource, InstallFields, ResumeOp};
+use gamelib_steamlib::groups::{AcfSource, InstallFields};
+use gamelib_steamlib::mac_arch::{MacArch, MAC_ARCH_VERDICT_FRAME};
 use gamelib_steamlib::owner::HostPlatform;
 use gamelib_steamlib::persist::PersistClass;
+use gamelib_steamlib::runs::RunKind;
+use gamelib_steamlib::session::NativeOp;
+use gamelib_steamlib::sink::ADOPTION_STATE_FRAME;
 use gamelib_steampoll::events::StateEvent;
-use gamelib_steampoll::host::StateSink;
+use gamelib_steampoll::host::{PollRun, PollRunKind, StateSink};
 use gamelib_store::json::{Json, Obj};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-const INSTALL_KINDS: [&str; 3] = ["installed", "uninstalled", "bridgeUninstalled"];
+/// What the replay is known to cover today: the 89-01 manifest's count. A shrunken corpus fails the test.
+const POLL_EVENT_CASE_FLOOR: usize = 62;
 
-/// What the resume replay is known to cover today: `edge-04`, `installIncomplete-corpus`,
-/// `installIncomplete-no-entry`, `installIncomplete-not-installed-entry` and the lifecycle case.
-const RESUME_CASE_FLOOR: usize = 5;
-
-/// What the install-kind replay is known to cover today. A shrunken corpus fails the test.
-const INSTALL_CASE_FLOOR: usize = 31;
-
-fn fields_of(event: &Json) -> InstallFields {
-    InstallFields {
-        install_path: jstr(event, "installPath").to_string(),
-        size_on_disk: jstr(event, "sizeOnDisk").to_string(),
-        buildid: jopt_str(event, "buildid").map(str::to_string),
-        source: AcfSource::parse(jstr(event, "source")),
-    }
-}
+/// The channels the TS emitted and the owner replaces with a frame (D-04, D-27).
+const TS_ONLY_CHANNELS: [&str; 2] = ["dialog:showMessageBox", "steamAdoptionStatusChanged"];
 
 /// An independent reference for the D-08 truncation (not the code under test).
 fn truncated(value: &Json) -> Json {
@@ -70,30 +74,47 @@ fn truncated_value(value: &Value) -> Value {
     }
 }
 
-/// A case with at least one `installIncomplete` and nothing but install kinds besides.
-fn is_resume_case(case: &Json) -> bool {
-    let kinds: Vec<&str> = jarr(case, "steps")
-        .iter()
-        .map(|s| jstr(s.get("input").expect("input"), "kind"))
-        .collect();
-    kinds.contains(&"installIncomplete")
-        && kinds
-            .iter()
-            .all(|k| *k == "installIncomplete" || INSTALL_KINDS.contains(k))
-}
-
-fn is_install_case(case: &Json) -> bool {
-    jarr(case, "steps")
-        .iter()
-        .all(|s| INSTALL_KINDS.contains(&jstr(s.get("input").expect("input"), "kind")))
-}
-
 /// The event a step's input is, as the poll sends it.
 fn event_of(input: &Json) -> StateEvent {
     serde_json::from_value(input.to_value()).expect("a state event")
 }
 
-/// Replays one case. Returns the number of steps compared.
+/// The TS handler's seq guard: one key per appId for the install-state kinds, else one per (appId, kind).
+fn guard_key(input: &Json) -> String {
+    let app_id = jstr(input, "appId");
+    match jstr(input, "kind") {
+        "installed" | "uninstalled" | "installIncomplete" => app_id.to_string(),
+        kind => format!("{app_id}:{kind}"),
+    }
+}
+
+/// The frames the owner must send for `input`, derived from the event and nothing the owner computed.
+fn expected_frames(input: &Json) -> Vec<(String, Vec<Value>)> {
+    let app_id = jstr(input, "appId");
+    match jstr(input, "kind") {
+        "macArchVerdict" => match MacArch::parse(jstr(input, "verdict")) {
+            Some(verdict) => vec![(
+                MAC_ARCH_VERDICT_FRAME.to_string(),
+                vec![json!({"appId": app_id, "verdict": verdict.as_str()})],
+            )],
+            None => Vec::new(),
+        },
+        "adoptionState" => {
+            let adopted = input.get("adopted") == Some(&Json::Bool(true));
+            let signed_in = match input.get("signedIn") {
+                Some(Json::Bool(b)) => json!(b),
+                _ => Value::Null,
+            };
+            vec![(
+                ADOPTION_STATE_FRAME.to_string(),
+                vec![json!({"appId": app_id, "adopted": adopted, "signedIn": signed_in})],
+            )]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Replays one case through the trait. Returns the number of steps compared.
 async fn replay_case(
     id: &str,
     case: &Json,
@@ -108,52 +129,39 @@ async fn replay_case(
     let fx = Fixture::new(platform);
     let (library, synced_at) = seed_of(case);
     fx.seed(&library, synced_at);
+    fx.seed_metadata(&seed_metadata_of(case));
     let owner = fx.open(handle);
-    // The TS handler drops an event whose seq is not newer than the last applied one for the same
-    // app. The owner has no seq (the polls call it in process), so the replay keeps the guard here to
-    // know which recorded steps the TS never applied.
     let mut last_seq: HashMap<String, u64> = HashMap::new();
     let mut compared = 0;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
         let seq = as_u64(input.get("seq").expect("seq"));
-        let kind = jstr(input, "kind");
-        let stale = kind != "bridgeUninstalled" && last_seq.get(app_id).is_some_and(|l| seq <= *l);
+        let key = guard_key(input);
+        let stale = last_seq.get(&key).is_some_and(|l| seq <= *l);
+        let reply = step.get("reply").expect("reply");
+
+        let mut frames = Vec::new();
         if stale {
             assert!(
                 jarr(step, "emits").is_empty(),
                 "{id}: step {n}: a stale event the TS consumed must have pushed nothing"
             );
         } else {
-            if kind != "bridgeUninstalled" {
-                last_seq.insert(app_id.to_string(), seq);
-            }
-            match kind {
-                "installed" => {
-                    // Through the trait the polls call; the reply is checked in the full replay.
-                    let _ = owner.apply(event_of(input)).await;
-                }
-                "uninstalled" => match input.get("survivor") {
-                    Some(survivor @ Json::Obj(_)) => {
-                        owner.install_survivor(
-                            app_id,
-                            &fields_of(survivor),
-                            PersistClass::Coalesced,
-                        );
-                    }
-                    _ => {
-                        owner.install_clear(app_id, PersistClass::Coalesced);
-                    }
-                },
-                "bridgeUninstalled" => {
-                    owner.bridge_uninstalled(app_id, PersistClass::Coalesced);
-                }
-                "installIncomplete" => {
-                    owner.resume(app_id, ResumeOp::MarkIncomplete);
-                }
-                other => panic!("{id}: step {n}: kind `{other}` is not an install or resume kind"),
-            }
+            last_seq.insert(key, seq);
+            frames = expected_frames(input);
+            let outcome = owner.apply(event_of(input)).await;
+            // The reply the poll reads is the one the sidecar acked.
+            assert_eq!(
+                Some(outcome.title.as_str()),
+                jopt_str(reply, "title"),
+                "{id}: step {n}: reply title"
+            );
+            assert_eq!(
+                outcome.mac_arch_check,
+                reply.get("macArchCheck") == Some(&Json::Bool(true)),
+                "{id}: step {n}: reply macArchCheck"
+            );
         }
         assert!(
             owner.flush(Duration::from_secs(10)),
@@ -172,16 +180,16 @@ async fn replay_case(
             (None, want) => panic!("{id}: step {n}: no entry, golden has {}", text_of(want)),
         }
 
-        let want_emits: Vec<(String, Vec<Value>)> = jarr(step, "emits")
-            .iter()
-            .map(|e| {
-                let args: Vec<Value> = jarr(e, "args").iter().map(Json::to_value).collect();
+        let want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
+            .into_iter()
+            .filter(|(channel, _)| !TS_ONLY_CHANNELS.contains(&channel.as_str()))
+            .map(|(channel, args)| {
                 let args = if is_delta {
                     args.iter().map(truncated_value).collect()
                 } else {
                     args
                 };
-                (jstr(e, "channel").to_string(), args)
+                (channel, args)
             })
             .collect();
         assert_eq!(
@@ -190,8 +198,33 @@ async fn replay_case(
             "{id}: step {n}: emits"
         );
 
+        // The prompt the TS opened is the frame the TS listener starts it from (D-04).
+        let golden_dialogs = golden_events(step)
+            .iter()
+            .filter(|(channel, _)| channel == "dialog:showMessageBox")
+            .count();
+        let frames_32 = frames
+            .iter()
+            .filter(|(_, args)| args[0]["verdict"] == "32")
+            .count();
+        assert_eq!(
+            golden_dialogs, frames_32,
+            "{id}: step {n}: the TS opened the prompt exactly for a 32 verdict"
+        );
+        assert_eq!(fx.recording.take_frames(), frames, "{id}: step {n}: frames");
+        let want_reports = if stale {
+            Vec::new()
+        } else {
+            golden_reports(step)
+        };
+        assert_eq!(
+            reports_of(&fx.recording.take_reports()),
+            want_reports,
+            "{id}: step {n}: known-fix reports"
+        );
+
         let sha = step.get("fileSha256").expect("fileSha256");
-        for name in ["steam_library", "steam_sync"] {
+        for name in ["steam_library", "steam_sync", "steam_metadata"] {
             let want = jopt_str(sha, name).map(str::to_string);
             let got = fx.file_text(name).map(|t| sha256_hex(&t));
             if is_delta && name == "steam_library" {
@@ -209,8 +242,19 @@ async fn replay_case(
 }
 
 #[tokio::test]
-async fn golden_poll_events_install_kinds_replay_entry_emits_and_bytes() {
+async fn golden_poll_events_replay_through_the_state_sink() {
     let cases = slice_cases("poll_events");
+    let (count, floor) = manifest("poll_events");
+    assert_eq!(
+        floor as usize, POLL_EVENT_CASE_FLOOR,
+        "the manifest floor moved"
+    );
+    assert_eq!(cases.len() as u64, count, "every case on disk is counted");
+    assert!(
+        cases.len() >= POLL_EVENT_CASE_FLOOR,
+        "{} cases, the floor is {POLL_EVENT_CASE_FLOOR}",
+        cases.len()
+    );
     let deltas = delta_ids("poll_events");
     for id in &deltas {
         assert!(
@@ -218,24 +262,21 @@ async fn golden_poll_events_install_kinds_replay_entry_emits_and_bytes() {
             "deltas.json names a case that does not exist: {id}"
         );
     }
-    let install_cases: Vec<&(String, Json)> =
-        cases.iter().filter(|(_, c)| is_install_case(c)).collect();
-    assert!(
-        install_cases.len() >= INSTALL_CASE_FLOOR,
-        "{} install-kind cases, the floor is {INSTALL_CASE_FLOOR}",
-        install_cases.len()
-    );
     // The tracer case is among them.
-    assert!(install_cases
+    assert!(cases
         .iter()
         .any(|(id, _)| id == "poll_events--installed-native-existing-entry"));
 
     let mut compared_cases = 0;
+    let mut kinds_seen = std::collections::BTreeSet::new();
     let mut deltas_seen = 0;
-    for (id, case) in &install_cases {
+    for (id, case) in &cases {
         let is_delta = deltas.contains(id);
         if is_delta {
             deltas_seen += 1;
+        }
+        for step in jarr(case, "steps") {
+            kinds_seen.insert(jstr(step.get("input").expect("input"), "kind").to_string());
         }
         let steps = replay_case(id, case, is_delta, tokio::runtime::Handle::current()).await;
         assert_eq!(
@@ -245,38 +286,24 @@ async fn golden_poll_events_install_kinds_replay_entry_emits_and_bytes() {
         );
         compared_cases += 1;
     }
+    assert_eq!(deltas_seen, deltas.len(), "every named delta case replayed");
+    assert_eq!(compared_cases, cases.len());
+    // All eight kinds are in the corpus, so all eight arms of the sink were replayed.
     assert_eq!(
-        deltas_seen,
-        deltas.len(),
-        "every named delta case is an install case"
+        kinds_seen.into_iter().collect::<Vec<_>>(),
+        [
+            "adoptionState",
+            "bridgeUninstalled",
+            "forcedWindowsViaBottleCleared",
+            "installIncomplete",
+            "installed",
+            "macArchVerdict",
+            "uninstalled",
+            "updateDone",
+        ]
     );
-    assert_eq!(compared_cases, install_cases.len());
     report(&format!(
-        "golden poll_events(install): compared {compared_cases}"
-    ));
-}
-
-#[tokio::test]
-async fn golden_poll_events_install_incomplete_cases_replay_through_the_resume_group() {
-    let cases = slice_cases("poll_events");
-    let resume_cases: Vec<&(String, Json)> =
-        cases.iter().filter(|(_, c)| is_resume_case(c)).collect();
-    assert!(
-        resume_cases.len() >= RESUME_CASE_FLOOR,
-        "{} resume cases, the floor is {RESUME_CASE_FLOOR}",
-        resume_cases.len()
-    );
-    for (id, case) in &resume_cases {
-        let steps = replay_case(id, case, false, tokio::runtime::Handle::current()).await;
-        assert_eq!(
-            steps,
-            jarr(case, "steps").len(),
-            "{id}: every step compared"
-        );
-    }
-    report(&format!(
-        "golden poll_events(resume): compared {}",
-        resume_cases.len()
+        "golden poll_events: compared {compared_cases} floor {floor}"
     ));
 }
 
@@ -344,4 +371,150 @@ async fn an_event_for_an_app_the_library_does_not_hold_changes_nothing() {
         vec![serde_json::json!({"appName": "999", "runner": "steam", "status": "done"})]
     );
     assert_eq!(fx.file_text("steam_library").expect("file"), before);
+}
+
+/// D-05: the entry is pushed by the time `apply` returns, whether or not the future is ever polled, so the
+/// poll's own status and notification (sent after the await) follow it.
+#[tokio::test]
+async fn apply_has_pushed_the_entry_before_its_future_is_awaited() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let ev = event_of(&parse_text(
+        r#"{"kind":"installed","appId":"1000","seq":1,"source":"native","installPath":"/fake/p","sizeOnDisk":"1048576","buildid":"100"}"#,
+    ));
+    let pending = owner.apply(ev);
+    let emits = fx.recording.take_emits();
+    assert_eq!(emits.len(), 1, "pushed before the future is polled");
+    assert_eq!(emits[0].0, "pushGameToLibrary");
+    let outcome = pending.await;
+    assert_eq!(outcome.title, "Test Game 1000");
+}
+
+/// D-27: an adoption reading is one frame, whatever the entry, and the owner writes and emits nothing.
+#[tokio::test]
+async fn an_adoption_event_is_one_frame_and_touches_nothing_else() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let before = fx.file_text("steam_library").expect("seeded file");
+    let rev = owner.rev();
+    for (app_id, adopted, signed_in) in [
+        ("1000", true, "null"),
+        ("1000", false, "true"),
+        ("1000", false, "false"),
+        ("999", false, "null"),
+    ] {
+        let text = format!(
+            r#"{{"kind":"adoptionState","appId":"{app_id}","seq":1,"adopted":{adopted},"signedIn":{signed_in}}}"#
+        );
+        let outcome = owner.apply(event_of(&parse_text(&text))).await;
+        assert!(!outcome.mac_arch_check);
+        let signed_in: Value = serde_json::from_str(signed_in).expect("json");
+        assert_eq!(
+            fx.recording.take_frames(),
+            vec![(
+                "steamAdoptionState".to_string(),
+                vec![json!({"appId": app_id, "adopted": adopted, "signedIn": signed_in})]
+            )]
+        );
+    }
+    assert!(fx.recording.take_emits().is_empty());
+    assert_eq!(owner.rev(), rev);
+    assert_eq!(fx.file_text("steam_library").expect("file"), before);
+}
+
+#[tokio::test]
+async fn a_verdict_that_is_not_32_or_64_is_ignored() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let rev = owner.rev();
+    let text = r#"{"kind":"macArchVerdict","appId":"1000","seq":1,"verdict":"unknown"}"#;
+    let outcome = owner.apply(event_of(&parse_text(text))).await;
+    assert_eq!(outcome.title, "Test Game 1000");
+    assert!(fx.recording.take_emits().is_empty());
+    assert!(fx.recording.take_frames().is_empty());
+    assert!(fx.recording.take_reports().is_empty());
+    assert_eq!(owner.rev(), rev);
+    assert!(fx
+        .recording
+        .log_lines()
+        .iter()
+        .any(|l| l.contains("not 32 or 64")));
+}
+
+fn status(app_id: &str, status: &str) -> Vec<Value> {
+    vec![json!({"appName": app_id, "runner": "steam", "status": status})]
+}
+
+fn statuses(fx: &Fixture) -> Vec<String> {
+    fx.recording
+        .take_emits()
+        .into_iter()
+        .map(|(channel, args)| {
+            assert_eq!(channel, "gameStatusUpdate");
+            args[0]["status"].as_str().expect("status").to_string()
+        })
+        .collect()
+}
+
+/// D-11: a poll's statuses are ordered by the run ledger. A status that moves its run backwards, or belongs
+/// to a run a newer one superseded, is dropped; a repeat at the same rank passes.
+#[tokio::test]
+async fn emit_status_drops_a_late_status_and_a_superseded_run() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let install = PollRun {
+        kind: PollRunKind::Install,
+        gen: 5,
+    };
+    let sink: &dyn StateSink = &owner;
+
+    sink.emit_status(install, status("1000", "installing"));
+    sink.emit_status(install, status("1000", "installing"));
+    sink.emit_status(install, status("1000", "done"));
+    sink.emit_status(install, status("1000", "installing"));
+    assert_eq!(statuses(&fx), ["installing", "installing", "done"]);
+
+    // An older generation never replaces the run that is current.
+    sink.emit_status(
+        PollRun {
+            kind: PollRunKind::Install,
+            gen: 3,
+        },
+        status("1000", "installing"),
+    );
+    assert!(statuses(&fx).is_empty(), "the older run is dropped");
+
+    // A newer run of another kind supersedes it, and the superseded run's late status is dropped.
+    let uninstall = PollRun {
+        kind: PollRunKind::Uninstall,
+        gen: 9,
+    };
+    sink.emit_status(uninstall, status("1000", "uninstalling"));
+    sink.emit_status(install, status("1000", "done"));
+    sink.emit_status(uninstall, status("1000", "done"));
+    assert_eq!(statuses(&fx), ["uninstalling", "done"]);
+    assert_eq!(
+        owner.current_run("1000").map(|t| (t.kind, t.gen)),
+        Some((RunKind::Uninstall, 9))
+    );
+
+    // Another app has its own run.
+    sink.emit_status(install, status("2000", "installing"));
+    assert_eq!(statuses(&fx), ["installing"]);
+}
+
+#[tokio::test]
+async fn native_in_flight_reads_the_session_flags() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let sink: &dyn StateSink = &owner;
+    assert!(!sink.native_in_flight("1000"));
+    owner.session_native("1000", 1, NativeOp::Begin);
+    assert!(sink.native_in_flight("1000"));
+    assert!(!sink.native_in_flight("2000"));
+    owner.session_native("1000", 1, NativeOp::End);
+    assert!(!sink.native_in_flight("1000"));
 }
