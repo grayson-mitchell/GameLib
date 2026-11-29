@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-17-PLAN.md
-last_updated: "2026-11-29T05:34:13.495Z"
+stopped_at: Completed 89-18-PLAN.md
+last_updated: "2026-11-29T06:20:17.916Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 013bdaec1e917d07842f139b21e499394396526b
+state_head: 5d83a39ec03bf039d1d76abb075aba38ab28b771
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 18 of 21
+Plan: 19 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -616,6 +616,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P15 | 60 min | 3 tasks | 25 files |
 | Phase 89 P16 | 50 min | 3 tasks | 25 files |
 | Phase 89 P17 | 3 h | 3 tasks | 22 files |
+| Phase 89 P18 | 2 h | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -1407,6 +1408,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-16: the steampoll_breadcrumb_installed_on_disk channel stays (the owner's reconcile mirrors it in Rust); the delete gate forbids its constant in sidecar code outside tests only; removing the channel is a later Rust and contract change
 - [Phase 89]: 89-17: the reconcile makes one owner call per bridge root (titles grouped by the bridge bottle they resolve to) and the owner's reconcile takes an optional title list for every mode, because one bridge root is one bottle and each new bridge install has its own
 - [Phase 89]: 89-17: reconcileInstallState and verifyFlippedNative live in library/installReconcile.ts so refresh.ts, rustRefresh.ts and index.ts share restore-local and the arch check without an import cycle
+- [Phase 89]: 89-18: the native in-flight run token lives in a private map beside the entries, not on the caller's entry object
+- [Phase 89]: 89-18: the mirror's bridge-failed set is versioned per app (a reply applies one app at its rev), so a whole-set frame crossing a reply cannot undo it
+- [Phase 89]: 89-18: markBridgeFailedThisSession/clearBridgeFailedThisSession are awaited functions over deps that log and swallow an unreachable owner, so a terminal failure branch still reaches its user-facing step
 
 ### Pending Todos
 
@@ -1719,8 +1723,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T05:34:07.549Z
-Stopped at: Completed 89-17-PLAN.md
+Last session: 2026-11-29T06:20:11.594Z
+Stopped at: Completed 89-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
