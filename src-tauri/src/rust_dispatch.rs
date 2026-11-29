@@ -129,7 +129,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteampollInstallStart => rpc_steampoll_install_start(args),
         RustInvokeChannel::SteampollInstallStop => rpc_steampoll_install_stop(args),
         RustInvokeChannel::SteampollMacArchVerdict => rpc_steampoll_mac_arch_verdict(args),
-        RustInvokeChannel::SteampollNativeInFlight => rpc_steampoll_native_in_flight(args),
         RustInvokeChannel::SteampollNextNoticeSeq => rpc_steampoll_next_notice_seq(args),
         RustInvokeChannel::SteampollReadRunningAppId => rpc_steampoll_read_running_app_id(args),
         RustInvokeChannel::SteampollRunningHold => rpc_steampoll_running_hold(args),

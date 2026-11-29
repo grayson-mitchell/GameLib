@@ -138,7 +138,6 @@ pub(crate) enum RustInvokeChannel {
     SteampollInstallStart,
     SteampollInstallStop,
     SteampollMacArchVerdict,
-    SteampollNativeInFlight,
     SteampollNextNoticeSeq,
     SteampollReadRunningAppId,
     SteampollRunningHold,
@@ -382,7 +381,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteampollInstallStart,
         RustInvokeChannel::SteampollInstallStop,
         RustInvokeChannel::SteampollMacArchVerdict,
-        RustInvokeChannel::SteampollNativeInFlight,
         RustInvokeChannel::SteampollNextNoticeSeq,
         RustInvokeChannel::SteampollReadRunningAppId,
         RustInvokeChannel::SteampollRunningHold,
@@ -626,7 +624,6 @@ impl RustInvokeChannel {
             "steampoll_install_start" => Some(RustInvokeChannel::SteampollInstallStart),
             "steampoll_install_stop" => Some(RustInvokeChannel::SteampollInstallStop),
             "steampoll_mac_arch_verdict" => Some(RustInvokeChannel::SteampollMacArchVerdict),
-            "steampoll_native_in_flight" => Some(RustInvokeChannel::SteampollNativeInFlight),
             "steampoll_next_notice_seq" => Some(RustInvokeChannel::SteampollNextNoticeSeq),
             "steampoll_read_running_app_id" => Some(RustInvokeChannel::SteampollReadRunningAppId),
             "steampoll_running_hold" => Some(RustInvokeChannel::SteampollRunningHold),
@@ -872,7 +869,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteampollInstallStart => "steampoll_install_start",
             RustInvokeChannel::SteampollInstallStop => "steampoll_install_stop",
             RustInvokeChannel::SteampollMacArchVerdict => "steampoll_mac_arch_verdict",
-            RustInvokeChannel::SteampollNativeInFlight => "steampoll_native_in_flight",
             RustInvokeChannel::SteampollNextNoticeSeq => "steampoll_next_notice_seq",
             RustInvokeChannel::SteampollReadRunningAppId => "steampoll_read_running_app_id",
             RustInvokeChannel::SteampollRunningHold => "steampoll_running_hold",
@@ -3202,21 +3198,6 @@ impl SteampollMacArchVerdictArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steampoll_mac_arch_verdict:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steampoll_mac_arch_verdict:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteampollNativeInFlightArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "inFlight")]
-    pub(crate) in_flight: bool,
-}
-
-impl SteampollNativeInFlightArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steampoll_native_in_flight:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steampoll_native_in_flight:bad-args".to_string())
     }
 }
 

@@ -249,13 +249,13 @@ async fn cr01_done_after_the_grace_window_when_no_manifest_appears() {
 #[tokio::test(start_paused = true)]
 async fn test_a_live_native_download_survives_the_grace_window() {
     let r = rig().await;
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     ticks(GRACE_TICKS + 5).await;
     assert!(labels(&r.host).is_empty());
     assert!(active(&r, APP));
     // The mirror is read per tick: once the run ends, the next tick applies the grace rule.
-    r.polls.set_native_in_flight(APP, false);
+    r.sink.set_native_in_flight(APP, false);
     ticks(1).await;
     assert_eq!(labels(&r.host), vec!["status:done"]);
     assert!(!active(&r, APP));
@@ -319,7 +319,7 @@ async fn test_d_a_bare_call_never_clears_the_handoff_flag() {
 async fn test_e_bare_native_poll_upgraded_by_the_bottle_handoff_reaches_installed() {
     let r = rig().await;
     write_app_manifest(&r.bottle, &manifest(APP, "4"), 1).unwrap();
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     // 2 ticks on the native root (no manifest there), then the finalize call retargets.
     ticks(2).await;
@@ -507,7 +507,7 @@ async fn the_install_app_outcome_feeds_back_into_the_next_update_tick() {
 #[tokio::test(start_paused = true)]
 async fn an_install_poll_at_the_cap_stays_silent_and_stops_after_7200_ticks() {
     let r = rig().await;
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     ticks(MAX_TICKS - 1).await;
     assert!(active(&r, APP));
@@ -635,7 +635,7 @@ async fn vfq1_a_manifest_that_stays_downloading_disarms_the_no_activity_timeout(
 #[tokio::test(start_paused = true)]
 async fn vfq3_upgrading_a_bare_poll_to_delegated_counts_the_window_from_the_upgrade() {
     let r = rig().await;
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, PollOptions::default());
     ticks(30).await;
     start(&r, delegated());
@@ -999,7 +999,7 @@ async fn an_eligible_poll_retries_a_dead_monitor_every_five_ticks() {
     let pgrep = "/usr/bin/pgrep -x steam_osx";
     let r = rig_with(Platform::Darwin, true, ApplyOutcome::default()).await;
     // Keep the poll alive past the grace window with a live download in flight.
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     r.runner.on(
         pgrep,
         vec![RunOutput {
@@ -1192,7 +1192,7 @@ async fn the_windows_baseline_is_the_first_downloading_tick_not_the_poll_start()
     )
     .await;
     // Delegated, but Steam has not written the ACF yet: no reading, and no counter read at all.
-    r.polls.set_native_in_flight(APP, true);
+    r.sink.set_native_in_flight(APP, true);
     start(&r, delegated());
     ticks(2).await;
     assert_eq!(counter.calls(), 0);
@@ -1264,7 +1264,7 @@ async fn only_a_windows_delegated_native_install_poll_reads_the_counter() {
         // Downloading ACFs on both roots, so each poll source has one to read.
         write_win_downloading(&r);
         write_win_downloading_in(&r.bottle);
-        r.polls.set_native_in_flight(APP, true);
+        r.sink.set_native_in_flight(APP, true);
         start(&r, options);
         ticks(3).await;
         assert_eq!(counter.calls(), 0, "{name}: the counter must not be read");

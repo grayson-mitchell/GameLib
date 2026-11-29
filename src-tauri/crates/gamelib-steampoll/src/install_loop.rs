@@ -121,7 +121,6 @@ struct Slot {
 #[derive(Default)]
 struct Shared {
     polls: Mutex<HashMap<String, Slot>>,
-    native_in_flight: Mutex<HashSet<String>>,
     bridge_finalized: Mutex<HashSet<String>>,
 }
 
@@ -450,16 +449,6 @@ impl InstallPolls {
         }
     }
 
-    /// TS-pushed mirror of `gameSession.isNativeInstallInFlight` (R7), read by the next tick.
-    pub fn set_native_in_flight(&self, app_id: &str, in_flight: bool) {
-        let mut set = lock(&self.shared.native_in_flight);
-        if in_flight {
-            set.insert(app_id.to_string());
-        } else {
-            set.remove(app_id);
-        }
-    }
-
     /// TS-pushed mirror of `isBridgeInstallFinalized`, read by the next tick.
     pub fn set_bridge_finalized(&self, app_id: &str, finalized: bool) {
         let mut set = lock(&self.shared.bridge_finalized);
@@ -470,9 +459,10 @@ impl InstallPolls {
         }
     }
 
-    /// Whether the TS-pushed mirror says a native install is in flight for `app_id`.
+    /// Whether the library owner says a native install is in flight for `app_id` (D-26): the owner holds
+    /// the flag, the TS pushes tokens, and the poll reads it through the sink on every tick.
     pub fn native_in_flight(&self, app_id: &str) -> bool {
-        lock(&self.shared.native_in_flight).contains(app_id)
+        self.sink.native_in_flight(app_id)
     }
 
     pub fn platform(&self) -> Platform {
@@ -780,8 +770,8 @@ impl InstallPolls {
             }
             return true;
         }
-        // Per-tick read of the TS-pushed mirror (260822-dkf): never captured at poll start.
-        let in_flight = lock(&self.shared.native_in_flight).contains(app_id);
+        // Per-tick read of the owner's flag (260822-dkf, D-26): never captured at poll start.
+        let in_flight = self.sink.native_in_flight(app_id);
         if !seen && ticks >= GRACE_TICKS && !in_flight {
             let fx = vec![
                 Effect::Log {

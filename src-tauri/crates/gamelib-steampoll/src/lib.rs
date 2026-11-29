@@ -50,9 +50,9 @@
 //!   it arrives as the `macArchVerdict` state event and the TS handler applies it.
 //! - R7 (D-02 list correction): `markManagedBySteam` (installPolling.ts:445) only emits
 //!   `gameStatusUpdate` and touches no sidecar state, so Rust emits it directly (D-04).
-//!   `gameSession.isNativeInstallInFlight` is read per tick (installPolling.ts:399,414); TS pushes
-//!   changes to Rust (`steampoll_native_in_flight`) whenever `nativeInstallsInFlight` changes, so
-//!   Rust never calls back into TS per tick (D-06).
+//!   The in-flight flag of a native install is read per tick through `StateSink::native_in_flight`: the
+//!   library owner (`gamelib-steamlib`) holds it from the run tokens the TS sends (`steamlib_session_native`,
+//!   89-18, D-26), so Rust never calls back into TS per tick (D-06).
 
 pub mod acf_copies;
 pub mod acf_state;

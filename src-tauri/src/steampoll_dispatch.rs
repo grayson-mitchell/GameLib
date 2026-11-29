@@ -101,11 +101,6 @@ pub(crate) fn rpc_steampoll_mac_arch_verdict(args: &[Value]) -> Result<Value, St
     gamelib_steampoll::dispatch("steampoll_mac_arch_verdict", args)
 }
 
-pub(crate) fn rpc_steampoll_native_in_flight(args: &[Value]) -> Result<Value, String> {
-    SteampollNativeInFlightArgs::from_args(args)?;
-    gamelib_steampoll::dispatch("steampoll_native_in_flight", args)
-}
-
 pub(crate) fn rpc_steampoll_next_notice_seq(args: &[Value]) -> Result<Value, String> {
     SteampollNextNoticeSeqArgs::from_args(args)?;
     gamelib_steampoll::dispatch("steampoll_next_notice_seq", args)

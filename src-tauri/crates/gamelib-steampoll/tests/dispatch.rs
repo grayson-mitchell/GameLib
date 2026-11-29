@@ -280,13 +280,6 @@ fn install_ops_drive_the_registry_and_status() {
     );
     assert_eq!(
         ok(
-            "steampoll_native_in_flight",
-            json!({"appId": "1000", "inFlight": true})
-        ),
-        Value::Null
-    );
-    assert_eq!(
-        ok(
             "steampoll_bridge_finalized",
             json!({"appId": "1000", "finalized": true})
         ),

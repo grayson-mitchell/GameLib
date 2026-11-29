@@ -51,7 +51,6 @@ import {
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NATIVE_IN_FLIGHT,
   RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
@@ -771,9 +770,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMPOLL_INSTALL_STOP]: pollAppArg,
   [RUST_STEAMPOLL_MAC_ARCH_VERDICT]: z.tuple([
     z.object({ installPath: z.string() }).strict()
-  ]),
-  [RUST_STEAMPOLL_NATIVE_IN_FLIGHT]: z.tuple([
-    z.object({ appId: z.string(), inFlight: z.boolean() }).strict()
   ]),
   [RUST_STEAMPOLL_NEXT_NOTICE_SEQ]: empty,
   [RUST_STEAMPOLL_READ_RUNNING_APP_ID]: z.tuple([

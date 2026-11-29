@@ -100,7 +100,7 @@ fn state_events_serialise_to_the_camelcase_record_shape() {
 #[test]
 fn ops_sorted_and_unique() {
     let ops = gamelib_steampoll::OPS;
-    assert_eq!(ops.len(), 29);
+    assert_eq!(ops.len(), 28);
     assert!(ops.windows(2).all(|w| w[0] < w[1]));
 }
 

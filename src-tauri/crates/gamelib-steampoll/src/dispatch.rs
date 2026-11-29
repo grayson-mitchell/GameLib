@@ -46,7 +46,6 @@ pub const OPS: &[&str] = &[
     "steampoll_install_start",
     "steampoll_install_stop",
     "steampoll_mac_arch_verdict",
-    "steampoll_native_in_flight",
     "steampoll_next_notice_seq",
     "steampoll_read_running_app_id",
     "steampoll_running_hold",
@@ -286,13 +285,6 @@ struct BridgeFinalized {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct NativeInFlight {
-    app_id: String,
-    in_flight: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct MacArchArgs {
     install_path: String,
 }
@@ -468,14 +460,6 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
                 mac_arch_verdict(&*f.runner, platform, AcfSource::Native, &path),
             )?;
             out(op, verdict.map(|v| v.as_str()))
-        }
-        "steampoll_native_in_flight" => {
-            let a: NativeInFlight = parse(op, args)?;
-            numeric_app_id(op, &a.app_id)?;
-            configured()?
-                .polls
-                .set_native_in_flight(&a.app_id, a.in_flight);
-            Ok(Value::Null)
         }
         "steampoll_next_notice_seq" => out(op, configured()?.registry.next_notice_seq()),
         "steampoll_read_running_app_id" => {

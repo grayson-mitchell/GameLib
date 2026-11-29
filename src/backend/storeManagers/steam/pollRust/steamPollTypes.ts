@@ -25,7 +25,6 @@ export const STEAMPOLL_OPS = [
   'steampoll_install_start',
   'steampoll_install_stop',
   'steampoll_mac_arch_verdict',
-  'steampoll_native_in_flight',
   'steampoll_next_notice_seq',
   'steampoll_read_running_app_id',
   'steampoll_running_hold',

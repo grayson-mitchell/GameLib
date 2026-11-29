@@ -534,7 +534,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
     // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* channels (the sixteen of the plan and steamlib_update_needs_pics).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(240)
+    // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, 89-18, D-26).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(239)
     expect(router).not.toContain('_ =>')
   })
 
@@ -882,7 +883,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steampoll_install_start',
       'steampoll_install_stop',
       'steampoll_mac_arch_verdict',
-      'steampoll_native_in_flight',
       'steampoll_next_notice_seq',
       'steampoll_read_running_app_id',
       'steampoll_running_hold',

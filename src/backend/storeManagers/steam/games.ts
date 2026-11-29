@@ -595,7 +595,9 @@ export default class SteamGame implements Game {
       // T-23-15: flip the tracked entry's abort state alongside the real
       // AbortController so a subsequent installDepotDownload() call (pause ->
       // resume) can tell this run is tearing down rather than still live.
-      inFlight.aborted = true
+      this.deps.steamSession.gameSession.nativeInstallsInFlight.markAborted(
+        this.appId
+      )
       this.deps.aborts.call(this.appId)
       return
     }

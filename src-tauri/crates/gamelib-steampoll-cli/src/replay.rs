@@ -28,7 +28,7 @@ use gamelib_steampoll::running::{ClaimId, RunningPoll};
 use gamelib_steampoll::testing::FakeClock;
 use gamelib_steampoll::uninstall::{start_uninstall, StartUninstallArgs};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -235,6 +235,8 @@ struct ReplaySink {
     records: Arc<Mutex<Vec<Value>>>,
     title: String,
     mac: bool,
+    /// What a timeline's `nativeInFlight` tick says: the owner's flag the install poll reads (D-26).
+    native: Mutex<HashSet<String>>,
 }
 
 impl ReplaySink {
@@ -258,8 +260,8 @@ impl StateSink for ReplaySink {
         self.push(json!({"frontend": {"channel": "gameStatusUpdate", "args": args}}));
     }
 
-    fn native_in_flight(&self, _app_id: &str) -> bool {
-        false
+    fn native_in_flight(&self, app_id: &str) -> bool {
+        lock(&self.native).contains(app_id)
     }
 }
 
@@ -430,6 +432,7 @@ fn apply_tick(
     layout: &Layout,
     monitor: &DownloadMonitor,
     polls: &InstallPolls,
+    sink: &ReplaySink,
     app_id: &str,
 ) -> Result<(), String> {
     if let Some(acf) = tick.get("acf").and_then(Value::as_object) {
@@ -485,7 +488,12 @@ fn apply_tick(
         monitor.inject_reading(app_id, reading);
     }
     if let Some(b) = bool_tick(tick, "nativeInFlight") {
-        polls.set_native_in_flight(app_id, b);
+        let mut set = lock(&sink.native);
+        if b {
+            set.insert(app_id.to_string());
+        } else {
+            set.remove(app_id);
+        }
     }
     if let Some(b) = bool_tick(tick, "bridgeFinalized") {
         polls.set_bridge_finalized(app_id, b);
@@ -625,6 +633,7 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
         records,
         title: title.clone(),
         mac: platform == Platform::Darwin,
+        native: Mutex::new(HashSet::new()),
     });
     let runner = Arc::new(ReplayRunner {
         world: world.clone(),
@@ -656,7 +665,7 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
     };
 
     // First tick's state is applied before the machine starts.
-    apply_tick(&ticks[0], &world, &layout, &monitor, &polls, &app_id)?;
+    apply_tick(&ticks[0], &world, &layout, &monitor, &polls, &sink, &app_id)?;
 
     let interval = if machine == "running" {
         RUNNING_TICK_MS
@@ -702,7 +711,7 @@ async fn run(timeline: &Value) -> Result<Vec<StreamRecord>, String> {
     let mut elapsed: u64 = 0;
     for (index, tick) in ticks.iter().enumerate() {
         if index > 0 {
-            apply_tick(tick, &world, &layout, &monitor, &polls, &app_id)?;
+            apply_tick(tick, &world, &layout, &monitor, &polls, &sink, &app_id)?;
         }
         if let Some(again) = tick.get("startAgain").filter(|v| v.is_object()) {
             let mut merged = start.as_object().cloned().unwrap_or_default();

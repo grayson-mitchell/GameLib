@@ -811,13 +811,6 @@ export const RUST_STEAMPOLL_MAC_ARCH_VERDICT =
   'steampoll_mac_arch_verdict' as const
 
 /**
- * Rust-side channel name: Phase 80 steampoll op `steampoll_native_in_flight`. Marks a native install in flight. Args `{ appId, inFlight }`.
- * Bad args reject `steampoll_native_in_flight:bad-args`.
- */
-export const RUST_STEAMPOLL_NATIVE_IN_FLIGHT =
-  'steampoll_native_in_flight' as const
-
-/**
  * Rust-side channel name: Phase 80 steampoll op `steampoll_next_notice_seq`. Takes the next notice sequence number. No args.
  * Bad args reject `steampoll_next_notice_seq:bad-args`.
  */
@@ -2115,7 +2108,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NATIVE_IN_FLIGHT,
   RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
@@ -2307,7 +2299,6 @@ export const RUST_STEAMPOLL_CHANNELS = [
   RUST_STEAMPOLL_INSTALL_START,
   RUST_STEAMPOLL_INSTALL_STOP,
   RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-  RUST_STEAMPOLL_NATIVE_IN_FLIGHT,
   RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
   RUST_STEAMPOLL_READ_RUNNING_APP_ID,
   RUST_STEAMPOLL_RUNNING_HOLD,
