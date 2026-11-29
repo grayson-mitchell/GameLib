@@ -65,8 +65,8 @@ pub async fn wait_end(entry: &GameEntry, end: GameEnd, shutdown: &CancellationTo
 /// leader lives, and each time the leader is gone and the group still lives (once right after the leader's exit,
 /// then every [`GROUP_POLL`]), so the caller can
 /// keep a proof of the members of a tree whose leader has already left (the Wine loader). It runs on this
-/// task, so it must be short and bounded; the launch record's rewrite is (it writes only when the member set
-/// changed).
+/// task, so it must be short and bounded: the launch record's keeper ([`super::record::MemberKeeper`]) only
+/// decides here and does its scan and write on the blocking pool, at most once per its period.
 pub async fn wait_end_observed(
     entry: &GameEntry,
     end: GameEnd,

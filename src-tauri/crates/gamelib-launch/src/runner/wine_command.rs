@@ -502,11 +502,12 @@ async fn run_game(
         finished,
     );
     let token = ctx.engine.shutdown.token();
+    let mut member_keeper = record::MemberKeeper::new();
     let wait = async {
-        // The leader gone with the group alive: the members are kept in the record (Pitfall 10).
+        // The group's members are kept in the record (Pitfall 10), when due and off this task (88.3 WR-15).
         let mut keep_members = || {
             if let Some(session) = session {
-                record::refresh_members(ctx, session, &entry);
+                member_keeper.keep(ctx, session, &entry);
             }
         };
         let ended = end::wait_end_observed(
@@ -525,6 +526,9 @@ async fn run_game(
         // GameLib is going away; the game is left running. The record keeps the offset the tail reached.
         Ended::Shutdown => {
             keeper.flush(ctx);
+            if let Some(session) = session {
+                member_keeper.flush(ctx, session, Some(&entry));
+            }
             Ran::Shutdown
         }
         Ended::Finished(status) => {

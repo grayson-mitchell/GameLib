@@ -54,8 +54,8 @@ use tokio_util::sync::CancellationToken;
 use super::capture::{capture_files_of_launch, discard_capture, resumable_capture, tail_file};
 use super::end::GROUP_POLL;
 use super::record::{
-    is_ours_regular_file, read_record, record_path, refresh_adopted_members, remove_record,
-    CaptureOffsetKeeper, LaunchRecord, RecordError, RecordState,
+    is_ours_regular_file, read_record, record_path, remove_record, CaptureOffsetKeeper,
+    LaunchRecord, MemberKeeper, RecordError, RecordState,
 };
 use super::registry::{AdoptedEntry, EntryId, RunIds};
 use crate::ctx::LaunchCtx;
@@ -638,37 +638,50 @@ async fn wait_for_end(
     token: &CancellationToken,
 ) -> bool {
     let mut leader_proved = false;
+    // The record's member list is written when due and off this task (88.3 WR-15); the proof's own list below is
+    // updated at every poll, since a kill reads it.
+    let mut keeper = MemberKeeper::new();
     loop {
         let proof = entry.proof();
         match identify(&proof) {
             Identity::NotOurs => return true,
             Identity::Leader => {
                 leader_proved = true;
-                keep_members(ctx, session, entry, &proof);
+                keep_members(ctx, session, entry, &proof, &mut keeper, false);
             }
-            Identity::Member(_) => keep_members(ctx, session, entry, &proof),
+            Identity::Member(_) => keep_members(ctx, session, entry, &proof, &mut keeper, false),
             Identity::Job => {}
             Identity::Gone => {
                 if !(leader_proved && probe::group_alive(proof.leader_pid)) {
                     return true;
                 }
-                keep_members(ctx, session, entry, &proof);
+                keep_members(ctx, session, entry, &proof, &mut keeper, true);
             }
         }
         if cancelled_during(token, GROUP_POLL).await {
+            // The game runs on and its record stays: the newest set noted is written before the watch ends.
+            keeper.flush(ctx, session, None);
             return false;
         }
     }
 }
 
-/// Reads the group's members again and keeps them in the adopted proof and the launch record.
-fn keep_members(ctx: &LaunchCtx, session: SessionId, entry: &AdoptedEntry, proof: &AdoptProof) {
+/// Reads the group's members again and keeps them in the adopted proof (at once) and the launch record (when the
+/// keeper says it is due). `leader_gone` is whether the leader has been seen gone.
+fn keep_members(
+    ctx: &LaunchCtx,
+    session: SessionId,
+    entry: &AdoptedEntry,
+    proof: &AdoptProof,
+    keeper: &mut MemberKeeper,
+    leader_gone: bool,
+) {
     let members = snapshot_members(proof.leader_pid, proof.leader_pid);
     // An empty read proves nothing (a listing that failed, or a tree that has just ended): the last known
     // members stay.
-    if members.is_empty() || members == proof.members {
-        return;
+    if !(members.is_empty() || members == proof.members) {
+        entry.set_members(members.clone());
+        keeper.note(members);
     }
-    entry.set_members(members.clone());
-    refresh_adopted_members(ctx, session, members);
+    keeper.write_noted_if_due(ctx, session, leader_gone);
 }

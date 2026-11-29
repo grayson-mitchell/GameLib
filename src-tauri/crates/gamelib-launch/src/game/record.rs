@@ -54,6 +54,13 @@ pub const OLDEST_RECORD_VERSION: u32 = 1;
 /// log can repeat at most about this much output.
 pub const CAPTURE_OFFSET_PERIOD: Duration = Duration::from_secs(5);
 
+/// How often a game's member set is looked at for its record and rewritten: the first look at once, a look the
+/// moment the leader is first seen gone (what Pitfall 10 needs on disk), then at most one per period. A game or
+/// launcher that forks short-lived children changes the set on most polls, so a rewrite per change would be an
+/// fsync several times a second for the whole session (88.3 WR-15). After a crash the record's members can be up
+/// to this much older than the tree.
+pub const MEMBER_REFRESH_PERIOD: Duration = Duration::from_secs(5);
+
 /// The largest record the reader accepts (and the writer produces).
 pub const RECORD_MAX_BYTES: u64 = 64 * 1024;
 
@@ -385,15 +392,18 @@ pub fn record_game_spawn(
     Some(id)
 }
 
-/// The leader is gone and its group lives (Pitfall 10, D-31): takes the group's members and rewrites the
-/// record when the set differs from the one last kept. Called every group poll, so the writes are bounded by
-/// the number of times the member set changes.
+/// Takes the group's members and rewrites the record when the set differs from the one last kept (Pitfall 10,
+/// D-31). One scan and at most one write, run by [`MemberKeeper`] (or inline by its flush): never called per poll.
 pub fn refresh_members(ctx: &LaunchCtx, id: SessionId, entry: &GameEntry) {
+    refresh_members_of(ctx, id, entry.pid);
+}
+
+fn refresh_members_of(ctx: &LaunchCtx, id: SessionId, leader_pid: u32) {
     let _writes = ctx.sessions.lock_record_writes();
     let Some(record) = ctx.sessions.record(id) else {
         return;
     };
-    let members: Vec<RecordMember> = snapshot_members(record.pgid, entry.pid)
+    let members: Vec<RecordMember> = snapshot_members(record.pgid, leader_pid)
         .into_iter()
         .map(RecordMember::from)
         .collect();
@@ -407,7 +417,7 @@ pub fn refresh_members(ctx: &LaunchCtx, id: SessionId, entry: &GameEntry) {
 
 /// An adopted game's tree as the exit watch last saw it (88.3 WR-01): the record's member list is replaced by
 /// `members` when it differs, so a second crash still finds the members a leader that has since exited left
-/// behind. The writes are bounded by the number of times the member set changes.
+/// behind. One write at most; [`MemberKeeper`] decides when.
 pub fn refresh_adopted_members(
     ctx: &LaunchCtx,
     id: SessionId,
@@ -535,6 +545,103 @@ impl CaptureOffsetKeeper {
     pub fn flush(&mut self, ctx: &LaunchCtx) {
         if let Some(offset) = self.take_noted() {
             self.write(ctx, offset);
+        }
+    }
+}
+
+/// Decides when a running game's member set is looked at and written into its record, and does the work off the
+/// async worker (88.3 WR-15). The observers that call it run on a game's own task every poll, and a rewrite is a
+/// serialize, a temp file, `sync_all` and a rename: so it looks at once, again when the leader is first seen gone,
+/// then at most once per [`MEMBER_REFRESH_PERIOD`], with the work on the blocking pool (one in flight at a time:
+/// a look that finds the last one unfinished waits for the next poll). The blocking job holds a shutdown
+/// registrant for as long as it runs, so the exit waits for a write that is under way and a rename is never cut
+/// short; with no runtime to hand it runs inline. [`MemberKeeper::flush`] looks once more now, inline: used where
+/// the run ends with the game still running (shutdown), so the record carries the newest set. It starts no task
+/// of its own and holds no timer: every call arrives on the caller's poll loop.
+#[derive(Default)]
+pub struct MemberKeeper {
+    last: Option<Instant>,
+    /// Whether the look at the leader's exit has been taken.
+    exit_looked: bool,
+    inflight: Option<tokio::task::JoinHandle<()>>,
+    /// An adopted game's newest set read and not yet written (the adopted watch reads the tree itself).
+    noted: Option<Vec<Member>>,
+}
+
+impl MemberKeeper {
+    pub fn new() -> MemberKeeper {
+        MemberKeeper::default()
+    }
+
+    /// The decision, with the clock handed in. `leader_gone` is whether the leader is no longer alive.
+    fn due(&mut self, now: Instant, leader_gone: bool) -> bool {
+        if self.inflight.as_ref().is_some_and(|job| !job.is_finished()) {
+            return false;
+        }
+        let exit_look = leader_gone && !self.exit_looked;
+        let periodic = self.last.map_or(true, |at| {
+            now.saturating_duration_since(at) >= MEMBER_REFRESH_PERIOD
+        });
+        if !(exit_look || periodic) {
+            return false;
+        }
+        if exit_look {
+            self.exit_looked = true;
+        }
+        self.last = Some(now);
+        true
+    }
+
+    /// Runs `work` on the blocking pool under a shutdown registrant, or inline when there is no runtime.
+    fn dispatch(&mut self, ctx: &LaunchCtx, work: impl FnOnce() + Send + 'static) {
+        match tokio::runtime::Handle::try_current() {
+            Ok(handle) => {
+                let registrant = ctx.engine.shutdown.register("launch-record");
+                self.inflight = Some(handle.spawn_blocking(move || {
+                    let _registrant = registrant;
+                    work();
+                }));
+            }
+            Err(_) => work(),
+        }
+    }
+
+    /// A live run's observer: the group's members, kept in the record when due. The scan and the write both run
+    /// in the job.
+    pub fn keep(&mut self, ctx: &LaunchCtx, session: SessionId, entry: &GameEntry) {
+        if !self.due(Instant::now(), !probe::is_alive(entry.pid)) {
+            return;
+        }
+        let (job_ctx, pid) = (ctx.clone(), entry.pid);
+        self.dispatch(ctx, move || refresh_members_of(&job_ctx, session, pid));
+    }
+
+    /// An adopted run's observer: `members` is what the watch just read and kept in the proof. The newest set read
+    /// is held until a write is due.
+    pub fn note(&mut self, members: Vec<Member>) {
+        self.noted = Some(members);
+    }
+
+    /// An adopted run's observer, every poll: writes the noted set when one is held and a write is due.
+    pub fn write_noted_if_due(&mut self, ctx: &LaunchCtx, session: SessionId, leader_gone: bool) {
+        if self.noted.is_none() || !self.due(Instant::now(), leader_gone) {
+            return;
+        }
+        if let Some(members) = self.noted.take() {
+            let job_ctx = ctx.clone();
+            self.dispatch(ctx, move || {
+                refresh_adopted_members(&job_ctx, session, members);
+            });
+        }
+    }
+
+    /// Writes the newest set now, inline: a live run's is looked at again, an adopted run's noted one is written.
+    pub fn flush(&mut self, ctx: &LaunchCtx, session: SessionId, entry: Option<&GameEntry>) {
+        if let Some(entry) = entry {
+            refresh_members(ctx, session, entry);
+        }
+        if let Some(members) = self.noted.take() {
+            refresh_adopted_members(ctx, session, members);
         }
     }
 }
@@ -687,6 +794,51 @@ mod tests {
         assert_eq!(keeper.due(99, t0 + CAPTURE_OFFSET_PERIOD * 9), None);
         keeper.noted = Some(99);
         assert_eq!(keeper.take_noted(), None);
+    }
+
+    #[test]
+    fn the_member_keeper_looks_at_once_at_the_leaders_exit_and_then_once_per_period() {
+        let t0 = Instant::now();
+        let mut keeper = MemberKeeper::new();
+        // The first look is at once, and a churning set does not make a second one before the period.
+        assert!(keeper.due(t0, false));
+        for ms in [250, 500, 1_000, 4_999] {
+            assert!(!keeper.due(t0 + Duration::from_millis(ms), false), "{ms}");
+        }
+        // The leader first seen gone is looked at at once, once.
+        assert!(keeper.due(t0 + Duration::from_secs(1), true));
+        assert!(!keeper.due(t0 + Duration::from_millis(1_250), true));
+        // Then a period after the last look, whether or not the leader is gone.
+        assert!(!keeper.due(
+            t0 + Duration::from_secs(1) + MEMBER_REFRESH_PERIOD - Duration::from_millis(1),
+            true
+        ));
+        assert!(keeper.due(t0 + Duration::from_secs(1) + MEMBER_REFRESH_PERIOD, true));
+        assert!(keeper.due(
+            t0 + Duration::from_secs(1) + MEMBER_REFRESH_PERIOD * 2,
+            false
+        ));
+    }
+
+    #[test]
+    fn the_member_keeper_waits_for_a_write_that_is_still_running() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("a runtime");
+        let t0 = Instant::now();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let mut keeper = MemberKeeper::new();
+        rt.block_on(async {
+            // A job that has not finished: nothing is due, whatever the clock says.
+            keeper.inflight = Some(tokio::task::spawn_blocking(move || {
+                let _ = held.recv();
+            }));
+            assert!(!keeper.due(t0 + MEMBER_REFRESH_PERIOD * 4, true));
+            release.send(()).expect("the job is waiting");
+            let job = keeper.inflight.take().expect("the job");
+            job.await.expect("the job ends");
+            assert!(keeper.due(t0 + MEMBER_REFRESH_PERIOD * 4, true));
+        });
     }
 
     #[test]

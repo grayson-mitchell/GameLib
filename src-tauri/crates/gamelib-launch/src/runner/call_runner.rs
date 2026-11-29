@@ -619,11 +619,12 @@ impl Run {
             finished,
         );
         let token = self.ctx.engine.shutdown.token();
+        let mut member_keeper = record::MemberKeeper::new();
         let wait = async {
-            // The leader gone with the group alive: the members are kept in the record (Pitfall 10).
+            // The group's members are kept in the record (Pitfall 10), when due and off this task (88.3 WR-15).
             let mut keep_members = || {
                 if let Some(session) = session {
-                    record::refresh_members(&self.ctx, session, &entry);
+                    member_keeper.keep(&self.ctx, session, &entry);
                 }
             };
             let ended = end::wait_end_observed(&entry, end, &token, &mut keep_members).await;
@@ -639,6 +640,9 @@ impl Run {
             // and the record keeps the offset it reached for the re-adoption.
             Ended::Shutdown => {
                 keeper.flush(&self.ctx);
+                if let Some(session) = session {
+                    member_keeper.flush(&self.ctx, session, Some(&entry));
+                }
                 return ExecResult {
                     stdout: String::new(),
                     stderr: String::new(),
