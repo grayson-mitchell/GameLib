@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-15-PLAN.md
-last_updated: "2026-11-29T04:25:59.235Z"
+stopped_at: Completed 89-16-PLAN.md
+last_updated: "2026-11-29T04:52:02.456Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 33e3af4606a6a172c49dc6cc57630653d5c60b04
+state_head: 3230b3002bd3c686af38fbe3de012310fa884492
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 16 of 21
+Plan: 17 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -614,6 +614,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P13 | 40min | 3 tasks | 9 files |
 | Phase 89 P14 | not recorded | 3 tasks | 41 files |
 | Phase 89 P15 | 60 min | 3 tasks | 25 files |
+| Phase 89 P16 | 50 min | 3 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -1400,6 +1401,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-15: the mirror keeps a per-app rev with tombstones and a floor per whole picture; a frame, snapshot or shim reply that is not newer is dropped, so a crossing frame and reply end on the newer in either order
 - [Phase 89]: 89-15: the steam-library-mirror boot step sits after rpc-server and is started, not awaited (boot steps are synchronous and the pull's reply comes over the stream rpc-server starts); the shell's READY full frame covers a late or lost pull
 - [Phase 89]: 89-15: steamLibPortComplete scans __tests__ too and exempts tauriShellSource.test.ts (it pins the shell's absence of the same names); steamLibShimSchedule discovers every typed RUST_STEAMLIB_ call outside mirror/, so 89-16 to 89-19 owe a row per shim
+- [Phase 89]: 89-16: every install and resume writer is one callAndApply shim (one typed steamlib_* call, strict { rev, entry } reply applied to the mirror before the promise resolves); a rejection from Rust propagates, a malformed reply is logged and not applied
+- [Phase 89]: 89-16: pollUninstallOnce stays as a thin delegate to steamlibUninstallObserve; the startup breadcrumb self-heal is the owner's boot reconcile, so between 89-16 and 89-17 init() surfaces a fully installed breadcrumb instead of clearing it
+- [Phase 89]: 89-16: the steampoll_breadcrumb_installed_on_disk channel stays (the owner's reconcile mirrors it in Rust); the delete gate forbids its constant in sidecar code outside tests only; removing the channel is a later Rust and contract change
 
 ### Pending Todos
 
@@ -1712,8 +1716,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T04:25:43.525Z
-Stopped at: Completed 89-15-PLAN.md
+Last session: 2026-11-29T04:51:56.394Z
+Stopped at: Completed 89-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
