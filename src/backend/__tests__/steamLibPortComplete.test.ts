@@ -24,7 +24,15 @@ const DELETED = [
   'src/backend/__tests__/oracle/steamLibPollEvents.oracle.test.ts',
   'src-tauri/crates/gamelib-steampoll/tests/fixtures/state-events.json',
   // 89-16: every case of it drove a shim over the owner now; golden/resume stays for the Rust replay.
-  'src/backend/__tests__/oracle/steamLibResume.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamLibResume.oracle.test.ts',
+  // 89-17: the local-library restore is the owner's `restoreLocal` reconcile; its suite and the three oracles whose every
+  // remaining case drove the converted TS go with it. golden/refresh, golden/reconcile and golden/persist stay for the
+  // Rust replays.
+  'src/backend/storeManagers/steam/library/localLibrary.ts',
+  'src/backend/storeManagers/steam/__tests__/library.localLibrary.test.ts',
+  'src/backend/__tests__/oracle/steamLibRefresh.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamLibReconcile.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamLibPersist.oracle.test.ts'
 ]
 
 /** The event path's names, matched as whole words: `DIALOG_ACK_TIMEOUT_MS` and `DisplayAckReply` are not these. */
@@ -37,7 +45,14 @@ const FORBIDDEN = [
   'ACK_TIMEOUT_MS',
   'STATE_EVENT_INVOKE_BOUND',
   // 89-16: the startup self-heal of a breadcrumb whose manifest is fully installed is the owner's boot reconcile.
-  'breadcrumbAppIsFullyInstalledOnDisk'
+  'breadcrumbAppIsFullyInstalledOnDisk',
+  // 89-17: the Refresh's TS overlay of live install state (the owner merges by field group, D-10), the local-library
+  // restore (the owner's `restoreLocal` reconcile) and the art-URL migration (the owner's open).
+  'overlayLiveInstallState',
+  'installFieldsFor',
+  'breadcrumbsOf',
+  'restoreLocalSteamLibrary',
+  'migrateStaleArtUrls'
 ]
 
 /**
@@ -55,9 +70,9 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
   ]
 
 /**
- * The modules whose writers became shims over the owner (89-16): none writes the library store or the mirror's
- * transitional `set`, `delete` or `clear` any more. 89-17 and 89-19 add the modules they convert; 89-20 removes the
- * transitional writers themselves.
+ * The modules whose writers became shims over the owner (89-16, 89-17): none writes the library store or the mirror's
+ * transitional `set`, `delete` or `clear` any more. 89-19 adds the Mac arch modules; 89-20 removes the transitional
+ * writers themselves.
  */
 const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
@@ -71,7 +86,16 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/removeAllCopies.ts',
   'src/backend/storeManagers/steam/cancelDelete.ts',
   'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
-  'src/backend/storeManagers/steam/mirror/libraryShims.ts'
+  'src/backend/storeManagers/steam/mirror/libraryShims.ts',
+  // 89-17: the Refresh apply, the enrichment, the focus and boot reconcile, restore-local and the map fill.
+  'src/backend/storeManagers/steam/library/rustRefresh.ts',
+  'src/backend/storeManagers/steam/library/refresh.ts',
+  'src/backend/storeManagers/steam/library/installReconcile.ts',
+  'src/backend/storeManagers/steam/library/index.ts',
+  'src/backend/storeManagers/steam/gameMetadata.ts',
+  'src/backend/storeManagers/steam/games.ts',
+  'src/backend/storeManagers/steam/moveNative.ts',
+  'src/backend/sidecar/steamFlowRegistration.ts'
 ]
 
 /** A write to the persisted library store, or to the library mirror through its transitional `set`, `delete`, `clear`. */
@@ -91,12 +115,15 @@ const KEPT = [
 /**
  * Files that name the forbidden identifiers by design, each with its reason. This file and the Phase 80 gate list
  * them to forbid them; `tauriShellSource.test.ts` pins the shell's absence of the same names (89-14, T-89-22) as
- * strings it searches the shell source for.
+ * strings it searches the shell source for, and the Rust replay of golden/reconcile matches an op id the golden recorded.
  */
 const EXEMPT = [
   'src/backend/__tests__/steamLibPortComplete.test.ts',
   'src/backend/__tests__/steamPollsPortComplete.test.ts',
-  'src/backend/__tests__/tauriShellSource.test.ts'
+  'src/backend/__tests__/tauriShellSource.test.ts',
+  // The Rust replay of golden/reconcile matches the recorded op id `restoreLocalSteamLibrary` (89-17): the name of the
+  // TS function the golden was recorded from, kept as the fixture's own key.
+  'src-tauri/crates/gamelib-steamlib/tests/golden_reconcile.rs'
 ]
 
 /**

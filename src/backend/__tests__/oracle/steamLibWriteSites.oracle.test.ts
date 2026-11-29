@@ -510,10 +510,18 @@ const RETIRED_SITES: ReadonlySet<string> = new Set([
   'markBridgeGameUninstalled',
   'pollUninstallOnce'
 ])
-const RETIRED = retiredCases(
-  SLICE,
-  CASES.filter((c) => RETIRED_SITES.has(c.action.site)).map((c) => c.id)
-)
+/**
+ * The one case of site 3 (`findGameInfo`) whose TS behaviour is deleted (89-17): the Map miss filled the map from the
+ * persisted store, and the mirror is hydrated at boot now. Its golden and manifest row stay for the Rust replay; the
+ * double-miss case fills nothing and still runs.
+ */
+const RETIRED_CASE_IDS: readonly string[] = [
+  `${SLICE}--find-game-info-store-fallback`
+]
+const RETIRED = retiredCases(SLICE, [
+  ...CASES.filter((c) => RETIRED_SITES.has(c.action.site)).map((c) => c.id),
+  ...RETIRED_CASE_IDS
+])
 
 describe('steam write sites oracle', () => {
   it.each(
@@ -522,11 +530,12 @@ describe('steam write sites oracle', () => {
     writeOrCompareGolden(SLICE, c.id, await runWriteCase(c), MODE)
   })
 
-  it('retires the four converted sites, every case of them, with the golden kept', () => {
+  it('retires the four converted sites, every case of them, and the find-game-info store fallback, with the goldens kept', () => {
     expect(RETIRED.size).toBe(
-      CASES.filter((c) => RETIRED_SITES.has(c.action.site)).length
+      CASES.filter((c) => RETIRED_SITES.has(c.action.site)).length +
+        RETIRED_CASE_IDS.length
     )
-    expect(RETIRED.size).toBeGreaterThanOrEqual(15)
+    expect(RETIRED.size).toBeGreaterThanOrEqual(16)
     for (const id of RETIRED) expect(CASES.map((c) => c.id)).toContain(id)
     const running = new Set(
       CASES.filter((c) => !RETIRED.has(c.id)).map((c) => c.action.site)
@@ -583,9 +592,9 @@ describe('steam write sites oracle', () => {
     }
   })
 
-  it('fills the Map from the persisted store on a Map miss and writes nothing', async () => {
-    const step = await recordedOf('find-game-info-store-fallback')
-    expect(step.entryAfter?.app_name).toBe(APP)
+  it('a double miss fills nothing and writes nothing', async () => {
+    const step = await recordedOf('find-game-info-double-miss')
+    expect(step.entryAfter).toBeNull()
     expect(step.storeWrites).toEqual([])
     expect(step.emits).toEqual([])
   })
