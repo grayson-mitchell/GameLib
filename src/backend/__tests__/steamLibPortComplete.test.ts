@@ -4,7 +4,9 @@
  * handler, its registration, its ack and its outbox are gone for good. Fails if a deleted file comes back or an
  * identifier of the old event path returns in code.
  *
- * Later Phase 89 plans (89-16 to 89-19, 89-20) extend DELETED and FORBIDDEN as each converts or deletes its TS. The
+ * Later Phase 89 plans (89-16 to 89-19, 89-20) extend DELETED and FORBIDDEN as each converts or deletes its TS. 89-16
+ * adds the resume oracle and the install-start breadcrumb self-heal (now the owner's boot reconcile), and the
+ * per-file rule below: a converted module never writes the library store or the mirror's transitional writers. The
  * event path's fixtures stay: `golden/poll_events` and the poll timelines are replayed by Rust, and the TS oracle that
  * recorded them is deleted with the handler it drove.
  */
@@ -20,7 +22,9 @@ const DELETED = [
   'src/backend/sidecar/__tests__/steamPollEventRegistration.test.ts',
   'src/backend/sidecar/__tests__/steamPollStateEventParity.test.ts',
   'src/backend/__tests__/oracle/steamLibPollEvents.oracle.test.ts',
-  'src-tauri/crates/gamelib-steampoll/tests/fixtures/state-events.json'
+  'src-tauri/crates/gamelib-steampoll/tests/fixtures/state-events.json',
+  // 89-16: every case of it drove a shim over the owner now; golden/resume stays for the Rust replay.
+  'src/backend/__tests__/oracle/steamLibResume.oracle.test.ts'
 ]
 
 /** The event path's names, matched as whole words: `DIALOG_ACK_TIMEOUT_MS` and `DisplayAckReply` are not these. */
@@ -31,14 +35,55 @@ const FORBIDDEN = [
   'AckReply',
   'Outbox',
   'ACK_TIMEOUT_MS',
-  'STATE_EVENT_INVOKE_BOUND'
+  'STATE_EVENT_INVOKE_BOUND',
+  // 89-16: the startup self-heal of a breadcrumb whose manifest is fully installed is the owner's boot reconcile.
+  'breadcrumbAppIsFullyInstalledOnDisk'
 ]
+
+/**
+ * Names the sidecar's code must not use, by place. The `steampoll_breadcrumb_installed_on_disk` channel still exists:
+ * the owner's reconcile reads the same predicate in Rust, so its constant, schema and Rust arm stay, but no sidecar
+ * code outside a test calls it any more (89-16).
+ */
+const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
+  [
+    {
+      word: 'RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK',
+      applies: (path) =>
+        path.startsWith('src/backend/') && !path.includes('/__tests__/')
+    }
+  ]
+
+/**
+ * The modules whose writers became shims over the owner (89-16): none writes the library store or the mirror's
+ * transitional `set`, `delete` or `clear` any more. 89-17 and 89-19 add the modules they convert; 89-20 removes the
+ * transitional writers themselves.
+ */
+const CONVERTED_FILES = [
+  'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
+  'src/backend/storeManagers/steam/library/resume.ts',
+  'src/backend/storeManagers/steam/library/uninstallPolling.ts',
+  'src/backend/storeManagers/steam/bridgeInstallState.ts',
+  'src/backend/storeManagers/steam/gameInstallDepot.ts',
+  'src/backend/storeManagers/steam/gameInstallBridge.ts',
+  'src/backend/storeManagers/steam/gameUninstall.ts',
+  'src/backend/storeManagers/steam/gameInstall.ts',
+  'src/backend/storeManagers/steam/removeAllCopies.ts',
+  'src/backend/storeManagers/steam/cancelDelete.ts',
+  'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
+  'src/backend/storeManagers/steam/mirror/libraryShims.ts'
+]
+
+/** A write to the persisted library store, or to the library mirror through its transitional `set`, `delete`, `clear`. */
+const DIRECT_LIBRARY_WRITE =
+  /\bsteamLibraryStore\s*\.\s*set\b|\blibrary\s*\.\s*(?:set|delete|clear)\s*\(/
 
 /** What must survive the deletions: the Rust replay's fixtures and the two frame listeners. */
 const KEPT = [
   'src-tauri/crates/gamelib-steamlib/tests/golden_poll_events.rs',
   'src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/poll_events',
   'src-tauri/crates/gamelib-steampoll/tests/fixtures/timelines',
+  'src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/resume',
   'src/backend/storeManagers/steam/mirror/SteamLibraryMirror.ts',
   'src/backend/storeManagers/steam/mirror/oneWayFrames.ts'
 ]
@@ -143,6 +188,62 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
       }
     }
     expect(hits).toEqual([])
+  })
+
+  it('no sidecar code outside a test calls a scoped-forbidden name (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of scanned) {
+      const path = rel(f)
+      const code = stripComments(readFileSync(f, 'utf8'))
+      for (const { word, applies } of SCOPED_FORBIDDEN) {
+        if (applies(path) && wholeWord(word).test(code)) {
+          hits.push(`${path}: ${word}`)
+        }
+      }
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('no converted module writes the library store or the mirror directly (89-16)', () => {
+    const hits: string[] = []
+    for (const p of CONVERTED_FILES) {
+      expect(existsSync(join(ROOT, p))).toBe(true)
+      const code = stripComments(readFileSync(join(ROOT, p), 'utf8'))
+      if (DIRECT_LIBRARY_WRITE.test(code)) hits.push(p)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('the per-file rule can fail: a store write and a mirror write are caught, a read and a comment are not', () => {
+    for (const writes of [
+      "deps.stores.steam.steamLibraryStore.set('games', [])",
+      'deps.steamSession.libraryState.library.set(appId, entry)',
+      'library.delete(appId)',
+      'this.deps.steamSession.libraryState.library\n  .clear()'
+    ]) {
+      expect(DIRECT_LIBRARY_WRITE.test(stripComments(writes))).toBe(true)
+    }
+    for (const fine of [
+      "deps.stores.steam.steamLibraryStore.get('games', [])",
+      'deps.steamSession.libraryState.library.get(appId)',
+      '// library.set(appId, entry) was the old writer\nconst x = 1',
+      'steamlibResume(deps, appId, { op: "clear" })'
+    ]) {
+      expect(DIRECT_LIBRARY_WRITE.test(stripComments(fine))).toBe(false)
+    }
+  })
+
+  it('the scoped rule applies to sidecar code only: a test, the common types and Rust are outside it', () => {
+    const applies = (path: string): boolean =>
+      SCOPED_FORBIDDEN.every((r) => r.applies(path))
+    expect(applies('src/backend/storeManagers/steam/library/x.ts')).toBe(true)
+    expect(applies('src/backend/storeManagers/steam/__tests__/x.test.ts')).toBe(
+      false
+    )
+    expect(applies('src/common/types/sidecarTransport.ts')).toBe(false)
+    expect(applies('src-tauri/crates/gamelib-steamlib/src/reconcile.rs')).toBe(
+      false
+    )
   })
 
   it('every exemption exists, so a rename cannot hide a file from the scan', () => {

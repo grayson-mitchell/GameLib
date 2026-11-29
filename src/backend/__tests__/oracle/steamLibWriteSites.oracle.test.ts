@@ -25,21 +25,12 @@
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SteamGameInfo } from 'common/types/steam'
-import {
-  RUST_STEAMPOLL_ACF_READ_STATE,
-  RUST_STEAMPOLL_UNINSTALL_STOP
-} from 'common/types/sidecarTransport'
 import * as environment from 'backend/constants/environment'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SteamMetadataCacheEntry } from 'backend/storeManagers/steam/stores'
 import SteamGame from 'backend/storeManagers/steam/games'
-import {
-  markBridgeGameInstalled,
-  markBridgeGameUninstalled
-} from 'backend/storeManagers/steam/bridgeInstallState'
-import { seedMacArchFromKnownFix } from 'backend/storeManagers/steam/macArchKnownFix'
-import { pollUninstallOnce } from 'backend/storeManagers/steam/library/uninstallPolling'
 import type { AcfSource } from 'backend/storeManagers/steam/library/installRoot'
+import { seedMacArchFromKnownFix } from 'backend/storeManagers/steam/macArchKnownFix'
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   GATE_TAGS,
@@ -49,6 +40,7 @@ import {
   normalisePaths,
   plain,
   recordFiles,
+  retiredCases,
   seedSteamLibraryState,
   steamLibGoldenMode,
   syncManifest,
@@ -414,16 +406,15 @@ async function runAction(deps: ManagerDeps, action: Action): Promise<unknown> {
   switch (action.site) {
     case 'findGameInfo':
       return steamGame.findGameInfo()
-    case 'forceUninstall':
-      return steamGame.forceUninstall()
-    case 'markBridgeGameInstalled':
-      return markBridgeGameInstalled(steamGame, action.installPath)
-    case 'markBridgeGameUninstalled':
-      return markBridgeGameUninstalled(steamGame)
     case 'seedMacArchFromKnownFix':
       return seedMacArchFromKnownFix(deps, APP)
+    case 'forceUninstall':
+    case 'markBridgeGameInstalled':
+    case 'markBridgeGameUninstalled':
     case 'pollUninstallOnce':
-      return pollUninstallOnce(deps, APP, action.source)
+      throw new Error(
+        `${action.site}: retired in 89-16, its TS is a shim over the owner (the Rust golden pins it)`
+      )
   }
 }
 
@@ -445,17 +436,6 @@ async function runWriteCase(c: WriteCase): Promise<unknown> {
       deps.config.setSetting('defaultSteamPath', join(p.home, 'Steam'), {
         configStore: deps.stores.kvs.configStore
       })
-      p.scriptRust(RUST_STEAMPOLL_UNINSTALL_STOP, null)
-      if (c.action.site === 'pollUninstallOnce') {
-        const { acf } = c.action
-        p.scriptRust(
-          RUST_STEAMPOLL_ACF_READ_STATE,
-          (args: unknown[]): AcfReply => {
-            const { source } = args[0] as { source: AcfSource }
-            return acf[source] ?? { state: 'absent' }
-          }
-        )
-      }
 
       seedSteamLibraryState(deps, c.seed)
       const live = steamLibraryTestHandle(deps.steamSession.libraryState)
@@ -519,9 +499,42 @@ const valueWrites = (step: Recorded['steps'][number], store: string) =>
     (w) => w.store === store && !w.key?.startsWith('__timestamp.')
   )
 
+/**
+ * The sites whose TS became a shim over the owner (89-16): forceUninstall (4), markBridgeGameInstalled (5),
+ * markBridgeGameUninstalled (6) and pollUninstallOnce (14). Their cases keep their golden file and manifest row, which
+ * the Rust replay (`golden_write_sites`) still compares; only the TS run is skipped.
+ */
+const RETIRED_SITES: ReadonlySet<string> = new Set([
+  'forceUninstall',
+  'markBridgeGameInstalled',
+  'markBridgeGameUninstalled',
+  'pollUninstallOnce'
+])
+const RETIRED = retiredCases(
+  SLICE,
+  CASES.filter((c) => RETIRED_SITES.has(c.action.site)).map((c) => c.id)
+)
+
 describe('steam write sites oracle', () => {
-  it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+  it.each(
+    CASES.filter((c) => !RETIRED.has(c.id)).map((c) => [c.id, c] as const)
+  )('%s', async (_id, c) => {
     writeOrCompareGolden(SLICE, c.id, await runWriteCase(c), MODE)
+  })
+
+  it('retires the four converted sites, every case of them, with the golden kept', () => {
+    expect(RETIRED.size).toBe(
+      CASES.filter((c) => RETIRED_SITES.has(c.action.site)).length
+    )
+    expect(RETIRED.size).toBeGreaterThanOrEqual(15)
+    for (const id of RETIRED) expect(CASES.map((c) => c.id)).toContain(id)
+    const running = new Set(
+      CASES.filter((c) => !RETIRED.has(c.id)).map((c) => c.action.site)
+    )
+    expect([...running].sort()).toEqual([
+      'findGameInfo',
+      'seedMacArchFromKnownFix'
+    ])
   })
 
   it('has a case list at or above the floor, one golden per case, and a manifest that agrees', () => {
@@ -560,14 +573,7 @@ describe('steam write sites oracle', () => {
   })
 
   it('records no entry and no steam_library change for an absent entry', async () => {
-    for (const id of [
-      'force-uninstall-absent',
-      'bridge-installed-absent',
-      'bridge-uninstalled-absent',
-      'known-fix-seed-absent',
-      'known-fix-retraction-absent',
-      'poll-uninstall-native-no-entry'
-    ]) {
+    for (const id of ['known-fix-seed-absent', 'known-fix-retraction-absent']) {
       const step = await recordedOf(id)
       expect([id, step.entryAfter]).toEqual([id, null])
       expect([id, valueWrites(step, 'store_cache/steam_library')]).toEqual([
@@ -582,37 +588,6 @@ describe('steam write sites oracle', () => {
     expect(step.entryAfter?.app_name).toBe(APP)
     expect(step.storeWrites).toEqual([])
     expect(step.emits).toEqual([])
-  })
-
-  it('marks a bridge install with an empty size and platform Windows', async () => {
-    const step = await recordedOf('bridge-installed-existing')
-    expect(step.entryAfter?.install).toEqual({
-      install_path: INSTALL_PATH.bridge,
-      install_size: '',
-      platform: 'Windows'
-    })
-  })
-
-  it('sends the trailing done status on a bridge uninstall with and without an entry', async () => {
-    for (const id of [
-      'bridge-uninstalled-existing',
-      'bridge-uninstalled-absent'
-    ]) {
-      const step = await recordedOf(id)
-      expect(step.emits.at(-1)).toEqual({
-        channel: 'gameStatusUpdate',
-        args: [{ appName: APP, runner: 'steam', status: 'done' }]
-      })
-    }
-  })
-
-  it('keeps the install on a surviving copy and flips it off without one', async () => {
-    const survivor = await recordedOf('poll-uninstall-native-survivor')
-    expect(survivor.entryAfter?.is_installed).toBe(true)
-    expect(survivor.entryAfter?.install.platform).toBe('Windows')
-    const alone = await recordedOf('poll-uninstall-native-no-survivor')
-    expect(alone.entryAfter?.is_installed).toBe(false)
-    expect(alone.entryAfter?.install).toEqual({})
   })
 
   it('applies the same known-fix seed twice without a second write', async () => {

@@ -14,10 +14,11 @@
  *
  * Plain object, no jest APIs, no timers, nothing at load.
  */
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { nextSteamLibraryTestRev } from './steamLibrarySeed'
 
 /** One recorded call. */
-export interface SteamLibShimCall {
+interface SteamLibShimCall {
   channel: string
   args: readonly unknown[]
 }
@@ -52,4 +53,22 @@ export function createSteamLibShimFake(): SteamLibShimFake {
     },
     callsOn: (channel) => calls.filter((c) => c.channel === channel)
   }
+}
+
+/**
+ * A `requestRustInvoke` that sends every `steamlib_*` channel to `fake` and everything else to `base`: for a suite
+ * whose deps already carry a transport for the other channels (the steamfiles stub, the safety fake, a depot stub).
+ */
+export function routeSteamLib(
+  fake: SteamLibShimFake,
+  base: RustInvokeDeps['requestRustInvoke']
+): RustInvokeDeps['requestRustInvoke'] {
+  const route = (channel: string, args: readonly unknown[]) =>
+    channel.startsWith('steamlib_')
+      ? fake.requestRustInvoke(channel, args)
+      : (base as (c: string, a: readonly unknown[]) => Promise<unknown>)(
+          channel,
+          args
+        )
+  return route as RustInvokeDeps['requestRustInvoke']
 }

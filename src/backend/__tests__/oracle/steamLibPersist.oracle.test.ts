@@ -9,10 +9,11 @@
  * `__timestamp.games` text the local-zone `Date()` makes under `TZ=UTC`, the `__internal__` envelope
  * and the order of the keys inside an entry.
  *
- * The write paths under test are the real ones: `markSteamNativeInstallStarted` (the install-start
- * breadcrumb) and `applyRustRefreshResult` (the Refresh apply, the one path that strips an entry to its
- * schema). The case that drove the Phase 80 install-event handler (an install event, which does not strip)
- * is retired with the handler (89-15, SC2): its golden stays committed and the Rust replay compares it.
+ * The write path under test is the real one: `applyRustRefreshResult` (the Refresh apply, the one path that strips
+ * an entry to its schema). The case that drove the Phase 80 install-event handler (an install event, which does not
+ * strip) is retired with the handler (89-15, SC2), and the two that drove `markSteamNativeInstallStarted` (the
+ * install-start breadcrumb) with its conversion to a shim over the owner (89-16): their goldens stay committed and the
+ * Rust replay compares them.
  *
  * `GAMELIB_WRITE_STEAMLIB_GOLDEN=1` writes the goldens (TS only, never from Rust); the default
  * compares. A wrong-looking recorded behaviour is recorded as it is and listed as a D-20 candidate in
@@ -32,7 +33,6 @@ import {
   applyRustRefreshResult,
   buildRustRefreshInputs
 } from 'backend/storeManagers/steam/library/rustRefresh'
-import { markSteamNativeInstallStarted } from 'backend/storeManagers/steam/library/resumeBreadcrumbs'
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   GATE_TAGS,
@@ -77,6 +77,10 @@ interface Breadcrumb {
 
 type Op =
   | {
+      /**
+       * The install-start breadcrumb. `markSteamNativeInstallStarted` is a shim over the owner (89-16): the cases that
+       * drive it are retired, and this is the input their goldens recorded.
+       */
       op: 'markNativeInstallStarted'
       appId: string
       breadcrumb: Breadcrumb
@@ -305,11 +309,10 @@ async function applyOp(
   filesRightAfter: ReturnType<typeof snapshotSteamLibFiles>
 }> {
   switch (op.op) {
-    case 'markNativeInstallStarted': {
-      markSteamNativeInstallStarted(p.deps, op.appId, op.breadcrumb)
-      // Read in the same turn: persist happens inside the call, not on a later one.
-      return { reply: null, filesRightAfter: snapshotSteamLibFiles(p.userData) }
-    }
+    case 'markNativeInstallStarted':
+      throw new Error(
+        'markNativeInstallStarted is a shim over the owner (89-16): its cases are retired and Rust replays them'
+      )
     case 'refreshApply': {
       const inputs = await buildRustRefreshInputs(p.deps)
       const result: RefreshResult = {
@@ -407,10 +410,15 @@ async function recordedOf(id: string): Promise<Recorded['steps']> {
 }
 
 /**
- * Cases whose TS recorder drove code that no longer exists (89-15). Each keeps its golden file and its manifest row,
- * which the Rust replay (`golden_persist`) still compares; only the TS run is skipped.
+ * Cases whose TS recorder drove code that no longer exists (89-15) or is now a shim over the owner (89-16: the two
+ * cases driven by `markSteamNativeInstallStarted`). Each keeps its golden file and its manifest row, which the Rust
+ * replay (`golden_persist`) still compares; only the TS run is skipped.
  */
-const RETIRED = retiredCases(SLICE, ['persist--handler-path-does-not-strip'])
+const RETIRED = retiredCases(SLICE, [
+  'persist--handler-path-does-not-strip',
+  'persist--breadcrumb-key-order',
+  'persist--envelope-and-timestamp'
+])
 
 describe('steam persist oracle', () => {
   it.each(
@@ -421,7 +429,14 @@ describe('steam persist oracle', () => {
 
   it('retires only cases that are still in the list, with their golden kept', () => {
     for (const id of RETIRED) expect(CASES.map((c) => c.id)).toContain(id)
-    expect(RETIRED.size).toBe(1)
+    expect(RETIRED.size).toBe(3)
+    // Every case a resume writer drives is retired: none left runs `markNativeInstallStarted`.
+    const running = CASES.filter((c) => !RETIRED.has(c.id))
+    expect(
+      running.filter((c) =>
+        c.ops.some((o) => o.op === 'markNativeInstallStarted')
+      )
+    ).toEqual([])
   })
 
   it('has a case list at or above the floor, one golden per case, and a manifest that agrees', () => {
@@ -436,37 +451,6 @@ describe('steam persist oracle', () => {
 
   it('tags every case with a D-12 gate item or none', () => {
     for (const c of CASES) expect(GATE_TAGS).toContain(c.tag)
-  })
-
-  it('has the install-start breadcrumb on disk when the call returns, keys in write order', async () => {
-    const [step] = await recordedOf('breadcrumb-key-order')
-    const text = step?.fileText.steam_library
-    expect(text).toEqual(expect.stringContaining('"steamResumePending": true'))
-    const keys = [
-      'steamResumePending',
-      'steamResumeTargetSteamappsDir',
-      'steamResumeInstalldir',
-      'steamResumeInstalledAtStart'
-    ]
-    const at = keys.map((k) => (text ?? '').indexOf(`"${k}"`))
-    expect(at.every((i) => i >= 0)).toBe(true)
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
-    expect(step?.entryAfter?.install.steamResumePending).toBe(true)
-    // The tab layout, the `games` key and the version envelope.
-    expect(text?.startsWith('{\n\t"games": [')).toBe(true)
-    expect(text).toEqual(expect.stringContaining('"__internal__"'))
-    expect(step?.emits.map((e) => e.channel)).toEqual(['pushGameToLibrary'])
-  })
-
-  it('writes the version envelope and the zone-local timestamp text with a fresh store first write', async () => {
-    const [step] = await recordedOf('envelope-and-timestamp')
-    const text = step?.fileText.steam_library ?? ''
-    expect(text).toEqual(expect.stringContaining('"__internal__"'))
-    expect(text).toEqual(
-      expect.stringContaining(
-        '"games": "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"'
-      )
-    )
   })
 
   it('strips an invalid optional field in the Refresh and keeps the rest of the entry', async () => {

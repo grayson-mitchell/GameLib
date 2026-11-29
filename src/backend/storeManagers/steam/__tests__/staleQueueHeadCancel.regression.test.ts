@@ -1,4 +1,12 @@
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { fsBackedSteamFiles } from '../localFiles/__tests__/fixtures/stubRustSteamFiles'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import {
@@ -35,7 +43,6 @@ import { findOtherManifestsWithInstalldir } from '../library/acfState'
 import { runNativeDepotDownloadLeased } from '../gameInstallDepot'
 import { deleteCancelledSteamInstall } from '../cancelDelete'
 import { steamQueueHeadAlreadyInstalled } from '../queueHeadRevalidation'
-import type { SteamGameInfo } from 'common/types/steam'
 import type SteamGame from '../games'
 import type { Stores } from 'backend/services/types'
 
@@ -47,11 +54,17 @@ const getSteamBottleSettings = jest.fn()
 // The abort registry is injected into the manager deps (66.4-13).
 const createAbortController = jest.fn()
 
+// Phase 89 (89-16): the breadcrumb writes are `steamlib_resume` calls to the owner; the fake answers them.
+const steamLibFake = createSteamLibShimFake()
+
 const steamTestDeps = createTestManagerDeps({
   // Phase 82: the cancelled-install cleanup asks the safety channels before it deletes.
-  requestRustInvoke: fakeSafetyRustInvoke({
-    base: fsBackedSteamFiles().requestRustInvoke
-  }).requestRustInvoke,
+  requestRustInvoke: routeSteamLib(
+    steamLibFake,
+    fakeSafetyRustInvoke({
+      base: fsBackedSteamFiles().requestRustInvoke
+    }).requestRustInvoke
+  ),
   aborts: {
     create: (id: string) => createAbortController(id),
     delete: () => undefined,
@@ -66,6 +79,50 @@ const steamTestDeps = createTestManagerDeps({
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
 const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
+
+/**
+ * The owner's answer to a resume op, scripted just far enough for the cancel-delete decision, which reads the
+ * breadcrumb back from the mirror: what Rust does to an entry is pinned by its goldens, not re-derived here.
+ */
+function scriptOwnerResume(): void {
+  steamLibFake.reply('steamlib_resume', (args) => {
+    const a = args[0] as {
+      appId: string
+      op: 'markStarted' | 'markIncomplete' | 'clear'
+      targetSteamappsDir?: string
+      installdir?: string
+      installedAtStart?: boolean
+    }
+    const existing = library.get(a.appId)
+    if (!existing) return { rev: nextSteamLibraryTestRev(), entry: null }
+    const install = { ...existing.install }
+    if (a.op === 'markStarted') {
+      install.steamResumePending = true
+      install.steamResumeTargetSteamappsDir = a.targetSteamappsDir
+      install.steamResumeInstalldir = a.installdir
+      install.steamResumeInstalledAtStart = a.installedAtStart
+    } else if (a.op === 'markIncomplete') {
+      install.steamResumePending = true
+      return {
+        rev: nextSteamLibraryTestRev(),
+        entry: steamGameInfoFixture({
+          ...existing,
+          is_installed: false,
+          install
+        })
+      }
+    } else {
+      delete install.steamResumeTargetSteamappsDir
+      delete install.steamResumeInstalldir
+      delete install.steamResumeInstalledAtStart
+      install.steamResumePending = false
+    }
+    return {
+      rev: nextSteamLibraryTestRev(),
+      entry: steamGameInfoFixture({ ...existing, install })
+    }
+  })
+}
 // The boot-owned in-flight map is a plain object, so the per-session probe is spied on the instance (D-66.3-13).
 const inFlightSpy = () =>
   jest.spyOn(steamTestDeps.steamSession.gameSession, 'isNativeInstallInFlight')
@@ -136,15 +193,20 @@ describe('stale queue head cancel regression (73-18)', () => {
     // The queue-time state: GameLib's own 1026 manifest, breadcrumb set.
     writeFileSync(acfPath(), acfText('1026'))
     library.clear()
-    library.set(APP_ID, {
-      app_name: APP_ID,
-      is_installed: false,
-      install: {
-        steamResumePending: true,
-        steamResumeTargetSteamappsDir: steamapps,
-        steamResumeInstalldir: 'ProjectZomboid'
-      }
-    } as unknown as SteamGameInfo)
+    steamLibFake.calls.length = 0
+    scriptOwnerResume()
+    library.set(
+      APP_ID,
+      steamGameInfoFixture({
+        app_name: APP_ID,
+        is_installed: false,
+        install: {
+          steamResumePending: true,
+          steamResumeTargetSteamappsDir: steamapps,
+          steamResumeInstalldir: 'ProjectZomboid'
+        }
+      })
+    )
     jest.mocked(getSteamLibraries).mockResolvedValue([join(tmp, 'lib')])
     inFlightSpy().mockReturnValue(false)
     jest.mocked(findOtherManifestsWithInstalldir).mockResolvedValue([])
@@ -173,6 +235,10 @@ describe('stale queue head cancel regression (73-18)', () => {
     expect(
       await steamQueueHeadAlreadyInstalled(steamTestDeps, APP_ID, {})
     ).toBe(true)
+    // Dropping the head clears the breadcrumb through the owner.
+    expect(steamLibFake.callsOn('steamlib_resume').map((c) => c.args)).toEqual([
+      [{ appId: APP_ID, op: 'clear' }]
+    ])
   })
 
   it('start then cancel with Delete Files leaves the tree and manifest in place (layer 2 alone)', async () => {
@@ -193,6 +259,11 @@ describe('stale queue head cancel regression (73-18)', () => {
       {}
     )
     expect(result.status).toBe('abort')
+    // The install start told the owner the title was already installed (StateFlags 4), and the mirror holds its answer.
+    expect(steamLibFake.callsOn('steamlib_resume')[0]?.args[0]).toMatchObject({
+      op: 'markStarted',
+      installedAtStart: true
+    })
     expect(library.get(APP_ID)?.install?.steamResumeInstalledAtStart).toBe(true)
 
     const r = await deleteCancelledSteamInstall(steamTestDeps, APP_ID, {
@@ -218,6 +289,10 @@ describe('stale queue head cancel regression (73-18)', () => {
       Date.now(),
       {}
     )
+    expect(steamLibFake.callsOn('steamlib_resume')[0]?.args[0]).toMatchObject({
+      op: 'markStarted',
+      installedAtStart: false
+    })
     expect(library.get(APP_ID)?.install?.steamResumeInstalledAtStart).toBe(
       false
     )

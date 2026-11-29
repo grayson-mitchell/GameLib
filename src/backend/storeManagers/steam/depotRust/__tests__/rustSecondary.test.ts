@@ -1,3 +1,4 @@
+import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import { createTestStoreRoot } from '../../../../testUtils/testStoreRoot'
@@ -367,12 +368,16 @@ describe('downloadSelectedDepotFiles on the rust pipeline', () => {
 // The resume reads the on-disk manifest over the steamfiles channels (75-30: the TS reader is gone);
 // the depot stub owns every other channel.
 const steamFilesBacking = fsBackedSteamFiles()
+// Phase 89 (89-16): the resume's pending-flag clear is a `steamlib_resume` call to the owner; the fake records it.
+const steamLibFake = createSteamLibShimFake()
 const withSteamFiles =
   (depotInvoke: (channel: string, args: unknown[]) => Promise<unknown>) =>
   (channel: string, args: unknown[]) =>
     channel.startsWith('steamfiles_')
       ? steamFilesBacking.requestRustInvoke(channel, args)
-      : depotInvoke(channel, args)
+      : channel.startsWith('steamlib_')
+        ? steamLibFake.requestRustInvoke(channel, args)
+        : depotInvoke(channel, args)
 
 /** The fallback finalize is one Rust depot_finalize: no depots, never full ownership. */
 function expectHonestEmptyFinalize(
@@ -407,9 +412,17 @@ describe('startup resume on the rust pipeline', () => {
       outcome: { missing: ['bin/a.dll'], allFilesVerified: false }
     })
     invokeMock.mockImplementation(withSteamFiles(stub.invoke))
+    steamLibFake.calls.length = 0
 
     await resumeInterruptedSteamInstall(steamTestDeps, APP_ID)
 
+    // The pending flag is cleared by the owner before the verify job runs.
+    expect(steamLibFake.calls).toEqual([
+      {
+        channel: 'steamlib_resume',
+        args: [{ appId: APP_ID, op: 'clearPending' }]
+      }
+    ])
     expect(stub.jobs).toHaveLength(1)
     const job = stub.jobs[0]
     expect(job?.mode).toBe('verify_only')

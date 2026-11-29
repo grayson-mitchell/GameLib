@@ -204,8 +204,19 @@ export async function resumeInterruptedSteamInstall(
     // attempt; it must never be left stuck "pending" after the user has
     // already acted on it, even if the finalize step below fails.
     // Phase 89: the owner's `clearPending` resume op (a no-op when the entry is not pending), awaited so the
-    // mirror holds the cleared flag before the finalize below.
-    await steamlibResume(deps, appId, { op: 'clearPending' })
+    // mirror holds the cleared flag before the finalize below. A refusal from Rust must not stop the resume the user
+    // asked for (this function never throws): the flag then stays set until the owner's next reconcile clears it.
+    try {
+      await steamlibResume(deps, appId, { op: 'clearPending' })
+    } catch (clearErr) {
+      logWarning(
+        [
+          `Steam: could not clear the pending-resume flag for appId ${appId}:`,
+          clearErr
+        ],
+        LogPrefix.Steam
+      )
+    }
 
     try {
       const target = await locateDownloadingTarget(deps, appId)

@@ -1,4 +1,8 @@
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import * as bottlesModule from 'backend/enginewine/bottles'
 import * as prepareBottleModule from '../engine/prepareBottle'
 import * as engineSyncModule from '../engine/engineSync'
@@ -348,6 +352,10 @@ const engineTransportFor = (
   rest: RustInvokeDeps['requestRustInvoke']
 ): RustInvokeDeps['requestRustInvoke'] =>
   ((channel: string, args: unknown[]) => {
+    // Phase 89 (89-16): the install, uninstall and resume writers are shims over the Steam library owner.
+    if (channel.startsWith('steamlib_')) {
+      return steamLibFake.requestRustInvoke(channel, args)
+    }
     if (channel === RUST_ENGINE_FALLBACK_ENSURE) {
       return Promise.resolve(mockEnsurePinnedEngine(args[0]))
     }
@@ -538,6 +546,50 @@ const steamTestDeps = createTestManagerDeps({
 
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
 const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
+
+// The owner behind the shims (Phase 89, 89-16). What Rust does to an entry is pinned by its goldens
+// (`golden/write_sites`, `golden/resume`); this double only answers each op with the entry it leaves, so a test that
+// reads the mirror back after an awaited write sees it, and a test asserts the shim call itself
+// (`steamLibFake.callsOn`). An op the owner would not apply (no entry held) answers `null`, as the owner does. A resume
+// op answers the entry the mirror already holds, as an op that changed nothing does; a test that needs another answer
+// scripts the channel itself.
+const steamLibFake = createSteamLibShimFake()
+const ownerAnswer = (
+  args: readonly unknown[],
+  edit: (entry: SteamGameInfo, a: Record<string, unknown>) => SteamGameInfo
+) => {
+  const a = args[0] as { appId: string } & Record<string, unknown>
+  const held = library.get(a.appId)
+  return {
+    rev: nextSteamLibraryTestRev(),
+    entry: held ? edit(held, a) : null
+  }
+}
+steamLibFake.reply('steamlib_install_clear', (args) =>
+  ownerAnswer(args, (e) => ({ ...e, is_installed: false, install: {} }))
+)
+steamLibFake.reply('steamlib_bridge_uninstalled', (args) =>
+  ownerAnswer(args, (e) => ({ ...e, is_installed: false, install: {} }))
+)
+steamLibFake.reply('steamlib_bridge_installed', (args) =>
+  ownerAnswer(args, (e, a) => ({
+    ...e,
+    is_installed: true,
+    install: {
+      install_path: a.installPath as string,
+      install_size: '',
+      platform: 'Windows'
+    }
+  }))
+)
+// The uninstall observation answers the confirmed-absent, no-survivor outcome unless a test scripts a survivor.
+steamLibFake.reply('steamlib_uninstall_observe', (args) =>
+  ownerAnswer(args, (e) => ({ ...e, is_installed: false, install: {} }))
+)
+steamLibFake.reply('steamlib_resume', (args) => ownerAnswer(args, (e) => e))
+beforeEach(() => {
+  steamLibFake.calls.length = 0
+})
 const pendingFetches = steamTestDeps.steamSession.libraryState.pendingFetches
 // The boot-owned per-session game maps (D-66.3-13): one instance for this file, cleared between cases.
 const gameSession = steamTestDeps.steamSession.gameSession
@@ -4891,13 +4943,41 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     installdir: APP_ID
   }
 
-  // Reads the PERSISTED store (never the in-memory Map) — the mock is
-  // set(key, value); confirm arity against the mock's own recorded calls.
-  const persisted = () =>
-    jest
-      .mocked(steamLibraryStore.set)
-      .mock.calls.filter((c) => c[0] === 'games')
-      .at(-1)?.[1] as SteamGameInfo[]
+  // Phase 89 (89-16): the breadcrumb is written by the owner (`steamlib_resume`), which persists it Immediately. The
+  // scripted owner records the order of what it was asked and the entry it persisted, so a test reads the order
+  // against the download and the poller, and a simulated restart loads what the owner wrote.
+  let order: string[]
+  let ownerPersisted: SteamGameInfo | undefined
+  const breadcrumbFields = (a: {
+    targetSteamappsDir?: string
+    installdir?: string
+    installedAtStart?: boolean
+  }) => ({
+    steamResumePending: true,
+    steamResumeTargetSteamappsDir: a.targetSteamappsDir,
+    steamResumeInstalldir: a.installdir,
+    steamResumeInstalledAtStart: a.installedAtStart
+  })
+  const scriptOwner = () => {
+    steamLibFake.reply('steamlib_resume', (args) => {
+      const a = args[0] as {
+        op: string
+        targetSteamappsDir?: string
+        installdir?: string
+        installedAtStart?: boolean
+      }
+      order.push(`resume:${a.op}`)
+      const entry =
+        a.op === 'markStarted'
+          ? makeEntry({ title: 'Dota 2', install: breadcrumbFields(a) })
+          : makeEntry({
+              title: 'Dota 2',
+              install: { steamResumePending: false }
+            })
+      ownerPersisted = entry
+      return { rev: nextSteamLibraryTestRev(), entry }
+    })
+  }
 
   beforeEach(() => {
     library.clear()
@@ -4915,9 +4995,15 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     // steamMetadataStore.entries() unconditionally.
     ;(steamMetadataStore.entries as jest.Mock).mockReturnValue([])
     library.set(APP_ID, makeEntry({ title: 'Dota 2' }))
+    order = []
+    ownerPersisted = undefined
+    scriptOwner()
     startInstallPollingSpy = jest
       .spyOn(installPollingModule, 'startInstallPolling')
-      .mockResolvedValue(false)
+      .mockImplementation(() => {
+        order.push('poll')
+        return Promise.resolve(false)
+      })
   })
 
   afterEach(() => {
@@ -4934,11 +5020,12 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     // would join this permanently-unsettled promise via the T-23-12
     // single-flight guard instead of exercising its own scenario.
     let resolveDownload!: (value: { status: 'done' }) => void
-    ;(downloadSteamDepots as jest.Mock).mockReturnValue(
-      new Promise((resolve) => {
+    ;(downloadSteamDepots as jest.Mock).mockImplementation(() => {
+      order.push('download')
+      return new Promise((resolve) => {
         resolveDownload = resolve
       })
-    )
+    })
 
     const game = new SteamGame(APP_ID, steamTestDeps)
     const installPromise = game.install({} as any)
@@ -4958,15 +5045,24 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     try {
       expect(downloadSteamDepots).toHaveBeenCalled()
 
-      const afterStart = persisted()
-      const startedEntry = afterStart?.find((g) => g.app_name === APP_ID)
-      expect(startedEntry?.install?.steamResumePending).toBe(true)
-      expect(startedEntry?.install?.steamResumeTargetSteamappsDir).toBe(
-        TARGET.targetSteamappsDir
-      )
-      expect(startedEntry?.install?.steamResumeInstalldir).toBe(
+      // The breadcrumb is the owner's `markStarted`, awaited BEFORE the download starts (260821-rb5).
+      expect(order.slice(0, 2)).toEqual(['resume:markStarted', 'download'])
+      expect(steamLibFake.callsOn('steamlib_resume')[0]?.args).toEqual([
+        {
+          appId: APP_ID,
+          op: 'markStarted',
+          targetSteamappsDir: TARGET.targetSteamappsDir,
+          installdir: TARGET.installdir,
+          installedAtStart: expect.any(Boolean)
+        }
+      ])
+      // What the owner wrote is what a restart reads back (the sidecar writes no store of its own).
+      const afterStart = ownerPersisted ? [ownerPersisted] : []
+      expect(afterStart[0]?.install?.steamResumePending).toBe(true)
+      expect(library.get(APP_ID)?.install?.steamResumeInstalldir).toBe(
         TARGET.installdir
       )
+      expect(steamLibraryStore.set).not.toHaveBeenCalled()
 
       // ── Simulate the process restart ────────────────────────────────────
       library.clear()
@@ -5010,29 +5106,19 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     }
   })
 
-  it('a breadcrumb whose appId has an on-disk StateFlags=4 ACF is CLEARED at startup, not surfaced', async () => {
-    const breadcrumbEntry: SteamGameInfo = {
-      ...makeEntry({ title: 'Dota 2' }),
+  it("init() no longer self-heals a breadcrumb in TS: no steamlib_resume clear and no on-disk probe (the owner's boot reconcile does it)", async () => {
+    const breadcrumbEntry: SteamGameInfo = makeEntry({
+      title: 'Dota 2',
       install: {
         steamResumePending: true,
         steamResumeTargetSteamappsDir: TARGET.targetSteamappsDir,
         steamResumeInstalldir: TARGET.installdir
       }
-    }
+    })
     library.clear()
     jest.mocked(steamLibraryStore.get).mockReturnValue([breadcrumbEntry])
     jest.mocked(getSteamLibraries).mockResolvedValue([])
     ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(
-      jest.requireMock('graceful-fs').readFileSync as jest.Mock
-    ).mockReturnValue('installed-content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: APP_ID,
-        StateFlags: '4',
-        installdir: TARGET.installdir
-      }
-    })
     jest.mocked(steamUser.isLoggedIn).mockReturnValue(false)
     const inFlightSpy = jest
       .spyOn(steamTestDeps.steamSession.gameSession, 'isNativeInstallInFlight')
@@ -5040,66 +5126,43 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
 
     await new SteamLibraryManager(steamTestDeps).init()
 
-    expect(notify).not.toHaveBeenCalled()
-    expect(library.get(APP_ID)?.install?.steamResumePending).toBeFalsy()
+    // The self-heal of a breadcrumb whose manifest is fully installed is Rust's boot reconcile (golden/reconcile);
+    // the TS startup surface neither clears the breadcrumb nor asks Rust whether the manifest is installed.
+    expect(steamLibFake.callsOn('steamlib_resume')).toEqual([])
     expect(
-      library.get(APP_ID)?.install?.steamResumeTargetSteamappsDir
-    ).toBeUndefined()
-    expect(library.get(APP_ID)?.install?.steamResumeInstalldir).toBeUndefined()
-
-    // The clear must be durable — present in the last persisted array too,
-    // not merely the in-memory Map.
-    const finalPersisted = persisted()
-    const finalEntry = finalPersisted?.find((g) => g.app_name === APP_ID)
-    expect(finalEntry?.install?.steamResumePending).toBeFalsy()
-    expect(finalEntry?.install?.steamResumeTargetSteamappsDir).toBeUndefined()
-    expect(finalEntry?.install?.steamResumeInstalldir).toBeUndefined()
+      rustSteamFiles.calls.filter(
+        (c) => c.channel === 'steampoll_breadcrumb_installed_on_disk'
+      )
+    ).toEqual([])
 
     inFlightSpy.mockRestore()
   })
 
-  it('a successful native depot run clears the breadcrumb before the poller starts', async () => {
-    ;(downloadSteamDepots as jest.Mock).mockResolvedValue({ status: 'done' })
+  it('a successful native depot run clears the breadcrumb through the owner before the poller starts', async () => {
+    ;(downloadSteamDepots as jest.Mock).mockImplementation(() => {
+      order.push('download')
+      return Promise.resolve({ status: 'done' })
+    })
 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.install({} as any)
 
-    const finalPersisted = persisted()
-    const finalEntry = finalPersisted?.find((g) => g.app_name === APP_ID)
-    expect(finalEntry?.install?.steamResumeInstalldir).toBeUndefined()
-    expect(finalEntry?.install?.steamResumeTargetSteamappsDir).toBeUndefined()
-    expect(finalEntry?.install?.steamResumePending).toBeFalsy()
-
-    // Ordering: the clearing persist ('games'-keyed steamLibraryStore.set
-    // call whose entry has no breadcrumb fields left) must land at or before
-    // startInstallPolling. Derived purely from steamLibraryStore.set's own
-    // mock call/order data — no spy on the not-yet-existing
-    // clearSteamResumeBreadcrumb export required, so this stays RED-safe
-    // (fails on content, not on missing-export setup crash) and GREEN-safe.
-    const gamesSetCalls = jest
-      .mocked(steamLibraryStore.set)
-      .mock.calls.map((call, index) => ({ call, index }))
-      .filter(({ call }) => call[0] === 'games')
-    const clearingCallIndex = gamesSetCalls.find(({ call }) => {
-      const arr = call[1]
-      const entry = arr.find((g) => g.app_name === APP_ID)
-      return (
-        entry !== undefined &&
-        !entry.install?.steamResumePending &&
-        !entry.install?.steamResumeTargetSteamappsDir &&
-        !entry.install?.steamResumeInstalldir
-      )
-    })?.index
-    expect(clearingCallIndex).toBeDefined()
-    if (clearingCallIndex === undefined) {
-      throw new Error('unreachable: clearingCallIndex asserted defined above')
-    }
-    const clearOrder = at(
-      jest.mocked(steamLibraryStore.set).mock.invocationCallOrder,
-      clearingCallIndex
-    )
-    const pollOrder = at(startInstallPollingSpy.mock.invocationCallOrder, 0)
-    expect(clearOrder).toBeLessThan(pollOrder)
+    // started -> download -> clear -> poll, each awaited in turn.
+    expect(order).toEqual([
+      'resume:markStarted',
+      'download',
+      'resume:clear',
+      'poll'
+    ])
+    expect(steamLibFake.callsOn('steamlib_resume').map((c) => c.args)).toEqual([
+      [expect.objectContaining({ appId: APP_ID, op: 'markStarted' })],
+      [{ appId: APP_ID, op: 'clear' }]
+    ])
+    // The mirror holds the cleared entry the owner answered.
+    const install = library.get(APP_ID)?.install
+    expect(install?.steamResumeInstalldir).toBeUndefined()
+    expect(install?.steamResumeTargetSteamappsDir).toBeUndefined()
+    expect(install?.steamResumePending).toBeFalsy()
   })
 
   it('an appId with no breadcrumb and no incomplete ACF is NOT surfaced by init()', async () => {
@@ -5827,10 +5890,9 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
 
     await new SteamGame(APP_ID, steamTestDeps).install({} as any)
 
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ is_installed: true })
-    )
+    // The installed flip is the owner's `bridge_installed` op (it pushes the entry itself); the mirror holds its answer.
+    expect(steamLibFake.callsOn('steamlib_bridge_installed')).toHaveLength(1)
+    expect(library.get(APP_ID)?.is_installed).toBe(true)
     const frontendDone = sendFrontendMessage.mock.calls.filter(
       ([channel, payload]) =>
         channel === 'gameStatusUpdate' && payload?.status === 'done'
@@ -12153,22 +12215,27 @@ describe('SteamGame.uninstall() — Phase 24 Plan 08 bridge routing (R4/R6)', ()
   // this the frontend "Uninstalling" pill never cleared (24-UAT.md RETEST
   // RUN 1 "Also observed").
 
-  it('D-UAT-24-07 fold-in: a completed bridge uninstall emits gameStatusUpdate {status:"done"} (clears the Uninstalling pill) AND pushGameToLibrary with is_installed:false', async () => {
+  it('D-UAT-24-07 fold-in: a completed bridge uninstall finishes through the owner uninstall_observe, which sends the done status and the push itself', async () => {
     ;(bridgeAllowlist.has as jest.Mock).mockReturnValue(true)
     ;(resolveBridgeLaunchExe as jest.Mock).mockResolvedValue(RESOLVED_EXE_PATH)
 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(sendFrontendMessage).toHaveBeenCalledWith('gameStatusUpdate', {
-      appName: APP_ID,
-      runner: 'steam',
-      status: 'done'
-    })
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID, is_installed: false })
+    // Rust clears the "Uninstalling" pill (`gameStatusUpdate` done) and pushes the entry (golden/write_sites
+    // poll-uninstall-bridge-*); the sidecar sends neither, and the mirror holds the answer.
+    expect(
+      steamLibFake.callsOn('steamlib_uninstall_observe').map((c) => c.args[0])
+    ).toEqual([expect.objectContaining({ appId: APP_ID, source: 'bridge' })])
+    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
+      'gameStatusUpdate',
+      expect.objectContaining({ appName: APP_ID, status: 'done' })
     )
+    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
+      'pushGameToLibrary',
+      expect.anything()
+    )
+    expect(library.get(APP_ID)?.is_installed).toBe(false)
   })
 
   // Live 2026-10-27, Grim Dawn 219990: both bridge removal branches finish
@@ -12209,7 +12276,7 @@ describe('SteamGame.uninstall() — Phase 24 Plan 08 bridge routing (R4/R6)', ()
     }
   )
 
-  it('D-UAT-24-07 fold-in: gameStatusUpdate {status:"done"} still fires even when the library entry is absent for that appId (resolveBridgeLaunchExe returns undefined — nothing to remove)', async () => {
+  it('D-UAT-24-07 fold-in: with no library entry the bridge_uninstalled op is still sent (the owner sends the done status either way)', async () => {
     library.delete(APP_ID)
     ;(bridgeAllowlist.has as jest.Mock).mockReturnValue(true)
     ;(resolveBridgeLaunchExe as jest.Mock).mockResolvedValue(undefined)
@@ -12217,16 +12284,9 @@ describe('SteamGame.uninstall() — Phase 24 Plan 08 bridge routing (R4/R6)', ()
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(sendFrontendMessage).toHaveBeenCalledWith('gameStatusUpdate', {
-      appName: APP_ID,
-      runner: 'steam',
-      status: 'done'
-    })
-    // No library entry existed, so no pushGameToLibrary for this appId.
-    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID })
-    )
+    expect(steamLibFake.callsOn('steamlib_bridge_uninstalled')).toHaveLength(1)
+    // The owner holds no entry for the appId, so it fabricates none and the mirror stays without one.
+    expect(library.has(APP_ID)).toBe(false)
   })
 })
 
@@ -12267,28 +12327,36 @@ describe('SteamGame.forceUninstall()', () => {
     library.set(APP_ID, makeEntry({ title: 'Dota 2', is_installed: true }))
   })
 
-  it('forceUninstall() keeps the appId in the library marked is_installed:false', async () => {
+  it('forceUninstall() sends install_clear for the appId and the mirror holds the entry the owner answered', async () => {
     expect(library.has(APP_ID)).toBe(true)
+    steamLibFake.reply('steamlib_install_clear', () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry: makeEntry({ title: 'Dota 2', is_installed: false, install: {} })
+    }))
 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.forceUninstall()
 
+    expect(steamLibFake.calls).toEqual([
+      { channel: 'steamlib_install_clear', args: [{ appId: APP_ID }] }
+    ])
     expect(library.has(APP_ID)).toBe(true)
     expect(library.get(APP_ID)?.is_installed).toBe(false)
     expect(library.get(APP_ID)?.install).toEqual({})
   })
 
-  it('forceUninstall() calls sendFrontendMessage pushGameToLibrary with is_installed: false', async () => {
+  it('forceUninstall() pushes nothing and persists nothing itself: the owner pushes and persists the entry', async () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.forceUninstall()
 
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
+    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
       'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID, is_installed: false })
+      expect.anything()
     )
+    expect(steamLibraryStore.set).not.toHaveBeenCalled()
   })
 
-  it('GAP-18-06: forceUninstall() preserves mac_arch:32 in the Map and persists to steamLibraryStore', async () => {
+  it('GAP-18-06: forceUninstall() keeps the entry and the mirror holds the badge data the owner answered (mac_arch:32)', async () => {
     library.set(
       APP_ID,
       makeEntry({
@@ -12297,29 +12365,23 @@ describe('SteamGame.forceUninstall()', () => {
         mac_arch: '32'
       })
     )
+    steamLibFake.reply('steamlib_install_clear', () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry: makeEntry({
+        title: 'Old 32-bit Game',
+        is_installed: false,
+        install: {},
+        mac_arch: '32'
+      })
+    }))
 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.forceUninstall()
 
-    // Badge data survives in the Map
+    // Never a delete: the owner answered the kept entry, and the mirror holds it with its badge data.
+    expect(steamLibFake.callsOn('steamlib_install_clear')).toHaveLength(1)
     expect(library.get(APP_ID)?.mac_arch).toBe('32')
     expect(library.get(APP_ID)?.is_installed).toBe(false)
-
-    // Persist happened (GAP-17-BOTTLE-STORE-DIVERGENCE class)
-    expect(steamLibraryStore.set).toHaveBeenCalledWith(
-      'games',
-      expect.any(Array)
-    )
-
-    // The pushed payload carries the badge data
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({
-        app_name: APP_ID,
-        is_installed: false,
-        mac_arch: '32'
-      })
-    )
   })
 
   it('R5 (D-17, 34.13-14): forceUninstall() does NOT clear the forced verdict — the bits were never removed', async () => {
@@ -12406,14 +12468,13 @@ describe('promptI386Recovery() — MAC32-03 i386 recovery (CONTEXT D-6)', () => 
     await macArch.promptI386Recovery(steamTestDeps, APP_ID)
 
     expect(dialogShowMessageBox).toHaveBeenCalledTimes(1)
-    // forceUninstall(): kept in the in-memory library, marked not-installed
-    // (keep-entry — recovery no longer orphans the game) + pushed not-installed
+    // forceUninstall(): the owner's install_clear op (keep-entry — recovery no longer orphans the game; Rust pushes
+    // the not-installed entry), and the mirror holds the entry it answered
+    expect(steamLibFake.callsOn('steamlib_install_clear')).toEqual([
+      { channel: 'steamlib_install_clear', args: [{ appId: APP_ID }] }
+    ])
     expect(library.has(APP_ID)).toBe(true)
     expect(library.get(APP_ID)?.is_installed).toBe(false)
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID, is_installed: false })
-    )
     // install(): routes through the bottle (mac_arch:'32' → isBottleEligible())
     expect(shellOpenExternal).not.toHaveBeenCalled()
     expect(installBottleNative).toHaveBeenCalledTimes(1)
