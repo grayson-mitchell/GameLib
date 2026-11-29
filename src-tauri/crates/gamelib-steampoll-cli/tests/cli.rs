@@ -162,5 +162,5 @@ fn every_shipped_timeline_replays() {
             count += 1;
         }
     }
-    assert!(count >= 31, "found {count} timelines");
+    assert!(count >= 29, "found {count} timelines");
 }
