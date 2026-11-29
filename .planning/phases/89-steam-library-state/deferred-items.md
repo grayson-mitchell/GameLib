@@ -27,3 +27,17 @@
   not rustfmt-shaped and `gen:ipc-contract` does not format it. The CI gate for that file is `pnpm check:ipc-contract`. The
   hand-written shell files 89-12 touched (`steamlib_dispatch.rs`, `rust_dispatch.rs`) pass `rustfmt --check`, and
   `cargo fmt -p gamelib-steamlib --check` passes.
+
+## From 89-15 (out of scope, not caused by that plan)
+
+- `src/backend/storeManagers/steam/bridge/drm/__tests__/valveClient.test.ts` fails "rejects a symlink entry" on this checkout
+  (`Expected substring: "regular file"`, received `unzip extraction failed`): the host `unzip` refuses the fixture archive before
+  the symlink check is reached. It touches neither the library mirror nor the poll handler. Found while running
+  `pnpm exec jest src/backend/storeManagers/steam`.
+- `pnpm find-deadcode` (the knip ratchet) fails at HEAD on one finding 89-15 did not cause:
+  `types | src/common/types/sidecarTransport.ts | transport.RustSteamLibChannel`. The type was added by 89-12
+  (`0e5840825`) and nothing imports it; 89-16 to 89-19 may use it for the shims, otherwise drop the export or tag it `@public`.
+  The two findings 89-15 did cause (`GOLDEN_ROOT` in the oracle harness, once the poll-events oracle that imported it was
+  deleted, and the `SteamLibraryUpdateChange` type) were fixed in its Task 3 commit.
+- `meta/__tests__/rustTestWorkflow.test.ts` fails "rejects a workflow whose step is conditional" (a predicate test over
+  `.github/workflows`); `.github` is untouched by Phase 89 work. Found with `pnpm exec jest src/backend/__tests__ src/common meta`.
