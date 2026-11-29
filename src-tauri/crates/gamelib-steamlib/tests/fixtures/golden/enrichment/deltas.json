@@ -1,0 +1,4 @@
+{
+	"enrichment--absent-entry": "D-10. The TS enrichOnce does library.set(appId, game) and pushes it whether or not the library holds the app, so enrichment creates an entry from the caller's copy. The owner never fabricates an entry: apply_enrichment on an absent appId changes nothing and pushes nothing. The Refresh is what adds an owned game.",
+	"enrichment--install-moved-during-fetch": "D-10, RESEARCH Pitfall 3. The game steamcm_store_enrich returns was built from the entry read before the fetch, and the TS writes it whole over the live entry, reverting an install that landed meanwhile and pushing the revert. The owner merges only the owner_meta keys, so the live install group is kept. The reference is the TS entry with the live entry's is_installed and install."
+}

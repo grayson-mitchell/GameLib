@@ -78,12 +78,36 @@ fn merge_owner_meta(current: &Obj, result: &Obj) -> Obj {
     out
 }
 
+/// The Refresh's strip (`strip_invalid_optional`) applied to the owner_meta keys of an entry the owner
+/// already holds. The other keys are the entry's own and are not the Refresh's to rewrite, so they stay
+/// exactly as they are, in the same place. (The TS stripped everything it wrote, install fields
+/// included; the install fields it wrote came from Rust's assembler and were valid, so nothing can
+/// differ.)
+fn strip_owner_meta(merged: &Json) -> Json {
+    let stripped = strip_invalid_optional(merged);
+    let (Json::Obj(own), Json::Obj(clean)) = (merged, &stripped) else {
+        return stripped;
+    };
+    let mut out = Obj::new();
+    for (key, value) in own.iter() {
+        if is_owner_meta_key(key) {
+            if let Some(kept) = clean.get(key) {
+                out.insert_js(key.clone(), kept.clone());
+            }
+        } else {
+            out.insert_js(key.clone(), value.clone());
+        }
+    }
+    Json::Obj(out)
+}
+
 impl Owner {
     /// Applies one Refresh result. One lock, one rev, one coalesced `steam_library` write and one
     /// `steam_sync` `syncedAt` write; every entry is pushed in result order after the lock is released.
     ///
     /// Each stored entry is truncated to the string bound (D-08) and then stripped of undeclared keys and
-    /// rejected optional members, in that order, as the TS strip over the steam GameInfo schema does.
+    /// rejected optional members, in that order, as the TS strip over the steam GameInfo schema does. The
+    /// strip of an entry the owner already holds covers its owner_meta keys only.
     /// An item that is not an object or has no appId is dropped.
     pub fn apply_refresh(&self, input: RefreshInput) -> RefreshReply {
         let mut to_log = Vec::new();
@@ -102,6 +126,7 @@ impl Owner {
                     continue;
                 };
                 let held = st.entries.get(&app_id).map(|slot| &slot.entry);
+                let is_held = matches!(held, Some(Json::Obj(_)));
                 let mut merged = match held {
                     Some(Json::Obj(current)) => Json::Obj(merge_owner_meta(current, result)),
                     _ => {
@@ -111,7 +136,11 @@ impl Owner {
                 };
                 let cut = clamp_entry(&mut merged);
                 Self::note_clamped(&mut st, &app_id, cut, &mut to_log);
-                let clean = strip_invalid_optional(&merged);
+                let clean = if is_held {
+                    strip_owner_meta(&merged)
+                } else {
+                    strip_invalid_optional(&merged)
+                };
                 // An entry whose value did not change keeps the rev it had.
                 let kept = st
                     .entries

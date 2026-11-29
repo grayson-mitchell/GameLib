@@ -1,0 +1,3 @@
+{
+	"refresh_apply--install-unchanged-keeps-rust-fields": "D-10. A Refresh never writes an install key onto an entry the owner holds. The TS took Rust's install object whenever the install inputs had not moved since the snapshot (here a size Rust formatted as 2 MiB over the 1 MiB the poll wrote); the owner keeps the object the polls wrote. In practice the two agree, because the same poll feeds both, and when they do not the install poll is the authority: the next poll for that ACF rewrites the group. The reference for the replay is the TS state with the install object the owner held before the Refresh."
+}

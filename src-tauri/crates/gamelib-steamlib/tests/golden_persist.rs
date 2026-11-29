@@ -3,10 +3,9 @@
 //! string over the entry bound, the TS drops it on a Refresh and writes it as it came on an install
 //! event).
 //!
-//! The persist goldens drive three TS ops. `pollInstalled` is replayed through the real
-//! `install_set`. `refreshApply` is the Refresh apply of a later plan: its entries are rebuilt here from
-//! the recorded input (truncate, then strip, as D-08 orders them) and handed to `replace_entries`.
-//! `markNativeInstallStarted` is the resume group's op, also a later plan: the recorded post-state is
+//! The persist goldens drive three TS ops. `pollInstalled` is replayed through the real `install_set`
+//! and `refreshApply` through the real `apply_refresh` (which truncates, then strips, as D-08 orders
+//! them). `markNativeInstallStarted` is the resume group's op, also a later plan: the recorded post-state is
 //! handed to `replace_entries` with the `Immediate` class, which is the persistence behaviour this
 //! file pins. What is compared is always the owner's entries and the bytes on disk.
 
@@ -15,10 +14,11 @@ mod common;
 use std::time::Duration;
 
 use common::*;
-use gamelib_steamlib::entry::{clamp_entry, strip_invalid_optional, STRING_MAX_CODE_POINTS};
+use gamelib_steamlib::entry::STRING_MAX_CODE_POINTS;
 use gamelib_steamlib::groups::{AcfSource, InstallFields};
 use gamelib_steamlib::owner::HostPlatform;
 use gamelib_steamlib::persist::PersistClass;
+use gamelib_steamlib::refresh::RefreshInput;
 use gamelib_store::json::{Json, Obj};
 
 /// The cases the TS oracle ran with `freshStores`: the library Map was seeded but no store file
@@ -98,17 +98,11 @@ fn replay(id: &str, case: &Json, handle: tokio::runtime::Handle, deltas: &[Strin
             );
         }
         "refreshApply" => {
-            let games: Vec<Json> = jarr(input, "games")
-                .iter()
-                .map(|g| {
-                    let mut g = g.clone();
-                    clamp_entry(&mut g);
-                    strip_invalid_optional(&g)
-                })
-                .collect();
             expected_games = Some(jarr(input, "games").iter().map(truncated).collect());
-            owner.replace_entries(games, PersistClass::Coalesced);
-            owner.set_synced_at(PINNED_NOW_MS);
+            owner.apply_refresh(RefreshInput {
+                entries: jarr(input, "games").to_vec(),
+                synced_at_ms: PINNED_NOW_MS,
+            });
         }
         "pollInstalled" => {
             let event = input.get("event").expect("event");

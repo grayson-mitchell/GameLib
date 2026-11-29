@@ -10,6 +10,11 @@
 //!
 //! `steam_metadata` is the TS's until Phase 90, so its bytes and the `{written, staleSkipped}` reply are
 //! not compared here.
+//!
+//! A case named in a slice's `deltas.json` is one the owner deliberately does not reproduce. Its
+//! expectation is built independently of the code under test and the bytes must differ from the TS's.
+//! `golden/enrichment` replays the same way: a reply the TS applied is one the owner applies through
+//! `apply_enrichment`; whether a reply was stale is the TS's decision (it compares `steam_metadata`).
 
 mod common;
 
@@ -189,7 +194,16 @@ async fn replay_case(id: &str, case: &Json, is_delta: bool) -> usize {
         let input = step.get("input").expect("input");
         move_state_mid_refresh(&owner, input);
         let held_before = owner.snapshot().0;
-        // What the polls pushed meanwhile is not the Refresh's.
+        // What the polls pushed meanwhile is not the Refresh's. Settle what they wrote, too.
+        assert!(
+            owner.flush(std::time::Duration::from_secs(10)),
+            "{id}: step {n}: poll flush"
+        );
+        let text_before: std::collections::HashMap<&str, Option<String>> =
+            ["steam_library", "steam_sync"]
+                .into_iter()
+                .map(|name| (name, fx.file_text(name)))
+                .collect();
         fx.recording.take_emits();
         counts.library.store(0, Ordering::SeqCst);
         counts.sync.store(0, Ordering::SeqCst);
@@ -264,17 +278,28 @@ async fn replay_case(id: &str, case: &Json, is_delta: bool) -> usize {
             assert_eq!(sent, golden_pushes, "{id}: step {n}: the TS pushes");
         }
 
-        // One coalesced write of each file.
-        assert_eq!(
-            counts.library.load(Ordering::SeqCst),
-            ts_writes_to(step, "store_cache/steam_library"),
-            "{id}: step {n}: writes of steam_library"
-        );
-        assert_eq!(
-            counts.sync.load(Ordering::SeqCst),
-            ts_writes_to(step, "store_cache/steam_sync"),
-            "{id}: step {n}: writes of steam_sync"
-        );
+        // One coalesced write of each file. The store skips a write that would leave the bytes as they
+        // are (the same result applied twice), so a file whose bytes did not move saw none, where the TS
+        // wrote it again.
+        for (name, store, seen) in [
+            (
+                "steam_library",
+                "store_cache/steam_library",
+                &counts.library,
+            ),
+            ("steam_sync", "store_cache/steam_sync", &counts.sync),
+        ] {
+            let want = if fx.file_text(name) == text_before[name] {
+                0
+            } else {
+                ts_writes_to(step, store)
+            };
+            assert_eq!(
+                seen.load(Ordering::SeqCst),
+                want,
+                "{id}: step {n}: writes of {name}"
+            );
+        }
 
         let sha = step.get("fileSha256").expect("fileSha256");
         for name in ["steam_library", "steam_sync"] {
@@ -294,6 +319,7 @@ async fn replay_case(id: &str, case: &Json, is_delta: bool) -> usize {
     compared
 }
 
+/// The tracer on its own, so a failure names the point of the plan before the corpus runs.
 #[tokio::test]
 async fn the_tracer_keeps_the_install_that_landed_during_the_refresh() {
     let cases = slice_cases("refresh_apply");
@@ -307,4 +333,172 @@ async fn the_tracer_keeps_the_install_that_landed_during_the_refresh() {
     let step = &jarr(case, "steps")[0];
     let after = step.get("entryAfter").expect("entryAfter");
     assert_eq!(after.get("is_installed"), Some(&Json::Bool(true)));
+}
+
+#[tokio::test]
+async fn golden_refresh_apply_replays_every_recorded_case() {
+    let cases = slice_cases("refresh_apply");
+    let (count, floor) = manifest("refresh_apply");
+    assert_eq!(cases.len() as u64, count, "every recorded case is a file");
+    assert!(
+        cases.len() as u64 >= floor,
+        "{} cases, the floor is {floor}",
+        cases.len()
+    );
+    let deltas = delta_ids("refresh_apply");
+    for id in &deltas {
+        assert!(
+            cases.iter().any(|(c, _)| c == id),
+            "deltas.json names a case that does not exist: {id}"
+        );
+    }
+    let mut compared = 0;
+    for (id, case) in &cases {
+        let steps = replay_case(id, case, deltas.contains(id)).await;
+        assert_eq!(
+            steps,
+            jarr(case, "steps").len(),
+            "{id}: every step compared"
+        );
+        compared += 1;
+    }
+    report(&format!(
+        "golden refresh_apply: compared {compared} floor {floor}"
+    ));
+}
+
+/// The last scripted reply that carries a game: the one the TS wrote when it did write.
+fn applied_game(input: &Json) -> Option<&Json> {
+    jarr(input, "replies")
+        .iter()
+        .rev()
+        .filter_map(|r| r.get("reply")?.get("result"))
+        .find(|r| matches!(jopt_str(r, "kind"), Some("enriched" | "delisted")))
+        .and_then(|r| r.get("game"))
+}
+
+/// Replays one enrichment case. Every case has one step.
+async fn replay_enrichment(id: &str, case: &Json, is_delta: bool) {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let (library, synced_at) = seed_of(case);
+    fx.seed(&library, synced_at);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let steps = jarr(case, "steps");
+    assert_eq!(steps.len(), 1, "{id}: one step");
+    let step = &steps[0];
+    let input = step.get("input").expect("input");
+    let app_id = jstr(input, "appId");
+
+    // What landed while the fetch ran: an install poll writing the live entry.
+    let mut live_entry: Option<Json> = None;
+    for reply in jarr(input, "replies") {
+        if let Some(Json::Arr(entries)) = reply.get("liveEntries") {
+            for entry in entries {
+                live_set(&owner, entry);
+                live_entry = Some(entry.clone());
+            }
+        }
+    }
+    fx.recording.take_emits();
+
+    let golden_pushes: Vec<Value> = jarr(step, "emits")
+        .iter()
+        .filter(|e| jstr(e, "channel") == "pushGameToLibrary")
+        .map(|e| jarr(e, "args")[0].clone().to_value())
+        .collect();
+    if !golden_pushes.is_empty() {
+        let game = applied_game(input).expect("a push means the TS applied a game");
+        owner.apply_enrichment(app_id, game.clone());
+    }
+    assert!(
+        !owner.is_dirty(),
+        "{id}: enrichment persists nothing (copied quirk)"
+    );
+    assert_eq!(owner.persist_writes(), 0, "{id}: no library write");
+
+    let golden_after = step.get("entryAfter").expect("entryAfter");
+    let (want_after, want_pushes): (Option<Json>, Vec<Value>) = if !is_delta {
+        let after = match golden_after {
+            Json::Null => None,
+            other => Some(other.clone()),
+        };
+        (after, golden_pushes.clone())
+    } else if id.ends_with("absent-entry") {
+        // The TS creates the entry from the caller's copy; the owner never fabricates one.
+        (None, Vec::new())
+    } else if id.ends_with("install-moved-during-fetch") {
+        // The TS writes the game built before the fetch over the live entry and reverts the install;
+        // the owner keeps the live install group. The reference is the TS entry with the live entry's
+        // install keys.
+        let live = live_entry.expect("the case moves the install during the fetch");
+        let mut want = golden_after.clone();
+        if let (Json::Obj(w), Json::Obj(l)) = (&mut want, &live) {
+            for key in ["is_installed", "install"] {
+                w.insert_js(key, l.get(key).expect("live install key").clone());
+            }
+        }
+        let push = vec![want.to_value()];
+        (Some(want), push)
+    } else {
+        panic!("{id}: a delta without a reference");
+    };
+    assert_eq!(owner.get(app_id), want_after, "{id}: entry");
+    let got_pushes: Vec<Value> = fx
+        .recording
+        .take_emits()
+        .into_iter()
+        .map(|(channel, args)| {
+            assert_eq!(
+                channel, "pushGameToLibrary",
+                "{id}: only the entry is pushed"
+            );
+            args[0].clone()
+        })
+        .collect();
+    assert_eq!(got_pushes, want_pushes, "{id}: pushes");
+    if is_delta {
+        assert_ne!(
+            Some(owner.get(app_id)),
+            Some(match golden_after {
+                Json::Null => None,
+                other => Some(other.clone()),
+            }),
+            "{id}: a named delta must differ from the TS"
+        );
+    }
+
+    // The TS persists no library bytes for enrichment, and neither does the owner.
+    let sha = step.get("fileSha256").expect("fileSha256");
+    for name in ["steam_library", "steam_sync"] {
+        let want = jopt_str(sha, name).map(str::to_string);
+        let got = fx.file_text(name).map(|t| sha256_hex(&t));
+        assert_eq!(got, want, "{id}: bytes of {name}");
+    }
+}
+
+#[tokio::test]
+async fn golden_enrichment_replays_every_recorded_case() {
+    let cases = slice_cases("enrichment");
+    let (count, floor) = manifest("enrichment");
+    assert_eq!(cases.len() as u64, count, "every recorded case is a file");
+    assert!(
+        cases.len() as u64 >= floor,
+        "{} cases, the floor is {floor}",
+        cases.len()
+    );
+    let deltas = delta_ids("enrichment");
+    for id in &deltas {
+        assert!(
+            cases.iter().any(|(c, _)| c == id),
+            "deltas.json names a case that does not exist: {id}"
+        );
+    }
+    let mut compared = 0;
+    for (id, case) in &cases {
+        replay_enrichment(id, case, deltas.contains(id)).await;
+        compared += 1;
+    }
+    report(&format!(
+        "golden enrichment: compared {compared} floor {floor}"
+    ));
 }
