@@ -1,0 +1,213 @@
+/**
+ * Phase 89 delete gate (89-15, SC2, SC4, D-27): the Steam library's state events are applied in Rust, in process, by
+ * `StateSink for Owner`, and the sidecar reads the library as a mirror of the owner. The Phase 80 `steamPollStateEvent`
+ * handler, its registration, its ack and its outbox are gone for good. Fails if a deleted file comes back or an
+ * identifier of the old event path returns in code.
+ *
+ * Later Phase 89 plans (89-16 to 89-19, 89-20) extend DELETED and FORBIDDEN as each converts or deletes its TS. The
+ * event path's fixtures stay: `golden/poll_events` and the poll timelines are replayed by Rust, and the TS oracle that
+ * recorded them is deleted with the handler it drove.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, relative } from 'path'
+
+const ROOT = join(__dirname, '..', '..', '..')
+
+const DELETED = [
+  'src/backend/sidecar/steamPollEventRegistration.ts',
+  'src/backend/sidecar/__tests__/steamPollEventRegistration.test.ts',
+  'src/backend/sidecar/__tests__/steamPollStateEventParity.test.ts',
+  'src/backend/__tests__/oracle/steamLibPollEvents.oracle.test.ts',
+  'src-tauri/crates/gamelib-steampoll/tests/fixtures/state-events.json'
+]
+
+/** The event path's names, matched as whole words: `DIALOG_ACK_TIMEOUT_MS` and `DisplayAckReply` are not these. */
+const FORBIDDEN = [
+  'steamPollStateEvent',
+  'registerSteamPollEventFlows',
+  'PollAckReply',
+  'AckReply',
+  'Outbox',
+  'ACK_TIMEOUT_MS',
+  'STATE_EVENT_INVOKE_BOUND'
+]
+
+/** What must survive the deletions: the Rust replay's fixtures and the two frame listeners. */
+const KEPT = [
+  'src-tauri/crates/gamelib-steamlib/tests/golden_poll_events.rs',
+  'src-tauri/crates/gamelib-steamlib/tests/fixtures/golden/poll_events',
+  'src-tauri/crates/gamelib-steampoll/tests/fixtures/timelines',
+  'src/backend/storeManagers/steam/mirror/SteamLibraryMirror.ts',
+  'src/backend/storeManagers/steam/mirror/oneWayFrames.ts'
+]
+
+/**
+ * Files that name the forbidden identifiers by design, each with its reason. This file and the Phase 80 gate list
+ * them to forbid them; `tauriShellSource.test.ts` pins the shell's absence of the same names (89-14, T-89-22) as
+ * strings it searches the shell source for.
+ */
+const EXEMPT = [
+  'src/backend/__tests__/steamLibPortComplete.test.ts',
+  'src/backend/__tests__/steamPollsPortComplete.test.ts',
+  'src/backend/__tests__/tauriShellSource.test.ts'
+]
+
+/**
+ * Floor on files scanned (D-05). The walk read 3131 files at 89-15 (after the deletions below); the floor sits under
+ * that so the TS the later Phase 89 plans delete cannot trip it, and a mis-rooted walk (which reads none) still does.
+ * Never lower.
+ */
+const SCANNED_FILES_FLOOR = 3000
+
+const SCAN_DIRS = ['src', 'meta', 'src-tauri/src', 'src-tauri/crates']
+
+const SKIPPED_DIRS = new Set(['node_modules', 'target', '.git'])
+
+function walk(dir: string, out: string[]): void {
+  if (!existsSync(dir)) return
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIPPED_DIRS.has(e.name)) continue
+    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that
+    // lists the file and then reads it after the unlink died with ENOENT under full-suite load.
+    if (e.name.includes('.__probe__.')) continue
+    const full = join(dir, e.name)
+    if (e.isDirectory()) walk(full, out)
+    else if (/\.(ts|tsx|rs)$/.test(e.name)) out.push(full)
+  }
+}
+
+/**
+ * Drops `//` line comments (`///`, `//!` too) and block comments. A string literal is copied through, so a quoted
+ * identifier still counts and a URL in a string does not start a comment. Good enough for `.ts`, `.tsx` and `.rs`
+ * for a whole-word scan; a lifetime or a char literal that holds a quote is handled for Rust.
+ */
+function stripComments(src: string): string {
+  const out: string[] = []
+  const n = src.length
+  let i = 0
+  while (i < n) {
+    const c = src.charAt(i)
+    const next = src.charAt(i + 1)
+    if (c === '/' && next === '/') {
+      while (i < n && src.charAt(i) !== '\n') i++
+      continue
+    }
+    if (c === '/' && next === '*') {
+      i += 2
+      while (i < n && !(src.charAt(i) === '*' && src.charAt(i + 1) === '/')) i++
+      i += 2
+      continue
+    }
+    if (c === '"' || c === '`') {
+      let j = i + 1
+      while (j < n && src.charAt(j) !== c) j += src.charAt(j) === '\\' ? 2 : 1
+      out.push(src.slice(i, j + 1))
+      i = j + 1
+      continue
+    }
+    if (c === "'") {
+      // A TS string, a Rust char literal or a lifetime: a literal closes on the same line, a lifetime does not.
+      const lit = /^'(?:\\.[^'\n]*|[^\\'\n]*)'/.exec(src.slice(i, i + 4096))
+      if (lit) {
+        out.push(lit[0])
+        i += lit[0].length
+        continue
+      }
+    }
+    out.push(c)
+    i++
+  }
+  return out.join('')
+}
+
+const wholeWord = (word: string): RegExp => new RegExp(`\\b${word}\\b`)
+
+describe('steam library port complete (Phase 89 delete gate)', () => {
+  const files: string[] = []
+  for (const d of SCAN_DIRS) walk(join(ROOT, d), files)
+  const rel = (f: string): string => relative(ROOT, f).split('\\').join('/')
+  const scanned = files.filter((f) => !EXEMPT.includes(rel(f)))
+
+  it.each(DELETED)('%s stays deleted', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(false)
+  })
+
+  it('no identifier of the deleted event path remains in code (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of scanned) {
+      const code = stripComments(readFileSync(f, 'utf8'))
+      for (const word of FORBIDDEN) {
+        if (wholeWord(word).test(code)) hits.push(`${rel(f)}: ${word}`)
+      }
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('every exemption exists, so a rename cannot hide a file from the scan', () => {
+    for (const p of EXEMPT) expect(existsSync(join(ROOT, p))).toBe(true)
+  })
+
+  it.each(KEPT)('%s is kept', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(true)
+  })
+
+  it('the scan can fail: an identifier in code is caught, in a comment is not, in a string is', () => {
+    const code = 'const f = registerSteamPollEventFlows\nlet o: Outbox'
+    const comment =
+      '// steamPollStateEvent was removed in 89-15\n/* PollAckReply */\n//! AckReply'
+    const quoted = "ipc.handle('steamPollStateEvent', h)"
+    for (const word of ['registerSteamPollEventFlows', 'Outbox']) {
+      expect(wholeWord(word).test(stripComments(code))).toBe(true)
+    }
+    for (const word of ['steamPollStateEvent', 'PollAckReply', 'AckReply']) {
+      expect(wholeWord(word).test(stripComments(comment))).toBe(false)
+    }
+    expect(wholeWord('steamPollStateEvent').test(stripComments(quoted))).toBe(
+      true
+    )
+  })
+
+  it('whole words only: the dialog ack and a longer name are not the old event path', () => {
+    for (const lookalike of [
+      'DIALOG_ACK_TIMEOUT_MS',
+      'DisplayAckReply',
+      'OutboxRow',
+      'PollAckReplyKind',
+      'MAX_STATE_EVENT_INVOKE_BOUND'
+    ]) {
+      expect(FORBIDDEN.some((w) => wholeWord(w).test(lookalike))).toBe(false)
+    }
+  })
+
+  it('anti-vacuity: the walk scanned a real tree', () => {
+    assertAtOrAboveFloor(
+      'steamLibPortComplete files',
+      scanned.length,
+      SCANNED_FILES_FLOOR
+    )
+    expect(scanned.length).toBeGreaterThanOrEqual(SCANNED_FILES_FLOOR)
+    for (const d of SCAN_DIRS) {
+      expect(scanned.some((f) => rel(f).startsWith(`${d}/`))).toBe(true)
+    }
+  })
+
+  it('empty-input (D-05): an empty directory walks no files and fails the scan floor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steamlib-port-complete-'))
+    try {
+      const found: string[] = []
+      walk(dir, found)
+      expect(found).toHaveLength(0)
+      expect(() =>
+        assertAtOrAboveFloor(
+          'steamLibPortComplete files',
+          found.length,
+          SCANNED_FILES_FLOOR
+        )
+      ).toThrow(/steamLibPortComplete files/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -10,7 +10,8 @@
  *                                     timeout or failure, the estimate carry-over,
  *   - `invalidateSteamUpdateState`    the cache eviction the install and update flows call,
  *   - the cache's `setEstimate`       what `estimateBridgeUpdate` writes once it has an estimate,
- *   - the `updateDone` state event    the real `steamPollStateEvent` handler, which evicts the entry.
+ *   (The `updateDone` state event, which the Phase 80 handler turned into an eviction, is applied in Rust since
+ *   89-14 and the handler is deleted (89-15, SC2): its three cases are retired and keep their goldens.)
  *
  * What is scripted (and recorded, so the Rust replay can script the same):
  *   - the ACF update fields of each app: `steampoll_acf_read_update` answers a registered (native) read
@@ -33,7 +34,6 @@
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { SteamGameInfo } from 'common/types/steam'
-import type { SteamPollStateEvent } from 'common/types/ipc/sidecarInternal'
 import {
   RUST_STEAMPOLL_ACF_READ_UPDATE,
   RUST_STEAMPOLL_ACF_READ_UPDATE_FROM_DIR
@@ -52,7 +52,6 @@ import {
   type SteamUpdateEstimate,
   type SteamUpdateState
 } from 'backend/storeManagers/steam/updateDetection'
-import { registerSteamPollEventFlows } from 'backend/sidecar/steamPollEventRegistration'
 import { createTestSteamBottle } from 'backend/testUtils/testSteamBottle'
 import {
   GATE_TAGS,
@@ -61,6 +60,7 @@ import {
   expectEmptyCasesToFail,
   normalisePaths,
   plain,
+  retiredCases,
   seedSteamLibraryState,
   steamLibGoldenMode,
   syncManifest,
@@ -125,6 +125,7 @@ type Op =
   | { op: 'detect'; appIds?: string[]; force?: boolean; timeoutMs?: number }
   | { op: 'invalidate'; appId: string }
   | { op: 'setEstimate'; appId: string; estimate: SteamUpdateEstimate }
+  /** Drove the Phase 80 handler, deleted in 89-15: the cases that use it are retired, and this is their golden's input. */
   | { op: 'updateDone'; appId: string; completed: boolean }
 
 interface UpdateStep {
@@ -711,29 +712,6 @@ interface PicsCall {
   rest: unknown[]
 }
 
-type Handle = (ev: SteamPollStateEvent) => Promise<unknown>
-
-/** Installs the real `steamPollStateEvent` handler on a capturing registry. */
-function captureHandle(deps: ManagerDeps): Handle {
-  let captured:
-    | ((event: unknown, ...args: unknown[]) => Promise<unknown>)
-    | undefined
-  registerSteamPollEventFlows({
-    ipc: {
-      handle: ((channel: string, fn: typeof captured) => {
-        if (channel !== 'steamPollStateEvent') {
-          throw new Error(`unexpected channel registered: ${channel}`)
-        }
-        captured = fn
-      }) as never
-    },
-    manager: () => deps
-  })
-  if (!captured) throw new Error('steamPollStateEvent was never registered')
-  const handle = captured
-  return (ev) => handle(null, ev)
-}
-
 const EMPTY_PICS: PicsScript = { kind: 'answer', builds: {} }
 
 /** A fixed, plain copy of a cache entry (`undefined` fields drop out), or `null` when absent. */
@@ -827,9 +805,6 @@ async function runUpdateCase(c: UpdateCase): Promise<unknown> {
     seedSteamLibraryState(deps, seed)
     const cache = deps.steamInstallRuntime.updateStates
     const tracked = c.library.map((g) => g.app_name)
-    const handle = c.steps.some((s) => s.op.op === 'updateDone')
-      ? captureHandle(deps)
-      : undefined
     p.takeRecorded()
 
     const cacheOf = () =>
@@ -875,16 +850,10 @@ async function runUpdateCase(c: UpdateCase): Promise<unknown> {
           case 'setEstimate':
             cache.setEstimate(op.appId, op.estimate)
             break
-          case 'updateDone': {
-            if (!handle) throw new Error('the handler was not registered')
-            await handle({
-              kind: 'updateDone',
-              appId: op.appId,
-              completed: op.completed,
-              seq: i + 1
-            })
-            break
-          }
+          case 'updateDone':
+            throw new Error(
+              'updateDone drove the Phase 80 handler, which is deleted; its case is retired'
+            )
         }
         await settle()
         const { emits, rust } = p.takeRecorded()
@@ -1004,9 +973,30 @@ async function recordedOf(id: string): Promise<RecordedStep[]> {
     .steps
 }
 
+/**
+ * Cases whose TS recorder drove code that no longer exists (89-15). Each keeps its golden file and its manifest row,
+ * which the Rust replay still compares; only the TS run is skipped.
+ */
+const RETIRED = retiredCases(SLICE, [
+  'updates--update-done-invalidates',
+  'updates--update-done-not-completed-invalidates',
+  'updates--update-done-keeps-other-apps'
+])
+
 describe('steam update-cache oracle', () => {
-  it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+  it.each(
+    CASES.filter((c) => !RETIRED.has(c.id)).map((c) => [c.id, c] as const)
+  )('%s', async (_id, c) => {
     writeOrCompareGolden(SLICE, c.id, await runUpdateCase(c), MODE)
+  })
+
+  it('retires exactly the cases that use the deleted handler, each still in the list', () => {
+    const ids = CASES.map((c) => c.id)
+    for (const id of RETIRED) expect(ids).toContain(id)
+    const usingHandler = CASES.filter((c) =>
+      c.steps.some((s) => s.op.op === 'updateDone')
+    ).map((c) => c.id)
+    expect([...RETIRED].sort()).toEqual(usingHandler.sort())
   })
 
   it('has a case list at or above the floor, one golden per case, and a manifest that agrees', () => {
@@ -1297,27 +1287,5 @@ describe('steam update-cache oracle', () => {
       RecordedStep
     ]
     expect(noop.cacheAfter['2001']).toBeNull()
-  })
-
-  it('evicts on the updateDone event; only a completed update pushes the library entry', async () => {
-    const [, done, after] = (await recordedOf('update-done-invalidates')) as [
-      RecordedStep,
-      RecordedStep,
-      RecordedStep
-    ]
-    expect(done.cacheAfter['2001']).toBeNull()
-    expect(done.emits.map((e) => e.channel)).toEqual(['pushGameToLibrary'])
-    expect(after.observe?.pics.outcome).toBe('answer')
-    const [, notDone] = (await recordedOf(
-      'update-done-not-completed-invalidates'
-    )) as [RecordedStep, RecordedStep]
-    expect(notDone.cacheAfter['2001']).toBeNull()
-    expect(notDone.emits).toEqual([])
-    const [, other] = (await recordedOf('update-done-keeps-other-apps')) as [
-      RecordedStep,
-      RecordedStep
-    ]
-    expect(other.cacheAfter['2001']).toBeNull()
-    expect(other.cacheAfter['2003']?.state).toBe('stale')
   })
 })

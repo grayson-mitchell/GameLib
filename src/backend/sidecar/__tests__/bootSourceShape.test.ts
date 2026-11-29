@@ -206,7 +206,8 @@ describe('66.1 MH-3: registrations take slices', () => {
   it('no registration value-imports a singleton, a stores module or a legacy accessor', () => {
     // 25 -> 24 (Phase 87 Plan 36): `wineToolsFlowRegistration.ts` is deleted.
     // 24 -> 23 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
-    expect(allFiles.length).toBeGreaterThanOrEqual(23)
+    // 23 -> 22 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
+    expect(allFiles.length).toBeGreaterThanOrEqual(22)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

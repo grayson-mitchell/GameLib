@@ -107,7 +107,6 @@ import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerEosOverlayFlows } from './eosOverlayFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
 import { registerDepotHostFlows } from './depotHostRegistration'
-import { registerSteamPollEventFlows } from './steamPollEventRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import type { GameCommandSource } from '../services/gameCommandFacts'
@@ -499,12 +498,6 @@ export function registerHandlers(deps: {
   registerDepotHostFlows({
     ipc,
     depotJobs: deps.services.steamInstallRuntime.depotJobs
-  })
-  // Phase 80 Plan 11 (D-02): shell-originated state events the Rust steam poll sends to change
-  // sidecar-owned state; own name, no ordering constraint relative to the calls above.
-  registerSteamPollEventFlows({
-    ipc,
-    manager: () => managerDepsFromServices(deps.services)
   })
   // The store layer last: the root's change channel bound to the one renderer push site and the
   // shell's mirror-event answers routed to the root's cells (85-21: the renderer's writes are

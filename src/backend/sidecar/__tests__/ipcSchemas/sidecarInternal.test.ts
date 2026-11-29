@@ -81,31 +81,6 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [{ jobId: '', appId: '480', depotId: '481', manifestId: '1' }]
     ]
   },
-  steamPollStateEvent: {
-    valid: [
-      [
-        {
-          kind: 'installed',
-          appId: '480',
-          seq: 1,
-          source: 'native',
-          installPath: '/g/480',
-          sizeOnDisk: '1024',
-          buildid: null
-        }
-      ],
-      [{ kind: 'macArchVerdict', appId: '480', seq: 3, verdict: '64' }]
-    ],
-    invalid: [
-      [],
-      [{ kind: 'bogus', appId: '480', seq: 1 }],
-      // Phase 81 D-11: the boot re-arm is gone, so its event is no longer a kind.
-      [{ kind: 'rearmSettled', seq: 2, needsReconcile: true }],
-      [{ kind: 'installIncomplete', appId: 'abc', seq: 1 }],
-      [{ kind: 'installIncomplete', appId: '480', seq: 1, extra: 1 }],
-      [{ kind: 'macArchVerdict', appId: '480', seq: 3, verdict: '16' }]
-    ]
-  },
   // 88.2-18 / 88.2-20 / 88.3-08: the shell's ManagerHooks call, `[op, payload]`: 88.2's two ops carry `{ runner, appName }`,
   // each of the eight funnel ops (88.3-06) its own strict payload
   launchManagerCall: {
@@ -567,7 +542,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the eighteen channels with the right kind and caller', () => {
+  it('registers the seventeen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -577,7 +552,6 @@ describe('sidecarInternal schemas', () => {
       'depotManifestRequestCode',
       'depotJobEvent',
       'storeMirrorEvent',
-      'steamPollStateEvent',
       'launchManagerCall',
       'engineSelectionChanged',
       'steamLibraryChanged',
@@ -602,6 +576,6 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(18)
+    ).toBe(17)
   })
 })

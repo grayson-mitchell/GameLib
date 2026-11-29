@@ -94,68 +94,6 @@ const depotJobEvent = z.discriminatedUnion('kind', [
   })
 ])
 
-// Phase 80 (80-11): the Rust steampoll state events (gamelib-steampoll events.rs). Every event
-// carries the full resulting state and a monotonic seq; keep in lockstep with `StateEvent`.
-// 80-REVIEW C-WR-08: the bounds match what Rust can actually emit, not what a well-formed ACF
-// holds. `sizeOnDisk` and `buildid` are raw ACF strings Rust passes through unvalidated (an empty
-// or non-numeric SizeOnDisk is possible), and `installPath` is a steamapps dir joined with the
-// raw installdir. An event this schema rejects is re-sent by the shell every 10 s for the rest of
-// the session, so it must not be stricter than its producer. The handler sanitises the values.
-// steamPollStateEventParity.test.ts parses the crate's serialised fixture of every variant.
-const pollSource = z.enum(['native', 'bottle', 'bridge'])
-const pollBuildId = z.string().max(256).nullable().optional()
-const pollSizeOnDisk = z.string().max(256)
-const pollInstallPath = nonEmptyString(65536)
-const pollBase = { appId: numericId, seq: count }
-
-const steamPollStateEvent = z.discriminatedUnion('kind', [
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('installed'),
-    source: pollSource,
-    installPath: pollInstallPath,
-    sizeOnDisk: pollSizeOnDisk,
-    buildid: pollBuildId
-  }),
-  z.strictObject({ ...pollBase, kind: z.literal('installIncomplete') }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('updateDone'),
-    completed: z.boolean()
-  }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('uninstalled'),
-    source: pollSource,
-    survivor: z
-      .strictObject({
-        source: pollSource,
-        installPath: pollInstallPath,
-        sizeOnDisk: pollSizeOnDisk,
-        buildid: pollBuildId
-      })
-      .nullable()
-  }),
-  z.strictObject({ ...pollBase, kind: z.literal('bridgeUninstalled') }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('forcedWindowsViaBottleCleared')
-  }),
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('macArchVerdict'),
-    verdict: z.enum(['32', '64'])
-  }),
-  // Phase 81 D-07: Steam adopted (or has not adopted) a GameLib-written install. `signedIn` is
-  // the latest signed-in reading, null when unknown.
-  z.strictObject({
-    ...pollBase,
-    kind: z.literal('adoptionState'),
-    adopted: z.boolean(),
-    signedIn: z.boolean().nullable()
-  })
-])
-
 // Phase 85 (FND-06): what the shell tells the sidecar's mirror about a Rust-owned store, in the
 // host's rev order. Keep in lockstep with `store_dispatch.rs` (`reply`, `mirror_event_for`).
 // An answer to one sidecar store frame (`kind:"store"`) names the frame's `seq` as `originSeq` (a
@@ -496,8 +434,6 @@ export const sidecarInternalInvokeArgs = {
   // Shell-originated: the Rust depot job asks Node for a CDN token / manifest request code.
   depotCdnToken: z.tuple([depotCdnTokenRequest]),
   depotManifestRequestCode: z.tuple([depotManifestRequestCodeRequest]),
-  // Shell-originated: the Rust steam poll tells Node about sidecar-owned state changes (D-02).
-  steamPollStateEvent: z.tuple([steamPollStateEvent]),
   // Shell-originated: the Rust launch crate asks a TS manager for a game's title, to remove a game (88.2-18, 88.2-20, D-26) or
   // one of the funnel's eight hook ops (88.3-06, 88.3-08).
   launchManagerCall
@@ -533,7 +469,6 @@ export const sidecarInternalCallers = {
   depotManifestRequestCode: 'shell',
   depotJobEvent: 'shell',
   storeMirrorEvent: 'shell',
-  steamPollStateEvent: 'shell',
   launchManagerCall: 'shell',
   engineSelectionChanged: 'shell',
   steamLibraryChanged: 'shell',
@@ -543,9 +478,6 @@ export const sidecarInternalCallers = {
   runnerOutput: 'shell',
   runnerSpawned: 'shell'
 } as const
-
-/** One Rust steampoll state event, as validated off the wire. */
-export type SteamPollStateEvent = z.infer<typeof steamPollStateEvent>
 
 /** One `runnerOutput` frame, as validated off the wire. */
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>

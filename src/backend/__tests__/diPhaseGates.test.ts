@@ -269,7 +269,8 @@ describe('66.1 end state: no direct child_process', () => {
   it('finds the flow registrations', () => {
     // 24 -> 23 (Phase 87 Plan 36): `wineToolsFlowRegistration.ts` is deleted.
     // 23 -> 22 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 22)
+    // 22 -> 21 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 21)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {

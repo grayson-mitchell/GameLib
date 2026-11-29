@@ -1,0 +1,726 @@
+/**
+ * The Phase 89 survivor schedule (89-15, D-01, D-27, D-30): the Steam library's state is Rust's, and the TS that
+ * stays is the read-only mirror, the listeners that feed it and the join tables and poll controls whose callers are
+ * later-phase TS. This test lists every survivor with the phase that deletes it, so a survivor cannot exist
+ * unscheduled and cannot outlive its row. It is the engineWine schedule's shape (`engineWineShimSchedule.test.ts`, 87-03),
+ * extended by each later Phase 89 plan in the commit that creates the survivor.
+ *
+ * Shapes:
+ * - shim / resolver: one returned typed `requestRustInvoke(RUST_STEAMLIB_*)` call (the 86 shape rule); 89-16 to 89-19
+ *   add these.
+ * - view: the write-through mirror of Rust's state, pinned to Rust by a `vectors` test that imports it.
+ * - listener: a `register*` helper that installs a shell-frame listener.
+ * - survivor: TS that stays only because a later phase's TS calls it (D-30): an export, or a member of an exported
+ *   interface (`member: true`), whose file and name must exist.
+ *
+ * `deletedBy` is the phase that deletes the row: an integer in 90..99, or an inserted decimal phase the roadmap
+ * declares (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`).
+ *
+ * Discovery, in both directions against the rows (by file and name): every exported value binding under
+ * `src/backend/storeManagers/steam/mirror/`, and every function holding a `requestRustInvoke(RUST_STEAMLIB_*` call
+ * outside that directory. A `register*` helper is covered by a row in the same file naming it in `wiring`; the boot pull
+ * and its bound are covered by `companions`. Survivor rows outside that directory are checked by file and name instead.
+ * The planted fixtures keep each detector proven rather than vacuous (82 D-05).
+ *
+ * Floor: the walk reads the non-test .ts/.tsx files under src/backend, as the engineWine schedule's does (611 when
+ * measured at 86-05); the floor sits under that so later deletions cannot trip it. Never lower it.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import {
+  checkShimShape,
+  findExportedValues,
+  findImporters,
+  findRustCalls,
+  REPO_ROOT,
+  walkStripped
+} from 'backend/testUtils/infoPortGate'
+import type { ShimRow, StrippedFile } from 'backend/testUtils/infoPortGate'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join } from 'path'
+
+const BACKEND_FILES_FLOOR = 400
+const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
+/** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
+const SHIM_DIRS = [MIRROR_DIR] as const
+const CHANNEL_PREFIXES = ['RUST_STEAMLIB_'] as const
+
+type Shape = ShimRow['shape'] | 'listener' | 'survivor'
+
+interface ScheduleRow extends Omit<ShimRow, 'shape'> {
+  shape: Shape
+  /** The exported name (a function, or a const or class for a view); for a member survivor, the member's name. */
+  name: string
+  /** Repo-relative file holding it. */
+  file: string
+  /** Shims and resolvers: the `RUST_STEAMLIB_*` constant its one typed call sends. */
+  channel?: string
+  /** `register*` helpers in `file` that only install this row's listeners; covered by being named here. */
+  wiring?: readonly string[]
+  /** Other exports of `file` that belong to this row (the boot pull and its bound, the stop beside a start). */
+  companions?: readonly string[]
+  /** A survivor that is a member of an exported interface, not an export of its own. */
+  member?: boolean
+  /** Why it survives, for a survivor (D-30). */
+  why?: string
+  /** Repo-relative non-test files that import `file`, when the row pins them. */
+  callers?: readonly string[]
+  /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
+  deletedBy: number
+}
+
+const SESSION_FILE = 'src/backend/storeManagers/steam/gameSessionState.ts'
+const D30 =
+  'D-30: survives because its callers are Phase 90 TS, which deletes them and then it'
+
+/**
+ * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file, name, shape and
+ * `deletedBy`; shims and resolvers a channel; views a vectors test.
+ */
+const SCHEDULE: readonly ScheduleRow[] = [
+  // 89-15 (D-01, D-02): the sidecar's read-only mirror of Rust's Steam library owner. The sync readers
+  // (`SteamGame.getGameInfo()` and the rest) read it; `registerSteamLibraryMirror` installs the one
+  // `steamLibraryChanged` listener and `hydrateSteamLibraryMirror` is the bounded boot pull. Phase 90 moves the readers to
+  // Rust and deletes it.
+  {
+    name: 'SteamLibraryMirror',
+    file: `${MIRROR_DIR}/SteamLibraryMirror.ts`,
+    shape: 'view',
+    vectors: `${MIRROR_DIR}/__tests__/SteamLibraryMirror.test.ts`,
+    wiring: ['registerSteamLibraryMirror'],
+    companions: ['hydrateSteamLibraryMirror', 'STEAM_LIBRARY_PULL_BOUND_MS'],
+    callers: [
+      'src/backend/sidecar/bootstrap.ts',
+      'src/backend/sidecar/handlers.ts',
+      'src/backend/storeManagers/steam/state.ts'
+    ],
+    deletedBy: 90
+  },
+  // 89-15 (D-27): the two ack-less shell frames for the state that stays TS-side (the adoption page status and the i386
+  // recovery prompt). Each listener is deleted in Phase 90 with the TS it feeds.
+  {
+    name: 'registerSteamAdoptionStateListener',
+    file: `${MIRROR_DIR}/oneWayFrames.ts`,
+    shape: 'listener',
+    callers: ['src/backend/sidecar/handlers.ts'],
+    deletedBy: 90
+  },
+  {
+    name: 'registerSteamMacArchVerdictListener',
+    file: `${MIRROR_DIR}/oneWayFrames.ts`,
+    shape: 'listener',
+    callers: ['src/backend/sidecar/handlers.ts'],
+    deletedBy: 90
+  },
+  // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
+  // owner's own flags; these join the TS install and launch flows to them until their TS moves.
+  {
+    name: 'nativeInstallsInFlight',
+    file: SESSION_FILE,
+    shape: 'survivor',
+    member: true,
+    why: 'the native install in flight, joined to the Rust session flag (89-18); the TS install flow holds its promise',
+    deletedBy: 90
+  },
+  {
+    name: 'bridgeLaunchesInFlight',
+    file: SESSION_FILE,
+    shape: 'survivor',
+    member: true,
+    why: 'a bridge launch from Play until the wine spawn settles; the launch is Phase 96 TS',
+    deletedBy: 96
+  },
+  {
+    name: 'bridgeLaunchBottles',
+    file: SESSION_FILE,
+    shape: 'survivor',
+    member: true,
+    why: 'a spawned bridge game not yet seen to end, keyed to its bottle; the launch is Phase 96 TS',
+    deletedBy: 96
+  },
+  // D-30: the poll controls. The polls run in Rust; these start, stop and read them for callers that are Phase 90 TS.
+  {
+    name: 'startInstallPolling',
+    file: 'src/backend/storeManagers/steam/library/installPolling.ts',
+    shape: 'survivor',
+    why: D30,
+    deletedBy: 90
+  },
+  {
+    name: 'startUninstallPolling',
+    file: 'src/backend/storeManagers/steam/library/uninstallPolling.ts',
+    shape: 'survivor',
+    companions: ['stopUninstallPolling'],
+    why: D30,
+    deletedBy: 90
+  },
+  {
+    name: 'readRunningAppId',
+    file: 'src/backend/storeManagers/steam/library/runningPoll.ts',
+    shape: 'survivor',
+    why: D30,
+    deletedBy: 90
+  },
+  {
+    name: 'invokeSteamPoll',
+    file: 'src/backend/storeManagers/steam/pollRust/rustSteamPoll.ts',
+    shape: 'survivor',
+    why: D30,
+    deletedBy: 90
+  }
+]
+
+const key = (file: string, name: string): string => `${file}#${name}`
+
+/** True for a file under a shim directory. */
+const inShimDir = (path: string): boolean =>
+  SHIM_DIRS.some((dir) => path.startsWith(`${dir}/`))
+
+/** `file#name` for every survivor the schedule must list, found in `files`. */
+function discover(files: readonly StrippedFile[]): string[] {
+  const found = new Set<string>()
+  for (const f of files) {
+    if (inShimDir(f.path) && /\.tsx?$/.test(f.path)) {
+      for (const name of findExportedValues(f.path, f.code)) {
+        found.add(key(f.path, name))
+      }
+    }
+  }
+  for (const call of findRustCalls(
+    files.filter((f) => !inShimDir(f.path)),
+    CHANNEL_PREFIXES
+  )) {
+    found.add(key(call.path, call.fn))
+  }
+  return [...found].sort()
+}
+
+/** `file#name` the in-scope rows cover: a row's own name, its wiring and its companions. Survivor rows outside are not in it. */
+function scheduledKeys(schedule: readonly ScheduleRow[]): string[] {
+  const keys = new Set<string>()
+  for (const row of schedule) {
+    if (row.shape === 'survivor' && !inShimDir(row.file)) continue
+    keys.add(key(row.file, row.name))
+    for (const w of row.wiring ?? []) keys.add(key(row.file, w))
+    for (const c of row.companions ?? []) keys.add(key(row.file, c))
+  }
+  return [...keys].sort()
+}
+
+/** Both directions of the set-equality check. */
+function diff(
+  discovered: readonly string[],
+  scheduled: readonly string[]
+): { unscheduled: string[]; orphaned: string[] } {
+  return {
+    unscheduled: discovered.filter((k) => !scheduled.includes(k)),
+    orphaned: scheduled.filter((k) => !discovered.includes(k))
+  }
+}
+
+/** Why `row.wiring` is not valid: each entry must be a `register*` name the file exports. */
+function wiringProblems(row: ScheduleRow, source: string): string[] {
+  const exported = findExportedValues(row.file, source)
+  const problems: string[] = []
+  for (const w of row.wiring ?? []) {
+    if (!/^register[A-Z0-9]/.test(w)) {
+      problems.push(`${row.name}: wiring '${w}' is not a register* helper`)
+    } else if (!exported.includes(w)) {
+      problems.push(`${row.name}: wiring '${w}' is not exported by ${row.file}`)
+    }
+  }
+  return problems
+}
+
+/** Why a row's file, name or companions do not exist: an export, or (for a member) a word in the file's code. */
+function existenceProblems(
+  row: ScheduleRow,
+  base: string = REPO_ROOT
+): string[] {
+  const label = `${row.name} (${row.shape})`
+  const filePath = join(base, row.file)
+  if (!existsSync(filePath))
+    return [`${label}: file ${row.file} does not exist`]
+  const source = readFileSync(filePath, 'utf8')
+  const exported = findExportedValues(row.file, source)
+  const problems: string[] = []
+  if (row.member) {
+    if (!new RegExp(`\\b${row.name}\\b`).test(source)) {
+      problems.push(`${label}: ${row.file} does not name member '${row.name}'`)
+    }
+  } else if (!exported.includes(row.name)) {
+    problems.push(`${label}: ${row.file} does not export '${row.name}'`)
+  }
+  for (const c of row.companions ?? []) {
+    if (!exported.includes(c)) {
+      problems.push(`${label}: ${row.file} does not export companion '${c}'`)
+    }
+  }
+  return problems
+}
+
+/** Why a view row is not pinned to Rust: it names a vectors test that exists and imports the file. */
+function viewProblems(row: ScheduleRow, base: string = REPO_ROOT): string[] {
+  const label = `${row.name} (${row.shape})`
+  if (row.vectors === undefined || row.vectors === '') {
+    return [`${label}: no vectors test names how it is pinned to Rust`]
+  }
+  const vectorsPath = join(base, row.vectors)
+  if (!existsSync(vectorsPath)) {
+    return [`${label}: vectors test ${row.vectors} does not exist`]
+  }
+  const raw = readFileSync(vectorsPath, 'utf8')
+  const asFile: StrippedFile = { path: row.vectors, raw, code: raw }
+  return findImporters([asFile], row.file).length === 0
+    ? [`${label}: vectors test ${row.vectors} does not import ${row.file}`]
+    : []
+}
+
+const ROADMAP_FILE = '.planning/ROADMAP.md'
+
+/**
+ * The legal `deletedBy` values: the integers 90..99 plus every inserted decimal phase the roadmap declares with a
+ * `### Phase N.M:` heading whose N lies in 90..99. A missing roadmap contributes no decimal phase.
+ */
+function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
+  const allowed = new Set<number>()
+  for (let n = 90; n <= 99; n++) allowed.add(n)
+  for (const m of roadmap.matchAll(/^### Phase (\d+)\.(\d+):/gm)) {
+    const major = Number(m[1])
+    if (major >= 90 && major <= 99) allowed.add(Number(`${m[1]}.${m[2]}`))
+  }
+  return allowed
+}
+
+const ROADMAP_TEXT = existsSync(join(REPO_ROOT, ROADMAP_FILE))
+  ? readFileSync(join(REPO_ROOT, ROADMAP_FILE), 'utf8')
+  : ''
+const ALLOWED_DELETED_BY = allowedDeletedBy(ROADMAP_TEXT)
+
+/** Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares). */
+function deletedByProblems(
+  schedule: readonly ScheduleRow[],
+  allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
+): string[] {
+  return schedule
+    .filter((r) => !allowed.has(r.deletedBy))
+    .map(
+      (r) =>
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99`
+    )
+}
+
+const isShimShape = (
+  row: ScheduleRow
+): row is ScheduleRow & { shape: 'shim' | 'resolver' } =>
+  row.shape === 'shim' || row.shape === 'resolver'
+
+const planted = (path: string, code: string): StrippedFile => ({
+  path,
+  raw: code,
+  code
+})
+
+const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
+const allWalk = walkStripped(['src', 'meta'], { ext: /\.tsx?$/ })
+
+describe('steamLibShimSchedule', () => {
+  it('anti-vacuity: the walk read a real src/backend tree', () => {
+    assertAtOrAboveFloor(
+      'steamLibShimSchedule src/backend files',
+      backendWalk.count,
+      BACKEND_FILES_FLOOR
+    )
+  })
+
+  it('the discovered survivors equal the in-scope schedule rows, by file and name', () => {
+    expect(diff(discover(allWalk.files), scheduledKeys(SCHEDULE))).toEqual({
+      unscheduled: [],
+      orphaned: []
+    })
+  })
+
+  it('every row has a unique file and name', () => {
+    const keys = SCHEDULE.map((r) => key(r.file, r.name))
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('holds the ten rows 89-15 schedules: the mirror, two listeners, three join tables and four poll controls', () => {
+    const count = (shape: Shape) =>
+      SCHEDULE.filter((r) => r.shape === shape).length
+    expect(count('view')).toBe(1)
+    expect(count('listener')).toBe(2)
+    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
+    expect(
+      SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
+    ).toHaveLength(4)
+    expect(SCHEDULE.length).toBeGreaterThanOrEqual(10)
+  })
+
+  // One loop per check rather than `it.each`, so an empty list does not trip jest's empty-table refusal.
+  it('every shim and resolver row has the shape it claims and sends its row channel', () => {
+    const calls = findRustCalls(allWalk.files, CHANNEL_PREFIXES)
+    for (const row of SCHEDULE) {
+      if (!isShimShape(row)) continue
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({
+        row: row.name,
+        problems: checkShimShape(source, row.name, row, CHANNEL_PREFIXES)
+      }).toEqual({ row: row.name, problems: [] })
+      const sent = calls.find((c) => c.path === row.file && c.fn === row.name)
+      expect({ row: row.name, channel: sent?.constant }).toEqual({
+        row: row.name,
+        channel: row.channel
+      })
+    }
+  })
+
+  it('every row exists in its file: the export, its companions, or the member it names', () => {
+    for (const row of SCHEDULE) {
+      expect({ row: row.name, problems: existenceProblems(row) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every view row is pinned by a vectors test that imports it', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'view') continue
+      expect({ row: row.name, problems: viewProblems(row) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every wiring entry is an exported register* helper in the row file', () => {
+    for (const row of SCHEDULE) {
+      if (!row.wiring || row.wiring.length === 0) continue
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({ row: row.name, problems: wiringProblems(row, source) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every listener row is a register* helper that handlers.ts calls', () => {
+    const handlers = readFileSync(
+      join(REPO_ROOT, 'src/backend/sidecar/handlers.ts'),
+      'utf8'
+    )
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'listener') continue
+      expect(row.name).toMatch(/^register[A-Z]/)
+      expect({
+        row: row.name,
+        called: handlers.includes(`${row.name}(`)
+      }).toEqual({ row: row.name, called: true })
+    }
+  })
+
+  it('every survivor row says why it survives', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'survivor') continue
+      expect({ row: row.name, why: (row.why ?? '').length > 0 }).toEqual({
+        row: row.name,
+        why: true
+      })
+    }
+  })
+
+  it('every row is scheduled for deletion in a roadmap phase in 90..99', () => {
+    expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+
+  it('every row that lists callers is imported by exactly them', () => {
+    for (const row of SCHEDULE) {
+      if (!row.callers) continue
+      expect({
+        row: row.name,
+        importers: findImporters(allWalk.files, row.file).sort()
+      }).toEqual({ row: row.name, importers: [...row.callers].sort() })
+    }
+  })
+})
+
+describe('steamLibShimSchedule detector (planted fixtures)', () => {
+  const SHIM =
+    'export async function f(deps, a) { return deps.requestRustInvoke(RUST_STEAMLIB_X, [{ a }]) }'
+
+  describe('discovery set-equality', () => {
+    it('with no rows and no mirror directory the discovered set is empty and equals the schedule', () => {
+      expect(diff(discover([]), scheduledKeys([]))).toEqual({
+        unscheduled: [],
+        orphaned: []
+      })
+      expect(
+        diff(
+          discover([planted('src/backend/a.ts', 'export const a = 1')]),
+          scheduledKeys([])
+        )
+      ).toEqual({ unscheduled: [], orphaned: [] })
+    })
+
+    it('a planted unscheduled export in a temp mirror directory fails set equality', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'steamlib-shim-schedule-'))
+      try {
+        mkdirSync(join(dir, MIRROR_DIR), { recursive: true })
+        writeFileSync(
+          join(dir, MIRROR_DIR, 'things.ts'),
+          `${SHIM}\nexport const g = 1\nfunction hidden() {}\n`
+        )
+        const walk = walkStripped(['src/backend'], {
+          base: dir,
+          ext: /\.tsx?$/
+        })
+        expect(walk.count).toBe(1)
+        expect(diff(discover(walk.files), [])).toEqual({
+          unscheduled: [
+            `${MIRROR_DIR}/things.ts#f`,
+            `${MIRROR_DIR}/things.ts#g`
+          ],
+          orphaned: []
+        })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('a typed RUST_STEAMLIB_ call outside the mirror directory is discovered, one on another prefix is not', () => {
+      expect(
+        discover([planted('src/backend/storeManagers/steam/x.ts', SHIM)])
+      ).toEqual(['src/backend/storeManagers/steam/x.ts#f'])
+      expect(
+        discover([
+          planted(
+            'src/backend/x.ts',
+            SHIM.replace('RUST_STEAMLIB_X', 'RUST_ENGINE_X')
+          )
+        ])
+      ).toEqual([])
+    })
+
+    it('a type is never discovered, a class and a const are', () => {
+      const file = planted(
+        `${MIRROR_DIR}/mixed.ts`,
+        'export interface I {}\nexport type T = 1\nexport class C {}\nexport const k = 1\n'
+      )
+      expect(discover([file])).toEqual([
+        `${MIRROR_DIR}/mixed.ts#C`,
+        `${MIRROR_DIR}/mixed.ts#k`
+      ])
+    })
+
+    it('a row with no discovered survivor, and an export no row covers, each fail', () => {
+      const row: ScheduleRow = {
+        name: 'gone',
+        file: `${MIRROR_DIR}/gone.ts`,
+        shape: 'listener',
+        deletedBy: 90
+      }
+      expect(diff([], scheduledKeys([row]))).toEqual({
+        unscheduled: [],
+        orphaned: [`${MIRROR_DIR}/gone.ts#gone`]
+      })
+      expect(
+        diff([`${MIRROR_DIR}/new.ts#fresh`], scheduledKeys([row]))
+      ).toEqual({
+        unscheduled: [`${MIRROR_DIR}/new.ts#fresh`],
+        orphaned: [`${MIRROR_DIR}/gone.ts#gone`]
+      })
+    })
+
+    it('wiring and companions cover their exports; a survivor outside the mirror directory is not in the set', () => {
+      const view: ScheduleRow = {
+        name: 'V',
+        file: `${MIRROR_DIR}/v.ts`,
+        shape: 'view',
+        wiring: ['registerV'],
+        companions: ['pullV'],
+        deletedBy: 90
+      }
+      expect(scheduledKeys([view])).toEqual([
+        `${MIRROR_DIR}/v.ts#V`,
+        `${MIRROR_DIR}/v.ts#pullV`,
+        `${MIRROR_DIR}/v.ts#registerV`
+      ])
+      expect(
+        scheduledKeys([
+          {
+            name: 's',
+            file: 'src/backend/a.ts',
+            shape: 'survivor',
+            deletedBy: 90
+          }
+        ])
+      ).toEqual([])
+    })
+  })
+
+  describe('row checks', () => {
+    const dirOf = () => mkdtempSync(join(tmpdir(), 'steamlib-shim-schedule-'))
+    const write = (base: string, rel: string, body: string) => {
+      mkdirSync(dirname(join(base, rel)), { recursive: true })
+      writeFileSync(join(base, rel), body)
+    }
+
+    it('a missing file, export, member or companion is reported', () => {
+      const base = dirOf()
+      try {
+        write(base, 'a.ts', 'export const ok = 1\ninterface S { held: 1 }\n')
+        const row = (over: Partial<ScheduleRow>): ScheduleRow => ({
+          name: 'ok',
+          file: 'a.ts',
+          shape: 'survivor',
+          deletedBy: 90,
+          ...over
+        })
+        expect(existenceProblems(row({}), base)).toEqual([])
+        expect(
+          existenceProblems(row({ name: 'held', member: true }), base)
+        ).toEqual([])
+        expect(existenceProblems(row({ name: 'nope' }), base)).toHaveLength(1)
+        expect(
+          existenceProblems(row({ name: 'nope', member: true }), base)
+        ).toHaveLength(1)
+        expect(
+          existenceProblems(row({ companions: ['missing'] }), base)
+        ).toHaveLength(1)
+        expect(existenceProblems(row({ file: 'b.ts' }), base)[0]).toMatch(
+          /does not exist/
+        )
+      } finally {
+        rmSync(base, { recursive: true, force: true })
+      }
+    })
+
+    it('a view without a vectors test, or whose vectors test does not import it, fails', () => {
+      const base = dirOf()
+      try {
+        write(base, 'src/v.ts', 'export const V = 1\n')
+        write(base, 'src/__tests__/v.test.ts', "import { V } from '../v'\n")
+        write(base, 'src/__tests__/other.test.ts', 'export {}\n')
+        const view: ScheduleRow = {
+          name: 'V',
+          file: 'src/v.ts',
+          shape: 'view',
+          vectors: 'src/__tests__/v.test.ts',
+          deletedBy: 90
+        }
+        expect(viewProblems(view, base)).toEqual([])
+        expect(
+          viewProblems({ ...view, vectors: undefined }, base)
+        ).toHaveLength(1)
+        expect(
+          viewProblems({ ...view, vectors: 'src/__tests__/none.test.ts' }, base)
+        ).toHaveLength(1)
+        expect(
+          viewProblems(
+            { ...view, vectors: 'src/__tests__/other.test.ts' },
+            base
+          )
+        ).toHaveLength(1)
+      } finally {
+        rmSync(base, { recursive: true, force: true })
+      }
+    })
+
+    it('a wiring entry that is not a register* helper, or not exported, fails', () => {
+      const row: ScheduleRow = {
+        name: 'V',
+        file: 'v.ts',
+        shape: 'view',
+        wiring: ['registerA', 'plain', 'registerMissing'],
+        deletedBy: 90
+      }
+      const problems = wiringProblems(
+        row,
+        'export function registerA() {}\nexport function plain() {}'
+      )
+      expect(problems).toHaveLength(2)
+      expect(problems[0]).toMatch(/'plain' is not a register\* helper/)
+      expect(problems[1]).toMatch(/'registerMissing' is not exported/)
+    })
+
+    it('the shim shape check runs on a real shim row and fails a wrong one', () => {
+      const row = {
+        name: 'f',
+        file: 'x.ts',
+        shape: 'shim' as const,
+        channel: 'RUST_STEAMLIB_X',
+        deletedBy: 90
+      }
+      expect(isShimShape(row)).toBe(true)
+      expect(checkShimShape(SHIM, 'f', row, CHANNEL_PREFIXES)).toEqual([])
+      expect(
+        checkShimShape(
+          'export async function f(deps, a) { const x = 1; return deps.requestRustInvoke(RUST_STEAMLIB_X, [{ a }]) }',
+          'f',
+          row,
+          CHANNEL_PREFIXES
+        ).length
+      ).toBeGreaterThan(0)
+    })
+  })
+
+  describe('deletedBy', () => {
+    const row = (deletedBy: number): ScheduleRow => ({
+      name: 'f',
+      file: `${MIRROR_DIR}/f.ts`,
+      shape: 'listener',
+      deletedBy
+    })
+
+    it('a deletedBy that is not a roadmap phase in 90..99 fails', () => {
+      expect(deletedByProblems([row(90), row(99), row(96)])).toEqual([])
+      for (const bad of [89, 100, 0, 92.5, 90.4, Number.NaN]) {
+        expect(deletedByProblems([row(bad)])).toHaveLength(1)
+      }
+      expect(deletedByProblems([row(90.4)])[0]).toMatch(
+        /deletedBy 90\.4 is not a phase in 90\.\.99/
+      )
+    })
+
+    it('an inserted decimal phase passes only when the roadmap declares it', () => {
+      const fixture = allowedDeletedBy(
+        '### Phase 90.4: A planted phase (INSERTED)\n### Phase 12.3: outside the window\n'
+      )
+      expect(deletedByProblems([row(90.4)], fixture)).toEqual([])
+      expect(deletedByProblems([row(12.3)], fixture)).toHaveLength(1)
+      expect(deletedByProblems([row(90.1)], allowedDeletedBy(''))).toHaveLength(
+        1
+      )
+    })
+
+    it('the real roadmap declares the inserted phases 90.1 and 90.2', () => {
+      for (const d of [90.1, 90.2]) expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+      expect(ALLOWED_DELETED_BY.has(34.7)).toBe(false)
+    })
+  })
+
+  it('self-test: an empty directory walks no files and fails the schedule floor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steamlib-shim-schedule-'))
+    try {
+      const walk = walkStripped(['src/backend'], { base: dir })
+      expect(walk.count).toBe(0)
+      expect(() =>
+        assertAtOrAboveFloor(
+          'steamLibShimSchedule src/backend files',
+          walk.count,
+          BACKEND_FILES_FLOOR
+        )
+      ).toThrow(/steamLibShimSchedule src\/backend files/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

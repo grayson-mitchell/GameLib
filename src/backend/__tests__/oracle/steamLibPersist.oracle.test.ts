@@ -10,8 +10,9 @@
  * and the order of the keys inside an entry.
  *
  * The write paths under test are the real ones: `markSteamNativeInstallStarted` (the install-start
- * breadcrumb), `applyRustRefreshResult` (the Refresh apply, the one path that strips an entry to its
- * schema) and the `steamPollStateEvent` handler (an install event, which does not strip).
+ * breadcrumb) and `applyRustRefreshResult` (the Refresh apply, the one path that strips an entry to its
+ * schema). The case that drove the Phase 80 install-event handler (an install event, which does not strip)
+ * is retired with the handler (89-15, SC2): its golden stays committed and the Rust replay compares it.
  *
  * `GAMELIB_WRITE_STEAMLIB_GOLDEN=1` writes the goldens (TS only, never from Rust); the default
  * compares. A wrong-looking recorded behaviour is recorded as it is and listed as a D-20 candidate in
@@ -20,19 +21,13 @@
 import { mkdirSync } from 'fs'
 import { join } from 'path'
 import type { SteamGameInfo } from 'common/types/steam'
-import type { SteamPollStateEvent } from 'common/types/ipc/sidecarInternal'
 import {
   RUST_KNOWNFIX_REPORT_DETECTED,
   RUST_STEAMFILES_READ_LIBRARY_FOLDERS,
   RUST_STEAMFILES_SCAN_ACFS
 } from 'common/types/sidecarTransport'
-import type { ManagerDeps } from 'backend/services/types'
 import type { RefreshResult } from 'backend/storeManagers/steam/cm/steamCmTypes'
 import type { SteamMetadataCacheEntry } from 'backend/storeManagers/steam/stores'
-import {
-  registerSteamPollEventFlows,
-  type PollAckReply
-} from 'backend/sidecar/steamPollEventRegistration'
 import {
   applyRustRefreshResult,
   buildRustRefreshInputs
@@ -47,6 +42,7 @@ import {
   normalisePaths,
   plain,
   recordFiles,
+  retiredCases,
   seedSteamLibraryState,
   snapshotSteamLibFiles,
   steamLibGoldenMode,
@@ -93,9 +89,12 @@ type Op =
       metadataUpdates?: Record<string, SteamMetadataCacheEntry>
     }
   | {
-      /** One `installed` poll event through the real handler (the path that does not strip). */
+      /**
+       * One `installed` poll event through the Phase 80 handler (the path that does not strip). The handler is gone
+       * (89-15): the case is retired, and this is the input its golden recorded.
+       */
       op: 'pollInstalled'
-      event: SteamPollStateEvent
+      event: Record<string, unknown>
     }
 
 interface PersistCase {
@@ -297,36 +296,6 @@ const RESULT_SHELL: Omit<RefreshResult, 'games' | 'metadataUpdates'> = {
   source: 'cm'
 }
 
-type Handle = (ev: SteamPollStateEvent) => Promise<PollAckReply>
-
-/** Installs the real handler on a capturing registry and returns the function it registered. */
-function captureHandle(deps: ManagerDeps): Handle {
-  let captured:
-    | ((event: unknown, ...args: unknown[]) => Promise<PollAckReply>)
-    | undefined
-  registerSteamPollEventFlows({
-    ipc: {
-      handle: ((channel: string, fn: typeof captured) => {
-        if (channel !== 'steamPollStateEvent') {
-          throw new Error(`unexpected channel registered: ${channel}`)
-        }
-        captured = fn
-      }) as never
-    },
-    manager: () => deps
-  })
-  if (!captured) throw new Error('steamPollStateEvent was never registered')
-  const handle = captured
-  return (ev) => handle(null, ev)
-}
-
-/** Lets the handler's fire-and-forget work run to its first await. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i++) {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-}
-
 /** What one op did, and the files read in the same turn the op returned in. */
 async function applyOp(
   p: SteamLibOracleProfile,
@@ -362,18 +331,10 @@ async function applyOp(
         filesRightAfter: snapshotSteamLibFiles(p.userData)
       }
     }
-    case 'pollInstalled': {
-      const ack = await captureHandle(p.deps)(op.event)
-      await settle()
-      return {
-        reply: {
-          title: ack.title,
-          macArchCheck: ack.macArchCheck,
-          bridgeAuthoritative: ack.bridgeAuthoritative
-        },
-        filesRightAfter: snapshotSteamLibFiles(p.userData)
-      }
-    }
+    case 'pollInstalled':
+      throw new Error(
+        'pollInstalled drove the Phase 80 handler, which is deleted; its case is retired'
+      )
   }
 }
 
@@ -445,9 +406,22 @@ async function recordedOf(id: string): Promise<Recorded['steps']> {
   return ((await runPersistCase(c as PersistCase)) as Recorded).steps
 }
 
+/**
+ * Cases whose TS recorder drove code that no longer exists (89-15). Each keeps its golden file and its manifest row,
+ * which the Rust replay (`golden_persist`) still compares; only the TS run is skipped.
+ */
+const RETIRED = retiredCases(SLICE, ['persist--handler-path-does-not-strip'])
+
 describe('steam persist oracle', () => {
-  it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+  it.each(
+    CASES.filter((c) => !RETIRED.has(c.id)).map((c) => [c.id, c] as const)
+  )('%s', async (_id, c) => {
     writeOrCompareGolden(SLICE, c.id, await runPersistCase(c), MODE)
+  })
+
+  it('retires only cases that are still in the list, with their golden kept', () => {
+    for (const id of RETIRED) expect(CASES.map((c) => c.id)).toContain(id)
+    expect(RETIRED.size).toBe(1)
   })
 
   it('has a case list at or above the floor, one golden per case, and a manifest that agrees', () => {
@@ -528,14 +502,6 @@ describe('steam persist oracle', () => {
     expect(step?.files.steam_sync).toMatchObject({ syncedAt: PINNED_NOW_MS })
     expect(step?.fileText.steam_sync).toEqual(
       expect.stringContaining(`"syncedAt": ${PINNED_NOW_MS}`)
-    )
-  })
-
-  it('does not strip on the install event path: the over-bound string is persisted as it came', async () => {
-    const [step] = await recordedOf('handler-path-does-not-strip')
-    expect(step?.entryAfter?.install.install_path?.length).toBe(4098)
-    expect(step?.fileText.steam_library).toEqual(
-      expect.stringContaining(step?.entryAfter?.install.install_path ?? '?')
     )
   })
 })

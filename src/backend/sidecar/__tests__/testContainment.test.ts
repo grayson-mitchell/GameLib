@@ -869,15 +869,6 @@ const IN_SCOPE_SUITES = [
  * handlers against jest.fn rustInvoke transports, so it reaches no filesystem, `homedir()` or child
  * process. Its landing commit did not classify it; the T-34.2-83 tripwire caught it.
  *
- * `steamPollEventRegistration.test.ts` (Phase 80 Plan 11) is structurally contained: it mocks
- * `backend/logger`, drives the poll-event handler against in-memory test stores and recording
- * fakes, and reaches no filesystem, `homedir()` or child process.
- *
- * `steamPollStateEventParity.test.ts` (80-REVIEW C-WR-08) is structurally contained: it spies
- * on `backend/logger`, reads one committed crate fixture (`state-events.json`) with
- * `fs.readFileSync` rooted at `__dirname`, and drives the poll-event handler against in-memory
- * test stores; it writes nothing and reaches no `homedir()` or child process.
- *
  * `bootSourceShape.test.ts` (Phase 66 Plan 08, D-08) is structurally contained: it only reads
  * source text with `fs.readFileSync`/`readdirSync`, boots nothing and spawns nothing.
  *
@@ -997,8 +988,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'sidecarRpcFraming.test.ts',
   'sidecarStdoutFramesOnly.test.ts',
   'signInProbeBootWire.test.ts',
-  'steamPollEventRegistration.test.ts',
-  'steamPollStateEventParity.test.ts',
   'skeletonFlows.test.ts',
   'steamAuthFlows.test.ts',
   'steamCmConfigGate.test.ts',

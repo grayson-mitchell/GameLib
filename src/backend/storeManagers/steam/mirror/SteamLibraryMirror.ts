@@ -35,7 +35,7 @@ import type { SteamUpdateState } from '../updateDetection'
  */
 
 /** One `{ appId, state }` change of an update state: `null` drops the app's state. */
-export interface SteamLibraryUpdateChange {
+interface SteamLibraryUpdateChange {
   appId: string
   state: SteamUpdateState | null
 }

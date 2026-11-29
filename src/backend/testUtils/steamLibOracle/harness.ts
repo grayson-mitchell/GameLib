@@ -68,7 +68,7 @@ export const PINNED_NOW_MS = Date.UTC(2026, 10, 29, 12, 0, 0)
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** Where every Phase 89 golden family lives. */
-export const GOLDEN_ROOT = join(
+const GOLDEN_ROOT = join(
   REPO_ROOT,
   'src-tauri',
   'crates',
