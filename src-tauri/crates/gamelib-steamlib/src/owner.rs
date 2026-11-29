@@ -20,6 +20,7 @@ use crate::metadata::rewrite_stale_art;
 use crate::persist::{run_coalescer, Persist, PersistClass};
 use crate::runs::RunLedger;
 use crate::session::SessionFlags;
+use crate::updates::UpdateCache;
 
 /// The OS the install group reports for a native install (`hostInstallPlatform` in the TS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +122,8 @@ pub(crate) struct State {
     pub(crate) session: SessionFlags,
     /// The current run of every app, and the rule that a status only moves its run forward (D-11).
     pub(crate) runs: RunLedger,
+    /// The update-state cache and the estimates (D-03 group 3, D-24).
+    pub(crate) updates: UpdateCache,
 }
 
 pub(crate) struct Inner {
@@ -285,6 +288,7 @@ impl Owner {
             writes: 0,
             session: SessionFlags::new(),
             runs: RunLedger::new(),
+            updates: UpdateCache::new(),
         };
         let wake = persist.wake.clone();
         let inner = Arc::new(Inner {
