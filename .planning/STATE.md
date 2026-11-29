@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-07-PLAN.md
-last_updated: "2026-11-29T00:09:28.387Z"
+stopped_at: Completed 89-08-PLAN.md
+last_updated: "2026-11-29T00:32:18.335Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 6f54e5ef8a50d93f902385e106410b9249918063
+state_head: c54d82ff4666f02090546207a93ea8f4a96d8770
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 8 of 21
+Plan: 9 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -606,6 +606,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P05 | 25 min | 3 tasks | 47 files |
 | Phase 89 P06 | 50 min | 3 tasks | 101 files |
 | Phase 89 P07 | 70 min | 3 tasks | 17 files |
+| Phase 89 P08 | 20 min | 3 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -1368,6 +1369,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-07: steamlib entries are an insertion-ordered IndexMap keyed by appId (Obj::insert_js would sort integer-like appIds); each entry is ordered Json
 - [Phase 89]: 89-07: the 4096 string bound counts code points (zod 4); gamelib-store strip fixed to match; Rust truncates over-bound strings (named delta string-over-bound-truncated)
 - [Phase 89]: 89-07: a pending steamlib write holds the steamlib-persist registrant only until it lands or fails; Owner::flush(bound) writes on a helper thread so a 0 ms bound never blocks
+- [Phase 89]: 89-08: a Refresh is an owner_meta merge into the held entry (result key order, owner's other keys, new appIds whole and listed for reconcile, absent ones removed); its strip covers owner_meta keys only
+- [Phase 89]: 89-08: three golden cases are named deltas under D-10 (install-unchanged-keeps-rust-fields, enrichment absent-entry, enrichment install-moved-during-fetch), each checked against an independent reference
+- [Phase 89]: 89-08: the resume group is Owner::resume(ResumeOp): MarkStarted Immediate, Clear and MarkIncomplete Coalesced, ClearPending Skip (copied D-20 quirk, filed)
 
 ### Pending Todos
 
@@ -1679,8 +1683,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T00:09:21.730Z
-Stopped at: Completed 89-07-PLAN.md
+Last session: 2026-11-29T00:32:11.755Z
+Stopped at: Completed 89-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
