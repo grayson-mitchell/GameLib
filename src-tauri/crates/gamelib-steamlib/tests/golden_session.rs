@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use common::*;
 use gamelib_steamlib::owner::HostPlatform;
-use gamelib_steamlib::session::{NativeOp, SessionFlags};
+use gamelib_steamlib::session::{BridgeFailedOp, NativeOp, SessionFlags};
 use serde_json::Value;
 use tokio::runtime::Handle;
 
@@ -53,12 +53,17 @@ struct StepPlan {
     rust_view: BTreeMap<String, bool>,
     /// The apps TS held in flight at the end of the step, with their aborted flag.
     ts_in_flight: BTreeMap<String, bool>,
-    /// `bridgeFailedThisSession` after the step (read by the bridge-failed replay).
-    #[allow(dead_code)]
+    /// `bridgeFailedThisSession` after the step.
     bridge_failed: Vec<String>,
 }
 
-fn plan_of(case: &Value) -> Vec<StepPlan> {
+/// The case recorded with no Rust requester behind the map: nothing is pushed and Rust never hears of
+/// the apps. The oracle does not record that, so the case is recognised by its id.
+fn has_no_rust(id: &str) -> bool {
+    id.ends_with("native-no-rust-no-push")
+}
+
+fn plan_of(id: &str, case: &Value) -> Vec<StepPlan> {
     let mut counter = 0u64;
     // The TS map: appId to the token of the run it holds.
     let mut held: Vec<(String, u64)> = Vec::new();
@@ -145,6 +150,11 @@ fn plan_of(case: &Value) -> Vec<StepPlan> {
                 )
             })
             .collect();
+        if has_no_rust(id) {
+            assert!(sent.is_empty(), "{id}: no push was sent");
+            calls.retain(|c| !matches!(c, Call::Native { .. }));
+            derived.clear();
+        }
         assert_eq!(derived, sent, "the translated pushes are the recorded ones");
 
         // A rejected push never reached Rust.
@@ -224,7 +234,12 @@ fn deliver(owner: &gamelib_steamlib::owner::Owner, call: &Call) {
         Call::Native { app, token, op } => {
             owner.session_native(app, *token, *op);
         }
-        Call::BridgeMark(_) | Call::BridgeClear(_) => {}
+        Call::BridgeMark(app) => {
+            owner.bridge_failed(app, BridgeFailedOp::Mark);
+        }
+        Call::BridgeClear(app) => {
+            owner.bridge_failed(app, BridgeFailedOp::Clear);
+        }
     }
 }
 
@@ -250,6 +265,11 @@ fn replay_in_order(id: &str, plans: &[StepPlan]) -> BTreeMap<String, (bool, bool
                 "{id} step {n} app {app}: in flight"
             );
         }
+        assert_eq!(
+            owner.bridge_failed_ids(),
+            plan.bridge_failed,
+            "{id} step {n}: bridgeFailedThisSession"
+        );
     }
     final_flags(&apps, |app| {
         let r = owner.session_native(app, 0, NativeOp::End);
@@ -320,7 +340,7 @@ fn replay_every_order(
 
 /// Replays one case: in order, through the owner, then every order of the native deliveries.
 fn replay_case(id: &str, case: &Value) -> u64 {
-    let plans = plan_of(case);
+    let plans = plan_of(id, case);
     let want = replay_in_order(id, &plans);
 
     // The aborted flag: an app Rust holds in flight is aborted when the TS held it aborted.
@@ -365,7 +385,7 @@ async fn the_tracer_in_flight_flag_is_the_same_in_either_delivery_order() {
         .find(|(id, _)| id == "session--native-set-delete")
         .expect("the tracer case");
     let case = case.to_value();
-    let plans = plan_of(&case);
+    let plans = plan_of("session--native-set-delete", &case);
     let natives: Vec<Call> = plans.iter().flat_map(|p| p.calls.iter().cloned()).collect();
     assert_eq!(
         natives,
@@ -398,4 +418,33 @@ async fn the_tracer_in_flight_flag_is_the_same_in_either_delivery_order() {
     assert!(!owner.session_native("1000", 1, NativeOp::Begin).in_flight);
     assert!(!owner.native_in_flight("1000"));
     replay_case("session--native-set-delete", &case);
+}
+
+/// How many orders `replay_case` tried over the whole slice, so a corpus that shrinks to nothing to permute
+/// is noticed.
+const PERMUTATION_FLOOR: u64 = 798;
+
+#[tokio::test]
+async fn golden_session_replays_every_case_in_every_delivery_order() {
+    let cases = slice_cases("session");
+    let (count, floor) = manifest("session");
+    assert_eq!(cases.len() as u64, count, "every recorded case is a file");
+    assert!(cases.len() as u64 >= floor);
+    let mut compared = 0u64;
+    let mut orders = 0u64;
+    for (id, case) in &cases {
+        orders += replay_case(id, &case.to_value());
+        compared += 1;
+    }
+    assert_eq!(compared, count);
+    assert!(
+        orders >= PERMUTATION_FLOOR,
+        "{orders} delivery orders replayed"
+    );
+    report(&format!(
+        "golden session: compared {compared} floor {floor}"
+    ));
+    report(&format!(
+        "golden session: delivery orders replayed {orders}"
+    ));
 }

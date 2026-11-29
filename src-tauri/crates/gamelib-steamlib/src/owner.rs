@@ -18,6 +18,7 @@ use tokio::runtime::Handle;
 use crate::entry::{app_id_of, clamp_entry};
 use crate::metadata::rewrite_stale_art;
 use crate::persist::{run_coalescer, Persist, PersistClass};
+use crate::runs::RunLedger;
 use crate::session::SessionFlags;
 
 /// The OS the install group reports for a native install (`hostInstallPlatform` in the TS).
@@ -118,6 +119,8 @@ pub(crate) struct State {
     pub(crate) writes: u64,
     /// The native in-flight flags and the bridge-failed set (D-26).
     pub(crate) session: SessionFlags,
+    /// The current run of every app, and the rule that a status only moves its run forward (D-11).
+    pub(crate) runs: RunLedger,
 }
 
 pub(crate) struct Inner {
@@ -281,6 +284,7 @@ impl Owner {
             clamp_logged: HashSet::new(),
             writes: 0,
             session: SessionFlags::new(),
+            runs: RunLedger::new(),
         };
         let wake = persist.wake.clone();
         let inner = Arc::new(Inner {

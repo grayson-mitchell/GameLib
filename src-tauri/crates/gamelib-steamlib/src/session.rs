@@ -31,6 +31,8 @@
 
 use std::collections::HashMap;
 
+use indexmap::IndexSet;
+
 use crate::owner::Owner;
 
 /// An appId longer than this is not an appId; the op is ignored, so a bad caller cannot grow the
@@ -87,6 +89,8 @@ impl NativeRegisters {
 #[derive(Debug, Default)]
 pub struct SessionFlags {
     native: HashMap<String, NativeRegisters>,
+    /// `bridgeFailedThisSession`, in the insertion order a JS `Set` iterates.
+    bridge_failed: IndexSet<String>,
 }
 
 impl SessionFlags {
@@ -125,6 +129,26 @@ impl SessionFlags {
         self.flags(app_id).0
     }
 
+    /// Marks or clears `app_id` in the bridge-failed set. Returns whether the set changed.
+    pub fn bridge_failed_op(&mut self, app_id: &str, op: BridgeFailedOp) -> bool {
+        if app_id.is_empty() || app_id.len() > SESSION_APP_ID_MAX_BYTES {
+            return false;
+        }
+        match op {
+            BridgeFailedOp::Mark => self.bridge_failed.insert(app_id.to_string()),
+            BridgeFailedOp::Clear => self.bridge_failed.shift_remove(app_id),
+        }
+    }
+
+    pub fn is_bridge_failed(&self, app_id: &str) -> bool {
+        self.bridge_failed.contains(app_id)
+    }
+
+    /// The marked appIds, in the order they were marked.
+    pub fn bridge_failed_ids(&self) -> Vec<String> {
+        self.bridge_failed.iter().cloned().collect()
+    }
+
     /// The registers of `app_id`, for the tests.
     pub fn registers(&self, app_id: &str) -> Option<NativeRegisters> {
         self.native.get(app_id).copied()
@@ -139,12 +163,21 @@ pub struct NativeFlagsChange {
     pub changed: bool,
 }
 
+/// The two ops on the bridge-failed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeFailedOp {
+    Mark,
+    Clear,
+}
+
 /// What a session op reports: the owner's `rev` after it and the app's flags (read-your-writes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionReply {
     pub rev: u64,
     pub in_flight: bool,
     pub aborted: bool,
+    /// Whether the app is in the bridge-failed set.
+    pub bridge_failed: bool,
 }
 
 impl Owner {
@@ -161,7 +194,29 @@ impl Owner {
             rev: st.rev,
             in_flight: change.in_flight,
             aborted: change.aborted,
+            bridge_failed: st.session.is_bridge_failed(app_id),
         }
+    }
+
+    /// Marks or clears `app_id` in the bridge-failed set (`steamlib_bridge_failed`). `rev` moves only
+    /// when the set does. The reply carries the app's native flags too, so one call reads both.
+    pub fn bridge_failed(&self, app_id: &str, op: BridgeFailedOp) -> SessionReply {
+        let mut st = self.inner.lock();
+        if st.session.bridge_failed_op(app_id, op) {
+            st.rev += 1;
+        }
+        let (in_flight, aborted) = st.session.flags(app_id);
+        SessionReply {
+            rev: st.rev,
+            in_flight,
+            aborted,
+            bridge_failed: st.session.is_bridge_failed(app_id),
+        }
+    }
+
+    /// Every appId marked bridge-failed this session, in the order they were marked.
+    pub fn bridge_failed_ids(&self) -> Vec<String> {
+        self.inner.lock().session.bridge_failed_ids()
     }
 
     /// Whether a native install of `app_id` is in flight. A cheap read under the owner lock: the install
