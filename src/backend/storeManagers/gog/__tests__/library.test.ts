@@ -59,9 +59,6 @@ const mockIsOnline = jest.fn(() => true)
 
 const mockCallRunner = jest.fn()
 
-// The race describe below builds real CacheStores; the manual mock puts them on a disposable root.
-jest.mock('backend/store_backend')
-
 // See the note above `mockPrivateBranchesStoreGet` -- `resetMocks: true` wipes this
 // factory-time default too. Default is (re)installed in beforeEach below instead.
 const mockGetGOGdlBin = jest.fn()
