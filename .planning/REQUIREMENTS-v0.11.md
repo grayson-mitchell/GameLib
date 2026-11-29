@@ -30,7 +30,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 
 ### Steam
 
-- [ ] **STM-01**: Steam library state, game sessions and update detection run in Rust; the Phase 80 state-event handler and the `polls=ts` fallback are deleted
+- [x] **STM-01**: Steam library state, game sessions and update detection run in Rust; the Phase 80 state-event handler and the `polls=ts` fallback are deleted
 - [ ] **STM-02**: Steam install, uninstall, update, launch, sign-in, redeem and Mac Steam adoption work with no TypeScript Steam services left
 - [ ] **STM-03**: Bridge install (import scan, shim placement, shared redistributables) runs in Rust
 - [ ] **STM-04**: Bridge launch and bottle lifecycle run in Rust; every bridge-verified title stays bridge-verified
@@ -77,7 +77,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | SVC-01 | Phase 86 | Complete |
 | SVC-02 | Phase 87 | Complete |
 | SVC-03 | Phase 88 | Pending |
-| STM-01 | Phase 89 | Pending |
+| STM-01 | Phase 89 | Complete |
 | STM-02 | Phase 90 | Pending |
 | STO-01 | Phase 91 | Pending |
 | STO-02 | Phase 92 | Pending |
