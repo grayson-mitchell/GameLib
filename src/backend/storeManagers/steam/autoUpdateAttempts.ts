@@ -8,7 +8,7 @@
  * unaffected.
  */
 import { logInfo, LogPrefix } from 'backend/logger'
-import type { ManagerDeps } from 'backend/services/types'
+import type { ManagerDeps, SteamLibraryStateDeps } from 'backend/services/types'
 import {
   getLastKnownSteamUpdateState,
   type SteamUpdateState
@@ -18,7 +18,7 @@ import {
 const AUTO_UPDATE_ANY_BUILD = '*'
 
 export function noteAutoUpdateAttempt(
-  deps: Pick<ManagerDeps, 'steamInstallRuntime'>,
+  deps: Pick<ManagerDeps, 'steamInstallRuntime'> & SteamLibraryStateDeps,
   appId: string
 ): void {
   const build =

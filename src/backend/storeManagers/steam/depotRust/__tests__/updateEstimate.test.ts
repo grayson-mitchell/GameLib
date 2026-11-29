@@ -8,6 +8,9 @@ import { getBottleSteamappsDir } from '../../bottle'
 import { findBridgeInstallBottle } from '../../bridgeBottle'
 import { readAcfInstalledDepots } from '../../acfInstalledDepots'
 import { readAcfInstalldir } from '../../acfInstalldir'
+import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
+import { createSteamLibraryState } from '../../state'
+import { RUST_STEAMLIB_UPDATE_SET_ESTIMATE } from 'common/types/sidecarTransport'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -42,7 +45,11 @@ const GB = 1024 ** 3
 const OLD_GID = '7234567890123456789'
 const release = jest.fn()
 const dispose = jest.fn()
-const setEstimate = jest.fn()
+const owner = createSteamLibShimFake()
+/** The `steamlib_update_set_estimate` calls the estimate made (the owner holds the state, 89-19). */
+const setEstimate = {
+  calls: () => owner.callsOn(RUST_STEAMLIB_UPDATE_SET_ESTIMATE)
+}
 const acquireAuthenticated = jest.fn()
 const registerActiveDepotJob = jest.fn()
 const game = {
@@ -51,8 +58,9 @@ const game = {
     paths: {},
     config: {},
     steamUser: { acquireAuthenticated },
+    requestRustInvoke: owner.requestRustInvoke,
+    steamSession: { libraryState: createSteamLibraryState() },
     steamInstallRuntime: {
-      updateStates: { setEstimate },
       depotJobs: {
         transport: {},
         registerActiveDepotJob
@@ -72,6 +80,7 @@ const delta = (changedBytes: number, maxDownloadBytes: number, old = true) => ({
 describe('estimateBridgeUpdate', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    owner.calls.length = 0
     registerActiveDepotJob.mockReturnValue(dispose)
     jest.mocked(getDepotClient).mockReturnValue({} as never)
     jest.mocked(getContentServerHosts).mockResolvedValue({
@@ -118,10 +127,17 @@ describe('estimateBridgeUpdate', () => {
       oldManifestAvailable: true,
       targetBuild: '999'
     })
-    expect(setEstimate).toHaveBeenCalledWith(
-      '12345',
-      expect.objectContaining({ targetBuild: '999' })
-    )
+    expect(setEstimate.calls()).toEqual([
+      {
+        channel: RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+        args: [
+          {
+            appId: '12345',
+            estimate: expect.objectContaining({ targetBuild: '999' })
+          }
+        ]
+      }
+    ])
   })
 
   it('quick 261120-tbr: passes the ACF installed depot ids to buildDepotRefs', async () => {
@@ -218,7 +234,7 @@ describe('estimateBridgeUpdate', () => {
       .mocked(summarizeDepots)
       .mockResolvedValue({ error: { kind: 'x', message: 'boom' } } as never)
     expect(await estimateBridgeUpdate(game, {})).toEqual({ error: 'boom' })
-    expect(setEstimate).not.toHaveBeenCalled()
+    expect(setEstimate.calls()).toEqual([])
     expect(release).toHaveBeenCalledTimes(1)
     expect(dispose).toHaveBeenCalledTimes(1)
   })
@@ -264,7 +280,7 @@ describe('estimateBridgeUpdate', () => {
     expect(r).toMatchObject({ error: expect.stringContaining('timed out') })
     expect(release).toHaveBeenCalledTimes(1)
     expect(dispose).toHaveBeenCalledTimes(1)
-    expect(setEstimate).not.toHaveBeenCalled()
+    expect(setEstimate.calls()).toEqual([])
   })
 
   it('a caller abort mid-summary returns an error without claiming a timeout', async () => {

@@ -255,7 +255,7 @@ async function runBridgeUpdate(
         LogPrefix.Steam
       )
     }
-    invalidateSteamUpdateState(deps, appId)
+    await invalidateSteamUpdateState(deps, appId)
     clearStatus()
     notify(deps, {
       title,

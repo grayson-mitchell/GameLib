@@ -12,7 +12,8 @@
  *   holds exactly one `requestRustInvoke` and one `applyReply`, the apply after the await, so each shim sends one call
  *   and applies one reply before it resolves (D-02). 89-17 and 89-19 add their shims as rows of this shape. A row can
  *   name another helper (`helper`): `callAndApplyFrame` applies a frame, and `callAndApplyFlag` (89-18, in
- *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`.
+ *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`, and `callAndApplyUpdate` (89-19, in
+ *   `mirror/updateShims.ts`) applies an update state with `applyUpdateReply`.
  * - push-shim (89-18): an exported async function in `mirror/sessionShims.ts` that makes exactly one `requestRustInvoke`
  *   call, naming exactly one `RUST_STEAMLIB_*` channel (the row's `channel`), and applies no reply: the owner's flag is
  *   read by the install poll, so there is nothing the mirror holds to update.
@@ -89,7 +90,11 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
   /** Apply-shims and push-shims: the repo-relative non-test files (other than `file`) that call this export by name, exactly. */
   usedBy?: readonly string[]
   /** Apply-shims: the file's helper the one call goes through. `callAndApply` (an `{ rev, entry }` op) by default. */
-  helper?: 'callAndApply' | 'callAndApplyFrame' | 'callAndApplyFlag'
+  helper?:
+    | 'callAndApply'
+    | 'callAndApplyFrame'
+    | 'callAndApplyFlag'
+    | 'callAndApplyUpdate'
   /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
   deletedBy: number
 }
@@ -97,6 +102,8 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
 const SESSION_FILE = 'src/backend/storeManagers/steam/gameSessionState.ts'
 const LIBRARY_SHIMS = `${MIRROR_DIR}/libraryShims.ts`
 const SESSION_SHIMS = `${MIRROR_DIR}/sessionShims.ts`
+const UPDATE_SHIMS = `${MIRROR_DIR}/updateShims.ts`
+const UPDATE_DETECTION = 'src/backend/storeManagers/steam/updateDetection.ts'
 const D30 =
   'D-30: survives because its callers are Phase 90 TS, which deletes them and then it'
 
@@ -237,6 +244,46 @@ const SCHEDULE: readonly ScheduleRow[] = [
     helper: 'callAndApplyFlag',
     channel: 'RUST_STEAMLIB_BRIDGE_FAILED',
     usedBy: [SESSION_FILE],
+    deletedBy: 90
+  },
+  // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
+  // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
+  // (`steamlibUpdateNeedsPics`, a read: nothing to apply) and sends one observation per app per pass
+  // (`steamlibUpdateObserve`); invalidation and the size estimate are shims too. Each answers `{ rev, appId, state }`, applied
+  // to the mirror (`callAndApplyUpdate`), which `getLastKnownSteamUpdateState` and the badge's unchanged pull read.
+  {
+    name: 'steamlibUpdateNeedsPics',
+    file: UPDATE_SHIMS,
+    shape: 'push-shim',
+    channel: 'RUST_STEAMLIB_UPDATE_NEEDS_PICS',
+    usedBy: [UPDATE_DETECTION],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibUpdateObserve',
+    file: UPDATE_SHIMS,
+    shape: 'apply-shim',
+    helper: 'callAndApplyUpdate',
+    channel: 'RUST_STEAMLIB_UPDATE_OBSERVE',
+    usedBy: [UPDATE_DETECTION],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibUpdateInvalidate',
+    file: UPDATE_SHIMS,
+    shape: 'apply-shim',
+    helper: 'callAndApplyUpdate',
+    channel: 'RUST_STEAMLIB_UPDATE_INVALIDATE',
+    usedBy: [UPDATE_DETECTION],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibUpdateSetEstimate',
+    file: UPDATE_SHIMS,
+    shape: 'apply-shim',
+    helper: 'callAndApplyUpdate',
+    channel: 'RUST_STEAMLIB_UPDATE_SET_ESTIMATE',
+    usedBy: [UPDATE_DETECTION],
     deletedBy: 90
   },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
@@ -485,7 +532,8 @@ const calleeNames = (root: ts.Node): string[] =>
 const APPLY_CALL = {
   callAndApply: 'applyReply',
   callAndApplyFrame: 'applyFrame',
-  callAndApplyFlag: 'applyBridgeFailedReply'
+  callAndApplyFlag: 'applyBridgeFailedReply',
+  callAndApplyUpdate: 'applyUpdateReply'
 } as const
 const APPLY_CALLS: ReadonlySet<string> = new Set(Object.values(APPLY_CALL))
 
@@ -526,7 +574,7 @@ function applyShimProblems(source: string, row: ScheduleRow): string[] {
   }
   if (own.some((c) => c === 'requestRustInvoke' || APPLY_CALLS.has(c))) {
     problems.push(
-      `${label}: calls requestRustInvoke, applyReply, applyFrame or applyBridgeFailedReply itself`
+      `${label}: calls requestRustInvoke, applyReply, applyFrame, applyBridgeFailedReply or applyUpdateReply itself`
     )
   }
   const helper = topLevelFunction(sf, helperName)
@@ -715,7 +763,7 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('holds the nine apply-shims 89-16, 89-17 and 89-18 schedule, each deleted by Phase 90', () => {
+  it('holds the twelve apply-shims 89-16 to 89-19 schedule, each deleted by Phase 90', () => {
     const rows = SCHEDULE.filter(isApplyShim)
     expect(rows.map((r) => r.name).sort()).toEqual([
       'steamlibApplyEnrichment',
@@ -726,15 +774,36 @@ describe('steamLibShimSchedule', () => {
       'steamlibInstallClear',
       'steamlibReconcile',
       'steamlibResume',
-      'steamlibUninstallObserve'
+      'steamlibUninstallObserve',
+      'steamlibUpdateInvalidate',
+      'steamlibUpdateObserve',
+      'steamlibUpdateSetEstimate'
     ])
     for (const row of rows) expect(row.deletedBy).toBe(90)
   })
 
-  it('holds the one push-shim 89-18 schedules, deleted by Phase 90', () => {
+  it('holds the two push-shims 89-18 and 89-19 schedule, deleted by Phase 90', () => {
     const rows = SCHEDULE.filter(isPushShim)
-    expect(rows.map((r) => r.name)).toEqual(['steamlibSessionNative'])
+    expect(rows.map((r) => r.name)).toEqual([
+      'steamlibSessionNative',
+      'steamlibUpdateNeedsPics'
+    ])
     for (const row of rows) expect(row.deletedBy).toBe(90)
+  })
+
+  it('every update shim has a schedule row with deletedBy 90 (89-19)', () => {
+    for (const name of [
+      'steamlibUpdateObserve',
+      'steamlibUpdateInvalidate',
+      'steamlibUpdateSetEstimate',
+      'steamlibUpdateNeedsPics'
+    ]) {
+      const row = SCHEDULE.find((r) => r.name === name)
+      expect({ name, deletedBy: row?.deletedBy }).toEqual({
+        name,
+        deletedBy: 90
+      })
+    }
   })
 
   it('both session shims have a schedule row with deletedBy 90 (89-18)', () => {

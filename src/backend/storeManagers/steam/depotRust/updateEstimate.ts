@@ -21,7 +21,10 @@ import { readAcfInstalledDepots } from '../acfInstalledDepots'
 import { findBridgeInstallBottle } from '../bridgeBottle'
 import { getBottleSteamappsDir } from '../bottle'
 import type SteamGame from '../games'
-import type { SteamUpdateEstimate } from '../updateDetection'
+import {
+  recordSteamUpdateEstimate,
+  type SteamUpdateEstimate
+} from '../updateDetection'
 import { requestCodeRefresher } from './install'
 import type { RustDeltaEstimate } from './types'
 import { toRustDepotRefs, toRustHosts } from './jobBuilder'
@@ -187,7 +190,7 @@ export async function estimateBridgeUpdate(
       oldManifestAvailable: allOld,
       computedAt: Date.now()
     }
-    deps.steamInstallRuntime.updateStates.setEstimate(appId, estimate)
+    await recordSteamUpdateEstimate(deps, appId, estimate)
     logInfo(
       `estimateBridgeUpdate: appId ${appId} download~${downloadBytes} peak=${estimate.peakBytes} oldManifest=${allOld} newDepots=${newDepots}`,
       LogPrefix.Steam

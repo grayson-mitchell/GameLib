@@ -1,16 +1,23 @@
 /**
  * Sidecar exit contract: detectSteamUpdates leaves no timer behind, on a fast answer or a hang.
  */
-import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
+import {
+  createTestSteamLibraryState,
+  nextSteamLibraryTestRev
+} from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
+import {
+  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
+  RUST_STEAMLIB_UPDATE_OBSERVE
+} from 'common/types/sidecarTransport'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { fsBackedSteamFiles } from '../localFiles/__tests__/fixtures/stubRustSteamFiles'
-import {
-  createSteamUpdateStateCache,
-  detectSteamUpdates,
-  type SteamUpdateDeps
-} from '../updateDetection'
+import { detectSteamUpdates, type SteamUpdateDeps } from '../updateDetection'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -46,8 +53,42 @@ describe('detectSteamUpdates exit contract', () => {
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-  const make = (getProductInfo: () => Promise<unknown>) =>
-    ({
+  /** The owner double: every app needs PICS, and its decision is the PICS outcome the TS sent (the decision itself is Rust's). */
+  const owner = () => {
+    const fake = createSteamLibShimFake()
+    fake.reply(RUST_STEAMLIB_UPDATE_NEEDS_PICS, () => ({ needsPics: true }))
+    fake.reply(RUST_STEAMLIB_UPDATE_OBSERVE, ([obs]) => {
+      const o = obs as {
+        appId: string
+        kind: 'bridge'
+        candidate: { buildid: string }
+        pics: { outcome: string; branches?: { public?: { buildid: string } } }
+        nowMs: number
+      }
+      const target = o.pics.branches?.public?.buildid
+      return {
+        rev: nextSteamLibraryTestRev(),
+        appId: o.appId,
+        state: {
+          appId: o.appId,
+          kind: o.kind,
+          state: target !== undefined ? 'stale' : 'unknown',
+          installedBuild: o.candidate.buildid,
+          ...(target !== undefined ? { targetBuild: target } : {}),
+          branch: 'public',
+          ...(o.pics.outcome === 'timeout'
+            ? { reason: 'pics-timeout' as const }
+            : {}),
+          checkedAt: o.nowMs
+        }
+      }
+    })
+    return fake
+  }
+
+  const make = (getProductInfo: () => Promise<unknown>) => {
+    const files = fsBackedSteamFiles()
+    return {
       config: { getSettings: () => ({ defaultSteamPath: dir }) },
       paths: { userHome: dir },
       steamSession: {
@@ -57,9 +98,13 @@ describe('detectSteamUpdates exit contract', () => {
       },
       anonymousClient: { get: () => Promise.resolve({ getProductInfo }) },
       runner: { run: jest.fn() },
-      ...fsBackedSteamFiles(),
-      steamInstallRuntime: { updateStates: createSteamUpdateStateCache() }
-    }) as unknown as SteamUpdateDeps
+      ...files,
+      requestRustInvoke: routeSteamLib(
+        owner(),
+        files.requestRustInvoke as never
+      )
+    } as unknown as SteamUpdateDeps
+  }
 
   it('leaves no timer after a fast answer', async () => {
     const before = timeouts()

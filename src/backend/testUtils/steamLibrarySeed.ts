@@ -16,6 +16,7 @@ import {
   createSteamLibraryState,
   type SteamLibraryState
 } from '../storeManagers/steam/state'
+import type { SteamUpdateState } from '../storeManagers/steam/updateDetection'
 
 /**
  * The Map read surface the suites use, plus the three test writes. `set` and `delete` and
@@ -105,6 +106,27 @@ export function steamLibraryTestHandle(
     }
   }
   return handle
+}
+
+/**
+ * Seeds the update state Rust holds for `state.appId` (89-19, D-31): a frame newer than the last, carrying one
+ * `{ appId, state }` change, the way the owner's frame does. `null` drops the app's state.
+ */
+export function seedSteamUpdateState(
+  libraryState: SteamLibraryState,
+  state: SteamUpdateState | { appId: string; state: null }
+): void {
+  const change =
+    'kind' in state
+      ? { appId: state.appId, state }
+      : { appId: state.appId, state: null }
+  libraryState.library.applyFrame({
+    rev: ++seedRev,
+    full: false,
+    upserts: [],
+    removed: [],
+    updates: [change]
+  })
 }
 
 /**

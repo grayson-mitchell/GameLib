@@ -7,14 +7,17 @@
  * - Steam-registered installs (an ACF in a native library root): stale from the ACF alone; PICS is
  *   consulted only when Steam is definitely not running.
  *
- * One batched anonymous PICS read per call; the timeout bounds the anonymous connect and the read together. State lives in the per-boot
- * steamInstallRuntime.updateStates cache (closure Map only, no module state, no timer). A PICS
- * failure never turns a known state into 'stale' or 'current', except that a registered game whose
- * ACF reached the known target build is 'current'; with no prior knowledge a registered game falls
- * back to its ACF.
+ * One batched anonymous PICS read per call; the timeout bounds the anonymous connect and the read together. What this
+ * file keeps is the I/O: the ACF read, the PICS call with its timeout and the Steam-process probe. The decision and the
+ * per-boot cache are Rust's (`gamelib-steamlib` `updates.rs`, D-03 group 3, D-24): a pass sends the owner one
+ * observation per app (`steamlibUpdateObserve`) and the state it answers is applied to the mirror, which is where every
+ * reader (`getLastKnownSteamUpdateState`, the update badge's pull, D-31) reads it. A PICS failure never turns a known
+ * state into 'stale' or 'current', except that a registered game whose ACF reached the known target build is
+ * 'current'; with no prior knowledge a registered game falls back to its ACF. The owner decides all of that.
  */
-import { logInfo, LogPrefix } from 'backend/logger'
+import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamLibrariesDeps } from 'backend/utils'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import type { AnonymousClientSlice } from './anonymousClient'
 import { getBottleSteamappsDir, type BottleSettingsDeps } from './bottle'
@@ -22,7 +25,13 @@ import { findBridgeInstallBottle } from './bridgeBottle'
 import { listSteamClientPids, type SteamProbeDeps } from './steamClientProcess'
 import { withTimeout, isTimeoutError } from './withTimeout'
 import {
-  isAcfUpdatePending,
+  steamlibUpdateInvalidate,
+  steamlibUpdateNeedsPics,
+  steamlibUpdateObserve,
+  steamlibUpdateSetEstimate,
+  type SteamUpdateObservation
+} from './mirror/updateShims'
+import {
   readAcfUpdateFieldsFromDir,
   readAcfUpdateState,
   type AcfUpdateFields
@@ -60,47 +69,16 @@ export interface SteamUpdateState {
   estimate?: SteamUpdateEstimate
 }
 
-export interface SteamUpdateStateCache {
-  get(appId: string): SteamUpdateState | undefined
-  set(s: SteamUpdateState, picsAt?: number): void
-  invalidate(appId: string): void
-  setEstimate(appId: string, e: SteamUpdateEstimate): void
-  picsFetchedAt(appId: string): number | undefined
-}
-
 export const STEAM_UPDATE_PICS_TTL_MS = 600_000
 export const STEAM_UPDATE_REFRESH_TIMEOUT_MS = 20_000
 export const STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS = 3_000
-
-/** Per-boot cache: closure Map only, no timers, no I/O. */
-export function createSteamUpdateStateCache(): SteamUpdateStateCache {
-  const states = new Map<string, SteamUpdateState>()
-  const picsAt = new Map<string, number>()
-  return {
-    get: (appId) => states.get(appId),
-    set(s, at) {
-      states.set(s.appId, s)
-      if (at !== undefined) picsAt.set(s.appId, at)
-    },
-    invalidate(appId) {
-      states.delete(appId)
-      picsAt.delete(appId)
-    },
-    setEstimate(appId, e) {
-      const cur = states.get(appId)
-      if (cur) states.set(appId, { ...cur, estimate: e })
-    },
-    picsFetchedAt: (appId) => picsAt.get(appId)
-  }
-}
 
 export type SteamUpdateDeps = SteamLibraryStateDeps &
   SteamLibrariesDeps &
   BottleSettingsDeps &
   AnonymousClientSlice &
-  SteamProbeDeps & {
-    steamInstallRuntime: { updateStates: SteamUpdateStateCache }
-  }
+  SteamProbeDeps &
+  RustInvokeDeps
 
 type PicsOutcome = 'ok' | 'timeout' | 'failed'
 
@@ -111,46 +89,49 @@ interface Candidate {
   branch: string
 }
 
-type PicsBuilds = Map<string, Record<string, unknown> | undefined>
+type PicsBuilds = Map<string, unknown>
 
-function isGated(v: unknown): boolean {
-  return (
-    v !== undefined &&
-    v !== null &&
-    v !== false &&
-    v !== 0 &&
-    v !== '0' &&
-    v !== ''
-  )
-}
-
-/** The PICS buildid for the candidate's branch, or undefined when not resolvable anonymously. */
-function resolveBuild(
-  branches: Record<string, unknown> | undefined,
-  branch: string
-): string | undefined {
-  const entry = branches?.[branch] as
-    | { buildid?: unknown; pwdrequired?: unknown }
-    | undefined
-  if (!entry || isGated(entry.pwdrequired)) return undefined
-  const b = entry.buildid
-  if (b === undefined || b === null) return undefined
-  const s = String(b)
-  return /^\d{1,20}$/.test(s) && s !== '0' ? s : undefined
-}
-
+/** The state Rust holds for `appId`, read from the mirror it answers into (D-31: the badge's pull reads this). */
 export function getLastKnownSteamUpdateState(
-  deps: Pick<SteamUpdateDeps, 'steamInstallRuntime'>,
+  deps: SteamLibraryStateDeps,
   appId: string
 ): SteamUpdateState | undefined {
-  return deps.steamInstallRuntime.updateStates.get(appId)
+  return deps.steamSession.libraryState.library.updateState(appId)
 }
 
-export function invalidateSteamUpdateState(
-  deps: Pick<SteamUpdateDeps, 'steamInstallRuntime'>,
+/**
+ * Forgets the owner's state for `appId`, awaited so the mirror no longer holds it when this resolves. A failure is
+ * logged by kind and swallowed: the callers invalidate after the work is done (a committed update, a game found already
+ * current), and a state left stale only costs one more detection pass.
+ */
+export async function invalidateSteamUpdateState(
+  deps: SteamLibraryStateDeps & RustInvokeDeps,
   appId: string
-): void {
-  deps.steamInstallRuntime.updateStates.invalidate(appId)
+): Promise<void> {
+  try {
+    await steamlibUpdateInvalidate(deps, appId)
+  } catch (err) {
+    logWarning(
+      `Steam: could not clear the update state for appId ${appId} (${err instanceof Error ? err.name : typeof err})`,
+      LogPrefix.Steam
+    )
+  }
+}
+
+/** Attaches a computed estimate to the owner's state for `appId`; a failure is logged by kind and swallowed (the estimate is still returned to the caller). */
+export async function recordSteamUpdateEstimate(
+  deps: SteamLibraryStateDeps & RustInvokeDeps,
+  appId: string,
+  estimate: SteamUpdateEstimate
+): Promise<void> {
+  try {
+    await steamlibUpdateSetEstimate(deps, appId, estimate)
+  } catch (err) {
+    logWarning(
+      `Steam: could not record the update estimate for appId ${appId} (${err instanceof Error ? err.name : typeof err})`,
+      LogPrefix.Steam
+    )
+  }
 }
 
 async function classify(
@@ -180,11 +161,35 @@ async function classify(
     : null
 }
 
+/** The observation the owner decodes for one candidate, before its PICS outcome is known. */
+function observationOf(
+  c: Candidate,
+  pass: { now: number; steamNotRunning: boolean; force: boolean }
+): SteamUpdateObservation {
+  return {
+    appId: c.appId,
+    kind: c.kind,
+    candidate: {
+      steamappsDir: c.fields.steamappsDir,
+      buildid: c.fields.buildid,
+      targetBuildId: c.fields.targetBuildId,
+      stateFlags: c.fields.stateFlags,
+      bytesToDownload: c.fields.bytesToDownload,
+      bytesDownloaded: c.fields.bytesDownloaded,
+      scheduledAutoUpdate: c.fields.scheduledAutoUpdate,
+      betaKey: c.fields.betaKey
+    },
+    pics: { outcome: 'notAsked' },
+    steamNotRunning: pass.steamNotRunning,
+    force: pass.force,
+    nowMs: pass.now
+  }
+}
+
 export async function detectSteamUpdates(
   deps: SteamUpdateDeps,
   opts: { appIds?: string[]; force?: boolean; timeoutMs?: number } = {}
 ): Promise<SteamUpdateState[]> {
-  const cache = deps.steamInstallRuntime.updateStates
   const results: SteamUpdateState[] = []
   let outcome: PicsOutcome | 'skipped' = 'skipped'
   try {
@@ -201,30 +206,15 @@ export async function detectSteamUpdates(
       ? await listSteamClientPids(deps)
       : undefined
     const steamNotRunning = Array.isArray(steamPids) && steamPids.length === 0
+    const pass = { now, steamNotRunning, force: opts.force === true }
 
-    // Decide which candidates need the PICS answer.
-    const needPics: Candidate[] = []
-    const reusable = new Map<string, string>() // appId -> cached PICS build
-    for (const c of candidates) {
-      const wantsPics =
-        c.kind === 'bridge' ||
-        (steamNotRunning && !isAcfUpdatePending(c.fields))
-      if (!wantsPics) continue
-      const cached = cache.get(c.appId)
-      const at = cache.picsFetchedAt(c.appId)
-      if (
-        !opts.force &&
-        cached?.targetBuild &&
-        cached.branch === c.branch &&
-        cached.kind === c.kind &&
-        at !== undefined &&
-        now - at < STEAM_UPDATE_PICS_TTL_MS
-      ) {
-        reusable.set(c.appId, cached.targetBuild)
-      } else {
-        needPics.push(c)
-      }
-    }
+    // The owner holds the cache, so it says which candidates the one batched PICS call has to name.
+    const asks = await Promise.all(
+      candidates.map((c) =>
+        steamlibUpdateNeedsPics(deps, observationOf(c, pass))
+      )
+    )
+    const needPics = candidates.filter((_c, i) => asks[i] === true)
 
     const builds: PicsBuilds = new Map()
     let picsErr: PicsOutcome = 'ok'
@@ -248,7 +238,7 @@ export async function detectSteamUpdates(
         } else {
           for (const c of needPics) {
             const appinfo = res.apps?.[Number(c.appId)]?.appinfo as
-              | { depots?: { branches?: Record<string, unknown> } }
+              | { depots?: { branches?: unknown } }
               | undefined
             builds.set(c.appId, appinfo?.depots?.branches)
           }
@@ -257,105 +247,21 @@ export async function detectSteamUpdates(
         picsErr = isTimeoutError(err) ? 'timeout' : 'failed'
       }
       outcome = picsErr
-    } else if (reusable.size > 0) {
-      outcome = 'ok'
     }
 
+    // One observation per app, awaited in turn: an app's decision starts from what its own last observation left.
     for (const c of candidates) {
-      const prior = cache.get(c.appId)
-      const base = {
-        appId: c.appId,
-        kind: c.kind,
-        installedBuild: c.fields.buildid,
-        branch: c.branch,
-        checkedAt: now
-      }
-      const pending = {
-        bytesToDownload: c.fields.bytesToDownload,
-        bytesDownloaded: c.fields.bytesDownloaded,
-        scheduledAutoUpdate: c.fields.scheduledAutoUpdate
-      }
-      let next: SteamUpdateState
-      let picsAt: number | undefined
-
-      if (c.kind === 'registered' && isAcfUpdatePending(c.fields)) {
-        next = {
-          ...base,
-          state: 'stale',
-          targetBuild:
-            c.fields.targetBuildId && c.fields.targetBuildId !== '0'
-              ? c.fields.targetBuildId
-              : undefined,
-          pending
-        }
-      } else {
-        const known = reusable.get(c.appId)
-        const wasQueried = needPics.includes(c)
-        let target: string | undefined = known
-        let fail: SteamUpdateState['reason']
-        if (known !== undefined) {
-          picsAt = cache.picsFetchedAt(c.appId)
-        } else if (wasQueried && picsErr === 'ok') {
-          target = resolveBuild(builds.get(c.appId), c.branch)
-          if (target === undefined) fail = 'branch-unresolved'
-          else picsAt = now
-        } else if (wasQueried) {
-          fail = picsErr === 'timeout' ? 'pics-timeout' : 'pics-failed'
-        }
-
-        if (target !== undefined) {
-          next = {
-            ...base,
-            state: target !== c.fields.buildid ? 'stale' : 'current',
-            targetBuild: target
-          }
-        } else if (
-          c.kind === 'registered' &&
-          prior &&
-          (fail === 'pics-timeout' || fail === 'pics-failed')
-        ) {
-          // PICS was asked and failed: compare the prior state with the ACF read this pass.
-          const { pending: _drop, ...priorNoPending } = prior
-          if (prior.installedBuild === c.fields.buildid) {
-            // Nothing changed locally: keep the last known state, as the bridge arm does.
-            next = { ...prior, reason: fail, checkedAt: now }
-          } else if (
-            prior.targetBuild !== undefined &&
-            c.fields.buildid === prior.targetBuild
-          ) {
-            // The ACF shows the known target was reached: the one PICS-failure case that may write
-            // 'current', because the ACF, not PICS, proves it.
-            next = { ...base, state: 'current', targetBuild: prior.targetBuild }
-          } else {
-            // The ACF moved to some other build: keep prior's state and target, fix the build.
-            next = {
-              ...priorNoPending,
-              installedBuild: c.fields.buildid,
-              reason: fail,
-              checkedAt: now
-            }
-          }
-        } else if (c.kind === 'registered') {
-          // Steam running (PICS not asked), or no prior knowledge to keep: the ACF alone says current.
-          next = { ...base, state: 'current' }
-        } else if (fail === 'pics-timeout' || fail === 'pics-failed') {
-          // Last known state wins; never invent stale/current from a failure.
-          next = prior
-            ? { ...prior, reason: fail, checkedAt: now }
-            : { ...base, state: 'unknown', reason: fail }
+      const base = observationOf(c, pass)
+      let pics: SteamUpdateObservation['pics'] = { outcome: 'notAsked' }
+      if (needPics.includes(c)) {
+        if (picsErr === 'ok') {
+          pics = { outcome: 'answer', branches: builds.get(c.appId) }
         } else {
-          next = { ...base, state: 'unknown', reason: 'branch-unresolved' }
+          pics = { outcome: picsErr }
         }
       }
-      if (
-        prior?.estimate &&
-        next.targetBuild !== undefined &&
-        prior.estimate.targetBuild === next.targetBuild
-      ) {
-        next = { ...next, estimate: prior.estimate }
-      }
-      cache.set(next, picsAt)
-      results.push(next)
+      const next = await steamlibUpdateObserve(deps, { ...base, pics })
+      if (next) results.push(next)
     }
   } catch {
     outcome = outcome === 'skipped' ? 'failed' : outcome

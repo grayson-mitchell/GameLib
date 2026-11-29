@@ -225,6 +225,19 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
     this.games.apply(rev, appId, entry)
   }
 
+  /**
+   * A shim's reply to an update op (`steamlib_update_observe`, `_invalidate`, `_set_estimate`): the state the owner holds
+   * for `appId` at `rev` (`null` when it holds none). Per app, like the entries: an older frame that crosses it on the
+   * pipe cannot undo it.
+   */
+  applyUpdateReply(
+    rev: number,
+    appId: string,
+    state: SteamUpdateState | null
+  ): void {
+    this.updates.apply(rev, appId, state)
+  }
+
   private setSyncedAt(rev: number, whole: boolean, at: number | null): void {
     if (whole ? rev < this.syncedAtRev : rev <= this.syncedAtRev) return
     this.syncedAtRev = rev

@@ -43,7 +43,7 @@ const detect = jest.mocked(detectSteamUpdates)
 function deps(state?: Record<string, unknown>) {
   const states = new Map<string, unknown>()
   if (state) states.set(APP, { appId: APP, ...state })
-  return { states, steamInstallRuntime: { updateStates: {} } } as never
+  return { states } as never
 }
 
 const stale = {

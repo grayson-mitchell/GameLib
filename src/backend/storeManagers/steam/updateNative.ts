@@ -90,7 +90,7 @@ export async function updateRegisteredSteamGame(
       `SteamGame: appId ${appId} is already current (build ${acfFields.buildid}); nothing to hand to Steam`,
       LogPrefix.Steam
     )
-    invalidateSteamUpdateState(deps, appId)
+    await invalidateSteamUpdateState(deps, appId)
     return { status: 'done' }
   }
   if (acfFields && !isAcfUpdatePending(acfFields) && picsSaysNewer) {
