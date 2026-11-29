@@ -88,6 +88,9 @@ pub(crate) struct Persist {
     write_lock: Mutex<()>,
     /// Wakes the coalescer on a change.
     pub(crate) wake: Arc<Notify>,
+    /// Set for an owner opened over a library file that could not be read: it serves memory and
+    /// writes nothing, whatever the (scratch) stores underneath would allow.
+    inert: bool,
 }
 
 impl Persist {
@@ -106,7 +109,40 @@ impl Persist {
             sync_store: host.open_cache(&dir, STEAM_SYNC.store)?,
             write_lock: Mutex::new(()),
             wake: Arc::new(Notify::new()),
+            inert: false,
         })
+    }
+
+    /// Opens over `scratch`, a location that holds nothing, and never writes: the library the owner
+    /// serves starts empty and stays in memory. For a `steam_library` file that is not a readable store
+    /// (the real file is never opened, copied over or replaced by this owner). No metadata store is
+    /// opened, so the two sub-key writes it would make are not made either.
+    pub(crate) fn open_inert(
+        host: &StoreHost,
+        scratch: &Path,
+        clock: Arc<dyn Clock>,
+    ) -> io::Result<Persist> {
+        let dir = scratch.join("store_cache");
+        Ok(Persist {
+            library: CacheView::open(host, scratch, STEAM_LIBRARY, clock.clone())?,
+            sync: CacheView::open(host, scratch, STEAM_SYNC, clock)?,
+            metadata: None,
+            library_store: host.open_cache(&dir, STEAM_LIBRARY.store)?,
+            sync_store: host.open_cache(&dir, STEAM_SYNC.store)?,
+            write_lock: Mutex::new(()),
+            wake: Arc::new(Notify::new()),
+            inert: true,
+        })
+    }
+
+    /// Whether the library is served from memory and never written.
+    fn library_read_only(&self) -> bool {
+        self.inert || self.library_store.read_only().is_some()
+    }
+
+    /// Whether the sync stamp is served from memory and never written.
+    fn sync_read_only(&self) -> bool {
+        self.inert || self.sync_store.read_only().is_some()
     }
 }
 
@@ -173,7 +209,7 @@ impl Inner {
         let mut failure: Option<io::Error> = None;
 
         if let Some(games) = games {
-            if self.persist.library_store.read_only().is_some() {
+            if self.persist.library_read_only() {
                 // Served from memory, never written.
                 lib_landed = true;
             } else {
@@ -188,7 +224,7 @@ impl Inner {
         }
         if failure.is_none() && sync_dirty {
             match synced {
-                Some(ms) if self.persist.sync_store.read_only().is_none() => {
+                Some(ms) if !self.persist.sync_read_only() => {
                     match self.persist.sync.set("syncedAt", Json::Num(Num::U(ms))) {
                         Ok(()) => {
                             sync_landed = true;

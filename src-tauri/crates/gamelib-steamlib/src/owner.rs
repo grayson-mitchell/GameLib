@@ -276,6 +276,33 @@ impl Owner {
         shutdown: Shutdown,
     ) -> io::Result<Owner> {
         let persist = Persist::open(&host, user_data, clock)?;
+        Owner::open_over(persist, owner_host, handle, shutdown)
+    }
+
+    /// An owner for a `steam_library` (or `steam_sync`) file that is not a readable store: it starts
+    /// with an empty library, serves and changes it in memory, and writes nothing, so the file on disk is
+    /// never overwritten. The shell opens this when [`Owner::open`] answers `InvalidData`; the next boot
+    /// over a repaired file opens normally.
+    pub fn open_read_only(
+        clock: Arc<dyn Clock>,
+        owner_host: Arc<dyn OwnerHost>,
+        handle: Handle,
+        shutdown: Shutdown,
+    ) -> io::Result<Owner> {
+        // A location nothing is ever written to (the inert persist refuses every write), on a host of
+        // its own, so the shared host never holds an entry for it.
+        let scratch =
+            std::env::temp_dir().join(format!("gamelib-steamlib-read-only-{}", std::process::id()));
+        let persist = Persist::open_inert(&StoreHost::new(), &scratch, clock)?;
+        Owner::open_over(persist, owner_host, handle, shutdown)
+    }
+
+    fn open_over(
+        persist: Persist,
+        owner_host: Arc<dyn OwnerHost>,
+        handle: Handle,
+        shutdown: Shutdown,
+    ) -> io::Result<Owner> {
         let mut entries: IndexMap<String, Slot> = IndexMap::new();
         if let Some(Json::Arr(items)) = persist.library.get_opt("games") {
             for item in items {
