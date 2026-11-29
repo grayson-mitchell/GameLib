@@ -4,9 +4,10 @@
  * No Steam test writes `libraryState.library` directly. Each seeds it through
  * `steamLibraryTestHandle(libraryState)` (an existing state) or
  * `createTestSteamLibraryState(entries)` (a fresh one). Today every member delegates to the
- * state's own `library` Map, so the behaviour is unchanged. Plan 89-15 turns the production
- * library into a read-only mirror that only Rust frames and shim replies write; it reroutes the
- * writes here (to the mirror's test seeding) and leaves every converted suite as it is.
+ * state's mirror. The production library is a read-only mirror that only Rust frames and shim
+ * replies write (89-15), so these writes go through `applyFrame` with a module-level rev counter:
+ * each one is a frame newer than the last, the way an owner's frames are, and every converted suite
+ * stays as it is.
  *
  * Plain object, no jest APIs, no timers.
  */
@@ -32,7 +33,7 @@ export interface SteamLibraryTestHandle extends Iterable<
     callback: (
       value: SteamGameInfo,
       key: string,
-      map: Map<string, SteamGameInfo>
+      map: ReadonlyMap<string, SteamGameInfo>
     ) => void
   ): void
   readonly size: number
@@ -45,9 +46,14 @@ export interface SteamLibraryTestHandle extends Iterable<
 }
 
 /**
- * A handle on `libraryState`'s library. Today every member delegates to `libraryState.library`.
- * 89-15 reroutes the writes (`set`, `delete`, `clear`) to the read-only mirror's test seeding;
- * the reads stay as they are.
+ * The rev of the next seeded frame. Module-level, so two handles on two states never reuse one, and
+ * it only rises, so a seeded write is always newer than the last (as an owner's `rev` is).
+ */
+let seedRev = 0
+
+/**
+ * A handle on `libraryState`'s mirror. The reads delegate to it; the writes (`set`, `delete`,
+ * `clear`) are `applyFrame` calls with the next seed rev.
  */
 export function steamLibraryTestHandle(
   libraryState: SteamLibraryState
@@ -64,11 +70,31 @@ export function steamLibraryTestHandle(
     },
     [Symbol.iterator]: () => libraryState.library[Symbol.iterator](),
     set(appId, entry) {
-      libraryState.library.set(appId, entry)
+      // A test entry may be partial and carry no `app_name`, so it is keyed by the id the test names.
+      libraryState.library.applyFrame(
+        { rev: ++seedRev, full: false, upserts: [entry], removed: [] },
+        () => appId
+      )
       return handle
     },
-    delete: (appId) => libraryState.library.delete(appId),
-    clear: () => libraryState.library.clear()
+    delete(appId) {
+      const present = libraryState.library.has(appId)
+      libraryState.library.applyFrame({
+        rev: ++seedRev,
+        full: false,
+        upserts: [],
+        removed: [appId]
+      })
+      return present
+    },
+    clear() {
+      libraryState.library.applyFrame({
+        rev: ++seedRev,
+        full: true,
+        upserts: [],
+        removed: []
+      })
+    }
   }
   return handle
 }

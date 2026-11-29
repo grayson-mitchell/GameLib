@@ -14,6 +14,7 @@
  */
 import { z } from 'zod'
 
+import { steamGameInfoSchema } from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
 
 // Phase 73 (73-11): the Rust depot job calls back into Node. Every id is a decimal string
@@ -228,6 +229,82 @@ const engineSelectionChanged = z.strictObject({
   selection: engineSelectionWire.nullable()
 })
 
+// Phase 89 (89-15, D-01, D-02): what Rust's Steam library owner tells the sidecar's read-only mirror. Keep in lockstep with
+// `gamelib-steamlib` `mirror.rs` (`MirrorFrame::to_value`, `Snapshot::to_value`) and `updates.rs` (`UpdateState`). A
+// `steamLibraryChanged` frame is one owner `rev`: `upserts` are whole entries (the strict Steam GameInfo schema, at most
+// 20000 as one Refresh can carry), `removed` are appIds, `bridgeFailed` is the whole set when it changed and `updates` a
+// list of `{ appId, state }` where a null state drops the app's. Every array is bounded so one frame cannot be oversized.
+const steamLibraryMax = 20000
+const steamLibraryAppId = z.string().regex(/^\d{1,10}$/)
+const steamLibraryRev = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(Number.MAX_SAFE_INTEGER)
+const steamLibraryCount = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(Number.MAX_SAFE_INTEGER)
+const steamUpdateState = z.strictObject({
+  appId: steamLibraryAppId,
+  kind: z.enum(['bridge', 'registered']),
+  state: z.enum(['stale', 'current', 'unknown']),
+  installedBuild: z.string().max(256),
+  targetBuild: z.string().max(256).optional(),
+  branch: z.string().max(256),
+  reason: z
+    .enum([
+      'branch-unresolved',
+      'pics-timeout',
+      'pics-failed',
+      'acf-unreadable'
+    ])
+    .optional(),
+  checkedAt: steamLibraryCount,
+  pending: z
+    .strictObject({
+      bytesToDownload: steamLibraryCount,
+      bytesDownloaded: steamLibraryCount,
+      scheduledAutoUpdate: steamLibraryCount
+    })
+    .optional(),
+  estimate: z
+    .strictObject({
+      targetBuild: z.string().max(256),
+      downloadBytes: steamLibraryCount,
+      peakBytes: steamLibraryCount,
+      oldManifestAvailable: z.boolean(),
+      computedAt: steamLibraryCount
+    })
+    .optional()
+})
+const steamLibraryChanged = z.strictObject({
+  rev: steamLibraryRev,
+  full: z.boolean(),
+  upserts: z.array(steamGameInfoSchema).max(steamLibraryMax),
+  removed: z.array(steamLibraryAppId).max(steamLibraryMax),
+  syncedAt: steamLibraryCount.optional(),
+  bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax).optional(),
+  updates: z
+    .array(
+      z.strictObject({
+        appId: steamLibraryAppId,
+        state: steamUpdateState.nullable()
+      })
+    )
+    .max(steamLibraryMax)
+    .optional()
+})
+/** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
+export const steamLibrarySnapshotReply = z.strictObject({
+  rev: steamLibraryRev,
+  games: z.array(steamGameInfoSchema).max(steamLibraryMax),
+  syncedAt: steamLibraryCount.nullable(),
+  bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax),
+  updates: z.array(steamUpdateState).max(steamLibraryMax)
+})
+
 // Phase 87 (87-54, D-17): a Steam bridge launch's deadline passed in Rust with no game process seen; the sidecar's
 // bridge owner stops the bottle and shows its own dialog. `key` is the title's engine key (a Steam app id), `reason` the
 // one word Rust sends.
@@ -421,6 +498,8 @@ export const sidecarInternalSendArgs = {
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: Rust's engine registry changed by itself (87-42). Never renderer-reachable.
   engineSelectionChanged: z.tuple([engineSelectionChanged]),
+  // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
+  steamLibraryChanged: z.tuple([steamLibraryChanged]),
   // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
@@ -441,6 +520,7 @@ export const sidecarInternalCallers = {
   steamPollStateEvent: 'shell',
   launchManagerCall: 'shell',
   engineSelectionChanged: 'shell',
+  steamLibraryChanged: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell'

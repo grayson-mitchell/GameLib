@@ -1,12 +1,12 @@
-import type { SteamGameInfo } from 'common/types/steam'
+import { SteamLibraryMirror } from './mirror/SteamLibraryMirror'
 
 export interface SteamLibraryState {
   /**
-   * Shared in-memory library Map -- populated by SteamLibraryManager.refresh()
-   * and read by SteamGame.getGameInfo(). Lives here (not in library.ts) so that
-   * games.ts can reach it without creating a circular dependency.
+   * The read-only mirror of Rust's Steam library owner (Phase 89, D-01): the Map's read surface, written by the
+   * `steamLibraryChanged` frames, the boot pull and the shims' replies, read by SteamGame.getGameInfo(). Lives here
+   * (not in library.ts) so that games.ts can reach it without creating a circular dependency.
    */
-  library: Map<string, SteamGameInfo>
+  library: SteamLibraryMirror
   /**
    * Tracks in-flight metadata fetches so SteamGame.fetchMetadataIfNeeded()
    * does not fire concurrent requests for the same AppID.
@@ -39,7 +39,7 @@ export const MAX_CONCURRENT_METADATA_FETCHES = 5
 export const METADATA_FETCH_TIMEOUT_MS = 15000
 
 /**
- * One instance per boot (D-05, D-66.3-13): the library map, the dedup set and the slot counter /
+ * One instance per boot (D-05, D-66.3-13): the library mirror, the dedup set and the slot counter /
  * waiter queue are all closure state, so two instances never share a fetch slot.
  */
 export function createSteamLibraryState(): SteamLibraryState {
@@ -47,7 +47,7 @@ export function createSteamLibraryState(): SteamLibraryState {
   const metadataFetchWaiters: Array<() => void> = []
 
   return {
-    library: new Map<string, SteamGameInfo>(),
+    library: new SteamLibraryMirror(),
     pendingFetches: new Set<string>(),
     async acquireMetadataSlot() {
       if (activeMetadataFetches < MAX_CONCURRENT_METADATA_FETCHES) {

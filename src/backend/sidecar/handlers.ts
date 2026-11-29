@@ -93,6 +93,7 @@ import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
 import { registerEngineDeadlineFired } from 'backend/enginewine/deadline'
 import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
+import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
@@ -413,6 +414,12 @@ export function registerHandlers(deps: {
   })
   // Rust's engine registry changed on its own (87-42, D-24): the sync selection view applies the frame.
   registerEngineSelectionView(ipc)
+  // Phase 89 (89-15, D-01): Rust's Steam library owner tells the read-only mirror what changed. Read per frame, because
+  // the library state is built at boot after the handlers are registered.
+  registerSteamLibraryMirror(
+    ipc,
+    () => deps.services.steamSession.libraryState.library
+  )
   // A Steam bridge launch's deadline fired in Rust (87-54, D-17): the callback the bridge stored when it armed runs.
   registerEngineDeadlineFired(ipc)
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game

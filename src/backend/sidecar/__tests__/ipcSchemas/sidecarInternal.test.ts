@@ -1,4 +1,5 @@
 import { defined } from 'backend/testUtils/indexed'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
 import {
   sidecarInternalInvokeArgs,
@@ -273,6 +274,31 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   }
 }
 
+const updateStateVector = {
+  appId: '220',
+  kind: 'registered',
+  state: 'stale',
+  installedBuild: '1',
+  targetBuild: '2',
+  branch: 'public',
+  checkedAt: 1000,
+  pending: { bytesToDownload: 5, bytesDownloaded: 1, scheduledAutoUpdate: 0 },
+  estimate: {
+    targetBuild: '2',
+    downloadBytes: 5,
+    peakBytes: 9,
+    oldManifestAvailable: false,
+    computedAt: 1000
+  }
+}
+const libraryFrame = (over: Record<string, unknown> = {}) => ({
+  rev: 3,
+  full: false,
+  upserts: [steamGameInfoFixture()],
+  removed: ['440'],
+  ...over
+})
+
 const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
   // main.rs SHELL_WINDOW_FOCUSED: empty args
   shellWindowFocused: noArgs,
@@ -313,6 +339,46 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ key: '620' }],
       [{ key: '620', selection: { kind: 'other' } }],
       [{ key: '620', selection: null, extra: 1 }]
+    ]
+  },
+  // 89-15: one rev of Rust's Steam library owner, for the sidecar's read-only mirror
+  steamLibraryChanged: {
+    valid: [
+      [libraryFrame()],
+      [libraryFrame({ rev: 0, full: true, upserts: [], removed: [] })],
+      [
+        libraryFrame({
+          syncedAt: 1700000000000,
+          bridgeFailed: ['220'],
+          updates: [
+            { appId: '220', state: updateStateVector },
+            { appId: '440', state: null }
+          ]
+        })
+      ]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [libraryFrame({ rev: -1 })],
+      [libraryFrame({ rev: 1.5 })],
+      [libraryFrame({ full: undefined })],
+      [libraryFrame({ extra: 1 })],
+      [libraryFrame({ removed: ['x'] })],
+      [libraryFrame({ removed: [''] })],
+      [libraryFrame({ upserts: [{ ...steamGameInfoFixture(), extra: 1 }] })],
+      [libraryFrame({ upserts: [{ app_name: '220' }] })],
+      [libraryFrame({ bridgeFailed: ['nope'] })],
+      [libraryFrame({ updates: [{ appId: '220' }] })],
+      [
+        libraryFrame({
+          updates: [
+            { appId: '220', state: { ...updateStateVector, state: 'old' } }
+          ]
+        })
+      ],
+      [libraryFrame({ upserts: Array(20001).fill(steamGameInfoFixture()) })],
+      [libraryFrame({ removed: Array(20001).fill('1') })]
     ]
   },
   // 87-54: a Steam bridge launch's deadline fired in Rust with no game process seen
@@ -473,7 +539,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the fifteen channels with the right kind and caller', () => {
+  it('registers the sixteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -486,6 +552,7 @@ describe('sidecarInternal schemas', () => {
       'steamPollStateEvent',
       'launchManagerCall',
       'engineSelectionChanged',
+      'steamLibraryChanged',
       'engineDeadlineFired',
       'runnerOutput',
       'runnerSpawned'
@@ -505,6 +572,6 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(15)
+    ).toBe(16)
   })
 })
