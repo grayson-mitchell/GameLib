@@ -4,7 +4,7 @@
  * handler, its registration, its ack and its outbox are gone for good. Fails if a deleted file comes back or an
  * identifier of the old event path returns in code.
  *
- * Later Phase 89 plans (89-16 to 89-19, 89-20) extend DELETED and FORBIDDEN as each converts or deletes its TS. 89-16
+ * Later Phase 89 plans (89-16 to 89-19, 89-20; 89-18 adds the session oracle and the native in-flight push) extend DELETED and FORBIDDEN as each converts or deletes its TS. 89-16
  * adds the resume oracle and the install-start breadcrumb self-heal (now the owner's boot reconcile), and the
  * per-file rule below: a converted module never writes the library store or the mirror's transitional writers. The
  * event path's fixtures stay: `golden/poll_events` and the poll timelines are replayed by Rust, and the TS oracle that
@@ -32,7 +32,10 @@ const DELETED = [
   'src/backend/storeManagers/steam/__tests__/library.localLibrary.test.ts',
   'src/backend/__tests__/oracle/steamLibRefresh.oracle.test.ts',
   'src/backend/__tests__/oracle/steamLibReconcile.oracle.test.ts',
-  'src/backend/__tests__/oracle/steamLibPersist.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamLibPersist.oracle.test.ts',
+  // 89-18: every case drove the replaced in-flight table or the bridge-failed Set; golden/session stays for the Rust
+  // replay (the 89-10 permutation replay).
+  'src/backend/__tests__/oracle/steamLibSession.oracle.test.ts'
 ]
 
 /** The event path's names, matched as whole words: `DIALOG_ACK_TIMEOUT_MS` and `DisplayAckReply` are not these. */
@@ -52,7 +55,12 @@ const FORBIDDEN = [
   'installFieldsFor',
   'breadcrumbsOf',
   'restoreLocalSteamLibrary',
-  'migrateStaleArtUrls'
+  'migrateStaleArtUrls',
+  // 89-18: the Phase 80 native in-flight push (the owner holds the flag, read by the install poll through the sink) and
+  // the table that sent it down one promise chain.
+  'MirroredInFlightMap',
+  'RUST_STEAMPOLL_NATIVE_IN_FLIGHT',
+  'steampoll_native_in_flight'
 ]
 
 /**

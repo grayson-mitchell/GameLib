@@ -115,7 +115,8 @@ describe('rustInvokeArgs', () => {
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
     // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* owner channels (the sixteen of the plan and
     // steamlib_update_needs_pics, which 89-10 added for 89-19's batched PICS shim).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(240)
+    // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, read through the sink).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(239)
   })
 
   it('parses the store-embed wire fixtures', () => {
