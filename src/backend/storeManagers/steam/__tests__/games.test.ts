@@ -589,6 +589,13 @@ steamLibFake.reply('steamlib_uninstall_observe', (args) =>
   ownerAnswer(args, (e) => ({ ...e, is_installed: false, install: {} }))
 )
 steamLibFake.reply('steamlib_resume', (args) => ownerAnswer(args, (e) => e))
+// The Mac arch ops (89-19): a `check` says no Mach-O probe is needed, and the known-fix seed answers the entry the mirror
+// already holds (an op that changed nothing), as the owner does; a test that needs another answer scripts the channel itself.
+steamLibFake.reply('steamlib_mac_arch', (args) =>
+  (args[0] as { op: string }).op === 'check'
+    ? { needed: false }
+    : ownerAnswer(args, (e) => e)
+)
 beforeEach(() => {
   steamLibFake.calls.length = 0
 })

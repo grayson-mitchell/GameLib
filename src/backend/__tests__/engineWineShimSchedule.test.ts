@@ -185,7 +185,8 @@ const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
  * Every non-test importer of `launchrust/knownFixes.ts` (the check is per file, so every row of that file lists them
  * all): the three managers' `launch()` and the download manager's install-time fetch (88-12), and the shared
  * launcher's per-launch registry fixes and overlay env (88-13), and the Steam bridge's registry fixes and overlay env
- * (88-14), and the two Steam library call sites of the opt-in detected-fix report (88-15).
+ * (88-14), and the Steam bridge's call site of the opt-in detected-fix report (88-15; the Mach-O check's moved into the
+ * Rust owner in 89-19, which sends the report itself).
  */
 const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/downloadmanager/utils.ts',
@@ -193,8 +194,7 @@ const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/legendary/games.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
-  'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
-  'src/backend/storeManagers/steam/library/macArch.ts'
+  'src/backend/storeManagers/steam/bridgeKnownFixes.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them
@@ -1054,9 +1054,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: KNOWN_FIX_SHIM_IMPORTERS,
     deletedBy: 97
   },
-  // 88-15 (D-03): the opt-in detected-fix report. The Steam library's two detector hooks (the CEG probe in
-  // `bridgeInstallState.persistBridgeDrmSignal`, the Mach-O check in `library/macArch.applyMacArchVerdict`) call it
-  // fire-and-forget with a logged rejection; `enabled` is their `shareDetectedFixes === true` setting fact (config is
+  // 88-15 (D-03): the opt-in detected-fix report. The Steam library's detector hook (the CEG probe in
+  // `bridgeInstallState.persistBridgeDrmSignal`) calls it fire-and-forget with a logged rejection (the Mach-O check's
+  // hook left in 89-19: the Rust owner reports its own verdicts); `enabled` is their `shareDetectedFixes === true` setting fact (config is
   // TS until 98). The bridge's launch files import bridgeInstallState, so the row goes with them in 97.
   {
     name: 'reportDetectedFix',

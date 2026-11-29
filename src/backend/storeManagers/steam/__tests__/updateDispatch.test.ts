@@ -5,6 +5,7 @@ import { updateRegisteredSteamGame } from '../updateNative'
 import { findBridgeInstallBottle } from '../bridgeBottle'
 import { readAcfUpdateState } from '../library/acfUpdateState'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
+import { createSteamLibraryState } from '../state'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -32,7 +33,10 @@ const self = {
   deps: {
     paths: {},
     steamInstallRuntime: createTestSteamInstallRuntime(),
-    steamSession: { authTrigger: { noteSteamAuthTrigger: note } }
+    steamSession: {
+      authTrigger: { noteSteamAuthTrigger: note },
+      libraryState: createSteamLibraryState()
+    }
   }
 }
 const run = (o?: { unattended?: boolean; steamOptInDlc?: string[] }) =>

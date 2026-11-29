@@ -1,4 +1,11 @@
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import { createTestHostServices } from 'backend/testUtils/testHostServices'
 import {
@@ -9,6 +16,10 @@ import {
  * quick 261027-bqe: install() routing for a curated known-fix macArch "32".
  * Apple silicon seeds mac_arch '32' (known-fix, unverified) and takes the
  * bottle branch with no native download; Intel is unchanged.
+ *
+ * 89-19: the seed's write is the owner's (`golden/mac_arch` pins it). The owner double below does what the owner does for a
+ * `seedKnownFix` that says '32' (stores the seed in `steam_metadata`, which the routing then reads), so this file proves
+ * the routing end to end: the TS sends the hint and routes on what the owner stored.
  */
 
 jest.mock('../../../humbleshortcuts/shortcuts', () => ({
@@ -188,8 +199,12 @@ const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 const isBottleReady = jest.fn()
 // The steam:// hand-off goes through deps.openExternal; this recording fake is what it calls.
 const shell = { openExternal: jest.fn() }
+const owner = createSteamLibShimFake()
 const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke: mockedFsSteamFiles().requestRustInvoke,
+  requestRustInvoke: routeSteamLib(
+    owner,
+    mockedFsSteamFiles().requestRustInvoke
+  ),
   steamUser,
   steamBottle: {
     isCrossoverInstalled: () => Promise.resolve(true),
@@ -216,6 +231,22 @@ const env = () =>
 
 beforeEach(() => {
   store.clear()
+  owner.calls.length = 0
+  owner.reply('steamlib_mac_arch', (args) => {
+    const a = args[0] as { appId: string; op: string; saysMac32?: boolean }
+    if (a.op === 'check') return { needed: false }
+    if (a.saysMac32 === true) {
+      store.set(a.appId, {
+        ...store.get(a.appId),
+        mac_arch: '32',
+        mac_arch_source: 'known-fix'
+      })
+    }
+    return {
+      rev: nextSteamLibraryTestRev(),
+      entry: library.get(a.appId) ?? null
+    }
+  })
   // D-UAT-19: the delegated steam://install branch gates on the client too.
   ;(
     jest.requireMock('../clientSetup').ensureSteamClientReady as jest.Mock

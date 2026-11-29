@@ -5,7 +5,10 @@ import {
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
-import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
+import {
+  RUST_STEAMLIB_MAC_ARCH,
+  RUST_STEAMLIB_RECONCILE
+} from 'common/types/sidecarTransport'
 import {
   createTestManagerDeps,
   createInertSteamProcesses,
@@ -287,9 +290,16 @@ const flushAsync = () => new Promise<void>((resolve) => setImmediate(resolve))
 describe('verifyMacArchGroundTruth() — MAC32-03', () => {
   const APP_ID = '226840'
   const INSTALL_PATH = join('/steam', 'steamapps', 'common', 'oldgame')
-  const MACOS_DIR = join(INSTALL_PATH, 'OldGame.app', 'Contents', 'MacOS')
 
   let envMock: any
+  /** What the scripted owner answers a `check` with. */
+  let needed = true
+  /** The entry the scripted owner answers a verdict with (`null` when it holds none). */
+  let verdictEntry: ReturnType<typeof steamGameInfoFixture> | null = null
+
+  /** The `steamlib_mac_arch` ops, in order. */
+  const macArchOps = () =>
+    steamLib.callsOn(RUST_STEAMLIB_MAC_ARCH).map((c) => c.args[0])
 
   beforeEach(() => {
     envMock = jest.requireMock('backend/constants/environment')
@@ -301,23 +311,33 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
     probe.mockReset()
     ;(steamMetadataStore.get as jest.Mock).mockReset()
     ;(steamMetadataStore.set as jest.Mock).mockReset()
-    // Default to a cancel response — tests that exercise the confirm path
-    // (games.test.ts, MAC32-03 Task 3) override this explicitly. Prevents an
-    // unhandled rejection from the fire-and-forget promptI386Recovery call
-    // on an i386 flip.
+    ;(steamLibraryStore.set as jest.Mock).mockReset()
+    dialog.showMessageBox.mockReset()
     dialog.showMessageBox.mockResolvedValue({ response: 1 })
+    sendFrontendMessage.mockReset()
+    steamLib.calls.length = 0
+    needed = true
+    verdictEntry = null
+    steamLib.reply(RUST_STEAMLIB_MAC_ARCH, (args) => {
+      const op = (args[0] as { op: string }).op
+      if (op === 'check') return { needed }
+      return { rev: nextSteamLibraryTestRev(), entry: verdictEntry }
+    })
   })
 
   afterEach(() => {
     envMock.isWindows = false
     envMock.isMac = false
     envMock.isLinux = true
-    // CR-01 regression test seeds the real library Map (imported from
-    // '../state') — clean it up so it never leaks into sibling tests.
     library.delete(APP_ID)
   })
 
-  it("skips entirely (no subprocess, no cache write) when source==='bottle'", async () => {
+  // The gate (native source, a Mac host, not already verified or Mach-O 32) is the owner's (`golden/mac_arch` pins its
+  // truth table); the TS asks it, and runs the probe only on a yes.
+  it('asks the owner whether a check is needed, naming the source, and does nothing more on a no', async () => {
+    needed = false
+    probe.mockReturnValue('i386\n')
+
     await verifyMacArchGroundTruth(
       steamTestDeps,
       APP_ID,
@@ -325,484 +345,20 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
       'bottle'
     )
 
-    expect(probe).not.toHaveBeenCalled()
-    expect(readdirSync).not.toHaveBeenCalled()
-    expect(steamMetadataStore.set).not.toHaveBeenCalled()
-  })
-
-  it('skips when !isMac (non-macOS host)', async () => {
-    envMock.isMac = false
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-
+    expect(macArchOps()).toEqual([
+      { appId: APP_ID, op: 'check', source: 'bottle' }
+    ])
     expect(probe).not.toHaveBeenCalled()
     expect(steamMetadataStore.set).not.toHaveBeenCalled()
   })
 
-  it("skips when mac_arch is already '32' (nothing to correct)", async () => {
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({ mac_arch: '32' })
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-
-    expect(probe).not.toHaveBeenCalled()
-    expect(steamMetadataStore.set).not.toHaveBeenCalled()
-  })
-
-  it('skips when mac_arch_verified is already true (already resolved)', async () => {
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      mac_arch: '64',
-      mac_arch_verified: true
-    })
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-
-    expect(probe).not.toHaveBeenCalled()
-    expect(steamMetadataStore.set).not.toHaveBeenCalled()
-  })
-
-  it('inconclusive verdict (both tools fail) does NOT overwrite an existing mac_arch hint', async () => {
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
-    })
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    probe.mockImplementation(() => {
-      throw new Error('neither tool available')
-    })
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      mac_arch: 'unknown',
-      mac_arch_source: 'minos'
-    })
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-
-    expect(steamMetadataStore.set).not.toHaveBeenCalled()
-  })
-
-  it("i386-only binary — persists mac_arch '32', mac_arch_source 'macho', mac_arch_verified true, spreading existing fields", async () => {
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
-    })
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    probe.mockImplementation((cmd: string) => {
-      if (cmd === 'lipo') return 'i386\n'
-      throw new Error(`unexpected command ${cmd}`)
-    })
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      art_cover: 'cover.jpg',
-      art_square: 'square.jpg',
-      extra: { reqs: [] },
-      is_mac_native: true,
-      platformsCaptured: true
-    })
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-
-    expect(steamMetadataStore.set).toHaveBeenCalledWith(
-      APP_ID,
-      expect.objectContaining({
-        art_cover: 'cover.jpg',
-        art_square: 'square.jpg',
-        is_mac_native: true,
-        platformsCaptured: true,
-        mac_arch: '32',
-        mac_arch_source: 'macho',
-        mac_arch_verified: true
-      })
-    )
-  })
-
-  it("x86_64 present — persists mac_arch '64' confirmed (Mach-O ground truth)", async () => {
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
-    })
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    probe.mockImplementation((cmd: string) => {
-      if (cmd === 'lipo') return 'x86_64\n'
-      throw new Error(`unexpected command ${cmd}`)
-    })
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] }
-    })
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-
-    expect(steamMetadataStore.set).toHaveBeenCalledWith(
-      APP_ID,
-      expect.objectContaining({
-        mac_arch: '64',
-        mac_arch_source: 'macho',
-        mac_arch_verified: true
-      })
-    )
-  })
-
-  describe('Phase 57 report hook', () => {
-    const arrange = (lipoOut: string, meta: Record<string, unknown>) => {
-      ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-        if (dir === INSTALL_PATH) return ['OldGame.app']
-        if (dir === MACOS_DIR) return ['OldGame']
-        return []
-      })
-      ;(existsSync as jest.Mock).mockReturnValue(true)
-      probe.mockImplementation((cmd: string) => {
-        if (cmd === 'lipo') return lipoOut
-        throw new Error(`unexpected command ${cmd}`)
-      })
-      ;(steamMetadataStore.get as jest.Mock).mockReturnValue(meta)
-    }
-
-    beforeEach(() => {
-      ;(reportDetectedFix as jest.Mock).mockReset()
-      ;(reportDetectedFix as jest.Mock).mockResolvedValue('disabled')
-    })
-
-    it("reports a '32' verdict once as macArch add", async () => {
-      arrange('i386\n', { art_cover: '', art_square: '', extra: { reqs: [] } })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      expect(reportDetectedFix).toHaveBeenCalledTimes(1)
-      expect(reportDetectedFix).toHaveBeenCalledWith(
-        steamTestDeps,
-        {
-          appId: APP_ID,
-          key: 'macArch',
-          op: 'add',
-          detector: 'macho'
-        },
-        false
-      )
-    })
-
-    it("reports a curated '32' contradicted by '64' as macArch remove", async () => {
-      arrange('x86_64\n', { mac_arch: '32', mac_arch_source: 'known-fix' })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      expect(reportDetectedFix).toHaveBeenCalledTimes(1)
-      expect(reportDetectedFix).toHaveBeenCalledWith(
-        steamTestDeps,
-        {
-          appId: APP_ID,
-          key: 'macArch',
-          op: 'remove',
-          detector: 'macho'
-        },
-        false
-      )
-    })
-
-    it("reports nothing for a plain '64' verdict", async () => {
-      arrange('x86_64\n', {
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] }
-      })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      expect(reportDetectedFix).not.toHaveBeenCalled()
-    })
-
-    it('reports nothing on the early-return paths', async () => {
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'bottle'
-      )
-      ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-        mac_arch: '64',
-        mac_arch_verified: true
-      })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      envMock.isMac = false
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      expect(reportDetectedFix).not.toHaveBeenCalled()
-    })
-
-    it('hands the shim the share setting as the caller holds it (88-15, T-88-37)', async () => {
-      steamTestDeps.config.setSetting('shareDetectedFixes', true, {} as never)
-      try {
-        arrange('i386\n', {
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] }
-        })
-        await verifyMacArchGroundTruth(
-          steamTestDeps,
-          APP_ID,
-          INSTALL_PATH,
-          'native'
-        )
-        expect(reportDetectedFix).toHaveBeenCalledWith(
-          steamTestDeps,
-          expect.objectContaining({ key: 'macArch', op: 'add' }),
-          true
-        )
-      } finally {
-        steamTestDeps.config.setSetting(
-          'shareDetectedFixes',
-          false,
-          {} as never
-        )
-      }
-    })
-
-    it('logs a rejected report with the app id only and still resolves (88-15, T-88-38)', async () => {
-      ;(reportDetectedFix as jest.Mock).mockRejectedValue(
-        new Error('knownfix_report_detected:not-ready https://relay.example/x')
-      )
-      arrange('i386\n', { art_cover: '', art_square: '', extra: { reqs: [] } })
-      await expect(
-        verifyMacArchGroundTruth(steamTestDeps, APP_ID, INSTALL_PATH, 'native')
-      ).resolves.toBeUndefined()
-      await new Promise((resolve) => setImmediate(resolve))
-      const { logWarning } = jest.requireMock<{ logWarning: jest.Mock }>(
-        'backend/logger'
-      )
-      const failed = logWarning.mock.calls
-        .map(([message]) => String(message))
-        .filter((message) => message.includes('known-fix report failed'))
-      expect(failed).toEqual([
-        `Steam: known-fix report failed for appId ${APP_ID}`
-      ])
-    })
-
-    it('still resolves when the hook never settles', async () => {
-      ;(reportDetectedFix as jest.Mock).mockImplementation(
-        () => new Promise(() => undefined)
-      )
-      arrange('i386\n', { art_cover: '', art_square: '', extra: { reqs: [] } })
-      await expect(
-        verifyMacArchGroundTruth(steamTestDeps, APP_ID, INSTALL_PATH, 'native')
-      ).resolves.toBeUndefined()
-    })
-  })
-
-  describe('quick 261027-bqe: curated known-fix seed', () => {
-    const arrange = (lipoOut: string, meta: Record<string, unknown>) => {
-      ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-        if (dir === INSTALL_PATH) return ['OldGame.app']
-        if (dir === MACOS_DIR) return ['OldGame']
-        return []
-      })
-      ;(existsSync as jest.Mock).mockReturnValue(true)
-      probe.mockImplementation((cmd: string) => {
-        if (cmd === 'lipo') return lipoOut
-        throw new Error(`unexpected command ${cmd}`)
-      })
-      ;(steamMetadataStore.get as jest.Mock).mockReturnValue(meta)
-    }
-    const logger = () =>
-      jest.requireMock<{ logInfo: jest.Mock; logWarning: jest.Mock }>(
-        'backend/logger'
-      )
-
-    it("a known-fix '32' seed does not skip: Mach-O '32' is persisted as macho/verified", async () => {
-      arrange('i386\n', { mac_arch: '32', mac_arch_source: 'known-fix' })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- jest mock handle, never invoked unbound
-      expect(steamMetadataStore.set).toHaveBeenCalledWith(
-        APP_ID,
-        expect.objectContaining({
-          mac_arch: '32',
-          mac_arch_source: 'macho',
-          mac_arch_verified: true
-        })
-      )
-    })
-
-    it("a known-fix '32' seed contradicted by Mach-O '64' persists '64' and warns", async () => {
-      arrange('x86_64\n', { mac_arch: '32', mac_arch_source: 'known-fix' })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- jest mock handle, never invoked unbound
-      expect(steamMetadataStore.set).toHaveBeenCalledWith(
-        APP_ID,
-        expect.objectContaining({
-          mac_arch: '64',
-          mac_arch_source: 'macho',
-          mac_arch_verified: true
-        })
-      )
-      expect(
-        logger().logWarning.mock.calls.some((c: unknown[]) =>
-          /contradicted/.test(String(c[0]))
-        )
-      ).toBe(true)
-    })
-
-    it("any '32' verdict logs a paste-ready known-fixes entry", async () => {
-      arrange('i386\n', { art_cover: '', art_square: '', extra: { reqs: [] } })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      expect(
-        logger().logInfo.mock.calls.some(
-          (c: unknown[]) =>
-            String(c[0]).includes('-steam.json') &&
-            String(c[0]).includes('"macArch":"32"')
-        )
-      ).toBe(true)
-    })
-
-    it("a macho '32' entry still short-circuits", async () => {
-      arrange('i386\n', { mac_arch: '32', mac_arch_source: 'macho' })
-      await verifyMacArchGroundTruth(
-        steamTestDeps,
-        APP_ID,
-        INSTALL_PATH,
-        'native'
-      )
-      expect(probe).not.toHaveBeenCalled()
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- jest mock handle, never invoked unbound
-      expect(steamMetadataStore.set).not.toHaveBeenCalled()
-    })
-  })
-
-  it('MAC32-03/CONTEXT D-6: an i386 flip triggers the user-consent dialog (never a silent uninstall) — decoupled fire-and-forget, cancel leaves the cached verdict untouched', async () => {
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
-    })
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    probe.mockImplementation((cmd: string) => {
-      if (cmd === 'lipo') return 'i386\n'
-      throw new Error(`unexpected command ${cmd}`)
-    })
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] }
-    })
-    dialog.showMessageBox.mockResolvedValue({ response: 1 })
-
-    await verifyMacArchGroundTruth(
-      steamTestDeps,
-      APP_ID,
-      INSTALL_PATH,
-      'native'
-    )
-    // Fire-and-forget: the dialog call itself runs synchronously up to its
-    // own first await when promptI386Recovery is invoked, so it has already
-    // been recorded by the time verifyMacArchGroundTruth returns.
-    await flushAsync()
-
-    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
-    // Cancelled — the '32' verdict persisted just above is left untouched
-    // (no second steamMetadataStore.set call from the recovery path).
-    expect(steamMetadataStore.set).toHaveBeenCalledTimes(1)
-  })
-
-  // ── CR-01 gap closure (18-05): verdict reaches the frontend-visible ───────
-  // in-memory library Map + pushGameToLibrary payload, not just
-  // steamMetadataStore (backend disk cache).
-
-  it('CR-01: an i386 verdict updates the in-memory library Map and pushes the updated GameInfo to the frontend', async () => {
-    // Seed the real library Map (imported from '../state') with an existing
-    // GameInfo for APP_ID — the propagation fix only updates entries already
-    // present in the Map (never fabricates one).
-    library.set(APP_ID, {
-      runner: 'steam',
+  it("i386-only binary: sends the '32' verdict after the probe and the mirror holds the entry the owner answers", async () => {
+    probe.mockReturnValue('i386\n')
+    verdictEntry = steamGameInfoFixture({
       app_name: APP_ID,
       title: 'Old Game',
-      is_installed: true,
-      install: { install_path: INSTALL_PATH },
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
+      mac_arch: '32'
     })
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    probe.mockImplementation((cmd: string) => {
-      if (cmd === 'lipo') return 'i386\n'
-      throw new Error(`unexpected command ${cmd}`)
-    })
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] }
-    })
-    // Cancel path — promptI386Recovery is a no-op, keeps this test focused
-    // on the propagation fix rather than the recovery dialog flow.
-    dialog.showMessageBox.mockResolvedValue({ response: 1 })
 
     await verifyMacArchGroundTruth(
       steamTestDeps,
@@ -811,50 +367,96 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
       'native'
     )
 
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID, mac_arch: '32' })
-    )
+    expect(macArchOps()).toEqual([
+      { appId: APP_ID, op: 'check', source: 'native' },
+      { appId: APP_ID, op: 'verdict', verdict: '32' }
+    ])
     expect(library.get(APP_ID)?.mac_arch).toBe('32')
-    expect(steamLibraryStore.set).toHaveBeenCalledWith(
-      'games',
-      expect.arrayContaining([
-        expect.objectContaining({ app_name: APP_ID, mac_arch: '32' })
-      ])
-    )
   })
 
-  it('CR-01: does not push or throw when appId is not present in the in-memory library Map', async () => {
-    // library does not have APP_ID (afterEach deletes it)
-    ;(readdirSync as jest.Mock).mockImplementation((dir: string) => {
-      if (dir === INSTALL_PATH) return ['OldGame.app']
-      if (dir === MACOS_DIR) return ['OldGame']
-      return []
-    })
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    probe.mockImplementation((cmd: string) =>
-      cmd === 'lipo'
-        ? 'i386\n'
-        : (() => {
-            throw new Error('unexpected')
-          })()
-    )
-    ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] }
-    })
-    dialog.showMessageBox.mockResolvedValue({ response: 1 })
+  it("x86_64 present: sends the '64' verdict", async () => {
+    probe.mockReturnValue('x86_64 arm64\n')
 
+    await verifyMacArchGroundTruth(
+      steamTestDeps,
+      APP_ID,
+      INSTALL_PATH,
+      'native'
+    )
+
+    expect(macArchOps()).toEqual([
+      { appId: APP_ID, op: 'check', source: 'native' },
+      { appId: APP_ID, op: 'verdict', verdict: '64' }
+    ])
+  })
+
+  it('an inconclusive probe sends no verdict and leaves mac_arch alone (T-18-03-03)', async () => {
+    probe.mockImplementation(() => {
+      throw new Error('lipo failed')
+    })
+
+    await verifyMacArchGroundTruth(
+      steamTestDeps,
+      APP_ID,
+      INSTALL_PATH,
+      'native'
+    )
+
+    expect(macArchOps()).toEqual([
+      { appId: APP_ID, op: 'check', source: 'native' }
+    ])
+  })
+
+  it("never writes the stores, pushes the entry, reports a known fix or prompts: those are the owner's and the verdict frame's (D-04, T-89-34)", async () => {
+    probe.mockReturnValue('i386\n')
+    verdictEntry = steamGameInfoFixture({ app_name: APP_ID, mac_arch: '32' })
+
+    await verifyMacArchGroundTruth(
+      steamTestDeps,
+      APP_ID,
+      INSTALL_PATH,
+      'native'
+    )
+    await flushAsync()
+
+    expect(steamMetadataStore.set).not.toHaveBeenCalled()
+    expect(steamLibraryStore.set).not.toHaveBeenCalled()
+    expect(sendFrontendMessage).not.toHaveBeenCalled()
+    expect(reportDetectedFix).not.toHaveBeenCalled()
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('a verdict for an app the owner holds no entry for applies nothing and does not throw', async () => {
+    probe.mockReturnValue('i386\n')
+    verdictEntry = null
+
+    await verifyMacArchGroundTruth(
+      steamTestDeps,
+      APP_ID,
+      INSTALL_PATH,
+      'native'
+    )
+
+    expect(library.has(APP_ID)).toBe(false)
+  })
+
+  it('a rejected check or verdict is logged and never thrown (the callers are fire and forget)', async () => {
+    steamLib.reply(RUST_STEAMLIB_MAC_ARCH, () =>
+      Promise.reject(new Error('owner down'))
+    )
     await expect(
       verifyMacArchGroundTruth(steamTestDeps, APP_ID, INSTALL_PATH, 'native')
-    ).resolves.not.toThrow()
+    ).resolves.toBeUndefined()
 
-    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID })
+    probe.mockReturnValue('i386\n')
+    steamLib.reply(RUST_STEAMLIB_MAC_ARCH, (args) =>
+      (args[0] as { op: string }).op === 'check'
+        ? { needed: true }
+        : Promise.reject(new Error('owner down'))
     )
-    expect(library.has(APP_ID)).toBe(false)
+    await expect(
+      verifyMacArchGroundTruth(steamTestDeps, APP_ID, INSTALL_PATH, 'native')
+    ).resolves.toBeUndefined()
   })
 })
 
@@ -874,6 +476,9 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
   const flushMicrotasks = async () => {
     for (let i = 0; i < 25; i++) await Promise.resolve()
   }
+
+  const macArchOps = () =>
+    steamLib.callsOn(RUST_STEAMLIB_MAC_ARCH).map((c) => c.args[0])
 
   const seedGame = () =>
     library.set(APP_ID, {
@@ -925,6 +530,21 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
     ;(steamMetadataStore.set as jest.Mock).mockReset()
     dialog.showMessageBox.mockReset()
     dialog.showMessageBox.mockResolvedValue({ response: 1 })
+    steamLib.calls.length = 0
+    // The owner holds the reconciled entry, so its verdict reply carries it (a null entry would remove it from the mirror).
+    steamLib.reply(RUST_STEAMLIB_MAC_ARCH, (args) =>
+      (args[0] as { op: string }).op === 'check'
+        ? { needed: true }
+        : {
+            rev: nextSteamLibraryTestRev(),
+            entry: steamGameInfoFixture({
+              app_name: APP_ID,
+              title: 'Old Game',
+              is_installed: true,
+              mac_arch: '32'
+            })
+          }
+    )
   })
 
   afterEach(async () => {
@@ -956,8 +576,7 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
     skipped: false
   })
 
-  it('E3: a focus reconcile that flips a native install with no live poll offers i386 recovery once', async () => {
-    steamLib.calls.length = 0
+  it('E3: a focus reconcile that flips a native install with no live poll runs the arch check once (the prompt is the verdict frame listener, never here)', async () => {
     steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([APP_ID]))
 
     await new SteamLibraryManager(steamTestDeps).refreshInstallState()
@@ -968,10 +587,14 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
         .map((c) => (c.args[0] as { mode: string }).mode)
     ).toEqual(['focus'])
     expect(library.get(APP_ID)?.is_installed).toBe(true)
-    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(macArchOps()).toEqual([
+      { appId: APP_ID, op: 'check', source: 'native' },
+      { appId: APP_ID, op: 'verdict', verdict: '32' }
+    ])
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 
-  it('E3b: a live install poll for the app owns the check: the focus reconcile does not offer a second prompt', async () => {
+  it('E3b: a live install poll for the app owns the check: the focus reconcile runs none', async () => {
     steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([APP_ID]))
     livePolls = [APP_ID]
 
@@ -979,6 +602,7 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
     await flushMicrotasks()
 
     expect(library.get(APP_ID)?.is_installed).toBe(true)
+    expect(macArchOps()).toEqual([])
     expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 
@@ -988,6 +612,7 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
     await new SteamLibraryManager(steamTestDeps).refreshInstallState()
     await flushMicrotasks()
 
+    expect(macArchOps()).toEqual([])
     expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 })

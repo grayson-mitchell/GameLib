@@ -12,8 +12,9 @@
  *   holds exactly one `requestRustInvoke` and one `applyReply`, the apply after the await, so each shim sends one call
  *   and applies one reply before it resolves (D-02). 89-17 and 89-19 add their shims as rows of this shape. A row can
  *   name another helper (`helper`): `callAndApplyFrame` applies a frame, and `callAndApplyFlag` (89-18, in
- *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`, and `callAndApplyUpdate` (89-19, in
- *   `mirror/updateShims.ts`) applies an update state with `applyUpdateReply`.
+ *   `mirror/sessionShims.ts`) applies a per-app flag with `applyBridgeFailedReply`,, `callAndApplyUpdate` (89-19, in
+ *   `mirror/updateShims.ts`) applies an update state with `applyUpdateReply`, and `callAndApplyMacArch` (89-19) is
+ *   `callAndApply` for the channel whose `check` op answers a boolean.
  * - push-shim (89-18): an exported async function in `mirror/sessionShims.ts` that makes exactly one `requestRustInvoke`
  *   call, naming exactly one `RUST_STEAMLIB_*` channel (the row's `channel`), and applies no reply: the owner's flag is
  *   read by the install poll, so there is nothing the mirror holds to update.
@@ -95,6 +96,7 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
     | 'callAndApplyFrame'
     | 'callAndApplyFlag'
     | 'callAndApplyUpdate'
+    | 'callAndApplyMacArch'
   /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
   deletedBy: number
 }
@@ -284,6 +286,21 @@ const SCHEDULE: readonly ScheduleRow[] = [
     helper: 'callAndApplyUpdate',
     channel: 'RUST_STEAMLIB_UPDATE_SET_ESTIMATE',
     usedBy: [UPDATE_DETECTION],
+    deletedBy: 90
+  },
+  // 89-19 (D-04, D-28): the Mac arch group. `check` answers whether the Mach-O probe is needed, `verdict` and `seedKnownFix`
+  // answer the entry they left (`callAndApplyMacArch`, an `applyReply`). Rust sends the `steamMacArchVerdict` frame the i386
+  // prompt starts from (the listener, 89-15), so `verifyMacArchGroundTruth` never prompts.
+  {
+    name: 'steamlibMacArch',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    helper: 'callAndApplyMacArch',
+    channel: 'RUST_STEAMLIB_MAC_ARCH',
+    usedBy: [
+      'src/backend/storeManagers/steam/library/macArch.ts',
+      'src/backend/storeManagers/steam/macArchKnownFix.ts'
+    ],
     deletedBy: 90
   },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
@@ -533,7 +550,8 @@ const APPLY_CALL = {
   callAndApply: 'applyReply',
   callAndApplyFrame: 'applyFrame',
   callAndApplyFlag: 'applyBridgeFailedReply',
-  callAndApplyUpdate: 'applyUpdateReply'
+  callAndApplyUpdate: 'applyUpdateReply',
+  callAndApplyMacArch: 'applyReply'
 } as const
 const APPLY_CALLS: ReadonlySet<string> = new Set(Object.values(APPLY_CALL))
 
@@ -763,7 +781,7 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('holds the twelve apply-shims 89-16 to 89-19 schedule, each deleted by Phase 90', () => {
+  it('holds the thirteen apply-shims 89-16 to 89-19 schedule, each deleted by Phase 90', () => {
     const rows = SCHEDULE.filter(isApplyShim)
     expect(rows.map((r) => r.name).sort()).toEqual([
       'steamlibApplyEnrichment',
@@ -772,6 +790,7 @@ describe('steamLibShimSchedule', () => {
       'steamlibBridgeInstalled',
       'steamlibBridgeUninstalled',
       'steamlibInstallClear',
+      'steamlibMacArch',
       'steamlibReconcile',
       'steamlibResume',
       'steamlibUninstallObserve',
@@ -791,12 +810,13 @@ describe('steamLibShimSchedule', () => {
     for (const row of rows) expect(row.deletedBy).toBe(90)
   })
 
-  it('every update shim has a schedule row with deletedBy 90 (89-19)', () => {
+  it('every update and Mac arch shim has a schedule row with deletedBy 90 (89-19)', () => {
     for (const name of [
       'steamlibUpdateObserve',
       'steamlibUpdateInvalidate',
       'steamlibUpdateSetEstimate',
-      'steamlibUpdateNeedsPics'
+      'steamlibUpdateNeedsPics',
+      'steamlibMacArch'
     ]) {
       const row = SCHEDULE.find((r) => r.name === name)
       expect({ name, deletedBy: row?.deletedBy }).toEqual({

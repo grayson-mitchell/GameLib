@@ -1,15 +1,12 @@
-import type { SteamGameInfo } from 'common/types/steam'
 import { InstallArgs } from 'common/types'
 import { promptMac32WindowsReinstall } from 'backend/utils/macArch'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { isMac } from 'backend/constants/environment'
-import { formatMacArch32KnownFixEntry } from '../macArchKnownFix'
-import { reportDetectedFix } from 'backend/launchrust/knownFixes'
 import SteamGame from '../games'
 import type { ManagerDeps } from 'backend/services/types'
 import type { AcfSource } from './installRoot'
 import { RUST_STEAMPOLL_MAC_ARCH_VERDICT } from 'common/types/sidecarTransport'
 import { invokeSteamPoll } from '../pollRust/rustSteamPoll'
+import { steamlibMacArch } from '../mirror/libraryShims'
 
 // ── macOS arch ground-truth check (MAC32-03) ─────────────────────────────────
 // Post-install Mach-O binary inspection is the ONLY detector in this phase
@@ -25,25 +22,27 @@ import { invokeSteamPoll } from '../pollRust/rustSteamPoll'
  * mac_arch signal by inspecting the installed Mach-O binary — the only path
  * in this phase that may assert mac_arch === '32'.
  *
- * Skip gates, in order:
- *  - source !== 'native': a bottle install is a Windows depot — no Mach-O
- *    binary belongs to this game on that path (RESEARCH.md Anti-Patterns).
- *  - !isMac: host-gated, mirrors games.ts ensurePlatformsCaptured()'s guard.
- *  - mac_arch already '32' (from the Mach-O check; a curated 'known-fix' '32'
- *    does NOT skip, the Mach-O check keeps the last word), or mac_arch_verified
- *    already true: nothing to correct, or already resolved — never re-shells
- *    on every install/launch.
+ * The owner (Rust, D-04, D-28) holds the gate and the write; this keeps the
+ * probe between them:
+ *  1. `steamlibMacArch({ op: 'check' })`: skip gates, in order — source !==
+ *     'native' (a bottle install is a Windows depot, no Mach-O binary belongs to
+ *     this game on that path), !isMac, mac_arch already '32' from the Mach-O
+ *     check (a curated 'known-fix' '32' does NOT skip, the Mach-O check keeps the
+ *     last word) or mac_arch_verified already true: never re-shells on every
+ *     install/launch.
+ *  2. the Mach-O probe (`steampoll_mac_arch_verdict`, unchanged). An inconclusive
+ *     result (no binary located, or no verdict) is a no-op — logs and leaves
+ *     mac_arch exactly as-is (T-18-03-03).
+ *  3. `steamlibMacArch({ op: 'verdict' })`: the owner persists the verdict with
+ *     mac_arch_source: 'macho' and mac_arch_verified: true, pushes the entry,
+ *     reports the known-fix contradiction or the 32-bit case, and sends the
+ *     `steamMacArchVerdict` frame.
  *
- * A definitive verdict ('32' or '64') is persisted with mac_arch_source:
- * 'macho' and mac_arch_verified:true, spreading the existing cache entry so
- * art/extra/etc. are never lost. An inconclusive result (no binary located,
- * or verdictFromArchs returns null) is a no-op — logs and leaves mac_arch
- * exactly as-is (T-18-03-03).
- *
- * When the verdict is '32', triggers the user-consented recovery (CONTEXT
- * D-6 / promptI386Recovery below) as a decoupled fire-and-forget call — the
- * ground-truth check itself never awaits the dialog, so it never blocks the
- * install 'installed' badge-flip UX.
+ * This function never prompts. The i386 recovery (CONTEXT D-6) starts from that
+ * frame's listener (`registerSteamMacArchVerdictListener`, 89-15), decoupled, so
+ * it never blocks the install 'installed' badge-flip UX and is never shown twice
+ * (T-89-34). Never rejects: a call the owner could not answer is logged by kind
+ * and the next focus reconcile tries again.
  *
  * Exported for unit testing.
  */
@@ -53,150 +52,33 @@ export async function verifyMacArchGroundTruth(
   installPath: string,
   source: AcfSource
 ): Promise<void> {
-  if (!macArchCheckNeeded(deps, appId, source)) return
-
-  let rustVerdict: '32' | '64' | null = null
   try {
-    rustVerdict = (await invokeSteamPoll(
-      deps,
-      RUST_STEAMPOLL_MAC_ARCH_VERDICT,
-      { installPath }
-    )) as '32' | '64' | null
-  } catch {
-    rustVerdict = null
-  }
-  if (rustVerdict === null) {
-    logInfo(
-      `Steam: verifyMacArchGroundTruth inconclusive for appId ${appId} — leaving mac_arch unchanged`,
-      LogPrefix.Steam
-    )
-    return
-  }
-  await applyMacArchVerdict(deps, appId, rustVerdict)
-}
+    const gate = await steamlibMacArch(deps, appId, { op: 'check', source })
+    if (!('needed' in gate) || !gate.needed) return
 
-/**
- * The early-return gate of verifyMacArchGroundTruth: a native Mac install whose arch is not
- * already verified and is not already a Mach-O '32' (a curated known-fix '32' does not skip).
- * Rust asks this through the `installed` ack's `macArchCheck` (Phase 80 R6).
- */
-export function macArchCheckNeeded(
-  deps: ManagerDeps,
-  appId: string,
-  source: AcfSource
-): boolean {
-  if (source !== 'native') return false
-  if (!isMac) return false
-  const existing = deps.stores.steam.steamMetadataStore.get(appId)
-  return !(
-    existing?.mac_arch_verified === true ||
-    (existing?.mac_arch === '32' && existing?.mac_arch_source !== 'known-fix')
-  )
-}
-
-/**
- * The post-verdict half of the ground-truth check: persists the verdict, pushes the library
- * entry, reports known-fix contradictions and the 32-bit case, and prompts i386 recovery.
- * Called by verifyMacArchGroundTruth and by the Rust `macArchVerdict` state event handler.
- */
-export async function applyMacArchVerdict(
-  deps: ManagerDeps,
-  appId: string,
-  verdict: '32' | '64'
-): Promise<void> {
-  const { steamLibraryStore, steamMetadataStore } = deps.stores.steam
-  const existing = steamMetadataStore.get(appId)
-  const wasKnownFix32 =
-    existing?.mac_arch_source === 'known-fix' && existing?.mac_arch === '32'
-
-  steamMetadataStore.set(appId, {
-    ...(existing ?? { art_cover: '', art_square: '', extra: { reqs: [] } }),
-    mac_arch: verdict,
-    mac_arch_source: 'macho',
-    mac_arch_verified: true
-  })
-  logInfo(
-    `Steam: verifyMacArchGroundTruth resolved appId ${appId} to mac_arch '${verdict}' (Mach-O ground truth)`,
-    LogPrefix.Steam
-  )
-
-  // CR-01 fix: propagate the resolved verdict to the in-memory library Map
-  // and push it to the frontend, mirroring the library.set + push pattern
-  // used at the end of refresh()'s loop. Without this, the badge is
-  // unreachable until the next app restart/resync (steamMetadataStore alone
-  // is not frontend-visible). Only update when the game is already present
-  // in the Map — never fabricate a GameInfo; the store write above already
-  // carries the verdict for the next refresh() rebuild.
-  const currentGameInfo = deps.steamSession.libraryState.library.get(appId)
-  if (currentGameInfo) {
-    const updatedGameInfo: SteamGameInfo = {
-      ...currentGameInfo,
-      mac_arch: verdict
+    let rustVerdict: '32' | '64' | null = null
+    try {
+      rustVerdict = (await invokeSteamPoll(
+        deps,
+        RUST_STEAMPOLL_MAC_ARCH_VERDICT,
+        { installPath }
+      )) as '32' | '64' | null
+    } catch {
+      rustVerdict = null
     }
-    deps.steamSession.libraryState.library.set(appId, updatedGameInfo)
-    // GAP-17-BOTTLE-STORE-DIVERGENCE: persist immediately, mirroring every
-    // other library-mutating call site in this file — otherwise a restart
-    // before the next full refresh() reads a stale mac_arch from
-    // steamLibraryStore and the 32-bit badge silently reverts.
-    steamLibraryStore.set(
-      'games',
-      Array.from(deps.steamSession.libraryState.library.values())
-    )
-    deps.sendFrontendMessage('pushGameToLibrary', updatedGameInfo)
-  } else {
-    logInfo(
-      `Steam: verifyMacArchGroundTruth resolved appId ${appId} but it is not in the in-memory library Map — skipping frontend push (will pick up mac_arch on next refresh)`,
-      LogPrefix.Steam
-    )
-  }
-
-  if (wasKnownFix32 && verdict === '64') {
+    if (rustVerdict === null) {
+      logInfo(
+        `Steam: verifyMacArchGroundTruth inconclusive for appId ${appId} — leaving mac_arch unchanged`,
+        LogPrefix.Steam
+      )
+      return
+    }
+    await steamlibMacArch(deps, appId, { op: 'verdict', verdict: rustVerdict })
+  } catch (err) {
     logWarning(
-      `Steam: curated known-fixes entry ${appId}-steam.json macArch "32" is contradicted by the Mach-O ground truth ('64') and should be removed`,
+      `Steam: verifyMacArchGroundTruth failed for appId ${appId} (${err instanceof Error ? err.name : typeof err})`,
       LogPrefix.Steam
     )
-    // Phase 57 detector 3: fire-and-forget (void, never awaited). The client
-    // gates on the setting and D-12. D-18: one-shot best effort, no retry seam.
-    void reportDetectedFix(
-      deps,
-      {
-        appId,
-        key: 'macArch',
-        op: 'remove',
-        detector: 'macho'
-      },
-      deps.config.getSettings().shareDetectedFixes === true
-    ).catch(() => {
-      logWarning(
-        `Steam: known-fix report failed for appId ${appId}`,
-        LogPrefix.Steam
-      )
-    })
-  }
-
-  if (verdict === '32') {
-    logInfo(
-      formatMacArch32KnownFixEntry(
-        appId,
-        deps.steamSession.libraryState.library.get(appId)?.title
-      ),
-      LogPrefix.Steam
-    )
-    // Phase 57 detector 1: fire-and-forget (void, never awaited). The client
-    // gates on the setting and D-12. D-18: one-shot best effort, no retry seam.
-    void reportDetectedFix(
-      deps,
-      { appId, key: 'macArch', op: 'add', detector: 'macho' },
-      deps.config.getSettings().shareDetectedFixes === true
-    ).catch(() => {
-      logWarning(
-        `Steam: known-fix report failed for appId ${appId}`,
-        LogPrefix.Steam
-      )
-    })
-    // MAC32-03/CONTEXT D-6: decoupled — never awaited here, so this check
-    // never blocks the install 'installed' badge-flip UX above.
-    void promptI386Recovery(deps, appId)
   }
 }
 

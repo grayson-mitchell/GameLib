@@ -216,7 +216,7 @@ export async function ensurePlatformsCaptured(
 
   // quick 261027-bqe: seed a curated macArch "32" BEFORE any caller consults
   // isBottleEligible(), above the alreadyCaptured early return below.
-  seedMacArchFromKnownFix(steamGame.deps, steamGame.appId)
+  await seedMacArchFromKnownFix(steamGame.deps, steamGame.appId)
 
   // Quick task 260816-hdg PIN — the FOURTH read site, and the one that stays
   // RAW. Three reasons, all load-bearing:

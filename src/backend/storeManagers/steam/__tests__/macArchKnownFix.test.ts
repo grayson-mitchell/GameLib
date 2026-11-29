@@ -1,14 +1,23 @@
 /**
  * quick 261027-bqe: knownFixSaysMac32 / seedMacArchFromKnownFix /
  * formatMacArch32KnownFixEntry.
+ *
+ * 89-19 (D-04, D-28): the seed and its retraction are the owner's (`golden/mac_arch` pins what it writes), so
+ * `seedMacArchFromKnownFix` is tested as what it still is: the TS reads the curated catalogue, sends
+ * `steamlib_mac_arch { op: 'seedKnownFix', saysMac32 }` and awaits the reply into the mirror. The one branch that stays TS
+ * (a verified verdict that disagrees with the catalogue) only logs and sends nothing.
  */
 
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
+import { RUST_STEAMLIB_MAC_ARCH } from 'common/types/sidecarTransport'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import type { KnownFixPathsDeps } from 'backend/launchrust/knownFixTwins'
-
-const sendFrontendMessage = jest.fn()
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -36,8 +45,9 @@ const steamMetadataStore = { get: jest.fn(), set: jest.fn() }
 // The boot-owned Steam library state the seed propagates into (D-66.3-13): one instance for this file.
 const steamSession = createTestSteamSession()
 const library = steamLibraryTestHandle(steamSession.libraryState)
+const owner = createSteamLibShimFake()
 const deps = {
-  sendFrontendMessage,
+  requestRustInvoke: owner.requestRustInvoke,
   steamSession,
   // The reader is mocked, so the layer directories only have to satisfy the type.
   paths: createTestAppPaths('/test-gamelib'),
@@ -49,13 +59,13 @@ const deps = {
   }
 } as unknown as SteamStoresDeps &
   SteamLibraryStateDeps &
-  FrontendMessageDeps &
+  RustInvokeDeps &
   KnownFixPathsDeps
 
 import { readKnownFixes } from 'backend/launchrust/knownFixTwins'
 import { logWarning, logInfo } from 'backend/logger'
 import type { SteamStoresDeps } from '../library/installRoot'
-import type { FrontendMessageDeps } from 'backend/host/frontendMessage'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import {
   formatMacArch32KnownFixEntry,
@@ -87,7 +97,11 @@ beforeEach(() => {
   setMock.mockImplementation((id: string, v: Record<string, unknown>) => {
     metaStore.set(id, v)
   })
-  sendFrontendMessage.mockClear()
+  owner.calls.length = 0
+  owner.reply(RUST_STEAMLIB_MAC_ARCH, () => ({
+    rev: nextSteamLibraryTestRev(),
+    entry: null
+  }))
   ;(logWarning as jest.Mock).mockClear()
   ;(logInfo as jest.Mock).mockClear()
 })
@@ -121,35 +135,60 @@ describe('knownFixSaysMac32', () => {
 })
 
 describe('seedMacArchFromKnownFix', () => {
-  test('seeds, preserves fields, never verifies, propagates once', () => {
+  const seedCalls = () => owner.callsOn(RUST_STEAMLIB_MAC_ARCH)
+
+  test('a curated hint sends saysMac32 true and the mirror holds the entry the owner answers', async () => {
     readFixes.mockReturnValue({ title: 'H', macArch: '32' })
     metaStore.set('63000', baseEntry())
     library.set('63000', { app_name: '63000', title: 'H' } as never)
-    seedMacArchFromKnownFix(deps, '63000')
-    const stored = metaStore.get('63000') as Record<string, unknown>
-    expect(stored).toEqual({
+    owner.reply(RUST_STEAMLIB_MAC_ARCH, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry: steamGameInfoFixture({
+        app_name: '63000',
+        title: 'H',
+        mac_arch: '32'
+      })
+    }))
+
+    await seedMacArchFromKnownFix(deps, '63000')
+
+    expect(seedCalls()).toEqual([
+      {
+        channel: RUST_STEAMLIB_MAC_ARCH,
+        args: [{ appId: '63000', op: 'seedKnownFix', saysMac32: true }]
+      }
+    ])
+    expect(library.get('63000')?.mac_arch).toBe('32')
+    // The TS writes neither the metadata entry nor the library store any more.
+    expect(setMock).not.toHaveBeenCalled()
+    expect(deps.stores.steam.steamLibraryStore.set).not.toHaveBeenCalled()
+  })
+
+  test('Intel host: the hint is false, so the owner is told there is none', async () => {
+    env.isAppleSiliconMac = false
+    readFixes.mockReturnValue({ title: 'H', macArch: '32' })
+    metaStore.set('63000', baseEntry())
+    await seedMacArchFromKnownFix(deps, '63000')
+    expect(seedCalls()[0]?.args).toEqual([
+      { appId: '63000', op: 'seedKnownFix', saysMac32: false }
+    ])
+    expect(readFixes).not.toHaveBeenCalled()
+  })
+
+  test('no hint in the catalogue sends saysMac32 false (the owner retracts a stale seed)', async () => {
+    readFixes.mockReturnValue({ title: 'H' })
+    metaStore.set('63000', {
       ...baseEntry(),
       mac_arch: '32',
       mac_arch_source: 'known-fix'
     })
-    expect(stored.mac_arch_verified).toBeUndefined()
-    expect(library.get('63000')?.mac_arch).toBe('32')
-    expect(sendFrontendMessage).toHaveBeenCalledTimes(1)
-
-    seedMacArchFromKnownFix(deps, '63000')
-    expect(setMock).toHaveBeenCalledTimes(1)
-    expect(sendFrontendMessage).toHaveBeenCalledTimes(1)
+    await seedMacArchFromKnownFix(deps, '63000')
+    expect(seedCalls()[0]?.args).toEqual([
+      { appId: '63000', op: 'seedKnownFix', saysMac32: false }
+    ])
   })
 
-  test('Intel host: no write', () => {
-    env.isAppleSiliconMac = false
-    readFixes.mockReturnValue({ title: 'H', macArch: '32' })
-    metaStore.set('63000', baseEntry())
-    seedMacArchFromKnownFix(deps, '63000')
-    expect(setMock).not.toHaveBeenCalled()
-  })
-
-  test('Mach-O verdict wins and a warning is logged', () => {
+  test('a verified Mach-O verdict wins: a warning is logged and nothing is sent', async () => {
     readFixes.mockReturnValue({ title: 'H', macArch: '32' })
     metaStore.set('63000', {
       ...baseEntry(),
@@ -157,41 +196,14 @@ describe('seedMacArchFromKnownFix', () => {
       mac_arch_source: 'macho',
       mac_arch_verified: true
     })
-    seedMacArchFromKnownFix(deps, '63000')
-    expect(setMock).not.toHaveBeenCalled()
+    await seedMacArchFromKnownFix(deps, '63000')
+    expect(seedCalls()).toEqual([])
     expect(String((logWarning as jest.Mock).mock.calls[0][0])).toContain(
       'Mach-O'
     )
   })
 
-  test('retracts a known-fix seed when the hint disappears', () => {
-    readFixes.mockReturnValue({ title: 'H' })
-    metaStore.set('63000', {
-      ...baseEntry(),
-      mac_arch: '32',
-      mac_arch_source: 'known-fix'
-    })
-    seedMacArchFromKnownFix(deps, '63000')
-    const stored = metaStore.get('63000') as Record<string, unknown>
-    expect(stored.mac_arch).toBe('unknown')
-    expect('mac_arch_source' in stored).toBe(false)
-  })
-
-  test('retracts on a non-Apple-silicon host', () => {
-    env.isAppleSiliconMac = false
-    readFixes.mockReturnValue({ title: 'H', macArch: '32' })
-    metaStore.set('63000', {
-      ...baseEntry(),
-      mac_arch: '32',
-      mac_arch_source: 'known-fix'
-    })
-    seedMacArchFromKnownFix(deps, '63000')
-    expect((metaStore.get('63000') as { mac_arch: string }).mac_arch).toBe(
-      'unknown'
-    )
-  })
-
-  test('never retracts a macho 32 entry', () => {
+  test('a verified macho 32 with no hint sends no warning (the catalogue agrees there is none)', async () => {
     readFixes.mockReturnValue({ title: 'H' })
     metaStore.set('63000', {
       ...baseEntry(),
@@ -199,8 +211,19 @@ describe('seedMacArchFromKnownFix', () => {
       mac_arch_source: 'macho',
       mac_arch_verified: true
     })
-    seedMacArchFromKnownFix(deps, '63000')
-    expect(setMock).not.toHaveBeenCalled()
+    await seedMacArchFromKnownFix(deps, '63000')
+    expect(logWarning).not.toHaveBeenCalled()
+  })
+
+  test('a rejection from the owner is logged and never thrown', async () => {
+    readFixes.mockReturnValue({ title: 'H', macArch: '32' })
+    owner.reply(RUST_STEAMLIB_MAC_ARCH, () => Promise.reject(new Error('down')))
+    await expect(
+      seedMacArchFromKnownFix(deps, '63000')
+    ).resolves.toBeUndefined()
+    expect(String((logWarning as jest.Mock).mock.calls[0][0])).toContain(
+      'seedMacArchFromKnownFix failed'
+    )
   })
 })
 

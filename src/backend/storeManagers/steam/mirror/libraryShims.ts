@@ -8,6 +8,7 @@ import {
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
   RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
@@ -168,6 +169,65 @@ export async function steamlibApplyEnrichment(
 ): Promise<SteamGameInfo | null> {
   return callAndApply(deps, RUST_STEAMLIB_APPLY_ENRICHMENT, appId, [
     { appId, game }
+  ])
+}
+
+/** One Mac arch op (`gamelib-steamlib` `mac_arch.rs`): the gate, the Mach-O verdict and the known-fix seed. */
+export type SteamLibMacArchOp =
+  | { op: 'check'; source: AcfSource }
+  | { op: 'verdict'; verdict: '32' | '64' }
+  | { op: 'seedKnownFix'; saysMac32: boolean }
+
+/**
+ * What a Mac arch op answers: `check` says whether a Mach-O probe is worth running (`{ needed }`); `verdict` and
+ * `seedKnownFix` answer the entry they left (`{ entry }`, `null` when the owner holds no such entry, or when the reply
+ * was not one this takes: the owner's own frame fills the mirror anyway).
+ */
+export type SteamLibMacArchAnswer =
+  | { needed: boolean }
+  | { entry: SteamGameInfo | null }
+
+const macArchCheckReply = z.strictObject({ needed: z.boolean() })
+
+/**
+ * The call a Mac arch op makes: `callAndApply`'s, for a channel whose `check` answers a boolean and whose other two ops
+ * answer `{ rev, entry }`. A `check` answer applies nothing; an entry reply is applied to the mirror before it returns.
+ */
+async function callAndApplyMacArch<C extends RustSteamLibChannel>(
+  deps: ShimDeps,
+  channel: C,
+  appId: string,
+  args: RustInvokeArgsOf<C>
+): Promise<SteamLibMacArchAnswer> {
+  const answer = await deps.requestRustInvoke(channel, args)
+  const check = macArchCheckReply.safeParse(answer)
+  if (check.success) return { needed: check.data.needed }
+  const parsed = opReply.safeParse(answer)
+  if (!parsed.success) {
+    logWarning(
+      `steam library shim: ${channel} answered a reply that is not { needed } or { rev, entry }`,
+      LogPrefix.Steam
+    )
+    return { entry: null }
+  }
+  const { rev, entry } = parsed.data
+  deps.steamSession.libraryState.library.applyReply(rev, appId, entry)
+  return { entry }
+}
+
+/**
+ * The Mac arch group (D-04, D-28): `check` asks whether the Mach-O probe is needed, `verdict` hands the owner the probe's
+ * answer (it writes the entry and `steam_metadata`, reports the known fix and sends the `steamMacArchVerdict` frame the
+ * i386 prompt starts from), and `seedKnownFix` hands it the TS's `knownFixSaysMac32` answer (the catalogue is TS until
+ * Phase 90). The probe itself is a `steampoll_mac_arch_verdict` call the caller makes between `check` and `verdict`.
+ */
+export async function steamlibMacArch(
+  deps: ShimDeps,
+  appId: string,
+  macArchOp: SteamLibMacArchOp
+): Promise<SteamLibMacArchAnswer> {
+  return callAndApplyMacArch(deps, RUST_STEAMLIB_MAC_ARCH, appId, [
+    { appId, ...macArchOp }
   ])
 }
 
