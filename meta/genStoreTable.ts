@@ -186,6 +186,29 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  // 89-20 (D-28, D-29 row 5): the TS `steam_library` and `steam_sync` store mirrors are deleted; the Rust `gamelib-steamlib`
+  // owner still persists both files (the library with its v3 chain, the Refresh stamp), and the sidecar reads the library
+  // through the D-01 mirror, so the rows live here with the kinds unchanged.
+  {
+    key: 'store_cache/steam_library',
+    dir: 'store_cache',
+    name: 'steam_library',
+    tsNames: ['steam_library'],
+    kind: 'user-state',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
+  {
+    key: 'store_cache/steam_sync',
+    dir: 'store_cache',
+    name: 'steam_sync',
+    tsNames: ['steam_sync'],
+    kind: 'cache',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
   ...['itad_prices', 'itad_steam_gids'].map((name) => ({
     key: `store_cache/${name}`,
     dir: 'store_cache',

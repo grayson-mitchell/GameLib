@@ -1,4 +1,3 @@
-import type { SteamGameInfo } from 'common/types/steam'
 import { TypeCheckedStoreBackend } from '../../typed_store'
 import CacheStore from '../../cache'
 import { ExtraInfo } from 'common/types'
@@ -311,22 +310,10 @@ export function createSteamStores(deps: StoreFamilyDeps) {
     { kind: 'user-state', tokenBearing: true },
     deps
   )
-  // ── LIB-01/02/03: Persistent library cache (indefinite lifespan per D-05) ──
-  const steamLibraryStore = new CacheStore<SteamGameInfo[], 'games'>(
-    'steam_library',
-    null,
-    { root: deps.root, kind: 'user-state' }
-  )
   // ── LIB-04: Per-game metadata cache (indefinite lifespan per D-05) ──────────
   // Keyed by appId string; stores artwork URLs and extra info after lazy fetch
   const steamMetadataStore = new CacheStore<SteamMetadataCacheEntry>(
     'steam_metadata',
-    null,
-    { root: deps.root, kind: 'cache' }
-  )
-  // ── Stale-indicator: last successful sync epoch millis (plan 05) ─────────────
-  const steamSyncStore = new CacheStore<number, 'syncedAt'>(
-    'steam_sync',
     null,
     { root: deps.root, kind: 'cache' }
   )
@@ -370,9 +357,7 @@ export function createSteamStores(deps: StoreFamilyDeps) {
   return {
     configStore,
     steamBottleConfigStore,
-    steamLibraryStore,
     steamMetadataStore,
-    steamSyncStore,
     steamPendingAdoptionStore,
     steamKnownFixReportStore,
     steamUpdatePromptAckStore,

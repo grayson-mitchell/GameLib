@@ -107,7 +107,7 @@ jest.mock('backend/constants/environment', () => ({
   isLinux: true
 }))
 
-// ── stores mock — steamLibraryStore, steamMetadataStore, etc. ────────
+// ── stores mock — steamMetadataStore, etc. ───────────────────────────
 jest.mock('../stores', () => ({
   configStore: {
     get: jest.fn(),
@@ -115,18 +115,10 @@ jest.mock('../stores', () => ({
     set: jest.fn(),
     clear: jest.fn()
   },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
   steamMetadataStore: {
     get: jest.fn(),
     set: jest.fn(),
     entries: jest.fn()
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
   }
 }))
 

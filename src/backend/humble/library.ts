@@ -36,6 +36,7 @@ import {
 import type { HumbleSyncFence } from './syncFence'
 import type { HumbleUser } from './user'
 import { GameInfo } from 'common/types'
+import type { SteamGameInfo } from 'common/types/steam'
 import type { Stores } from 'backend/services/types'
 import type { SteamUser } from 'backend/storeManagers/steam/user'
 import type { SteamAppIdResolver } from './steamAppIdResolver'
@@ -45,13 +46,18 @@ import type { SteamAppIdResolver } from './steamAppIdResolver'
  * construction; nothing is read from a static holder.
  */
 export interface HumbleLibraryDeps extends HumbleAdapterDeps {
-  stores: Pick<Stores, 'humble' | 'steam'>
+  stores: Pick<Stores, 'humble'>
   /** The boot's one `HumbleUser`: the library reads the credentials through it. */
   user: Pick<HumbleUser, 'getCredentials' | 'getLiveCsrfToken'>
   /** The disconnect fence: shared with `HumbleUser.disconnect()` (CR-01). */
   syncFence: Pick<HumbleSyncFence, 'current'>
   /** The boot-owned Steam session, for the connectivity gate (D-66.3-16). */
   steamUser: Pick<SteamUser, 'isLoggedIn'>
+  /**
+   * The Steam library the connectivity gate reads (A10, Phase 89): the boot's library mirror, the read-only view of the
+   * Rust owner. A reader row deleted in Phase 94 (Humble's own port).
+   */
+  steamLibraryGames: () => SteamGameInfo[]
   /**
    * Title -> Steam app id resolver; reads only its own cache plus Steam's
    * public store search, never the Steam session (quick 261114-ca6).
@@ -69,7 +75,6 @@ export interface HumbleLibraryDeps extends HumbleAdapterDeps {
 export function createHumbleLibrary(libDeps: HumbleLibraryDeps) {
   const { sendFrontendMessage } = libDeps
   const humbleStores = (): Stores['humble'] => libDeps.stores.humble
-  const steamStores = (): Stores['steam'] => libDeps.stores.steam
   const humbleSteamUser = (): Pick<SteamUser, 'isLoggedIn'> => libDeps.steamUser
   const currentSyncGeneration = (): number => libDeps.syncFence.current()
 
@@ -128,13 +133,13 @@ export function createHumbleLibrary(libDeps: HumbleLibraryDeps) {
    * cache mid-refresh) must read as CLOSED so no caller ever zeroes a
    * previously-computed `ownedElsewhere: true` (D-48 keep-last-known).
    * `steamGames` is the snapshot callers pass to dedupRecomputeOwnership when
-   * the gate is open; it is only read from the store when logged in.
+   * the gate is open; it is only read from the library mirror when logged in.
    */
   function getSteamGate(): { open: boolean; steamGames: GameInfo[] } {
     if (!humbleSteamUser().isLoggedIn()) {
       return { open: false, steamGames: [] }
     }
-    const steamGames = steamStores().steamLibraryStore.get('games', [])
+    const steamGames = libDeps.steamLibraryGames()
     return { open: steamGames.length > 0, steamGames }
   }
 

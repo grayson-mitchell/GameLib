@@ -143,9 +143,7 @@ jest.mock('backend/constants/environment', () => ({
   isMac: false,
   isLinux: true
 }))
-jest.mock('../stores', () => ({
-  steamLibraryStore: { get: jest.fn(), set: jest.fn() }
-}))
+jest.mock('../stores', () => ({}))
 jest.mock('../depot', () => ({ downloadSteamDepots: jest.fn() }))
 jest.mock('../installLocation', () => ({
   ...jest.requireActual('../installLocation'),

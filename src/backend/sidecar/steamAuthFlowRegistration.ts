@@ -29,7 +29,7 @@
  * Session/identity trio (Phase 34.4, REQ-34.4-02, `main.ts:918,922,939`):
  *   - `getSteamUserInfo` -> `SteamUser.getUserDetails()` (`deps.ipc.handle`,
  *     `main.ts:918`).
- *   - `getSteamSyncedAt` -> `steamSyncStore.get('syncedAt') ?? null`
+ *   - `getSteamSyncedAt` -> `mirror.syncedAt() ?? null` (the library mirror's Refresh stamp, 89-20)
  *     (`deps.ipc.handle`, `main.ts:922`).
  *   - `logoutSteam` -> `SteamUser.logout()` — a **send** (`deps.ipc.on`,
  *     `main.ts:939`, `addListener`, NEVER `addHandler`). This is the G-30-01
@@ -149,7 +149,7 @@ export type SteamAuthFlowDeps = ManagerDepsSource & {
 }
 
 export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
-  const { steamSyncStore, steamBottleConfigStore } = deps.stores.steam
+  const { steamBottleConfigStore } = deps.stores.steam
   const managerDeps = () => managerDepsFromServices(deps)
   deps.ipc.handle('checkSteamInstalled', async () => {
     return deps.steamUser.isSteamClientInstalled()
@@ -192,7 +192,7 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   })
 
   deps.ipc.handle('getSteamSyncedAt', async () => {
-    return steamSyncStore.get('syncedAt') ?? null
+    return deps.steamSession.libraryState.library.syncedAt() ?? null
   })
 
   // Source: main.ts:939 — `addListener('logoutSteam', ...)`, the G-30-01 SEND

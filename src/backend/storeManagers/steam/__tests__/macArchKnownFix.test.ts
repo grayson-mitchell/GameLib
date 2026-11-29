@@ -53,8 +53,7 @@ const deps = {
   paths: createTestAppPaths('/test-gamelib'),
   stores: {
     steam: {
-      steamMetadataStore,
-      steamLibraryStore: { get: jest.fn(), set: jest.fn() }
+      steamMetadataStore
     }
   }
 } as unknown as SteamStoresDeps &
@@ -161,7 +160,6 @@ describe('seedMacArchFromKnownFix', () => {
     expect(library.get('63000')?.mac_arch).toBe('32')
     // The TS writes neither the metadata entry nor the library store any more.
     expect(setMock).not.toHaveBeenCalled()
-    expect(deps.stores.steam.steamLibraryStore.set).not.toHaveBeenCalled()
   })
 
   test('Intel host: the hint is false, so the owner is told there is none', async () => {

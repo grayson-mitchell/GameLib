@@ -76,8 +76,8 @@ export default class SteamLibraryManager implements LibraryManager {
    * Returns the GameInfo for a given appName.  Delegates to SteamGame so that
    * the lazy metadata fetch (artwork, description, genres — LIB-04) is
    * triggered regardless of whether callers use the library manager or the
-   * per-game entry point.  Falls back to the persisted library cache when the
-   * in-memory Map has not been populated yet (e.g. before init() fires).
+   * per-game entry point. The library is the read-only mirror of Rust's owner (D-01),
+   * hydrated at boot; an app it does not hold is a miss.
    */
   getGameInfo(
     appName: string,
@@ -86,15 +86,11 @@ export default class SteamLibraryManager implements LibraryManager {
     // Delegate to SteamGame — reads shared library Map and fires lazy fetch
     // (fetchMetadataIfNeeded) when art_cover is empty (plan 02-03)
     const fromGame = new SteamGame(appName, this.deps).findGameInfo()
-    if (fromGame?.app_name) return fromGame
-
-    // Fallback: consult persistent cache (useful if init() hasn't fired yet)
-    const cached = this.deps.stores.steam.steamLibraryStore.get('games', [])
-    return cached.find((g) => g.app_name === appName)
+    return fromGame?.app_name ? fromGame : undefined
   }
 
   getListOfGames(): SteamGameInfo[] {
-    return this.deps.stores.steam.steamLibraryStore.get('games', [])
+    return [...this.deps.steamSession.libraryState.library.values()]
   }
 
   /**

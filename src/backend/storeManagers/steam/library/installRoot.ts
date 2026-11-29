@@ -219,7 +219,7 @@ export async function resolveInstallRoot(
  * module-scoped/transient/unexported session state (a single recoverable
  * bridge failure), not durable eligibility. Importing it would deepen the
  * cycle, and a transient session failure must never permanently flip
- * install-state (which persists to steamLibraryStore) — only the DURABLE
+ * install-state (which the Rust owner persists) — only the DURABLE
  * eligibility signal (allowlist + mac + arch) belongs here.
  *
  * Never throws on a missing metadata cache entry — `meta` is undefined for

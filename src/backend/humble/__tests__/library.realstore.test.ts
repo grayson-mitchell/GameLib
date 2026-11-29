@@ -86,7 +86,7 @@ const steamUser = createTestSteamUser({
 // The library under test is one boot-style instance over the REAL stores (66.3-17).
 const HumbleLibrary = createHumbleLibrary({
   sendFrontendMessage,
-  stores: { humble: humbleStoreModule, steam: {} } as never,
+  stores: { humble: humbleStoreModule } as never,
   user: {
     getCredentials: async () => 'cookie-value',
     getLiveCsrfToken: async () => undefined
@@ -94,6 +94,7 @@ const HumbleLibrary = createHumbleLibrary({
   syncFence: createHumbleSyncFence(),
   actionIds: createHumbleActionIdCache(),
   steamUser,
+  steamLibraryGames: () => [],
   steamAppIdResolver: {
     lookupCached: () => undefined,
     resolvePending: () =>

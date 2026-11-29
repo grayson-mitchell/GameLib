@@ -38,9 +38,7 @@ jest.mock('backend/constants/environment', () => ({
 }))
 
 jest.mock('../stores', () => ({
-  steamLibraryStore: { get: jest.fn(), set: jest.fn() },
-  steamMetadataStore: { get: jest.fn(), set: jest.fn(), entries: jest.fn() },
-  steamSyncStore: { get: jest.fn(), set: jest.fn() }
+  steamMetadataStore: { get: jest.fn(), set: jest.fn(), entries: jest.fn() }
 }))
 jest.mock('../bridge/allowlist', () => ({
   bridgeAllowlist: {
@@ -79,10 +77,7 @@ import { logInfo } from 'backend/logger'
 
 const stores =
   jest.requireMock<
-    Record<
-      'steamLibraryStore' | 'steamSyncStore' | 'steamMetadataStore',
-      Record<'get' | 'set' | 'entries', jest.Mock>
-    >
+    Record<'steamMetadataStore', Record<'get' | 'set' | 'entries', jest.Mock>>
   >('../stores')
 const sendFrontendMessage = jest.fn()
 const requestRustInvoke = jest.fn()
@@ -194,7 +189,6 @@ describe('refresh() Mac Steam path', () => {
     answerRefreshWithEntries()
     arm()
     stores.steamMetadataStore.entries.mockReturnValue([])
-    stores.steamLibraryStore.get.mockReturnValue([])
     jest.mocked(buildInstalledMap).mockResolvedValue(new Map())
     jest.mocked(buildIncompleteInstallSet).mockResolvedValue(new Set())
     jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
@@ -234,7 +228,6 @@ describe('refresh() Mac Steam path', () => {
     expect(steamLib.callsOn(RUST_STEAMLIB_APPLY_REFRESH)[0]?.args).toEqual([
       { entries: [game('1'), game('2')], syncedAtMs: expect.any(Number) }
     ])
-    expect(stores.steamLibraryStore.set).not.toHaveBeenCalled()
     expect(syncEmits()).toEqual([{ status: 'syncing' }, { status: 'idle' }])
   })
 

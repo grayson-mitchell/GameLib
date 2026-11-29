@@ -297,8 +297,7 @@ const libDeps = {
   }
 }
 
-const { steamMetadataStore, steamLibraryStore } =
-  jest.requireMock<Stores['steam']>('../stores')
+const { steamMetadataStore } = jest.requireMock<Stores['steam']>('../stores')
 const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 
 // The bridge launch reaches runWineCommand through the commandRunner slice.
@@ -661,10 +660,6 @@ jest.mock('../stores', () => ({
     set: jest.fn(),
     clear: jest.fn()
   },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
   steamMetadataStore: {
     get: jest.fn(),
     set: jest.fn(),
@@ -673,10 +668,6 @@ jest.mock('../stores', () => ({
     // needed by the new case-C breadcrumb tests below, which are the first
     // tests in this file to exercise a real init() call.
     entries: jest.fn().mockReturnValue([])
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
   }
 }))
 
@@ -4956,7 +4947,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
 // hard kill (kill -9, crash, power loss) mid native-depot-download means no
 // JS ever runs at teardown, so no appmanifest_*.acf is written and
 // scanDownloadingAppIds (library.ts) can never see the residue. This block
-// proves an install-start breadcrumb persisted to steamLibraryStore makes
+// proves an install-start breadcrumb persisted by the owner makes
 // the residue SURFACED on the next init(), not merely that a helper ran.
 
 describe('260821-rb5 — case-C residue breadcrumb', () => {
@@ -5095,11 +5086,8 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
       expect(library.get(APP_ID)?.install?.steamResumeInstalldir).toBe(
         TARGET.installdir
       )
-      expect(steamLibraryStore.set).not.toHaveBeenCalled()
-
       // ── Simulate the process restart ────────────────────────────────────
       library.clear()
-      jest.mocked(steamLibraryStore.get).mockReturnValue(afterStart)
       jest.mocked(getSteamLibraries).mockResolvedValue([])
       ;(existsSync as jest.Mock).mockReturnValue(false)
       jest.mocked(steamUser.isLoggedIn).mockReturnValue(false)
@@ -5156,8 +5144,7 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
         steamResumeInstalldir: TARGET.installdir
       }
     })
-    library.clear()
-    jest.mocked(steamLibraryStore.get).mockReturnValue([breadcrumbEntry])
+    library.set(APP_ID, breadcrumbEntry)
     jest.mocked(getSteamLibraries).mockResolvedValue([])
     ;(existsSync as jest.Mock).mockReturnValue(true)
     jest.mocked(steamUser.isLoggedIn).mockReturnValue(false)
@@ -5207,10 +5194,7 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
   })
 
   it('an appId with no breadcrumb and no incomplete ACF is NOT surfaced by init()', async () => {
-    library.clear()
-    jest
-      .mocked(steamLibraryStore.get)
-      .mockReturnValue([makeEntry({ title: 'Dota 2' })])
+    library.set(APP_ID, makeEntry({ title: 'Dota 2' }))
     jest.mocked(getSteamLibraries).mockResolvedValue([])
     ;(existsSync as jest.Mock).mockReturnValue(false)
     jest.mocked(steamUser.isLoggedIn).mockReturnValue(false)
@@ -12386,7 +12370,7 @@ describe('SteamGame.forceUninstall()', () => {
     expect(library.get(APP_ID)?.install).toEqual({})
   })
 
-  it('forceUninstall() pushes nothing and persists nothing itself: the owner pushes and persists the entry', async () => {
+  it('forceUninstall() pushes nothing itself: the owner pushes and persists the entry', async () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.forceUninstall()
 
@@ -12394,7 +12378,6 @@ describe('SteamGame.forceUninstall()', () => {
       'pushGameToLibrary',
       expect.anything()
     )
-    expect(steamLibraryStore.set).not.toHaveBeenCalled()
   })
 
   it('GAP-18-06: forceUninstall() keeps the entry and the mirror holds the badge data the owner answered (mac_arch:32)', async () => {
@@ -12436,7 +12419,7 @@ describe('SteamGame.forceUninstall()', () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.forceUninstall()
 
-    // forceUninstall() only touches the library Map/steamLibraryStore — it
+    // forceUninstall() only touches the library mirror — it
     // never calls steamMetadataStore.set, so the persisted verdict is
     // untouched (still true — the files are still in the bottle).
     expect(steamMetadataStore.set).not.toHaveBeenCalled()
@@ -12782,50 +12765,31 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
   })
 
   // ── Debug session steam-library-22-games-missing (2026-08-21): getGameInfo
-  // persisted-cache fallback ──────────────────────────────────────────────
+  // before the library is hydrated ────────────────────────────────────────
   //
-  // Before the fix, an empty in-memory `library` Map (renderer boot before
-  // SteamLibraryManager.refresh()'s CM sync populates it) made getGameInfo()
-  // return `{} as GameInfo`, which made isGameAvailable() resolve false for
-  // an owned, previously-installed game -- a false negative that got
-  // persisted into the frontend's `nonAvailableGames` localStorage exclusion
-  // list with nothing to ever re-check it (see reconcileNonAvailableGames,
-  // src/frontend/hooks/constants.ts).
+  // Before the fix, an empty library (renderer boot before the first sync populates it) made getGameInfo()
+  // return `{} as GameInfo`, which made isGameAvailable() resolve false for an owned, previously-installed game --
+  // a false negative that got persisted into the frontend's `nonAvailableGames` localStorage exclusion list with
+  // nothing to ever re-check it (see reconcileNonAvailableGames, src/frontend/hooks/constants.ts). Since 89-20
+  // the persisted-cache fallback is gone: the library is the mirror of Rust's owner, hydrated at boot (the boot
+  // pull and the owner's full frame at READY), and the only library the sidecar reads.
 
-  it('getGameInfo() falls back to the persisted steamLibraryStore cache when the in-memory library Map is empty', () => {
-    // The describe-level beforeEach seeds `library` with a default makeEntry()
-    // for the OTHER tests in this block -- undo that here so this test's
-    // premise (in-memory Map genuinely empty) actually holds.
-    library.delete(APP_ID)
-    const fixture = makeEntry({
-      is_installed: true,
-      install: { install_path: '/games/dota2' }
-    })
-    ;(steamLibraryStore.get as jest.Mock).mockReturnValue([fixture])
+  it('getGameInfo() serves the entry the mirror holds', () => {
+    library.set(
+      APP_ID,
+      makeEntry({
+        is_installed: true,
+        install: { install_path: '/games/dota2' }
+      })
+    )
 
     const result = new SteamGame(APP_ID, steamTestDeps).getGameInfo()
     expect(result.app_name).toBe(APP_ID)
     expect(result.is_installed).toBe(true)
   })
 
-  it("getGameInfo() persisted-cache fallback serves the entry from the store without filling the map (the library is the owner's)", () => {
+  it('getGameInfo() returns {} when the mirror does not hold the appId', () => {
     library.delete(APP_ID)
-    ;(steamLibraryStore.get as jest.Mock).mockReturnValue([
-      makeEntry({
-        is_installed: true,
-        install: { install_path: '/games/dota2' }
-      })
-    ])
-
-    const game = new SteamGame(APP_ID, steamTestDeps)
-
-    expect(game.getGameInfo().app_name).toBe(APP_ID)
-    expect(library.has(APP_ID)).toBe(false)
-  })
-
-  it('getGameInfo() returns {} when the appId is absent from BOTH the in-memory Map and the persisted cache', () => {
-    library.delete(APP_ID)
-    ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
 
     const result = new SteamGame(APP_ID, steamTestDeps).getGameInfo()
 
@@ -12841,7 +12805,6 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
 
     it('still returns the {} sentinel unchanged — the logging addition is not a behavior change to the cross-runner contract', () => {
       library.delete(APP_ID)
-      ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
 
       const result = new SteamGame(APP_ID, steamTestDeps).getGameInfo()
 
@@ -12850,7 +12813,6 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
 
     it('logs a warning via backend/logger on a double cache miss for a given appId', () => {
       library.delete(APP_ID)
-      ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
       const { logWarning } = jest.requireMock('backend/logger')
 
       new SteamGame(APP_ID, steamTestDeps).getGameInfo()
@@ -12863,7 +12825,6 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
 
     it('does NOT log again for the SAME appId on a second double cache miss within the same process (log-once, T-luf-02 flood guard)', () => {
       library.delete(APP_ID)
-      ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
       const { logWarning } = jest.requireMock('backend/logger')
 
       new SteamGame(APP_ID, steamTestDeps).getGameInfo()
@@ -12880,7 +12841,6 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
       const OTHER_LUF_APP_ID = '271590'
       library.delete(APP_ID)
       library.delete(OTHER_LUF_APP_ID)
-      ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
       const { logWarning } = jest.requireMock('backend/logger')
 
       new SteamGame(APP_ID, steamTestDeps).getGameInfo()
@@ -12903,25 +12863,15 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
       resetLoggedEmptyGameInfoMisses()
     })
 
-    it('returns the entry on an in-memory Map hit', () => {
+    it('returns the entry on a mirror hit', () => {
       const entry = makeEntry({ art_cover: 'x' })
       library.set(APP_ID, entry)
 
       expect(new SteamGame(APP_ID, steamTestDeps).findGameInfo()).toBe(entry)
     })
 
-    it('returns the persisted entry on a store hit and does not fill the Map (the mirror is hydrated at boot)', () => {
-      library.delete(APP_ID)
-      const entry = makeEntry({ art_cover: 'x' })
-      ;(steamLibraryStore.get as jest.Mock).mockReturnValue([entry])
-
-      expect(new SteamGame(APP_ID, steamTestDeps).findGameInfo()).toBe(entry)
-      expect(library.has(APP_ID)).toBe(false)
-    })
-
     it('returns undefined on a double miss (logging once) while getGameInfo() still returns {}', () => {
       library.delete(APP_ID)
-      ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
       const { logWarning } = jest.requireMock('backend/logger')
       const game = new SteamGame(APP_ID, steamTestDeps)
 
@@ -12931,15 +12881,15 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
     })
   })
 
-  it('isGameAvailable() resolves true via the persisted-cache fallback when the in-memory library Map has not been hydrated yet (the exact hydration-race false negative this session diagnosed)', async () => {
-    library.delete(APP_ID)
+  it('isGameAvailable() resolves true for an installed game the hydrated mirror holds (the hydration-race false negative this session diagnosed is the owner boot pull and READY frame now)', async () => {
     existsSyncMock.mockReturnValue(true)
-    ;(steamLibraryStore.get as jest.Mock).mockReturnValue([
+    library.set(
+      APP_ID,
       makeEntry({
         is_installed: true,
         install: { install_path: '/games/dota2' }
       })
-    ])
+    )
 
     const game = new SteamGame(APP_ID, steamTestDeps)
     const available = await game.isGameAvailable()

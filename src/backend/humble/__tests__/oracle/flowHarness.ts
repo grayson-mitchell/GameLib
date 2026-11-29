@@ -27,6 +27,7 @@
  */
 import { runInThisContext } from 'vm'
 import type { GameInfo } from 'common/types'
+import type { SteamGameInfo } from 'common/types/steam'
 import type { FrontendMessages } from 'common/types/ipc'
 import * as expirationAlerts from '../../expirationAlerts'
 import { registerHumbleFlows } from '../../../sidecar/humbleFlowRegistration'
@@ -289,9 +290,11 @@ export async function runFlowCase(options: FlowOptions): Promise<unknown> {
         const stores = { humble, steam }
         const secrets = memorySecretStore(options.cookie ?? FAKE_COOKIE)
 
+        // The owned library the gate reads: the injected reader (the library mirror in production, 89-20).
+        let steamGames: SteamGameInfo[] = []
         const setSteam = (next: FlowSteam): void => {
           steam.configStore.set('isLoggedIn', next.loggedIn)
-          steam.steamLibraryStore.set('games', [...next.games] as never)
+          steamGames = [...next.games] as unknown as SteamGameInfo[]
         }
         if (options.steam) setSteam(options.steam)
 
@@ -312,6 +315,7 @@ export async function runFlowCase(options: FlowOptions): Promise<unknown> {
           stores,
           secretStore: secrets.store,
           steamUser: createTestSteamUser({ stores: { steam } as never }),
+          steamLibraryGames: () => steamGames,
           signInOutcomes: createTestSignInProbe().outcomes,
           appInfo: TEST_APP_INFO,
           sendFrontendMessage,

@@ -114,16 +114,15 @@ import {
   RUST_INFO_RECENT_ADD,
   RUST_MAIN_WINDOW_HIDE
 } from 'common/types/sidecarTransport'
-import { createStoreRegistry } from 'backend/stores/storeRegistry'
 
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
 // handles the cases configure or inspect are rebound from that registry in
 // freshRegistry() (run before each case, ahead of any mock configuration), and
 // boot() then boots without a second reset.
 let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
-let steamLibraryStore: ReturnType<
-  typeof import('backend/storeManagers/steam/stores').createSteamStores
->['steamLibraryStore']
+// The library the sidecar reads is the booted state's mirror (89-20): a session handed to the boot, seeded through the handle.
+let steamSession: import('backend/services/types').SteamSessionServices
+let steamLibrary: import('backend/testUtils/steamLibrarySeed').SteamLibraryTestHandle
 let createGlobalConfig: typeof import('backend/config').createGlobalConfig
 
 function freshRegistry(): void {
@@ -132,11 +131,12 @@ function freshRegistry(): void {
   /* eslint-disable @typescript-eslint/no-require-imports */
   require('../bootstrap')
   ;({ getSteamLibraries } = require('backend/utils'))
-  ;({ steamLibraryStore } =
-    require('backend/storeManagers/steam/stores').createSteamStores({
-      registry: createStoreRegistry(),
-      root: testRoot
-    }))
+  steamSession = (
+    require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
+  ).createTestSteamSession()
+  steamLibrary = (
+    require('backend/testUtils/steamLibrarySeed') as typeof import('backend/testUtils/steamLibrarySeed')
+  ).steamLibraryTestHandle(steamSession.libraryState)
   ;({ createGlobalConfig } = require('backend/config'))
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
@@ -144,7 +144,7 @@ function freshRegistry(): void {
 const boot = () =>
   bootFresh({
     reuseRegistry: true,
-    services: { storeRoot: testRoot }
+    services: { storeRoot: testRoot, steamSession }
   })
 
 /** Waits a couple of microtask/macrotask turns for async invoke handlers to resolve. */
@@ -172,7 +172,7 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     launchEventCallbackMock.mockResolvedValue({ status: 'done' })
     // Same reasoning for the library cache Test D seeds: cleared here so no other test in this
     // file (run before or after it) can observe a leaked '999003' library entry.
-    steamLibraryStore.set('games', [])
+    steamLibrary.clear()
   })
 
   // Test A (the defect, RED before Task 1's fix): a launch invoke for runner='gog'
@@ -294,18 +294,16 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     // `dispatchSteamLaunch` for the `addRecentGame` side effect under test HERE) is different: on
     // a cache miss it returns `{} as GameInfo` (see that method's own comment on the
     // steam-library-22-games-missing fallback), which is exactly what produced this test's
-    // original RED (`{ appName: undefined, runner: undefined }`). Seeding `steamLibraryStore` —
-    // the same persisted cache `getGameInfo()` falls back to — mirrors a real installed title
+    // original RED (`{ appName: undefined, runner: undefined }`). Seeding the library mirror —
+    // the only library `getGameInfo()` reads (the store fallback is gone, 89-20) — mirrors a real installed title
     // already known to the library, which is the only realistic precondition for a user to have
     // requested this launch in the first place.
-    steamLibraryStore.set('games', [
-      {
-        app_name: '999003',
-        title: 'Test D Steam Game',
-        runner: 'steam',
-        is_installed: true
-      } as SteamGameInfo
-    ])
+    steamLibrary.set('999003', {
+      app_name: '999003',
+      title: 'Test D Steam Game',
+      runner: 'steam',
+      is_installed: true
+    } as SteamGameInfo)
 
     const { input, frames } = boot()
     writeInvoke(input, 'launch-steam-recent-1', 'launch', [
@@ -370,7 +368,7 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
 
       const { input, frames } = bootFresh({
         reuseRegistry: true,
-        services: { storeRoot: testRoot, config }
+        services: { storeRoot: testRoot, config, steamSession }
       })
       writeInvoke(input, 'launch-steam-hide', 'launch', [
         { appName: '999002', runner: 'steam' }

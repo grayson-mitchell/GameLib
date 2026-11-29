@@ -69,7 +69,10 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // 45 -> 43 at Phase 88.1 plan 88.1-18 (2026-11-26): deleting utils/systeminfo/gpu/pci_ids.ts removed exactly two
 // constructions (pci_ids_device, pci_ids_vendor), leaving 43. The floor tracks the construction list that plan shrank;
 // it is not lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 43
+// 43 -> 41 at Phase 89 plan 89-20 (2026-11-29): deleting the steam_library and steam_sync CacheStore constructions in
+// steam/stores.ts removed exactly two, leaving 41; the file keeps its other constructions, so the file floor stays. The
+// floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
+const MIN_CONSTRUCTIONS = 41
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -98,13 +101,11 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   downloadManager: 'user-state',
   macArchStore: 'user-state',
   runsForMeStore: 'user-state',
-  // CacheStore (32)
-  steam_library: 'user-state',
+  // CacheStore (30)
   gog_library: 'user-state',
   legendary_library: 'user-state',
   nile_library: 'user-state',
   steam_metadata: 'cache',
-  steam_sync: 'cache',
   steam_pending_adoption: 'user-state',
   // Phase 74 D-06: per-build "don't ask again" acks; losing them re-prompts the user.
   steam_update_prompt_ack: 'user-state',
@@ -264,7 +265,6 @@ describe('classification (D-02, D-13, D-14)', () => {
   })
 
   test.each([
-    'steam_library',
     'gog_library',
     'legendary_library',
     'nile_library',
@@ -331,13 +331,24 @@ describe('renderer mirror parity (D-02)', () => {
     }
   })
 
+  test.each(['legendary_library', 'gog_library', 'nile_library'])(
+    'library mirror %s exists and is user-state',
+    (name) => {
+      expect(mirrors).toContain(name)
+      expect(EXPECTED_KINDS[name]).toBe('user-state')
+    }
+  )
+
+  // 89-20 (D-28): the TS constructions of steam_library and steam_sync are deleted; the rows stay for the Rust host.
   test.each([
-    'legendary_library',
-    'gog_library',
-    'steam_library',
-    'nile_library'
-  ])('library mirror %s exists and is user-state', (name) => {
-    expect(mirrors).toContain(name)
-    expect(EXPECTED_KINDS[name]).toBe('user-state')
-  })
+    ['steam_library', 'user-state'],
+    ['steam_sync', 'cache']
+  ])(
+    '%s has no TS construction and stays a %s store-table row',
+    (name, kind) => {
+      expect(EXPECTED_KINDS[name]).toBeUndefined()
+      expect(scannedKinds[name]).toBeUndefined()
+      expect(tableKinds.get(name)).toBe(kind)
+    }
+  )
 })

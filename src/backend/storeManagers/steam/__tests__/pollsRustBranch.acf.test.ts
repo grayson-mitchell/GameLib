@@ -44,8 +44,7 @@ function makeDeps(
     },
     stores: {
       steam: {
-        steamMetadataStore: { get: () => undefined, set: jest.fn() },
-        steamLibraryStore: { set: jest.fn() }
+        steamMetadataStore: { get: () => undefined, set: jest.fn() }
       }
     },
     steamLaunchRuntime: {

@@ -11,7 +11,7 @@
  *  - ../user           -> HumbleUser.getCredentials
  *  - ../stores -> humbleLibraryStore, humbleSyncStore, humbleRevealedStore,
  *                         humbleOwnershipOverrideStore
- *  - backend/storeManagers/steam/stores -> steamLibraryStore
+ *  - steamLibraryGames   -> the Steam library mirror reader the gate calls (A10, 89-20)
  *  - backend/storeManagers/steam/user -> SteamUser.isLoggedIn
  *  - backend/ipc       -> sendFrontendMessage
  *  - backend/logger    -> logInfo/logError/logWarning
@@ -215,10 +215,10 @@ function resetStoreMocks() {
   )
 }
 
-// ── Steam store manager mocks (D-48 connectivity double-gate) ──────────────
+// ── Steam mocks (D-48 connectivity double-gate) ────────────────────────────
 
-const mockSteamLibraryStoreGet = jest.fn()
-// The Steam session slice the connectivity gate reads (66.3-16): a plain object, no module mock.
+// The Steam library the gate reads: the injected `steamLibraryGames()` reader (the library mirror in production).
+const mockSteamLibraryGames = jest.fn()
 const storesSlice = {
   humble: {
     humbleLibraryStore: mockLibraryStore,
@@ -228,11 +228,6 @@ const storesSlice = {
     humbleLocalRedeemedStore: mockLocalRedeemedStore,
     humbleAuditStore: mockAuditStore,
     humbleSettleDeclinedStore: mockSettleDeclinedStore
-  },
-  steam: {
-    steamLibraryStore: {
-      get: (...args: unknown[]) => mockSteamLibraryStoreGet(...args)
-    }
   }
 } as never
 
@@ -341,6 +336,7 @@ function buildLibrary(): ReturnType<typeof createHumbleLibrary> {
     syncFence,
     actionIds,
     steamUser: { isLoggedIn: () => mockSteamIsLoggedIn() },
+    steamLibraryGames: () => mockSteamLibraryGames(),
     steamAppIdResolver: createSteamAppIdResolver({
       cache: {
         get: (k) => appIdCacheData.get(k),
@@ -478,7 +474,7 @@ describe('HumbleLibrary', () => {
     // Default: Steam disconnected / no owned games — existing (pre-Phase-12)
     // tests must see zero ownership-recompute activity unless a test opts in.
     mockSteamIsLoggedIn.mockReturnValue(false)
-    mockSteamLibraryStoreGet.mockReturnValue([])
+    mockSteamLibraryGames.mockReturnValue([])
   })
 
   // ── loadCached() / getKeys() / getSyncState() ───────────────────────────
@@ -1698,7 +1694,7 @@ describe('HumbleLibrary', () => {
   describe('sync() — ownership recompute at sync end (HDEDUP-01)', () => {
     test('Steam owns a matching AppID: the committed key is flagged ownedElsewhere/exact, and humbleKeysUpdated re-pushes the mutated key AFTER the dedup pass', async () => {
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
       mockGetGamekeys.mockResolvedValue({ status: 'ok', data: ['gk1'] })
@@ -1733,7 +1729,7 @@ describe('HumbleLibrary', () => {
     }
     const openGate = (...games: Array<[string, string]>) => {
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue(
+      mockSteamLibraryGames.mockReturnValue(
         games.map(([id, title]) => makeSteamGame(id, title))
       )
     }
@@ -1816,13 +1812,13 @@ describe('HumbleLibrary', () => {
       await HumbleLibrary.sync(syncDeps)
       await flushMany()
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([])
+      mockSteamLibraryGames.mockReturnValue([])
       await HumbleLibrary.sync(syncDeps)
       await flushMany()
       expect(mockSteamStoreSearch).not.toHaveBeenCalled()
     })
 
-    test('touches the Steam stack only via isLoggedIn and steamLibraryStore.get', async () => {
+    test('touches the Steam stack only via isLoggedIn and steamLibraryGames', async () => {
       const touched: string[] = []
       const spy = <T extends object>(label: string, target: T): T =>
         new Proxy(target, {
@@ -1836,21 +1832,10 @@ describe('HumbleLibrary', () => {
         { type: 'app', name: 'Celeste', id: 504230 }
       ])
       syncCelesteOrder()
-      const slice = storesSlice as unknown as {
-        humble: unknown
-        steam: { steamLibraryStore: object }
-      }
+      const slice = storesSlice as unknown as { humble: unknown }
       const lib = createHumbleLibrary({
         sendFrontendMessage,
-        stores: {
-          humble: slice.humble,
-          steam: spy('steam', {
-            steamLibraryStore: spy(
-              'steamLibraryStore',
-              slice.steam.steamLibraryStore
-            )
-          })
-        } as never,
+        stores: { humble: slice.humble } as never,
         user: {
           getCredentials: () => Promise.resolve(mockGetCredentials()),
           getLiveCsrfToken: () => mockGetLiveCsrfToken()
@@ -1860,6 +1845,10 @@ describe('HumbleLibrary', () => {
         steamUser: spy('steamUser', {
           isLoggedIn: () => mockSteamIsLoggedIn()
         }),
+        steamLibraryGames: () => {
+          touched.push('steamLibraryGames')
+          return mockSteamLibraryGames()
+        },
         steamAppIdResolver: createSteamAppIdResolver({
           cache: {
             get: (k) => appIdCacheData.get(k),
@@ -1874,8 +1863,7 @@ describe('HumbleLibrary', () => {
       await lib.sync(syncDeps)
       await flushMany()
       expect([...new Set(touched)].sort()).toEqual([
-        'steam.steamLibraryStore',
-        'steamLibraryStore.get',
+        'steamLibraryGames',
         'steamUser.isLoggedIn'
       ])
     })
@@ -1983,7 +1971,7 @@ describe('HumbleLibrary', () => {
     test('churn regression: an owned key keeps ownedElsewhere:true in EVERY intermediate humbleKeysUpdated broadcast during a re-sync (UAT test 8) — never appears in selectKeysWaiting', async () => {
       libraryData.set('gk1', makeOwnedNonTerminalEntry('gk1', '440'))
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
       mockGetGamekeys.mockResolvedValue({ status: 'ok', data: ['gk1', 'gk2'] })
@@ -2017,7 +2005,7 @@ describe('HumbleLibrary', () => {
     test('C2 mid-sync security (T-14-03): a reveal on a key whose order was just re-committed mid-sync is still owned_blocked — never reads a transiently-false ownedElsewhere', async () => {
       libraryData.set('gk1', makeOwnedNonTerminalEntry('gk1', '440'))
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
       mockGetGamekeys.mockResolvedValue({ status: 'ok', data: ['gk1', 'gk2'] })
@@ -2073,7 +2061,7 @@ describe('HumbleLibrary', () => {
       test('logged in but steamLibraryStore games empty: a previously-owned order re-committed mid-sync KEEPS ownedElsewhere:true / matchConfidence', async () => {
         libraryData.set('gk1', makeOwnedNonTerminalEntry('gk1', '440'))
         mockSteamIsLoggedIn.mockReturnValue(true)
-        mockSteamLibraryStoreGet.mockReturnValue([])
+        mockSteamLibraryGames.mockReturnValue([])
         mockGetGamekeys.mockResolvedValue({ status: 'ok', data: ['gk1'] })
         mockGetOrderDetail.mockResolvedValue({
           status: 'ok',
@@ -2090,7 +2078,7 @@ describe('HumbleLibrary', () => {
 
     test('new-owned-order coverage: an order not previously cached whose game IS owned on Steam commits ownedElsewhere:true on the FIRST commit (not only after end-of-sync recompute)', async () => {
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
       mockGetGamekeys.mockResolvedValue({ status: 'ok', data: ['new-gk'] })
@@ -2122,7 +2110,7 @@ describe('HumbleLibrary', () => {
         // the unconditional end-of-sync recomputeOwnership() catches up.
         return calls > 1
       })
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
       mockGetGamekeys.mockResolvedValue({ status: 'ok', data: ['new-gk'] })
@@ -2159,7 +2147,7 @@ describe('HumbleLibrary', () => {
     test('no-ops (no store write) when Steam is connected but the owned-games array is empty', () => {
       libraryData.set('gk1', makeOwnedEntry('gk1'))
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([])
+      mockSteamLibraryGames.mockReturnValue([])
       mockLibraryStore.set.mockClear()
 
       HumbleLibrary.recomputeOwnership()
@@ -2176,7 +2164,7 @@ describe('HumbleLibrary', () => {
     test('recomputes normally once Steam is connected with a non-empty library', () => {
       libraryData.set('gk1', makeOwnedEntry('gk1'))
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
 
@@ -2203,7 +2191,7 @@ describe('HumbleLibrary', () => {
       const entry = makeFuzzyMatchableEntry('gk1', 'Team Fortress 2')
       libraryData.set('gk1', entry)
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
 
@@ -2263,7 +2251,7 @@ describe('HumbleLibrary', () => {
       const entry = makeFuzzyMatchableEntry('gk1', 'Team Fortress 2')
       libraryData.set('gk1', entry)
       mockSteamIsLoggedIn.mockReturnValue(true)
-      mockSteamLibraryStoreGet.mockReturnValue([
+      mockSteamLibraryGames.mockReturnValue([
         makeSteamGame('440', 'Team Fortress 2')
       ])
       HumbleLibrary.recomputeOwnership()
@@ -2290,7 +2278,7 @@ describe('HumbleLibrary', () => {
   // An exact-match owned+REVEALED key auto-settles to REDEEMED, carrying
   // provenance `source: 'ownership-exact'`, inside recomputeOwnership's
   // existing dedup pass. Fuzzy matches never settle (REQ-42-05). Reuses this
-  // suite's Steam-gate mocks (mockSteamIsLoggedIn/mockSteamLibraryStoreGet)
+  // suite's Steam-gate mocks (mockSteamIsLoggedIn/mockSteamLibraryGames)
   // and humbleLibraryStore seeding — no second harness.
 
   // Single steam game fixture reused by every case below: appId '440',
@@ -2330,7 +2318,7 @@ describe('HumbleLibrary', () => {
 
   function seedSteamOwning440(): void {
     mockSteamIsLoggedIn.mockReturnValue(true)
-    mockSteamLibraryStoreGet.mockReturnValue([
+    mockSteamLibraryGames.mockReturnValue([
       makeSteamGame(SETTLE_STEAM_APP_ID, SETTLE_STEAM_TITLE)
     ])
   }

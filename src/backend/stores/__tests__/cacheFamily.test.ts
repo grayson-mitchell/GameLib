@@ -29,7 +29,8 @@ const CACHE_ROWS = tableFile.rows.filter(
  * Rows whose TS store a Phase 86 plan deleted: the row stays (D-29 row 5) so the shell still opens the
  * cache file, but `createStores` builds nothing over it, so there is no mirror to probe (86-17: the
  * two ITAD caches; 86-24: the umu, wiki game info and CrossOver index caches, all owned by `gamelib-info`;
- * 88.1-18: the two pci.ids name caches, also `gamelib-info`'s, with the TS system-information tree).
+ * 88.1-18: the two pci.ids name caches, also `gamelib-info`'s, with the TS system-information tree;
+ * 89-20: the Steam Refresh stamp, `gamelib-steamlib`'s, read by the sidecar through the library mirror).
  */
 const NO_TS_STORE: readonly string[] = [
   'store_cache/itad_prices',
@@ -39,7 +40,8 @@ const NO_TS_STORE: readonly string[] = [
   'store_cache/wikigameinfo',
   'store/wine-downloader-info',
   'store_cache/pci_ids_device',
-  'store_cache/pci_ids_vendor'
+  'store_cache/pci_ids_vendor',
+  'store_cache/steam_sync'
 ]
 
 interface Probe {

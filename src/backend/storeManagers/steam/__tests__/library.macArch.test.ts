@@ -36,8 +36,7 @@ import { listReadyBridgeBottleNames } from '../bridgeBottle'
 import { join } from 'path'
 import type { ManagerDeps, Stores } from 'backend/services/types'
 
-const { steamLibraryStore, steamMetadataStore } =
-  jest.requireMock<Stores['steam']>('../stores')
+const { steamMetadataStore } = jest.requireMock<Stores['steam']>('../stores')
 const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 
 // The lipo/file probes run on the runner. `probe(cmd, argv)` scripts them in the shape the
@@ -185,7 +184,7 @@ jest.mock('backend/constants/environment', () => ({
   isLinux: true
 }))
 
-// ── stores mock — steamLibraryStore, steamMetadataStore, etc. ────────
+// ── stores mock — steamMetadataStore, etc. ───────────────────────────
 jest.mock('../stores', () => ({
   configStore: {
     get: jest.fn(),
@@ -193,18 +192,10 @@ jest.mock('../stores', () => ({
     set: jest.fn(),
     clear: jest.fn()
   },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
   steamMetadataStore: {
     get: jest.fn(),
     set: jest.fn(),
     entries: jest.fn()
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
   }
 }))
 
@@ -311,7 +302,6 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
     probe.mockReset()
     ;(steamMetadataStore.get as jest.Mock).mockReset()
     ;(steamMetadataStore.set as jest.Mock).mockReset()
-    ;(steamLibraryStore.set as jest.Mock).mockReset()
     dialog.showMessageBox.mockReset()
     dialog.showMessageBox.mockResolvedValue({ response: 1 })
     sendFrontendMessage.mockReset()
@@ -420,7 +410,6 @@ describe('verifyMacArchGroundTruth() — MAC32-03', () => {
     await flushAsync()
 
     expect(steamMetadataStore.set).not.toHaveBeenCalled()
-    expect(steamLibraryStore.set).not.toHaveBeenCalled()
     expect(sendFrontendMessage).not.toHaveBeenCalled()
     expect(reportDetectedFix).not.toHaveBeenCalled()
     expect(dialog.showMessageBox).not.toHaveBeenCalled()

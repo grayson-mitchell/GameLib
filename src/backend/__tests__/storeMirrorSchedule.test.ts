@@ -79,6 +79,18 @@ const DELETED_IN_PHASE_88: ReadonlySet<string> = new Set([
   'pci_ids_vendor'
 ])
 
+/**
+ * Mirrors a Phase 89 plan has already deleted, on the same terms as `DELETED_IN_PHASE_86`: the schedule cell is 89, 89
+ * is not finished, and `CURRENT_PHASE` stays 85. 89-20 (D-28): `steam_library` and `steam_sync` (the Steam library and
+ * its Refresh stamp are `gamelib-steamlib`'s; the sidecar reads them through the D-01 library mirror), their
+ * `storeTable.json` rows in `EXTRA_ROWS` for the Rust host. `steam_metadata` and `macArchStore` were due in 89 and moved
+ * out of it (97 and 92) in the same plan, so neither is listed here.
+ */
+const DELETED_IN_PHASE_89: ReadonlySet<string> = new Set([
+  'steam_library',
+  'steam_sync'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -307,7 +319,8 @@ describe('TS-mirror deletion schedule (D-19)', () => {
         new Set([
           ...DELETED_IN_PHASE_86,
           ...DELETED_IN_PHASE_87,
-          ...DELETED_IN_PHASE_88
+          ...DELETED_IN_PHASE_88,
+          ...DELETED_IN_PHASE_89
         ])
       )
     ).toEqual([])
@@ -323,6 +336,13 @@ describe('TS-mirror deletion schedule (D-19)', () => {
   it('every store a Phase 88 plan deleted is scheduled for 88 and has no registration', () => {
     for (const store of DELETED_IN_PHASE_88) {
       expect([store, SCHEDULE[store]]).toEqual([store, 88])
+      expect([store, registered.has(store)]).toEqual([store, false])
+    }
+  })
+
+  it('every store a Phase 89 plan deleted is scheduled for 89 and has no registration', () => {
+    for (const store of DELETED_IN_PHASE_89) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 89])
       expect([store, registered.has(store)]).toEqual([store, false])
     }
   })

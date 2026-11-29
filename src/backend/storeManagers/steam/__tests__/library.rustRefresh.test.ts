@@ -50,9 +50,7 @@ jest.mock('backend/utils', () => ({
 }))
 
 jest.mock('../stores', () => ({
-  steamLibraryStore: { get: jest.fn(), set: jest.fn() },
-  steamMetadataStore: { get: jest.fn(), set: jest.fn(), entries: jest.fn() },
-  steamSyncStore: { get: jest.fn(), set: jest.fn() }
+  steamMetadataStore: { get: jest.fn(), set: jest.fn(), entries: jest.fn() }
 }))
 
 jest.mock('../bridge/allowlist', () => ({
@@ -107,7 +105,7 @@ const deps = createTestManagerDeps({
 const library = steamLibraryTestHandle(deps.steamSession.libraryState)
 // Typed handles: reading .set off the mocked stores trips @typescript-eslint/unbound-method.
 const storeMocks = stores as unknown as Record<
-  'steamMetadataStore' | 'steamLibraryStore' | 'steamSyncStore',
+  'steamMetadataStore',
   { set: jest.Mock }
 >
 const allowlistMocks = bridgeAllowlist as unknown as { seedIds: jest.Mock }
@@ -284,8 +282,6 @@ describe('applyRustRefreshResult', () => {
 
   it('writes neither the library store nor the sync store, and pushes nothing itself (the owner does)', async () => {
     await applyRustRefreshResult(deps, {}, result({ games: [game('1')] }))
-    expect(storeMocks.steamLibraryStore.set).not.toHaveBeenCalled()
-    expect(storeMocks.steamSyncStore.set).not.toHaveBeenCalled()
     expect(sendFrontendMessage).not.toHaveBeenCalled()
   })
 
@@ -328,6 +324,5 @@ describe('applyRustRefreshResult', () => {
       applyRustRefreshResult(deps, {}, result({ games: [game('1')] }))
     ).rejects.toThrow('bad-args')
     expect([...library.keys()]).toEqual([])
-    expect(storeMocks.steamLibraryStore.set).not.toHaveBeenCalled()
   })
 })

@@ -1984,12 +1984,13 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       // 'secret-stores', after 'rpc-server' (T-28-10). The seam slot starts empty; the
       // rustInvoke-backed seam is installed by registerLoginWindowSeam, before any handler runs.
       run: (_ctx, _io, state) => {
-        const { stores, signInProbe, steamUser, appInfo } = state.services
+        const { stores, signInProbe, steamUser, steamSession, appInfo } =
+          state.services
         if (!stores) throw new Error('boot: stores step must run first')
         if (!appInfo) throw new Error('boot: config step must run first')
-        if (!signInProbe || !steamUser)
+        if (!signInProbe || !steamUser || !steamSession)
           throw new Error(
-            'boot: sign-in-probe-state / steam-user steps must run first'
+            'boot: sign-in-probe-state / steam-user / steam-session-state steps must run first'
           )
         let secretStore
         if (state.secretVault) {
@@ -2009,6 +2010,10 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             stores,
             secretStore,
             steamUser,
+            // A10 (89-20): Humble's Steam ownership gate reads the library mirror, not the deleted store.
+            steamLibraryGames: () => [
+              ...steamSession.libraryState.library.values()
+            ],
             signInOutcomes: signInProbe.outcomes,
             appInfo,
             sendFrontendMessage: requireHost(state).sendFrontendMessage,

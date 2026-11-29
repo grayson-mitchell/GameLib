@@ -51,7 +51,8 @@ describe('storeTable.json', () => {
   it('names every EXPECTED_KINDS store with the same kind', () => {
     const kinds = expectedKinds()
     const names = Object.keys(kinds)
-    // The parse cannot pass vacuously: the literal holds 43 names today. 45 -> 43 at Phase 88.1 plan 88.1-18
+    // The parse cannot pass vacuously: the literal holds 41 names today. 43 -> 41 at Phase 89 plan 89-20 (2026-11-29): the literal lost `steam_library` and
+    // `steam_sync` with their TS stores (their rows moved to EXTRA_ROWS). 45 -> 43 at Phase 88.1 plan 88.1-18
     // (2026-11-26): the literal lost `pci_ids_device` and `pci_ids_vendor` with their TS stores (their rows moved to
     // EXTRA_ROWS). 46 -> 45 at Phase 87 plan 87-56c
     // (2026-11-24): the literal lost `steam_engine_notices` with its TS store (its row stays in EXTRA_ROWS). 47 -> 46 at Phase 87 plan 87-37
@@ -59,7 +60,7 @@ describe('storeTable.json', () => {
     // The literal held 47 names before that. 50 -> 47 at Phase 86 plan
     // 86-24 (2026-11-23): the literal lost `crossover_index`, `umu` and `wikigameinfo` with their TS
     // stores (their rows moved to EXTRA_ROWS). The floor tracks the list that plan shrank.
-    expect(names.length).toBeGreaterThanOrEqual(43)
+    expect(names.length).toBeGreaterThanOrEqual(41)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []

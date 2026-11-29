@@ -57,8 +57,8 @@ type LibraryManagerMap = StoreManagers['library']
 /**
  * 2026-08-22 (D-09, REQ-37-03): `SteamGame`'s game-info getter
  * (`storeManagers/steam/games.ts`) can return `{} as GameInfo` -- so
- * `title` is `undefined` -- when BOTH the in-memory `library` Map and the
- * persisted `steamLibraryStore` cache miss (an async-population race,
+ * `title` is `undefined` -- when the library mirror misses (an async-population race
+ * before the owner's boot pull and READY frame fill it, since the persisted store fallback is gone as of 89-20;
  * unique to Steam: Legendary's equivalent getter loads its manifest
  * SYNCHRONOUSLY when the library entry is missing, and both GOG's and
  * Legendary's getters additionally carry an explicit `title: ''`

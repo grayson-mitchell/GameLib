@@ -103,10 +103,10 @@ export async function uninstall(
   // internal routing read must never trigger (D-01/D-02: uninstall() must
   // not have side effects beyond the uninstall itself).
   //
-  // 260907-e7a: this bypass forfeits MORE than the metadata fetch — it also
-  // forfeits getGameInfo()'s `steamLibraryStore` fallback AND its Map
-  // self-heal (SteamGame.getGameInfo() in games.ts; its
-  // `library.set(this.appId, cached)` write-back).
+  // 260907-e7a: this bypass forfeits MORE than the metadata fetch. (Historical: it also forfeited
+  // getGameInfo()'s `steamLibraryStore` fallback and its Map self-heal. Since 89-20 neither exists: the library is
+  // the owner's read-only mirror, so a bare read sees exactly what getGameInfo() sees. The audit below stands as the
+  // record of why the bypass was safe.)
   // So a bare Map read here would see nothing in the one state getGameInfo()
   // recovers from: Map miss + store hit. Audited and found UNREACHABLE — do
   // not re-open this without new evidence. The killing fact is ordering, not
@@ -121,7 +121,7 @@ export async function uninstall(
   // `refresh()`'s clear->rebuild->persist span is one uninterrupted
   // synchronous block — `library.clear()` in library.ts's refresh(), the
   // plain (non-`for await`) rebuild loop after it, and the closing
-  // `steamLibraryStore.set('games', Array.from(library.values()))`,
+  // the persist of the library (the owner's, since 89),
   // with ZERO await/.then/yield/return/throw in between — so no IPC handler
   // can observe a cleared Map, and the store is written FROM the Map and can
   // never hold an entry a completed refresh dropped.
@@ -707,9 +707,8 @@ async function uninstallBottleGameDirectly(
   // pattern (avoids getGameInfo()'s fire-and-forget metadata-fetch side
   // effect on what must be a side-effect-free routing/guard read).
   //
-  // 260907-e7a: like uninstall()'s read, this forfeits getGameInfo()'s
-  // `steamLibraryStore` fallback and Map self-heal (SteamGame.getGameInfo() in games.ts), not
-  // just the metadata fetch. Audited and found UNREACHABLE for the same
+  // 260907-e7a: like uninstall()'s read, this forfeits the metadata fetch (before 89-20 it also forfeited
+  // getGameInfo()'s store fallback and Map self-heal; neither exists now). Audited and found UNREACHABLE for the same
   // reason, and this site is strictly safer than uninstall()'s: the method
   // is `private` and its ONLY call site is `uninstall()` in gameUninstall.ts,
   // so it inherits uninstall()'s guarantee that `uninstaller.ts:113`'s

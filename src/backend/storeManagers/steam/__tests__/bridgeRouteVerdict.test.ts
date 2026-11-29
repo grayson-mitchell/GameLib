@@ -30,9 +30,7 @@ const steamTestDeps = createTestManagerDeps({
         set: jest.fn(),
         clear: jest.fn()
       },
-      steamLibraryStore: { get: jest.fn(), set: jest.fn() },
-      steamMetadataStore,
-      steamSyncStore: { get: jest.fn(), set: jest.fn() }
+      steamMetadataStore
     } as never
   })
 })

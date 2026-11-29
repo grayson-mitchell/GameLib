@@ -122,21 +122,13 @@ export default class SteamGame implements Game {
    * fetch as a side effect — caller gets the current entry immediately
    * and the frontend receives an updated push once the fetch resolves.
    *
-   * Debug session steam-library-22-games-missing (2026-08-21): falls back to
-   * the persisted `steamLibraryStore` cache when the in-memory `library` Map
-   * has not been populated yet (e.g. renderer boot before
-   * SteamLibraryManager.refresh()'s CM sync completes). Without this, every
-   * caller that hits this gap — most importantly isGameAvailable() below —
-   * sees an empty `{}`, which resolves as "not installed" for an owned,
-   * previously-installed game and gets persisted into the frontend's
-   * `nonAvailableGames` localStorage exclusion list. Mirrors the identical
-   * fallback SteamLibraryManager.getGameInfo() (library.ts) already
-   * implements for the same reason. Self-heals the in-memory Map on hit so
-   * subsequent calls (and the metadata self-heal below) don't repeat the
-   * disk read.
+   * The entry comes from the library mirror, the read-only view of Rust's owner (Phase 89, D-01); the owner hydrates
+   * it at boot, so an owned, previously-installed game is there before the first caller asks. A miss would resolve as
+   * "not installed" and get persisted into the frontend's `nonAvailableGames` localStorage exclusion list (debug
+   * session steam-library-22-games-missing), which is why the boot pull and the owner's full frame at READY fill the mirror
+   * before the first read matters.
    *
-   * Quick task 260905-luf (D-01): when BOTH the in-memory Map and the
-   * persisted cache miss (below), this deliberately still returns the `{}`
+   * Quick task 260905-luf (D-01): when the mirror misses (below), this deliberately still returns the `{}`
    * sentinel rather than a populated stub — that is a DECISION, not an
    * oversight. `{}` is a cross-runner protocol shared by five store
    * managers: `dispatch.ts:88` converts it to `null` for the frontend,
@@ -159,17 +151,12 @@ export default class SteamGame implements Game {
   }
 
   /**
-   * The cached SteamGameInfo, or `undefined` on a double cache miss (Map and persisted store).
+   * The cached SteamGameInfo, or `undefined` on a double cache miss (the library mirror).
    * Does everything `getGameInfo()` documents above except returning the `{}` sentinel.
    */
   findGameInfo(): SteamGameInfo | undefined {
-    // The mirror is hydrated at boot (D-13); the store read stays until the last TS store readers move (89-20), and
-    // it no longer fills the map: the library is the owner's.
-    const existing =
-      this.deps.steamSession.libraryState.library.get(this.appId) ??
-      this.deps.stores.steam.steamLibraryStore
-        .get('games', [])
-        .find((g) => g.app_name === this.appId)
+    // The mirror is hydrated at boot (D-13) and is the only library the sidecar reads: the library is the owner's.
+    const existing = this.deps.steamSession.libraryState.library.get(this.appId)
     if (!existing) {
       if (
         !this.deps.steamSession.gameSession.loggedEmptyGameInfoMisses.has(
@@ -182,8 +169,8 @@ export default class SteamGame implements Game {
         logWarning(
           [
             `SteamGame.getGameInfo(): double cache miss for appId ${this.appId} —`,
-            'both the in-memory library Map and the persisted steamLibraryStore',
-            'missed. getGameInfo() returns the {} sentinel (logged once per appId; see',
+            'the library mirror (hydrated at boot from the Rust owner) missed.',
+            'getGameInfo() returns the {} sentinel (logged once per appId; see',
             '260905-luf).'
           ],
           LogPrefix.Steam

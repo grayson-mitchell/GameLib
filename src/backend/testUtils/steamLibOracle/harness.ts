@@ -56,6 +56,8 @@ import {
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import type { ManagerDeps } from 'backend/services/types'
+import CacheStore from 'backend/cache'
+import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import type { StoreFrame } from 'backend/stores/storeFrames'
 import type { SteamMetadataCacheEntry } from 'backend/storeManagers/steam/stores'
 
@@ -316,15 +318,19 @@ export async function withSteamLibOracleProfile<T>(
         }
       } as unknown as ManagerDeps['dialogs']
 
-      const deps = createTestManagerDeps({
-        stores,
-        clock,
-        config: createTestGlobalConfig(options.settings),
-        steamSession: createTestSteamSession(),
-        sendFrontendMessage,
-        requestRustInvoke,
-        dialogs
-      })
+      // The seed writes the two store files the TS stack no longer registers (89-20) on this root.
+      const deps: ManagerDeps = {
+        ...createTestManagerDeps({
+          stores,
+          clock,
+          config: createTestGlobalConfig(options.settings),
+          steamSession: createTestSteamSession(),
+          sendFrontendMessage,
+          requestRustInvoke,
+          dialogs
+        }),
+        storeRoot: root
+      }
 
       return await fn({
         fake,
@@ -374,8 +380,10 @@ export interface SteamLibSeed {
 }
 
 /**
- * Sets the library Map and writes the seed stores through the deps' stores (so the seed files are
- * the bytes the TS store layer writes, not hand-typed ones).
+ * Sets the library mirror (through the test handle: the mirror has no writer of its own since 89-20) and writes the seed
+ * stores, so the seed files are the bytes the store layer writes, not hand-typed ones. The TS registrations of
+ * `steam_library` and `steam_sync` are deleted (D-28: Rust owns both files), so the two are written here through
+ * stores built for the seed alone, on the store rows that stay in the store table.
  *
  * @public consumed by the Steam library oracles from 89-04 on (this plan's contract names it)
  */
@@ -383,20 +391,29 @@ export function seedSteamLibraryState(
   deps: ManagerDeps,
   seed: SteamLibSeed
 ): void {
-  const {
-    steamLibraryStore,
-    steamMetadataStore,
-    steamSyncStore,
-    steamPendingAdoptionStore
-  } = deps.stores.steam
-  const { library } = deps.steamSession.libraryState
+  const { steamMetadataStore, steamPendingAdoptionStore } = deps.stores.steam
+  const { storeRoot } = deps
+  if (!storeRoot)
+    throw new Error('seedSteamLibraryState: deps carry no store root')
+  const library = steamLibraryTestHandle(deps.steamSession.libraryState)
   library.clear()
   for (const entry of seed.library) library.set(entry.app_name, entry)
-  steamLibraryStore.set('games', seed.library)
+  const libraryFile = new CacheStore<SteamGameInfo[], 'games'>(
+    'steam_library',
+    null,
+    { root: storeRoot, kind: 'user-state' }
+  )
+  libraryFile.set('games', seed.library)
   for (const [appId, entry] of Object.entries(seed.metadata ?? {})) {
     steamMetadataStore.set(appId, entry)
   }
-  if (seed.syncedAt !== undefined) steamSyncStore.set('syncedAt', seed.syncedAt)
+  if (seed.syncedAt !== undefined) {
+    const syncFile = new CacheStore<number, 'syncedAt'>('steam_sync', null, {
+      root: storeRoot,
+      kind: 'cache'
+    })
+    syncFile.set('syncedAt', seed.syncedAt)
+  }
   for (const [appId, record] of Object.entries(seed.pendingAdoption ?? {})) {
     steamPendingAdoptionStore.set(appId, record)
   }

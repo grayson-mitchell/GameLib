@@ -68,8 +68,7 @@ jest.mock('backend/logger', () => ({
 
 jest.mock('axios')
 
-// ── stores mock — configStore/steamLibraryStore/steamMetadataStore/
-// steamSyncStore. `configStore.get_nodefault` drives steamUser.isLoggedIn(). ─
+// ── stores mock — configStore/steamMetadataStore. `configStore.get_nodefault` drives steamUser.isLoggedIn(). ─
 const mockConfigStore = {
   get: jest.fn(),
   get_nodefault: jest.fn(),
@@ -82,18 +81,10 @@ jest.mock('../stores', () => ({
   get configStore() {
     return mockConfigStore
   },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
   steamMetadataStore: {
     get: jest.fn(),
     set: jest.fn(),
     entries: jest.fn()
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
   }
 }))
 
@@ -318,9 +309,7 @@ beforeEach(() => {
   jest.mocked(getSteamLibraries).mockResolvedValue([])
   // Defaults so init()/migrateStaleArtUrls have empty caches to scan
   // (mirrors library.test.ts's own shared beforeEach).
-  const { steamLibraryStore, steamMetadataStore } =
-    jest.requireMock<Stores['steam']>('../stores')
-  ;(steamLibraryStore.get as jest.Mock).mockReturnValue([])
+  const { steamMetadataStore } = jest.requireMock<Stores['steam']>('../stores')
   ;(steamMetadataStore.entries as jest.Mock).mockReturnValue([])
 })
 

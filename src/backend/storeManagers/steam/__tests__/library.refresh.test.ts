@@ -56,8 +56,7 @@ const libDeps = {
   requestRustInvoke: mockedFsSteamFiles().requestRustInvoke
 }
 
-const { steamLibraryStore, steamMetadataStore } =
-  jest.requireMock<Stores['steam']>('../stores')
+const { steamMetadataStore } = jest.requireMock<Stores['steam']>('../stores')
 const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 
 // The boot-owned anonymous client (D-66.3-14): a scripted `get`, no CM connection.
@@ -169,7 +168,7 @@ jest.mock('backend/constants/environment', () => ({
   isLinux: true
 }))
 
-// ── stores mock — steamLibraryStore, steamMetadataStore, etc. ────────
+// ── stores mock — steamMetadataStore, etc. ───────────────────────────
 jest.mock('../stores', () => ({
   configStore: {
     get: jest.fn(),
@@ -177,18 +176,10 @@ jest.mock('../stores', () => ({
     set: jest.fn(),
     clear: jest.fn()
   },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
   steamMetadataStore: {
     get: jest.fn(),
     set: jest.fn(),
     entries: jest.fn()
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
   }
 }))
 
@@ -336,7 +327,6 @@ describe('SteamLibraryManager', () => {
     ;(steamMetadataStore.get as jest.Mock).mockReturnValue(undefined)
     // Defaults so init()/migrateStaleArtUrls have empty caches to scan
     ;(steamMetadataStore.entries as jest.Mock).mockReturnValue([])
-    jest.mocked(steamLibraryStore.get).mockReturnValue([])
     // Default: no game is bridge-eligible (D-UAT-24-02, 24-17) — every
     // pre-existing test keeps the native ?? bottle ?? bridge precedence.
     jest.mocked(bridgeAllowlist.has).mockReturnValue(false)
@@ -365,7 +355,6 @@ describe('SteamLibraryManager', () => {
     const apps = [makeOwnedApp(570, 'Dota 2', 120)]
     const fakeClient = makeFakeClient(apps)
     jest.mocked(steamUser.getClient).mockReturnValue(fakeClient as any)
-    jest.mocked(steamLibraryStore.get).mockReturnValue([])
     ;(steamMetadataStore.get as jest.Mock).mockReturnValue(undefined)
 
     await manager.refresh()
@@ -679,7 +668,6 @@ describe('SteamLibraryManager', () => {
           SizeOnDisk: '9000'
         }
       }))
-      jest.mocked(steamLibraryStore.get).mockReturnValue([])
     }
 
     it('Phase 54: an ungranted refresh never backfills', async () => {

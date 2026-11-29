@@ -155,9 +155,7 @@ jest.mock('../stores', () => ({
     set: jest.fn(),
     clear: jest.fn()
   },
-  steamLibraryStore: { get: jest.fn(), set: jest.fn(), entries: jest.fn() },
-  steamMetadataStore: { get: jest.fn(), set: jest.fn() },
-  steamSyncStore: { get: jest.fn(), set: jest.fn() }
+  steamMetadataStore: { get: jest.fn(), set: jest.fn() }
 }))
 
 // ── bottle mock — union of what library.ts AND games.ts import from it ──────

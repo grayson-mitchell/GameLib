@@ -61,8 +61,8 @@ export interface SteamGameSessionState {
   bridgeLaunchBottles: Map<string, { bottle: string }>
   /**
    * Quick task 260905-luf (D-01): appIds for which `getGameInfo()`'s double
-   * cache miss (both the in-memory `library` Map AND the persisted
-   * `steamLibraryStore` missed) has already been logged THIS PROCESS.
+   * cache miss (the library mirror missed; the persisted store fallback it once had is gone, 89-20) has already been
+   * logged THIS PROCESS.
    * `getGameInfo()` runs on every library render, so an ungated warning would
    * flood `gamelib.log` on a cold boot with a large, not-yet-hydrated library
    * (T-luf-02). Session-scoped only, per appId -- a later miss for a DIFFERENT

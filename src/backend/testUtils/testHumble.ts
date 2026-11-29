@@ -67,6 +67,7 @@ export function createTestHumbleServices(
       syncFence,
       actionIds,
       steamUser: opts.steamUser ?? createInertTestSteamUser(),
+      steamLibraryGames: opts.steamLibraryGames ?? (() => []),
       // Inert: no test harness may reach Steam's store search.
       steamAppIdResolver: {
         lookupCached: () => undefined,
