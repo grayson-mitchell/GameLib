@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 89
-current_phase_name: Steam library state
-status: verifying
-stopped_at: Completed 89-21-PLAN.md
-last_updated: "2026-11-29T08:11:15.303Z"
+current_phase: 90
+current_phase_name: Steam services and TypeScript depot path
+status: planning
+stopped_at: Phase 89 complete, ready to plan Phase 90
+last_updated: "2026-11-29T08:55:55.819Z"
 last_activity: 2026-11-29
-last_activity_desc: Phase 89 execution started
-state_head: a003f80fba2b5131cc520b53a9def14f429a47fc
+last_activity_desc: Phase 89 complete, transitioned to Phase 90
+state_head: cd2e11296054f66ca60a8986f77be7b74a2c7f5b
 progress:
   total_phases: 26
   completed_phases: 23
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 89 (Steam library state) — EXECUTING
-Plan: 21 of 21
-Status: Phase complete — ready for verification
-Last activity: 2026-11-29 — Phase 89 execution started
+Phase: 90 — Steam services and TypeScript depot path
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-29 — Phase 89 complete, transitioned to Phase 90
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1731,7 +1731,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-11-29T08:10:50.761Z
-Stopped at: Completed 89-21-PLAN.md
+Stopped at: Phase 89 complete, ready to plan Phase 90
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

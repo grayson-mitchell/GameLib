@@ -193,7 +193,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88.1: Launch builders and prepare steps** — 24/24 plans (20 in 15 waves + 4 gap closure for CR-01); completed 2026-11-28, re-verified passed 8/8 after gap closure (SVC-03 part 2 of 4; D-30)
 - [x] **Phase 88.2: Command runner and game processes** — 31/31 plans (25 in 18 waves + 6 gap closure for G-88.2-1, G-88.2-2); completed 2026-11-28, UAT complete and re-verified passed 13/13 after gap closure (SVC-03 part 3 of 4; D-30)
 - [ ] **Phase 88.3: Launch funnel, re-adoption and the live gate** — not planned (runs the Phase 88 live gate)
-- [ ] **Phase 89: Steam library state** — 21 plans in 17 waves; planned 2026-11-28, revised 2026-11-29 (89-13 and 89-17 split)
+- [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [ ] **Phase 90: Steam services and TypeScript depot path** — not planned (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
 - [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — not planned (runs the 90/89 live gate)
@@ -1198,7 +1198,7 @@ Plans:
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
   4. `steamPollEventRegistration.ts` and the event-path TS poll remnants and their sidecar registrations are deleted in this phase; `installPolling.ts`, `uninstallPolling.ts` (start/stop), `runningPoll.ts` and `pollRust/rustSteamPoll.ts` stay as schedule-test rows deleted in Phase 90, because their callers are Phase 90 TS (D-30)
 
-**Plans:** 21/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
+**Plans:** 21/21 plans complete in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 
 Plans:
 **Wave 1**

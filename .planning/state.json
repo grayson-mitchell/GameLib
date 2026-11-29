@@ -581,7 +581,7 @@
     {
       "number": "89",
       "name": "Steam library state",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "90",
@@ -661,8 +661,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 36 of 51 · 88% · executing"
+    "label": "Advance to the next step (plan phase 90)",
+    "reason": "Phase 90 — needs a plan"
   },
-  "updated_at": "2026-11-28T22:47:53.186Z"
+  "updated_at": "2026-11-29T08:55:55.851Z"
 }
