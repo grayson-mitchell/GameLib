@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-12-PLAN.md
-last_updated: "2026-11-29T03:03:19.486Z"
+stopped_at: Completed 89-13-PLAN.md
+last_updated: "2026-11-29T03:22:13.809Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 28adb9adcd60b1300f74a70f9175f908b6bdb4bd
+state_head: f825a770f4157e4263d183f7b42e6126b1e59438
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 13 of 21
+Plan: 14 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -611,6 +611,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P10 | 35 min | 3 tasks | 11 files |
 | Phase 89 P11 | 80 min | 3 tasks | 12 files |
 | Phase 89 P12 | 60 min | 3 tasks | 20 files |
+| Phase 89 P13 | 40min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1390,6 +1391,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-12: every rev bump sends one steamLibraryChanged frame appended under the owner lock into a queue with its own mutex; one writer thread sends it off every lock, and overflow collapses the queue to one full frame at the current rev
 - [Phase 89]: 89-12: seventeen steamlib_* native channels, not sixteen: steamlib_update_needs_pics added for 89-19's batched PICS shim; reconcile carries bridgeAllowlist and uninstall_observe a bridgeAuthoritative flag
 - [Phase 89]: 89-12: Owner::snapshot() returns Snapshot (rev, games, syncedAt, bridgeFailed, updates); steamlib_reconcile blocks on Owner::runtime_handle(), so 89-13 must open the owner on a multi-thread runtime
+- [Phase 89]: 89-13: a library file that is not a readable store opens through Owner::open_read_only (scratch stores behind an inert Persist), not the real file in a read-only mode; any open error takes this path so the steamlib channels keep answering and nothing is ever written.
 
 ### Pending Todos
 
@@ -1427,6 +1429,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 34.9-09: build-runners-onedir-macos.yml cannot be dispatched via gh workflow run until it exists on the repo's default branch (main) -- GitHub's workflow_dispatch requires this for ANY --ref, not just the pushed feature branch. Not resolvable within plan 34.9-09's authorized scope (no PR, no push to main). Blocks: real x64 onedir artifact (never built, no local fallback possible per constraint 1), pinning meta/runnersOnedirDigests.json's 6 sentinels, and full CI proof of the download-verify-extract round trip. See 34.9-CI-ROUNDTRIP.md.
 - 51-16 desk finding (not fixed, out of scope): meta/__tests__/hardcodedStringGate.test.ts has 6 pre-existing violations in GameStatus.tsx (Phase 51 Plan 08's file), unrelated to this plan's changes
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
+- [Phase 89] No-live-run window (A11) open since 89-13: no live run of the app and no shipped build until 89-20 closes the window, because the Rust owner and the not yet converted TS writers both hold Steam library state and some TS readers still read the TS store cell; CI and every test stay green (D-14: no live gate in 89; 89-20 resolves this line).
 
 ### Quick Tasks Completed
 
@@ -1701,8 +1704,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T03:03:13.287Z
-Stopped at: Completed 89-12-PLAN.md
+Last session: 2026-11-29T03:22:07.737Z
+Stopped at: Completed 89-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
