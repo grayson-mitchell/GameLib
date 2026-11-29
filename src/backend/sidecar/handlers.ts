@@ -95,6 +95,10 @@ import { registerEngineDeadlineFired } from 'backend/enginewine/deadline'
 import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import {
+  registerSteamAdoptionStateListener,
+  registerSteamMacArchVerdictListener
+} from 'backend/storeManagers/steam/mirror/oneWayFrames'
+import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
 } from 'backend/launchrust/runner'
@@ -419,6 +423,14 @@ export function registerHandlers(deps: {
   registerSteamLibraryMirror(
     ipc,
     () => deps.services.steamSession.libraryState.library
+  )
+  // The two ack-less frames Rust's steam poll sink sends for the state that stays TS-side (89-15, D-27). Built per frame:
+  // ManagerDeps is assembled from services at call time.
+  registerSteamAdoptionStateListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  registerSteamMacArchVerdictListener(ipc, () =>
+    managerDepsFromServices(deps.services)
   )
   // A Steam bridge launch's deadline fired in Rust (87-54, D-17): the callback the bridge stored when it armed runs.
   registerEngineDeadlineFired(ipc)

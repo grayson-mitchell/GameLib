@@ -8,11 +8,17 @@ import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import SteamGame from '../../games'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { RUST_STEAMLIB_SNAPSHOT } from 'common/types/sidecarTransport'
 import {
+  hydrateSteamLibraryMirror,
   registerSteamLibraryMirror,
+  STEAM_LIBRARY_PULL_BOUND_MS,
   SteamLibraryMirror,
   type SteamLibraryFrame
 } from '../SteamLibraryMirror'
+import { logInfo } from 'backend/logger'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -283,5 +289,139 @@ describe('registerSteamLibraryMirror', () => {
     // A good frame after the bad ones still lands (the bad ones moved no rev).
     send({}, { rev: 1, full: false, upserts: [game('10')], removed: [] })
     expect(mirror.has('10')).toBe(true)
+  })
+})
+
+describe('hydrateSteamLibraryMirror (the boot pull, D-13)', () => {
+  const snapshot = (over: Record<string, unknown> = {}) => ({
+    rev: 4,
+    games: [game('10', 'pulled')],
+    syncedAt: 99,
+    bridgeFailed: ['10'],
+    updates: [],
+    ...over
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  test('fills the mirror from the snapshot the host answers, asking for it once', async () => {
+    const mirror = new SteamLibraryMirror()
+    const requestRustInvoke = jest.fn().mockResolvedValue(snapshot())
+    await hydrateSteamLibraryMirror({ requestRustInvoke }, mirror)
+    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
+    expect(requestRustInvoke.mock.calls[0]?.[0]).toBe(RUST_STEAMLIB_SNAPSHOT)
+    expect(mirror.get('10')?.title).toBe('pulled')
+    expect(mirror.syncedAt()).toBe(99)
+    expect(mirror.bridgeFailedHas('10')).toBe(true)
+  })
+
+  test('settles within the bound against a host that never answers, starts empty and logs once', async () => {
+    jest.useFakeTimers()
+    const mirror = new SteamLibraryMirror()
+    const requestRustInvoke = jest.fn(() => new Promise<never>(() => undefined))
+    let settled = false
+    const pulled = hydrateSteamLibraryMirror(
+      { requestRustInvoke },
+      mirror
+    ).then(() => {
+      settled = true
+    })
+    await jest.advanceTimersByTimeAsync(STEAM_LIBRARY_PULL_BOUND_MS - 1)
+    expect(settled).toBe(false)
+    await jest.advanceTimersByTimeAsync(1)
+    await pulled
+    expect(settled).toBe(true)
+    expect(mirror.size).toBe(0)
+    expect(logInfo).toHaveBeenCalledTimes(1)
+    expect(String(jest.mocked(logInfo).mock.calls[0]?.[0])).toBe(
+      'steam library mirror: snapshot timeout'
+    )
+    // The timer is cleared, so nothing is left to hold the process.
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test('the bound is 5 s', () => {
+    expect(STEAM_LIBRARY_PULL_BOUND_MS).toBe(5000)
+  })
+
+  test('clears its timer when the answer comes first', async () => {
+    jest.useFakeTimers()
+    const mirror = new SteamLibraryMirror()
+    await hydrateSteamLibraryMirror(
+      { requestRustInvoke: jest.fn().mockResolvedValue(snapshot()) },
+      mirror
+    )
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  test('starts empty on an error, logging the kind only', async () => {
+    const mirror = new SteamLibraryMirror()
+    await hydrateSteamLibraryMirror(
+      {
+        requestRustInvoke: jest
+          .fn()
+          .mockRejectedValue(new Error('steamlib_snapshot:no-owner /secret'))
+      },
+      mirror
+    )
+    expect(mirror.size).toBe(0)
+    expect(logInfo).toHaveBeenCalledTimes(1)
+    expect(String(jest.mocked(logInfo).mock.calls[0]?.[0])).toBe(
+      'steam library mirror: snapshot error'
+    )
+  })
+
+  test('starts empty when the answer is not a snapshot', async () => {
+    const mirror = new SteamLibraryMirror()
+    await hydrateSteamLibraryMirror(
+      {
+        requestRustInvoke: jest
+          .fn()
+          .mockResolvedValue(snapshot({ games: [{ app_name: '10' }] }))
+      },
+      mirror
+    )
+    expect(mirror.size).toBe(0)
+    await hydrateSteamLibraryMirror(
+      { requestRustInvoke: jest.fn().mockResolvedValue(undefined) },
+      mirror
+    )
+    expect(mirror.size).toBe(0)
+  })
+
+  test('a frame that arrived before the answer wins over an older snapshot', async () => {
+    const mirror = new SteamLibraryMirror()
+    mirror.applyFrame(frame({ rev: 9, upserts: [game('10', 'frame')] }))
+    await hydrateSteamLibraryMirror(
+      { requestRustInvoke: jest.fn().mockResolvedValue(snapshot()) },
+      mirror
+    )
+    expect(mirror.get('10')?.title).toBe('frame')
+  })
+})
+
+describe('the steam-library-mirror boot step', () => {
+  test('is listed after rpc-server and steam-session-state, and after host-services', () => {
+    const src = readFileSync(
+      join(__dirname, '..', '..', '..', '..', 'sidecar', 'bootstrap.ts'),
+      'utf8'
+    )
+    const match = /export const BOOT_STEP_NAMES = \[([\s\S]*?)\] as const/.exec(
+      src
+    )
+    const names = [...(match?.[1] ?? '').matchAll(/'([a-z0-9-]+)'/g)].map(
+      (m) => m[1]
+    )
+    const at = (n: string) => names.indexOf(n)
+    expect(at('steam-library-mirror')).toBeGreaterThan(-1)
+    expect(at('steam-library-mirror')).toBeGreaterThan(at('host-services'))
+    expect(at('steam-library-mirror')).toBeGreaterThan(
+      at('steam-session-state')
+    )
+    expect(at('steam-library-mirror')).toBeGreaterThan(at('register-handlers'))
+    expect(at('steam-library-mirror')).toBeGreaterThan(at('rpc-server'))
+    expect(at('steam-library-mirror')).toBeLessThan(at('ready-sentinel'))
   })
 })

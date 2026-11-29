@@ -296,6 +296,19 @@ const steamLibraryChanged = z.strictObject({
     .max(steamLibraryMax)
     .optional()
 })
+// Phase 89 (89-15, D-27): the two one-way frames the Rust steam poll sink sends the sidecar for the state that stays TS-side
+// (the Steam adoption page status and the i386 recovery prompt). No ack and no reply: the owner has already applied the
+// state, so a frame lost or dropped here costs a status push or a prompt, never a state. Keep in lockstep with
+// `gamelib-steamlib` `sink.rs` (`ADOPTION_STATE_FRAME`) and `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
+const steamAdoptionState = z.strictObject({
+  appId: steamLibraryAppId,
+  adopted: z.boolean(),
+  signedIn: z.boolean().nullable()
+})
+const steamMacArchVerdict = z.strictObject({
+  appId: steamLibraryAppId,
+  verdict: z.enum(['32', '64'])
+})
 /** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
 export const steamLibrarySnapshotReply = z.strictObject({
   rev: steamLibraryRev,
@@ -500,6 +513,9 @@ export const sidecarInternalSendArgs = {
   engineSelectionChanged: z.tuple([engineSelectionChanged]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
+  // Shell-originated, ack-less (89-15, D-27): the adoption watch's state and the Mach-O arch verdict. Never renderer-reachable.
+  steamAdoptionState: z.tuple([steamAdoptionState]),
+  steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
   // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
@@ -521,6 +537,8 @@ export const sidecarInternalCallers = {
   launchManagerCall: 'shell',
   engineSelectionChanged: 'shell',
   steamLibraryChanged: 'shell',
+  steamAdoptionState: 'shell',
+  steamMacArchVerdict: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell'

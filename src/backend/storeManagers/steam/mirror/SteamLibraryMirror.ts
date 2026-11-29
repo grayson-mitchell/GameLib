@@ -1,5 +1,11 @@
 import type { SteamGameInfo } from 'common/types/steam'
-import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
+import {
+  sidecarInternalSendArgs,
+  steamLibrarySnapshotReply
+} from 'common/types/ipc/sidecarInternal'
+import { RUST_STEAMLIB_SNAPSHOT } from 'common/types/sidecarTransport'
+import { logInfo, LogPrefix } from 'backend/logger'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import type { SteamUpdateState } from '../updateDetection'
 
@@ -278,4 +284,45 @@ export function registerSteamLibraryMirror(
     if (!parsed.success) return
     mirror().applyFrame(parsed.data[0])
   })
+}
+
+/** The most the boot pull may wait for Rust's answer. */
+export const STEAM_LIBRARY_PULL_BOUND_MS = 5000
+
+/**
+ * The boot pull (D-13): one `steamlib_snapshot` call raced against a bound. On a timeout, an error or an answer that
+ * is not a snapshot the mirror stays empty (the next frame fills it) and one line is logged, the kind only. The timer
+ * is cleared when the race settles and is unref'd, so it never holds the sidecar's exit. Never rejects.
+ */
+export async function hydrateSteamLibraryMirror(
+  host: Pick<RustInvokeDeps, 'requestRustInvoke'>,
+  mirror: SteamLibraryMirror,
+  { timeoutMs = STEAM_LIBRARY_PULL_BOUND_MS }: { timeoutMs?: number } = {}
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const bound = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs)
+    timer.unref?.()
+  })
+  try {
+    const pull = Promise.resolve()
+      .then(() => host.requestRustInvoke(RUST_STEAMLIB_SNAPSHOT, []))
+      .then(
+        (value): { value: unknown } => ({ value }),
+        (): 'error' => 'error'
+      )
+    const answer = await Promise.race([pull, bound])
+    if (answer === 'timeout' || answer === 'error') {
+      logInfo(`steam library mirror: snapshot ${answer}`, LogPrefix.Steam)
+      return
+    }
+    const parsed = steamLibrarySnapshotReply.safeParse(answer.value)
+    if (!parsed.success) {
+      logInfo('steam library mirror: snapshot malformed', LogPrefix.Steam)
+      return
+    }
+    mirror.applySnapshot(parsed.data)
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }

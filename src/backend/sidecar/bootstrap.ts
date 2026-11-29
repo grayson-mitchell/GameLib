@@ -170,6 +170,7 @@ import { createAnonymousClient } from '../storeManagers/steam/anonymousClient'
 import { createSteamSignInState } from '../storeManagers/steam/userSignInState'
 import { createSteamAuthTrigger } from '../storeManagers/steam/authTrigger'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
+import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
 // Deviation (Rule 3 — blocking, Phase 27 Plan 04): `backend/logger`'s
 // `logInfo`/`logWarning`/`logError` (called throughout the REAL Steam
@@ -326,6 +327,7 @@ export const BOOT_STEP_NAMES = [
   'register-handlers',
   'rpc-server',
   'protocol-url-handler',
+  'steam-library-mirror',
   'steamcm-configure',
   'mac-steam-online-restore',
   'steam-adoption-resume',
@@ -381,6 +383,12 @@ interface BootState {
    * boot owed-goonline restore chains on this so it cannot reach Rust before the app folder is set.
    */
   steamCmConfigured: Promise<boolean>
+  /**
+   * Settles (never rejects) once the boot pull of Rust's Steam library (`steamlib_snapshot`, 89-15, D-13) has applied, or
+   * has been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot (a boot step is
+   * synchronous and the next `steamLibraryChanged` frame fills an empty mirror), so a test can.
+   */
+  steamLibraryPulled: Promise<void>
   /**
    * The configure gate built with the host transport (C2/WR-04): session-dependent steamcm ops wait
    * for a successful configure and retry a failed one. Null when the host was prebuilt.
@@ -1273,6 +1281,7 @@ export function bootSidecar(
   const state: BootState = {
     i18nReady: Promise.resolve(),
     steamCmConfigured: Promise.resolve(false),
+    steamLibraryPulled: Promise.resolve(),
     steamCmGate: null,
     services: {},
     secretVault: null,
@@ -2593,6 +2602,22 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // handleProtocolUrl frame for an unregistered channel.
         registerProtocolUrlHandler(requireServices(state).host.ipc, () =>
           protocolDepsOf(requireServices(state))
+        )
+      }
+    },
+    {
+      name: 'steam-library-mirror',
+      // Phase 89 (89-15, D-01, D-13): the sidecar's Steam library is a read-only mirror of Rust's owner. Frames fill it as the
+      // owner changes; this one pull catches it up on what changed before the listener existed. After 'rpc-server', because
+      // the answer comes back over the stream that step starts, and after 'steam-session-state', which builds the mirror.
+      // One rustInvoke raced against a 5 s bound (timer cleared and unref'd); on a timeout or an error the mirror starts
+      // empty and one line is logged. Started, not awaited: a boot step is synchronous and the shell sends a full frame when
+      // the sidecar says READY, so a late or lost pull costs nothing.
+      run: (_ctx, _io, state) => {
+        const services = requireServices(state)
+        state.steamLibraryPulled = hydrateSteamLibraryMirror(
+          services.host,
+          services.steamSession.libraryState.library
         )
       }
     },

@@ -381,6 +381,34 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [libraryFrame({ removed: Array(20001).fill('1') })]
     ]
   },
+  // 89-15 (D-27): the adoption watch's state, ack-less; `signedIn` is null when unknown
+  steamAdoptionState: {
+    valid: [
+      [{ appId: '220', adopted: true, signedIn: null }],
+      [{ appId: '220', adopted: false, signedIn: false }]
+    ],
+    invalid: [
+      [],
+      [{ appId: '220', adopted: true }],
+      [{ appId: 'x', adopted: true, signedIn: null }],
+      [{ appId: '220', adopted: 'yes', signedIn: null }],
+      [{ appId: '220', adopted: true, signedIn: null, extra: 1 }]
+    ]
+  },
+  // 89-15 (D-27): the Mach-O arch verdict, ack-less
+  steamMacArchVerdict: {
+    valid: [
+      [{ appId: '220', verdict: '32' }],
+      [{ appId: '220', verdict: '64' }]
+    ],
+    invalid: [
+      [],
+      [{ appId: '220' }],
+      [{ appId: '220', verdict: '16' }],
+      [{ appId: '', verdict: '32' }],
+      [{ appId: '220', verdict: '32', extra: 1 }]
+    ]
+  },
   // 87-54: a Steam bridge launch's deadline fired in Rust with no game process seen
   engineDeadlineFired: {
     valid: [[{ key: '620', reason: 'no-game-process' }]],
@@ -539,7 +567,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the sixteen channels with the right kind and caller', () => {
+  it('registers the eighteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -553,6 +581,8 @@ describe('sidecarInternal schemas', () => {
       'launchManagerCall',
       'engineSelectionChanged',
       'steamLibraryChanged',
+      'steamAdoptionState',
+      'steamMacArchVerdict',
       'engineDeadlineFired',
       'runnerOutput',
       'runnerSpawned'
@@ -572,6 +602,6 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(16)
+    ).toBe(18)
   })
 })
