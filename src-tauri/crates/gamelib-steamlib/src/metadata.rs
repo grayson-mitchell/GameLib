@@ -8,10 +8,11 @@
 //! sub-key at a time through a dot path (`<appId>.<key>`), which the store applies atomically and which
 //! keeps the key order of the entry, and then the entry's `__timestamp.<appId>`, as `CacheStore.set` does.
 //!
-//! Only two writes are the owner's: `art_square` (the art-URL migration at open) and
-//! `forcedWindowsViaBottle` (cleared by a confirmed-absent bottle or bridge uninstall). A sub-key is never
-//! written into an entry that is not there: the owner would fabricate a partial entry the TS would then
-//! read as a fetched one.
+//! Three writes are the owner's: `art_square` (the art-URL migration at open), `forcedWindowsViaBottle`
+//! (cleared by a confirmed-absent bottle or bridge uninstall) and the Mac arch keys (`mac_arch`,
+//! `mac_arch_source`, `mac_arch_verified`, written by the Mac arch ops). A sub-key is never written into an
+//! entry that is not there, with one exception: the Mac arch ops write the TS's fabricated base entry plus
+//! their keys when the app has none ([`Owner::write_metadata_entry_or_subkeys`]), exactly as the TS did.
 
 use std::io;
 use std::path::Path;
@@ -20,7 +21,7 @@ use std::sync::Arc;
 use gamelib_core::clock::Clock;
 use gamelib_info::cache_view::js_date_string;
 use gamelib_store::host::{Store, StoreHost};
-use gamelib_store::json::Json;
+use gamelib_store::json::{Json, Obj};
 
 use crate::owner::Owner;
 
@@ -106,8 +107,69 @@ impl Metadata {
             return Ok(());
         }
         self.store.set(&format!("{app_id}.{key}"), value)?;
+        self.stamp(app_id)
+    }
+
+    /// The entry's `__timestamp.<appId>`, as `CacheStore.set` writes it.
+    fn stamp(&self, app_id: &str) -> io::Result<()> {
         let stamp = Json::Str(js_date_string(self.clock.now_ms() as i64));
         self.store.set(&format!("__timestamp.{app_id}"), stamp)
+    }
+
+    /// An existing entry gets each of `keys` as a dot-path write, in the order given (an existing key keeps
+    /// its place, a new one goes last, as a JS spread does), then one timestamp. An absent entry gets
+    /// `base_if_absent` with `keys` set on it, as one entry.
+    pub(crate) fn write_entry_or_subkeys(
+        &self,
+        app_id: &str,
+        base_if_absent: Json,
+        keys: Vec<(&'static str, Json)>,
+    ) -> io::Result<()> {
+        if !numeric_app_id(app_id) || keys.iter().any(|(k, _)| !plain_key(k)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "not a metadata sub-key",
+            ));
+        }
+        if self.store.read_only().is_some() {
+            return Ok(());
+        }
+        if self.entry(app_id).is_some() {
+            for (key, value) in keys {
+                self.store.set(&format!("{app_id}.{key}"), value)?;
+            }
+        } else {
+            let mut entry = match base_if_absent {
+                Json::Obj(o) => o,
+                _ => Obj::new(),
+            };
+            for (key, value) in keys {
+                entry.insert_js(key, value);
+            }
+            self.store.set(app_id, Json::Obj(entry))?;
+        }
+        self.stamp(app_id)
+    }
+
+    /// Removes `<app_id>.<key>` and re-stamps the entry. `Ok(false)` when the entry or the key is not
+    /// there (nothing is written).
+    pub(crate) fn remove_subkey(&self, app_id: &str, key: &str) -> io::Result<bool> {
+        if !numeric_app_id(app_id) || !plain_key(key) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "not a metadata sub-key",
+            ));
+        }
+        if self.store.read_only().is_some() {
+            return Ok(false);
+        }
+        match self.entry(app_id) {
+            Some(Json::Obj(o)) if o.get(key).is_some() => {}
+            _ => return Ok(false),
+        }
+        self.store.remove(&format!("{app_id}.{key}"))?;
+        self.stamp(app_id)?;
+        Ok(true)
     }
 }
 
@@ -119,6 +181,31 @@ impl Owner {
     pub fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Json) -> io::Result<bool> {
         match &self.inner.persist.metadata {
             Some(meta) => meta.set_subkey(app_id, key, value).map(|()| true),
+            None => Ok(false),
+        }
+    }
+
+    /// The Mac arch ops' write: `keys` onto the entry as dot-path writes in the order given when the app has
+    /// an entry, and onto `base_if_absent` as one new entry when it has none (the TS
+    /// `set(appId, {...(existing ?? base), ...keys})`). `Ok(false)` when the store is unavailable.
+    pub fn write_metadata_entry_or_subkeys(
+        &self,
+        app_id: &str,
+        base_if_absent: Json,
+        keys: Vec<(&'static str, Json)>,
+    ) -> io::Result<bool> {
+        match &self.inner.persist.metadata {
+            Some(meta) => meta
+                .write_entry_or_subkeys(app_id, base_if_absent, keys)
+                .map(|()| true),
+            None => Ok(false),
+        }
+    }
+
+    /// Drops one sub-key of an existing `steam_metadata` entry (the key the TS spread left out).
+    pub fn remove_metadata_subkey(&self, app_id: &str, key: &str) -> io::Result<bool> {
+        match &self.inner.persist.metadata {
+            Some(meta) => meta.remove_subkey(app_id, key),
             None => Ok(false),
         }
     }

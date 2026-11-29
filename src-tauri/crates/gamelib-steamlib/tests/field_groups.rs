@@ -19,6 +19,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_steamlib::groups::{
     is_owner_meta_key, AcfSource, InstallFields, ResumeOp, MAC_ARCH_KEY, OWNER_META_KEYS,
 };
+use gamelib_steamlib::mac_arch::MacArch;
 use gamelib_steamlib::owner::{HostPlatform, Owner};
 use gamelib_steamlib::persist::PersistClass;
 use gamelib_steamlib::refresh::RefreshInput;
@@ -446,6 +447,54 @@ async fn refresh_and_enrichment_touch_only_owner_meta_on_existing_entries() {
                     assert_eq!(obj(&got).get(&key), Some(&value));
                 }
             }
+        }
+    }
+    assert!(owner.flush(Duration::from_secs(10)));
+}
+
+#[tokio::test]
+async fn mac_arch_ops_touch_only_mac_arch_key() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = open_owner(&fx);
+    let mut rng = Rng(0x51_7CC1_B727_220A);
+    for round in 0..600 {
+        let before = random_entry(&mut rng, "1000");
+        load(&owner, std::slice::from_ref(&before));
+        let op_no = rng.below(4);
+        let reply = match op_no {
+            0 => owner.apply_mac_arch_verdict("1000", MacArch::Bit32),
+            1 => owner.apply_mac_arch_verdict("1000", MacArch::Bit64),
+            2 => owner.seed_known_fix("1000", true),
+            _ => owner.seed_known_fix("1000", false),
+        };
+        let after = reply.entry.expect("the entry is held");
+
+        // Every key but `mac_arch` is the held entry's, with its value and its place.
+        assert_eq!(
+            keys_where(&before, |k| k != MAC_ARCH_KEY),
+            keys_where(&after, |k| k != MAC_ARCH_KEY),
+            "round {round} op {op_no}: a Mac arch op moved a key other than mac_arch"
+        );
+        // `mac_arch` keeps its place when the entry had one, and goes last when it is new.
+        let position = |e: &Json| obj(e).iter().position(|(k, _)| k == MAC_ARCH_KEY);
+        if let (Some(was), Some(now)) = (position(&before), position(&after)) {
+            assert_eq!(was, now, "round {round}: mac_arch moved");
+        }
+        let got = obj(&after).get(MAC_ARCH_KEY);
+        match op_no {
+            0 => assert_eq!(got, Some(&Json::Str("32".to_string()))),
+            1 => assert_eq!(got, Some(&Json::Str("64".to_string()))),
+            // An app already seeded in `steam_metadata` is left alone: nothing is written.
+            2 => assert!(
+                got == Some(&Json::Str("32".to_string())) || got == obj(&before).get(MAC_ARCH_KEY),
+                "round {round}: a seed wrote {got:?}"
+            ),
+            // Retracting a seed writes `unknown`; with nothing to retract nothing is written.
+            _ => assert!(
+                got == obj(&before).get(MAC_ARCH_KEY)
+                    || got == Some(&Json::Str("unknown".to_string())),
+                "round {round}: a retraction wrote {got:?}"
+            ),
         }
     }
     assert!(owner.flush(Duration::from_secs(10)));

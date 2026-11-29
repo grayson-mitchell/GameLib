@@ -1,0 +1,415 @@
+//! Replays `golden/mac_arch` against the owner: the check's truth table, the verdict, the known-fix seed
+//! and the dual-writer ordering on `steam_metadata`, each against the entry, the metadata entry, the bytes
+//! of the three files and the emits the TS produced.
+//!
+//! Three things differ from the TS by design (D-04, D-28), and each is checked against the golden rather
+//! than waved through:
+//!
+//! - The i386 prompt (`dialog:showMessageBox`) stays TS. Rust sends the one-way `steamMacArchVerdict` frame
+//!   the TS listener starts it from, so the golden's dialog emit is replaced by a frame: one frame per
+//!   verdict, and a dialog in the golden exactly when the frame says `32`.
+//! - The known-fix report is handed to the shell, which owns the `shareDetectedFixes` check, so the
+//!   golden's `enabled` flag is not Rust's to compare; the appId, key, op and detector are.
+//! - `verifyMacArchGroundTruth` is the TS's glue between the check and the probe; here it is the check, the
+//!   probe's recorded reply, and the verdict apply.
+
+mod common;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::*;
+use gamelib_core::clock::Clock;
+use gamelib_info::cache_view::{CacheParams, CacheView, InvalidateCheck};
+use gamelib_steamlib::groups::AcfSource;
+use gamelib_steamlib::mac_arch::{MacArch, MAC_ARCH_VERDICT_FRAME};
+use gamelib_steamlib::owner::{HostPlatform, KnownFixOp, KnownFixReport, Owner};
+use gamelib_store::json::Json;
+use serde_json::{json, Value};
+
+/// A shrunken corpus fails the test. Equal to the manifest's floor (golden/mac_arch/MANIFEST.json).
+const MAC_ARCH_FLOOR: usize = 31;
+
+const META: CacheParams = CacheParams {
+    store: "steam_metadata",
+    lifespan_min: None,
+    invalidate: InvalidateCheck::Never,
+};
+
+const PROBE_CHANNEL: &str = "steampoll_mac_arch_verdict";
+const REPORT_CHANNEL: &str = "knownfix_report_detected";
+const DIALOG_CHANNEL: &str = "dialog:showMessageBox";
+
+fn platform_of(case: &Json) -> HostPlatform {
+    if jstr(case, "tag") == "mac-steam-managed" {
+        HostPlatform::Mac
+    } else {
+        HostPlatform::Linux
+    }
+}
+
+fn flag(case: &Json, key: &str) -> bool {
+    case.get(key) == Some(&Json::Bool(true))
+}
+
+fn meta_flag(entry: &Option<Json>, key: &str) -> bool {
+    entry.as_ref().and_then(|e| e.get(key)) == Some(&Json::Bool(true))
+}
+
+/// The reports the golden's Rust-side calls name, as the owner hands them to the shell.
+fn golden_reports(step: &Json) -> Vec<(String, String, String, String)> {
+    jarr(step, "rust")
+        .iter()
+        .filter(|r| jstr(r, "channel") == REPORT_CHANNEL)
+        .map(|r| {
+            let a = &jarr(r, "args")[0];
+            (
+                jstr(a, "appId").to_string(),
+                jstr(a, "key").to_string(),
+                jstr(a, "op").to_string(),
+                jstr(a, "detector").to_string(),
+            )
+        })
+        .collect()
+}
+
+fn reports_of(reports: &[KnownFixReport]) -> Vec<(String, String, String, String)> {
+    reports
+        .iter()
+        .map(|r| {
+            (
+                r.app_id.clone(),
+                r.key.to_string(),
+                r.op.as_str().to_string(),
+                r.detector.to_string(),
+            )
+        })
+        .collect()
+}
+
+/// The verdict the probe's recorded reply carried, when it carried one.
+fn probe_verdict(step: &Json) -> Option<MacArch> {
+    jarr(step, "rust")
+        .iter()
+        .find(|r| jstr(r, "channel") == PROBE_CHANNEL)
+        .and_then(|r| r.get("reply"))
+        .and_then(Json::as_str)
+        .and_then(MacArch::parse)
+}
+
+struct Replay<'a> {
+    owner: &'a Owner,
+    view: &'a CacheView,
+    platform: HostPlatform,
+}
+
+impl Replay<'_> {
+    /// Runs one step's op; returns the reply the golden recorded for it and the frames Rust must have sent.
+    fn run(&self, case: &Json, step: &Json, app_id: &str) -> (Json, Vec<Value>) {
+        let input = step.get("input").expect("input");
+        let verdict_frame = |v: MacArch| json!({"appId": app_id, "verdict": v.as_str()});
+        match jstr(input, "op") {
+            "macArchCheckNeeded" => {
+                let needed = self.owner.mac_arch_check_needed(
+                    app_id,
+                    AcfSource::parse(jstr(input, "source")),
+                    self.platform,
+                );
+                (Json::Bool(needed), Vec::new())
+            }
+            "applyMacArchVerdict" => {
+                let verdict = MacArch::parse(jstr(input, "verdict")).expect("a verdict");
+                self.owner.apply_mac_arch_verdict(app_id, verdict);
+                (Json::Null, vec![verdict_frame(verdict)])
+            }
+            "verifyMacArchGroundTruth" => {
+                let needed = self.owner.mac_arch_check_needed(
+                    app_id,
+                    AcfSource::parse(jstr(input, "source")),
+                    self.platform,
+                );
+                // The TS asks the probe exactly when the check says to.
+                assert_eq!(
+                    needed,
+                    jarr(step, "rust")
+                        .iter()
+                        .any(|r| jstr(r, "channel") == PROBE_CHANNEL),
+                    "the check and the golden's probe call agree"
+                );
+                let mut frames = Vec::new();
+                if needed {
+                    if let Some(verdict) = probe_verdict(step) {
+                        self.owner.apply_mac_arch_verdict(app_id, verdict);
+                        frames.push(verdict_frame(verdict));
+                    }
+                }
+                (Json::Null, frames)
+            }
+            "seedMacArchFromKnownFix" => {
+                // `knownFixSaysMac32`: Apple silicon, not already Mach-O verified, and the curated fix
+                // says 32. The TS reads the catalogue; the case records the answer in `knownFix32`.
+                let meta = self.owner.metadata_entry(app_id);
+                let says = flag(case, "appleSilicon")
+                    && flag(case, "knownFix32")
+                    && !meta_flag(&meta, "mac_arch_verified");
+                self.owner.seed_known_fix(app_id, says);
+                (Json::Null, Vec::new())
+            }
+            "tsMetadataRmw" => {
+                let mut entry = self.view.get_opt(app_id).expect("a metadata entry");
+                set_forced(&mut entry);
+                self.view.set(app_id, entry).expect("TS metadata write");
+                (Json::Null, Vec::new())
+            }
+            "tsMetadataRmwReadBeforeVerdict" => {
+                // The TS read, then the verdict landed, then the TS wrote what it had read.
+                let mut stale = self.view.get_opt(app_id).expect("a metadata entry");
+                let verdict = MacArch::parse(jstr(input, "verdict")).expect("a verdict");
+                self.owner.apply_mac_arch_verdict(app_id, verdict);
+                set_forced(&mut stale);
+                self.view.set(app_id, stale).expect("TS metadata write");
+                (Json::Null, vec![verdict_frame(verdict)])
+            }
+            other => panic!("op `{other}` is not a Mac arch op"),
+        }
+    }
+}
+
+fn set_forced(entry: &mut Json) {
+    if let Json::Obj(o) = entry {
+        o.insert_js("forcedWindowsViaBottle", Json::Bool(true));
+    }
+}
+
+/// Replays one case. Returns the number of steps compared.
+async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> usize {
+    let platform = platform_of(case);
+    let fx = Fixture::new(platform);
+    let (library, synced_at) = seed_of(case);
+    fx.seed(&library, synced_at);
+    fx.seed_metadata(&seed_metadata_of(case));
+    let owner = fx.open(handle);
+    let clock: Arc<dyn Clock> = fx.clock.clone();
+    let view = CacheView::open(&fx.host, &fx.user_data, META, clock).expect("open metadata view");
+    let replay = Replay {
+        owner: &owner,
+        view: &view,
+        platform,
+    };
+    // Every case is about app 1000; the `absent-library-entry` cases seed no library entry for it.
+    let app_id = "1000".to_string();
+
+    let mut compared = 0;
+    for (n, step) in jarr(case, "steps").iter().enumerate() {
+        let (reply, frames) = replay.run(case, step, &app_id);
+        assert!(
+            owner.flush(Duration::from_secs(10)),
+            "{id}: step {n}: flush"
+        );
+
+        assert_eq!(
+            &reply,
+            step.get("reply").expect("reply"),
+            "{id}: step {n}: reply"
+        );
+
+        match (
+            owner.get(&app_id),
+            step.get("entryAfter").expect("entryAfter"),
+        ) {
+            (None, Json::Null) => {}
+            (Some(got), want) => assert_eq!(&got, want, "{id}: step {n}: entry"),
+            (None, want) => panic!("{id}: step {n}: no entry, golden has {}", text_of(want)),
+        }
+        match (
+            owner.metadata_entry(&app_id),
+            step.get("metadataEntryAfter").expect("metadataEntryAfter"),
+        ) {
+            (None, Json::Null) => {}
+            (Some(got), Json::Str(want)) => {
+                assert_eq!(&text_of(&got), want, "{id}: step {n}: metadata entry")
+            }
+            (got, want) => panic!("{id}: step {n}: metadata {got:?} vs golden {want:?}"),
+        }
+
+        // The pushes, minus the dialog the TS opened: Rust sends the frame instead (D-04).
+        let want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
+            .into_iter()
+            .filter(|(channel, _)| channel != DIALOG_CHANNEL)
+            .collect();
+        assert_eq!(
+            fx.recording.take_emits(),
+            want_emits,
+            "{id}: step {n}: emits"
+        );
+        let golden_dialogs = golden_events(step)
+            .iter()
+            .filter(|(channel, _)| channel == DIALOG_CHANNEL)
+            .count();
+        let frames_32 = frames.iter().filter(|f| f["verdict"] == "32").count();
+        assert_eq!(
+            golden_dialogs, frames_32,
+            "{id}: step {n}: the TS opened the prompt exactly for a 32 verdict"
+        );
+
+        assert_eq!(
+            fx.recording.take_frames(),
+            frames
+                .iter()
+                .map(|f| (MAC_ARCH_VERDICT_FRAME.to_string(), vec![f.clone()]))
+                .collect::<Vec<_>>(),
+            "{id}: step {n}: frames"
+        );
+        assert_eq!(
+            reports_of(&fx.recording.take_reports()),
+            golden_reports(step),
+            "{id}: step {n}: known-fix reports"
+        );
+
+        let sha = step.get("fileSha256").expect("fileSha256");
+        for name in ["steam_library", "steam_sync", "steam_metadata"] {
+            let want = jopt_str(sha, name).map(str::to_string);
+            let got = fx.file_text(name).map(|t| sha256_hex(&t));
+            assert_eq!(got, want, "{id}: step {n}: bytes of {name}");
+        }
+        compared += 1;
+    }
+    compared
+}
+
+#[tokio::test]
+async fn golden_mac_arch_replays_every_case() {
+    let cases = slice_cases("mac_arch");
+    let (count, floor) = manifest("mac_arch");
+    assert_eq!(floor as usize, MAC_ARCH_FLOOR, "the manifest floor moved");
+    assert_eq!(cases.len() as u64, count, "every case on disk is counted");
+    assert!(
+        cases.len() >= MAC_ARCH_FLOOR,
+        "{} cases, the floor is {MAC_ARCH_FLOOR}",
+        cases.len()
+    );
+    let mut compared = 0;
+    for (id, case) in &cases {
+        let steps = replay_case(id, case, tokio::runtime::Handle::current()).await;
+        assert_eq!(
+            steps,
+            jarr(case, "steps").len(),
+            "{id}: every step compared"
+        );
+        compared += 1;
+    }
+    assert_eq!(compared, cases.len());
+    report(&format!(
+        "golden mac_arch: compared {compared} floor {MAC_ARCH_FLOOR}"
+    ));
+}
+
+#[tokio::test]
+async fn the_verdict_is_pushed_then_reported_then_framed_in_that_order() {
+    for (verdict, known_fix, want_report) in [
+        ("32", false, Some(KnownFixOp::Add)),
+        ("64", true, Some(KnownFixOp::Remove)),
+        ("64", false, None),
+    ] {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        let mut meta = r#"{"art_cover":"","art_square":"","extra":{"reqs":[]}"#.to_string();
+        if known_fix {
+            meta.push_str(r#","mac_arch":"32","mac_arch_source":"known-fix""#);
+        }
+        meta.push('}');
+        fx.seed_metadata(&[("1000".to_string(), parse_text(&meta))]);
+        let timeline = Timeline::new(HostPlatform::Mac);
+        let owner = fx.open_with_host(tokio::runtime::Handle::current(), timeline.clone());
+
+        owner.apply_mac_arch_verdict("1000", MacArch::parse(verdict).expect("verdict"));
+
+        let channels: Vec<String> = timeline.take().into_iter().map(|(c, _)| c).collect();
+        let mut want = vec!["pushGameToLibrary".to_string()];
+        if want_report.is_some() {
+            want.push("knownFixReport".to_string());
+        }
+        want.push(format!("frame:{MAC_ARCH_VERDICT_FRAME}"));
+        assert_eq!(channels, want, "verdict {verdict} known_fix {known_fix}");
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_verdict_text_is_not_a_verdict() {
+    for text in ["", "16", "128", "unknown", "32 ", "64.0"] {
+        assert_eq!(MacArch::parse(text), None, "{text:?}");
+    }
+    assert_eq!(MacArch::parse("32"), Some(MacArch::Bit32));
+    assert_eq!(MacArch::parse("64"), Some(MacArch::Bit64));
+}
+
+/// D-28: Rust writes the library and `steam_metadata`, and no other store (the separate Mac arch store the
+/// TS keeps is still the TS's).
+#[tokio::test]
+async fn the_verdict_and_the_seed_write_no_other_store() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    owner.apply_mac_arch_verdict("1000", MacArch::Bit32);
+    owner.seed_known_fix("1000", true);
+    owner.seed_known_fix("1000", false);
+    assert!(owner.flush(Duration::from_secs(10)));
+
+    let mut names: Vec<String> = std::fs::read_dir(fx.user_data.join("store_cache"))
+        .expect("store_cache")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "steam_library.json",
+            "steam_metadata.json",
+            "steam_sync.json"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_verdict_for_an_app_the_library_does_not_hold_pushes_nothing_and_logs_once() {
+    // No metadata file exists, and the verdict creates the entry, as the TS does for an app it has not
+    // fetched; with the library entry absent only the report and the frame go out.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let reply = owner.apply_mac_arch_verdict("999", MacArch::Bit32);
+    assert_eq!(reply.entry, None, "never fabricated");
+    assert!(owner.get("999").is_none());
+    assert_eq!(
+        fx.recording.take_emits(),
+        vec![],
+        "no push for an absent entry"
+    );
+    assert_eq!(fx.recording.take_frames().len(), 1);
+    assert_eq!(
+        reports_of(&fx.recording.take_reports()),
+        vec![(
+            "999".to_string(),
+            "macArch".to_string(),
+            "add".to_string(),
+            "macho".to_string()
+        )]
+    );
+    let logs = fx.recording.log_lines();
+    assert_eq!(
+        logs.iter()
+            .filter(|l| l.contains("no library entry to update"))
+            .count(),
+        1
+    );
+    // A second verdict for the same app does not repeat the line.
+    owner.apply_mac_arch_verdict("999", MacArch::Bit64);
+    let logs = fx.recording.log_lines();
+    assert_eq!(
+        logs.iter()
+            .filter(|l| l.contains("no library entry to update"))
+            .count(),
+        1,
+        "logged once per app"
+    );
+}

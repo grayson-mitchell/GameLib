@@ -15,7 +15,8 @@
 //!   `install_survivor` and `bridge_uninstalled` (`groups.rs`).
 //! - **resume**: the `install.steamResume*` breadcrumb keys. A later plan.
 //! - **owner_meta**: titles, art, store facts. A later plan.
-//! - **mac_arch**: the Mach-O verdict. A later plan.
+//! - **mac_arch**: the Mach-O verdict (`mac_arch.rs`: `apply_mac_arch_verdict`, `seed_known_fix`), also written
+//!   into `steam_metadata` as sub-keys.
 //!
 //! A group op touches no key outside its group. The install ops replace the whole `install` object, as
 //! the TS `{...existing, is_installed, install: {...}}` does, so the resume keys inside it go with it.
@@ -47,6 +48,7 @@
 
 pub mod entry;
 pub mod groups;
+pub mod mac_arch;
 pub mod metadata;
 pub mod owner;
 pub mod persist;

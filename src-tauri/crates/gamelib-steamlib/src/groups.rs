@@ -117,7 +117,7 @@ pub(crate) fn install_object(fields: &InstallFields, host: HostPlatform) -> Json
 pub const INSTALL_GROUP_KEYS: [&str; 2] = ["is_installed", "install"];
 
 /// The key of the mac_arch group: the Mach-O verdict (`'32' | '64' | 'unknown'`). Written only by the
-/// mac_arch ops (a later plan); a Refresh or an enrichment never writes it onto an existing entry.
+/// mac_arch ops (`mac_arch.rs`); a Refresh or an enrichment never writes it onto an existing entry.
 pub const MAC_ARCH_KEY: &str = "mac_arch";
 
 /// The top-level keys of the owner_meta group (D-10): what a Refresh or an enrichment may write onto an
