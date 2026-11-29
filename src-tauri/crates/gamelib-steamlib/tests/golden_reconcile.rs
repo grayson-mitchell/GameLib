@@ -594,11 +594,51 @@ async fn golden_reconcile_replays_every_recorded_case() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_non_numeric_size_is_coerced_and_does_not_stop_the_pass() {
+    // The delta `reconcile-coerces-a-non-numeric-size`: the TS threw on the first manifest like this and
+    // skipped every entry after it; the owner formats it as 0 bytes and carries on.
+    use world::{write_world, Acf, World};
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000"), game("2000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+    let acf = |id: &str, size: &str| Acf {
+        app_id: id.to_string(),
+        installdir: format!("G{id}"),
+        size_on_disk: size.to_string(),
+        buildid: Some("1".to_string()),
+        state_flags: 4,
+    };
+    let world = World {
+        native: vec![acf("1000", "not-a-size"), acf("2000", "2048")],
+        bottle: None,
+        bridge: None,
+        scan_unavailable: false,
+        live_polls: Vec::new(),
+    };
+    let roots = write_world(fx.home.root(), &world);
+    let reply = owner
+        .reconcile(ReconcileInput::new(roots, ReconcileMode::Focus))
+        .await;
+    assert!(reply.complete && !reply.skipped);
+    assert_eq!(reply.upserts.len(), 2, "both entries are corrected");
+    let size = |id: &str| {
+        owner.get(id).and_then(|e| {
+            e.get("install")
+                .and_then(|i| i.get("install_size").cloned())
+        })
+    };
+    assert_eq!(size("1000"), Some(Json::Str("0 B".to_string())));
+    assert_eq!(size("2000"), Some(Json::Str("2 KiB".to_string())));
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
     // A6, the delta `boot-runs-install-diff`: the TS boot stops after the surface and the first window focus
     // runs the diff; the owner runs both at boot. The expectation is the oracle's init step and then the
     // focus step it recorded after it, composed from the goldens alone.
     let mut checked = 0;
+    let mut corrected = 0;
     for (id, case) in slice_cases("reconcile") {
         let steps = jarr(&case, "steps");
         if !reconcile_replay::is_init(&steps[0]) {
@@ -621,6 +661,16 @@ async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
             events, want,
             "{id}: boot's pushes are the surface's, then the diff's"
         );
+        // A6 is a real difference where the focus step corrected something: the owner's boot result is
+        // not the TS init step's.
+        if with_focus && jarr(&steps[1], "libraryAfter") != jarr(&steps[0], "libraryAfter") {
+            assert_ne!(
+                library,
+                jarr(&steps[0], "libraryAfter"),
+                "{id}: boot runs the diff the TS boot did not"
+            );
+            corrected += 1;
+        }
         if with_focus {
             // The surface announces what the TS boot announced.
             let notified = jarr(&steps[0], "emits")
@@ -631,6 +681,10 @@ async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
         }
         checked += 1;
     }
+    assert_eq!(
+        corrected, 2,
+        "crash-mid-update-incomplete and init-sequence are where boot runs the diff the TS boot did not"
+    );
     assert!(
         checked >= 5,
         "the init-led cases (3 art-url, 2 crash, init-sequence): {checked}"
@@ -843,4 +897,24 @@ async fn the_boot_surface_pushes_only_what_it_surfaces() {
         .collect();
     assert_eq!(pushes.len(), 1, "only the surfaced game is pushed");
     assert_eq!(reply.surfaced, ["2000"]);
+}
+
+#[test]
+fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
+    let want: std::collections::BTreeSet<String> = [
+        "boot-pushes-no-cache-load",
+        "boot-runs-install-diff",
+        "reconcile-coalesces-library-writes",
+        "reconcile-coerces-a-non-numeric-size",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    assert_eq!(delta_ids("reconcile"), want);
+    // Each names its reason in words: a delta without one is a difference nobody explained.
+    let deltas = parse_file(&golden_dir("reconcile").join("deltas.json"));
+    for id in &want {
+        let reason = deltas.get(id).and_then(Json::as_str).unwrap_or_default();
+        assert!(reason.len() > 100, "{id}: a delta carries its reason");
+    }
 }
