@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-08-PLAN.md
-last_updated: "2026-11-29T00:32:18.335Z"
+stopped_at: Completed 89-09-PLAN.md
+last_updated: "2026-11-29T01:13:58.733Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: c54d82ff4666f02090546207a93ea8f4a96d8770
+state_head: 8faf76d9874395c2838d926be8d211fee7524731
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 9 of 21
+Plan: 10 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -607,6 +607,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P06 | 50 min | 3 tasks | 101 files |
 | Phase 89 P07 | 70 min | 3 tasks | 17 files |
 | Phase 89 P08 | 20 min | 3 tasks | 17 files |
+| Phase 89 P09 | 45 min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -1372,6 +1373,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-08: a Refresh is an owner_meta merge into the held entry (result key order, owner's other keys, new appIds whole and listed for reconcile, absent ones removed); its strip covers owner_meta keys only
 - [Phase 89]: 89-08: three golden cases are named deltas under D-10 (install-unchanged-keeps-rust-fields, enrichment absent-entry, enrichment install-moved-during-fetch), each checked against an independent reference
 - [Phase 89]: 89-08: the resume group is Owner::resume(ResumeOp): MarkStarted Immediate, Clear and MarkIncomplete Coalesced, ClearPending Skip (copied D-20 quirk, filed)
+- [Phase 89]: A6 boot runs the install-state diff once, after the resume surface (delta boot-runs-install-diff); boot pushes only what it surfaces, not the cache load (89-09)
+- [Phase 89]: Reconcile is bounded by RECONCILE_BOUND_MS 10 s, the shutdown token and a registrant held only while it runs; a stalled root leaves the entries that need it untouched, a failed read skips the pass (89-09)
+- [Phase 89]: steam_metadata is written by the owner one dot-path sub-key at a time, never a whole entry (89-09)
+- [Phase 89]: ReconcileInput carries bridge_allowlist and uninstall_observe a bridge_authoritative flag: the allowlist is TS state, the metadata half is read in Rust (89-09)
 
 ### Pending Todos
 
@@ -1683,8 +1688,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T00:32:11.755Z
-Stopped at: Completed 89-08-PLAN.md
+Last session: 2026-11-29T01:13:52.252Z
+Stopped at: Completed 89-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
