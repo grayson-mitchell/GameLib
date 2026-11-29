@@ -2020,6 +2020,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-info",
+ "gamelib-steamfiles",
  "gamelib-steampoll",
  "gamelib-store",
  "gamelib-testutil",

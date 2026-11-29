@@ -39,6 +39,7 @@ use tokio::sync::Notify;
 use tokio::time::{sleep, Instant};
 use tokio_util::sync::CancellationToken;
 
+use crate::metadata::Metadata;
 use crate::owner::Inner;
 
 /// Quiet time that closes a coalescing window.
@@ -78,6 +79,9 @@ pub enum PersistClass {
 pub(crate) struct Persist {
     pub(crate) library: CacheView,
     pub(crate) sync: CacheView,
+    /// `steam_metadata`, for the two sub-key writes the owner makes. `None` when the file cannot be
+    /// opened (not a JSON object): the owner still serves the library.
+    pub(crate) metadata: Option<Metadata>,
     library_store: Arc<Store>,
     sync_store: Arc<Store>,
     /// One writer at a time: the coalescer, an `Immediate` op and a flush thread never interleave.
@@ -93,9 +97,11 @@ impl Persist {
         clock: Arc<dyn Clock>,
     ) -> io::Result<Persist> {
         let dir = user_data.join("store_cache");
+        let metadata = Metadata::open(host, user_data, clock.clone()).ok();
         Ok(Persist {
             library: CacheView::open(host, user_data, STEAM_LIBRARY, clock.clone())?,
             sync: CacheView::open(host, user_data, STEAM_SYNC, clock)?,
+            metadata,
             library_store: host.open_cache(&dir, STEAM_LIBRARY.store)?,
             sync_store: host.open_cache(&dir, STEAM_SYNC.store)?,
             write_lock: Mutex::new(()),

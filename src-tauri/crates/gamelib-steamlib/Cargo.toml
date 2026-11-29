@@ -16,6 +16,8 @@ gamelib-core = { path = "../gamelib-core" }
 gamelib-store = { path = "../gamelib-store" }
 gamelib-info = { path = "../gamelib-info" }
 gamelib-steampoll = { path = "../gamelib-steampoll" }
+# The installed maps scan the same manifests the polls read, through the one reader (D-12 of Phase 80).
+gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 # Library entries are held in insertion order keyed by appId. `gamelib_store::json::Obj` is not the
 # container for that: its `insert_js` puts an integer-like key (every Steam appId) into a sorted prefix,
 # the way a JS object does, but the TS holds a `Map`, whose order is insertion order. Already locked

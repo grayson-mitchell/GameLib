@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::runtime::Handle;
 
 use crate::entry::{app_id_of, clamp_entry};
+use crate::metadata::rewrite_stale_art;
 use crate::persist::{run_coalescer, Persist, PersistClass};
 
 /// The OS the install group reports for a native install (`hostInstallPlatform` in the TS).
@@ -130,6 +131,44 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// The metadata half of the art-URL migration, and the dirty mark for the library half already
+    /// applied to the entries. Nothing is pushed: the renderer hydrates from the store.
+    fn migrate_stale_art(&self, rewrote_library: bool) {
+        match &self.persist.metadata {
+            Some(meta) => {
+                let mut failed = 0usize;
+                for (app_id, entry) in meta.entries() {
+                    let new = match entry.get("art_square") {
+                        Some(Json::Str(url)) => rewrite_stale_art(url),
+                        _ => None,
+                    };
+                    if let Some(new) = new {
+                        if meta
+                            .set_subkey(&app_id, "art_square", Json::Str(new))
+                            .is_err()
+                        {
+                            failed += 1;
+                        }
+                    }
+                }
+                if failed > 0 {
+                    self.host.log(&format!(
+                        "art-URL migration could not rewrite {failed} steam_metadata entries"
+                    ));
+                }
+            }
+            None => self
+                .host
+                .log("steam_metadata is not readable; its art-URL migration was skipped"),
+        }
+        if rewrote_library {
+            let mut st = self.lock();
+            self.mark_library_changed(&mut st, PersistClass::Coalesced);
+        }
+    }
+}
+
 impl Drop for Inner {
     fn drop(&mut self) {
         // Lets an idle coalescer see its `Weak` is gone and end.
@@ -203,6 +242,21 @@ impl Owner {
                 );
             }
         }
+        // D-13: the idempotent art-URL migration (`migrateStaleArtUrls`) runs on what the store holds,
+        // before the first read is served, and persists without a push.
+        let mut rewrote_library = false;
+        for slot in entries.values_mut() {
+            if let Json::Obj(o) = &mut slot.entry {
+                let new = match o.get("art_square") {
+                    Some(Json::Str(url)) => rewrite_stale_art(url),
+                    _ => None,
+                };
+                if let Some(new) = new {
+                    o.insert_js("art_square", Json::Str(new));
+                    rewrote_library = true;
+                }
+            }
+        }
         let synced_at = persist
             .sync
             .get_opt("syncedAt")
@@ -231,6 +285,7 @@ impl Owner {
             persist,
             shutdown: shutdown.clone(),
         });
+        inner.migrate_stale_art(rewrote_library);
         handle.spawn(run_coalescer(
             Arc::downgrade(&inner),
             wake,

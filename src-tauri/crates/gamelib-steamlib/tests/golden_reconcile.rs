@@ -1,0 +1,846 @@
+//! Replays `golden/reconcile` (21 cases) and the four `init` cases of `golden/resume` against the owner's
+//! reconcile.
+//!
+//! The reconcile cases run over real manifests: each step writes the ACFs of its world into a fake profile
+//! (the native library `<HOME>/steam-lib`, the Steam bottle, the legacy bridge bottle) and the owner reads
+//! them back through `gamelib-steamfiles`, exactly as it reads a user's. The oracle records the profile root
+//! as `<HOME>`, so a seed's `<HOME>` is the fake profile's root going in and the root is `<HOME>` again on
+//! every string compared coming out. Paths are compared as the oracle recorded them (POSIX), so these
+//! replays run on unix; the scripted `init` replay and the bound tests run everywhere.
+//!
+//! What a step is replayed as:
+//!
+//! - `refreshInstallState` is `ReconcileMode::Focus`; `restoreLocalSteamLibrary` is
+//!   `ReconcileMode::RestoreLocal` (the owner always holds the library, so both of the oracle's
+//!   arms are one push of every entry followed by the diff).
+//! - `init` is the resume surface alone, with the cache-load pushes (one per stored game) set aside:
+//!   the owner serves the store at open and the renderer hydrates from it, so boot pushes only what it
+//!   surfaces (Pitfall 10). This is the init() parity subset.
+//!
+//! The one thing the owner does that the TS boot did not is run the install-state diff once at boot (A6,
+//! the delta `boot-runs-install-diff`). `boot_is_the_surface_then_the_diff_the_goldens_compose` checks it
+//! against an expectation built only from the goldens: the init step, then the focus step the oracle
+//! recorded after it.
+
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use common::*;
+use gamelib_steamlib::groups::AcfSource;
+use gamelib_steamlib::owner::{HostPlatform, Owner};
+use gamelib_steamlib::reconcile::{
+    InstalledMap, ReconcileFs, ReconcileInput, ReconcileMode, SteampollFs, RECONCILE_BOUND_MS,
+};
+use gamelib_steampoll::acf_state::{AcfState, PollRoots};
+use gamelib_store::atomic::write_atomic;
+use gamelib_store::host::StoreHost;
+use gamelib_store::json::Json;
+use serde_json::Value;
+use tokio::runtime::Handle;
+use tokio::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
+
+/// The count the test carries itself (the oracle's `RECONCILE_FLOOR`): lowering `MANIFEST.json` alone
+/// cannot weaken it.
+const RECONCILE_FLOOR: usize = 21;
+/// The `init` cases of `golden/resume`.
+const RESUME_INIT_FLOOR: usize = 4;
+/// An app on the bridge allowlist (`BRIDGE_APP` of the oracle).
+const BRIDGE_APP: &str = "206060";
+const APP: &str = "1000";
+
+// ---------------------------------------------------------------------------------------------
+// Counting the writes that reach each file
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Counts {
+    library: AtomicUsize,
+    sync: AtomicUsize,
+    metadata: AtomicUsize,
+}
+
+impl Counts {
+    fn reset(&self) {
+        for c in [&self.library, &self.sync, &self.metadata] {
+            c.store(0, Ordering::SeqCst);
+        }
+    }
+    fn of(&self, name: &str) -> usize {
+        match name {
+            "steam_library" => &self.library,
+            "steam_sync" => &self.sync,
+            _ => &self.metadata,
+        }
+        .load(Ordering::SeqCst)
+    }
+}
+
+fn counting_host(counts: &Arc<Counts>) -> StoreHost {
+    let counts = Arc::clone(counts);
+    StoreHost::with_writer(Arc::new(move |path, bytes, durability| {
+        match path.file_name().and_then(|n| n.to_str()) {
+            Some("steam_library.json") => counts.library.fetch_add(1, Ordering::SeqCst),
+            Some("steam_sync.json") => counts.sync.fetch_add(1, Ordering::SeqCst),
+            Some("steam_metadata.json") => counts.metadata.fetch_add(1, Ordering::SeqCst),
+            _ => 0,
+        };
+        write_atomic(path, bytes, durability)
+    }))
+}
+
+/// The value writes (not the `__timestamp.` frames of the same write) the TS made to one store.
+fn ts_value_writes(step: &Json, store: &str) -> usize {
+    jarr(step, "storeWrites")
+        .iter()
+        .filter(|w| jstr(w, "store") == store && !jstr(w, "key").starts_with("__timestamp."))
+        .count()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shared compare
+// ---------------------------------------------------------------------------------------------
+
+/// `value` with the profile root written as `<HOME>`.
+fn norm_value(value: &Value, home: &str) -> Value {
+    match value {
+        Value::String(s) => Value::String(s.replace(home, "<HOME>")),
+        Value::Array(items) => Value::Array(items.iter().map(|v| norm_value(v, home)).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), norm_value(v, home)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn norm_events(events: Vec<(String, Vec<Value>)>, home: &str) -> Vec<(String, Vec<Value>)> {
+    events
+        .into_iter()
+        .map(|(channel, args)| (channel, args.iter().map(|a| norm_value(a, home)).collect()))
+        .collect()
+}
+
+/// The files of a store as text, for the "did the bytes move" rule of the write counts.
+fn texts(fx: &Fixture) -> HashMap<&'static str, Option<String>> {
+    ["steam_library", "steam_sync", "steam_metadata"]
+        .into_iter()
+        .map(|name| (name, fx.file_text(name)))
+        .collect()
+}
+
+/// What one replayed step left behind, compared with what the oracle recorded for the step.
+struct Expect<'a> {
+    id: &'a str,
+    n: usize,
+    step: &'a Json,
+    home: &'a str,
+}
+
+impl Expect<'_> {
+    fn library(&self, owner: &Owner) {
+        let held: Vec<Json> = owner
+            .snapshot()
+            .0
+            .iter()
+            .map(|e| map_strings(e, &|s| s.replace(self.home, "<HOME>")))
+            .collect();
+        assert_eq!(
+            held,
+            jarr(self.step, "libraryAfter"),
+            "{}: step {}: library",
+            self.id,
+            self.n
+        );
+    }
+
+    fn events(&self, got: Vec<(String, Vec<Value>)>, want: Vec<(String, Vec<Value>)>) {
+        assert_eq!(
+            norm_events(got, self.home),
+            want,
+            "{}: step {}: pushes, statuses and notifications in order",
+            self.id,
+            self.n
+        );
+    }
+
+    /// The bytes of every file the oracle digested, and how many writes reached each.
+    ///
+    /// A reconcile writes the library once however many entries it corrected (the writes coalesce), where
+    /// the TS wrote once per correction; so the count is "one write if the bytes moved and the TS wrote,
+    /// none otherwise".
+    fn files(&self, fx: &Fixture, counts: &Counts, before: &HashMap<&'static str, Option<String>>) {
+        let sha = self.step.get("fileSha256").expect("fileSha256");
+        for (name, store) in [
+            ("steam_library", "store_cache/steam_library"),
+            ("steam_sync", "store_cache/steam_sync"),
+            ("steam_metadata", "store_cache/steam_metadata"),
+        ] {
+            let now = fx.file_text(name);
+            assert_eq!(
+                now.as_deref().map(|t| sha_normalised(t, self.home)),
+                jopt_str(sha, name).map(str::to_string),
+                "{}: step {}: bytes of {name}",
+                self.id,
+                self.n
+            );
+            let want = if now == before[name] {
+                0
+            } else {
+                ts_value_writes(self.step, store).min(1)
+            };
+            assert_eq!(
+                counts.of(name),
+                want,
+                "{}: step {}: writes of {name}",
+                self.id,
+                self.n
+            );
+        }
+        counts.reset();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The world a reconcile step runs over: real manifests in a fake profile
+// ---------------------------------------------------------------------------------------------
+
+#[cfg(unix)]
+mod world {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use gamelib_steamfiles::acf::{write_app_manifest, AppManifestParams};
+
+    use super::*;
+
+    pub struct Acf {
+        pub app_id: String,
+        pub installdir: String,
+        pub size_on_disk: String,
+        pub buildid: Option<String>,
+        pub state_flags: u64,
+    }
+
+    pub struct World {
+        pub native: Vec<Acf>,
+        pub bottle: Option<Vec<Acf>>,
+        pub bridge: Option<Vec<Acf>>,
+        pub scan_unavailable: bool,
+        pub live_polls: Vec<String>,
+    }
+
+    fn acfs_of(list: &Json) -> Vec<Acf> {
+        list.as_array()
+            .expect("an array of manifests")
+            .iter()
+            .map(|a| Acf {
+                app_id: jstr(a, "appId").to_string(),
+                installdir: jstr(a, "installdir").to_string(),
+                size_on_disk: jstr(a, "sizeOnDisk").to_string(),
+                buildid: jopt_str(a, "buildid").map(str::to_string),
+                state_flags: as_u64(a.get("stateFlags").expect("stateFlags")),
+            })
+            .collect()
+    }
+
+    pub fn world_of(input: &Json) -> World {
+        let w = input.get("world").expect("world");
+        World {
+            native: w.get("native").map(acfs_of).unwrap_or_default(),
+            bottle: w.get("bottle").map(acfs_of),
+            bridge: w.get("bridge").map(acfs_of),
+            scan_unavailable: w.get("scanUnavailable") == Some(&Json::Bool(true)),
+            live_polls: w
+                .get("livePolls")
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn steam_root(home: &Path) -> PathBuf {
+        home.join("Steam")
+    }
+
+    fn native_dir(home: &Path) -> PathBuf {
+        home.join("steam-lib").join("steamapps")
+    }
+
+    fn bottle_dir(home: &Path, bottle: &str) -> PathBuf {
+        home.join("Library")
+            .join("Application Support")
+            .join("CrossOver")
+            .join("Bottles")
+            .join(bottle)
+            .join("drive_c")
+            .join("Program Files (x86)")
+            .join("Steam")
+            .join("steamapps")
+    }
+
+    pub fn bottle_root(home: &Path) -> PathBuf {
+        bottle_dir(home, "GameLibSteam")
+    }
+
+    pub fn bridge_root(home: &Path) -> PathBuf {
+        bottle_dir(home, "GameLibSteamBridge")
+    }
+
+    fn write_acfs(dir: &Path, acfs: &[Acf]) {
+        fs::create_dir_all(dir).expect("create steamapps");
+        for entry in fs::read_dir(dir).expect("read steamapps").flatten() {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("appmanifest_")
+            {
+                fs::remove_file(entry.path()).expect("clear manifest");
+            }
+        }
+        for a in acfs {
+            write_app_manifest(
+                dir,
+                &AppManifestParams {
+                    app_id: a.app_id.clone(),
+                    installdir: a.installdir.clone(),
+                    name: format!("Test Game {}", a.app_id),
+                    size_on_disk: a.size_on_disk.clone(),
+                    buildid: a.buildid.clone(),
+                    last_owner: None,
+                    state_flags: Some(a.state_flags.to_string()),
+                    bytes: None,
+                    beta_key: None,
+                    installed_depots: Vec::new(),
+                },
+                1_700_000_000,
+            )
+            .expect("write manifest");
+        }
+    }
+
+    /// Writes the world and returns the roots a call over it is given. A bottle or bridge root is `Some`
+    /// only when the world provisions it, as the TS provisions its bottles.
+    pub fn write_world(home: &Path, w: &World) -> PollRoots {
+        let steamapps = steam_root(home).join("steamapps");
+        fs::create_dir_all(&steamapps).expect("create steam root");
+        let vdf = steamapps.join("libraryfolders.vdf");
+        // A manifest scan that cannot be answered: the library list is a directory, so reading it is an
+        // I/O failure (not an absent file), which the install-state readers refuse to take as "nothing".
+        let _ = fs::remove_file(&vdf);
+        let _ = fs::remove_dir(&vdf);
+        if w.scan_unavailable {
+            fs::create_dir_all(&vdf).expect("a directory where the list should be");
+        } else {
+            let lib = home.join("steam-lib");
+            fs::write(
+                &vdf,
+                format!(
+                    "\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{}\"\n}}\n}}\n",
+                    lib.display()
+                ),
+            )
+            .expect("write libraryfolders.vdf");
+        }
+        write_acfs(&native_dir(home), &w.native);
+        let bottle = w.bottle.as_ref().map(|acfs| {
+            write_acfs(&bottle_root(home), acfs);
+            bottle_root(home)
+        });
+        let bridge = w.bridge.as_ref().map(|acfs| {
+            write_acfs(&bridge_root(home), acfs);
+            bridge_root(home)
+        });
+        PollRoots {
+            steam_root: steam_root(home).to_string_lossy().into_owned(),
+            bottle_steamapps_root: bottle.map(|p| p.to_string_lossy().into_owned()),
+            bridge_steamapps_root: bridge.map(|p| p.to_string_lossy().into_owned()),
+        }
+    }
+}
+
+#[cfg(unix)]
+mod reconcile_replay {
+    use super::world::*;
+    use super::*;
+
+    /// The oracle runs `flipped-to-installed-linux-host` on a Linux host; the host is not recorded in the
+    /// case, only in the platform the install reports.
+    fn platform_of(id: &str) -> HostPlatform {
+        if id.contains("linux-host") {
+            HostPlatform::Linux
+        } else {
+            HostPlatform::Mac
+        }
+    }
+
+    fn op_of(step: &Json) -> &str {
+        jstr(
+            step.get("input").expect("input").get("op").expect("op"),
+            "op",
+        )
+    }
+
+    /// A seed with the profile root in place of `<HOME>`.
+    fn seeded(fx: &Fixture, case: &Json, home: &str) {
+        let denorm = |s: &str| s.replace("<HOME>", home);
+        let (library, synced_at) = seed_of(case);
+        let library: Vec<Json> = library.iter().map(|e| map_strings(e, &denorm)).collect();
+        fx.seed(&library, synced_at);
+        let metadata: Vec<(String, Json)> = seed_metadata_of(case)
+            .iter()
+            .map(|(k, v)| (k.clone(), map_strings(v, &denorm)))
+            .collect();
+        if !metadata.is_empty() {
+            fx.seed_metadata(&metadata);
+        }
+    }
+
+    fn input_for(roots: PollRoots, mode: ReconcileMode) -> ReconcileInput {
+        let mut input = ReconcileInput::new(roots, mode);
+        input.bridge_allowlist = vec![BRIDGE_APP.to_string()];
+        input
+    }
+
+    /// How many `pushGameToLibrary` leading a boot step's pushes the TS cache load made (one per stored
+    /// game): the owner pushes none of them.
+    fn drop_cache_load(
+        mut want: Vec<(String, Vec<Value>)>,
+        stored: usize,
+    ) -> Vec<(String, Vec<Value>)> {
+        assert!(want.len() >= stored, "the cache load pushed every game");
+        for (channel, _) in want.iter().take(stored) {
+            assert_eq!(channel, "pushGameToLibrary", "the cache load is pushes");
+        }
+        want.drain(..stored);
+        want
+    }
+
+    /// Replays one case step by step. Returns the number of steps compared.
+    pub async fn replay(id: &str, case: &Json) -> usize {
+        let counts = Arc::new(Counts::default());
+        let platform = platform_of(id);
+        let fx = Fixture::with_host(counting_host(&counts), platform);
+        let home = fx.home.root().to_string_lossy().into_owned();
+        seeded(&fx, case, &home);
+        let mut before = texts(&fx);
+        counts.reset();
+        let timeline = Timeline::new(platform);
+        let owner = fx.open_with_host(Handle::current(), timeline.clone());
+
+        let fs: Arc<dyn ReconcileFs> = Arc::new(SteampollFs);
+        let mut compared = 0;
+        for (n, step) in jarr(case, "steps").iter().enumerate() {
+            let input = step.get("input").expect("input");
+            let world = world_of(input);
+            let roots = write_world(fx.home.root(), &world);
+            let want = golden_events(step);
+            let expect = Expect {
+                id,
+                n,
+                step,
+                home: &home,
+            };
+            match op_of(step) {
+                "init" => {
+                    // The parity subset: the surface alone, over the same disk.
+                    let token = CancellationToken::new();
+                    let deadline = Instant::now() + Duration::from_millis(RECONCILE_BOUND_MS);
+                    owner
+                        .resume_surface(&fs, &roots, &[], deadline, &token)
+                        .await;
+                    let stored = jarr(step, "libraryAfter").len();
+                    expect.events(timeline.take(), drop_cache_load(want, stored));
+                }
+                op @ ("refreshInstallState" | "restoreLocalSteamLibrary") => {
+                    let mode = if op == "refreshInstallState" {
+                        ReconcileMode::Focus
+                    } else {
+                        ReconcileMode::RestoreLocal
+                    };
+                    let reply = owner
+                        .reconcile_with(Arc::clone(&fs), input_for(roots, mode))
+                        .await;
+                    assert!(reply.complete, "{id}: step {n}: every root was read");
+                    assert_eq!(
+                        reply.skipped, world.scan_unavailable,
+                        "{id}: step {n}: only an unreadable scan skips the pass"
+                    );
+                    expect.events(timeline.take(), want);
+                    // The Mac arch check follows a native flip to installed unless a live poll owns the
+                    // app: the oracle shows the call, the live-poll filter is the shim's.
+                    let verdict_called = jarr(step, "rust")
+                        .iter()
+                        .any(|r| jstr(r, "channel") == "steampoll_mac_arch_verdict");
+                    if verdict_called {
+                        assert_eq!(reply.flipped_native, [APP], "{id}: step {n}: arch check");
+                    } else {
+                        assert!(
+                            reply.flipped_native.is_empty() || !world.live_polls.is_empty(),
+                            "{id}: step {n}: an arch check the oracle did not make"
+                        );
+                    }
+                }
+                other => panic!("{id}: step {n}: an op this replay does not know: {other}"),
+            }
+            assert!(
+                owner.flush(Duration::from_secs(10)),
+                "{id}: step {n}: flush"
+            );
+            expect.library(&owner);
+            expect.files(&fx, &counts, &before);
+            before = texts(&fx);
+            compared += 1;
+        }
+        compared
+    }
+
+    /// Boot, once, over the world of a case's first step: the surface and then the diff. Returns the
+    /// owner's library, the pushes in order and the reply.
+    pub async fn boot_once(
+        id: &str,
+        case: &Json,
+    ) -> (
+        Vec<Json>,
+        Vec<(String, Vec<Value>)>,
+        String,
+        gamelib_steamlib::reconcile::ReconcileReply,
+    ) {
+        let fx = Fixture::new(HostPlatform::Mac);
+        let home = fx.home.root().to_string_lossy().into_owned();
+        seeded(&fx, case, &home);
+        let timeline = Timeline::new(HostPlatform::Mac);
+        let owner = fx.open_with_host(Handle::current(), timeline.clone());
+        let world = world_of(jarr(case, "steps")[0].get("input").expect("input"));
+        let roots = write_world(fx.home.root(), &world);
+        let reply = owner
+            .reconcile_with(Arc::new(SteampollFs), input_for(roots, ReconcileMode::Boot))
+            .await;
+        assert!(reply.complete, "{id}: boot");
+        assert!(owner.flush(Duration::from_secs(10)), "{id}: flush");
+        let library = owner
+            .snapshot()
+            .0
+            .iter()
+            .map(|e| map_strings(e, &|s| s.replace(&home, "<HOME>")))
+            .collect();
+        (library, norm_events(timeline.take(), &home), home, reply)
+    }
+
+    pub fn is_init(step: &Json) -> bool {
+        op_of(step) == "init"
+    }
+
+    pub fn is_focus(step: &Json) -> bool {
+        op_of(step) == "refreshInstallState"
+    }
+
+    pub fn dropped(want: Vec<(String, Vec<Value>)>, stored: usize) -> Vec<(String, Vec<Value>)> {
+        drop_cache_load(want, stored)
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_focus_reconcile_flips_one_entry_to_uninstalled() {
+    // The tracer: one entry the oracle's disk no longer backs, corrected by one focus reconcile from the
+    // manifests on disk, one push, and the oracle's bytes.
+    let cases = slice_cases("reconcile");
+    let (id, case) = cases
+        .iter()
+        .find(|(id, _)| id == "reconcile--flipped-to-uninstalled")
+        .expect("the tracer case is recorded");
+    let compared = reconcile_replay::replay(id, case).await;
+    assert_eq!(compared, 1);
+    let step = &jarr(case, "steps")[0];
+    let after = &jarr(step, "libraryAfter")[0];
+    assert_eq!(after.get("is_installed"), Some(&Json::Bool(false)));
+    assert_eq!(after.get("install"), Some(&parse_text("{}")));
+    assert_eq!(jarr(step, "emits").len(), 1, "one correction is one push");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn golden_reconcile_replays_every_recorded_case() {
+    let cases = slice_cases("reconcile");
+    let (count, floor) = manifest("reconcile");
+    assert_eq!(cases.len() as u64, count, "every recorded case is a file");
+    assert!(cases.len() as u64 >= floor);
+    assert!(
+        cases.len() >= RECONCILE_FLOOR,
+        "the test's own floor is {RECONCILE_FLOOR}"
+    );
+    let mut compared = 0;
+    for (id, case) in &cases {
+        reconcile_replay::replay(id, case).await;
+        compared += 1;
+    }
+    assert_eq!(compared, cases.len());
+    report(&format!(
+        "golden reconcile: compared {compared} floor {}",
+        cases.len()
+    ));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
+    // A6, the delta `boot-runs-install-diff`: the TS boot stops after the surface and the first window focus
+    // runs the diff; the owner runs both at boot. The expectation is the oracle's init step and then the
+    // focus step it recorded after it, composed from the goldens alone.
+    let mut checked = 0;
+    for (id, case) in slice_cases("reconcile") {
+        let steps = jarr(&case, "steps");
+        if !reconcile_replay::is_init(&steps[0]) {
+            continue;
+        }
+        let with_focus = steps.len() > 1 && reconcile_replay::is_focus(&steps[1]);
+        let last = if with_focus { &steps[1] } else { &steps[0] };
+        let stored = jarr(&steps[0], "libraryAfter").len();
+        let mut want = reconcile_replay::dropped(golden_events(&steps[0]), stored);
+        if with_focus {
+            want.extend(golden_events(&steps[1]));
+        }
+        let (library, events, _home, reply) = reconcile_replay::boot_once(&id, &case).await;
+        assert_eq!(
+            library,
+            jarr(last, "libraryAfter"),
+            "{id}: boot leaves what the focus after the TS boot left"
+        );
+        assert_eq!(
+            events, want,
+            "{id}: boot's pushes are the surface's, then the diff's"
+        );
+        if with_focus {
+            // The surface announces what the TS boot announced.
+            let notified = jarr(&steps[0], "emits")
+                .iter()
+                .filter(|e| jstr(e, "channel") == "notification:show")
+                .count();
+            assert_eq!(reply.surfaced.len(), notified, "{id}: surfaced");
+        }
+        checked += 1;
+    }
+    assert!(
+        checked >= 5,
+        "the init-led cases (3 art-url, 2 crash, init-sequence): {checked}"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// golden/resume: the init() boot surface
+// ---------------------------------------------------------------------------------------------
+
+/// The reader the oracle scripted for these cases: what the downloading scan answered and whether each
+/// breadcrumb's manifest is installed, with every call kept in order.
+struct ScriptedFs {
+    downloading: Vec<String>,
+    breadcrumb: HashMap<String, bool>,
+    calls: Mutex<Vec<String>>,
+}
+
+impl ScriptedFs {
+    fn from_recorded(step: &Json) -> ScriptedFs {
+        let mut downloading = Vec::new();
+        let mut breadcrumb = HashMap::new();
+        for call in jarr(step, "rust") {
+            match jstr(call, "channel") {
+                "steampoll_acf_scan_downloading" => {
+                    // A scan the oracle left unscripted rejected: nothing is downloading as far as boot knows.
+                    if let Some(ids) = call.get("reply").and_then(Json::as_array) {
+                        downloading = ids
+                            .iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect();
+                    }
+                }
+                "steampoll_breadcrumb_installed_on_disk" => {
+                    let args = &jarr(call, "args")[0];
+                    breadcrumb.insert(
+                        jstr(args, "appId").to_string(),
+                        call.get("reply") == Some(&Json::Bool(true)),
+                    );
+                }
+                other => panic!("an oracle call this replay does not script: {other}"),
+            }
+        }
+        ScriptedFs {
+            downloading,
+            breadcrumb,
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn recorded_calls(step: &Json) -> Vec<String> {
+        jarr(step, "rust")
+            .iter()
+            .map(|call| match jstr(call, "channel") {
+                "steampoll_acf_scan_downloading" => "scan".to_string(),
+                _ => format!("breadcrumb:{}", jstr(&jarr(call, "args")[0], "appId")),
+            })
+            .collect()
+    }
+}
+
+impl ReconcileFs for ScriptedFs {
+    fn installed(&self, _: &PollRoots, _: AcfSource) -> Result<InstalledMap, String> {
+        // Nothing is installed anywhere: the surface replays never reach it, and a boot over entries that
+        // are not installed leaves them as they are.
+        Ok(InstalledMap::new())
+    }
+    fn downloading(&self, _: &PollRoots) -> Vec<String> {
+        self.calls.lock().unwrap().push("scan".to_string());
+        self.downloading.clone()
+    }
+    fn breadcrumb_installed(&self, _: &str, app_id: &str) -> bool {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("breadcrumb:{app_id}"));
+        self.breadcrumb.get(app_id).copied().unwrap_or(false)
+    }
+    fn read_state(&self, _: &PollRoots, _: &str, _: AcfSource) -> AcfState {
+        AcfState::Absent
+    }
+}
+
+fn is_init_case(case: &Json) -> bool {
+    jarr(case, "steps")
+        .iter()
+        .all(|s| jstr(s.get("input").expect("input"), "op") == "init")
+}
+
+#[tokio::test]
+async fn golden_resume_init_cases_replay_through_the_boot_surface() {
+    let mut compared = 0;
+    for (id, case) in slice_cases("resume") {
+        if !is_init_case(&case) {
+            continue;
+        }
+        let counts = Arc::new(Counts::default());
+        let fx = Fixture::with_host(counting_host(&counts), HostPlatform::Mac);
+        let (library, synced_at) = seed_of(&case);
+        fx.seed(&library, synced_at);
+        let before = texts(&fx);
+        counts.reset();
+        let timeline = Timeline::new(HostPlatform::Mac);
+        let owner = fx.open_with_host(Handle::current(), timeline.clone());
+
+        let step = &jarr(&case, "steps")[0];
+        let script = Arc::new(ScriptedFs::from_recorded(step));
+        let fs: Arc<dyn ReconcileFs> = script.clone();
+        // An app a live in-process install owns is not in the case: the oracle names it in the case id.
+        let in_flight: Vec<String> = if id.ends_with("skips-in-flight") {
+            vec![APP.to_string()]
+        } else {
+            Vec::new()
+        };
+        let roots = PollRoots {
+            steam_root: "<HOME>/Steam".to_string(),
+            bottle_steamapps_root: None,
+            bridge_steamapps_root: None,
+        };
+        let token = CancellationToken::new();
+        let deadline = Instant::now() + Duration::from_millis(RECONCILE_BOUND_MS);
+        let (surfaced, complete) = owner
+            .resume_surface(&fs, &roots, &in_flight, deadline, &token)
+            .await;
+        assert!(complete, "{id}: every step ran");
+        assert!(owner.flush(Duration::from_secs(10)), "{id}: flush");
+
+        // The reads happened as the oracle's did, in the same order.
+        assert_eq!(
+            *script.calls.lock().unwrap(),
+            ScriptedFs::recorded_calls(step),
+            "{id}: the reads"
+        );
+        let stored = jarr(step, "libraryAfter").len();
+        let mut want = golden_events(step);
+        assert!(
+            want.len() >= stored,
+            "{id}: the cache load pushed every game"
+        );
+        want.drain(..stored);
+        assert_eq!(
+            timeline.take(),
+            want,
+            "{id}: surface pushes and notifications"
+        );
+        let announced = want
+            .iter()
+            .filter(|(channel, _)| channel == "notification:show")
+            .count();
+        assert_eq!(
+            surfaced.len(),
+            announced,
+            "{id}: one notification per surfaced app"
+        );
+
+        let held: Vec<Json> = owner.snapshot().0;
+        assert_eq!(held, jarr(step, "libraryAfter"), "{id}: library");
+        let sha = step.get("fileSha256").expect("fileSha256");
+        for name in ["steam_library", "steam_sync"] {
+            let now = fx.file_text(name);
+            assert_eq!(
+                now.as_deref().map(sha256_hex),
+                jopt_str(sha, name).map(str::to_string),
+                "{id}: bytes of {name}"
+            );
+            let want_writes = if now == before[name] {
+                0
+            } else {
+                ts_value_writes(step, &format!("store_cache/{name}")).min(1)
+            };
+            assert_eq!(counts.of(name), want_writes, "{id}: writes of {name}");
+        }
+        compared += 1;
+    }
+    assert_eq!(
+        compared, RESUME_INIT_FLOOR,
+        "the four init cases of golden/resume"
+    );
+    report(&format!("golden resume(init): compared {compared}"));
+}
+
+#[tokio::test]
+async fn the_boot_surface_pushes_only_what_it_surfaces() {
+    // Pitfall 10: no push of the whole library at boot. Three stored games, one interrupted: one push.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(
+        &[game("1000"), game("2000"), game("3000")],
+        Some(PINNED_NOW_MS),
+    );
+    let timeline = Timeline::new(HostPlatform::Mac);
+    let owner = fx.open_with_host(Handle::current(), timeline.clone());
+    let script = Arc::new(ScriptedFs {
+        downloading: vec!["2000".to_string()],
+        breadcrumb: HashMap::new(),
+        calls: Mutex::new(Vec::new()),
+    });
+    let fs: Arc<dyn ReconcileFs> = script;
+    let roots = PollRoots {
+        steam_root: "/fake/Steam".to_string(),
+        bottle_steamapps_root: None,
+        bridge_steamapps_root: None,
+    };
+    let reply = owner
+        .reconcile_with(fs, ReconcileInput::new(roots, ReconcileMode::Boot))
+        .await;
+    let events = timeline.take();
+    let pushes: Vec<&(String, Vec<Value>)> = events
+        .iter()
+        .filter(|(c, _)| c == "pushGameToLibrary")
+        .collect();
+    assert_eq!(pushes.len(), 1, "only the surfaced game is pushed");
+    assert_eq!(reply.surfaced, ["2000"]);
+}

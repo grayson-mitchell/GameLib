@@ -67,7 +67,7 @@ pub fn install_version_field(buildid: Option<&str>) -> Option<String> {
 
 /// JS `Number(raw)`, `None` for NaN. Rust's float parser accepts `inf` and `nan` spellings JS reads as
 /// NaN; both end as "not finite" in the caller, so the difference cannot show.
-fn js_number(raw: &str) -> Option<f64> {
+pub(crate) fn js_number(raw: &str) -> Option<f64> {
     let t = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if t.is_empty() {
         return Some(0.0);
@@ -96,7 +96,7 @@ pub fn size_on_disk_bytes(raw: &str) -> f64 {
 }
 
 /// The `install` object an ACF's facts make, keys in the order the TS spread writes them.
-fn install_object(fields: &InstallFields, host: HostPlatform) -> Json {
+pub(crate) fn install_object(fields: &InstallFields, host: HostPlatform) -> Json {
     let mut install = Obj::new();
     install.insert_js("install_path", Json::Str(fields.install_path.clone()));
     install.insert_js(
@@ -166,13 +166,13 @@ pub fn is_owner_meta_key(key: &str) -> bool {
 
 /// `{...existing, is_installed: true, install: {...}}`: an existing key keeps its place, a new one goes
 /// last.
-fn write_installed(entry: &mut Obj, install: Json) {
+pub(crate) fn write_installed(entry: &mut Obj, install: Json) {
     entry.insert_js("is_installed", Json::Bool(true));
     entry.insert_js("install", install);
 }
 
 /// `{...existing, is_installed: false, install: {}}`: the whole `install` object goes, resume keys too.
-fn write_cleared(entry: &mut Obj) {
+pub(crate) fn write_cleared(entry: &mut Obj) {
     entry.insert_js("is_installed", Json::Bool(false));
     entry.insert_js("install", Json::Obj(Obj::new()));
 }
@@ -254,6 +254,11 @@ pub enum ResumeOp {
     /// The up-front clear of `resumeInterruptedSteamInstall`: `steamResumePending: false`, pushed and
     /// never persisted (a copied quirk, D-20, filed). A no-op when the entry is not pending.
     ClearPending,
+    /// The boot surface of `init()`: `install.steamResumePending: true` on an entry whose install was
+    /// interrupted (a breadcrumb, or a manifest that is not fully installed). The entry is pushed every
+    /// time, even when it already says so, and never persisted (a copied quirk, D-20, filed): `is_installed`
+    /// is left alone, so an interrupted update stays installed.
+    Surface,
 }
 
 impl ResumeOp {
@@ -262,7 +267,7 @@ impl ResumeOp {
         match self {
             ResumeOp::MarkStarted { .. } => PersistClass::Immediate,
             ResumeOp::Clear | ResumeOp::MarkIncomplete => PersistClass::Coalesced,
-            ResumeOp::ClearPending => PersistClass::Skip,
+            ResumeOp::ClearPending | ResumeOp::Surface => PersistClass::Skip,
         }
     }
 }
@@ -342,6 +347,10 @@ impl Owner {
                     return false;
                 }
                 install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(false));
+                true
+            }
+            ResumeOp::Surface => {
+                install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(true));
                 true
             }
         })

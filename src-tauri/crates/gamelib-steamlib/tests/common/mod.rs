@@ -285,3 +285,130 @@ pub fn report(line: &str) {
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
 }
+
+// ---------------------------------------------------------------------------------------------
+// Reconcile and uninstall replays
+// ---------------------------------------------------------------------------------------------
+
+/// An `OwnerHost` that keeps pushes, status updates and notifications in the one order they were
+/// delivered in, a notification as the oracle recorded it (`notification:show`, title and the text key).
+pub struct Timeline {
+    pub events: Mutex<Vec<(String, Vec<Value>)>>,
+    pub logs: Mutex<Vec<String>>,
+    pub platform: HostPlatform,
+}
+
+impl Timeline {
+    pub fn new(platform: HostPlatform) -> Arc<Timeline> {
+        Arc::new(Timeline {
+            events: Mutex::new(Vec::new()),
+            logs: Mutex::new(Vec::new()),
+            platform,
+        })
+    }
+    pub fn take(&self) -> Vec<(String, Vec<Value>)> {
+        std::mem::take(&mut *self.events.lock().unwrap())
+    }
+    pub fn log_lines(&self) -> Vec<String> {
+        self.logs.lock().unwrap().clone()
+    }
+}
+
+impl OwnerHost for Timeline {
+    fn emit_frontend(&self, channel: &str, args: Vec<Value>) {
+        self.events
+            .lock()
+            .unwrap()
+            .push((channel.to_string(), args));
+    }
+    fn notify(&self, n: Notification) {
+        use gamelib_steampoll::host::NotifyText;
+        let text = |t: &NotifyText| match t {
+            NotifyText::Literal(s) => s.clone(),
+            NotifyText::Key { key, .. } => key.clone(),
+        };
+        self.events.lock().unwrap().push((
+            "notification:show".to_string(),
+            vec![serde_json::json!({"title": text(&n.title), "body": text(&n.body)})],
+        ));
+    }
+    fn host_platform(&self) -> HostPlatform {
+        self.platform
+    }
+    fn log(&self, line: &str) {
+        self.logs.lock().unwrap().push(line.to_string());
+    }
+}
+
+impl Fixture {
+    /// [`Fixture::open`] against a host of the test's own.
+    pub fn open_with_host(&self, handle: Handle, owner_host: Arc<dyn OwnerHost>) -> Owner {
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        Owner::open(
+            self.host.clone(),
+            &self.user_data,
+            clock,
+            owner_host,
+            handle,
+        )
+        .expect("open owner")
+    }
+
+    /// Writes `steam_metadata` as the TS oracle did: one `CacheStore.set` per appId, at the pinned clock.
+    pub fn seed_metadata(&self, entries: &[(String, Json)]) {
+        use gamelib_info::cache_view::{CacheParams, CacheView, InvalidateCheck};
+        const META: CacheParams = CacheParams {
+            store: "steam_metadata",
+            lifespan_min: None,
+            invalidate: InvalidateCheck::Never,
+        };
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        let view =
+            CacheView::open(&self.host, &self.user_data, META, clock).expect("open metadata");
+        for (app_id, entry) in entries {
+            view.set(app_id, entry.clone()).expect("seed metadata");
+        }
+    }
+}
+
+/// `value` with every string leaf passed through `f` (object keys are left as they are).
+pub fn map_strings(value: &Json, f: &dyn Fn(&str) -> String) -> Json {
+    match value {
+        Json::Str(s) => Json::Str(f(s)),
+        Json::Arr(items) => Json::Arr(items.iter().map(|v| map_strings(v, f)).collect()),
+        Json::Obj(o) => {
+            let mut out = gamelib_store::json::Obj::new();
+            for (k, v) in o.iter() {
+                out.insert_js(k, map_strings(v, f));
+            }
+            Json::Obj(out)
+        }
+        other => other.clone(),
+    }
+}
+
+/// The metadata entries of a case's seed, `(appId, entry)` in the order the case lists them.
+pub fn seed_metadata_of(case: &Json) -> Vec<(String, Json)> {
+    match case.get("seed").and_then(|s| s.get("metadata")) {
+        Some(Json::Obj(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A step's recorded pushes, status updates and notifications, in order.
+pub fn golden_events(step: &Json) -> Vec<(String, Vec<Value>)> {
+    jarr(step, "emits")
+        .iter()
+        .map(|e| {
+            (
+                jstr(e, "channel").to_string(),
+                jarr(e, "args").iter().map(Json::to_value).collect(),
+            )
+        })
+        .collect()
+}
+
+/// `(count, floor)`-free sha of a store file's text with the profile root written as `<HOME>`.
+pub fn sha_normalised(text: &str, home: &str) -> String {
+    sha256_hex(&text.replace(home, "<HOME>"))
+}
