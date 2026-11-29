@@ -238,17 +238,26 @@ describe('SteamLibraryMirror', () => {
     expect(mirror.bridgeFailedHas('10')).toBe(false)
   })
 
-  test('the transitional set, delete and clear write the mirror alone and bump no rev', () => {
+  test('the mirror has no set, delete or clear: a reintroduced TS writer fails codecheck (89-20, T-89-35)', () => {
     const mirror = new SteamLibraryMirror()
-    mirror.set('10', game('10', 'ts'))
-    expect(mirror.get('10')?.title).toBe('ts')
-    // No rev was bumped: the first frame still lands, and replaces it.
     mirror.applyFrame(frame({ rev: 1, upserts: [game('10', 'rust')] }))
+    // Each `@ts-expect-error` errors only while the member does not exist, so adding a writer back makes
+    // `pnpm codecheck` fail on the unused directive. At run time the call is not a function.
+    expect(() => {
+      // @ts-expect-error the transitional `set` was removed in 89-20
+      mirror.set('10', game('10', 'ts'))
+    }).toThrow(TypeError)
+    expect(() => {
+      // @ts-expect-error the transitional `delete` was removed in 89-20
+      mirror.delete('10')
+    }).toThrow(TypeError)
+    expect(() => {
+      // @ts-expect-error the transitional `clear` was removed in 89-20
+      mirror.clear()
+    }).toThrow(TypeError)
+    // Nothing changed, and the frame path still writes.
     expect(mirror.get('10')?.title).toBe('rust')
-    expect(mirror.delete('10')).toBe(true)
-    expect(mirror.delete('10')).toBe(false)
-    mirror.set('20', game('20'))
-    mirror.clear()
+    mirror.applyFrame(frame({ rev: 2, removed: ['10'] }))
     expect(mirror.size).toBe(0)
   })
 })

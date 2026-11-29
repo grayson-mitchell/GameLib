@@ -28,8 +28,8 @@ import type { SteamUpdateState } from '../updateDetection'
  * under which nothing is accepted. A non-full frame is always the previous `rev` + 1; a full frame may repeat the
  * last `rev` (a resend on READY).
  *
- * `set`, `delete` and `clear` survive only for the TS writers 89-16, 89-17 and 89-19 convert. They write the mirror
- * alone and bump no `rev`; 89-20 removes them (the no-live-run window opened in 89-13 closes there).
+ * It has no `set`, `delete` or `clear` (89-20): the three above are the whole write surface, so `pnpm codecheck` proves
+ * no TS writer remains. A test seeds it through `steamLibraryTestHandle`, which sends `applyFrame` frames.
  *
  * A plain object over Maps: no timer, no handle and nothing at load (the sidecar exit contract).
  */
@@ -258,22 +258,6 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
       rev,
       ids.map((id) => [id, true as const] as const)
     )
-  }
-
-  // ---- transitional writers: 89-20 removes them --------------------------------------------------------------
-
-  /** Intra-phase; 89-20 removes it. Writes the mirror alone and bumps no rev. */
-  set(appId: string, entry: SteamGameInfo): this {
-    this.games.values.set(appId, entry)
-    return this
-  }
-  /** Intra-phase; 89-20 removes it. Writes the mirror alone and bumps no rev. */
-  delete(appId: string): boolean {
-    return this.games.values.delete(appId)
-  }
-  /** Intra-phase; 89-20 removes it. Writes the mirror alone and bumps no rev. */
-  clear(): void {
-    this.games.values.clear()
   }
 }
 

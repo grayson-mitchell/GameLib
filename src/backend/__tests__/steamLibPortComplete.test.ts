@@ -86,13 +86,27 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
       word: 'RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK',
       applies: (path) =>
         path.startsWith('src/backend/') && !path.includes('/__tests__/')
+    },
+    // 89-20 (D-28, T-89-35): the two TS store mirrors are deleted, so no sidecar code outside a test names them again.
+    // Scoped to `src/backend`: the renderer's own `steamLibraryStore` (`src/frontend/helpers/stores.ts`) is a different,
+    // renderer-side store (D-18) and is outside it.
+    {
+      word: 'steamLibraryStore',
+      applies: (path) =>
+        path.startsWith('src/backend/') && !path.includes('/__tests__/')
+    },
+    {
+      word: 'steamSyncStore',
+      applies: (path) =>
+        path.startsWith('src/backend/') && !path.includes('/__tests__/')
     }
   ]
 
 /**
  * The modules whose writers became shims over the owner (89-16, 89-17): none writes the library store or the mirror's
  * transitional `set`, `delete` or `clear` any more. 89-19 adds the Mac arch and update modules, and the repo-wide rule
- * below covers the rest; 89-20 removes the transitional writers themselves.
+ * below covers the rest; 89-20 removed the transitional writers themselves (the mirror type has none, pinned by a
+ * `@ts-expect-error` in its test).
  */
 const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
@@ -136,7 +150,8 @@ const DIRECT_LIBRARY_WRITE =
  * a write to either store; the mirror's transitional writers through `steamSession.libraryState.library`; and, inside
  * the Steam manager directory, the same writers through a local `library` alias. A `legendary` or `gog` map named
  * `library` is another runner's own and outside the third. `stores.ts` constructs the two stores and writes neither, so
- * it needs no exception; 89-20 deletes the construction and the transitional writers. `src/backend/testUtils/` is test
+ * it needs no exception; 89-20 deleted the construction and the transitional writers, and the scoped rule above now forbids
+ * both store names in `src/backend` outright. `src/backend/testUtils/` is test
  * infrastructure (the golden recorder seeds the stores on purpose) and is outside the rule, as every test is.
  */
 const STEAM_STORE_WRITE =
@@ -356,7 +371,7 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
       inRepoWriteScope('src/backend/testUtils/steamLibOracle/harness.ts')
     ).toBe(false)
     expect(inRepoWriteScope(`${STEAM_DIR}library/x.ts`)).toBe(true)
-    expect(inRepoWriteScope('src-tauri/src/main.rs')).toBe(false)
+    expect(inRepoWriteScope('src-tauri/src/steamlib_dispatch.rs')).toBe(false)
   })
 
   it('the per-file rule can fail: a store write and a mirror write are caught, a read and a comment are not', () => {
@@ -389,6 +404,35 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
     expect(applies('src-tauri/crates/gamelib-steamlib/src/reconcile.rs')).toBe(
       false
     )
+  })
+
+  it('the two deleted store names are forbidden in src/backend and nowhere else: the renderer store and a test are outside it (89-20)', () => {
+    const rules = SCOPED_FORBIDDEN.filter(
+      (r) => r.word === 'steamLibraryStore' || r.word === 'steamSyncStore'
+    )
+    expect(rules.map((r) => r.word)).toEqual([
+      'steamLibraryStore',
+      'steamSyncStore'
+    ])
+    for (const rule of rules) {
+      expect(rule.applies('src/backend/storeManagers/steam/games.ts')).toBe(
+        true
+      )
+      expect(rule.applies('src/frontend/helpers/stores.ts')).toBe(false)
+      expect(
+        rule.applies('src/backend/storeManagers/steam/__tests__/x.test.ts')
+      ).toBe(false)
+    }
+    expect(
+      wholeWord('steamLibraryStore').test(
+        stripComments("deps.stores.steam.steamLibraryStore.get('games', [])")
+      )
+    ).toBe(true)
+    expect(
+      wholeWord('steamLibraryStore').test(
+        stripComments('// steamLibraryStore was deleted\nconst x = 1')
+      )
+    ).toBe(false)
   })
 
   it('every exemption exists, so a rename cannot hide a file from the scan', () => {

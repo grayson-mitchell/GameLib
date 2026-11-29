@@ -62,7 +62,12 @@ describe('Steam metadata-fetch concurrency limiter', () => {
     // `one` is full; `two` is untouched, so its acquire resolves at once.
     await expect(two.acquireMetadataSlot()).resolves.toBeUndefined()
     one.pendingFetches.add('730')
-    one.library.set('730', { app_name: '730' } as never)
+    one.library.applyFrame({
+      rev: 1,
+      full: false,
+      upserts: [{ app_name: '730' } as never],
+      removed: []
+    })
     expect(two.pendingFetches.size).toBe(0)
     expect(two.library.size).toBe(0)
   })

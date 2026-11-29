@@ -53,10 +53,14 @@ describe('steamLibraryTestHandle', () => {
     expect(seen).toEqual(['30', '10', '20'])
   })
 
-  it('reads what the state library holds even when it was written to directly', () => {
+  it('reads what the state library holds even when it was written by a frame', () => {
     const state = createSteamLibraryState()
     const handle = steamLibraryTestHandle(state)
-    state.library.set('5', entry('Five'))
+    // A frame from the owner (the test entry has no app_name, so the seed names its key).
+    state.library.applyFrame(
+      { rev: 1, full: false, upserts: [entry('Five')], removed: [] },
+      () => '5'
+    )
     expect(handle.get('5')?.title).toBe('Five')
   })
 
