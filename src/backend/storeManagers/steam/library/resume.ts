@@ -1,4 +1,3 @@
-import type { SteamGameInfo } from 'common/types/steam'
 import type { ManagerDeps, SteamLibraryStateDeps } from 'backend/services/types'
 import { logInfo, logError, logWarning, LogPrefix } from 'backend/logger'
 import { join } from 'path'

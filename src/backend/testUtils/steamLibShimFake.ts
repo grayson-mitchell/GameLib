@@ -31,20 +31,14 @@ export interface SteamLibShimFake {
   /** Every call, in order. */
   readonly calls: SteamLibShimCall[]
   /** Script `channel`'s answer; a later call replaces it. */
-  reply(
-    channel: string,
-    fn: (args: readonly unknown[]) => unknown | Promise<unknown>
-  ): void
+  reply(channel: string, fn: (args: readonly unknown[]) => unknown): void
   /** The calls on `channel`. */
   callsOn(channel: string): SteamLibShimCall[]
 }
 
 export function createSteamLibShimFake(): SteamLibShimFake {
   const calls: SteamLibShimCall[] = []
-  const scripts = new Map<
-    string,
-    (args: readonly unknown[]) => unknown | Promise<unknown>
-  >()
+  const scripts = new Map<string, (args: readonly unknown[]) => unknown>()
   return {
     calls,
     requestRustInvoke: async (channel, args) => {
