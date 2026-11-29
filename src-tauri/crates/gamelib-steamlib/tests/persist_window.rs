@@ -374,3 +374,38 @@ fn persist_546kb_timing() {
         samples[samples.len() - 1],
     );
 }
+
+#[tokio::test]
+async fn a_string_over_the_bound_is_cut_never_rejected_and_logged_once_per_app_and_field() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000"), game("2000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+    let long = InstallFields {
+        install_path: "p".repeat(5_000),
+        ..fields(1)
+    };
+
+    let reply = owner.install_set("1000", &long, PersistClass::Coalesced);
+    let entry = reply.entry.expect("the entry is kept, not rejected");
+    let path = entry
+        .get("install")
+        .and_then(|i| i.get("install_path"))
+        .and_then(gamelib_store::json::Json::as_str)
+        .expect("install_path");
+    assert_eq!(path.chars().count(), 4_096);
+    assert_eq!(fx.recording.log_lines().len(), 1);
+    // The same app and field again: no second line. Another app: one more.
+    owner.install_set("1000", &long, PersistClass::Coalesced);
+    assert_eq!(fx.recording.log_lines().len(), 1);
+    owner.install_set("2000", &long, PersistClass::Coalesced);
+    let lines = fx.recording.log_lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].contains("1000") && lines[0].contains("install_path"));
+    assert!(lines[1].contains("2000"));
+    assert!(
+        lines
+            .iter()
+            .all(|l| !l.contains("ppppp") && !l.contains("/fake")),
+        "a log line carries the appId and the field, never a value"
+    );
+}
