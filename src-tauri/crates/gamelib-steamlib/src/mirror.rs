@@ -158,7 +158,7 @@ struct MirrorQueue {
     frames: VecDeque<MirrorFrame>,
     /// The writer has popped a frame and is inside `send_frame`.
     sending: bool,
-    /// The owner is gone: the writer ends.
+    /// The owner is gone, or the exit began: the writer has ended and nothing more is queued.
     closed: bool,
     /// Held while frames are queued or being written.
     registrant: Option<Registrant>,
@@ -262,6 +262,9 @@ pub(crate) fn run_writer(shared: Arc<MirrorShared>, host: Arc<dyn OwnerHost>, sh
             let mut q = shared.lock();
             loop {
                 if q.closed || token.is_cancelled() {
+                    // Closed for good: an op after the exit began must not register a holder nobody
+                    // would ever release.
+                    q.closed = true;
                     q.frames.clear();
                     q.registrant = None;
                     q.sending = false;

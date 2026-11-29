@@ -464,6 +464,11 @@ async fn a_cancelled_shutdown_drops_what_is_queued_and_releases_the_registrant()
         1,
         "only the frame already on its way was written"
     );
+
+    // An op after the exit began queues nothing, so it registers nothing no one would release.
+    owner.install_set("1", &fields("/g/late"), PersistClass::Skip);
+    assert_eq!(owner.mirror_queued(), 0);
+    assert!(shutdown.drain(Duration::ZERO).is_empty());
 }
 
 #[test]
