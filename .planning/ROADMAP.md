@@ -1193,10 +1193,10 @@ Plans:
 **Depends on**: Phase 88.3
 **Research flag**: Done (`89-RESEARCH.md`; Phase 80 warnings A-WR-01 and A-WR-02 closed in 89-02, the poison-event cap retires with the outbox, D-08)
 **Success Criteria** (what must be TRUE):
-  1. The Steam library, installed state, game sessions and update-available badges update live in the UI with no TypeScript state owner
+  1. The Steam library, installed state and game sessions update live in the UI with no TypeScript state owner, and update-available badges are pulled on demand from the Rust-owned update cache (`getSteamUpdateInfo`), with no badge push (D-31)
   2. The Phase 80 state-event handler, the outbox/ack/seq code and the `polls=ts` fallback are deleted from the repo
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
-  4. `steamPollEventRegistration.ts` and the TS poll remnants and their sidecar registrations are deleted in this phase
+  4. `steamPollEventRegistration.ts` and the event-path TS poll remnants and their sidecar registrations are deleted in this phase; `installPolling.ts`, `uninstallPolling.ts` (start/stop), `runningPoll.ts` and `pollRust/rustSteamPoll.ts` stay as schedule-test rows deleted in Phase 90, because their callers are Phase 90 TS (D-30)
 
 **Plans:** 20/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 

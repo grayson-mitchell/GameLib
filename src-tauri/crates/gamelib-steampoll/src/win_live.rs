@@ -30,7 +30,7 @@
 //! inflate it; the fraction is therefore clamped below 100 %, which only StateFlags bit 4 grants
 //! (the step's own live clamp does the same, `install_once.rs`).
 //!
-//! The math here is pure. The only OS call is [`sys`], compiled on Windows only and injected
+//! The math here is pure. The only OS call is `sys`, compiled on Windows only and injected
 //! behind [`CounterSource`] so every test runs without a real Steam.
 //!
 //! Linux stays ACF-only: Linux Steam is not measured here.

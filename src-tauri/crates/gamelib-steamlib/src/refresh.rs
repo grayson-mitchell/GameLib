@@ -8,7 +8,7 @@
 //! after the fact (`overlayLiveInstallState`); here the owner cannot make the mistake at all, because a
 //! Refresh never writes an install, resume or mac_arch key onto an entry the owner already holds:
 //!
-//! - an entry already held takes its owner_meta keys from the result ([`OWNER_META_KEYS`]) and every
+//! - an entry already held takes its owner_meta keys from the result ([`OWNER_META_KEYS`](crate::groups::OWNER_META_KEYS)) and every
 //!   other key from itself;
 //! - an entry the owner does not hold yet is inserted whole (its install fields came from a snapshot, so
 //!   its appId is returned in [`RefreshReply::needs_reconcile`] for one reconcile pass);
