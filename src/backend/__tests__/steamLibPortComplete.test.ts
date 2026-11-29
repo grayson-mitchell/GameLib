@@ -4,7 +4,8 @@
  * handler, its registration, its ack and its outbox are gone for good. Fails if a deleted file comes back or an
  * identifier of the old event path returns in code.
  *
- * Later Phase 89 plans (89-16 to 89-19, 89-20; 89-18 adds the session oracle and the native in-flight push) extend DELETED and FORBIDDEN as each converts or deletes its TS. 89-16
+ * Later Phase 89 plans (89-16 to 89-19, 89-20; 89-18 adds the session oracle and the native in-flight push; 89-19 the last
+ * three oracles, the update cache and the repo-wide write rule) extend DELETED and FORBIDDEN as each converts or deletes its TS. 89-16
  * adds the resume oracle and the install-start breadcrumb self-heal (now the owner's boot reconcile), and the
  * per-file rule below: a converted module never writes the library store or the mirror's transitional writers. The
  * event path's fixtures stay: `golden/poll_events` and the poll timelines are replayed by Rust, and the TS oracle that
@@ -35,7 +36,13 @@ const DELETED = [
   'src/backend/__tests__/oracle/steamLibPersist.oracle.test.ts',
   // 89-18: every case drove the replaced in-flight table or the bridge-failed Set; golden/session stays for the Rust
   // replay (the 89-10 permutation replay).
-  'src/backend/__tests__/oracle/steamLibSession.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamLibSession.oracle.test.ts',
+  // 89-19: the update cache, the Mac arch group and the remaining write sites are the owner's (shims behind them); every
+  // case of these three drove the converted TS. golden/updates, golden/mac_arch and golden/write_sites stay for the Rust
+  // replays.
+  'src/backend/__tests__/oracle/steamLibUpdates.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamLibMacArch.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamLibWriteSites.oracle.test.ts'
 ]
 
 /** The event path's names, matched as whole words: `DIALOG_ACK_TIMEOUT_MS` and `DisplayAckReply` are not these. */
@@ -60,7 +67,12 @@ const FORBIDDEN = [
   // the table that sent it down one promise chain.
   'MirroredInFlightMap',
   'RUST_STEAMPOLL_NATIVE_IN_FLIGHT',
-  'steampoll_native_in_flight'
+  'steampoll_native_in_flight',
+  // 89-19: the TS Mac arch gate and verdict write (the owner's `mac_arch_check_needed` and `apply_mac_arch_verdict`, behind
+  // `steamlibMacArch`) and the per-boot update-state cache factory (the owner's, behind the update shims).
+  'macArchCheckNeeded',
+  'applyMacArchVerdict',
+  'createSteamUpdateStateCache'
 ]
 
 /**
@@ -79,8 +91,8 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
 
 /**
  * The modules whose writers became shims over the owner (89-16, 89-17): none writes the library store or the mirror's
- * transitional `set`, `delete` or `clear` any more. 89-19 adds the Mac arch modules; 89-20 removes the transitional
- * writers themselves.
+ * transitional `set`, `delete` or `clear` any more. 89-19 adds the Mac arch and update modules, and the repo-wide rule
+ * below covers the rest; 89-20 removes the transitional writers themselves.
  */
 const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
@@ -103,12 +115,55 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/gameMetadata.ts',
   'src/backend/storeManagers/steam/games.ts',
   'src/backend/storeManagers/steam/moveNative.ts',
-  'src/backend/sidecar/steamFlowRegistration.ts'
+  'src/backend/sidecar/steamFlowRegistration.ts',
+  // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
+  'src/backend/storeManagers/steam/library/macArch.ts',
+  'src/backend/storeManagers/steam/macArchKnownFix.ts',
+  'src/backend/storeManagers/steam/updateDetection.ts',
+  'src/backend/storeManagers/steam/updateBridge.ts',
+  'src/backend/storeManagers/steam/updateNative.ts',
+  'src/backend/storeManagers/steam/depotRust/updateEstimate.ts',
+  'src/backend/storeManagers/steam/mirror/updateShims.ts'
 ]
 
 /** A write to the persisted library store, or to the library mirror through its transitional `set`, `delete`, `clear`. */
 const DIRECT_LIBRARY_WRITE =
   /\bsteamLibraryStore\s*\.\s*set\b|\blibrary\s*\.\s*(?:set|delete|clear)\s*\(/
+
+/**
+ * The repo-wide rule (89-19, D-03): after the last TS writer is converted, NO non-test file under `src/` writes the Steam
+ * library, `steamLibraryStore` or `steamSyncStore`, whether or not the file is on the list above. Three patterns:
+ * a write to either store; the mirror's transitional writers through `steamSession.libraryState.library`; and, inside
+ * the Steam manager directory, the same writers through a local `library` alias. A `legendary` or `gog` map named
+ * `library` is another runner's own and outside the third. `stores.ts` constructs the two stores and writes neither, so
+ * it needs no exception; 89-20 deletes the construction and the transitional writers. `src/backend/testUtils/` is test
+ * infrastructure (the golden recorder seeds the stores on purpose) and is outside the rule, as every test is.
+ */
+const STEAM_STORE_WRITE =
+  /\bsteam(?:Library|Sync)Store\s*\.\s*(?:set|delete|clear)\b/
+const MIRROR_WRITE_VIA_SESSION =
+  /\bsteamSession\s*\.\s*libraryState\s*\.\s*library\s*\.\s*(?:set|delete|clear)\s*\(/
+const MIRROR_WRITE_VIA_ALIAS = /\blibrary\s*\.\s*(?:set|delete|clear)\s*\(/
+const STEAM_DIR = 'src/backend/storeManagers/steam/'
+
+/** True for a non-test file the repo-wide rule covers. */
+const inRepoWriteScope = (path: string): boolean =>
+  path.startsWith('src/') &&
+  !path.startsWith('src/backend/testUtils/') &&
+  !path.includes('/__tests__/') &&
+  !/\.test\.tsx?$/.test(path) &&
+  /\.tsx?$/.test(path)
+
+/** The patterns of the repo-wide rule that `code` (comments stripped) trips, for the file at `path`. */
+function repoWriteHits(path: string, code: string): string[] {
+  const hits: string[] = []
+  if (STEAM_STORE_WRITE.test(code)) hits.push('a Steam store write')
+  if (MIRROR_WRITE_VIA_SESSION.test(code)) hits.push('a mirror write')
+  if (path.startsWith(STEAM_DIR) && MIRROR_WRITE_VIA_ALIAS.test(code)) {
+    hits.push('a mirror write through an alias')
+  }
+  return hits
+}
 
 /** What must survive the deletions: the Rust replay's fixtures and the two frame listeners. */
 const KEPT = [
@@ -131,7 +186,10 @@ const EXEMPT = [
   'src/backend/__tests__/tauriShellSource.test.ts',
   // The Rust replay of golden/reconcile matches the recorded op id `restoreLocalSteamLibrary` (89-17): the name of the
   // TS function the golden was recorded from, kept as the fixture's own key.
-  'src-tauri/crates/gamelib-steamlib/tests/golden_reconcile.rs'
+  'src-tauri/crates/gamelib-steamlib/tests/golden_reconcile.rs',
+  // The Rust replay of golden/mac_arch matches the recorded op ids `macArchCheckNeeded` and `applyMacArchVerdict` (89-19):
+  // the names of the TS functions the golden was recorded from, kept as the fixture's own keys.
+  'src-tauri/crates/gamelib-steamlib/tests/golden_mac_arch.rs'
 ]
 
 /**
@@ -247,6 +305,58 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
       if (DIRECT_LIBRARY_WRITE.test(code)) hits.push(p)
     }
     expect(hits).toEqual([])
+  })
+
+  it('no non-test file under src/ writes the Steam library, steamLibraryStore or steamSyncStore (89-19)', () => {
+    const hits: string[] = []
+    for (const f of scanned) {
+      const path = rel(f)
+      if (!inRepoWriteScope(path)) continue
+      for (const hit of repoWriteHits(
+        path,
+        stripComments(readFileSync(f, 'utf8'))
+      )) {
+        hits.push(`${path}: ${hit}`)
+      }
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('the repo-wide rule can fail: each write is caught, and a read, a comment, a test, another runner and the recorder are not', () => {
+    const steamFile = `${STEAM_DIR}library/x.ts`
+    for (const [path, write, expected] of [
+      [steamFile, "deps.stores.steam.steamLibraryStore.set('games', [])", 1],
+      [steamFile, "steamSyncStore.set('syncedAt', 1)", 1],
+      [
+        'src/backend/other.ts',
+        'deps.steamSession.libraryState.library.clear()',
+        1
+      ],
+      [steamFile, 'library.delete(appId)', 1],
+      [steamFile, 'const { steamLibraryStore } = deps.stores.steam', 0],
+      [steamFile, "steamLibraryStore.get('games', [])", 0],
+      [steamFile, 'deps.steamSession.libraryState.library.get(appId)', 0],
+      // another runner's own map named `library` is outside the alias pattern
+      ['src/backend/storeManagers/gog/library.ts', 'library.set(a, b)', 0]
+    ] as const) {
+      expect({
+        path,
+        write,
+        hits: repoWriteHits(path, stripComments(write)).length
+      }).toEqual({ path, write, hits: expected })
+    }
+    expect(
+      repoWriteHits(
+        steamFile,
+        stripComments('// steamLibraryStore.set("games", [])\nconst x = 1')
+      )
+    ).toEqual([])
+    expect(inRepoWriteScope(`${STEAM_DIR}__tests__/x.test.ts`)).toBe(false)
+    expect(
+      inRepoWriteScope('src/backend/testUtils/steamLibOracle/harness.ts')
+    ).toBe(false)
+    expect(inRepoWriteScope(`${STEAM_DIR}library/x.ts`)).toBe(true)
+    expect(inRepoWriteScope('src-tauri/src/main.rs')).toBe(false)
   })
 
   it('the per-file rule can fail: a store write and a mirror write are caught, a read and a comment are not', () => {

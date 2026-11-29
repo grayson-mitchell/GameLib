@@ -90,10 +90,9 @@ export const GATE_TAGS = [
   'mac-steam-managed',
   'none'
 ] as const
-export type GateTag = (typeof GATE_TAGS)[number]
 
 /** `GAMELIB_WRITE_STEAMLIB_GOLDEN=1` writes the goldens, anything else compares. */
-export function steamLibGoldenMode(): SteamLibGoldenMode {
+function steamLibGoldenMode(): SteamLibGoldenMode {
   return process.env.GAMELIB_WRITE_STEAMLIB_GOLDEN === '1' ? 'write' : 'compare'
 }
 
@@ -189,7 +188,7 @@ export interface RecordedStoreWrite {
 
 type RustScript = (args: unknown[]) => unknown
 
-export type OraclePlatform = 'darwin' | 'linux' | 'win32'
+type OraclePlatform = 'darwin' | 'linux' | 'win32'
 
 export interface SteamLibOracleOptions {
   /** The host the case runs as. Default `darwin`, on every machine. */
@@ -241,7 +240,7 @@ function storeWritesOf(frames: readonly StoreFrame[]): RecordedStoreWrite[] {
 }
 
 /** Plain, JSON-safe copy of a value; `undefined` becomes `null`. */
-export function plain(value: unknown): unknown {
+function plain(value: unknown): unknown {
   return value === undefined
     ? null
     : (JSON.parse(JSON.stringify(value)) as unknown)
