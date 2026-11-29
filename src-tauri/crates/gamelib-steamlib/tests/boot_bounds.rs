@@ -364,3 +364,39 @@ async fn a_pass_with_nothing_to_diff_reads_nothing() {
     assert!(reply.complete);
     assert!(!installed(&owner, "1000"), "1000 was not named");
 }
+
+#[tokio::test]
+async fn a_focus_pass_with_an_only_list_diffs_only_those_titles() {
+    // 89-17: one bridge root is one bottle, so a caller with several per-game bridge bottles scopes each pass to the
+    // titles that root holds. A title the list does not name is not decided against a root that cannot hold it.
+    let fx = Fixture::new(HostPlatform::Mac);
+    let shutdown = Shutdown::new();
+    let owner = open_three(&fx, &shutdown);
+    let script = ScriptedRoots::new(&["1000"]);
+
+    let mut scoped = ReconcileInput::new(roots_with_bottle(), ReconcileMode::Focus);
+    scoped.only = Some(vec!["2000".to_string()]);
+    let reply = owner.reconcile_with(script.clone(), scoped).await;
+    assert!(reply.complete && !reply.skipped);
+    assert!(!installed(&owner, "1000"), "1000 was not named");
+
+    let mut named = ReconcileInput::new(roots_with_bottle(), ReconcileMode::Focus);
+    named.only = Some(vec!["1000".to_string()]);
+    let reply = owner.reconcile_with(script.clone(), named).await;
+    assert!(reply.complete);
+    assert!(
+        installed(&owner, "1000"),
+        "1000 was named and its manifest is there"
+    );
+
+    // No list is the whole library, as before.
+    let fresh = open_three(&fx, &Shutdown::new());
+    let reply = fresh
+        .reconcile_with(
+            script,
+            ReconcileInput::new(roots_with_bottle(), ReconcileMode::Focus),
+        )
+        .await;
+    assert!(reply.complete);
+    assert!(installed(&fresh, "1000"));
+}

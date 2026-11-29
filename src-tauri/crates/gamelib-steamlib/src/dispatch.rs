@@ -301,7 +301,7 @@ enum WireReconcileMode {
 struct ReconcileArgs {
     roots: PollRoots,
     mode: WireReconcileMode,
-    /// The appIds a Refresh inserted: required for `afterRefresh`, ignored otherwise.
+    /// The appIds a Refresh inserted (required for `afterRefresh`); for the other modes, the only appIds to diff.
     #[serde(default)]
     app_ids: Option<Vec<String>>,
     in_flight: Vec<String>,
@@ -579,14 +579,24 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
             roots_ok(op, &a.roots)?;
             app_id_list(op, &a.in_flight)?;
             app_id_list(op, &a.bridge_allowlist)?;
+            let mut only = None;
             let mode = match a.mode {
-                WireReconcileMode::Boot => ReconcileMode::Boot,
-                WireReconcileMode::Focus => ReconcileMode::Focus,
-                WireReconcileMode::RestoreLocal => ReconcileMode::RestoreLocal,
                 WireReconcileMode::AfterRefresh => {
                     let ids = a.app_ids.ok_or_else(|| bad_args(op))?;
                     app_id_list(op, &ids)?;
                     ReconcileMode::AfterRefresh { app_ids: ids }
+                }
+                other => {
+                    // The list scopes the diff of a boot, focus or restore-local pass (89-17).
+                    if let Some(ids) = a.app_ids {
+                        app_id_list(op, &ids)?;
+                        only = Some(ids);
+                    }
+                    match other {
+                        WireReconcileMode::Boot => ReconcileMode::Boot,
+                        WireReconcileMode::Focus => ReconcileMode::Focus,
+                        _ => ReconcileMode::RestoreLocal,
+                    }
                 }
             };
             let owner = owner_for(op)?;
@@ -595,6 +605,7 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
                 mode,
                 in_flight: a.in_flight,
                 bridge_allowlist: a.bridge_allowlist,
+                only,
             };
             let reply = block_on_owner(op, &owner, owner.reconcile(input))?;
             Ok(reconcile_reply(reply))

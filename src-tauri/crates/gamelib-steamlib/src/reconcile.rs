@@ -100,6 +100,10 @@ pub struct ReconcileInput {
     /// The appIds on the bridge allowlist. The allowlist is the TS's; the metadata half of the
     /// bridge-authoritative rule is read here, from `steam_metadata`.
     pub bridge_allowlist: Vec<String>,
+    /// Diff only these appIds (every mode but `AfterRefresh`, which carries its own list). The caller names the
+    /// titles whose bridge root `roots` holds: one bridge root is one bottle, and a per-game bridge bottle's titles
+    /// must not be decided against another's (89-17). `None` diffs the whole library.
+    pub only: Option<Vec<String>>,
 }
 
 impl ReconcileInput {
@@ -109,6 +113,7 @@ impl ReconcileInput {
             mode,
             in_flight: Vec::new(),
             bridge_allowlist: Vec::new(),
+            only: None,
         }
     }
 }
@@ -442,10 +447,11 @@ impl Owner {
         }
 
         // The entries to diff, and nothing to read when there are none.
-        let wanted: Option<HashSet<&str>> = match &input.mode {
-            ReconcileMode::AfterRefresh { app_ids } => {
+        let wanted: Option<HashSet<&str>> = match (&input.mode, &input.only) {
+            (ReconcileMode::AfterRefresh { app_ids }, _) => {
                 Some(app_ids.iter().map(String::as_str).collect())
             }
+            (_, Some(only)) => Some(only.iter().map(String::as_str).collect()),
             _ => None,
         };
         let entries = self.snapshot().games;
