@@ -340,6 +340,28 @@ pub(crate) fn bundled_bridge_helper_path(app: &AppHandle) -> Option<PathBuf> {
     bridge_helper_path_for(&app_root, asset_dir, node_arch(), cfg!(target_os = "macos"))
 }
 
+/// Renders `n` through the catalog for the user's language and shows it, on a thread of its own: a slow
+/// OS call must never block a poll (or an owner op). The poll host and the Steam library owner's host
+/// both notify through this one function, so the two render alike.
+pub(crate) fn show_translated_notification(
+    app: &AppHandle,
+    profile: &SidecarProfile,
+    locales_dir: &std::path::Path,
+    n: Notification,
+) {
+    let app = app.clone();
+    let language = profile.language().unwrap_or_else(|| "en".to_string());
+    let locales = locales_dir.to_path_buf();
+    std::thread::spawn(move || {
+        let catalog = Catalog::load(&locales, &language);
+        let title = render_notify_text(&catalog, &n.title);
+        let body = render_notify_text(&catalog, &n.body);
+        if let Err(e) = show_notification(&app, Some(&title), Some(&body)) {
+            shell_eprintln!("[shell] steampoll notify failed: {e}");
+        }
+    });
+}
+
 /// Renders a notification text through the catalog (`Literal` passes through).
 fn render_notify_text(catalog: &Catalog, text: &NotifyText) -> String {
     match text {
@@ -404,18 +426,7 @@ impl PollHost for ShellPollHost {
     }
 
     fn notify(&self, n: Notification) {
-        let app = self.app.clone();
-        let language = self.profile.language().unwrap_or_else(|| "en".to_string());
-        let locales = self.locales_dir.clone();
-        // A slow OS call must never block a poll.
-        std::thread::spawn(move || {
-            let catalog = Catalog::load(&locales, &language);
-            let title = render_notify_text(&catalog, &n.title);
-            let body = render_notify_text(&catalog, &n.body);
-            if let Err(e) = show_notification(&app, Some(&title), Some(&body)) {
-                shell_eprintln!("[shell] steampoll notify failed: {e}");
-            }
-        });
+        show_translated_notification(&self.app, &self.profile, &self.locales_dir, n);
     }
 
     fn state_event(&self, ev: StateEvent) -> BoxFuture<AckReply> {

@@ -997,6 +997,17 @@ fn handle_exit(
                 }
             }),
         ),
+        // Phase 89 (89-13, D-12, T-89-23): the Steam library owner's last write, inside the bound this drain
+        // is handed; it overruns only when that write did not land, and then holds the drain open so the
+        // deadline line names `steamlib`. It does not rely on the `store` drain below, which runs beside it.
+        (
+            "steamlib",
+            Box::new(|bound| {
+                if steamlib_exit_flush(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
         // Phase 85 (FND-06): a store write in flight finishes inside the drain budget; one that
         // overruns it holds the drain open so the deadline line names `store`. No registrant is
         // held permanently: the host counts its own applies.
@@ -1921,6 +1932,9 @@ fn run_setup(
     install_steamcm_host(app.handle());
     // Phase 80 D-03/D-04/D-05: the poll host (webview emits, translated notifications, acked
     // state events) is installed before the sidecar is spawned.
+    // Phase 89 (89-13, D-21): the Steam library owner is opened first, on the store host, so the polls
+    // (switched over by 89-14) find it. One file read; no waiting, no process, no flag (D-16).
+    install_steamlib_owner(app.handle());
     install_steampoll_host(app.handle());
     // D-11/D-16: starts the running poll; returns at once.
     steampoll_boot();

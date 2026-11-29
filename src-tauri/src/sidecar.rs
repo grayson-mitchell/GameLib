@@ -445,6 +445,8 @@ pub(crate) fn start_reader(
                 // Sidecar bootstrapped; commands may already be queued and will now flow.
                 shell_eprintln!("[shell] sidecar signalled READY ({READY_SENTINEL})");
                 on_sidecar_ready_steampoll();
+                // Phase 89 (89-13): one full mirror frame, since any sent before this was dropped.
+                on_sidecar_ready_steamlib();
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {
