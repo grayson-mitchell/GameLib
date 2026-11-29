@@ -533,8 +533,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    // Phase 89 plan 12: 223 -> 224, steamlib_install_set.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(224)
+    // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* channels (the sixteen of the plan and steamlib_update_needs_pics).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(240)
     expect(router).not.toContain('_ =>')
   })
 
@@ -895,11 +895,27 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steampoll_uninstall_stop',
 
       // Phase 89 plan 12 (D-19) -- the Steam library owner's channels, pass-through arms into the
-      // Tauri-free `gamelib-steamlib` dispatch. No sidecar fallback; until plan 89-13 installs the owner
+      // Tauri-free `gamelib-steamlib` dispatch (seventeen ops). No sidecar fallback; until plan 89-13 installs the owner
       // each answers `{op}:no-owner`. PROVEN: `gamelib-steamlib` `tests/dispatch.rs` drives the op table
       // (reply shape, bad-args, no-owner) and `rustInvokeSchemas.test.ts` the zod schemas. NOT ATTEMPTED
       // here: a live rustInvoke round trip (no TS caller until 89-16).
       'steamlib_install_set',
+      'steamlib_apply_enrichment',
+      'steamlib_apply_refresh',
+      'steamlib_bridge_failed',
+      'steamlib_bridge_installed',
+      'steamlib_bridge_uninstalled',
+      'steamlib_install_clear',
+      'steamlib_mac_arch',
+      'steamlib_reconcile',
+      'steamlib_resume',
+      'steamlib_session_native',
+      'steamlib_snapshot',
+      'steamlib_uninstall_observe',
+      'steamlib_update_invalidate',
+      'steamlib_update_needs_pics',
+      'steamlib_update_observe',
+      'steamlib_update_set_estimate',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { SAFETY_TARGET_KINDS } from '../safety'
+import { steamGameInfoSchema } from './gameInfoSchema'
 import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
@@ -62,6 +63,22 @@ import {
   RUST_STEAMPOLL_UNINSTALL_START,
   RUST_STEAMPOLL_UNINSTALL_STOP,
   RUST_STEAMLIB_INSTALL_SET,
+  RUST_STEAMLIB_APPLY_ENRICHMENT,
+  RUST_STEAMLIB_APPLY_REFRESH,
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_MAC_ARCH,
+  RUST_STEAMLIB_RECONCILE,
+  RUST_STEAMLIB_RESUME,
+  RUST_STEAMLIB_SESSION_NATIVE,
+  RUST_STEAMLIB_SNAPSHOT,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE,
+  RUST_STEAMLIB_UPDATE_INVALIDATE,
+  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
+  RUST_STEAMLIB_UPDATE_OBSERVE,
+  RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -289,6 +306,51 @@ const steamlibAppId = z
   .refine((v) => /^\d{1,10}$/.test(v), 'appId: 1 to 10 digits')
 const steamlibText = (max: number) =>
   z.string().refine((v) => v.length <= max, `at most ${max} characters`)
+/** The most entries one Refresh, and the most appIds one list, carries. */
+const STEAMLIB_MAX_ENTRIES = 20000
+const steamlibAppIds = z
+  .array(steamlibAppId)
+  .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000 appIds')
+const steamlibAppArg = z.tuple([z.object({ appId: steamlibAppId }).strict()])
+const steamlibCount = z.number().int().min(0)
+// One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
+// an opaque value in the generated Args: the owner truncates every string and strips what the schema
+// does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
+const steamlibGame = steamGameInfoSchema.meta({
+  title: 'game',
+  'x-rust-value': true
+})
+// One candidate of an update detection pass, as `gamelib-steamlib`'s `UpdateObservation` decodes it.
+const steamlibObservation = z
+  .object({
+    appId: steamlibAppId,
+    kind: z.enum(['bridge', 'registered']),
+    candidate: z
+      .object({
+        steamappsDir: steamlibText(65536),
+        buildid: steamlibText(256),
+        targetBuildId: steamlibText(256).nullish(),
+        stateFlags: z.number().int().min(0).max(4294967295),
+        bytesToDownload: steamlibCount,
+        bytesDownloaded: steamlibCount,
+        scheduledAutoUpdate: steamlibCount,
+        betaKey: steamlibText(256).nullish()
+      })
+      .strict(),
+    pics: z
+      .object({
+        outcome: z.enum(['notAsked', 'answer', 'failed', 'timeout']),
+        branches: z
+          .unknown()
+          .meta({ title: 'branches', 'x-rust-value': true })
+          .optional()
+      })
+      .strict(),
+    steamNotRunning: z.boolean(),
+    force: z.boolean(),
+    nowMs: steamlibCount
+  })
+  .strict()
 const pollAppArg = z.tuple([z.object({ appId: z.string() }).strict()])
 
 // One pending adoption (Phase 81 D-07). The generated shell struct has no string-pattern or
@@ -742,7 +804,30 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMPOLL_UNINSTALL_STOP]: pollAppArg,
-  // ---- Steam library owner (Phase 89). Every appId is one to ten digits; strings are bounded.
+  // ---- Steam library owner (Phase 89). Every appId is one to ten digits; strings and lists are bounded.
+  [RUST_STEAMLIB_APPLY_ENRICHMENT]: z.tuple([
+    z.object({ appId: steamlibAppId, game: steamlibGame }).strict()
+  ]),
+  [RUST_STEAMLIB_APPLY_REFRESH]: z.tuple([
+    z
+      .object({
+        entries: z
+          .array(steamlibGame)
+          .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000'),
+        syncedAtMs: steamlibCount
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_BRIDGE_FAILED]: z.tuple([
+    z.object({ appId: steamlibAppId, op: z.enum(['mark', 'clear']) }).strict()
+  ]),
+  [RUST_STEAMLIB_BRIDGE_INSTALLED]: z.tuple([
+    z
+      .object({ appId: steamlibAppId, installPath: steamlibText(65536) })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: steamlibAppArg,
+  [RUST_STEAMLIB_INSTALL_CLEAR]: steamlibAppArg,
   [RUST_STEAMLIB_INSTALL_SET]: z.tuple([
     z
       .object({
@@ -751,6 +836,85 @@ export const rustInvokeArgs = {
         sizeOnDisk: steamlibText(256),
         buildid: steamlibText(256).optional(),
         source: pollSource
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_MAC_ARCH]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        op: z.enum(['check', 'verdict', 'seedKnownFix']),
+        source: pollSource.optional(),
+        verdict: z.enum(['32', '64']).optional(),
+        saysMac32: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_RECONCILE]: z.tuple([
+    z
+      .object({
+        roots: pollRoots,
+        mode: z.enum(['boot', 'focus', 'afterRefresh', 'restoreLocal']),
+        appIds: steamlibAppIds.optional(),
+        inFlight: steamlibAppIds,
+        bridgeAllowlist: steamlibAppIds.optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_RESUME]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        op: z.enum([
+          'markStarted',
+          'clear',
+          'markIncomplete',
+          'clearPending',
+          'surface'
+        ]),
+        targetSteamappsDir: steamlibText(65536).optional(),
+        installdir: steamlibText(65536).optional(),
+        installedAtStart: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_SESSION_NATIVE]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        // A run token is positive: 0 is ignored by the owner, so the wire refuses it.
+        token: z.number().int().min(1),
+        op: z.enum(['begin', 'end', 'aborted'])
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_SNAPSHOT]: z.tuple([z.object({}).strict().optional()]),
+  [RUST_STEAMLIB_UNINSTALL_OBSERVE]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        source: pollSource,
+        roots: pollRoots,
+        bridgeAuthoritative: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLIB_UPDATE_INVALIDATE]: steamlibAppArg,
+  [RUST_STEAMLIB_UPDATE_NEEDS_PICS]: z.tuple([steamlibObservation]),
+  [RUST_STEAMLIB_UPDATE_OBSERVE]: z.tuple([steamlibObservation]),
+  [RUST_STEAMLIB_UPDATE_SET_ESTIMATE]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        estimate: z
+          .object({
+            targetBuild: steamlibText(256),
+            downloadBytes: steamlibCount,
+            peakBytes: steamlibCount,
+            oldManifestAvailable: z.boolean(),
+            computedAt: steamlibCount
+          })
+          .strict()
       })
       .strict()
   ]),

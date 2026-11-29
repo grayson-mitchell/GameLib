@@ -894,6 +894,61 @@ export const RUST_STEAMPOLL_UNINSTALL_STOP = 'steampoll_uninstall_stop' as const
  */
 export const RUST_STEAMLIB_INSTALL_SET = 'steamlib_install_set' as const
 
+/** Rust-side channel name: `steamlib_apply_enrichment`. Merges an enriched game's owner_meta keys into the entry the owner holds. Args `{ appId, game }`. */
+export const RUST_STEAMLIB_APPLY_ENRICHMENT =
+  'steamlib_apply_enrichment' as const
+
+/** Rust-side channel name: `steamlib_apply_refresh`. Applies one Refresh result (at most 20000 entries) as one op and one frame. Args `{ entries, syncedAtMs }`; answers `{ rev, upserts, removed, needsReconcile }`. */
+export const RUST_STEAMLIB_APPLY_REFRESH = 'steamlib_apply_refresh' as const
+
+/** Rust-side channel name: `steamlib_bridge_failed`. Marks or clears an appId in the bridge-failed set. Args `{ appId, op: 'mark' | 'clear' }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
+export const RUST_STEAMLIB_BRIDGE_FAILED = 'steamlib_bridge_failed' as const
+
+/** Rust-side channel name: `steamlib_bridge_installed`. Marks a bridge install on an existing entry. Args `{ appId, installPath }`. */
+export const RUST_STEAMLIB_BRIDGE_INSTALLED =
+  'steamlib_bridge_installed' as const
+
+/** Rust-side channel name: `steamlib_bridge_uninstalled`. Clears a bridge install and sends the `done` status. Args `{ appId }`. */
+export const RUST_STEAMLIB_BRIDGE_UNINSTALLED =
+  'steamlib_bridge_uninstalled' as const
+
+/** Rust-side channel name: `steamlib_install_clear`. Marks an existing entry not installed anywhere. Args `{ appId }`. */
+export const RUST_STEAMLIB_INSTALL_CLEAR = 'steamlib_install_clear' as const
+
+/** Rust-side channel name: `steamlib_mac_arch`. The Mach-O arch group: `check` answers `{ needed }`, `verdict` and `seedKnownFix` answer `{ rev, entry }`. Args `{ appId, op: 'check' | 'verdict' | 'seedKnownFix', source?, verdict?, saysMac32? }`. */
+export const RUST_STEAMLIB_MAC_ARCH = 'steamlib_mac_arch' as const
+
+/** Rust-side channel name: `steamlib_reconcile`. Runs one bounded install-state reconcile (boot, focus, after a Refresh, restore-local). Args `{ roots, mode, appIds?, inFlight, bridgeAllowlist? }`; answers `{ rev, upserts, surfaced, flippedNative, complete, skipped }`. */
+export const RUST_STEAMLIB_RECONCILE = 'steamlib_reconcile' as const
+
+/** Rust-side channel name: `steamlib_resume`. Writes the resume breadcrumb group of an existing entry. Args `{ appId, op, targetSteamappsDir?, installdir?, installedAtStart? }`. */
+export const RUST_STEAMLIB_RESUME = 'steamlib_resume' as const
+
+/** Rust-side channel name: `steamlib_session_native`. Applies a native-install run token (begin, end, aborted). The token is a positive integer; a stale or out-of-order one moves nothing. Args `{ appId, token, op }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
+export const RUST_STEAMLIB_SESSION_NATIVE = 'steamlib_session_native' as const
+
+/** Rust-side channel name: `steamlib_snapshot`. The whole library and what rides with it at one rev: the sidecar's boot pull. Args `[]` or `[{}]`; answers `{ rev, games, syncedAt, bridgeFailed, updates }`. */
+export const RUST_STEAMLIB_SNAPSHOT = 'steamlib_snapshot' as const
+
+/** Rust-side channel name: `steamlib_uninstall_observe`. One look at an uninstall in progress. Args `{ appId, source, roots, bridgeAuthoritative? }`. */
+export const RUST_STEAMLIB_UNINSTALL_OBSERVE =
+  'steamlib_uninstall_observe' as const
+
+/** Rust-side channel name: `steamlib_update_invalidate`. Forgets an app's update state and PICS time. Args `{ appId }`; answers `{ rev, appId, state }`. */
+export const RUST_STEAMLIB_UPDATE_INVALIDATE =
+  'steamlib_update_invalidate' as const
+
+/** Rust-side channel name: `steamlib_update_needs_pics`. Whether the next detection pass has to ask PICS about an app. Args are the observation of `steamlib_update_observe`; answers `{ needsPics }`. */
+export const RUST_STEAMLIB_UPDATE_NEEDS_PICS =
+  'steamlib_update_needs_pics' as const
+
+/** Rust-side channel name: `steamlib_update_observe`. Decides one candidate of an update detection pass. Args `{ appId, kind, candidate, pics, steamNotRunning, force, nowMs }`; answers `{ rev, appId, state }`. */
+export const RUST_STEAMLIB_UPDATE_OBSERVE = 'steamlib_update_observe' as const
+
+/** Rust-side channel name: `steamlib_update_set_estimate`. Attaches an estimate to an app's update state. Args `{ appId, estimate }`; answers `{ rev, appId, state }`. */
+export const RUST_STEAMLIB_UPDATE_SET_ESTIMATE =
+  'steamlib_update_set_estimate' as const
+
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Each takes ONE object arg mirroring the crate's
@@ -2072,6 +2127,22 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMPOLL_UNINSTALL_START,
   RUST_STEAMPOLL_UNINSTALL_STOP,
   RUST_STEAMLIB_INSTALL_SET,
+  RUST_STEAMLIB_APPLY_ENRICHMENT,
+  RUST_STEAMLIB_APPLY_REFRESH,
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_MAC_ARCH,
+  RUST_STEAMLIB_RECONCILE,
+  RUST_STEAMLIB_RESUME,
+  RUST_STEAMLIB_SESSION_NATIVE,
+  RUST_STEAMLIB_SNAPSHOT,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE,
+  RUST_STEAMLIB_UPDATE_INVALIDATE,
+  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
+  RUST_STEAMLIB_UPDATE_OBSERVE,
+  RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2252,7 +2323,25 @@ export const RUST_STEAMPOLL_CHANNELS = [
 export type RustSteamPollChannel = (typeof RUST_STEAMPOLL_CHANNELS)[number]
 
 /** Phase 89: the Steam library owner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMLIB_CHANNELS = [RUST_STEAMLIB_INSTALL_SET] as const
+export const RUST_STEAMLIB_CHANNELS = [
+  RUST_STEAMLIB_APPLY_ENRICHMENT,
+  RUST_STEAMLIB_APPLY_REFRESH,
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_INSTALL_SET,
+  RUST_STEAMLIB_MAC_ARCH,
+  RUST_STEAMLIB_RECONCILE,
+  RUST_STEAMLIB_RESUME,
+  RUST_STEAMLIB_SESSION_NATIVE,
+  RUST_STEAMLIB_SNAPSHOT,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE,
+  RUST_STEAMLIB_UPDATE_INVALIDATE,
+  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
+  RUST_STEAMLIB_UPDATE_OBSERVE,
+  RUST_STEAMLIB_UPDATE_SET_ESTIMATE
+] as const
 
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 

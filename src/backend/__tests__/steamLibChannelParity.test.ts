@@ -1,0 +1,75 @@
+/**
+ * Phase 89 (plan 12): the gamelib-steamlib OPS, the RUST_STEAMLIB_* channel constants and the shell match
+ * arms must not drift, and no steamlib channel may fall back to the sidecar (D-19). Static reads only, no
+ * spawn.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defined } from 'backend/testUtils/indexed'
+import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
+import {
+  RUST_INVOKE_CHANNELS,
+  RUST_STEAMLIB_CHANNELS
+} from '../../common/types/sidecarTransport'
+
+const ROOT = join(__dirname, '..', '..', '..')
+const dispatchRs = readFileSync(
+  join(ROOT, 'src-tauri/crates/gamelib-steamlib/src/dispatch.rs'),
+  'utf8'
+)
+
+function extractOps(source: string): string[] {
+  const m = /pub const OPS:[^=]*=\s*&\[([^\]]*)\]/.exec(source)
+  if (!m) throw new Error('OPS not found')
+  return [...defined(m[1], 'OPS body').matchAll(/"([^"]+)"/g)].map((x) =>
+    defined(x[1], 'OPS entry')
+  )
+}
+
+function snakeToPascal(s: string): string {
+  return s
+    .split('_')
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join('')
+}
+
+const OPS = extractOps(dispatchRs)
+
+describe('steamlib channel parity (plan 89-12)', () => {
+  it('anti-vacuity: extraction found the ops and the extractor rejects a missing const', () => {
+    // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim).
+    expect(OPS).toHaveLength(17)
+    expect(() => extractOps('nothing here')).toThrow('OPS not found')
+  })
+
+  it('RUST_STEAMLIB_CHANNELS equals the crate OPS', () => {
+    expect([...RUST_STEAMLIB_CHANNELS].sort()).toEqual([...OPS].sort())
+  })
+
+  it('every steamlib channel is on the rustInvoke allowlist', () => {
+    for (const c of RUST_STEAMLIB_CHANNELS) {
+      expect(RUST_INVOKE_CHANNELS as readonly string[]).toContain(c)
+    }
+  })
+})
+
+describe('steamlib shell arms', () => {
+  const shell = readTauriShellProductionSource()
+
+  it('every op has exactly one router arm and one rpc handler, into the steamlib dispatch', () => {
+    for (const op of OPS) {
+      const variant = `RustInvokeChannel::${snakeToPascal(op)}`
+      const arm = new RegExp(
+        `${variant}\\s*=>\\s*(\\{\\s*)?rpc_${op}\\(args\\)`,
+        'g'
+      )
+      expect((shell.match(arm) ?? []).length).toBe(1)
+      expect(
+        (shell.match(new RegExp(`fn rpc_${op}\\(`, 'g')) ?? []).length
+      ).toBe(1)
+      expect(shell).toContain(
+        `gamelib_steamlib::dispatch::dispatch("${op}", args)`
+      )
+    }
+  })
+})

@@ -7,6 +7,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
+import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_HUMBLE_ACTION_CLOSE,
@@ -27,7 +28,24 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
-  RUST_STEAMLIB_INSTALL_SET
+  RUST_STEAMLIB_APPLY_ENRICHMENT,
+  RUST_STEAMLIB_APPLY_REFRESH,
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_CHANNELS,
+  RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_INSTALL_SET,
+  RUST_STEAMLIB_MAC_ARCH,
+  RUST_STEAMLIB_RECONCILE,
+  RUST_STEAMLIB_RESUME,
+  RUST_STEAMLIB_SESSION_NATIVE,
+  RUST_STEAMLIB_SNAPSHOT,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE,
+  RUST_STEAMLIB_UPDATE_INVALIDATE,
+  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
+  RUST_STEAMLIB_UPDATE_OBSERVE,
+  RUST_STEAMLIB_UPDATE_SET_ESTIMATE
 } from 'common/types/sidecarTransport'
 
 const fixture = (name: string): Record<string, unknown> =>
@@ -95,8 +113,9 @@ describe('rustInvokeArgs', () => {
     // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    // Phase 89 plan 12: 223 -> 224, steamlib_install_set (the first of the sixteen steamlib_* owner channels).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(224)
+    // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* owner channels (the sixteen of the plan and
+    // steamlib_update_needs_pics, which 89-10 added for 89-19's batched PICS shim).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(240)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -441,30 +460,219 @@ describe('rustInvokeArgs', () => {
     )
   })
 
-  it('accepts a steamlib_install_set call and rejects drift (Phase 89 plan 12)', () => {
-    const schema = rustInvokeArgs[RUST_STEAMLIB_INSTALL_SET]
-    const ok = {
+  describe('the steamlib_* owner channels (Phase 89 plan 12)', () => {
+    const roots = { steamRoot: '/steam', bottleSteamappsRoot: null }
+    const candidate = {
+      steamappsDir: '/steam/steamapps',
+      buildid: '100',
+      targetBuildId: null,
+      stateFlags: 4,
+      bytesToDownload: 0,
+      bytesDownloaded: 0,
+      scheduledAutoUpdate: 0,
+      betaKey: null
+    }
+    const observation = {
       appId: '730',
-      installPath: '/games/steamapps/common/Counter-Strike',
-      sizeOnDisk: '1048576',
-      source: 'native'
+      kind: 'registered',
+      candidate,
+      pics: { outcome: 'notAsked' },
+      steamNotRunning: false,
+      force: false,
+      nowMs: 1
     }
-    expect(schema.safeParse([ok]).success).toBe(true)
-    expect(schema.safeParse([{ ...ok, buildid: '9000' }]).success).toBe(true)
-    for (const bad of [
-      [],
-      [{}],
-      [{ ...ok, extra: 1 }],
-      [{ ...ok, appId: '' }],
-      [{ ...ok, appId: '12345678901' }],
-      [{ ...ok, appId: '73a' }],
-      [{ ...ok, installPath: 'x'.repeat(65537) }],
-      [{ ...ok, sizeOnDisk: '9'.repeat(257) }],
-      [{ ...ok, buildid: 'b'.repeat(257) }],
-      [{ ...ok, source: 'steam' }]
-    ]) {
-      expect(schema.safeParse(bad).success).toBe(false)
+    const game = {
+      runner: 'steam',
+      app_name: '730',
+      title: 'Counter-Strike',
+      art_cover: '',
+      art_square: '',
+      is_installed: false,
+      install: {},
+      canRunOffline: false
     }
+    const app = { appId: '730' }
+    // One accepted payload and one or more rejected ones per channel.
+    const table: Record<string, { ok: unknown[]; bad: unknown[][] }> = {
+      [RUST_STEAMLIB_APPLY_ENRICHMENT]: {
+        ok: [{ ...app, game }],
+        bad: [[{ ...app, game: { ...game, bogus: 1 } }], [{ ...app }]]
+      },
+      [RUST_STEAMLIB_APPLY_REFRESH]: {
+        ok: [{ entries: [game], syncedAtMs: 1 }],
+        bad: [
+          [{ entries: [{ ...game, bogus: 1 }], syncedAtMs: 1 }],
+          [{ entries: [game], syncedAtMs: -1 }],
+          [{ entries: [game], syncedAtMs: 1, extra: 1 }]
+        ]
+      },
+      [RUST_STEAMLIB_BRIDGE_FAILED]: {
+        ok: [{ ...app, op: 'mark' }],
+        bad: [[{ ...app, op: 'toggle' }], [{ appId: 'x', op: 'mark' }]]
+      },
+      [RUST_STEAMLIB_BRIDGE_INSTALLED]: {
+        ok: [{ ...app, installPath: '/bottle/730' }],
+        bad: [[{ ...app }], [{ ...app, installPath: 'p'.repeat(65537) }]]
+      },
+      [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: {
+        ok: [app],
+        bad: [[{ appId: '1234567890123' }], [{ ...app, extra: 1 }]]
+      },
+      [RUST_STEAMLIB_INSTALL_CLEAR]: {
+        ok: [app],
+        bad: [[{ appId: '' }], [{ ...app, extra: 1 }]]
+      },
+      [RUST_STEAMLIB_MAC_ARCH]: {
+        ok: [
+          { ...app, op: 'check', source: 'native' },
+          { ...app, op: 'verdict', verdict: '64' },
+          { ...app, op: 'seedKnownFix', saysMac32: true }
+        ],
+        bad: [[{ ...app, op: 'verdict', verdict: '16' }], [{ ...app, op: 'x' }]]
+      },
+      [RUST_STEAMLIB_RECONCILE]: {
+        ok: [
+          { roots, mode: 'boot', inFlight: [] },
+          { roots, mode: 'afterRefresh', appIds: ['1'], inFlight: ['2'] },
+          { roots, mode: 'focus', inFlight: [], bridgeAllowlist: ['730'] }
+        ],
+        bad: [
+          [{ roots, mode: 'sometimes', inFlight: [] }],
+          [{ roots, mode: 'boot' }],
+          [{ roots, mode: 'boot', inFlight: ['not-a-number'] }],
+          [{ roots, mode: 'boot', inFlight: Array(20001).fill('1') }]
+        ]
+      },
+      [RUST_STEAMLIB_RESUME]: {
+        ok: [
+          { ...app, op: 'clear' },
+          {
+            ...app,
+            op: 'markStarted',
+            targetSteamappsDir: '/steamapps',
+            installdir: 'Game',
+            installedAtStart: false
+          }
+        ],
+        bad: [[{ ...app, op: 'resume' }], [{ ...app, op: 'clear', extra: 1 }]]
+      },
+      [RUST_STEAMLIB_SESSION_NATIVE]: {
+        ok: [{ ...app, token: 1, op: 'begin' }],
+        bad: [
+          [{ ...app, token: 0, op: 'begin' }],
+          [{ ...app, token: 1.5, op: 'begin' }],
+          [{ ...app, token: 1, op: 'finish' }]
+        ]
+      },
+      [RUST_STEAMLIB_SNAPSHOT]: {
+        ok: [{}],
+        bad: [[{ extra: 1 }], [{}, {}]]
+      },
+      [RUST_STEAMLIB_UNINSTALL_OBSERVE]: {
+        ok: [
+          { ...app, source: 'bottle', roots },
+          { ...app, source: 'native', roots, bridgeAuthoritative: true }
+        ],
+        bad: [
+          [{ ...app, source: 'steam', roots }],
+          [{ ...app, source: 'native' }]
+        ]
+      },
+      [RUST_STEAMLIB_UPDATE_INVALIDATE]: {
+        ok: [app],
+        bad: [[{ appId: '12a' }], [{}]]
+      },
+      [RUST_STEAMLIB_UPDATE_NEEDS_PICS]: {
+        ok: [observation],
+        bad: [
+          [{ ...observation, kind: 'native' }],
+          [{ ...observation, force: 1 }]
+        ]
+      },
+      [RUST_STEAMLIB_UPDATE_OBSERVE]: {
+        ok: [
+          observation,
+          { ...observation, pics: { outcome: 'answer', branches: {} } }
+        ],
+        bad: [
+          [{ ...observation, pics: { outcome: 'maybe' } }],
+          [{ ...observation, candidate: { ...candidate, stateFlags: -1 } }],
+          [
+            {
+              ...observation,
+              candidate: { ...candidate, buildid: 'b'.repeat(257) }
+            }
+          ]
+        ]
+      },
+      [RUST_STEAMLIB_UPDATE_SET_ESTIMATE]: {
+        ok: [
+          {
+            ...app,
+            estimate: {
+              targetBuild: '101',
+              downloadBytes: 1,
+              peakBytes: 2,
+              oldManifestAvailable: true,
+              computedAt: 3
+            }
+          }
+        ],
+        bad: [[{ ...app, estimate: { targetBuild: '101' } }], [{ ...app }]]
+      }
+    }
+
+    it('has a case for every channel but steamlib_install_set, which has its own', () => {
+      expect(Object.keys(table).sort()).toEqual(
+        RUST_STEAMLIB_CHANNELS.filter(
+          (c) => c !== RUST_STEAMLIB_INSTALL_SET
+        ).sort()
+      )
+    })
+
+    it.each(Object.keys(table))(
+      '%s accepts a valid call and rejects drift',
+      (channel) => {
+        const schema = rustInvokeArgs[channel as keyof typeof rustInvokeArgs]
+        const { ok, bad } = defined(table[channel], channel)
+        for (const payload of ok) {
+          expect(schema.safeParse([payload]).success).toBe(true)
+        }
+        for (const args of bad) {
+          expect(schema.safeParse(args).success).toBe(false)
+        }
+        // An empty argument list is never a valid call, except a snapshot's.
+        expect(schema.safeParse([]).success).toBe(
+          channel === RUST_STEAMLIB_SNAPSHOT
+        )
+      }
+    )
+
+    it('accepts a steamlib_install_set call and rejects drift', () => {
+      const schema = rustInvokeArgs[RUST_STEAMLIB_INSTALL_SET]
+      const ok = {
+        appId: '730',
+        installPath: '/games/steamapps/common/Counter-Strike',
+        sizeOnDisk: '1048576',
+        source: 'native'
+      }
+      expect(schema.safeParse([ok]).success).toBe(true)
+      expect(schema.safeParse([{ ...ok, buildid: '9000' }]).success).toBe(true)
+      for (const bad of [
+        [],
+        [{}],
+        [{ ...ok, extra: 1 }],
+        [{ ...ok, appId: '' }],
+        [{ ...ok, appId: '12345678901' }],
+        [{ ...ok, appId: '73a' }],
+        [{ ...ok, installPath: 'x'.repeat(65537) }],
+        [{ ...ok, sizeOnDisk: '9'.repeat(257) }],
+        [{ ...ok, buildid: 'b'.repeat(257) }],
+        [{ ...ok, source: 'steam' }]
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
   })
 
   it.each([...RUST_INVOKE_CHANNELS])(
