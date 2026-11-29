@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use gamelib_core::clock::Clock;
 use gamelib_info::cache_view::CacheView;
-use gamelib_steamlib::owner::{HostPlatform, Owner, OwnerHost};
+use gamelib_steamlib::owner::{HostPlatform, KnownFixReport, Owner, OwnerHost};
 use gamelib_steamlib::persist::{STEAM_LIBRARY, STEAM_SYNC};
 use gamelib_steampoll::host::Notification;
 use gamelib_store::atomic::write_atomic;
@@ -43,6 +43,10 @@ impl Clock for FixedClock {
 /// An `OwnerHost` that records what it is given.
 pub struct Recording {
     pub emits: Mutex<Vec<(String, Vec<Value>)>>,
+    /// One-way frames to the sidecar, in order.
+    pub frames: Mutex<Vec<(String, Vec<Value>)>>,
+    /// Known-fix reports, in order.
+    pub reports: Mutex<Vec<KnownFixReport>>,
     pub notes: Mutex<Vec<Notification>>,
     pub logs: Mutex<Vec<String>>,
     pub platform: HostPlatform,
@@ -52,6 +56,8 @@ impl Recording {
     pub fn new(platform: HostPlatform) -> Arc<Recording> {
         Arc::new(Recording {
             emits: Mutex::new(Vec::new()),
+            frames: Mutex::new(Vec::new()),
+            reports: Mutex::new(Vec::new()),
             notes: Mutex::new(Vec::new()),
             logs: Mutex::new(Vec::new()),
             platform,
@@ -59,6 +65,12 @@ impl Recording {
     }
     pub fn take_emits(&self) -> Vec<(String, Vec<Value>)> {
         std::mem::take(&mut *self.emits.lock().unwrap())
+    }
+    pub fn take_frames(&self) -> Vec<(String, Vec<Value>)> {
+        std::mem::take(&mut *self.frames.lock().unwrap())
+    }
+    pub fn take_reports(&self) -> Vec<KnownFixReport> {
+        std::mem::take(&mut *self.reports.lock().unwrap())
     }
     pub fn log_lines(&self) -> Vec<String> {
         self.logs.lock().unwrap().clone()
@@ -71,6 +83,15 @@ impl OwnerHost for Recording {
     }
     fn notify(&self, n: Notification) {
         self.notes.lock().unwrap().push(n);
+    }
+    fn send_frame(&self, channel: &str, args: Vec<Value>) {
+        self.frames
+            .lock()
+            .unwrap()
+            .push((channel.to_string(), args));
+    }
+    fn report_known_fix(&self, report: KnownFixReport) {
+        self.reports.lock().unwrap().push(report);
     }
     fn host_platform(&self) -> HostPlatform {
         self.platform
@@ -331,6 +352,23 @@ impl OwnerHost for Timeline {
         self.events.lock().unwrap().push((
             "notification:show".to_string(),
             vec![serde_json::json!({"title": text(&n.title), "body": text(&n.body)})],
+        ));
+    }
+    fn send_frame(&self, channel: &str, args: Vec<Value>) {
+        self.events
+            .lock()
+            .unwrap()
+            .push((format!("frame:{channel}"), args));
+    }
+    fn report_known_fix(&self, report: KnownFixReport) {
+        self.events.lock().unwrap().push((
+            "knownFixReport".to_string(),
+            vec![serde_json::json!({
+                "appId": report.app_id,
+                "key": report.key,
+                "op": report.op.as_str(),
+                "detector": report.detector,
+            })],
         ));
     }
     fn host_platform(&self) -> HostPlatform {

@@ -18,6 +18,8 @@ use gamelib_steamlib::entry::STRING_MAX_CODE_POINTS;
 use gamelib_steamlib::groups::{AcfSource, InstallFields, ResumeOp};
 use gamelib_steamlib::owner::HostPlatform;
 use gamelib_steamlib::persist::PersistClass;
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::StateSink;
 use gamelib_store::json::{Json, Obj};
 use serde_json::Value;
 
@@ -86,8 +88,18 @@ fn is_install_case(case: &Json) -> bool {
         .all(|s| INSTALL_KINDS.contains(&jstr(s.get("input").expect("input"), "kind")))
 }
 
+/// The event a step's input is, as the poll sends it.
+fn event_of(input: &Json) -> StateEvent {
+    serde_json::from_value(input.to_value()).expect("a state event")
+}
+
 /// Replays one case. Returns the number of steps compared.
-fn replay_case(id: &str, case: &Json, is_delta: bool, handle: tokio::runtime::Handle) -> usize {
+async fn replay_case(
+    id: &str,
+    case: &Json,
+    is_delta: bool,
+    handle: tokio::runtime::Handle,
+) -> usize {
     let platform = if id.contains("linux-host") {
         HostPlatform::Linux
     } else {
@@ -119,7 +131,8 @@ fn replay_case(id: &str, case: &Json, is_delta: bool, handle: tokio::runtime::Ha
             }
             match kind {
                 "installed" => {
-                    owner.install_set(app_id, &fields_of(input), PersistClass::Coalesced);
+                    // Through the trait the polls call; the reply is checked in the full replay.
+                    let _ = owner.apply(event_of(input)).await;
                 }
                 "uninstalled" => match input.get("survivor") {
                     Some(survivor @ Json::Obj(_)) => {
@@ -224,7 +237,7 @@ async fn golden_poll_events_install_kinds_replay_entry_emits_and_bytes() {
         if is_delta {
             deltas_seen += 1;
         }
-        let steps = replay_case(id, case, is_delta, tokio::runtime::Handle::current());
+        let steps = replay_case(id, case, is_delta, tokio::runtime::Handle::current()).await;
         assert_eq!(
             steps,
             jarr(case, "steps").len(),
@@ -254,7 +267,7 @@ async fn golden_poll_events_install_incomplete_cases_replay_through_the_resume_g
         resume_cases.len()
     );
     for (id, case) in &resume_cases {
-        let steps = replay_case(id, case, false, tokio::runtime::Handle::current());
+        let steps = replay_case(id, case, false, tokio::runtime::Handle::current()).await;
         assert_eq!(
             steps,
             jarr(case, "steps").len(),

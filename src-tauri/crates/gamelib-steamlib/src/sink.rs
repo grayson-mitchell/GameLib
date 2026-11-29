@@ -1,0 +1,125 @@
+//! The in-process sink: the library owner as the polls see it (89-11, D-10, SC3).
+//!
+//! `impl StateSink for Owner` applies each [`StateEvent`] the sidecar's `steamPollStateEvent` handler
+//! applied, through the field-group ops, and answers with the [`ApplyOutcome`] the poll reads instead of
+//! the sidecar's ack. The work is done when `apply` is called, not when its future is polled, so an event
+//! applied and then dropped is still applied, and the entry is pushed before the future resolves (the
+//! D-05 order: the poll's own status and notification follow the push).
+//!
+//! The owner has no `seq`: the polls call it in process, so there is no replay to guard against, and the
+//! TS handler's last-applied-seq map is not carried.
+
+use serde_json::Value;
+
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::{ApplyOutcome, BoxFuture, PollRun, PollRunKind, StateSink};
+use gamelib_store::json::Json;
+
+use crate::groups::{AcfSource, InstallFields, ResumeOp};
+use crate::owner::Owner;
+use crate::persist::PersistClass;
+use crate::runs::{RunKind, RunToken};
+
+fn run_kind(kind: PollRunKind) -> RunKind {
+    match kind {
+        PollRunKind::Install => RunKind::Install,
+        PollRunKind::Update => RunKind::Update,
+        PollRunKind::Uninstall => RunKind::Uninstall,
+    }
+}
+
+impl Owner {
+    /// The entry's current title; empty when there is no entry or it holds no string title (the TS
+    /// `library.get(appId)?.title ?? ''`).
+    fn title_of(&self, app_id: &str) -> String {
+        self.get(app_id)
+            .as_ref()
+            .and_then(|e| e.get("title"))
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_string()
+    }
+
+    /// Applies one event, synchronously.
+    fn apply_event(&self, ev: StateEvent) -> ApplyOutcome {
+        let class = PersistClass::Coalesced;
+        let app_id = ev.app_id().to_string();
+        let mut mac_arch_check = false;
+        match ev {
+            StateEvent::Installed {
+                source,
+                install_path,
+                size_on_disk,
+                buildid,
+                ..
+            } => {
+                let source = AcfSource::parse(&source);
+                let fields = InstallFields {
+                    install_path,
+                    size_on_disk,
+                    buildid,
+                    source,
+                };
+                self.install_set(&app_id, &fields, class);
+                // The Mach-O check lands with the Mac arch group (89-11 task 2).
+                mac_arch_check = false;
+            }
+            StateEvent::InstallIncomplete { .. } => {
+                self.resume(&app_id, ResumeOp::MarkIncomplete);
+            }
+            StateEvent::UpdateDone { .. }
+            | StateEvent::Uninstalled { .. }
+            | StateEvent::BridgeUninstalled { .. }
+            | StateEvent::ForcedWindowsViaBottleCleared { .. }
+            | StateEvent::MacArchVerdict { .. }
+            | StateEvent::AdoptionState { .. } => {}
+        }
+        ApplyOutcome {
+            title: self.title_of(&app_id),
+            mac_arch_check,
+        }
+    }
+}
+
+impl StateSink for Owner {
+    fn apply(&self, ev: StateEvent) -> BoxFuture<ApplyOutcome> {
+        let outcome = self.apply_event(ev);
+        Box::pin(async move { outcome })
+    }
+
+    fn emit_status(&self, run: PollRun, args: Vec<Value>) {
+        let status = args.first().and_then(|a| {
+            Some((
+                a.get("appName")?.as_str()?.to_string(),
+                a.get("status")?.as_str()?.to_string(),
+            ))
+        });
+        let token = RunToken {
+            kind: run_kind(run.kind),
+            gen: run.gen,
+        };
+        {
+            let mut st = self.inner.lock();
+            if let Some((app_id, status)) = &status {
+                // Generations come from one counter, so a newer one is a newer run. An older one must
+                // not replace the run that superseded it: its statuses are the late ones to drop.
+                let adopt = st.runs.current(app_id).map_or(true, |c| run.gen > c.gen);
+                if adopt {
+                    st.runs.begin_run_with(app_id, token);
+                }
+                if !st.runs.status(app_id, token, status) {
+                    return;
+                }
+            }
+            st.effects.push_back(crate::owner::Effect::Emit {
+                channel: "gameStatusUpdate",
+                args,
+            });
+        }
+        self.kick();
+    }
+
+    fn native_in_flight(&self, app_id: &str) -> bool {
+        Owner::native_in_flight(self, app_id)
+    }
+}

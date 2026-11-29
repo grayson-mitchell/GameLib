@@ -52,12 +52,45 @@ impl HostPlatform {
     }
 }
 
+/// What a known-fix report does to the shared catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnownFixOp {
+    Add,
+    Remove,
+}
+
+impl KnownFixOp {
+    /// The report's `op` text.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            KnownFixOp::Add => "add",
+            KnownFixOp::Remove => "remove",
+        }
+    }
+}
+
+/// One detected-fix report the owner asks the shell to send (Phase 57 detectors). It carries the appId,
+/// the key, the op and the detector, and nothing else (T-89-17): whether it leaves the machine is the
+/// shell's `shareDetectedFixes` check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownFixReport {
+    pub app_id: String,
+    pub key: &'static str,
+    pub op: KnownFixOp,
+    pub detector: &'static str,
+}
+
 /// What the owner needs from the shell. Effects reach it in order, never under the owner's lock.
 pub trait OwnerHost: Send + Sync + 'static {
     /// Emit a webview message on `channel` (`pushGameToLibrary`, `gameStatusUpdate`).
     fn emit_frontend(&self, channel: &str, args: Vec<Value>);
     /// Show a notification.
     fn notify(&self, n: Notification);
+    /// Send a one-way frame to the sidecar on `channel` (`steamMacArchVerdict`, `steamAdoptionState`): no
+    /// ack, no retry, no outbox (D-27).
+    fn send_frame(&self, channel: &str, args: Vec<Value>);
+    /// Hand the shell a detected-fix report. Fire and forget: the shell gates it on the user's setting.
+    fn report_known_fix(&self, report: KnownFixReport);
     /// The OS a native install is reported for.
     fn host_platform(&self) -> HostPlatform {
         HostPlatform::current()
@@ -84,6 +117,12 @@ pub(crate) enum Effect {
         args: Vec<Value>,
     },
     Notify(Notification),
+    /// A one-way frame to the sidecar.
+    Frame {
+        channel: &'static str,
+        args: Vec<Value>,
+    },
+    KnownFix(KnownFixReport),
 }
 
 pub(crate) struct Slot {
@@ -373,6 +412,25 @@ impl Owner {
         self.kick();
     }
 
+    /// Queues a one-way frame to the sidecar in the same order (a frame follows the push it explains).
+    pub fn send_frame(&self, channel: &'static str, args: Vec<Value>) {
+        self.inner
+            .lock()
+            .effects
+            .push_back(Effect::Frame { channel, args });
+        self.kick();
+    }
+
+    /// Queues a detected-fix report in the same order (a report follows the push of the entry that
+    /// proved it).
+    pub fn report_known_fix(&self, report: KnownFixReport) {
+        self.inner
+            .lock()
+            .effects
+            .push_back(Effect::KnownFix(report));
+        self.kick();
+    }
+
     /// Records the time of a Refresh. Persisted with the next write, as `steam_sync.json`'s `syncedAt`.
     pub fn set_synced_at(&self, ms: u64) {
         let mut st = self.inner.lock();
@@ -548,7 +606,7 @@ impl Owner {
     }
 
     /// Delivers queued effects in order, on the calling thread, unless another thread already is.
-    fn kick(&self) {
+    pub(crate) fn kick(&self) {
         {
             let mut st = self.inner.lock();
             if st.draining || st.effects.is_empty() {
@@ -575,6 +633,8 @@ impl Owner {
             match effect {
                 Effect::Emit { channel, args } => self.inner.host.emit_frontend(channel, args),
                 Effect::Notify(n) => self.inner.host.notify(n),
+                Effect::Frame { channel, args } => self.inner.host.send_frame(channel, args),
+                Effect::KnownFix(report) => self.inner.host.report_known_fix(report),
             }
         }
     }

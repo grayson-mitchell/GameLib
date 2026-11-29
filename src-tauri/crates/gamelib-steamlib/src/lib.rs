@@ -54,4 +54,5 @@ pub mod reconcile;
 pub mod refresh;
 pub mod runs;
 pub mod session;
+pub mod sink;
 pub mod updates;
