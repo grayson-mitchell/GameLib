@@ -1198,7 +1198,7 @@ Plans:
   3. Installing, updating and launching a Steam game still moves its state correctly with no stale write-back
   4. `steamPollEventRegistration.ts` and the TS poll remnants and their sidecar registrations are deleted in this phase
 
-**Plans:** 19/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
+**Plans:** 20/21 plans executed in 17 waves; planned 2026-11-28, revised 2026-11-29 so every plan fits the 100k smart-zone budget (89-13 and 89-17 each split in two)
 
 Plans:
 **Wave 1**
@@ -1251,7 +1251,7 @@ Plans:
 - [x] 89-19-PLAN.md — update-cache and Mac arch writers to shims (badges stay pulled, D-31); the repo-wide write ban
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 89-20-PLAN.md — steam_library/steam_sync TS mirrors deleted; read-only mirror; the 82-STATE-OWNERSHIP amendment; closes the A11 window
+- [x] 89-20-PLAN.md — steam_library/steam_sync TS mirrors deleted; read-only mirror; the 82-STATE-OWNERSHIP amendment; closes the A11 window
 
 **Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 89-21-PLAN.md — D-25 census (D-30 survivors), design records, ROADMAP SC1/SC4 wording, D-20 sweep and the full gate

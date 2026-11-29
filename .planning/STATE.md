@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-19-PLAN.md
-last_updated: "2026-11-29T07:04:10.018Z"
+stopped_at: Completed 89-20-PLAN.md
+last_updated: "2026-11-29T07:10:18.906Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: a526a049aa4cc1751996d751059c3bcf03e80eed
+state_head: f92ee899f54277b7cd9e2e6f6e0ed18614492096
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 20 of 21
+Plan: 21 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -618,6 +618,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P17 | 3 h | 3 tasks | 22 files |
 | Phase 89 P18 | 2 h | 3 tasks | 24 files |
 | Phase 89 P19 | 120 min | 3 tasks | 33 files |
+| Phase 89 P20 | 25 min | 3 tasks | 49 files |
 
 ## Accumulated Context
 
@@ -1414,6 +1415,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-18: markBridgeFailedThisSession/clearBridgeFailedThisSession are awaited functions over deps that log and swallow an unreachable owner, so a terminal failure branch still reaches its user-facing step
 - [Phase 89]: 89-19: an owner-held cache the TS consulted is consulted through a read shim (steamlibUpdateNeedsPics) before the one batched PICS call; the update badge keeps its pull and reads mirror.updateState (D-31) — Without it every pass would ask PICS about every bridge app, because the TTL cache is the owner's now; the update wrappers (invalidate, record estimate) log and swallow a rejection since they run after the work is done.
 - [Phase 89]: 89-19: verifyMacArchGroundTruth is check, probe, verdict and never prompts; the steamMacArchVerdict listener is the only i386 prompt (T-89-34). No non-test file writes owner state, enforced repo-wide by steamLibPortComplete — Rust sends the verdict frame and the known-fix report itself; the last TS writers are gone, and A11 (no live run) stays open until 89-20 moves the last TS store readers to the mirror.
+- [Phase 89]: 89-20: steam_library and steam_sync have no TS store; every reader reads the library mirror, which has no writer besides applyFrame, applySnapshot and applyReply (pinned by @ts-expect-error and steamLibPortComplete). Humble's Steam gate reads it through an injected steamLibraryGames reader (survivor row, deleted 94). steam_metadata moves 89 -> 97 and macArchStore 89 -> 92 in the ownership table and the schedule test together. The A11 no-live-run window is closed; the first live run is the Phase 90 gate (D-14).
 
 ### Pending Todos
 
@@ -1725,8 +1727,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T06:48:24.356Z
-Stopped at: Completed 89-19-PLAN.md
+Last session: 2026-11-29T07:10:12.636Z
+Stopped at: Completed 89-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
