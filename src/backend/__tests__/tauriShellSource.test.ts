@@ -5630,23 +5630,32 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(code).toContain('on_sidecar_eof_steampoll();')
   })
 
-  test('handle_exit drains depot, steamcm, steampoll and store before the children stage signals the sidecar (Phase 83, D-12; Phase 85 adds store)', () => {
+  test('handle_exit drains depot, steamcm, steampoll, steamlib and store before the children stage signals the sidecar (Phase 83, D-12; Phase 85 adds store; Phase 89 adds steamlib)', () => {
     const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
     const depot = body.indexOf('"depot"')
     const steamcm = body.indexOf('"steamcm"')
     const steampoll = body.indexOf('"steampoll"')
+    const steamlib = body.indexOf('"steamlib"')
     const store = body.indexOf('"store"')
-    for (const at of [depot, steamcm, steampoll, store])
+    for (const at of [depot, steamcm, steampoll, steamlib, store])
       expect(at).toBeGreaterThan(-1)
     // Each named drain runs its own subsystem's exit call with the drain bound it is handed.
     const cancel = body.indexOf('cancel_all_and_wait(bound)')
     const cm = body.indexOf('steamcm_exit_shutdown(bound)')
     const poll = body.indexOf('steampoll_exit_shutdown(bound)')
+    const libDrain = body.indexOf('steamlib_exit_flush(bound)')
     const storeDrain = body.indexOf('store_boot::drain(bound)')
     expect(cancel).toBeGreaterThan(depot)
     expect(cm).toBeGreaterThan(steamcm)
     expect(poll).toBeGreaterThan(steampoll)
+    expect(libDrain).toBeGreaterThan(steamlib)
     expect(storeDrain).toBeGreaterThan(store)
+    // The owner's last write overruns the drain only when it did not land inside the bound, and then
+    // holds the drain open so the deadline line names `steamlib` (T-89-23); it takes the bound it is
+    // handed and does not lean on the `store` drain that runs beside it.
+    expect(body.slice(libDrain, body.indexOf('}),', libDrain))).toContain(
+      'hold_exit_drain_open()'
+    )
     // An in-flight store write that overruns the drain holds it open, like every other drain, so
     // the one deadline line names `store` (T-85-21).
     expect(body.slice(storeDrain, body.indexOf('}),', storeDrain))).toContain(
@@ -5660,7 +5669,9 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     const run = body.search(
       /run_exit\(global\(\),\s*ExitBudget::DEFAULT,\s*drains,\s*children,\s*finish\s*\)/
     )
-    expect(children).toBeGreaterThan(Math.max(cancel, cm, poll, storeDrain))
+    expect(children).toBeGreaterThan(
+      Math.max(cancel, cm, poll, libDrain, storeDrain)
+    )
     expect(sidecar).toBeGreaterThan(children)
     expect(helpers).toBeGreaterThan(sidecar)
     expect(run).toBeGreaterThan(helpers)
@@ -5704,6 +5715,23 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     // The old per-subsystem lines carried the same phrase and would muddy the overrun scoring.
     expect(code).not.toContain('jobs still running at exit deadline')
     expect(code).not.toContain('polls still running at exit deadline')
+  })
+
+  test('the Steam library owner is installed before the poll host, and READY resends its mirror (Phase 89, D-21)', () => {
+    const code = loadMainRsCode(readTauriShellProductionSource())
+    const owner = code.indexOf('install_steamlib_owner(app.handle());')
+    const pollHost = code.indexOf('install_steampoll_host(app.handle());')
+    const spawn = code.indexOf('spawn_sidecar_state(app, store_boot_env')
+    expect(owner).toBeGreaterThan(-1)
+    expect(pollHost).toBeGreaterThan(owner)
+    expect(spawn).toBeGreaterThan(pollHost)
+    // One call each: a second install site would be a second owner.
+    expect(code.split('install_steamlib_owner(app.handle());').length - 1).toBe(
+      1
+    )
+    // The READY branch resends one full frame beside the poll hook, which keeps its outbox replay.
+    expect(code).toContain('on_sidecar_ready_steamlib();')
+    expect(code).toContain('on_sidecar_ready_steampoll();')
   })
 
   test('steampoll_boot runs after the host install and before spawn_sidecar_state', () => {
