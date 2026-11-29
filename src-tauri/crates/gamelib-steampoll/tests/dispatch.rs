@@ -4,7 +4,7 @@
 
 use gamelib_steampoll::dispatch::{dispatch, facade, OPS};
 use gamelib_steampoll::profile::{Platform, SidecarProfile};
-use gamelib_steampoll::testing::{FakeClock, RecordingHost, ScriptedRunner};
+use gamelib_steampoll::testing::{FakeClock, RecordingHost, RecordingSink, ScriptedRunner};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -25,6 +25,7 @@ fn install(home: &std::path::Path) -> Arc<RecordingHost> {
         Arc::new(ScriptedRunner::default()),
         Arc::new(FakeClock::new(1_700_000_000_000)),
         profile,
+        Arc::new(RecordingSink::new(&host)),
     );
     host
 }
@@ -307,7 +308,7 @@ fn install_ops_drive_the_registry_and_status() {
         .as_u64()
         .unwrap();
     assert_eq!(b, a + 1);
-    assert!(facade::registry().is_some() && facade::outbox().is_some());
+    assert!(facade::registry().is_some() && facade::current().is_some());
 }
 
 #[test]
@@ -390,6 +391,7 @@ fn strict_running_read_errors_without_a_profile_home() {
         Arc::new(ScriptedRunner::default()),
         Arc::new(FakeClock::new(0)),
         SidecarProfile::resolve(Platform::current(), "/fake", &|_| None),
+        Arc::new(RecordingSink::new(&host)),
     );
     let e = dispatch("steampoll_read_running_app_id", &[json!({"strict": true})])
         .expect_err("strict with no home must refuse");

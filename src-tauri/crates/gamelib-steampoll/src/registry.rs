@@ -33,7 +33,6 @@ struct Inner {
     map: Mutex<HashMap<Key, Entry>>,
     next_id: AtomicU64,
     notice_seq: AtomicU64,
-    event_seq: AtomicU64,
 }
 
 #[derive(Clone)]
@@ -50,6 +49,15 @@ pub struct PollGuard {
     key: Key,
     id: u64,
     done: watch::Sender<bool>,
+}
+
+impl PollGuard {
+    /// The poll's run generation (D-29): positive, and unique per registration across every kind of
+    /// poll, so a later registration is always the greater number. The run ledger compares these
+    /// to tell a newer run from a late one.
+    pub fn id(&self) -> u64 {
+        self.id
+    }
 }
 
 impl Drop for PollGuard {
@@ -79,7 +87,6 @@ impl Registry {
                 map: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(0),
                 notice_seq: AtomicU64::new(0),
-                event_seq: AtomicU64::new(0),
             }),
         }
     }
@@ -135,7 +142,7 @@ impl Registry {
     ) -> (CancellationToken, PollGuard) {
         let token = CancellationToken::new();
         let (tx, rx) = watch::channel(false);
-        let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let key = (kind, app_id.to_string());
         map.insert(
             key.clone(),
@@ -220,11 +227,6 @@ impl Registry {
                 m.values().filter(|e| !*e.done.borrow()).count()
             }
         }
-    }
-
-    /// State-event sequence: monotonic per process, from 1 (the outbox replays in ascending order).
-    pub fn next_event_seq(&self) -> u64 {
-        self.inner.event_seq.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Request-notice sequence shared by install and uninstall polls: pre-increment from 0.

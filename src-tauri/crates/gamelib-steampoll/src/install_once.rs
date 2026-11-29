@@ -8,25 +8,25 @@
 //!
 //! There is no restart hold (Phase 81, D-11): a native handoff runs start -> downloading ->
 //! Installed, and the "restart Steam" wait is restart-on-Play's pending-adoption record, written by
-//! the sidecar, not this poll.
+//! the owner, not this poll.
 //!
-//! Completion order (D-05, R2): the `installed` state event goes out first; after the ack
+//! Completion order (D-05, R2): the `installed` state event is applied first; after the apply
 //! `Continuation::Installed` emits `gameStatusUpdate` done (or the bridge finishing context), the
 //! "Installation Finished" toast, the depot-skipped notice and the restart-Steam notice. The Mac
 //! arch probe (R6) is fire-and-forget off-tick: the step returns a [`MacArchFollowUp`] and the loop
-//! runs it only when the ack reply says `macArchCheck` ([`wants_mac_arch_probe`]); the verdict
-//! becomes a `macArchVerdict` state event ([`run_mac_arch_followup`]) with no post-ack effects.
+//! runs it only when the apply outcome says `macArchCheck` ([`wants_mac_arch_probe`]); the verdict
+//! becomes a `macArchVerdict` state event ([`run_mac_arch_followup`]) with no post-apply effects.
 //!
-//! Differences from the TS, forced by the split of state: the sidecar's `existing` library entry is
-//! built by the state-event handler (R2), so `is_installed`/store writes are not here; titles come
-//! from `ActiveInstall::title` (refreshed from the ack); `isBridgeInstallFinalized` is read when
-//! the step runs and not after the ack.
+//! Differences from the TS, forced by the split of state: the library entry the state event
+//! needs is built by the owner (R2), so `is_installed`/store writes are not here; titles come
+//! from `ActiveInstall::title` (refreshed from the apply outcome); `isBridgeInstallFinalized` is read when
+//! the step runs and not after the apply.
 
 use crate::acf_state::{AcfSource, AcfState, AcfUpdateFields, PollRoots};
 use crate::constants::{BYTES_PER_MIB, GAMELIB_HANDOFF_STATE_FLAGS, STALLED_TICKS_THRESHOLD};
 use crate::effects::{Continuation, Effect, LogLevel};
-use crate::events::{AckReply, StateEvent};
-use crate::host::{Notification, NotifyText, ProcessRunner};
+use crate::events::StateEvent;
+use crate::host::{ApplyOutcome, Notification, NotifyText, ProcessRunner};
 use crate::mac_arch::{mac_arch_verdict, MacArch};
 use crate::monitor::DownloadReading;
 use crate::profile::Platform;
@@ -109,8 +109,6 @@ pub struct InstallObservation {
     pub bridge_finalized: bool,
     /// Outcome of the InstallApp request the previous update step asked for.
     pub install_app_outcome: Option<SteamInstallAppOutcome>,
-    /// Sequence number for the state event this step may emit.
-    pub seq: u64,
 }
 
 /// Run `update::request_steam_install_app` with this library path and feed the outcome into the
@@ -134,7 +132,7 @@ pub struct InstallStep {
     /// The poll is over; the loop stops it.
     pub stop: bool,
     pub update: Option<UpdateRequest>,
-    /// Off-tick, fire-and-forget; run only when the ack reply allows it.
+    /// Off-tick, fire-and-forget; run only when the apply outcome allows it.
     pub mac_arch: Option<MacArchFollowUp>,
 }
 
@@ -250,7 +248,6 @@ fn update_tick(app_id: &str, poll: &mut ActiveInstall, obs: &InstallObservation)
             fields: obs.update_fields.clone(),
             monitor: obs.monitor,
             install_app_outcome: obs.install_app_outcome.clone(),
-            seq: obs.seq,
             is_mac: obs.platform == Platform::Darwin,
             windows_live,
         },
@@ -292,11 +289,10 @@ fn downloading(
                 "Steam: bottle install for appId {app_id} finalized at StateFlags {GAMELIB_HANDOFF_STATE_FLAGS} — GameLib could not verify the full install, so it is marked incomplete and resumable (no bottled-Steam handoff)"
             ),
         ));
-        // R5: the state event first, then gameStatusUpdate done after the ack.
+        // R5: the state event first, then gameStatusUpdate done after the apply.
         fx.push(Effect::Transition {
             event: StateEvent::InstallIncomplete {
                 app_id: app_id.to_string(),
-                seq: obs.seq,
             },
             then: Continuation::InstallIncomplete {
                 app_id: app_id.to_string(),
@@ -472,7 +468,6 @@ fn installed(
     fx.push(Effect::Transition {
         event: StateEvent::Installed {
             app_id: app_id.to_string(),
-            seq: obs.seq,
             source: source_name(poll.source).to_string(),
             install_path: install_path.to_string(),
             size_on_disk: size_on_disk.to_string(),
@@ -521,17 +516,16 @@ pub fn restart_to_finish_notification(title: &str) -> Notification {
     }
 }
 
-/// The ack reply says the sidecar wants the probe (`macArchCheckNeeded`).
-pub fn wants_mac_arch_probe(reply: &AckReply) -> bool {
-    reply.mac_arch_check == Some(true)
+/// The apply outcome says the owner wants the probe (`macArchCheckNeeded`).
+pub fn wants_mac_arch_probe(outcome: &ApplyOutcome) -> bool {
+    outcome.mac_arch_check
 }
 
-/// `macArchVerdict` state event; nothing follows its ack (the TS handler applies the verdict).
-pub fn mac_arch_verdict_effect(app_id: &str, seq: u64, verdict: MacArch) -> Effect {
+/// `macArchVerdict` state event; nothing follows its apply (the owner applies the verdict).
+pub fn mac_arch_verdict_effect(app_id: &str, verdict: MacArch) -> Effect {
     Effect::Transition {
         event: StateEvent::MacArchVerdict {
             app_id: app_id.to_string(),
-            seq,
             verdict: verdict.as_str().to_string(),
         },
         then: Continuation::None,
@@ -544,7 +538,6 @@ pub async fn run_mac_arch_followup(
     runner: &dyn ProcessRunner,
     platform: Platform,
     follow_up: &MacArchFollowUp,
-    seq: u64,
 ) -> Option<Effect> {
     let verdict = mac_arch_verdict(
         runner,
@@ -553,5 +546,5 @@ pub async fn run_mac_arch_followup(
         Path::new(&follow_up.install_path),
     )
     .await?;
-    Some(mac_arch_verdict_effect(&follow_up.app_id, seq, verdict))
+    Some(mac_arch_verdict_effect(&follow_up.app_id, verdict))
 }

@@ -1,6 +1,6 @@
 //! Seams the machines run against. The shell implements these for real; `testing` fakes them.
 
-use crate::events::{AckReply, StateEvent};
+use crate::events::StateEvent;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
@@ -28,14 +28,12 @@ pub trait PollHost: Send + Sync + 'static {
     /// Emit a webview message on `channel` (gameStatusUpdate, progressUpdate, steamRequestNotice).
     fn emit_frontend(&self, channel: &str, args: Vec<Value>);
     fn notify(&self, n: Notification);
-    /// Send a state event to the sidecar and wait for its ack (D-05).
-    fn state_event(&self, ev: StateEvent) -> BoxFuture<AckReply>;
     fn bridge_helper_path(&self) -> Option<PathBuf>;
     fn shell_pid(&self) -> u32;
 }
 
-/// What applying a [`StateEvent`] in process tells the poll (the in-process form of the reply the
-/// sidecar acked, D-05). Carried only after the state was applied and its `pushGameToLibrary` emitted.
+/// What applying a [`StateEvent`] in process tells the poll. Carried only after the state was
+/// applied and its `pushGameToLibrary` emitted.
 ///
 /// `bridge_authoritative` is not carried: the crate never reads it (80-REVIEW Part C).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

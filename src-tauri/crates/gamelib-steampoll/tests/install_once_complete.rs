@@ -2,8 +2,8 @@
 
 use gamelib_steampoll::acf_state::{AcfSource, AcfState, AcfUpdateFields, PollRoots};
 use gamelib_steampoll::effects::{Continuation, Effect};
-use gamelib_steampoll::events::{AckReply, StateEvent};
-use gamelib_steampoll::host::{NotifyText, RunOutput};
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::{ApplyOutcome, NotifyText, RunOutput};
 use gamelib_steampoll::install_once::{
     install_step, mac_arch_verdict_effect, run_mac_arch_followup, wants_mac_arch_probe,
     ActiveInstall, InstallObservation, InstallStep,
@@ -53,27 +53,25 @@ fn obs(acf: AcfState) -> InstallObservation {
         platform: Platform::Linux,
         bridge_finalized: false,
         install_app_outcome: None,
-        seq: 7,
     }
 }
 
-fn acked() -> AckReply {
-    AckReply {
-        applied: true,
-        title: Some("CS:GO".into()),
+fn applied() -> ApplyOutcome {
+    ApplyOutcome {
+        title: "CS:GO".into(),
         ..Default::default()
     }
 }
 
 /// The ordered effects one completed tick produces: the step's own effects with every
-/// `Transition` replaced by itself followed by its post-ack effects (the order `apply_effects`
+/// `Transition` replaced by itself followed by its post-apply effects (the order `apply_effects`
 /// runs them in).
 fn flatten(effects: &[Effect]) -> Vec<Effect> {
     let mut out = vec![];
     for e in effects {
         out.push(e.clone());
         if let Effect::Transition { then, .. } = e {
-            out.extend(then.clone().resolve(&acked()));
+            out.extend(then.clone().resolve(&applied()));
         }
     }
     out
@@ -123,7 +121,7 @@ fn installed_event(effects: &[Effect]) -> Option<&StateEvent> {
 // ---- completion ------------------------------------------------------------------------------
 
 #[test]
-fn installed_sends_the_state_event_then_done_after_the_ack() {
+fn installed_sends_the_state_event_then_done_after_the_apply() {
     let mut p = poll(AcfSource::Native);
     let (step, flat) = full(&mut p, &obs(installed_acf()));
     assert!(step.stop);
@@ -131,7 +129,6 @@ fn installed_sends_the_state_event_then_done_after_the_ack() {
         installed_event(&step.effects),
         Some(&StateEvent::Installed {
             app_id: APP.into(),
-            seq: 7,
             source: "native".into(),
             install_path: "/steam/steamapps/common/csgo".into(),
             size_on_disk: "50000".into(),
@@ -501,23 +498,21 @@ fn native_mac_install_requests_a_follow_up_probe() {
 }
 
 #[test]
-fn the_probe_runs_only_when_the_reply_asks_for_it() {
-    assert!(!wants_mac_arch_probe(&AckReply::not_acked()));
-    assert!(!wants_mac_arch_probe(&AckReply {
-        applied: true,
-        mac_arch_check: Some(false),
+fn the_probe_runs_only_when_the_outcome_asks_for_it() {
+    assert!(!wants_mac_arch_probe(&ApplyOutcome::default()));
+    assert!(!wants_mac_arch_probe(&ApplyOutcome {
+        mac_arch_check: false,
         ..Default::default()
     }));
-    assert!(wants_mac_arch_probe(&AckReply {
-        applied: true,
-        mac_arch_check: Some(true),
+    assert!(wants_mac_arch_probe(&ApplyOutcome {
+        mac_arch_check: true,
         ..Default::default()
     }));
 }
 
 #[test]
-fn the_verdict_is_a_state_event_with_no_post_ack_effects() {
-    let e = mac_arch_verdict_effect(APP, 9, MacArch::Bits32);
+fn the_verdict_is_a_state_event_with_no_post_apply_effects() {
+    let e = mac_arch_verdict_effect(APP, MacArch::Bits32);
     let Effect::Transition { event, then } = e else {
         panic!("not a transition");
     };
@@ -525,11 +520,10 @@ fn the_verdict_is_a_state_event_with_no_post_ack_effects() {
         event,
         StateEvent::MacArchVerdict {
             app_id: APP.into(),
-            seq: 9,
             verdict: "32".into()
         }
     );
-    assert_eq!(then.resolve(&acked()), vec![]);
+    assert_eq!(then.resolve(&applied()), vec![]);
 }
 
 #[tokio::test]
@@ -559,11 +553,11 @@ async fn followup_probe_turns_archs_into_a_verdict_event() {
             stderr: String::new(),
         }],
     );
-    let e = run_mac_arch_followup(&runner, Platform::Darwin, &f, 11).await;
+    let e = run_mac_arch_followup(&runner, Platform::Darwin, &f).await;
     assert!(matches!(
         e,
         Some(Effect::Transition {
-            event: StateEvent::MacArchVerdict { seq: 11, .. },
+            event: StateEvent::MacArchVerdict { .. },
             then: Continuation::None
         })
     ));

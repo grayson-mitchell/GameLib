@@ -59,13 +59,13 @@ pub const OPS: &[&str] = &[
     "steampoll_uninstall_stop",
 ];
 
-/// The process-wide facade: the one set of collaborators the shell installs at boot.
+/// The process-wide facade: the one set of collaborators the shell installs at boot. `sink` is the
+/// library owner (D-08): every poll applies its state events through it, in process.
 pub mod facade {
     use crate::adoption::AdoptionWatch;
-    use crate::host::{Clock, PollHost, ProcessRunner};
+    use crate::host::{Clock, PollHost, ProcessRunner, StateSink};
     use crate::install_loop::InstallPolls;
     use crate::monitor::DownloadMonitor;
-    use crate::outbox::Outbox;
     use crate::profile::{Platform, SidecarProfile};
     use crate::registry::Registry;
     use crate::running::{ClaimId, RunningPoll};
@@ -76,7 +76,7 @@ pub mod facade {
 
     pub struct Facade {
         pub registry: Registry,
-        pub outbox: Arc<Outbox>,
+        pub sink: Arc<dyn StateSink>,
         pub polls: InstallPolls,
         pub running: RunningPoll,
         pub adoption: AdoptionWatch,
@@ -111,6 +111,7 @@ pub mod facade {
         runner: Arc<dyn ProcessRunner>,
         clock: Arc<dyn Clock>,
         profile: SidecarProfile,
+        sink: Arc<dyn StateSink>,
     ) -> Arc<Facade> {
         let platform = Platform::current();
         let registry = Registry::new(
@@ -119,9 +120,8 @@ pub mod facade {
             runner.clone(),
             clock.clone(),
         );
-        let outbox = Arc::new(Outbox::new());
         let monitor = Arc::new(DownloadMonitor::new(host, runner.clone(), clock));
-        let polls = InstallPolls::new(registry.clone(), outbox.clone(), monitor, platform);
+        let polls = InstallPolls::new(registry.clone(), sink.clone(), monitor, platform);
         let home = std::env::var("HOME")
             .ok()
             .or_else(|| std::env::var("USERPROFILE").ok())
@@ -136,13 +136,13 @@ pub mod facade {
         );
         let adoption = AdoptionWatch::new(
             registry.clone(),
-            outbox.clone(),
+            sink.clone(),
             platform,
             profile.default_steam_path().map(PathBuf::from),
         );
         Arc::new(Facade {
             registry,
-            outbox,
+            sink,
             polls,
             running,
             adoption,
@@ -159,12 +159,13 @@ pub mod facade {
         runner: Arc<dyn ProcessRunner>,
         clock: Arc<dyn Clock>,
         profile: SidecarProfile,
+        sink: Arc<dyn StateSink>,
     ) -> bool {
         let mut slot = lock(&SLOT);
         if slot.is_some() {
             return false;
         }
-        *slot = Some(build(host, runner, clock, profile));
+        *slot = Some(build(host, runner, clock, profile, sink));
         true
     }
 
@@ -175,8 +176,9 @@ pub mod facade {
         runner: Arc<dyn ProcessRunner>,
         clock: Arc<dyn Clock>,
         profile: SidecarProfile,
+        sink: Arc<dyn StateSink>,
     ) -> Arc<Facade> {
-        let f = build(host, runner, clock, profile);
+        let f = build(host, runner, clock, profile, sink);
         *lock(&SLOT) = Some(f.clone());
         f
     }
@@ -194,10 +196,6 @@ pub mod facade {
     /// The installed registry (a cheap clone), `None` before `install`.
     pub fn registry() -> Option<Registry> {
         current().map(|f| f.registry.clone())
-    }
-
-    pub fn outbox() -> Option<Arc<Outbox>> {
-        current().map(|f| f.outbox.clone())
     }
 
     pub fn polls() -> Option<InstallPolls> {
@@ -534,7 +532,7 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
             let f = configured()?;
             let started = start_uninstall(
                 &f.registry,
-                f.outbox.clone(),
+                f.sink.clone(),
                 StartUninstallArgs {
                     app_id: a.app_id,
                     title: a.title,

@@ -3,7 +3,6 @@
 
 use gamelib_steampoll::app_state::{read_app_state, AppStateOutcome};
 use gamelib_steampoll::constants::ADOPTION_HELPER_TIMEOUT_MS;
-use gamelib_steampoll::events::{AckReply, StateEvent};
 use gamelib_steampoll::host::{
     BoxFuture, Notification, PollHost, ProcessRunner, RunOutput, StreamingChild,
 };
@@ -18,9 +17,6 @@ struct HelperHost(Option<PathBuf>);
 impl PollHost for HelperHost {
     fn emit_frontend(&self, _: &str, _: Vec<Value>) {}
     fn notify(&self, _: Notification) {}
-    fn state_event(&self, _: StateEvent) -> BoxFuture<AckReply> {
-        Box::pin(async { AckReply::default() })
-    }
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         self.0.clone()
     }

@@ -6,7 +6,7 @@ use gamelib_steampoll::host::{PollHost, RunOutput};
 use gamelib_steampoll::profile::Platform;
 use gamelib_steampoll::registry::{PollKind, Registry};
 use gamelib_steampoll::running::{read_running_app_id, Probe, RunningPoll};
-use gamelib_steampoll::testing::{AckMode, FakeClock, RecordingHost, ScriptedRunner, StreamRecord};
+use gamelib_steampoll::testing::{FakeClock, RecordingHost, ScriptedRunner, StreamRecord};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -22,7 +22,7 @@ struct Rig {
 }
 
 fn rig() -> Rig {
-    let host = Arc::new(RecordingHost::new(AckMode::NotReady));
+    let host = Arc::new(RecordingHost::new());
     let clock = Arc::new(FakeClock::new(1_000_000));
     let runner = Arc::new(ScriptedRunner::default());
     let registry = Registry::new(
@@ -314,7 +314,7 @@ async fn start_is_idempotent_one_task_and_stop_resets_last_id() {
 /// that dying task clear `started`, or the next start spawns a second, unreachable poller.
 #[tokio::test(start_paused = true)]
 async fn a_dying_task_after_stop_then_start_cannot_enable_a_duplicate_poller() {
-    let host = Arc::new(RecordingHost::new(AckMode::NotReady));
+    let host = Arc::new(RecordingHost::new());
     let registry = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone() as Arc<dyn PollHost>,
@@ -353,7 +353,7 @@ async fn a_dying_task_after_stop_then_start_cannot_enable_a_duplicate_poller() {
 /// keeps probing, so after a final stop/start one tick must still probe exactly once.
 #[tokio::test(start_paused = true)]
 async fn start_racing_stop_on_other_threads_never_orphans_a_poller() {
-    let host = Arc::new(RecordingHost::new(AckMode::NotReady));
+    let host = Arc::new(RecordingHost::new());
     let registry = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone() as Arc<dyn PollHost>,
@@ -419,7 +419,7 @@ async fn the_interval_is_five_seconds_and_does_not_fire_at_start() {
 
 #[tokio::test(start_paused = true)]
 async fn a_tick_while_the_probe_is_pending_is_skipped() {
-    let host = Arc::new(RecordingHost::new(AckMode::NotReady));
+    let host = Arc::new(RecordingHost::new());
     let registry = Registry::new(
         tokio::runtime::Handle::current(),
         host.clone() as Arc<dyn PollHost>,

@@ -13,7 +13,7 @@
 //! Per tick (installPolling.ts:225-431): `ticks++`, the `MAX_TICKS` cap, then observe,
 //! `install_step`, the InstallApp request the step asks for, `apply_effects`, and the grace /
 //! no-activity / manifest-gone rules. There is no restart hold (D-11). The Mac arch follow-up runs
-//! off-tick and only when the `installed` ack says `macArchCheck`.
+//! off-tick and only when the `installed` apply outcome says `macArchCheck`.
 //!
 //! Lock discipline: the poll map is locked only for synchronous work, never across an await.
 //!
@@ -23,14 +23,13 @@ use crate::acf_state::{read_acf_state, read_acf_update_state, AcfSource, AcfStat
 use crate::constants::{
     GRACE_TICKS, MANIFEST_GONE_TICKS, MAX_TICKS, STEAM_REQUEST_NO_ACTIVITY_TICKS, TICK_INTERVAL_MS,
 };
-use crate::effects::{status_update, Effect, LogLevel};
-use crate::host::PollHost;
+use crate::effects::{apply_effects_with, status_update, Effect, LogLevel};
+use crate::host::{ApplyOutcome, PollHost, PollRun, PollRunKind, StateSink};
 use crate::install_once::{
     install_step, run_mac_arch_followup, wants_mac_arch_probe, windows_live_applies, ActiveInstall,
     HandoffPoll, InstallObservation,
 };
 use crate::monitor::DownloadMonitor;
-use crate::outbox::{apply_effects_with, Outbox};
 use crate::profile::Platform;
 use crate::registry::{PollKind, Registry};
 use crate::update::{
@@ -40,7 +39,6 @@ use crate::update::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::time::{interval_at, Instant, MissedTickBehavior};
@@ -111,14 +109,18 @@ pub struct PollStatus {
 }
 
 struct Slot {
+    /// The registration id of this poll's task (D-29): the run generation its statuses carry.
     gen: u64,
+    /// Fixed when the poll starts: an update poll when it starts watching an update, else an install
+    /// poll. An install poll upgraded into an update keeps its kind (the ledger ranks a status only
+    /// within its own kind; the others pass), so its run is never replaced mid-way.
+    kind: PollRunKind,
     poll: ActiveInstall,
 }
 
 #[derive(Default)]
 struct Shared {
     polls: Mutex<HashMap<String, Slot>>,
-    next_gen: AtomicU64,
     native_in_flight: Mutex<HashSet<String>>,
     bridge_finalized: Mutex<HashSet<String>>,
 }
@@ -179,16 +181,18 @@ fn managed_by_steam(app_id: &str) -> Effect {
     status_update(app_id, "installing", Some(("managedBySteam", json!(true))))
 }
 
-fn emit(host: &dyn PollHost, effect: Effect) {
+/// Emits a `Frontend` effect of a poll that holds `run` (D-29): a `gameStatusUpdate` goes through
+/// the sink's run ledger, anything else straight to the host.
+fn emit(host: &dyn PollHost, sink: &dyn StateSink, run: PollRun, effect: Effect) {
     if let Effect::Frontend { channel, args } = effect {
-        host.emit_frontend(&channel, args);
+        crate::effects::emit_frontend(host, sink, Some(run), &channel, args);
     }
 }
 
 #[derive(Clone)]
 pub struct InstallPolls {
     registry: Registry,
-    outbox: Arc<Outbox>,
+    sink: Arc<dyn StateSink>,
     monitor: Arc<DownloadMonitor>,
     platform: Platform,
     shared: Arc<Shared>,
@@ -197,13 +201,13 @@ pub struct InstallPolls {
 impl InstallPolls {
     pub fn new(
         registry: Registry,
-        outbox: Arc<Outbox>,
+        sink: Arc<dyn StateSink>,
         monitor: Arc<DownloadMonitor>,
         platform: Platform,
     ) -> Self {
         InstallPolls {
             registry,
-            outbox,
+            sink,
             monitor,
             platform,
             shared: Arc::new(Shared::default()),
@@ -245,7 +249,11 @@ impl InstallPolls {
         } = args;
         let mut polls = self.polls();
         if let Some(slot) = polls.get_mut(&app_id) {
-            self.upgrade(&app_id, &mut slot.poll, &o);
+            let run = PollRun {
+                kind: slot.kind,
+                gen: slot.gen,
+            };
+            self.upgrade(&app_id, run, &mut slot.poll, &o);
             return Ok(slot.poll.awaiting_update.is_some());
         }
 
@@ -271,10 +279,17 @@ impl InstallPolls {
         poll.awaiting_update = o.awaiting_update.as_ref().map(|a| awaiting_from(a, 0));
         let owns_update = poll.awaiting_update.is_some();
 
-        let gen = self.shared.next_gen.fetch_add(1, Ordering::Relaxed);
         let eligible = live_monitor_eligible(self.platform, &poll);
-        polls.insert(app_id.clone(), Slot { gen, poll });
+        let kind = if owns_update {
+            PollRunKind::Update
+        } else {
+            PollRunKind::Install
+        };
+        // The run generation is the registration id: one counter across every kind of poll, so the
+        // ledger can tell a newer run of an app from a late one (D-29).
         let (token, guard) = self.registry.register(PollKind::Install, &app_id);
+        let gen = guard.id();
+        polls.insert(app_id.clone(), Slot { gen, kind, poll });
         drop(polls);
 
         let this = self.clone();
@@ -286,7 +301,7 @@ impl InstallPolls {
         });
 
         if delegated {
-            emit(self.registry.host().as_ref(), managed_by_steam(&app_id));
+            self.emit_status(PollRun { kind, gen }, managed_by_steam(&app_id));
         }
         if eligible {
             self.spawn_monitor_start(&app_id, roots);
@@ -295,7 +310,7 @@ impl InstallPolls {
     }
 
     /// The existing-entry branch of `startInstallPolling`: field-by-field upgrade rules.
-    fn upgrade(&self, app_id: &str, poll: &mut ActiveInstall, o: &PollOptions) {
+    fn upgrade(&self, app_id: &str, run: PollRun, poll: &mut ActiveInstall, o: &PollOptions) {
         // Captured before any mutation: an install poll upgraded into an update must not keep
         // the install's write-counter baseline.
         let was_update = poll.awaiting_update.is_some();
@@ -332,7 +347,7 @@ impl InstallPolls {
             if let Some(a) = poll.awaiting_update.as_mut() {
                 a.delegated_since_tick = poll.ticks;
             }
-            emit(self.registry.host().as_ref(), managed_by_steam(app_id));
+            self.emit_status(run, managed_by_steam(app_id));
             log_line(&format!(
                 "upgrading in-flight install poll for appId {app_id} to delegatedToSteamClient"
             ));
@@ -393,21 +408,22 @@ impl InstallPolls {
     /// `cancelDelegatedInstall`: false for no poll or a non-delegated one; otherwise stops it and
     /// emits one `gameStatusUpdate` done.
     pub fn cancel_delegated(&self, app_id: &str) -> bool {
-        let delegated = self
+        let Some(run) = self
             .polls()
             .get(app_id)
-            .is_some_and(|s| s.poll.delegated_to_steam_client);
-        if !delegated {
+            .filter(|s| s.poll.delegated_to_steam_client)
+            .map(|s| PollRun {
+                kind: s.kind,
+                gen: s.gen,
+            })
+        else {
             return false;
-        }
+        };
         log_line(&format!(
             "Cancel stops GameLib's wait for the Steam-owned install of appId {app_id}; nothing is cancelled inside Steam"
         ));
         self.stop_install(app_id);
-        emit(
-            self.registry.host().as_ref(),
-            status_update(app_id, "done", None),
-        );
+        self.emit_status(run, status_update(app_id, "done", None));
         true
     }
 
@@ -472,8 +488,14 @@ impl InstallPolls {
         &self.registry
     }
 
-    pub fn outbox(&self) -> &Arc<Outbox> {
-        &self.outbox
+    /// A `Frontend` effect of the poll that holds `run`, through the sink's run ledger.
+    fn emit_status(&self, run: PollRun, effect: Effect) {
+        emit(
+            self.registry.host().as_ref(),
+            self.sink.as_ref(),
+            run,
+            effect,
+        );
     }
 
     // -----------------------------------------------------------------------------------------
@@ -505,16 +527,18 @@ impl InstallPolls {
 
     async fn apply(
         &self,
+        run: PollRun,
         effects: Vec<Effect>,
         title: &mut String,
-    ) -> Vec<crate::events::AckReply> {
+    ) -> Vec<ApplyOutcome> {
         // 80-REVIEW C-WR-05: read the bridge-finalized marker when the status is emitted, not
         // from the tick's snapshot (quick 261031-ihs reads it at the send site).
         let shared = self.shared.clone();
         let is_finalized = move |app_id: &str| lock(&shared.bridge_finalized).contains(app_id);
         apply_effects_with(
             self.registry.host().as_ref(),
-            &self.outbox,
+            self.sink.as_ref(),
+            Some(run),
             effects,
             title,
             Some(&is_finalized),
@@ -540,6 +564,7 @@ impl InstallPolls {
 
         // Phase A: count the tick, apply the cap, snapshot what the observation needs.
         struct Snap {
+            kind: PollRunKind,
             source: AcfSource,
             roots: PollRoots,
             awaiting: bool,
@@ -561,6 +586,7 @@ impl InstallPolls {
             }
             (
                 Snap {
+                    kind: slot.kind,
                     source: poll.source,
                     roots: poll.roots.clone(),
                     awaiting: poll.awaiting_update.is_some(),
@@ -574,6 +600,10 @@ impl InstallPolls {
             )
         };
         let mut title = snap.title.clone();
+        let run = PollRun {
+            kind: snap.kind,
+            gen,
+        };
 
         if let Some(awaiting) = cap_stop {
             let mut fx = vec![Effect::Log {
@@ -587,7 +617,7 @@ impl InstallPolls {
                 fx.push(status_update(app_id, "done", None));
             }
             self.finish(app_id, gen);
-            self.apply(fx, &mut title).await;
+            self.apply(run, fx, &mut title).await;
             return false;
         }
 
@@ -641,7 +671,6 @@ impl InstallPolls {
             platform: self.platform,
             bridge_finalized: lock(&self.shared.bridge_finalized).contains(app_id),
             install_app_outcome: pending_outcome.take(),
-            seq: reg.next_event_seq(),
         };
 
         // Phase C: step.
@@ -662,12 +691,12 @@ impl InstallPolls {
             return false;
         }
 
-        let replies = self.apply(step.effects, &mut title).await;
+        let outcomes = self.apply(run, step.effects, &mut title).await;
         self.set_title(app_id, gen, title.clone());
 
         if let Some(follow_up) = step.mac_arch {
-            if replies.iter().any(wants_mac_arch_probe) {
-                self.spawn_mac_arch(follow_up, title.clone());
+            if outcomes.iter().any(wants_mac_arch_probe) {
+                self.spawn_mac_arch(run, follow_up, title.clone());
             }
         }
         if let Some(req) = step.update {
@@ -731,7 +760,7 @@ impl InstallPolls {
                         args: vec![Value::Object(m)],
                     },
                 ];
-                self.apply(fx, &mut title_cache).await;
+                self.apply(run, fx, &mut title_cache).await;
                 self.finish(app_id, gen);
                 return false;
             }
@@ -745,7 +774,7 @@ impl InstallPolls {
                     },
                     status_update(app_id, "done", None),
                 ];
-                self.apply(fx, &mut title_cache).await;
+                self.apply(run, fx, &mut title_cache).await;
                 self.finish(app_id, gen);
                 return false;
             }
@@ -763,12 +792,13 @@ impl InstallPolls {
                 },
                 status_update(app_id, "done", None),
             ];
-            self.apply(fx, &mut title_cache).await;
+            self.apply(run, fx, &mut title_cache).await;
             self.finish(app_id, gen);
             return false;
         }
         if !seen && ticks == GRACE_TICKS && in_flight {
             self.apply(
+                run,
                 vec![Effect::Log {
                     level: LogLevel::Info,
                     message: format!(
@@ -783,22 +813,22 @@ impl InstallPolls {
     }
 
     /// The post-install ground-truth probe, off-tick and fire-and-forget (R6, T-80-44).
-    fn spawn_mac_arch(&self, follow_up: crate::install_once::MacArchFollowUp, title: String) {
+    fn spawn_mac_arch(
+        &self,
+        run: PollRun,
+        follow_up: crate::install_once::MacArchFollowUp,
+        title: String,
+    ) {
         let this = self.clone();
         self.registry.spawn(async move {
-            let seq = this.registry.next_event_seq();
-            let Some(effect) = run_mac_arch_followup(
-                this.registry.runner().as_ref(),
-                this.platform,
-                &follow_up,
-                seq,
-            )
-            .await
+            let Some(effect) =
+                run_mac_arch_followup(this.registry.runner().as_ref(), this.platform, &follow_up)
+                    .await
             else {
                 return;
             };
             let mut title = title;
-            this.apply(vec![effect], &mut title).await;
+            this.apply(run, vec![effect], &mut title).await;
         });
     }
 }

@@ -1,16 +1,18 @@
 //! Fakes for the parity harness and the contract tests: `RecordingHost` (the parity stream
-//! recorder), `ScriptedRunner`, `FakeClock`.
+//! recorder), `RecordingSink` (the in-process state sink, recording into the same stream),
+//! `ScriptedRunner`, `FakeClock`.
 
-use crate::events::{AckReply, StateEvent};
+use crate::events::StateEvent;
 use crate::host::{
-    BoxFuture, Clock, Notification, NotifyText, PollHost, ProcessRunner, RunOutput, StreamingChild,
+    ApplyOutcome, BoxFuture, Clock, Notification, NotifyText, PollHost, PollRun, ProcessRunner,
+    RunOutput, StateSink, StreamingChild,
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// One recorded effect, serialised as `{"frontend":{channel,args}}`, `{"notify":{title,body}}`,
@@ -23,28 +25,15 @@ pub enum StreamRecord {
     State(StateEvent),
 }
 
-/// How `state_event` answers.
-#[derive(Debug, Clone)]
-pub enum AckMode {
-    Reply(AckReply),
-    /// Never acks (ack-timeout scenario).
-    Never,
-    /// Sidecar not yet READY: immediate `not_acked`.
-    NotReady,
+type Log = Arc<Mutex<Vec<StreamRecord>>>;
+
+fn push(log: &Log, r: StreamRecord) {
+    log.lock().unwrap_or_else(|e| e.into_inner()).push(r);
 }
 
+#[derive(Default)]
 pub struct RecordingHost {
-    records: Mutex<Vec<StreamRecord>>,
-    ack: Mutex<AckMode>,
-}
-
-impl Default for RecordingHost {
-    fn default() -> Self {
-        Self::new(AckMode::Reply(AckReply {
-            applied: true,
-            ..AckReply::default()
-        }))
-    }
+    records: Log,
 }
 
 fn text(t: &NotifyText) -> String {
@@ -55,14 +44,8 @@ fn text(t: &NotifyText) -> String {
 }
 
 impl RecordingHost {
-    pub fn new(ack: AckMode) -> Self {
-        RecordingHost {
-            records: Mutex::new(vec![]),
-            ack: Mutex::new(ack),
-        }
-    }
-    pub fn set_ack(&self, ack: AckMode) {
-        *self.ack.lock().unwrap_or_else(|e| e.into_inner()) = ack;
+    pub fn new() -> Self {
+        Self::default()
     }
     pub fn records(&self) -> Vec<StreamRecord> {
         self.records
@@ -71,10 +54,7 @@ impl RecordingHost {
             .clone()
     }
     fn push(&self, r: StreamRecord) {
-        self.records
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(r);
+        push(&self.records, r);
     }
 }
 
@@ -91,22 +71,127 @@ impl PollHost for RecordingHost {
             body: text(&n.body),
         });
     }
-    fn state_event(&self, ev: StateEvent) -> BoxFuture<AckReply> {
-        self.push(StreamRecord::State(ev));
-        let mode = self.ack.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        Box::pin(async move {
-            match mode {
-                AckMode::Reply(r) => r,
-                AckMode::NotReady => AckReply::not_acked(),
-                AckMode::Never => std::future::pending().await,
-            }
-        })
-    }
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         None
     }
     fn shell_pid(&self) -> u32 {
         1
+    }
+}
+
+/// The in-process state sink as a test double. It records into the stream of the host it was made
+/// from, in call order, so a timeline keeps its shape: each applied event as a `state` record, each
+/// `emit_status` as a `frontend` record on `gameStatusUpdate`. It answers every `apply` with the
+/// outcome scripted for the event's kind, else the default one. It applies nothing and keeps no
+/// run ledger (the owner's tests own those).
+pub struct RecordingSink {
+    records: Log,
+    default_outcome: Mutex<ApplyOutcome>,
+    by_kind: Mutex<HashMap<&'static str, ApplyOutcome>>,
+    in_flight: Mutex<HashSet<String>>,
+    statuses: Mutex<Vec<(PollRun, Value)>>,
+    /// `true` while applies resolve at once; `false` parks each apply's future until it is opened.
+    gate: tokio::sync::watch::Sender<bool>,
+}
+
+impl RecordingSink {
+    /// A sink that answers every apply with the default outcome (empty title, no arch check).
+    pub fn new(host: &RecordingHost) -> Self {
+        Self::with_outcome(host, ApplyOutcome::default())
+    }
+
+    /// A sink that answers every apply with `outcome` until a kind is scripted differently.
+    pub fn with_outcome(host: &RecordingHost, outcome: ApplyOutcome) -> Self {
+        RecordingSink {
+            records: host.records.clone(),
+            default_outcome: Mutex::new(outcome),
+            by_kind: Mutex::new(HashMap::new()),
+            in_flight: Mutex::new(HashSet::new()),
+            statuses: Mutex::new(vec![]),
+            gate: tokio::sync::watch::channel(true).0,
+        }
+    }
+
+    /// Park the future of every later `apply` until [`RecordingSink::release_applies`]. The state
+    /// record is still made when `apply` is called, as the owner does its work then; only the
+    /// awaiting poll waits. For a test of what the poll re-reads between the apply and its effects.
+    pub fn hold_applies(&self) {
+        self.gate.send_replace(false);
+    }
+
+    /// Let every parked and later `apply` resolve.
+    pub fn release_applies(&self) {
+        self.gate.send_replace(true);
+    }
+
+    /// Script the outcome of every later apply of `kind` (a [`StateEvent::kind`]).
+    pub fn script(&self, kind: &'static str, outcome: ApplyOutcome) {
+        self.by_kind
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(kind, outcome);
+    }
+
+    /// Set what `native_in_flight` answers for `app_id`.
+    pub fn set_native_in_flight(&self, app_id: &str, in_flight: bool) {
+        let mut set = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        if in_flight {
+            set.insert(app_id.to_string());
+        } else {
+            set.remove(app_id);
+        }
+    }
+
+    /// Every `emit_status` call so far: the run it came with and its first argument.
+    pub fn statuses(&self) -> Vec<(PollRun, Value)> {
+        self.statuses
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+impl StateSink for RecordingSink {
+    fn apply(&self, ev: StateEvent) -> BoxFuture<ApplyOutcome> {
+        let outcome = self
+            .by_kind
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(ev.kind())
+            .cloned()
+            .unwrap_or_else(|| {
+                self.default_outcome
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+            });
+        push(&self.records, StreamRecord::State(ev));
+        let mut gate = self.gate.subscribe();
+        Box::pin(async move {
+            let _ = gate.wait_for(|open| *open).await;
+            outcome
+        })
+    }
+
+    fn emit_status(&self, run: PollRun, args: Vec<Value>) {
+        self.statuses
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((run, args.first().cloned().unwrap_or(Value::Null)));
+        push(
+            &self.records,
+            StreamRecord::Frontend {
+                channel: "gameStatusUpdate".to_string(),
+                args,
+            },
+        );
+    }
+
+    fn native_in_flight(&self, app_id: &str) -> bool {
+        self.in_flight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(app_id)
     }
 }
 

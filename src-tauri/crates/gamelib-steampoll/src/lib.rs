@@ -1,5 +1,7 @@
 //! Tauri-free port of the Steam install, uninstall, update and running-app poll state machines
 //! (Phase 80). The shell implements [`host::PollHost`]; tests use [`testing::RecordingHost`].
+//! Since Phase 89 the polls apply every library-state event in process through [`host::StateSink`]
+//! (implemented by the library owner, `gamelib-steamlib`); there is no outbox, ack, retry or `seq`.
 //!
 //! Contract (same as `gamelib-depot`): results, not errors. `dispatch` returns `Err` only for bad
 //! args, an unknown op or a panic (`{op}:panic`).
@@ -9,12 +11,12 @@
 //!
 //! # Phase 80 design record
 //!
-//! - R1 (D-08, pattern-mapper item 1): `surface_dead_sidecar` (shell src/sidecar.rs:693-712)
+//! - R1 (superseded by Phase 89 (gamelib-steamlib)) (D-08, pattern-mapper item 1): `surface_dead_sidecar` (shell src/sidecar.rs:693-712)
 //!   always restarts or exits the whole app, so a mid-session sidecar reconnect never happens.
 //!   The outbox (D-08 queue, latest wins) only has to cover the boot window before the sidecar's
 //!   first READY (D-09). The "sidecar connect and disconnect" timelines of D-14 become "not yet
 //!   READY" and "ack timeout" scenarios.
-//! - R2 (item 2): the TS state-event handler, not Rust, builds the `SteamGameInfo` from the
+//! - R2 (superseded by Phase 89 (gamelib-steamlib)) (item 2): the TS state-event handler, not Rust, builds the `SteamGameInfo` from the
 //!   sidecar's `existing` entry, writes `steamLibraryStore`, and emits `pushGameToLibrary` on the
 //!   sidecar emitter BEFORE it replies. The shell reader thread (`start_reader`, sidecar.rs)
 //!   processes stdout frames in order, so `pushGameToLibrary` reaches the webview before the ack
@@ -42,7 +44,7 @@
 //!   actually restarted polls was `rearmPersistedSteamRestartHolds` (resume.ts:285); D-09 moved
 //!   it to Rust and Phase 81 D-11 deleted it. The init() breadcrumb surfacing starts no poll and
 //!   stays TS.
-//! - R6 (D-06 Mac arch): Rust owns the probe (locate the Mach-O binary, `lipo -archs` / `file`,
+//! - R6 (superseded by Phase 89 (gamelib-steamlib)) (D-06 Mac arch): Rust owns the probe (locate the Mach-O binary, `lipo -archs` / `file`,
 //!   verdict). Applying the verdict (steamMetadataStore, libraryState, known-fix reports, the i386
 //!   recovery prompt that reinstalls through SteamGame) is sidecar state and install routing, so
 //!   it arrives as the `macArchVerdict` state event and the TS handler applies it.
@@ -67,7 +69,6 @@ pub mod install_loop;
 pub mod install_once;
 pub mod mac_arch;
 pub mod monitor;
-pub mod outbox;
 pub mod profile;
 pub mod progress;
 pub mod registry;

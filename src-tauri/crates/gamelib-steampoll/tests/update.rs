@@ -7,8 +7,8 @@ use gamelib_steampoll::constants::{
     STEAM_REQUEST_NO_ACTIVITY_TICKS, STEAM_UPDATE_ABANDONED_TICKS,
 };
 use gamelib_steampoll::effects::{Continuation, Effect, LogLevel};
-use gamelib_steampoll::events::{AckReply, StateEvent};
-use gamelib_steampoll::host::{BoxFuture, Notification, PollHost, RunOutput};
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::{ApplyOutcome, Notification, PollHost, RunOutput};
 use gamelib_steampoll::monitor::DownloadReading;
 use gamelib_steampoll::testing::ScriptedRunner;
 use gamelib_steampoll::update::{
@@ -39,7 +39,6 @@ fn obs(f: Option<AcfUpdateFields>) -> UpdateObservation {
         fields: f,
         monitor: None,
         install_app_outcome: None,
-        seq: 1,
         is_mac: false,
         windows_live: false,
     }
@@ -155,11 +154,8 @@ fn build_change_completes() {
     ));
     let (completed, then) = update_done(&s.effects).unwrap();
     assert!(completed);
-    // after the ack the continuation sends updating (managedBySteam) then done
-    let after = then.resolve(&AckReply {
-        applied: true,
-        ..AckReply::default()
-    });
+    // after the apply the continuation sends updating (managedBySteam) then done
+    let after = then.resolve(&ApplyOutcome::default());
     assert_eq!(statuses(&after), ["updating", "done"]);
     assert_eq!(
         after[0],
@@ -615,9 +611,6 @@ struct HelperHost(Option<PathBuf>);
 impl PollHost for HelperHost {
     fn emit_frontend(&self, _: &str, _: Vec<Value>) {}
     fn notify(&self, _: Notification) {}
-    fn state_event(&self, _: StateEvent) -> BoxFuture<AckReply> {
-        Box::pin(async { AckReply::default() })
-    }
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         self.0.clone()
     }
