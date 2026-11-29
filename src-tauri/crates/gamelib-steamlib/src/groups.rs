@@ -111,6 +111,54 @@ fn install_object(fields: &InstallFields, host: HostPlatform) -> Json {
 /// The keys of the install group. An op writes these and no other top-level key of the entry.
 pub const INSTALL_GROUP_KEYS: [&str; 2] = ["is_installed", "install"];
 
+/// The key of the mac_arch group: the Mach-O verdict (`'32' | '64' | 'unknown'`). Written only by the
+/// mac_arch ops (a later plan); a Refresh or an enrichment never writes it onto an existing entry.
+pub const MAC_ARCH_KEY: &str = "mac_arch";
+
+/// The top-level keys of the owner_meta group (D-10): what a Refresh or an enrichment may write onto an
+/// existing entry. Re-derived from `gamelib-steamcm/src/refresh/assemble.rs` (`assemble_library`) and the
+/// `GameInfoCore` / `SteamGameInfo` types: every key the assembler writes is here except the three it
+/// shares with another group (`is_installed` and `install` are the install and resume groups', `mac_arch`
+/// the mac_arch group's). `extra` is owned whole: the assembler rebuilds it (`reqs`, the cached keys,
+/// then the playtime pair), so a Refresh replaces it as one value, not key by key. `version` here is the
+/// top-level store release version; `install.version` is the install group's and a different key.
+///
+/// The RESEARCH table lists the same keys. The one difference is spelling: the table writes
+/// `extra.*` and `is_*_native` where this list holds `extra` and the three `is_*_native` keys.
+pub const OWNER_META_KEYS: &[&str] = &[
+    "app_name",
+    "runner",
+    "title",
+    "store_url",
+    "art_cover",
+    "art_logo",
+    "art_background",
+    "art_icon",
+    "art_square",
+    "cloud_save_enabled",
+    "developer",
+    "extra",
+    "folder_name",
+    "save_folder",
+    "canRunOffline",
+    "installable",
+    "thirdPartyManagedApp",
+    "is_mac_native",
+    "is_linux_native",
+    "is_windows_native",
+    "metacritic_score",
+    "description",
+    "version",
+    "overrides",
+    "is_delisted",
+    "steamPlatformsCaptured",
+];
+
+/// Whether `key` belongs to the owner_meta group.
+pub fn is_owner_meta_key(key: &str) -> bool {
+    OWNER_META_KEYS.contains(&key)
+}
+
 /// `{...existing, is_installed: true, install: {...}}`: an existing key keeps its place, a new one goes
 /// last.
 fn write_installed(entry: &mut Obj, install: Json) {

@@ -1,0 +1,172 @@
+//! The Refresh apply and the enrichment apply: the owner_meta group's writers (D-10).
+//!
+//! # Why a merge and not a replace
+//!
+//! A Refresh is one network call of up to 150 s. The entries it hands back were assembled from install
+//! state read before that call, so writing them over the library would revert an install, an
+//! uninstall or an install start that landed meanwhile (79-REVIEW WR-01 and WR-04). The TS patches this
+//! after the fact (`overlayLiveInstallState`); here the owner cannot make the mistake at all, because a
+//! Refresh never writes an install, resume or mac_arch key onto an entry the owner already holds:
+//!
+//! - an entry already held takes its owner_meta keys from the result ([`OWNER_META_KEYS`]) and every
+//!   other key from itself;
+//! - an entry the owner does not hold yet is inserted whole (its install fields came from a snapshot, so
+//!   its appId is returned in [`RefreshReply::needs_reconcile`] for one reconcile pass);
+//! - an entry absent from the result is removed, as `library.clear()` followed by a `set` per entry does
+//!   today;
+//! - the order of the entries is the order of the result.
+//!
+//! One Refresh is one coalesced `steam_library` write and one `steam_sync` write. The `steam_metadata`
+//! writes and the platform-capture lock stay in the TS `applyRustRefreshResult` until Phase 90, so this
+//! takes the entries and the time of the Refresh only.
+//!
+//! # The enrichment apply
+//!
+//! [`Owner::apply_enrichment`] merges the owner_meta keys of an enriched game into the entry the owner
+//! holds now. It never fabricates an absent entry and never reverts install state (RESEARCH Pitfall 3:
+//! the TS writes the whole game, built before the fetch, over the live entry). It pushes the entry and
+//! persists nothing, because the TS enrichment pushes without writing `steam_library` (a copied quirk,
+//! D-20, filed).
+
+use gamelib_store::json::{Json, Obj};
+use indexmap::IndexMap;
+
+use crate::entry::{app_id_of, clamp_entry, strip_invalid_optional};
+use crate::groups::is_owner_meta_key;
+use crate::owner::{Effect, OpReply, Owner, Slot};
+use crate::persist::PersistClass;
+
+/// What a Refresh hands the owner: the entries Rust assembled and the time it finished.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RefreshInput {
+    /// The assembled `SteamGameInfo` entries, in the order they are shown.
+    pub entries: Vec<Json>,
+    /// The Refresh's time, for `steam_sync.json`'s `syncedAt`.
+    pub synced_at_ms: u64,
+}
+
+/// What a Refresh did to the library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RefreshReply {
+    /// The owner's `rev` after the Refresh.
+    pub rev: u64,
+    /// Every entry now in the library from this Refresh, in result order (each was pushed).
+    pub upserts: Vec<Json>,
+    /// AppIds the owner held that the result no longer lists.
+    pub removed: Vec<String>,
+    /// AppIds the owner did not hold: their install fields came from a snapshot.
+    pub needs_reconcile: Vec<String>,
+}
+
+/// An entry the owner holds, rebuilt from the result: owner_meta keys from `result`, every other key
+/// from `current`. Keys follow the result's order (as the TS, which starts from the result entry); a key
+/// only `current` has goes after them, in its own order.
+fn merge_owner_meta(current: &Obj, result: &Obj) -> Obj {
+    let mut out = Obj::new();
+    for (key, value) in result.iter() {
+        if is_owner_meta_key(key) {
+            out.insert_js(key.clone(), value.clone());
+        } else if let Some(own) = current.get(key) {
+            out.insert_js(key.clone(), own.clone());
+        }
+    }
+    for (key, value) in current.iter() {
+        if !is_owner_meta_key(key) && !out.contains_key(key) {
+            out.insert_js(key.clone(), value.clone());
+        }
+    }
+    out
+}
+
+impl Owner {
+    /// Applies one Refresh result. One lock, one rev, one coalesced `steam_library` write and one
+    /// `steam_sync` `syncedAt` write; every entry is pushed in result order after the lock is released.
+    ///
+    /// Each stored entry is truncated to the string bound (D-08) and then stripped of undeclared keys and
+    /// rejected optional members, in that order, as the TS strip over the steam GameInfo schema does.
+    /// An item that is not an object or has no appId is dropped.
+    pub fn apply_refresh(&self, input: RefreshInput) -> RefreshReply {
+        let mut to_log = Vec::new();
+        let reply = {
+            let mut st = self.inner.lock();
+            st.rev += 1;
+            let rev = st.rev;
+            let mut next: IndexMap<String, Slot> = IndexMap::with_capacity(input.entries.len());
+            let mut upserts = Vec::with_capacity(input.entries.len());
+            let mut needs_reconcile = Vec::new();
+            for game in input.entries {
+                let Some(app_id) = app_id_of(&game).map(str::to_string) else {
+                    continue;
+                };
+                let Json::Obj(result) = &game else {
+                    continue;
+                };
+                let held = st.entries.get(&app_id).map(|slot| &slot.entry);
+                let mut merged = match held {
+                    Some(Json::Obj(current)) => Json::Obj(merge_owner_meta(current, result)),
+                    _ => {
+                        needs_reconcile.push(app_id.clone());
+                        game.clone()
+                    }
+                };
+                let cut = clamp_entry(&mut merged);
+                Self::note_clamped(&mut st, &app_id, cut, &mut to_log);
+                let clean = strip_invalid_optional(&merged);
+                // An entry whose value did not change keeps the rev it had.
+                let kept = st
+                    .entries
+                    .get(&app_id)
+                    .filter(|old| old.entry == clean)
+                    .map(|old| old.rev);
+                st.effects.push_back(Effect::Emit {
+                    channel: "pushGameToLibrary",
+                    args: vec![clean.to_value()],
+                });
+                upserts.push(clean.clone());
+                // A repeated appId keeps its first position and its last value, as a Map does.
+                next.insert(
+                    app_id,
+                    Slot {
+                        entry: clean,
+                        rev: kept.unwrap_or(rev),
+                    },
+                );
+            }
+            let removed: Vec<String> = st
+                .entries
+                .keys()
+                .filter(|id| !next.contains_key(*id))
+                .cloned()
+                .collect();
+            st.entries = next;
+            self.inner
+                .mark_library_changed(&mut st, PersistClass::Coalesced);
+            st.synced_at = Some(input.synced_at_ms);
+            self.inner.mark_sync_changed(&mut st);
+            RefreshReply {
+                rev,
+                upserts,
+                removed,
+                needs_reconcile,
+            }
+        };
+        self.after_op(PersistClass::Coalesced, to_log);
+        reply
+    }
+
+    /// Applies one enriched game (`steamcm_store_enrich`): its owner_meta keys are merged into the entry
+    /// the owner holds now, by `insert_js`, so a key the entry has keeps its place. An absent entry stays
+    /// absent (no change, no push), and no install, resume or mac_arch key is written. The entry is pushed
+    /// and not persisted: the TS enrichment pushes without writing `steam_library` (D-20, copied).
+    pub fn apply_enrichment(&self, app_id: &str, game: Json) -> OpReply {
+        self.edit_existing(app_id, PersistClass::Skip, Vec::new(), |entry| {
+            if let Json::Obj(enriched) = &game {
+                for (key, value) in enriched.iter() {
+                    if is_owner_meta_key(key) {
+                        entry.insert_js(key.clone(), value.clone());
+                    }
+                }
+            }
+        })
+    }
+}

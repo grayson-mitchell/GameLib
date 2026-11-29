@@ -425,7 +425,12 @@ impl Owner {
     }
 
     /// Records which truncations are new, for one log line per (appId, field).
-    fn note_clamped(st: &mut State, app_id: &str, fields: Vec<String>, to_log: &mut Vec<String>) {
+    pub(crate) fn note_clamped(
+        st: &mut State,
+        app_id: &str,
+        fields: Vec<String>,
+        to_log: &mut Vec<String>,
+    ) {
         for field in fields {
             if st.clamp_logged.len() >= CLAMP_LOG_CAP {
                 st.clamp_logged.clear();
@@ -440,7 +445,7 @@ impl Owner {
 
     /// What follows an op once the lock is released: the log lines, the `Immediate` write (persist
     /// first, push after, as the TS persistAndPush does), then the queued effects.
-    fn after_op(&self, class: PersistClass, to_log: Vec<String>) {
+    pub(crate) fn after_op(&self, class: PersistClass, to_log: Vec<String>) {
         for line in to_log {
             self.inner.host.log(&line);
         }
