@@ -8,6 +8,7 @@ import { dirname } from 'node:path'
 import { GameSettings } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
+import { markBridgeFailedThisSession } from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
 import {
   dropEngineSelection,
@@ -115,7 +116,7 @@ export async function fireBridgeWineLaunch(
   overlay?: OverlayLaunchPayload,
   opts?: { withoutSteam?: { args: string[]; onNeedsSteam?: () => void } }
 ): Promise<boolean> {
-  const reportLaunchFailure = (error: unknown) => {
+  const reportLaunchFailure = async (error: unknown): Promise<void> => {
     logWarning(
       [`SteamGame: bridge launch failed for appId ${steamGame.appId}`, error],
       LogPrefix.Steam
@@ -135,9 +136,7 @@ export async function fireBridgeWineLaunch(
       )
       return
     }
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'bridge-launch-failed',
@@ -728,7 +727,7 @@ export async function fireBridgeWineLaunch(
         }
         handle?.launcherExited()
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         wrapperSettled = true
         maybeReportOverlayAbnormalExit(false)
         deadline?.cancel('launch-error')
@@ -736,7 +735,7 @@ export async function fireBridgeWineLaunch(
         markGameStopped(ledgerBottle, steamGame.appId)
         clearLaunchRecord()
         relogOnce()
-        reportLaunchFailure(error)
+        await reportLaunchFailure(error)
         handle?.launcherExited()
       }
     )
@@ -757,7 +756,7 @@ export async function fireBridgeWineLaunch(
       steamGame.appId
     )
     clearLaunchRecord()
-    reportLaunchFailure(error)
+    await reportLaunchFailure(error)
     return false
   }
 }

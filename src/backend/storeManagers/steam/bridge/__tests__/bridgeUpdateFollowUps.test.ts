@@ -64,16 +64,15 @@ jest.mock('../../bridgeBottleLifecycle', () => ({
 
 const SHIM = Buffer.from('xxGameLibSteamBridgeShim/2xx')
 const installRedists = jest.fn()
-const markFailed = jest.fn()
+// A follow-up step that failed must not mark the bridge failed: that is a call to the owner's bridge-failed op.
+const requestRustInvoke = jest.fn()
 
 function makeGame(): SteamGame {
   return {
     appId: '123',
     deps: {
       paths: { userHome: '/h' },
-      steamSession: {
-        gameSession: { markBridgeFailedThisSession: markFailed }
-      },
+      requestRustInvoke,
       bridgeRuntime: {
         sharedRedist: { installSteamBridgeSharedRedists: installRedists }
       }
@@ -169,7 +168,10 @@ describe('runBridgeUpdateFollowUps', () => {
     expect(prefetchBridgeDrmDownloads).toHaveBeenCalled()
     expect(report.drmPrefetched).toBe(true)
     expect(removePerGameBridgeBottle).not.toHaveBeenCalled()
-    expect(markFailed).not.toHaveBeenCalled()
+    expect(requestRustInvoke).not.toHaveBeenCalledWith(
+      'steamlib_bridge_failed',
+      expect.anything()
+    )
   })
 
   it('records an error and skips the shim when no launch exe resolves', async () => {

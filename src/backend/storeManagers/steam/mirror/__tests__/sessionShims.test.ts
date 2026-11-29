@@ -4,13 +4,16 @@
  * permutation replay of 89-10), not here: these tests prove the shim is called with the right channel and args, and
  * that the mirror holds the answer when an awaited shim resolves.
  */
-import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
+import {
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_SESSION_NATIVE
+} from 'common/types/sidecarTransport'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { logWarning } from 'backend/logger'
 import { at } from '../../__tests__/fixtures/indexed'
 import { createSteamLibraryState } from '../../state'
 import { createSteamGameSessionState } from '../../gameSessionState'
-import { steamlibSessionNative } from '../sessionShims'
+import { steamlibBridgeFailed, steamlibSessionNative } from '../sessionShims'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -45,6 +48,63 @@ describe('steamlibSessionNative', () => {
       }
     ])
     expect(steamSession.libraryState.library.size).toBe(before)
+  })
+})
+
+describe('steamlibBridgeFailed', () => {
+  const setup = () => {
+    const fake = createSteamLibShimFake()
+    const steamSession = { libraryState: createSteamLibraryState() }
+    return {
+      fake,
+      mirror: steamSession.libraryState.library,
+      deps: { requestRustInvoke: fake.requestRustInvoke, steamSession }
+    }
+  }
+
+  test('a mark sends the op and the mirror holds the app flag when it resolves', async () => {
+    const { fake, mirror, deps } = setup()
+    await steamlibBridgeFailed(deps, '730', 'mark')
+    expect(fake.calls).toEqual([
+      {
+        channel: RUST_STEAMLIB_BRIDGE_FAILED,
+        args: [{ appId: '730', op: 'mark' }]
+      }
+    ])
+    expect(mirror.bridgeFailedHas('730')).toBe(true)
+    await steamlibBridgeFailed(deps, '730', 'clear')
+    expect(mirror.bridgeFailedHas('730')).toBe(false)
+  })
+
+  test('the answer of a mark on one app leaves another app alone', async () => {
+    const { mirror, deps } = setup()
+    await steamlibBridgeFailed(deps, '730', 'mark')
+    await steamlibBridgeFailed(deps, '440', 'mark')
+    await steamlibBridgeFailed(deps, '730', 'clear')
+    expect(mirror.bridgeFailedHas('730')).toBe(false)
+    expect(mirror.bridgeFailedHas('440')).toBe(true)
+  })
+
+  test('a rejection from the owner propagates and applies nothing', async () => {
+    const { fake, mirror, deps } = setup()
+    fake.reply(RUST_STEAMLIB_BRIDGE_FAILED, () => {
+      throw new Error('owner gone')
+    })
+    await expect(steamlibBridgeFailed(deps, '730', 'mark')).rejects.toThrow(
+      'owner gone'
+    )
+    expect(mirror.bridgeFailedHas('730')).toBe(false)
+  })
+
+  test('an answer that is not the session reply is logged and not applied', async () => {
+    const { fake, mirror, deps } = setup()
+    fake.reply(RUST_STEAMLIB_BRIDGE_FAILED, () => ({ rev: 1, entry: null }))
+    await steamlibBridgeFailed(deps, '730', 'mark')
+    expect(mirror.bridgeFailedHas('730')).toBe(false)
+    expect(logWarning).toHaveBeenCalledWith(
+      expect.stringContaining('steamlib_bridge_failed'),
+      expect.anything()
+    )
   })
 })
 

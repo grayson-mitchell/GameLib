@@ -116,8 +116,7 @@ class VersionedSlots<V> {
 export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
   private readonly games = new VersionedSlots<SteamGameInfo>()
   private readonly updates = new VersionedSlots<SteamUpdateState>()
-  private bridgeFailed = new Set<string>()
-  private bridgeFailedRev = UNWRITTEN
+  private readonly bridgeFailed = new VersionedSlots<true>()
   private syncedAtValue: number | null = null
   private syncedAtRev = UNWRITTEN
 
@@ -164,7 +163,7 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
   }
   /** True when the bridge could not be used for `appId` this session. */
   bridgeFailedHas(appId: string): boolean {
-    return this.bridgeFailed.has(appId)
+    return this.bridgeFailed.values.has(appId)
   }
   /** The update state Rust holds for `appId`. */
   updateState(appId: string): SteamUpdateState | undefined {
@@ -202,7 +201,7 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
     if (frame.syncedAt !== undefined)
       this.setSyncedAt(rev, full, frame.syncedAt)
     if (frame.bridgeFailed !== undefined) {
-      this.setBridgeFailed(rev, full, frame.bridgeFailed)
+      this.setBridgeFailed(rev, frame.bridgeFailed)
     }
   }
 
@@ -218,7 +217,7 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
       snapshot.updates.map((s) => [s.appId, s] as const)
     )
     this.setSyncedAt(rev, true, snapshot.syncedAt)
-    this.setBridgeFailed(rev, true, snapshot.bridgeFailed)
+    this.setBridgeFailed(rev, snapshot.bridgeFailed)
   }
 
   /** A shim's reply: the rev the op queued its frame at and the entry it produced (`null` when it removed it). */
@@ -232,14 +231,20 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
     this.syncedAtValue = at
   }
 
-  private setBridgeFailed(
-    rev: number,
-    whole: boolean,
-    ids: readonly string[]
-  ): void {
-    if (whole ? rev < this.bridgeFailedRev : rev <= this.bridgeFailedRev) return
-    this.bridgeFailedRev = rev
-    this.bridgeFailed = new Set(ids)
+  /**
+   * A shim's reply to a bridge-failed op (`steamlib_bridge_failed`): whether `appId` is in the set at `rev`. Per app, so
+   * a frame of the whole set that crosses it on the pipe and is older cannot undo it, and a newer one replaces it.
+   */
+  applyBridgeFailedReply(rev: number, appId: string, failed: boolean): void {
+    this.bridgeFailed.apply(rev, appId, failed ? true : null)
+  }
+
+  /** The whole bridge-failed set at `rev` (a frame or the snapshot carries it whole). */
+  private setBridgeFailed(rev: number, ids: readonly string[]): void {
+    this.bridgeFailed.replace(
+      rev,
+      ids.map((id) => [id, true as const] as const)
+    )
   }
 
   // ---- transitional writers: 89-20 removes them --------------------------------------------------------------

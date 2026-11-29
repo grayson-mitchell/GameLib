@@ -131,7 +131,7 @@ function assembleBridgeRouteInput(
       : null,
     verdict: readBridgeVerdict(steamGame.deps, steamGame.appId),
     failedThisSession:
-      steamGame.deps.steamSession.gameSession.bridgeFailedThisSession.has(
+      steamGame.deps.steamSession.libraryState.library.bridgeFailedHas(
         steamGame.appId
       ),
     win64ShimPresent: existsSync(steamGame.deps.paths.builtBridgeShim64Path)

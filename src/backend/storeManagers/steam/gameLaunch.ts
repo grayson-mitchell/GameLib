@@ -142,7 +142,7 @@ export async function launch(
     )
     if (bridgeBottleName !== null) {
       const failedThisSession =
-        steamGame.deps.steamSession.gameSession.bridgeFailedThisSession.has(
+        steamGame.deps.steamSession.libraryState.library.bridgeFailedHas(
           steamGame.appId
         )
       const needsWindowsSteamClient =

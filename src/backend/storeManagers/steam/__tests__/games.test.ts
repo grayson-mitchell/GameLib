@@ -105,7 +105,9 @@ import type { SteamLaunchRuntime } from '../steamLaunchRuntime'
 import { getSteamInstallSize } from '../gameRequirements'
 import {
   markForcedWindowsViaBottle,
-  clearForcedWindowsViaBottle
+  clearForcedWindowsViaBottle,
+  markBridgeFailedThisSession as markBridgeFailedShim,
+  clearBridgeFailedThisSession as clearBridgeFailedShim
 } from '../gameSessionState'
 import SteamLibraryManager from '../library'
 import * as uninstallPollingModule from '../library/uninstallPolling'
@@ -593,12 +595,22 @@ beforeEach(() => {
 const pendingFetches = steamTestDeps.steamSession.libraryState.pendingFetches
 // The boot-owned per-session game maps (D-66.3-13): one instance for this file, cleared between cases.
 const gameSession = steamTestDeps.steamSession.gameSession
+// The bridge-failed set is the owner's (89-18): marking and clearing are the awaited shim, answered by the fake's owner
+// double, and the mirror holds the answer. The reset empties both.
 const markBridgeFailedThisSession = (appId: string) =>
-  gameSession.markBridgeFailedThisSession(appId)
+  markBridgeFailedShim(steamTestDeps, appId)
 const clearBridgeFailedThisSession = (appId: string) =>
-  gameSession.clearBridgeFailedThisSession(appId)
-const resetBridgeFailedSession = () =>
-  gameSession.bridgeFailedThisSession.clear()
+  clearBridgeFailedShim(steamTestDeps, appId)
+const resetBridgeFailedSession = () => {
+  for (const appId of steamLibFake.bridgeFailedIds()) {
+    steamTestDeps.steamSession.libraryState.library.applyBridgeFailedReply(
+      nextSteamLibraryTestRev(),
+      appId,
+      false
+    )
+  }
+  steamLibFake.resetBridgeFailed()
+}
 const resetBridgeLaunchBottles = () => gameSession.bridgeLaunchBottles.clear()
 const resetLoggedEmptyGameInfoMisses = () =>
   gameSession.loggedEmptyGameInfoMisses.clear()
@@ -3746,7 +3758,7 @@ describe('SteamGame.launch() — Phase 24 Plan 08 bridge routing (R4/R6/R7/findi
     })
     ;(resolveBridgeLaunchExe as jest.Mock).mockResolvedValue(RESOLVED_EXE_PATH)
     // What installBridgeGame does when the resolved exe was wrong.
-    markBridgeFailedThisSession(STUCK_APP_ID)
+    await markBridgeFailedThisSession(STUCK_APP_ID)
 
     const result = await new SteamGame(STUCK_APP_ID, steamTestDeps).launch(
       {} as any
@@ -3772,7 +3784,7 @@ describe('SteamGame.launch() — Phase 24 Plan 08 bridge routing (R4/R6/R7/findi
       is_mac_native: false,
       bridge: { drm: 'ceg' }
     })
-    markBridgeFailedThisSession(CEG_STUCK_APP_ID)
+    await markBridgeFailedThisSession(CEG_STUCK_APP_ID)
 
     const result = await new SteamGame(CEG_STUCK_APP_ID, steamTestDeps).launch(
       {} as any
@@ -6611,8 +6623,8 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
     // prior launch() failure, finding #3) that installBridgeGame's success
     // path (`clearBridgeFailedThisSession(this.appId)`, games.ts) is
     // responsible for un-poisoning.
-    markBridgeFailedThisSession(RETRY_APP_ID)
-    clearBridgeFailedThisSession(RETRY_APP_ID)
+    await markBridgeFailedThisSession(RETRY_APP_ID)
+    await clearBridgeFailedThisSession(RETRY_APP_ID)
 
     const game = new SteamGame(RETRY_APP_ID, steamTestDeps)
     const result = await game.install({} as any)
@@ -8259,7 +8271,7 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
     ;(isBridgeBottleReady as jest.Mock).mockReturnValue(true)
     isBottleReady.mockReturnValue(true)
 
-    markBridgeFailedThisSession(FALLBACK_TEST_APP_ID)
+    await markBridgeFailedThisSession(FALLBACK_TEST_APP_ID)
 
     const game = new SteamGame(FALLBACK_TEST_APP_ID, steamTestDeps)
     const result = await game.install({} as any)

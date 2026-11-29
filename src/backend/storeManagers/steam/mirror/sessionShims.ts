@@ -1,5 +1,12 @@
-import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
+import { z } from 'zod'
+import {
+  RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_SESSION_NATIVE
+} from 'common/types/sidecarTransport'
+import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
+import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+import type { SteamLibraryStateDeps } from 'backend/services/types'
 
 /**
  * The typed async shims over the owner's session flags (`gamelib-steamlib` `session.rs`, Phase 89, D-26, D-03 group 2).
@@ -25,4 +32,58 @@ export async function steamlibSessionNative(
   input: { appId: string; token: number; op: SessionNativeOp }
 ): Promise<void> {
   await deps.requestRustInvoke(RUST_STEAMLIB_SESSION_NATIVE, [input])
+}
+
+/** What the session ops answer: the owner's `rev` and the app's flags (read-your-writes). Strict, like the frames. */
+const sessionReply = z.strictObject({
+  rev: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  inFlight: z.boolean(),
+  aborted: z.boolean(),
+  bridgeFailed: z.boolean()
+})
+
+/**
+ * The call a bridge-failed op makes: send `args` on `channel`, validate the session answer and apply the app's flag to
+ * the mirror at the answer's `rev`. An answer that is not the one this takes is logged by channel and not applied,
+ * because the owner's frame for the same op carries the whole set and fills the mirror anyway. A rejection from Rust
+ * propagates (there is no TS fallback, D-16).
+ */
+async function callAndApplyFlag<C extends typeof RUST_STEAMLIB_BRIDGE_FAILED>(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  channel: C,
+  appId: string,
+  args: RustInvokeArgsOf<C>
+): Promise<void> {
+  const answer = await deps.requestRustInvoke(channel, args)
+  const parsed = sessionReply.safeParse(answer)
+  if (!parsed.success) {
+    logWarning(
+      `steam library shim: ${channel} answered a reply that is not { rev, inFlight, aborted, bridgeFailed }`,
+      LogPrefix.Steam
+    )
+    return
+  }
+  deps.steamSession.libraryState.library.applyBridgeFailedReply(
+    parsed.data.rev,
+    appId,
+    parsed.data.bridgeFailed
+  )
+}
+
+/**
+ * Marks or clears `appId` in the owner's bridge-failed set (`steamlib_bridge_failed`, `bridgeFailedThisSession`). The
+ * answer carries the app's flag at the `rev` it was read, and it is applied to the mirror before the promise resolves
+ * (D-02), so a caller that awaits it reads its own write from `mirror.bridgeFailedHas`. The owner's frame for the same
+ * op carries the whole set and crosses the answer on the pipe; the mirror keeps whichever is newer per app.
+ *
+ * `mark` then `clear` do not commute, so the callers await each call: one appId never has two in flight.
+ */
+export async function steamlibBridgeFailed(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string,
+  op: 'mark' | 'clear'
+): Promise<void> {
+  return callAndApplyFlag(deps, RUST_STEAMLIB_BRIDGE_FAILED, appId, [
+    { appId, op }
+  ])
 }

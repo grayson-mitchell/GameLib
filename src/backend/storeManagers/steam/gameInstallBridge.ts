@@ -9,6 +9,10 @@ import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
 import { sendGameStatusUpdate } from 'backend/utils'
+import {
+  clearBridgeFailedThisSession,
+  markBridgeFailedThisSession
+} from './gameSessionState'
 import { stopInstallPolling } from './library/installStop'
 import { invokeSteamPoll } from './pollRust/rustSteamPoll'
 import { RUST_STEAMPOLL_BRIDGE_FINALIZED } from 'common/types/sidecarTransport'
@@ -118,9 +122,7 @@ export async function installBridgeGame(
       `SteamGame: installBridgeGame rejected non-numeric appId ${steamGame.appId} — no per-game bottle name`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     return {
       status: 'error',
       error: `Invalid appId: "${steamGame.appId}"`
@@ -345,9 +347,7 @@ export async function provisionBridgeBottleForInstall(
       `SteamGame: bridge bottle provisioning failed for appId ${steamGame.appId}: ${provisionResult.error}`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     sendGameStatusUpdate(steamGame.deps, {
       appName: steamGame.appId,
       runner: 'steam',
@@ -525,9 +525,7 @@ export async function installBridgeGameLeased(
   if (downloadResult.status === 'abort') return downloadResult
 
   if (downloadResult.status !== 'done') {
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     return downloadResult
   }
 
@@ -540,9 +538,7 @@ export async function installBridgeGameLeased(
       `SteamGame: installBridgeGame could not resolve a Windows launch executable for appId ${steamGame.appId} — shim not placed`,
       LogPrefix.Steam
     )
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'launch-exe-not-resolved',
@@ -627,9 +623,7 @@ export async function installBridgeGameLeased(
           LogPrefix.Steam
         )
       }
-      steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-        steamGame.appId
-      )
+      await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
       steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
         appName: steamGame.appId,
         reason: 'win64-no-shim',
@@ -642,9 +636,7 @@ export async function installBridgeGameLeased(
       return { status: 'error', error: shimError }
     }
 
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     return { status: 'error', error: shimError }
   }
 
@@ -691,9 +683,7 @@ export async function installBridgeGameLeased(
         LogPrefix.Steam
       )
     }
-    steamGame.deps.steamSession.gameSession.markBridgeFailedThisSession(
-      steamGame.appId
-    )
+    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
     steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
       appName: steamGame.appId,
       reason: 'drm-wrapped',
@@ -743,9 +733,7 @@ export async function installBridgeGameLeased(
   // session so a subsequent isBridgeEligible() check (install OR launch)
   // for this appId routes back to the bridge instead of staying stuck on
   // an earlier recoverable failure.
-  steamGame.deps.steamSession.gameSession.clearBridgeFailedThisSession(
-    steamGame.appId
-  )
+  await clearBridgeFailedThisSession(steamGame.deps, steamGame.appId)
 
   // Plan 05 decision: the Steamworks shared redists download under THIS
   // install's logon, so Play never needs one. Never fails the install.

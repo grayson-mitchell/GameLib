@@ -217,6 +217,27 @@ describe('SteamLibraryMirror', () => {
     expect(mirror.syncedAt()).toBe(500)
   })
 
+  test('a bridge-failed reply is per app: an older whole-set frame cannot undo it and a newer one replaces it', () => {
+    const mirror = new SteamLibraryMirror()
+    mirror.applyBridgeFailedReply(5, '10', true)
+    expect(mirror.bridgeFailedHas('10')).toBe(true)
+    // The frame of an earlier op crosses the reply on the pipe: it does not list the app, and does not undo the mark.
+    mirror.applyFrame(frame({ rev: 4, bridgeFailed: ['20'] }))
+    expect(mirror.bridgeFailedHas('10')).toBe(true)
+    expect(mirror.bridgeFailedHas('20')).toBe(true)
+    // The frame of the same op carries the same value.
+    mirror.applyFrame(frame({ rev: 5, bridgeFailed: ['10', '20'] }))
+    expect(mirror.bridgeFailedHas('10')).toBe(true)
+    // A clear answers at a newer rev; the older mark frame that arrives after it cannot bring the app back.
+    mirror.applyBridgeFailedReply(7, '10', false)
+    mirror.applyFrame(frame({ rev: 6, bridgeFailed: ['10', '20'] }))
+    expect(mirror.bridgeFailedHas('10')).toBe(false)
+    expect(mirror.bridgeFailedHas('20')).toBe(true)
+    // A reply that is not newer than what the app holds changes nothing.
+    mirror.applyBridgeFailedReply(7, '10', true)
+    expect(mirror.bridgeFailedHas('10')).toBe(false)
+  })
+
   test('the transitional set, delete and clear write the mirror alone and bump no rev', () => {
     const mirror = new SteamLibraryMirror()
     mirror.set('10', game('10', 'ts'))

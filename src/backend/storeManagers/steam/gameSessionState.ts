@@ -2,8 +2,10 @@ import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from './library/installRoot'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+import type { SteamLibraryStateDeps } from 'backend/services/types'
 import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
 import {
+  steamlibBridgeFailed,
   steamlibSessionNative,
   type SessionNativeOp
 } from './mirror/sessionShims'
@@ -66,10 +68,7 @@ export interface SteamGameSessionState {
    * (T-luf-02). Session-scoped only, per appId -- a later miss for a DIFFERENT
    * appId still warns.
    */
-  bridgeFailedThisSession: Set<string>
   loggedEmptyGameInfoMisses: Set<string>
-  markBridgeFailedThisSession(appId: string): void
-  clearBridgeFailedThisSession(appId: string): void
   /**
    * T-23-14 read seam: true if a native depot download is currently tracked
    * (live OR tearing down) for this appId. Exposes a minimal boolean over
@@ -157,6 +156,58 @@ export class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
 }
 
 /**
+ * The bridge-failed op as the callers want it: awaited, so a later read sees it, but never throwing. Every caller of
+ * {@link markBridgeFailedThisSession} is a terminal failure branch that goes on to tell the user (the setup-required
+ * message or the error result), and the old Set could not fail, so an owner that cannot be reached is logged and the
+ * branch carries on. The flag is then not set and the bridge is retried, which is the safe direction.
+ */
+async function settleBridgeFailed(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string,
+  op: 'mark' | 'clear'
+): Promise<void> {
+  try {
+    await steamlibBridgeFailed(deps, appId, op)
+  } catch (error) {
+    logWarning(
+      [
+        `steamlib bridge-failed ${op} for appId ${appId} did not reach the owner; the flag is unchanged:`,
+        error
+      ],
+      LogPrefix.Steam
+    )
+  }
+}
+
+/**
+ * Marks `appId` bridge-failed for the remainder of this GameLib process (Phase 24 Plan 08, R7, review finding #3 --
+ * fallback-bypass): bridge-bottle provisioning failure, depot/shim placement failure, or an unreachable/not-inited
+ * helper at launch. `isBridgeEligible()` reads it through the mirror so a user's D-05 fallback re-invocation of
+ * install()/launch() routes to the bottled-Steam branch instead of looping back into the SAME failing bridge
+ * (T-24-17). Rust owns the set now (89-18, D-26, D-02): the call is awaited and the owner's answer is applied to the
+ * mirror before it resolves, so the next read sees the mark. Called from every terminal bridge-failure branch in
+ * install()/launch(); never reset except by process restart or {@link clearBridgeFailedThisSession}.
+ */
+export async function markBridgeFailedThisSession(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string
+): Promise<void> {
+  await settleBridgeFailed(deps, appId, 'mark')
+}
+
+/**
+ * D-UAT-24-03 cascade (a) -- un-poisons the session for appId after a successful bridge (re)install. Called from
+ * installBridgeGame's success path only; a FAILED install still calls {@link markBridgeFailedThisSession} and must NOT
+ * call this.
+ */
+export async function clearBridgeFailedThisSession(
+  deps: RustInvokeDeps & SteamLibraryStateDeps,
+  appId: string
+): Promise<void> {
+  await settleBridgeFailed(deps, appId, 'clear')
+}
+
+/**
  * The appId of a bridged session GameLib launched that is still active, or 0 (quick
  * 261119-se9). Counts every appId in `bridgeLaunchesInFlight` (Play through pre-flight, until the
  * wine spawn settles) and `bridgeLaunchBottles` (spawned, not yet seen to end), and returns the
@@ -192,19 +243,11 @@ export function createSteamGameSessionState(
   rust?: Partial<RustInvokeDeps>
 ): SteamGameSessionState {
   const nativeInstallsInFlight = new TokenedInFlightMap(rust)
-  const bridgeFailedThisSession = new Set<string>()
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
     bridgeLaunchBottles: new Map<string, { bottle: string }>(),
-    bridgeFailedThisSession,
     loggedEmptyGameInfoMisses: new Set<string>(),
-    markBridgeFailedThisSession: (appId) => {
-      bridgeFailedThisSession.add(appId)
-    },
-    clearBridgeFailedThisSession: (appId) => {
-      bridgeFailedThisSession.delete(appId)
-    },
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }
 }

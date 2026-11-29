@@ -8,7 +8,10 @@
  * - `requestRustInvoke` records `{ channel, args }` in `calls` and answers from the channel's scripted reply;
  * - `reply(channel, fn)` scripts it: `fn(args)` returns the answer, or a promise of it (a rejected one is a Rust
  *   failure);
- * - with no script an op answers `{ rev, entry: null }`, the rev drawn from the same rising counter the seed helper
+ * - the two session channels (89-18) answer from a small owner double of their own: `steamlib_bridge_failed` keeps the
+ *   set (`bridgeFailedIds()`) and answers the app's flag at a rising rev, and `steamlib_session_native` answers the
+ *   flags of an app it has no registers for (a test that needs the registers has the Rust goldens);
+ * - with no script any other op answers `{ rev, entry: null }`, the rev drawn from the same rising counter the seed helper
  *   uses (`nextSteamLibraryTestRev`), so a fake reply is newer than every seed before it and a seed after it is not
  *   dropped as stale.
  *
@@ -35,23 +38,50 @@ export interface SteamLibShimFake {
   reply(channel: string, fn: (args: readonly unknown[]) => unknown): void
   /** The calls on `channel`. */
   callsOn(channel: string): SteamLibShimCall[]
+  /** The appIds the owner double holds in the bridge-failed set, in the order they were marked. */
+  bridgeFailedIds(): string[]
+  /** Empties the owner double's bridge-failed set (a suite's reset between cases; the mirror is the suite's to reset). */
+  resetBridgeFailed(): void
 }
 
 export function createSteamLibShimFake(): SteamLibShimFake {
   const calls: SteamLibShimCall[] = []
   const scripts = new Map<string, (args: readonly unknown[]) => unknown>()
+  const bridgeFailed = new Set<string>()
   return {
     calls,
     requestRustInvoke: async (channel, args) => {
       calls.push({ channel, args })
       const script = scripts.get(channel)
       if (script) return script(args)
+      if (channel === 'steamlib_bridge_failed') {
+        const { appId, op } = args[0] as { appId: string; op: 'mark' | 'clear' }
+        if (op === 'mark') bridgeFailed.add(appId)
+        else bridgeFailed.delete(appId)
+        return {
+          rev: nextSteamLibraryTestRev(),
+          inFlight: false,
+          aborted: false,
+          bridgeFailed: bridgeFailed.has(appId)
+        }
+      }
+      if (channel === 'steamlib_session_native') {
+        const { appId } = args[0] as { appId: string }
+        return {
+          rev: nextSteamLibraryTestRev(),
+          inFlight: false,
+          aborted: false,
+          bridgeFailed: bridgeFailed.has(appId)
+        }
+      }
       return { rev: nextSteamLibraryTestRev(), entry: null }
     },
     reply: (channel, fn) => {
       scripts.set(channel, fn)
     },
-    callsOn: (channel) => calls.filter((c) => c.channel === channel)
+    callsOn: (channel) => calls.filter((c) => c.channel === channel),
+    bridgeFailedIds: () => [...bridgeFailed],
+    resetBridgeFailed: () => bridgeFailed.clear()
   }
 }
 
