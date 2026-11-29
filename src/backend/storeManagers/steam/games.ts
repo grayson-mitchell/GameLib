@@ -163,16 +163,13 @@ export default class SteamGame implements Game {
    * Does everything `getGameInfo()` documents above except returning the `{}` sentinel.
    */
   findGameInfo(): SteamGameInfo | undefined {
-    let existing = this.deps.steamSession.libraryState.library.get(this.appId)
-    if (!existing) {
-      const cached = this.deps.stores.steam.steamLibraryStore
+    // The mirror is hydrated at boot (D-13); the store read stays until the last TS store readers move (89-20), and
+    // it no longer fills the map: the library is the owner's.
+    const existing =
+      this.deps.steamSession.libraryState.library.get(this.appId) ??
+      this.deps.stores.steam.steamLibraryStore
         .get('games', [])
         .find((g) => g.app_name === this.appId)
-      if (cached) {
-        this.deps.steamSession.libraryState.library.set(this.appId, cached)
-        existing = cached
-      }
-    }
     if (!existing) {
       if (
         !this.deps.steamSession.gameSession.loggedEmptyGameInfoMisses.has(

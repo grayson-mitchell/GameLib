@@ -4,6 +4,13 @@
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import type { SteamGameInfo } from 'common/types/steam'
+import { RUST_STEAMLIB_APPLY_ENRICHMENT } from 'common/types/sidecarTransport'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { nextSteamLibraryTestRev } from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
 
 jest.mock('backend/logger', () => ({
   logDebug: jest.fn(),
@@ -23,12 +30,11 @@ import { knownFixSaysMac32 } from '../macArchKnownFix'
 import type SteamGame from '../games'
 
 const APP_ID = '440'
-const current = {
+const current = steamGameInfoFixture({
   app_name: APP_ID,
-  title: 'Team Fortress 2',
-  extra: { reqs: [] }
-} as unknown as SteamGameInfo
-const game = { ...current, art_cover: 'c', is_delisted: false } as SteamGameInfo
+  title: 'Team Fortress 2'
+})
+const game: SteamGameInfo = { ...current, art_cover: 'c', is_delisted: false }
 const entry = { art_cover: 'c', art_square: 's', extra: { reqs: [] } }
 
 function setup(rust: unknown) {
@@ -36,8 +42,14 @@ function setup(rust: unknown) {
   const pending = new Set<string>()
   const sent: Array<[string, unknown]> = []
   const requestRustInvoke = jest.fn().mockImplementation(() => rust)
+  // The owner double answers the apply the way the owner does: the entry it left is the enriched game.
+  const steamLib = createSteamLibShimFake()
+  steamLib.reply(RUST_STEAMLIB_APPLY_ENRICHMENT, (args) => ({
+    rev: nextSteamLibraryTestRev(),
+    entry: (args[0] as { game: SteamGameInfo }).game
+  }))
   const base = createTestManagerDeps({
-    requestRustInvoke: requestRustInvoke as never,
+    requestRustInvoke: routeSteamLib(steamLib, requestRustInvoke as never),
     sendFrontendMessage: ((ch: string, p: unknown) => {
       sent.push([ch, p])
     }) as never
@@ -76,7 +88,8 @@ function setup(rust: unknown) {
     pending,
     sent,
     release,
-    requestRustInvoke
+    requestRustInvoke,
+    steamLib
   }
 }
 
@@ -94,14 +107,22 @@ describe('fetchMetadataIfNeeded on cm=rust', () => {
     expect(t.requestRustInvoke).not.toHaveBeenCalled()
   })
 
-  it('persists and pushes an enriched result', async () => {
+  it('persists the metadata entry and hands the game to the owner, which pushes it', async () => {
     const t = setup(
       Promise.resolve({ ok: true, result: { kind: 'enriched', entry, game } })
     )
     await fetchMetadataIfNeeded(t.steamGame, current)
     expect(t.metaStore.get(APP_ID)).toEqual(entry)
+    expect(t.steamLib.callsOn(RUST_STEAMLIB_APPLY_ENRICHMENT)).toEqual([
+      {
+        channel: RUST_STEAMLIB_APPLY_ENRICHMENT,
+        args: [{ appId: APP_ID, game }]
+      }
+    ])
     expect(t.library.get(APP_ID)).toEqual(game)
-    expect(t.sent).toContainEqual(['pushGameToLibrary', game])
+    expect(t.sent.map(([channel]) => channel)).not.toContain(
+      'pushGameToLibrary'
+    )
     expect(t.requestRustInvoke).toHaveBeenCalledWith('steamcm_store_enrich', [
       { appId: APP_ID, cached: null, current, knownFixMac32: false }
     ])
@@ -121,7 +142,12 @@ describe('fetchMetadataIfNeeded on cm=rust', () => {
     )
     await fetchMetadataIfNeeded(t.steamGame, current)
     expect(t.metaStore.get(APP_ID)).toEqual({ ...entry, is_delisted: true })
-    expect(t.sent).toContainEqual(['pushGameToLibrary', delisted])
+    expect(t.steamLib.callsOn(RUST_STEAMLIB_APPLY_ENRICHMENT)).toEqual([
+      {
+        channel: RUST_STEAMLIB_APPLY_ENRICHMENT,
+        args: [{ appId: APP_ID, game: delisted }]
+      }
+    ])
   })
 
   it('sends cached and knownFixMac32 to Rust', async () => {

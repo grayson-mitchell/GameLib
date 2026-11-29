@@ -837,7 +837,12 @@ jest.mock('../bottledSteam', () => ({
 // with `?? null` so that default never misreads as "known bad" (which
 // requires a non-null reason) in every pre-existing test below.
 jest.mock('../bridge/allowlist', () => ({
-  bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
+  // seedIds is a plain function: the reconcile shim reads it on every pass, and resetMocks would blank a jest.fn.
+  bridgeAllowlist: {
+    has: jest.fn(),
+    knownBadReason: jest.fn(),
+    seedIds: () => []
+  }
 }))
 
 // quick 261027-gtd: resetMocks returns undefined, which
@@ -4998,6 +5003,15 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     order = []
     ownerPersisted = undefined
     scriptOwner()
+    // A boot reconcile that finds nothing to change (the fake keeps a script until it is replaced).
+    steamLibFake.reply('steamlib_reconcile', () => ({
+      rev: nextSteamLibraryTestRev(),
+      upserts: [],
+      surfaced: [],
+      flippedNative: [],
+      complete: true,
+      skipped: false
+    }))
     startInstallPollingSpy = jest
       .spyOn(installPollingModule, 'startInstallPolling')
       .mockImplementation(() => {
@@ -5010,7 +5024,7 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     startInstallPollingSpy.mockRestore()
   })
 
-  it('a hard-killed native install (finalize never called) persists a breadcrumb, and a fresh init() surfaces it as resumable with an EMPTY ACF scan', async () => {
+  it('a hard-killed native install (finalize never called) persists a breadcrumb, and a fresh init() has the owner surface it as resumable with an EMPTY ACF scan', async () => {
     // Simulates "no JS ran at teardown": downloadSteamDepots never settles,
     // so no cancelled/error/done branch runs and the finally block never
     // runs either. The resolver is held and fired at the END of this test
@@ -5087,17 +5101,25 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
       const scanResult = await acfState.scanDownloadingAppIds(libDeps)
       expect(scanResult).toEqual([])
 
+      // The restarted owner holds what it persisted and surfaces it in its boot reconcile (golden/reconcile and
+      // golden/resume pin that); here its answer is scripted from what the owner wrote before the kill.
+      steamLibFake.reply('steamlib_reconcile', () => ({
+        rev: nextSteamLibraryTestRev(),
+        upserts: afterStart,
+        surfaced: [APP_ID],
+        flippedNative: [],
+        complete: true,
+        skipped: false
+      }))
+
       await new SteamLibraryManager(steamTestDeps).init()
 
+      expect(
+        steamLibFake
+          .callsOn('steamlib_reconcile')
+          .map((c) => (c.args[0] as { mode: string }).mode)
+      ).toEqual(['boot'])
       expect(library.get(APP_ID)?.install?.steamResumePending).toBe(true)
-      expect(notify).toHaveBeenCalled()
-      expect(sendFrontendMessage).toHaveBeenCalledWith(
-        'pushGameToLibrary',
-        expect.objectContaining({
-          app_name: APP_ID,
-          install: expect.objectContaining({ steamResumePending: true })
-        })
-      )
 
       inFlightSpy.mockRestore()
     } finally {
@@ -12767,7 +12789,7 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
     expect(result.is_installed).toBe(true)
   })
 
-  it('getGameInfo() persisted-cache fallback self-heals the in-memory library Map (only reads the store once)', () => {
+  it("getGameInfo() persisted-cache fallback serves the entry from the store without filling the map (the library is the owner's)", () => {
     library.delete(APP_ID)
     ;(steamLibraryStore.get as jest.Mock).mockReturnValue([
       makeEntry({
@@ -12777,15 +12799,9 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
     ])
 
     const game = new SteamGame(APP_ID, steamTestDeps)
-    game.getGameInfo()
 
-    expect(library.get(APP_ID)?.app_name).toBe(APP_ID)
-
-    // Second call must be served from the now-populated in-memory Map, not
-    // another steamLibraryStore.get() read.
-    ;(steamLibraryStore.get as jest.Mock).mockClear()
-    game.getGameInfo()
-    expect(steamLibraryStore.get).not.toHaveBeenCalled()
+    expect(game.getGameInfo().app_name).toBe(APP_ID)
+    expect(library.has(APP_ID)).toBe(false)
   })
 
   it('getGameInfo() returns {} when the appId is absent from BOTH the in-memory Map and the persisted cache', () => {
@@ -12875,13 +12891,13 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
       expect(new SteamGame(APP_ID, steamTestDeps).findGameInfo()).toBe(entry)
     })
 
-    it('returns the persisted entry on a store hit and self-heals the Map', () => {
+    it('returns the persisted entry on a store hit and does not fill the Map (the mirror is hydrated at boot)', () => {
       library.delete(APP_ID)
       const entry = makeEntry({ art_cover: 'x' })
       ;(steamLibraryStore.get as jest.Mock).mockReturnValue([entry])
 
       expect(new SteamGame(APP_ID, steamTestDeps).findGameInfo()).toBe(entry)
-      expect(library.get(APP_ID)).toBe(entry)
+      expect(library.has(APP_ID)).toBe(false)
     })
 
     it('returns undefined on a double miss (logging once) while getGameInfo() still returns {}', () => {

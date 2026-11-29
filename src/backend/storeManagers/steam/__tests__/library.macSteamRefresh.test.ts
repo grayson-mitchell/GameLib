@@ -2,7 +2,16 @@
  * Phase 79-36: on macOS with cm=rust and a Refresh grant, refresh() tries the Mac Steam source
  * (steamcm_refresh with source macSteam) before any lease acquire and falls back to the CM path.
  */
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import {
   createTestManagerDeps,
   createTestStores
@@ -61,7 +70,10 @@ import {
   buildIncompleteInstallSet,
   buildInstalledMap
 } from '../library/installedMap'
-import { RUST_STEAMCM_REFRESH } from 'common/types/sidecarTransport'
+import {
+  RUST_STEAMCM_REFRESH,
+  RUST_STEAMLIB_APPLY_REFRESH
+} from 'common/types/sidecarTransport'
 import { withEmptyPollStatus } from 'backend/testUtils/steamPollStatusFake'
 import { logInfo } from 'backend/logger'
 
@@ -99,28 +111,30 @@ const steamUserMocks = steamUser as unknown as Record<
   jest.Mock
 >
 const allowlistMocks = bridgeAllowlist as unknown as { seedIds: jest.Mock }
+// The library owner is a recording double (Phase 89): a Refresh is one apply call that answers every entry upserted.
+const steamLib = createSteamLibShimFake()
+const answerRefreshWithEntries = () =>
+  steamLib.reply(RUST_STEAMLIB_APPLY_REFRESH, (args) => ({
+    rev: nextSteamLibraryTestRev(),
+    upserts: (args[0] as { entries: SteamGameInfo[] }).entries,
+    removed: [],
+    needsReconcile: []
+  }))
 const deps = createTestManagerDeps({
+  config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
   stores: createTestStores({ steam: stores as never }),
   sendFrontendMessage,
-  requestRustInvoke: withEmptyPollStatus(requestRustInvoke) as never,
+  requestRustInvoke: routeSteamLib(
+    steamLib,
+    withEmptyPollStatus(requestRustInvoke) as never
+  ) as never,
   steamBottle: { isSteamBottleProvisioned: () => false } as never,
   steamUser,
   paths: { steamBridgeHelperPath: '/helper/steam-bridge-helper' } as never
 })
 
 const game = (id: string): SteamGameInfo =>
-  ({
-    runner: 'steam',
-    app_name: id,
-    title: `Game ${id}`,
-    art_cover: '',
-    art_square: '',
-    is_installed: false,
-    install: {},
-    extra: { reqs: [] },
-    canRunOffline: true,
-    installable: true
-  }) as unknown as SteamGameInfo
+  steamGameInfoFixture({ app_name: id, title: `Game ${id}` })
 
 const refreshResult = (games: SteamGameInfo[]): RefreshResult => ({
   games,
@@ -176,6 +190,8 @@ describe('refresh() Mac Steam path', () => {
     env.isMac = true
     persistedId.mockReturnValue(ID)
     steamLibraryTestHandle(deps.steamSession.libraryState).clear()
+    steamLib.calls.length = 0
+    answerRefreshWithEntries()
     arm()
     stores.steamMetadataStore.entries.mockReturnValue([])
     stores.steamLibraryStore.get.mockReturnValue([])
@@ -215,10 +231,10 @@ describe('refresh() Mac Steam path', () => {
       'Steam Refresh: Mac Steam path ok games=2 demos=0 (no CM logon)',
       'Steam'
     )
-    expect(stores.steamLibraryStore.set).toHaveBeenCalledWith('games', [
-      expect.objectContaining({ app_name: '1' }),
-      expect.objectContaining({ app_name: '2' })
+    expect(steamLib.callsOn(RUST_STEAMLIB_APPLY_REFRESH)[0]?.args).toEqual([
+      { entries: [game('1'), game('2')], syncedAtMs: expect.any(Number) }
     ])
+    expect(stores.steamLibraryStore.set).not.toHaveBeenCalled()
     expect(syncEmits()).toEqual([{ status: 'syncing' }, { status: 'idle' }])
   })
 
@@ -261,9 +277,9 @@ describe('refresh() Mac Steam path', () => {
       ok: true,
       result: refreshResult([game('1')])
     })
-    stores.steamLibraryStore.set.mockImplementationOnce(() => {
-      throw new Error('library write failed')
-    })
+    steamLib.reply(RUST_STEAMLIB_APPLY_REFRESH, () =>
+      Promise.reject(new Error('library write failed'))
+    )
 
     await expect(refresh(deps)).rejects.toThrow('library write failed')
 

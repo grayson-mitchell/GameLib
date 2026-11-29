@@ -224,7 +224,7 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
   // network call, so the Steam assertions below are unaffected — constrains
   // the environment rather than weakening the assertion, per this plan's own
   // instruction.
-  it('Test 1 (read flow): refreshLibrary invoke produces a pushGameToLibrary notification carrying a steam GameInfo', async () => {
+  it('Test 1 (read flow): refreshLibrary invoke hands the Refresh result to the Rust library owner as one steamlib_apply_refresh call', async () => {
     // Phase 54 (54-04): a granted refresh takes an authenticated lease via
     // acquireAuthenticated() instead of calling ensureConnected().
     mockLeaseOk(mockSteamUser)
@@ -311,25 +311,49 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
       })}\n`
     )
     await flush()
-    // C1/WR-01: the Refresh re-reads install state after the op, so answer that status read too.
-    answerPollStatus(input, frames)
-    await flush()
-
-    const pushes = frames.filter(
+    // Phase 89 (D-10): the Refresh result goes to the Rust library owner in one call, and the owner pushes the
+    // entries; the sidecar no longer writes the library or pushes a game itself.
+    const applyCall = frames.find(
       (frame) =>
-        frame.kind === 'frontendMessage' &&
-        frame.channel === 'pushGameToLibrary'
+        frame.kind === 'rustInvoke' &&
+        frame.channel === 'steamlib_apply_refresh'
     )
-    expect(pushes.length).toBeGreaterThanOrEqual(1)
-
-    const pushedGame = (
-      defined(pushes[0], 'first push').args as unknown[]
-    )[0] as {
-      app_name: string
-      runner: string
-    }
-    expect(pushedGame.runner).toBe('steam')
-    expect(pushedGame.app_name).toBe('999001')
+    expect(applyCall).toBeDefined()
+    const sent = defined(
+      (
+        defined(applyCall, 'apply call').args as Array<{
+          entries: Array<{ app_name: string; runner: string }>
+          syncedAtMs: number
+        }>
+      )[0],
+      'apply args'
+    )
+    expect(sent.entries).toHaveLength(1)
+    expect(sent.entries[0]).toMatchObject({
+      runner: 'steam',
+      app_name: '999001'
+    })
+    expect(sent.syncedAtMs).toEqual(expect.any(Number))
+    input.write(
+      `${JSON.stringify({
+        id: applyCall?.id,
+        ok: true,
+        result: {
+          rev: 1,
+          upserts: sent.entries,
+          removed: [],
+          needsReconcile: []
+        }
+      })}\n`
+    )
+    await flush()
+    expect(
+      frames.some(
+        (frame) =>
+          frame.kind === 'frontendMessage' &&
+          frame.channel === 'pushGameToLibrary'
+      )
+    ).toBe(false)
 
     const response = frames.find((frame) => frame.id === 'read-1')
     expect(response).toMatchObject({ id: 'read-1', ok: true })

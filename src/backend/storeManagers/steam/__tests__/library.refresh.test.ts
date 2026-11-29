@@ -1,4 +1,13 @@
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
 import {
   createTestManagerDeps,
   createInertSteamProcesses,
@@ -17,7 +26,6 @@ import { createTestHostServices } from 'backend/testUtils/testHostServices'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import { buildIncompleteInstallSet } from '../library/installedMap'
-import { refreshInstallState } from '../library/refresh'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
 import {
   vdf,
@@ -68,9 +76,15 @@ const statusTransport = {
   }),
   appRuntime: createTestAppRuntime()
 }
+// The library owner is a recording double (Phase 89): a reconcile is one call to it, with its reply scripted.
+const steamLib = createSteamLibShimFake()
 const steamTestDeps = createTestManagerDeps({
+  config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
   steamInstallRuntime: createTestSteamInstallRuntime(statusTransport),
-  requestRustInvoke: mockedFsSteamFiles().requestRustInvoke,
+  requestRustInvoke: routeSteamLib(
+    steamLib,
+    mockedFsSteamFiles().requestRustInvoke
+  ),
   sendFrontendMessage,
   steamUser,
   steamBottle: { getSteamBottleSettings, isSteamBottleProvisioned } as never,
@@ -203,7 +217,11 @@ jest.mock('../depot', () => ({
 // native ?? bottle ?? bridge precedence holds unless a test explicitly
 // opts a game into bridge eligibility.
 jest.mock('../bridge/allowlist', () => ({
-  bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
+  bridgeAllowlist: {
+    has: jest.fn(),
+    knownBadReason: jest.fn(),
+    seedIds: jest.fn()
+  }
 }))
 
 // ── platformCapture mock — only the queue factory survives (79-41) ─────────
@@ -292,6 +310,7 @@ describe('SteamLibraryManager', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     library.clear()
+    steamLib.calls.length = 0
     manager = new SteamLibraryManager(steamTestDeps)
     // Phase 54: refresh() logs on only for a granted (explicit) Refresh. This
     // suite tests refresh()'s BEHAVIOR, so arm the one-shot grant the way the
@@ -321,6 +340,7 @@ describe('SteamLibraryManager', () => {
     // Default: no game is bridge-eligible (D-UAT-24-02, 24-17) — every
     // pre-existing test keeps the native ?? bottle ?? bridge precedence.
     jest.mocked(bridgeAllowlist.has).mockReturnValue(false)
+    jest.mocked(bridgeAllowlist.seedIds).mockReturnValue([])
   })
 
   // ── LIB-02: install state via ACF StateFlags (Task 1 — green) ─────────────
@@ -422,37 +442,26 @@ describe('SteamLibraryManager', () => {
       }
     )
 
-    describe('UAT 23: non-sync exits restore the cached library', () => {
-      const cachedGame = (app_name: string, is_installed: boolean) =>
-        ({
-          runner: 'steam',
-          app_name,
-          title: app_name,
-          is_installed,
-          install: {}
-        }) as any
-      const seedCache = () =>
-        jest
-          .mocked(steamLibraryStore.get)
-          .mockReturnValue([cachedGame('1', true), cachedGame('2', false)])
-      const pushedBeforeLastEmit = () => {
-        const calls = sendFrontendMessage.mock.calls
-        const lastEmit = calls.map((c) => c[0]).lastIndexOf('steamSyncStatus')
-        return calls
-          .slice(0, lastEmit)
-          .filter((c) => c[0] === 'pushGameToLibrary').length
-      }
+    describe('UAT 23: non-sync exits restore the local library through the owner', () => {
+      // Since Phase 89 the owner serves the persisted library and `restoreLocal` pushes every entry and diffs the
+      // install state in Rust (its goldens pin that); a non-sync exit is one such call, made before the emit.
+      const restoreCalls = () =>
+        steamLib
+          .callsOn(RUST_STEAMLIB_RECONCILE)
+          .filter(
+            (c) => (c.args[0] as { mode: string }).mode === 'restoreLocal'
+          )
+      const callsBeforeLastEmit = () =>
+        steamLib.calls.length > 0 &&
+        sendFrontendMessage.mock.calls.some((c) => c[0] === 'steamSyncStatus')
 
-      beforeEach(() => library.clear())
-
-      it('not-signed-in: map seeded, both pushed before the single failed emit, warning kept', async () => {
-        seedCache()
+      it('not-signed-in: one restoreLocal reconcile, then the single failed emit, warning kept', async () => {
         refuse('not-signed-in')
 
         await manager.refresh()
 
-        expect([...library.keys()]).toEqual(['1', '2'])
-        expect(pushedBeforeLastEmit()).toBeGreaterThanOrEqual(2)
+        expect(restoreCalls()).toHaveLength(1)
+        expect(callsBeforeLastEmit()).toBe(true)
         expect(steamSyncEmits()).toEqual([
           { status: 'failed', reason: 'client-not-ready' }
         ])
@@ -462,56 +471,48 @@ describe('SteamLibraryManager', () => {
         )
       })
 
-      it('a logon-rejected exit also seeds the map', async () => {
-        seedCache()
+      it('a logon-rejected exit also restores', async () => {
         refuse('logon-rejected')
         await manager.refresh()
-        expect(library.size).toBe(2)
+        expect(restoreCalls()).toHaveLength(1)
       })
 
-      it('ungranted refresh with no open session seeds the map and never logs on', async () => {
-        seedCache()
+      it('ungranted refresh with no open session restores and never logs on', async () => {
         consumeSteamRefreshLogonGrant()
 
         await manager.refresh()
 
-        expect(library.size).toBe(2)
+        expect(restoreCalls()).toHaveLength(1)
         expect(steamUser.acquireAuthenticated).not.toHaveBeenCalled()
         expect(steamSyncEmits()).toEqual([{ status: 'idle' }])
       })
 
-      it('no steamID: map seeded, failed/client-not-ready', async () => {
-        seedCache()
+      it('no steamID: restores, failed/client-not-ready', async () => {
         jest
           .mocked(steamUser.getClient)
           .mockReturnValue({ steamID: null } as any)
 
         await manager.refresh()
 
-        expect(library.size).toBe(2)
+        expect(restoreCalls()).toHaveLength(1)
         expect(steamSyncEmits()).toEqual([
           { status: 'failed', reason: 'client-not-ready' }
         ])
       })
 
-      it('after a not-signed-in refresh the installed entry is in the map detectSteamUpdates iterates', async () => {
-        jest
-          .mocked(steamLibraryStore.get)
-          .mockReturnValue([cachedGame('1', false)])
-        jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_1.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '1',
-            StateFlags: '4',
-            installdir: 'g1',
-            SizeOnDisk: '5'
-          }
-        })
-        jest.mocked(getFileSize).mockReturnValue('5 B')
+      it("the library the restore leaves is the owner's: the mirror holds the entries of its reply", async () => {
         refuse('not-signed-in')
+        steamLib.reply(RUST_STEAMLIB_RECONCILE, () => ({
+          rev: nextSteamLibraryTestRev(),
+          upserts: [
+            steamGameInfoFixture({ app_name: '1', is_installed: true })
+          ],
+          surfaced: [],
+          flippedNative: [],
+          complete: true,
+          skipped: false
+        }))
+        library.set('1', steamGameInfoFixture({ app_name: '1' }))
 
         await manager.refresh()
 
@@ -603,11 +604,18 @@ describe('SteamLibraryManager', () => {
 
       expect(result).toBeNull()
       expect(steamUser.acquireAuthenticated).not.toHaveBeenCalled()
+      expect(
+        steamLib
+          .callsOn(RUST_STEAMLIB_RECONCILE)
+          .map((c) => (c.args[0] as { mode: string }).mode)
+      ).toEqual(['restoreLocal'])
       expect(steamSyncEmits()).toEqual([{ status: 'idle' }])
     })
 
-    it('a throwing local reconcile still yields exactly one idle emit', async () => {
-      jest.mocked(getSteamLibraries).mockRejectedValue(new Error('boom'))
+    it('a refused local reconcile still yields exactly one idle emit', async () => {
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () =>
+        Promise.reject(new Error('boom'))
+      )
 
       await manager.refresh()
 
@@ -760,861 +768,134 @@ describe('SteamLibraryManager', () => {
   // ── refreshInstallState() — D-01/D-02 focus-driven ACF re-read ───────────────
 
   describe('SteamLibraryManager.refreshInstallState()', () => {
+    // Since Phase 89 the install-state diff is the owner's (`steamlib_reconcile`, mode `focus`); its 21 reconcile
+    // goldens pin what it decides per root, source and precedence. These pin what the TS adds: the one call, the roots
+    // and the allowlist it gathers for this host, the reply landing in the mirror and a refusal being survived.
+    const reconcileArgs = () =>
+      steamLib
+        .callsOn(RUST_STEAMLIB_RECONCILE)
+        .map((c) => c.args[0] as Record<string, any>)
+    const reply = (over: Record<string, unknown> = {}) => ({
+      rev: nextSteamLibraryTestRev(),
+      upserts: [],
+      surfaced: [],
+      flippedNative: [],
+      complete: true,
+      skipped: false,
+      ...over
+    })
+    const seed = (id: string) =>
+      library.set(id, steamGameInfoFixture({ app_name: id, title: id }))
+
     beforeEach(() => {
       library.clear()
-      // Default: getSteamLibraries returns empty → buildInstalledMap returns empty Map
-      jest.mocked(getSteamLibraries).mockResolvedValue([])
-      // install_size is persisted via getFileSize(Number(sizeOnDisk)) — mock a
-      // stable, distinguishable formatted string per byte count.
-      jest
-        .mocked(getFileSize)
-        .mockImplementation((bytes: unknown) => `${String(bytes)} B`)
+      jest.mocked(bridgeAllowlist.seedIds).mockReturnValue(['570'])
+      // The fake keeps a script until it is replaced: start every case from an owner that changed nothing.
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reply())
     })
 
-    it('refreshInstallState() calls buildInstalledMap and pushes update when is_installed changes false→true', async () => {
-      // Seed library with a game that is NOT installed
-      library.set('570', {
-        runner: 'steam',
-        app_name: '570',
-        title: 'Dota 2',
-        is_installed: false,
-        install: {},
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-
-      // buildInstalledMap will now report it as installed
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-      ;(existsSync as jest.Mock).mockReturnValue(true)
-      ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-      ;(readFileSync as jest.Mock).mockReturnValue('content')
-      vdf.parse.mockReturnValue({
-        AppState: {
-          appid: '570',
-          StateFlags: '4',
-          installdir: 'dota2',
-          SizeOnDisk: '50000'
-        }
-      })
+    it('is one focus reconcile; the entry the owner changed is in the mirror, and the TS pushes nothing', async () => {
+      seed('570')
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () =>
+        reply({
+          upserts: [
+            steamGameInfoFixture({
+              app_name: '570',
+              title: '570',
+              is_installed: true,
+              install: { install_path: '/steam/common/dota2' }
+            })
+          ]
+        })
+      )
 
       await manager.refreshInstallState()
 
-      // Should have pushed updated GameInfo with is_installed: true
-      expect(sendFrontendMessage).toHaveBeenCalledWith(
-        'pushGameToLibrary',
-        expect.objectContaining({ app_name: '570', is_installed: true })
+      expect(reconcileArgs()).toEqual([
+        {
+          roots: {
+            steamRoot: '/steam',
+            bottleSteamappsRoot: null,
+            bridgeSteamappsRoot: null
+          },
+          mode: 'focus',
+          inFlight: [],
+          bridgeAllowlist: ['570']
+        }
+      ])
+      expect(library.get('570')?.install.install_path).toBe(
+        '/steam/common/dota2'
       )
+      expect(sendFrontendMessage).not.toHaveBeenCalled()
     })
 
-    it('C-WR-07 makes one status read per reconcile and survives a later status failure', async () => {
+    it("reads no manifest itself: the scan is Rust's", async () => {
+      seed('570')
+      await manager.refreshInstallState()
+      expect(getSteamLibraries).not.toHaveBeenCalled()
+      expect(readdirSync).not.toHaveBeenCalled()
+    })
+
+    it('a reconcile that changed nothing moves nothing', async () => {
+      seed('570')
+      const before = library.get('570')
+      await manager.refreshInstallState()
+      expect(library.get('570')).toBe(before)
+      expect(sendFrontendMessage).not.toHaveBeenCalled()
+    })
+
+    it('on macOS the roots carry the Phase 17 bottle and the bridge bottle the title resolves to (D-UAT-24-07)', async () => {
       const envMock = jest.requireMock('backend/constants/environment')
       envMock.isMac = true
+      envMock.isLinux = false
       try {
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-        jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000'
-          }
+        seed('570')
+        jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
+        getSteamBottleSettings.mockReturnValue({
+          wineCrossoverBottle: 'GameLibSteam'
         })
-        // The first status read answers; any later one rejects (a shell restart mid-reconcile).
-        let statusReads = 0
-        const deps = {
-          ...steamTestDeps,
-          requestRustInvoke: (
-            ...args: Parameters<typeof steamTestDeps.requestRustInvoke>
-          ) => {
-            if (args[0] === 'steampoll_status') {
-              statusReads += 1
-              if (statusReads > 1) {
-                return Promise.reject(new Error('rustInvoke timeout'))
-              }
-            }
-            return steamTestDeps.requestRustInvoke(...args)
-          }
-        }
-
-        await expect(refreshInstallState(deps)).resolves.toBeUndefined()
-
-        expect(statusReads).toBe(1)
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({ app_name: '570', is_installed: true })
-        )
-      } finally {
-        envMock.isMac = false
-      }
-    })
-
-    describe('install.version from the ACF buildid (quick 261114-rc8)', () => {
-      const seedInstalled = (
-        version?: string,
-        installPath = join('/steam', 'steamapps', 'common', 'dota2')
-      ) =>
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: true,
-          install: {
-            install_path: installPath,
-            install_size: '50000 B',
-            platform: 'Mac',
-            ...(version ? { version } : {})
-          },
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-      const mockAcf = (buildid?: string) => {
-        jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000',
-            ...(buildid ? { buildid } : {})
-          }
-        })
-      }
-
-      it('sets install.version on a false→true flip', async () => {
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-        mockAcf('300')
-        await manager.refreshInstallState()
-        expect(library.get('570')!.install).toEqual(
-          expect.objectContaining({ version: '300' })
-        )
-      })
-
-      it('persists and pushes a version-only change on an already-installed game', async () => {
-        seedInstalled('100')
-        mockAcf('200')
-        await manager.refreshInstallState()
-        expect(library.get('570')!.install).toEqual(
-          expect.objectContaining({ version: '200' })
-        )
-        expect(steamLibraryStore.set).toHaveBeenCalledWith(
-          'games',
-          expect.anything()
-        )
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({ app_name: '570' })
-        )
-      })
-
-      it('persists and pushes a path-only change (a moved install, quick 261122-9sl)', async () => {
-        seedInstalled('200', join('/old-lib', 'steamapps', 'common', 'dota2'))
-        mockAcf('200')
-        await manager.refreshInstallState()
-        expect(library.get('570')!.install).toEqual(
-          expect.objectContaining({
-            install_path: join('/steam', 'steamapps', 'common', 'dota2'),
-            version: '200'
-          })
-        )
-        expect(steamLibraryStore.set).toHaveBeenCalledWith(
-          'games',
-          expect.anything()
-        )
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({
-            app_name: '570',
-            install: expect.objectContaining({
-              install_path: join('/steam', 'steamapps', 'common', 'dota2')
-            })
-          })
-        )
-      })
-
-      it('does not push when the buildid equals the stored version', async () => {
-        seedInstalled('200')
-        mockAcf('200')
-        await manager.refreshInstallState()
-        expect(sendFrontendMessage).not.toHaveBeenCalled()
-      })
-
-      it('does not push when there is no buildid and no stored version', async () => {
-        seedInstalled()
-        mockAcf()
-        await manager.refreshInstallState()
-        expect(sendFrontendMessage).not.toHaveBeenCalled()
-      })
-    })
-
-    it('refreshInstallState() sets install_path and install_size when game becomes installed', async () => {
-      library.set('570', {
-        runner: 'steam',
-        app_name: '570',
-        title: 'Dota 2',
-        is_installed: false,
-        install: {},
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-      ;(existsSync as jest.Mock).mockReturnValue(true)
-      ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-      ;(readFileSync as jest.Mock).mockReturnValue('content')
-      vdf.parse.mockReturnValue({
-        AppState: {
-          appid: '570',
-          StateFlags: '4',
-          installdir: 'dota2',
-          SizeOnDisk: '50000'
-        }
-      })
-
-      await manager.refreshInstallState()
-
-      const updatedGame = library.get('570')!
-      expect(updatedGame.is_installed).toBe(true)
-      expect(updatedGame.install).toEqual(
-        expect.objectContaining({
-          install_path: join('/steam', 'steamapps', 'common', 'dota2'),
-          // install_size is persisted as a getFileSize-formatted string
-          // (mocked here as `${String(bytes)} B`) — matches legendary/gog/nile contract.
-          install_size: '50000 B'
-          // platform is host-derived (GAP 2 fix — no longer hardcoded 'Windows');
-          // not asserted here since this test covers install_path/size detection.
-        })
-      )
-    })
-
-    it('refreshInstallState() pushes update when is_installed changes true→false', async () => {
-      // Seed library with a game that IS installed
-      library.set('570', {
-        runner: 'steam',
-        app_name: '570',
-        title: 'Dota 2',
-        is_installed: true,
-        install: {
-          install_path: '/steam/steamapps/common/dota2',
-          install_size: '50000',
-          platform: 'Windows'
-        },
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-
-      // buildInstalledMap returns empty — game is no longer installed
-      jest.mocked(getSteamLibraries).mockResolvedValue([])
-
-      await manager.refreshInstallState()
-
-      // Should push with is_installed: false and empty install object
-      expect(sendFrontendMessage).toHaveBeenCalledWith(
-        'pushGameToLibrary',
-        expect.objectContaining({ app_name: '570', is_installed: false })
-      )
-      const updatedGame = library.get('570')!
-      expect(updatedGame.install).toEqual({})
-    })
-
-    it('refreshInstallState() does NOT call sendFrontendMessage when install state did not change', async () => {
-      // Game is NOT installed and buildInstalledMap returns empty — no change
-      library.set('570', {
-        runner: 'steam',
-        app_name: '570',
-        title: 'Dota 2',
-        is_installed: false,
-        install: {},
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-
-      // buildInstalledMap returns empty — still not installed
-      jest.mocked(getSteamLibraries).mockResolvedValue([])
-
-      await manager.refreshInstallState()
-
-      // No change → no push to avoid flooding frontend
-      expect(sendFrontendMessage).not.toHaveBeenCalled()
-    })
-
-    // WR-01 (75 review): a rejected manifest scan must not be diffed as an
-    // empty map — that persisted every installed title as not installed.
-    it('refreshInstallState() skips the reconcile when the manifest scan rejects', async () => {
-      library.set('570', {
-        runner: 'steam',
-        app_name: '570',
-        title: 'Dota 2',
-        is_installed: true,
-        install: {
-          install_path: '/steam/steamapps/common/dota2',
-          install_size: '50000',
-          platform: 'Mac'
-        },
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-      const rejecting = () => Promise.reject(new Error('rustInvoke timed out'))
-
-      await expect(
-        refreshInstallState({
-          ...steamTestDeps,
-          requestRustInvoke: rejecting
-        } as never)
-      ).resolves.toBeUndefined()
-
-      expect(library.get('570')?.is_installed).toBe(true)
-      expect(library.get('570')?.install).toEqual(
-        expect.objectContaining({
-          install_path: '/steam/steamapps/common/dota2'
-        })
-      )
-      expect(sendFrontendMessage).not.toHaveBeenCalled()
-      expect(steamLibraryStore.set).not.toHaveBeenCalled()
-      expect(logWarning).toHaveBeenCalledWith(
-        expect.arrayContaining([
-          'Steam: install-state scan failed; skipping this reconcile:'
-        ]),
-        expect.anything()
-      )
-    })
-
-    it('D-11: the window-focus reconcile flips an ACF-installed game to installed with no hold filter', async () => {
-      library.set('570', {
-        runner: 'steam',
-        app_name: '570',
-        title: 'Dota 2',
-        is_installed: false,
-        install: {},
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-      ;(existsSync as jest.Mock).mockReturnValue(true)
-      ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-      ;(readFileSync as jest.Mock).mockReturnValue('content')
-      vdf.parse.mockReturnValue({
-        AppState: {
-          appid: '570',
-          StateFlags: '4',
-          installdir: 'dota2',
-          SizeOnDisk: '50000'
-        }
-      })
-      jest.mocked(sendFrontendMessage).mockClear()
-
-      // D-01 badge: the manifest reads fully installed, so the one reconcile shows Installed. A
-      // game whose Steam client has not adopted it yet is handled by Play's gate and the page
-      // note, not by hiding the badge.
-      await manager.refreshInstallState()
-      expect(sendFrontendMessage).toHaveBeenCalledWith(
-        'pushGameToLibrary',
-        expect.objectContaining({ app_name: '570', is_installed: true })
-      )
-      expect(library.get('570')?.is_installed).toBe(true)
-    })
-
-    it('installState() is a no-op (install state is ACF-derived, not boolean-driven)', () => {
-      // installState must exist and not throw; it should do nothing
-      expect(() => manager.installState('570', true)).not.toThrow()
-      // No side effects
-      expect(sendFrontendMessage).not.toHaveBeenCalled()
-    })
-
-    // ── 17-03: bottle-aware reconciliation (MACSTEAM-05, T-17-03 gate) ───────
-
-    describe('bottle reconciliation', () => {
-      const envMock = jest.requireMock('backend/constants/environment')
-
-      beforeEach(() => {
-        envMock.isMac = true
-        envMock.isLinux = false
         jest
-          .mocked(getSteamBottleSettings)
-          .mockReturnValue({ wineCrossoverBottle: 'GameLibSteam' } as any)
-        jest
-          .mocked(getBottleSteamappsDir)
-          .mockReturnValue(BOTTLE_STEAMAPPS_ROOT)
-      })
-
-      afterEach(() => {
-        envMock.isMac = false
-        envMock.isLinux = true
-      })
-
-      it('flips a bottle-installed game to installed (platform Windows) via pushGameToLibrary when isBottleProvisioned() is true', async () => {
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        // Native scan finds nothing; bottle scan finds the manifest.
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({
-            app_name: '570',
-            is_installed: true,
-            install: expect.objectContaining({ platform: 'Windows' })
-          })
-        )
-      })
-
-      it('performs NO bottle reconciliation when isBottleProvisioned() returns false', async () => {
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(false)
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        // Even though the bottle path mocks WOULD report installed, the gate
-        // must prevent buildBottleInstalledMap() (and readdirSync) from ever
-        // being consulted.
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).not.toHaveBeenCalled()
-        expect(library.get('570')!.is_installed).toBe(false)
-      })
-
-      // ── S1-S2: D-17 (34.13-14) install-state non-regression pin ──────────
-
-      it('S1: a forced game reconciles as installed from the BOTTLE map (platform Windows)', async () => {
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-        ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-          platformsCaptured: true,
-          is_mac_native: true,
-          is_windows_native: true,
-          forcedWindowsViaBottle: true
-        })
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({
-            app_name: '570',
-            is_installed: true,
-            install: expect.objectContaining({ platform: 'Windows' })
-          })
-        )
-      })
-
-      it('S2: the Phase 24 bridge never becomes authoritative for a forced game, even when allowlisted', async () => {
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-        jest.mocked(bridgeAllowlist.has).mockReturnValue(true)
-        ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-          platformsCaptured: true,
-          is_mac_native: true,
-          is_windows_native: true,
-          forcedWindowsViaBottle: true
-        })
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        // listReadyBridgeBottleNames() stays [] (default) — the bridge scan is
-        // never even attempted, matching an EMPTY bridge map. The persisted
-        // forced verdict deliberately does not flow into library.ts's
-        // duplicate predicate (isBridgeAuthoritativeForInstallState), which
-        // gates on is_mac_native===false and stays false for this
-        // mac-native fixture regardless of the flag or the allowlist —
-        // mirrors Task 2's isBridgeEligible() pin.
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_570.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({
-            app_name: '570',
-            is_installed: true,
-            install: expect.objectContaining({ platform: 'Windows' })
-          })
-        )
-      })
-    })
-
-    // ── D-UAT-24-07: refreshInstallState() must ALSO be bridge-aware ─────────
-    // The focus/post-launch reconciliation had the identical native+bottle-only
-    // blind spot as refresh() — a bridge-installed game's badge got clobbered
-    // back to false on focus/post-launch reconciliation too.
-
-    describe('bridge reconciliation (D-UAT-24-07)', () => {
-      const envMock = jest.requireMock('backend/constants/environment')
-
-      beforeEach(() => {
-        envMock.isMac = true
-        envMock.isLinux = false
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(false)
+          .mocked(listReadyBridgeBottleNames)
+          .mockReturnValue(['GameLibSteamBridge'])
         jest
           .mocked(getBridgeBottleSettings)
           .mockReturnValue({ wineCrossoverBottle: 'GameLibSteamBridge' } as any)
         jest
           .mocked(getBottleSteamappsDir)
-          .mockReturnValue(BRIDGE_BOTTLE_STEAMAPPS_ROOT)
-      })
+          .mockImplementation((_paths, name) =>
+            name === 'GameLibSteam'
+              ? BOTTLE_STEAMAPPS_ROOT
+              : BRIDGE_BOTTLE_STEAMAPPS_ROOT
+          )
 
-      afterEach(() => {
+        await manager.refreshInstallState()
+
+        expect(reconcileArgs()[0]?.roots).toEqual({
+          steamRoot: '/steam',
+          bottleSteamappsRoot: BOTTLE_STEAMAPPS_ROOT,
+          bridgeSteamappsRoot: BRIDGE_BOTTLE_STEAMAPPS_ROOT
+        })
+      } finally {
         envMock.isMac = false
         envMock.isLinux = true
-      })
-
-      it('does NOT clobber a bridge-installed game back to is_installed:false (flips to installed, platform Windows) when listReadyBridgeBottleNames() is non-empty', async () => {
-        jest
-          .mocked(listReadyBridgeBottleNames)
-          .mockReturnValue(['GameLibSteamBridge'])
-        jest
-          .mocked(resolveBridgeBottleName)
-          .mockReturnValue('GameLibSteamBridge')
-        library.set('206040', {
-          runner: 'steam',
-          app_name: '206040',
-          title: 'Avernum 5',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        // Native scan finds nothing; bridge scan finds the manifest.
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_206040.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '206040',
-            StateFlags: '4',
-            installdir: 'Avernum 5',
-            SizeOnDisk: '9000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({
-            app_name: '206040',
-            is_installed: true,
-            install: expect.objectContaining({ platform: 'Windows' })
-          })
-        )
-      })
-
-      it('performs NO bridge reconciliation when listReadyBridgeBottleNames() returns []', async () => {
-        jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-        library.set('206040', {
-          runner: 'steam',
-          app_name: '206040',
-          title: 'Avernum 5',
-          is_installed: false,
-          install: {},
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        // Even though the bridge path mocks WOULD report installed, the gate
-        // must prevent buildBridgeInstalledMap() (and readdirSync) from ever
-        // being consulted.
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockReturnValue(true)
-        ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_206040.acf'])
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '206040',
-            StateFlags: '4',
-            installdir: 'Avernum 5',
-            SizeOnDisk: '9000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).not.toHaveBeenCalled()
-        expect(library.get('206040')!.is_installed).toBe(false)
-      })
+      }
     })
 
-    // ── Test D (D-UAT-24-02, 24-17): refreshInstallState() applies the SAME
-    // bridge-authoritative selection as refresh() — a bridge-eligible game
-    // whose in-memory entry is is_installed:true but present only in the
-    // Phase 17 bottle/native map (absent from the bridge map) must be
-    // reconciled DOWN to is_installed:false (badge correctly clobbered),
-    // while a non-eligible native/bottle game is left unflipped.
+    it('survives a refusal from the owner: it resolves, logs one warning and leaves the mirror alone', async () => {
+      seed('570')
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () =>
+        Promise.reject(new Error('steamlib_reconcile:wrong-thread'))
+      )
 
-    describe('bridge-authoritative install-state (D-UAT-24-02)', () => {
-      const envMock = jest.requireMock('backend/constants/environment')
+      await expect(manager.refreshInstallState()).resolves.toBeUndefined()
 
-      beforeEach(() => {
-        envMock.isMac = true
-        envMock.isLinux = false
-        jest
-          .mocked(getSteamBottleSettings)
-          .mockReturnValue({ wineCrossoverBottle: 'GameLibSteam' } as any)
-        jest.mocked(getBridgeBottleSettings).mockReturnValue({
-          wineCrossoverBottle: 'GameLibSteamBridge'
-        } as any)
-        jest
-          .mocked(getBottleSteamappsDir)
-          .mockImplementation((_paths: unknown, bottleName: string) =>
-            bottleName === 'GameLibSteamBridge'
-              ? BRIDGE_BOTTLE_STEAMAPPS_ROOT
-              : BOTTLE_STEAMAPPS_ROOT
-          )
-      })
+      expect(logWarning).toHaveBeenCalledTimes(1)
+      expect(library.get('570')?.is_installed).toBe(false)
+    })
 
-      afterEach(() => {
-        envMock.isMac = false
-        envMock.isLinux = true
-      })
-
-      it('flips a bridge-eligible game present only in the Phase 17 bottle/native map (absent from bridge) to is_installed:false', async () => {
-        jest.mocked(bridgeAllowlist.has).mockReturnValue(true)
-        ;(steamMetadataStore.get as jest.Mock).mockReturnValue({
-          platformsCaptured: true,
-          is_mac_native: false
-        })
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-        jest
-          .mocked(listReadyBridgeBottleNames)
-          .mockReturnValue(['GameLibSteamBridge'])
-        library.set('206060', {
-          runner: 'steam',
-          app_name: '206060',
-          title: 'Avernum 6',
-          is_installed: true,
-          install: {
-            install_path: join(BOTTLE_STEAMAPPS_ROOT, 'common', 'Avernum 6'),
-            install_size: '123456',
-            platform: 'Windows'
-          },
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        // Present ONLY in the Phase 17 bottle map — the bridge root has no
-        // manifest for this appId.
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockImplementation(
-          (path: string) => path === BOTTLE_STEAMAPPS_ROOT
-        )
-        ;(readdirSync as jest.Mock).mockImplementation((dir: string) =>
-          dir === BOTTLE_STEAMAPPS_ROOT ? ['appmanifest_206060.acf'] : []
-        )
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '206060',
-            StateFlags: '4',
-            installdir: 'Avernum 6',
-            SizeOnDisk: '123456'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'pushGameToLibrary',
-          expect.objectContaining({ app_name: '206060', is_installed: false })
-        )
-        expect(library.get('206060')!.is_installed).toBe(false)
-      })
-
-      it('does NOT flip a NON-bridge-eligible game present in the native/bottle map (unaffected by the bridge-authoritative gate)', async () => {
-        jest.mocked(bridgeAllowlist.has).mockReturnValue(false)
-        jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-        jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-        library.set('570', {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          is_installed: true,
-          install: {
-            install_path: join(BOTTLE_STEAMAPPS_ROOT, 'common', 'dota2'),
-            install_size: '50000',
-            platform: 'Windows'
-          },
-          art_cover: '',
-          art_square: '',
-          extra: { reqs: [] },
-          canRunOffline: true,
-          installable: true
-        } as any)
-
-        jest.mocked(getSteamLibraries).mockResolvedValue([])
-        ;(existsSync as jest.Mock).mockImplementation(
-          (path: string) => path === BOTTLE_STEAMAPPS_ROOT
-        )
-        ;(readdirSync as jest.Mock).mockImplementation((dir: string) =>
-          dir === BOTTLE_STEAMAPPS_ROOT ? ['appmanifest_570.acf'] : []
-        )
-        ;(readFileSync as jest.Mock).mockReturnValue('content')
-        vdf.parse.mockReturnValue({
-          AppState: {
-            appid: '570',
-            StateFlags: '4',
-            installdir: 'dota2',
-            SizeOnDisk: '50000'
-          }
-        })
-
-        await manager.refreshInstallState()
-
-        // No change → no push (state stayed installed via the unchanged
-        // native ?? bottle ?? bridge precedence).
-        expect(sendFrontendMessage).not.toHaveBeenCalled()
-        expect(library.get('570')!.is_installed).toBe(true)
-      })
+    it('installState() is a no-op (install state is ACF-derived, not boolean-driven)', () => {
+      expect(() => manager.installState('570', true)).not.toThrow()
+      expect(sendFrontendMessage).not.toHaveBeenCalled()
     })
   })
 

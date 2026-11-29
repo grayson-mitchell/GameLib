@@ -1,4 +1,11 @@
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
+import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
 import {
   createTestManagerDeps,
   createInertSteamProcesses,
@@ -16,10 +23,7 @@ import SteamLibraryManager from '../library'
 import { stopInstallPolling } from '../library/installStop'
 import { verifyMacArchGroundTruth } from '../library/macArch'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
-import {
-  vdf,
-  mockedFsSteamFiles
-} from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
+import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import { getSteamLibraries, getFileSize } from 'backend/utils'
 import { reportDetectedFix } from 'backend/launchrust/knownFixes'
 const sendFrontendMessage = jest.fn()
@@ -72,10 +76,23 @@ const dialog = { showMessageBox: jest.fn() }
 // Rust owns the Mach-O read; its verdict is scripted from the same lipo output the cases set on
 // `probe`: an x86_64 slice is '64', an i386-only list is '32', anything else is inconclusive.
 const fsInvoke = mockedFsSteamFiles().requestRustInvoke
+// The library owner is a recording double (Phase 89): a focus reconcile is one call to it, with its reply scripted.
+const steamLib = createSteamLibShimFake()
+// The appIds the Rust poll registry reports as live installs (E3b).
+let livePolls: string[] = []
 const requestRustInvoke = (
   channel: string,
   argv: readonly unknown[]
 ): Promise<unknown> => {
+  if (channel.startsWith('steamlib_')) {
+    return steamLib.requestRustInvoke(channel, argv)
+  }
+  if (channel === 'steampoll_status' && livePolls.length > 0) {
+    return Promise.resolve({
+      installs: livePolls.map((appId) => ({ appId })),
+      uninstalls: []
+    })
+  }
   if (channel !== 'steampoll_mac_arch_verdict') return fsInvoke(channel, argv)
   try {
     const archs = String(probe('lipo', ['-archs']) ?? '').split(/\s+/)
@@ -86,6 +103,7 @@ const requestRustInvoke = (
   }
 }
 const steamTestDeps = createTestManagerDeps({
+  config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
   requestRustInvoke: requestRustInvoke as never,
   sendFrontendMessage,
   steamBottle: { getSteamBottleSettings, isSteamBottleProvisioned } as never,
@@ -212,7 +230,12 @@ jest.mock('../depot', () => ({
 // native ?? bottle ?? bridge precedence holds unless a test explicitly
 // opts a game into bridge eligibility.
 jest.mock('../bridge/allowlist', () => ({
-  bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
+  // seedIds is a plain function: the reconcile shim reads it on every pass, and resetMocks would blank a jest.fn.
+  bridgeAllowlist: {
+    has: jest.fn(),
+    knownBadReason: jest.fn(),
+    seedIds: () => []
+  }
 }))
 
 // ── platformCapture mock — only the queue factory survives (79-41) ─────────
@@ -908,30 +931,63 @@ describe('delegated install -> verifyMacArchGroundTruth (quick 261024-exo)', () 
     await stopInstallPolling(steamTestDeps, APP_ID)
     envMock.isMac = false
     envMock.isLinux = true
+    livePolls = []
     library.clear()
     jest.useRealTimers()
   })
 
-  const installedAcf = {
-    AppState: {
-      appid: APP_ID,
-      StateFlags: '4',
-      installdir: 'oldgame',
-      SizeOnDisk: '50000'
-    }
-  }
-  it('E3: focus reconciliation catches a native false->true flip with no live poll and offers i386 recovery once', async () => {
-    manifestPresent = true
-    vdf.parse.mockReturnValue(installedAcf)
+  const reconcileReply = (flippedNative: string[]) => ({
+    rev: nextSteamLibraryTestRev(),
+    upserts: [
+      steamGameInfoFixture({
+        app_name: APP_ID,
+        title: 'Old Game',
+        is_installed: true,
+        install: {
+          install_path: INSTALL_PATH,
+          install_size: '50000 B',
+          platform: 'Mac'
+        }
+      })
+    ],
+    surfaced: [],
+    flippedNative,
+    complete: true,
+    skipped: false
+  })
+
+  it('E3: a focus reconcile that flips a native install with no live poll offers i386 recovery once', async () => {
+    steamLib.calls.length = 0
+    steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([APP_ID]))
+
+    await new SteamLibraryManager(steamTestDeps).refreshInstallState()
+    await flushMicrotasks()
+    expect(
+      steamLib
+        .callsOn(RUST_STEAMLIB_RECONCILE)
+        .map((c) => (c.args[0] as { mode: string }).mode)
+    ).toEqual(['focus'])
+    expect(library.get(APP_ID)?.is_installed).toBe(true)
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+  })
+
+  it('E3b: a live install poll for the app owns the check: the focus reconcile does not offer a second prompt', async () => {
+    steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([APP_ID]))
+    livePolls = [APP_ID]
 
     await new SteamLibraryManager(steamTestDeps).refreshInstallState()
     await flushMicrotasks()
 
     expect(library.get(APP_ID)?.is_installed).toBe(true)
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({ app_name: APP_ID, is_installed: true })
-    )
-    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('E3c: a reconcile that flipped nothing runs no arch check', async () => {
+    steamLib.reply(RUST_STEAMLIB_RECONCILE, () => reconcileReply([]))
+
+    await new SteamLibraryManager(steamTestDeps).refreshInstallState()
+    await flushMicrotasks()
+
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
   })
 })

@@ -27,7 +27,17 @@ import {
   mockedFsSteamFiles
 } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import { createTestHostServices } from 'backend/testUtils/testHostServices'
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
+import { logWarning } from 'backend/logger'
 import { getSteamLibraries } from 'backend/utils'
 const sendFrontendMessage = jest.fn()
 import { notify } from '../../../dialog/dialog'
@@ -60,8 +70,13 @@ const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 const getAnonymousPicsClient = jest.fn()
 // The steam:// hand-off goes through deps.openExternal; this recording fake is what it calls.
 const shell = { openExternal: jest.fn() }
+// The library owner is a recording double (Phase 89): init() is one boot reconcile, with its reply scripted.
+const steamLib = createSteamLibShimFake()
 const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke: mockedFsSteamFiles().requestRustInvoke,
+  requestRustInvoke: routeSteamLib(
+    steamLib,
+    mockedFsSteamFiles().requestRustInvoke
+  ),
   config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
   sendFrontendMessage,
   steamUser,
@@ -208,7 +223,12 @@ const runWineCommand = jest.fn()
 // native ?? bottle ?? bridge precedence holds unless a test explicitly
 // opts a game into bridge eligibility.
 jest.mock('../bridge/allowlist', () => ({
-  bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
+  // seedIds is a plain function: the reconcile shim reads it on every pass, and resetMocks would blank a jest.fn.
+  bridgeAllowlist: {
+    has: jest.fn(),
+    knownBadReason: jest.fn(),
+    seedIds: () => []
+  }
 }))
 
 // ── platformCapture mock — only the queue factory survives (79-41) ─────────
@@ -385,258 +405,99 @@ describe('SteamLibraryManager', () => {
     expect(result.has(570)).toBe(false)
   })
 
-  describe('init() migrates stale cover art URLs', () => {
-    const OLD =
-      'https://cdn.cloudflare.steamstatic.com/steam/apps/570/capsule_616x353.jpg'
-    const NEW =
-      'https://cdn.cloudflare.steamstatic.com/steam/apps/570/library_600x900.jpg'
+  // Since Phase 89 the owner (`gamelib-steamlib`) serves the persisted library, rewrites stale cover art URLs, surfaces
+  // an interrupted install as resumable (one notification per title), clears a breadcrumb whose manifest is already
+  // fully installed and diffs the install state, all in one bounded boot reconcile (D-13); its goldens pin each. What
+  // init() adds is the one call and its inputs, and surviving a refusal.
+  describe('init() boots through the owner', () => {
+    const bootCalls = () =>
+      steamLib
+        .callsOn(RUST_STEAMLIB_RECONCILE)
+        .map((c) => c.args[0] as Record<string, any>)
+        .filter((a) => a.mode === 'boot')
 
-    it('rewrites the landscape capsule URL in the metadata cache', async () => {
-      ;(steamMetadataStore.entries as jest.Mock).mockReturnValue([
-        ['570', { art_cover: 'x', art_square: OLD, extra: {} }]
-      ])
+    beforeEach(() => {
+      steamLib.calls.length = 0
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () => ({
+        rev: nextSteamLibraryTestRev(),
+        upserts: [],
+        surfaced: [],
+        flippedNative: [],
+        complete: true,
+        skipped: false
+      }))
+    })
 
-      await manager.init()
+    it('makes one boot reconcile and writes neither store: no cache load, no resume surface and no art migration in TS', async () => {
+      jest.useFakeTimers()
+      try {
+        const setIntervalSpy = jest.spyOn(global, 'setInterval')
 
-      expect(steamMetadataStore.set).toHaveBeenCalledWith(
-        '570',
-        expect.objectContaining({ art_square: NEW })
+        await manager.init()
+
+        expect(bootCalls()).toHaveLength(1)
+        // Nothing heavy may run on boot for a detected interrupted install.
+        expect(setIntervalSpy).not.toHaveBeenCalled()
+        expect(resumeVerifyRust).not.toHaveBeenCalled()
+        expect(downloadSteamDepots).not.toHaveBeenCalled()
+        expect(steamMetadataStore.set).not.toHaveBeenCalled()
+        expect(steamLibraryStore.set).not.toHaveBeenCalled()
+        expect(sendFrontendMessage).not.toHaveBeenCalled()
+        expect(notify).not.toHaveBeenCalled()
+        setIntervalSpy.mockRestore()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it("T-23-14: names the installs a live process owns, so the owner's surface skips them", async () => {
+      steamTestDeps.steamSession.gameSession.nativeInstallsInFlight.set(
+        '730',
+        {} as never
       )
+      try {
+        await manager.init()
+        expect(bootCalls()[0]?.inFlight).toEqual(['730'])
+      } finally {
+        steamTestDeps.steamSession.gameSession.nativeInstallsInFlight.delete(
+          '730'
+        )
+      }
+      steamLib.calls.length = 0
+      await manager.init()
+      expect(bootCalls()[0]?.inFlight).toEqual([])
     })
 
-    it('rewrites the landscape capsule URL in the persisted library list', async () => {
-      jest.mocked(steamLibraryStore.get).mockReturnValue([
-        {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          art_square: OLD
-        } as any,
-        {
-          runner: 'steam',
-          app_name: '440',
-          title: 'TF2',
-          art_square: ''
-        } as any
-      ])
+    it('the entries the owner surfaces are in the mirror when init() resolves', async () => {
+      library.set('730', steamGameInfoFixture({ app_name: '730' }))
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () => ({
+        rev: nextSteamLibraryTestRev(),
+        upserts: [
+          steamGameInfoFixture({
+            app_name: '730',
+            install: { steamResumePending: true }
+          })
+        ],
+        surfaced: ['730'],
+        flippedNative: [],
+        complete: true,
+        skipped: false
+      }))
 
       await manager.init()
 
-      const setCall = jest
-        .mocked(steamLibraryStore.set)
-        .mock.calls.find(([key]) => key === 'games')
-      expect(setCall).toBeDefined()
-      const savedGames = setCall![1] as Array<{
-        app_name: string
-        art_square: string
-      }>
-      expect(savedGames.find((g) => g.app_name === '570')?.art_square).toBe(NEW)
+      expect(library.get('730')?.install?.steamResumePending).toBe(true)
     })
 
-    it('does not rewrite the library list when no stale URLs are present', async () => {
-      jest.mocked(steamLibraryStore.get).mockReturnValue([
-        {
-          runner: 'steam',
-          app_name: '570',
-          title: 'Dota 2',
-          art_square: NEW
-        } as any
-      ])
+    it('never throws when the owner refuses the boot reconcile, logs it once and does not block startup', async () => {
+      steamLib.reply(RUST_STEAMLIB_RECONCILE, () =>
+        Promise.reject(new Error('steamlib_reconcile:shutting-down'))
+      )
 
-      await manager.init()
+      await expect(manager.init()).resolves.toBeUndefined()
 
-      const setGames = jest
-        .mocked(steamLibraryStore.set)
-        .mock.calls.filter(([key]) => key === 'games')
-      expect(setGames).toHaveLength(0)
+      expect(logWarning).toHaveBeenCalledTimes(1)
     })
-  })
-
-  it('init() surfaces (does NOT auto-resume) an in-progress download detected on startup — no setInterval, no finalize, no depot plan', async () => {
-    jest.useFakeTimers()
-    library.clear()
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      title: 'CS:GO',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    // Set up ACF mocks so scanDownloadingAppIds finds '730' downloading
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_730.acf'])
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: '730',
-        StateFlags: '2',
-        installdir: 'csgo',
-        SizeOnDisk: '0'
-      }
-    })
-
-    const setIntervalSpy = jest.spyOn(global, 'setInterval')
-
-    await manager.init()
-
-    // Nothing heavy may run on boot for a detected interrupted install.
-    expect(setIntervalSpy).not.toHaveBeenCalled()
-    expect(resumeVerifyRust).not.toHaveBeenCalled()
-    expect(downloadSteamDepots).not.toHaveBeenCalled()
-
-    // It IS surfaced: the library entry is flagged resumable and pushed.
-    expect(library.get('730')?.install?.steamResumePending).toBe(true)
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({
-        app_name: '730',
-        install: expect.objectContaining({ steamResumePending: true })
-      })
-    )
-    expect(notify).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'CS:GO' })
-    )
-
-    setIntervalSpy.mockRestore()
-    jest.useRealTimers()
-  })
-
-  it('init() never throws when surfacing a resumable install fails for one appId, and does not block startup', async () => {
-    jest.useFakeTimers()
-    library.clear()
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      title: 'CS:GO',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_730.acf'])
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: '730',
-        StateFlags: '2',
-        installdir: 'csgo',
-        SizeOnDisk: '0'
-      }
-    })
-    ;(notify as jest.Mock).mockImplementation(() => {
-      throw new Error('desktop notification backend unavailable')
-    })
-
-    await expect(manager.init()).resolves.toBeUndefined()
-
-    // The failure surfacing the notification must not stop the library
-    // entry from still being flagged resumable.
-    expect(library.get('730')?.install?.steamResumePending).toBe(true)
-
-    jest.useRealTimers()
-  })
-
-  // ── T-23-14: startup resume reconciles against the in-flight registry ────
-  //
-  // A stale on-disk StateFlags=1026 manifest for an appId already owned by a
-  // live in-process install (games.ts's nativeInstallsInFlight) must never
-  // spawn a phantom concurrent resume path racing the live download.
-
-  it('T-23-14: init() skips startup-resume for an appId already owned by a live in-process install (isNativeInstallInFlight)', async () => {
-    jest.useFakeTimers()
-    library.clear()
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      title: 'CS:GO',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_730.acf'])
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: '730',
-        StateFlags: '2',
-        installdir: 'csgo',
-        SizeOnDisk: '0'
-      }
-    })
-
-    const isNativeInstallInFlightSpy = jest
-      .spyOn(steamTestDeps.steamSession.gameSession, 'isNativeInstallInFlight')
-      .mockReturnValue(true)
-
-    await manager.init()
-
-    // A live install already owns '730' — startup resume must not finalize
-    // or re-drive the depot orchestrator for it, and must not even surface
-    // it as a separate resumable game (the live install already owns the
-    // badge/poll for this appId).
-    expect(downloadSteamDepots).not.toHaveBeenCalled()
-    expect(library.get('730')?.install?.steamResumePending).toBeUndefined()
-
-    isNativeInstallInFlightSpy.mockRestore()
-    jest.useRealTimers()
-  })
-
-  it('T-23-14: an appId NOT in the in-flight registry is still surfaced as resumable on startup (no regression)', async () => {
-    jest.useFakeTimers()
-    library.clear()
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      title: 'CS:GO',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_730.acf'])
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: '730',
-        StateFlags: '2',
-        installdir: 'csgo',
-        SizeOnDisk: '0'
-      }
-    })
-
-    // isNativeInstallInFlight is the REAL (unmocked) games.ts function here —
-    // '730' was never registered by a real install(), so it returns false.
-    await manager.init()
-
-    expect(library.get('730')?.install?.steamResumePending).toBe(true)
-
-    jest.useRealTimers()
   })
 
   // ── D-05 / steam-startup-resume-crash (2026-07-18): resumeInterruptedSteamInstall()

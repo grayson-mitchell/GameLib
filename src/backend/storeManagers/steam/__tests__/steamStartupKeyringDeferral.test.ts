@@ -1,4 +1,10 @@
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
+import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
+import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
 import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
 import {
   createTestManagerDeps,
@@ -208,15 +214,20 @@ import { createTestSteamUser } from 'backend/testUtils/testSteamUser'
 import type { TokenStore } from '../tokenStore'
 import { createTestTokenStoreSlot } from 'backend/testUtils/testTokenStore'
 import { getSteamLibraries } from 'backend/utils'
-import type { GameInfo, InstallArgs } from 'common/types'
+import type { InstallArgs } from 'common/types'
 import { at } from './fixtures/indexed'
 import type { Stores } from 'backend/services/types'
 
 const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
 
 const tokenStoreSlot = createTestTokenStoreSlot()
+const steamLib = createSteamLibShimFake()
 const baseDeps = createTestManagerDeps({
-  requestRustInvoke: mockedFsSteamFiles().requestRustInvoke,
+  config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
+  requestRustInvoke: routeSteamLib(
+    steamLib,
+    mockedFsSteamFiles().requestRustInvoke
+  ),
   sendFrontendMessage,
   tokenStore: tokenStoreSlot,
   steamProcesses: createInertSteamProcesses(),
@@ -332,23 +343,24 @@ describe('SteamLibraryManager keyring deferral (quick-260817-d61)', () => {
     expect(spy.getToken).toHaveBeenCalledTimes(0)
   })
 
-  it('init() still pushes every cached game to the frontend — the deferral does not empty the grid (anti-vacuity)', async () => {
+  it('init() still runs the boot reconcile through the owner, which serves the cached grid — the deferral does not empty it (anti-vacuity)', async () => {
     installSpyTokenStore({ status: 'absent' })
-    const cachedGames: GameInfo[] = [
-      { app_name: '111', runner: 'steam' } as GameInfo,
-      { app_name: '222', runner: 'steam' } as GameInfo
-    ]
-    const { steamLibraryStore } = jest.requireMock<Stores['steam']>('../stores')
-    ;(steamLibraryStore.get as jest.Mock).mockReturnValue(cachedGames)
+    steamLib.calls.length = 0
 
     const manager = new SteamLibraryManager(steamTestDeps)
     await manager.init()
     await flushAsync()
 
-    const pushes = jest
-      .mocked(sendFrontendMessage)
-      .mock.calls.filter(([channel]) => channel === 'pushGameToLibrary')
-    expect(pushes).toHaveLength(2)
+    const boots = steamLib
+      .callsOn(RUST_STEAMLIB_RECONCILE)
+      .filter((c) => (c.args[0] as { mode: string }).mode === 'boot')
+    expect(boots).toHaveLength(1)
+    // The cache load and its pushes are the owner's now, not a TS loop over the store.
+    expect(
+      jest
+        .mocked(sendFrontendMessage)
+        .mock.calls.filter(([channel]) => channel === 'pushGameToLibrary')
+    ).toHaveLength(0)
   })
 
   it('refresh() while LOCKED returns null, emits steamSyncStatus idle, and NEVER emits syncing or failed', async () => {

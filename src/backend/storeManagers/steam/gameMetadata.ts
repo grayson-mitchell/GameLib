@@ -4,6 +4,7 @@ import { NUMERIC_APP_ID } from './gameConstants'
 import { knownFixSaysMac32 } from './macArchKnownFix'
 import { RUST_STEAMCM_STORE_ENRICH } from 'common/types/sidecarTransport'
 import { invokeSteamCm } from './cm/rustSteamCm'
+import { steamlibApplyEnrichment } from './mirror/libraryShims'
 import type SteamGame from './games'
 import type { SteamMetadataCacheEntry } from './stores'
 
@@ -46,16 +47,16 @@ async function enrichOnce(
         return Promise.resolve('stale' as const)
       }
       store.set(appId, entry)
-      deps.steamSession.libraryState.library.set(appId, game)
-      deps.sendFrontendMessage('pushGameToLibrary', game)
-      return Promise.resolve('settled' as const)
+      // The owner merges the owner_meta keys into the entry it holds now and pushes it (D-10, Pitfall 3).
+      await steamlibApplyEnrichment(deps, appId, game)
+      return 'settled' as const
     }
   )
 }
 
 /**
  * D-12: cm=rust. One steamcm_store_enrich call does the fetch and the merge (delisted branch,
- * art URLs, platform precedence, mac_arch, carry-forwards); TS only persists and pushes.
+ * art URLs, platform precedence, mac_arch, carry-forwards); TS persists the metadata entry and the owner applies the game.
  * Throws nothing it should not: failures are logged by the caller's catch or here.
  * C1/WR-04: a merge that went stale during the fetch is re-run on the fresh entry, not written.
  */
