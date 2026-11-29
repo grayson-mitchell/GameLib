@@ -9,7 +9,7 @@
 use gamelib_steampoll::update::format_file_size;
 use gamelib_store::json::{Json, Obj};
 
-use crate::owner::{HostPlatform, OpReply, Owner};
+use crate::owner::{Effect, HostPlatform, OpReply, Owner};
 use crate::persist::PersistClass;
 
 /// Where an ACF came from (`AcfSource` in the TS).
@@ -108,6 +108,22 @@ fn install_object(fields: &InstallFields, host: HostPlatform) -> Json {
     Json::Obj(install)
 }
 
+/// The keys of the install group. An op writes these and no other top-level key of the entry.
+pub const INSTALL_GROUP_KEYS: [&str; 2] = ["is_installed", "install"];
+
+/// `{...existing, is_installed: true, install: {...}}`: an existing key keeps its place, a new one goes
+/// last.
+fn write_installed(entry: &mut Obj, install: Json) {
+    entry.insert_js("is_installed", Json::Bool(true));
+    entry.insert_js("install", install);
+}
+
+/// `{...existing, is_installed: false, install: {}}`: the whole `install` object goes, resume keys too.
+fn write_cleared(entry: &mut Obj) {
+    entry.insert_js("is_installed", Json::Bool(false));
+    entry.insert_js("install", Json::Obj(Obj::new()));
+}
+
 impl Owner {
     /// An install poll saw the app fully installed. Existing entries only: the owner never fabricates
     /// one. The reply carries the entry the renderer is pushed.
@@ -119,8 +135,299 @@ impl Owner {
     ) -> OpReply {
         let install = install_object(fields, self.host_platform());
         self.edit_existing(app_id, class, Vec::new(), |entry| {
-            entry.insert_js("is_installed", Json::Bool(true));
-            entry.insert_js("install", install);
+            write_installed(entry, install)
         })
+    }
+
+    /// The app is gone from this source but another install survives (an uninstall poll with a
+    /// survivor): the entry stays installed, and its install facts are the survivor's.
+    pub fn install_survivor(
+        &self,
+        app_id: &str,
+        survivor: &InstallFields,
+        class: PersistClass,
+    ) -> OpReply {
+        self.install_set(app_id, survivor, class)
+    }
+
+    /// The app is not installed anywhere: `is_installed: false` and `install: {}`, which drops the
+    /// resume keys inside `install` too, as the TS does.
+    pub fn install_clear(&self, app_id: &str, class: PersistClass) -> OpReply {
+        self.edit_existing(app_id, class, Vec::new(), write_cleared)
+    }
+
+    /// `markBridgeGameUninstalled`: [`Owner::install_clear`], then a `gameStatusUpdate` `done` after
+    /// the push. The status goes out when the entry is absent too, so the renderer's pill clears
+    /// whether or not the library holds the app.
+    pub fn bridge_uninstalled(&self, app_id: &str, class: PersistClass) -> OpReply {
+        let status = Effect::Emit {
+            channel: "gameStatusUpdate",
+            args: vec![serde_json::json!({
+                "appName": app_id,
+                "runner": "steam",
+                "status": "done",
+            })],
+        };
+        self.edit_existing(app_id, class, vec![status], write_cleared)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// xorshift64*: deterministic, no dependency.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+        fn coin(&mut self) -> bool {
+            self.below(2) == 0
+        }
+    }
+
+    const OWNER_META: [&str; 8] = [
+        "runner",
+        "title",
+        "art_cover",
+        "art_square",
+        "canRunOffline",
+        "store_url",
+        "developer",
+        "is_delisted",
+    ];
+    const INSTALL_KEYS: [&str; 4] = ["install_path", "install_size", "platform", "version"];
+    const RESUME_KEYS: [&str; 4] = [
+        "steamResumePending",
+        "steamResumeTargetSteamappsDir",
+        "steamResumeInstalldir",
+        "steamResumeInstalledAtStart",
+    ];
+
+    fn value_for(rng: &mut Rng, key: &str) -> Json {
+        match key {
+            "steamResumePending" | "steamResumeInstalledAtStart" | "canRunOffline" => {
+                Json::Bool(rng.coin())
+            }
+            _ => Json::Str(format!("{key}-{}", rng.below(1000))),
+        }
+    }
+
+    /// A random entry with keys from all four groups, in a random order.
+    fn random_entry(rng: &mut Rng) -> Obj {
+        let mut keys: Vec<&str> = vec!["app_name"];
+        for k in OWNER_META {
+            if rng.coin() {
+                keys.push(k);
+            }
+        }
+        if rng.coin() {
+            keys.push("is_installed");
+        }
+        if rng.coin() {
+            keys.push("install");
+        }
+        if rng.coin() {
+            keys.push("mac_arch");
+        }
+        // Fisher-Yates.
+        for i in (1..keys.len()).rev() {
+            let j = rng.below(i as u64 + 1) as usize;
+            keys.swap(i, j);
+        }
+        let mut entry = Obj::new();
+        for key in keys {
+            let value = match key {
+                "is_installed" => Json::Bool(rng.coin()),
+                "install" => {
+                    let mut install = Obj::new();
+                    let mut names: Vec<&str> = Vec::new();
+                    for k in INSTALL_KEYS.iter().chain(RESUME_KEYS.iter()) {
+                        if rng.coin() {
+                            names.push(k);
+                        }
+                    }
+                    for k in names {
+                        install.insert_js(k, value_for(rng, k));
+                    }
+                    Json::Obj(install)
+                }
+                "mac_arch" => Json::Str(if rng.coin() { "64" } else { "32" }.to_string()),
+                "app_name" => Json::Str("1000".to_string()),
+                other => value_for(rng, other),
+            };
+            entry.insert_js(key, value);
+        }
+        entry
+    }
+
+    fn fields_for(rng: &mut Rng) -> InstallFields {
+        InstallFields {
+            install_path: format!("/fake/steamapps/common/G{}", rng.below(100)),
+            size_on_disk: rng.below(1 << 40).to_string(),
+            buildid: if rng.coin() {
+                Some(rng.below(100).to_string())
+            } else {
+                None
+            },
+            source: match rng.below(3) {
+                0 => AcfSource::Native,
+                1 => AcfSource::Bottle,
+                _ => AcfSource::Bridge,
+            },
+        }
+    }
+
+    /// Every key outside the install group is still there, with the same value, in the same order.
+    fn assert_outside_group_untouched(before: &Obj, after: &Obj, op: &str) {
+        let outside = |o: &Obj| -> Vec<(String, Json)> {
+            o.iter()
+                .filter(|(k, _)| !INSTALL_GROUP_KEYS.contains(&k.as_str()))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        };
+        assert_eq!(
+            outside(before),
+            outside(after),
+            "{op} touched a key outside the install group"
+        );
+    }
+
+    /// Where an install-group key sits among all keys: an existing key keeps its place.
+    fn position(o: &Obj, key: &str) -> Option<usize> {
+        o.iter().position(|(k, _)| k == key)
+    }
+
+    #[test]
+    fn install_set_survivor_and_clear_touch_nothing_outside_the_install_group() {
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for round in 0..2_000 {
+            let before = random_entry(&mut rng);
+            let fields = fields_for(&mut rng);
+            let platform = [
+                HostPlatform::Mac,
+                HostPlatform::Linux,
+                HostPlatform::Windows,
+            ][rng.below(3) as usize];
+
+            // install_set and install_survivor are the same write.
+            let mut set = before.clone();
+            write_installed(&mut set, install_object(&fields, platform));
+            assert_outside_group_untouched(&before, &set, "install_set");
+            assert_eq!(
+                set.get("is_installed"),
+                Some(&Json::Bool(true)),
+                "round {round}"
+            );
+            let Some(Json::Obj(install)) = set.get("install") else {
+                panic!("round {round}: install is not an object");
+            };
+            // The install object is the ACF's facts and nothing else: the resume keys inside the old
+            // `install` object go with it (the TS builds a fresh object).
+            for key in RESUME_KEYS {
+                assert!(
+                    install.get(key).is_none(),
+                    "install_set kept resume key {key}"
+                );
+            }
+            for key in ["install_path", "install_size", "platform"] {
+                assert!(install.get(key).is_some(), "install_set wrote no {key}");
+            }
+            // An existing key keeps its place; a new one goes last.
+            for key in INSTALL_GROUP_KEYS {
+                match position(&before, key) {
+                    Some(at) => assert_eq!(position(&set, key), Some(at), "{key} moved"),
+                    None => assert!(position(&set, key).is_some_and(|p| p >= before.len())),
+                }
+            }
+
+            let mut cleared = before.clone();
+            write_cleared(&mut cleared);
+            assert_outside_group_untouched(&before, &cleared, "install_clear");
+            assert_eq!(cleared.get("is_installed"), Some(&Json::Bool(false)));
+            // The one named exception: `install: {}` drops the resume keys inside `install`.
+            assert_eq!(cleared.get("install"), Some(&Json::Obj(Obj::new())));
+            for key in INSTALL_GROUP_KEYS {
+                if let Some(at) = position(&before, key) {
+                    assert_eq!(position(&cleared, key), Some(at), "{key} moved");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_install_object_follows_the_ts_spread() {
+        let host = HostPlatform::Mac;
+        let native = InstallFields {
+            install_path: "/p".to_string(),
+            size_on_disk: "1048576".to_string(),
+            buildid: Some(" 77 ".to_string()),
+            source: AcfSource::Native,
+        };
+        let Json::Obj(o) = install_object(&native, host) else {
+            panic!("not an object")
+        };
+        let keys: Vec<&str> = o.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["install_path", "install_size", "platform", "version"]
+        );
+        assert_eq!(o.get("install_size"), Some(&Json::Str("1 MiB".to_string())));
+        assert_eq!(o.get("platform"), Some(&Json::Str("Mac".to_string())));
+        assert_eq!(o.get("version"), Some(&Json::Str("77".to_string())));
+        // A bottle or bridge install is a Windows depot whatever the host is; no buildid, no version.
+        for source in [AcfSource::Bottle, AcfSource::Bridge] {
+            let f = InstallFields {
+                source,
+                buildid: Some("0".to_string()),
+                ..native.clone()
+            };
+            let Json::Obj(o) = install_object(&f, HostPlatform::Linux) else {
+                panic!("not an object")
+            };
+            assert_eq!(o.get("platform"), Some(&Json::Str("Windows".to_string())));
+            assert!(o.get("version").is_none());
+        }
+    }
+
+    #[test]
+    fn a_size_that_is_not_a_number_is_zero_bytes() {
+        for raw in [
+            "",
+            "  ",
+            "abc",
+            "-5",
+            "NaN",
+            "Infinity",
+            "-Infinity",
+            "1e999",
+            "0x",
+        ] {
+            assert_eq!(size_on_disk_bytes(raw), 0.0, "{raw:?}");
+        }
+        assert_eq!(size_on_disk_bytes("1048576"), 1_048_576.0);
+        assert_eq!(size_on_disk_bytes(" 12 "), 12.0);
+        assert_eq!(size_on_disk_bytes("1e3"), 1000.0);
+        assert_eq!(size_on_disk_bytes("0x10"), 16.0);
+        assert_eq!(size_on_disk_bytes("0"), 0.0);
+    }
+
+    #[test]
+    fn the_version_field_drops_empty_and_zero_buildids() {
+        assert_eq!(install_version_field(None), None);
+        assert_eq!(install_version_field(Some("")), None);
+        assert_eq!(install_version_field(Some("  ")), None);
+        assert_eq!(install_version_field(Some("0")), None);
+        assert_eq!(install_version_field(Some(" 0 ")), None);
+        assert_eq!(install_version_field(Some("12")), Some("12".to_string()));
+        assert_eq!(install_version_field(Some("00")), Some("00".to_string()));
     }
 }

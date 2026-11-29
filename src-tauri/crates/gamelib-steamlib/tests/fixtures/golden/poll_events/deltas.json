@@ -1,0 +1,4 @@
+{
+	"poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid": "string-over-bound-truncated (see golden/persist/deltas.json): the TS install handler writes the 4200-character install_path as it came; Rust writes its first 4096 code points. The replay checks the entry, the push and the file against the TS state truncated by an independent reference, and that the bytes differ from the TS bytes.",
+	"poll_events--edge-07-uninstalled-native-survivor-4200-char-path": "string-over-bound-truncated (see golden/persist/deltas.json): the TS uninstall handler writes the survivor's 4200-character install_path as it came; Rust writes its first 4096 code points."
+}
