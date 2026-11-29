@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 89
 current_phase_name: Steam library state
 status: executing
-stopped_at: Completed 89-11-PLAN.md
-last_updated: "2026-11-29T02:12:42.000Z"
+stopped_at: Completed 89-12-PLAN.md
+last_updated: "2026-11-29T03:03:19.486Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 7dc0884adc08b21e525efd010cd177600ee71285
+state_head: 28adb9adcd60b1300f74a70f9175f908b6bdb4bd
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 89 (Steam library state) — EXECUTING
-Plan: 12 of 21
+Plan: 13 of 21
 Status: Ready to execute
 Last activity: 2026-11-29 — Phase 89 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 88%)
@@ -610,6 +610,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P09 | 45 min | 3 tasks | 14 files |
 | Phase 89 P10 | 35 min | 3 tasks | 11 files |
 | Phase 89 P11 | 80 min | 3 tasks | 12 files |
+| Phase 89 P12 | 60 min | 3 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -1386,6 +1387,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: emit_status adopts a poll run only when its generation is newer than the current run, so a late older poll cannot supersede the run that replaced it
 - [Phase 89]: StateSink::apply does its work when called and returns a ready future; the owner has no seq
 - [Phase 89]: seed_known_fix takes the TS knownFixSaysMac32 answer as a bool; the verified-disagreement warning stays TS until Phase 90
+- [Phase 89]: 89-12: every rev bump sends one steamLibraryChanged frame appended under the owner lock into a queue with its own mutex; one writer thread sends it off every lock, and overflow collapses the queue to one full frame at the current rev
+- [Phase 89]: 89-12: seventeen steamlib_* native channels, not sixteen: steamlib_update_needs_pics added for 89-19's batched PICS shim; reconcile carries bridgeAllowlist and uninstall_observe a bridgeAuthoritative flag
+- [Phase 89]: 89-12: Owner::snapshot() returns Snapshot (rev, games, syncedAt, bridgeFailed, updates); steamlib_reconcile blocks on Owner::runtime_handle(), so 89-13 must open the owner on a multi-thread runtime
 
 ### Pending Todos
 
@@ -1697,8 +1701,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-11-29T02:12:34.911Z
-Stopped at: Completed 89-11-PLAN.md
+Last session: 2026-11-29T03:03:13.287Z
+Stopped at: Completed 89-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
