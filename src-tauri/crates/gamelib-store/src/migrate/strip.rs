@@ -83,9 +83,10 @@ pub fn accepts(node: &Node, value: &Json) -> bool {
             .as_str()
             .is_some_and(|s| values.iter().any(|v| v == s)),
         Node::String { min, max } => match value {
-            // zod counts UTF-16 code units.
+            // zod 4 measures a string in code points (`$ZodCheckMaxLength` and `$ZodCheckMinLength` count
+            // them whenever the UTF-16 length alone cannot decide), so one astral character is one.
             Json::Str(s) => {
-                let len = s.encode_utf16().count();
+                let len = s.chars().count();
                 min.map_or(true, |m| len >= m) && max.map_or(true, |m| len <= m)
             }
             _ => false,
@@ -361,11 +362,16 @@ mod tests {
         assert!(!accepts(&n, &doc(r#"{"a":"s","z":1}"#)), "strict rejects");
         assert!(!accepts(&n, &doc(r#"{"a":"s","b":null}"#)));
         assert!(!accepts(&n, &doc(r#"[]"#)));
-        // `max` counts UTF-16 code units: one astral character is two.
+        // `max` counts code points (zod 4): one astral character is one, not two UTF-16 units.
         assert!(accepts(&n, &doc("{\"a\":\"s\",\"c\":\"ab\"}")));
-        assert!(!accepts(
+        // "a" and two astral characters are 3 code points (5 UTF-16 units) against `max: 3`.
+        assert!(accepts(
             &n,
             &doc("{\"a\":\"s\",\"c\":\"a\u{1F600}\u{1F600}\"}")
+        ));
+        assert!(!accepts(
+            &n,
+            &doc("{\"a\":\"s\",\"c\":\"a\u{1F600}\u{1F600}b\"}")
         ));
         let e = node(r#"{"kind":"enum","values":["x","y"]}"#);
         assert!(accepts(&e, &doc("\"x\"")) && !accepts(&e, &doc("\"z\"")));
