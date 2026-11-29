@@ -6,10 +6,10 @@ current_phase: 89
 current_phase_name: Steam library state
 status: executing
 stopped_at: Completed 89-19-PLAN.md
-last_updated: "2026-11-29T06:48:30.587Z"
+last_updated: "2026-11-29T07:04:10.018Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 89 execution started
-state_head: 10a242ee2c8646bffb3f6deecfa30e94b2129392
+state_head: a526a049aa4cc1751996d751059c3bcf03e80eed
 progress:
   total_phases: 26
   completed_phases: 23
@@ -1451,7 +1451,6 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 34.9-09: build-runners-onedir-macos.yml cannot be dispatched via gh workflow run until it exists on the repo's default branch (main) -- GitHub's workflow_dispatch requires this for ANY --ref, not just the pushed feature branch. Not resolvable within plan 34.9-09's authorized scope (no PR, no push to main). Blocks: real x64 onedir artifact (never built, no local fallback possible per constraint 1), pinning meta/runnersOnedirDigests.json's 6 sentinels, and full CI proof of the download-verify-extract round trip. See 34.9-CI-ROUNDTRIP.md.
 - 51-16 desk finding (not fixed, out of scope): meta/__tests__/hardcodedStringGate.test.ts has 6 pre-existing violations in GameStatus.tsx (Phase 51 Plan 08's file), unrelated to this plan's changes
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
-- [Phase 89] No-live-run window (A11) open since 89-13: no live run of the app and no shipped build until 89-20 closes the window, because the Rust owner and the not yet converted TS writers both hold Steam library state and some TS readers still read the TS store cell; CI and every test stay green (D-14: no live gate in 89; 89-20 resolves this line).
 
 ### Quick Tasks Completed
 

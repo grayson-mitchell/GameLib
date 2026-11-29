@@ -25,6 +25,12 @@
  * sign-in probe pass and verdict (ported last, in 92) read it synchronously and keep a read-only TS
  * mirror while Rust is the sole writer from 94; `timestampStore` moves 94 -> 88, because `launcher.ts`
  * writes `${appName}.lastPlayed` and ports in 88 (see the amendment in 82-STATE-OWNERSHIP.md).
+ *
+ * Amended 2026-11-28 (Phase 89, D-28): `steam_metadata` moves 89 -> 97, because its synchronous read-modify-write consumers
+ * (`bridgeVerdict.ts` and the routing reads) cannot be shimmed, and `macArchStore` moves 89 -> 92, because Steam has no
+ * consumer of it (Rust writes the library entry's `mac_arch`, and GOG and Legendary read it through `recovery.ts`).
+ * `steam_library` and `steam_sync` stay at 89 and are deleted by 89-20 (`DELETED_IN_PHASE_89`). 82-STATE-OWNERSHIP.md moved
+ * with this file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -110,14 +116,14 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gameOverridesStore: 86,
   migrationsStore: 85,
   wineDownloaderInfoStore: 87,
-  macArchStore: 89,
+  macArchStore: 92,
   runsForMeStore: 96,
   uploadedLogs: 84,
   steam_library: 89,
   gog_library: 92,
   legendary_library: 91,
   nile_library: 92,
-  steam_metadata: 89,
+  steam_metadata: 97,
   steam_sync: 89,
   steam_pending_adoption: 90,
   steam_update_prompt_ack: 90,
