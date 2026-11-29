@@ -385,31 +385,56 @@ impl Owner {
         extra: Vec<Effect>,
         edit: impl FnOnce(&mut Obj),
     ) -> OpReply {
+        self.edit_existing_when(app_id, class, extra, |entry| {
+            edit(entry);
+            true
+        })
+    }
+
+    /// [`Owner::edit_existing`] for an op that may find nothing to do: `edit` returns whether it changed
+    /// the entry. When it did not, the entry is not touched, `rev` does not move, nothing is pushed and
+    /// nothing is persisted, and the reply carries the entry as it is (the TS no-op guards, such as the
+    /// breadcrumb clear that returns before it re-persists the whole library).
+    pub(crate) fn edit_existing_when(
+        &self,
+        app_id: &str,
+        class: PersistClass,
+        extra: Vec<Effect>,
+        edit: impl FnOnce(&mut Obj) -> bool,
+    ) -> OpReply {
         let mut to_log = Vec::new();
         let reply = {
             let mut st = self.inner.lock();
             let current = st.entries.get(app_id).map(|s| s.entry.clone());
             let reply = match current {
                 Some(mut next) => {
-                    if let Json::Obj(o) = &mut next {
-                        edit(o);
-                    }
-                    let cut = clamp_entry(&mut next);
-                    Self::note_clamped(&mut st, app_id, cut, &mut to_log);
-                    st.rev += 1;
-                    let rev = st.rev;
-                    if let Some(slot) = st.entries.get_mut(app_id) {
-                        slot.entry = next.clone();
-                        slot.rev = rev;
-                    }
-                    st.effects.push_back(Effect::Emit {
-                        channel: "pushGameToLibrary",
-                        args: vec![next.to_value()],
-                    });
-                    self.inner.mark_library_changed(&mut st, class);
-                    OpReply {
-                        rev,
-                        entry: Some(next),
+                    let changed = match &mut next {
+                        Json::Obj(o) => edit(o),
+                        _ => false,
+                    };
+                    if changed {
+                        let cut = clamp_entry(&mut next);
+                        Self::note_clamped(&mut st, app_id, cut, &mut to_log);
+                        st.rev += 1;
+                        let rev = st.rev;
+                        if let Some(slot) = st.entries.get_mut(app_id) {
+                            slot.entry = next.clone();
+                            slot.rev = rev;
+                        }
+                        st.effects.push_back(Effect::Emit {
+                            channel: "pushGameToLibrary",
+                            args: vec![next.to_value()],
+                        });
+                        self.inner.mark_library_changed(&mut st, class);
+                        OpReply {
+                            rev,
+                            entry: Some(next),
+                        }
+                    } else {
+                        OpReply {
+                            rev: st.rev,
+                            entry: Some(next),
+                        }
                     }
                 }
                 None => OpReply {

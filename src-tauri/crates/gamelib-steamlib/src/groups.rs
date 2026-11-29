@@ -5,6 +5,11 @@
 //! survivor and bridge ops built on them), and an op touches no key outside it. Each op replaces the
 //! whole `install` object, as the TS `{...existing, is_installed, install: {...}}` does, so the resume
 //! keys inside `install` go with it.
+//!
+//! The resume group is the four `install.steamResume*` keys. It is written only by [`Owner::resume`]
+//! (`ResumeOp`); `steamResumePending` has four TS writers (the ACF startup scan, `markSteamInstallIncomplete`,
+//! the breadcrumb start and `resumeInterruptedSteamInstall`), and all four are an op here, so the disk
+//! group can only ask to surface an incomplete install, never write the key itself.
 
 use gamelib_steampoll::update::format_file_size;
 use gamelib_store::json::{Json, Obj};
@@ -217,6 +222,168 @@ impl Owner {
             })],
         };
         self.edit_existing(app_id, class, vec![status], write_cleared)
+    }
+}
+
+/// The keys of the resume group, all inside `install`, in the order the breadcrumb start writes them.
+pub const RESUME_GROUP_KEYS: [&str; 4] = [
+    "steamResumePending",
+    "steamResumeTargetSteamappsDir",
+    "steamResumeInstalldir",
+    "steamResumeInstalledAtStart",
+];
+
+/// One write of the resume group (D-10). Each is the TS function of the same name, key order included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResumeOp {
+    /// `markSteamNativeInstallStarted` (260821-rb5): the crash-surviving breadcrumb, written the moment a
+    /// native depot download starts. All four keys, in order; `is_installed` is not touched (an update of
+    /// an installed game is still launchable). [`PersistClass::Immediate`]: a `kill -9` a microsecond
+    /// later leaves no ACF, so the file is the only record.
+    MarkStarted {
+        target_steamapps_dir: String,
+        installdir: String,
+        /// The manifest had StateFlags & 4 when the job began (`installedAtStart === true`).
+        installed_at_start: bool,
+    },
+    /// `clearSteamResumeBreadcrumb`: drops the three breadcrumb keys and sets `steamResumePending: false`.
+    /// A no-op (no push, no write) when the entry carries none of the four.
+    Clear,
+    /// `markSteamInstallIncomplete`: `is_installed: false` and `steamResumePending: true`.
+    MarkIncomplete,
+    /// The up-front clear of `resumeInterruptedSteamInstall`: `steamResumePending: false`, pushed and
+    /// never persisted (a copied quirk, D-20, filed). A no-op when the entry is not pending.
+    ClearPending,
+}
+
+impl ResumeOp {
+    /// How the op reaches the disk.
+    fn persist_class(&self) -> PersistClass {
+        match self {
+            ResumeOp::MarkStarted { .. } => PersistClass::Immediate,
+            ResumeOp::Clear | ResumeOp::MarkIncomplete => PersistClass::Coalesced,
+            ResumeOp::ClearPending => PersistClass::Skip,
+        }
+    }
+}
+
+/// JS truthiness of a breadcrumb key: `true`, or a non-empty string.
+fn truthy(value: Option<&Json>) -> bool {
+    match value {
+        Some(Json::Bool(b)) => *b,
+        Some(Json::Str(s)) => !s.is_empty(),
+        _ => false,
+    }
+}
+
+/// The entry's `install` object, made an object if it is missing or not one (`{...undefined}` is `{}`).
+fn install_obj_mut(entry: &mut Obj) -> &mut Obj {
+    if !matches!(entry.get("install"), Some(Json::Obj(_))) {
+        entry.insert_js("install", Json::Obj(Obj::new()));
+    }
+    match entry.get_mut("install") {
+        Some(Json::Obj(install)) => install,
+        _ => unreachable!("install was just made an object"),
+    }
+}
+
+impl Owner {
+    /// Writes the resume group of an existing entry; an absent entry is left absent. The reply carries
+    /// the entry the renderer is pushed (or, for a no-op, the entry as it is).
+    pub fn resume(&self, app_id: &str, op: ResumeOp) -> OpReply {
+        let class = op.persist_class();
+        self.edit_existing_when(app_id, class, Vec::new(), |entry| match op {
+            ResumeOp::MarkStarted {
+                target_steamapps_dir,
+                installdir,
+                installed_at_start,
+            } => {
+                let install = install_obj_mut(entry);
+                install.insert_js("steamResumePending", Json::Bool(true));
+                install.insert_js(
+                    "steamResumeTargetSteamappsDir",
+                    Json::Str(target_steamapps_dir),
+                );
+                install.insert_js("steamResumeInstalldir", Json::Str(installdir));
+                install.insert_js(
+                    "steamResumeInstalledAtStart",
+                    Json::Bool(installed_at_start),
+                );
+                true
+            }
+            ResumeOp::Clear => {
+                let carries_any = match entry.get("install") {
+                    Some(Json::Obj(install)) => {
+                        RESUME_GROUP_KEYS.iter().any(|key| truthy(install.get(key)))
+                    }
+                    _ => false,
+                };
+                if !carries_any {
+                    return false;
+                }
+                let install = install_obj_mut(entry);
+                install.remove("steamResumeTargetSteamappsDir");
+                install.remove("steamResumeInstalldir");
+                install.remove("steamResumeInstalledAtStart");
+                install.insert_js("steamResumePending", Json::Bool(false));
+                true
+            }
+            ResumeOp::MarkIncomplete => {
+                entry.insert_js("is_installed", Json::Bool(false));
+                install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(true));
+                true
+            }
+            ResumeOp::ClearPending => {
+                let pending = match entry.get("install") {
+                    Some(Json::Obj(install)) => truthy(install.get("steamResumePending")),
+                    _ => false,
+                };
+                if !pending {
+                    return false;
+                }
+                install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(false));
+                true
+            }
+        })
+    }
+
+    /// The appIds whose install-start breadcrumb is present (both `steamResumeInstalldir` and
+    /// `steamResumeTargetSteamappsDir` set), in library order: `getSteamResumeBreadcrumbAppIds`.
+    pub fn breadcrumb_app_ids(&self) -> Vec<String> {
+        let st = self.inner.lock();
+        st.entries
+            .iter()
+            .filter(|(_, slot)| match slot.entry.get("install") {
+                Some(Json::Obj(install)) => {
+                    truthy(install.get("steamResumeInstalldir"))
+                        && truthy(install.get("steamResumeTargetSteamappsDir"))
+                }
+                _ => false,
+            })
+            .map(|(app_id, _)| app_id.clone())
+            .collect()
+    }
+
+    /// `markBridgeGameInstalled` (site 5): a bridge install has no ACF poll to observe completion, so the
+    /// install group is written directly: `install_path`, `install_size: ''` and platform `Windows`, no
+    /// `version`, and no status (the install is still running; quick 261029-mbi). An absent entry stays
+    /// absent.
+    pub fn bridge_installed(
+        &self,
+        app_id: &str,
+        install_path: &str,
+        class: PersistClass,
+    ) -> OpReply {
+        let mut install = Obj::new();
+        install.insert_js("install_path", Json::Str(install_path.to_string()));
+        install.insert_js("install_size", Json::Str(String::new()));
+        install.insert_js(
+            "platform",
+            Json::Str(HostPlatform::Windows.install_label().to_string()),
+        );
+        self.edit_existing(app_id, class, Vec::new(), |entry| {
+            write_installed(entry, Json::Obj(install))
+        })
     }
 }
 

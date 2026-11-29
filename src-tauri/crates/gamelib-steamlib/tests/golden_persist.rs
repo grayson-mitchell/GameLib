@@ -3,11 +3,11 @@
 //! string over the entry bound, the TS drops it on a Refresh and writes it as it came on an install
 //! event).
 //!
-//! The persist goldens drive three TS ops. `pollInstalled` is replayed through the real `install_set`
-//! and `refreshApply` through the real `apply_refresh` (which truncates, then strips, as D-08 orders
-//! them). `markNativeInstallStarted` is the resume group's op, also a later plan: the recorded post-state is
-//! handed to `replace_entries` with the `Immediate` class, which is the persistence behaviour this
-//! file pins. What is compared is always the owner's entries and the bytes on disk.
+//! The persist goldens drive three TS ops, each replayed through the owner's real op:
+//! `pollInstalled` through `install_set`, `refreshApply` through `apply_refresh` (which truncates, then
+//! strips, as D-08 orders them) and `markNativeInstallStarted` through `resume(MarkStarted)`, which
+//! writes before it returns, so the bytes are on disk with nothing flushed. What is compared is always
+//! the owner's entries and the bytes on disk.
 
 mod common;
 
@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use common::*;
 use gamelib_steamlib::entry::STRING_MAX_CODE_POINTS;
-use gamelib_steamlib::groups::{AcfSource, InstallFields};
+use gamelib_steamlib::groups::{AcfSource, InstallFields, ResumeOp};
 use gamelib_steamlib::owner::HostPlatform;
 use gamelib_steamlib::persist::PersistClass;
 use gamelib_steamlib::refresh::RefreshInput;
@@ -80,11 +80,15 @@ fn replay(id: &str, case: &Json, handle: tokio::runtime::Handle, deltas: &[Strin
 
     match jstr(input, "op") {
         "markNativeInstallStarted" => {
-            let post = step
-                .get("files")
-                .and_then(|f| f.get("steam_library"))
-                .expect("files");
-            owner.replace_entries(games_of(post), PersistClass::Immediate);
+            let crumb = input.get("breadcrumb").expect("breadcrumb");
+            owner.resume(
+                jstr(input, "appId"),
+                ResumeOp::MarkStarted {
+                    target_steamapps_dir: jstr(crumb, "targetSteamappsDir").to_string(),
+                    installdir: jstr(crumb, "installdir").to_string(),
+                    installed_at_start: crumb.get("installedAtStart") == Some(&Json::Bool(true)),
+                },
+            );
             // Immediate: the bytes are on disk before anything flushes.
             assert_eq!(
                 owner.persist_writes(),

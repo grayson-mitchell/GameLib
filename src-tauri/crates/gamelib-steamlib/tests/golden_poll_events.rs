@@ -1,7 +1,8 @@
 //! Replays the install-kind cases of `golden/poll_events` against the owner: the entry, the emits and
 //! the bytes of the files the TS handler produced. An install-kind case is one whose every step is an
 //! `installed`, `uninstalled` or `bridgeUninstalled` event; the other kinds belong to the plans that
-//! port their groups (89-08, 89-10, 89-11).
+//! port their groups (89-10, 89-11). A case that also holds an `installIncomplete` event is replayed by
+//! its own test, through the resume group (`ResumeOp::MarkIncomplete`, 89-08).
 //!
 //! `reply` is not compared: `macArchCheck` and `bridgeAuthoritative` are answers the polls will get
 //! in process once the sink is wired, not state the owner writes. A case in `deltas.json` is the TS
@@ -14,13 +15,17 @@ use std::time::Duration;
 
 use common::*;
 use gamelib_steamlib::entry::STRING_MAX_CODE_POINTS;
-use gamelib_steamlib::groups::{AcfSource, InstallFields};
+use gamelib_steamlib::groups::{AcfSource, InstallFields, ResumeOp};
 use gamelib_steamlib::owner::HostPlatform;
 use gamelib_steamlib::persist::PersistClass;
 use gamelib_store::json::{Json, Obj};
 use serde_json::Value;
 
 const INSTALL_KINDS: [&str; 3] = ["installed", "uninstalled", "bridgeUninstalled"];
+
+/// What the resume replay is known to cover today: `edge-04`, `installIncomplete-corpus`,
+/// `installIncomplete-no-entry`, `installIncomplete-not-installed-entry` and the lifecycle case.
+const RESUME_CASE_FLOOR: usize = 5;
 
 /// What the install-kind replay is known to cover today. A shrunken corpus fails the test.
 const INSTALL_CASE_FLOOR: usize = 31;
@@ -61,6 +66,18 @@ fn truncated_value(value: &Value) -> Value {
         ),
         other => other.clone(),
     }
+}
+
+/// A case with at least one `installIncomplete` and nothing but install kinds besides.
+fn is_resume_case(case: &Json) -> bool {
+    let kinds: Vec<&str> = jarr(case, "steps")
+        .iter()
+        .map(|s| jstr(s.get("input").expect("input"), "kind"))
+        .collect();
+    kinds.contains(&"installIncomplete")
+        && kinds
+            .iter()
+            .all(|k| *k == "installIncomplete" || INSTALL_KINDS.contains(k))
 }
 
 fn is_install_case(case: &Json) -> bool {
@@ -119,7 +136,10 @@ fn replay_case(id: &str, case: &Json, is_delta: bool, handle: tokio::runtime::Ha
                 "bridgeUninstalled" => {
                     owner.bridge_uninstalled(app_id, PersistClass::Coalesced);
                 }
-                other => panic!("{id}: step {n}: kind `{other}` is not an install kind"),
+                "installIncomplete" => {
+                    owner.resume(app_id, ResumeOp::MarkIncomplete);
+                }
+                other => panic!("{id}: step {n}: kind `{other}` is not an install or resume kind"),
             }
         }
         assert!(
@@ -220,6 +240,30 @@ async fn golden_poll_events_install_kinds_replay_entry_emits_and_bytes() {
     assert_eq!(compared_cases, install_cases.len());
     report(&format!(
         "golden poll_events(install): compared {compared_cases}"
+    ));
+}
+
+#[tokio::test]
+async fn golden_poll_events_install_incomplete_cases_replay_through_the_resume_group() {
+    let cases = slice_cases("poll_events");
+    let resume_cases: Vec<&(String, Json)> =
+        cases.iter().filter(|(_, c)| is_resume_case(c)).collect();
+    assert!(
+        resume_cases.len() >= RESUME_CASE_FLOOR,
+        "{} resume cases, the floor is {RESUME_CASE_FLOOR}",
+        resume_cases.len()
+    );
+    for (id, case) in &resume_cases {
+        let steps = replay_case(id, case, false, tokio::runtime::Handle::current());
+        assert_eq!(
+            steps,
+            jarr(case, "steps").len(),
+            "{id}: every step compared"
+        );
+    }
+    report(&format!(
+        "golden poll_events(resume): compared {}",
+        resume_cases.len()
     ));
 }
 

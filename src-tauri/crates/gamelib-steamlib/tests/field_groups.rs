@@ -17,7 +17,7 @@ use std::time::Duration;
 use common::*;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_steamlib::groups::{
-    is_owner_meta_key, AcfSource, InstallFields, MAC_ARCH_KEY, OWNER_META_KEYS,
+    is_owner_meta_key, AcfSource, InstallFields, ResumeOp, MAC_ARCH_KEY, OWNER_META_KEYS,
 };
 use gamelib_steamlib::owner::{HostPlatform, Owner};
 use gamelib_steamlib::persist::PersistClass;
@@ -233,12 +233,13 @@ async fn install_ops_touch_only_install_keys() {
         let before = random_entry(&mut rng, "1000");
         load(&owner, std::slice::from_ref(&before));
         let fields = fields_for(&mut rng);
-        let op = rng.below(4);
+        let op = rng.below(5);
         let reply = match op {
             0 => owner.install_set("1000", &fields, PersistClass::Skip),
             1 => owner.install_survivor("1000", &fields, PersistClass::Skip),
             2 => owner.install_clear("1000", PersistClass::Skip),
-            _ => owner.bridge_uninstalled("1000", PersistClass::Skip),
+            3 => owner.bridge_uninstalled("1000", PersistClass::Skip),
+            _ => owner.bridge_installed("1000", &fields.install_path, PersistClass::Skip),
         };
         let after = reply.entry.expect("the entry is held");
         assert_eq!(
@@ -246,7 +247,7 @@ async fn install_ops_touch_only_install_keys() {
             keys_where(&after, |k| !is_install_top_key(k)),
             "round {round} op {op}: an install op moved a key outside is_installed and install"
         );
-        if op >= 2 {
+        if op == 2 || op == 3 {
             // The one named exception: `install: {}` drops the resume keys inside `install`.
             assert_eq!(obj(&after).get("install"), Some(&Json::Obj(Obj::new())));
             assert_eq!(obj(&after).get("is_installed"), Some(&Json::Bool(false)));
@@ -255,6 +256,72 @@ async fn install_ops_touch_only_install_keys() {
             assert!(
                 resume_keys_of(&after).is_empty(),
                 "round {round}: a fresh install object holds no resume key (the TS builds a new one)"
+            );
+        }
+    }
+}
+
+/// The keys of the `install` object that are not resume keys, with their values, in order.
+fn non_resume_install_keys(entry: &Json) -> Vec<(String, Json)> {
+    match obj(entry).get("install") {
+        Some(Json::Obj(install)) => install
+            .iter()
+            .filter(|(k, _)| !RESUME_KEYS.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn resume_ops_touch_only_resume_keys() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = open_owner(&fx);
+    let mut rng = Rng(0xA5A5_1234_9E37_79B1);
+    for round in 0..600 {
+        let before = random_entry(&mut rng, "1000");
+        load(&owner, std::slice::from_ref(&before));
+        let op_no = rng.below(4);
+        let op = match op_no {
+            0 => ResumeOp::MarkStarted {
+                target_steamapps_dir: format!("/fake/steamapps-{}", rng.below(10)),
+                installdir: format!("Dir{}", rng.below(10)),
+                installed_at_start: rng.coin(),
+            },
+            1 => ResumeOp::Clear,
+            2 => ResumeOp::MarkIncomplete,
+            _ => ResumeOp::ClearPending,
+        };
+        let after = owner
+            .resume("1000", op)
+            .entry
+            .expect("the entry is held (a no-op still reports it)");
+
+        // Outside `install` nothing moves, with the one named exception of the TS: markSteamInstallIncomplete
+        // also writes is_installed: false (an installIncomplete event is "not installed, resumable").
+        let outside = |k: &str| k != "install" && !(op_no == 2 && k == "is_installed");
+        assert_eq!(
+            keys_where(&before, outside),
+            keys_where(&after, outside),
+            "round {round} op {op_no}: a resume op moved a key outside `install`"
+        );
+        if op_no == 2 {
+            assert_eq!(obj(&after).get("is_installed"), Some(&Json::Bool(false)));
+        }
+        // Inside `install`, every key that is not a resume key keeps its value and its place.
+        assert_eq!(
+            non_resume_install_keys(&before),
+            non_resume_install_keys(&after),
+            "round {round} op {op_no}: a resume op moved an install key"
+        );
+        if op_no == 0 {
+            // The breadcrumb start writes all four, and the caller's values.
+            assert_eq!(resume_keys_of(&after).len(), 4);
+            assert_eq!(
+                obj(&after)
+                    .get("install")
+                    .and_then(|i| i.get("steamResumePending")),
+                Some(&Json::Bool(true))
             );
         }
     }

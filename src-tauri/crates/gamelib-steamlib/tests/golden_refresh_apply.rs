@@ -22,13 +22,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use common::*;
-use gamelib_steamlib::groups::{AcfSource, InstallFields};
+use gamelib_steamlib::groups::{AcfSource, InstallFields, ResumeOp};
 use gamelib_steamlib::owner::{HostPlatform, Owner};
 use gamelib_steamlib::persist::PersistClass;
 use gamelib_steamlib::refresh::RefreshInput;
 use gamelib_store::atomic::write_atomic;
 use gamelib_store::host::StoreHost;
-use gamelib_store::json::{Json, Obj};
+use gamelib_store::json::Json;
 use serde_json::Value;
 
 /// The case that proves the point of the plan: the install landed while the Refresh ran.
@@ -141,13 +141,7 @@ fn move_state_mid_refresh(owner: &Owner, input: &Json) {
             }
             (_, Some(_)) => {
                 // An install that stopped halfway: the entry is resumable, not installed.
-                let mut entry = owner.get(id).expect("the live app is in the library");
-                if let Json::Obj(o) = &mut entry {
-                    let mut install = Obj::new();
-                    install.insert_js("steamResumePending", Json::Bool(true));
-                    o.insert_js("install", Json::Obj(install));
-                }
-                live_set(owner, &entry);
+                owner.resume(id, ResumeOp::MarkIncomplete);
             }
             (Some(_), None) => {
                 owner.install_clear(id, PersistClass::Coalesced);
