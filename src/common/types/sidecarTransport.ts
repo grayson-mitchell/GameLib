@@ -883,6 +883,18 @@ export const RUST_STEAMPOLL_UNINSTALL_START =
 export const RUST_STEAMPOLL_UNINSTALL_STOP = 'steampoll_uninstall_stop' as const
 
 /**
+ * Phase 89: the Steam library owner's channels, native `rustInvoke` ops the sidecar's shims call (D-19,
+ * no sidecar fallback). Each takes ONE strict object arg; an appId is one to ten ASCII digits. A write
+ * op answers `{ rev, entry }`: the owner's `rev` after it and the entry it left, so the shim applies the
+ * reply to the mirror before it resolves. Bad args reject `<op>:bad-args`; with no owner installed an op
+ * answers `<op>:no-owner`.
+ *
+ * Rust-side channel name: `steamlib_install_set`. Marks an existing entry installed from an ACF's facts.
+ * Args `{ appId, installPath, sizeOnDisk, buildid?, source }`.
+ */
+export const RUST_STEAMLIB_INSTALL_SET = 'steamlib_install_set' as const
+
+/**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Each takes ONE object arg mirroring the crate's
  * `deny_unknown_fields` arg struct; ids that exceed 2^53 (steamId, manifestId) travel as decimal
@@ -2059,6 +2071,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMPOLL_STATUS,
   RUST_STEAMPOLL_UNINSTALL_START,
   RUST_STEAMPOLL_UNINSTALL_STOP,
+  RUST_STEAMLIB_INSTALL_SET,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2237,6 +2250,11 @@ export const RUST_STEAMPOLL_CHANNELS = [
 ] as const
 
 export type RustSteamPollChannel = (typeof RUST_STEAMPOLL_CHANNELS)[number]
+
+/** Phase 89: the Steam library owner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
+export const RUST_STEAMLIB_CHANNELS = [RUST_STEAMLIB_INSTALL_SET] as const
+
+export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [

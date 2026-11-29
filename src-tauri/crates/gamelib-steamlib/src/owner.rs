@@ -17,6 +17,7 @@ use tokio::runtime::Handle;
 
 use crate::entry::{app_id_of, clamp_entry};
 use crate::metadata::rewrite_stale_art;
+use crate::mirror::{run_writer, MirrorFrame, MirrorShared};
 use crate::persist::{run_coalescer, Persist, PersistClass};
 use crate::runs::RunLedger;
 use crate::session::SessionFlags;
@@ -170,6 +171,10 @@ pub(crate) struct Inner {
     pub(crate) host: Arc<dyn OwnerHost>,
     pub(crate) persist: Persist,
     pub(crate) shutdown: Shutdown,
+    /// The queue of `steamLibraryChanged` frames and its writer (`mirror.rs`).
+    pub(crate) mirror: Arc<MirrorShared>,
+    /// The runtime the owner was opened on: the async ops (`reconcile`) are driven from it.
+    pub(crate) handle: Handle,
 }
 
 impl Inner {
@@ -219,8 +224,9 @@ impl Inner {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        // Lets an idle coalescer see its `Weak` is gone and end.
+        // Lets an idle coalescer see its `Weak` is gone and end, and ends the mirror writer.
         self.persist.wake.notify_one();
+        self.mirror.close();
     }
 }
 
@@ -330,12 +336,25 @@ impl Owner {
             updates: UpdateCache::new(),
         };
         let wake = persist.wake.clone();
+        let mirror = Arc::new(MirrorShared::new());
         let inner = Arc::new(Inner {
             state: Mutex::new(state),
-            host: owner_host,
+            host: owner_host.clone(),
             persist,
             shutdown: shutdown.clone(),
+            mirror: mirror.clone(),
+            handle: handle.clone(),
         });
+        let writer_shutdown = shutdown.clone();
+        let spawned = std::thread::Builder::new()
+            .name("steamlib-mirror".to_string())
+            .spawn(move || run_writer(mirror, owner_host, writer_shutdown));
+        if spawned.is_err() {
+            // Frames then pile up and collapse to one full frame (bounded); the ops are unaffected.
+            inner
+                .host
+                .log("the mirror writer could not start; the sidecar's copy will not follow");
+        }
         inner.migrate_stale_art(rewrote_library);
         handle.spawn(run_coalescer(
             Arc::downgrade(&inner),
@@ -354,13 +373,9 @@ impl Owner {
             .map(|s| s.entry.clone())
     }
 
-    /// Every entry in order, and the `rev` they were read at.
-    pub fn snapshot(&self) -> (Vec<Json>, u64) {
-        let st = self.inner.lock();
-        (
-            st.entries.values().map(|s| s.entry.clone()).collect(),
-            st.rev,
-        )
+    /// The runtime this owner was opened on.
+    pub fn runtime_handle(&self) -> Handle {
+        self.inner.handle.clone()
     }
 
     /// The owner's `rev`: it rises with every change.
@@ -473,6 +488,8 @@ impl Owner {
             }
             st.entries = next;
             self.inner.mark_library_changed(&mut st, class);
+            // The whole library was replaced, in order: one full frame says it.
+            self.inner.mirror_push_full(&st);
             OpReply { rev, entry: None }
         };
         self.after_op(class, to_log);
@@ -551,6 +568,8 @@ impl Owner {
                             args: vec![next.to_value()],
                         });
                         self.inner.mark_library_changed(&mut st, class);
+                        self.inner
+                            .mirror_push(&st, MirrorFrame::upserting(rev, vec![next.clone()]));
                         OpReply {
                             rev,
                             entry: Some(next),

@@ -45,6 +45,9 @@ pub struct Recording {
     pub emits: Mutex<Vec<(String, Vec<Value>)>>,
     /// One-way frames to the sidecar, in order.
     pub frames: Mutex<Vec<(String, Vec<Value>)>>,
+    /// `steamLibraryChanged` frames, in order. They are the mirror writer's, written on its own thread,
+    /// so they are kept apart from `frames` (the owner's ordered effects).
+    pub mirror_frames: Mutex<Vec<Value>>,
     /// Known-fix reports, in order.
     pub reports: Mutex<Vec<KnownFixReport>>,
     pub notes: Mutex<Vec<Notification>>,
@@ -57,6 +60,7 @@ impl Recording {
         Arc::new(Recording {
             emits: Mutex::new(Vec::new()),
             frames: Mutex::new(Vec::new()),
+            mirror_frames: Mutex::new(Vec::new()),
             reports: Mutex::new(Vec::new()),
             notes: Mutex::new(Vec::new()),
             logs: Mutex::new(Vec::new()),
@@ -68,6 +72,9 @@ impl Recording {
     }
     pub fn take_frames(&self) -> Vec<(String, Vec<Value>)> {
         std::mem::take(&mut *self.frames.lock().unwrap())
+    }
+    pub fn take_mirror_frames(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.mirror_frames.lock().unwrap())
     }
     pub fn take_reports(&self) -> Vec<KnownFixReport> {
         std::mem::take(&mut *self.reports.lock().unwrap())
@@ -85,6 +92,13 @@ impl OwnerHost for Recording {
         self.notes.lock().unwrap().push(n);
     }
     fn send_frame(&self, channel: &str, args: Vec<Value>) {
+        if channel == gamelib_steamlib::mirror::MIRROR_FRAME_CHANNEL {
+            self.mirror_frames
+                .lock()
+                .unwrap()
+                .extend(args.into_iter().take(1));
+            return;
+        }
         self.frames
             .lock()
             .unwrap()
@@ -268,6 +282,25 @@ pub fn seed_of(case: &Json) -> (Vec<Json>, Option<u64>) {
 impl Fixture {
     /// [`Fixture::open`] against an explicit shutdown registry, so a test can cancel and drain it
     /// without touching the process-wide one.
+    /// Opens an owner whose host is `owner_host` instead of the fixture's recorder.
+    pub fn open_with_host_and_shutdown(
+        &self,
+        handle: Handle,
+        shutdown: gamelib_core::shutdown::Shutdown,
+        owner_host: Arc<dyn OwnerHost>,
+    ) -> Owner {
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        Owner::open_with_shutdown(
+            self.host.clone(),
+            &self.user_data,
+            clock,
+            owner_host,
+            handle,
+            shutdown,
+        )
+        .expect("open owner")
+    }
+
     pub fn open_with_shutdown(
         &self,
         handle: Handle,
@@ -355,6 +388,10 @@ impl OwnerHost for Timeline {
         ));
     }
     fn send_frame(&self, channel: &str, args: Vec<Value>) {
+        // The mirror writer's frames arrive on its own thread: not part of this ordered timeline.
+        if channel == gamelib_steamlib::mirror::MIRROR_FRAME_CHANNEL {
+            return;
+        }
         self.events
             .lock()
             .unwrap()

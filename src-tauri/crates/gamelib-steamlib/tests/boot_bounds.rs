@@ -245,6 +245,7 @@ async fn a_stalled_second_root_returns_at_the_bound_with_the_first_root_applied(
     // Let the abandoned read end, so the runtime can shut down.
     script.release.store(true, Ordering::SeqCst);
     assert!(owner.flush(StdDuration::from_secs(10)));
+    assert!(owner.wait_mirror_idle(StdDuration::from_secs(5)));
     assert!(
         shutdown.drain(StdDuration::ZERO).is_empty(),
         "nothing is held once the pass is over"
@@ -296,6 +297,7 @@ async fn a_cancelled_token_stops_a_stalled_reconcile_at_once() {
 
     script.release.store(true, Ordering::SeqCst);
     assert!(owner.flush(StdDuration::from_secs(10)));
+    assert!(owner.wait_mirror_idle(StdDuration::from_secs(5)));
     assert!(
         !shutdown
             .drain(StdDuration::ZERO)

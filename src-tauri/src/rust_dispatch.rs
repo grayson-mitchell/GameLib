@@ -140,6 +140,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteampollStatus => rpc_steampoll_status(args),
         RustInvokeChannel::SteampollUninstallStart => rpc_steampoll_uninstall_start(args),
         RustInvokeChannel::SteampollUninstallStop => rpc_steampoll_uninstall_stop(args),
+        RustInvokeChannel::SteamlibInstallSet => rpc_steamlib_install_set(args),
         RustInvokeChannel::SteamcmAnonClose => rpc_steamcm_anon_close(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmConfigure => rpc_steamcm_configure(args),

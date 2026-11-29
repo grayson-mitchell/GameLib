@@ -435,7 +435,7 @@ impl Owner {
             reply.complete = complete;
         }
         if input.mode == ReconcileMode::RestoreLocal {
-            let (entries, _) = self.snapshot();
+            let entries = self.snapshot().games;
             for entry in entries {
                 self.emit("pushGameToLibrary", vec![entry.to_value()]);
             }
@@ -448,7 +448,7 @@ impl Owner {
             }
             _ => None,
         };
-        let (entries, _) = self.snapshot();
+        let entries = self.snapshot().games;
         let targets: Vec<(String, Json)> = entries
             .into_iter()
             .filter_map(|e| {

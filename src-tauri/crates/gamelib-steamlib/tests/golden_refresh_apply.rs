@@ -109,7 +109,7 @@ fn live_set(owner: &Owner, entry: &Json) {
         .and_then(Json::as_str)
         .expect("app_name")
         .to_string();
-    let (mut games, _) = owner.snapshot();
+    let mut games = owner.snapshot().games;
     match games
         .iter_mut()
         .find(|g| g.get("app_name").and_then(Json::as_str) == Some(app_id.as_str()))
@@ -187,7 +187,7 @@ async fn replay_case(id: &str, case: &Json, is_delta: bool) -> usize {
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         move_state_mid_refresh(&owner, input);
-        let held_before = owner.snapshot().0;
+        let held_before = owner.snapshot().games;
         // What the polls pushed meanwhile is not the Refresh's. Settle what they wrote, too.
         assert!(
             owner.flush(std::time::Duration::from_secs(10)),
@@ -229,7 +229,7 @@ async fn replay_case(id: &str, case: &Json, is_delta: bool) -> usize {
                 }
             }
         }
-        let (got_games, _) = owner.snapshot();
+        let got_games = owner.snapshot().games;
         assert_eq!(got_games, want_games, "{id}: step {n}: the library");
 
         let want_entry = step.get("entryAfter").expect("entryAfter");

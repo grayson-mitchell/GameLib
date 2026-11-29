@@ -20,6 +20,7 @@ use gamelib_steampoll::acf_state::{is_acf_update_pending, AcfUpdateFields};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::mirror::{MirrorFrame, UpdateChange};
 use crate::owner::Owner;
 
 /// How long a PICS answer for an app is reused (`STEAM_UPDATE_PICS_TTL_MS`).
@@ -403,6 +404,13 @@ impl UpdateCache {
         self.pics_at.get(app_id).copied()
     }
 
+    /// Every state held, by appId.
+    pub fn states(&self) -> Vec<UpdateState> {
+        let mut all: Vec<UpdateState> = self.states.values().cloned().collect();
+        all.sort_by(|a, b| a.app_id.cmp(&b.app_id));
+        all
+    }
+
     /// Stores a decision. Returns whether the cache changed.
     fn set(&mut self, d: Decision) -> bool {
         let mut changed = false;
@@ -445,6 +453,19 @@ pub struct UpdateReply {
 }
 
 impl Owner {
+    /// Appends the frame that says the app's update state is now what the cache holds (or gone).
+    fn push_update_change(&self, st: &crate::owner::State, app_id: &str) {
+        let frame = MirrorFrame {
+            rev: st.rev,
+            updates: Some(vec![UpdateChange {
+                app_id: app_id.to_string(),
+                state: st.updates.get(app_id).cloned(),
+            }]),
+            ..MirrorFrame::default()
+        };
+        self.inner.mirror_push(st, frame);
+    }
+
     /// Decides one app of a detection pass and stores the result (`steamlib_update_observe`).
     pub fn update_observe(&self, obs: &UpdateObservation) -> UpdateReply {
         let mut st = self.inner.lock();
@@ -456,6 +477,7 @@ impl Owner {
         );
         if st.updates.set(decision) {
             st.rev += 1;
+            self.push_update_change(&st, &obs.app_id);
         }
         UpdateReply {
             rev: st.rev,
@@ -480,6 +502,7 @@ impl Owner {
         let mut st = self.inner.lock();
         if st.updates.invalidate(app_id) {
             st.rev += 1;
+            self.push_update_change(&st, app_id);
         }
         UpdateReply {
             rev: st.rev,
@@ -494,6 +517,7 @@ impl Owner {
         let mut st = self.inner.lock();
         if st.updates.set_estimate(app_id, estimate) {
             st.rev += 1;
+            self.push_update_change(&st, app_id);
         }
         UpdateReply {
             rev: st.rev,

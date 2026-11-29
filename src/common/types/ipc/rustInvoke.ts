@@ -61,6 +61,7 @@ import {
   RUST_STEAMPOLL_STATUS,
   RUST_STEAMPOLL_UNINSTALL_START,
   RUST_STEAMPOLL_UNINSTALL_STOP,
+  RUST_STEAMLIB_INSTALL_SET,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -280,6 +281,14 @@ const pollRoots = z
   })
   .strict()
 const pollSource = z.enum(['native', 'bottle', 'bridge'])
+// A Steam appId on a `steamlib_*` channel is one to ten ASCII digits, and its strings are bounded (V5).
+// genIpcContract supports neither a pattern nor a length keyword, so these are refinements: zod enforces
+// them here, the generator sees plain strings, and the crate's dispatch re-validates all of it.
+const steamlibAppId = z
+  .string()
+  .refine((v) => /^\d{1,10}$/.test(v), 'appId: 1 to 10 digits')
+const steamlibText = (max: number) =>
+  z.string().refine((v) => v.length <= max, `at most ${max} characters`)
 const pollAppArg = z.tuple([z.object({ appId: z.string() }).strict()])
 
 // One pending adoption (Phase 81 D-07). The generated shell struct has no string-pattern or
@@ -733,6 +742,18 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMPOLL_UNINSTALL_STOP]: pollAppArg,
+  // ---- Steam library owner (Phase 89). Every appId is one to ten digits; strings are bounded.
+  [RUST_STEAMLIB_INSTALL_SET]: z.tuple([
+    z
+      .object({
+        appId: steamlibAppId,
+        installPath: steamlibText(65536),
+        sizeOnDisk: steamlibText(256),
+        buildid: steamlibText(256).optional(),
+        source: pollSource
+      })
+      .strict()
+  ]),
   // ---- Steam depot jobs (Phase 73). The job body is validated in-crate (deny_unknown_fields),
   // so the envelope only names the identifying strings and the rest is an opaque Value.
   [RUST_DEPOT_FINALIZE]: depotValueArg,

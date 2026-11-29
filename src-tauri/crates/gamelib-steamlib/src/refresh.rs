@@ -33,6 +33,7 @@ use indexmap::IndexMap;
 
 use crate::entry::{app_id_of, clamp_entry, strip_invalid_optional};
 use crate::groups::is_owner_meta_key;
+use crate::mirror::MirrorFrame;
 use crate::owner::{Effect, OpReply, Owner, Slot};
 use crate::persist::PersistClass;
 
@@ -172,6 +173,17 @@ impl Owner {
                 .mark_library_changed(&mut st, PersistClass::Coalesced);
             st.synced_at = Some(input.synced_at_ms);
             self.inner.mark_sync_changed(&mut st);
+            // A Refresh is one frame, whatever it touched.
+            self.inner.mirror_push(
+                &st,
+                MirrorFrame {
+                    rev,
+                    upserts: upserts.clone(),
+                    removed: removed.clone(),
+                    synced_at: Some(input.synced_at_ms),
+                    ..MirrorFrame::default()
+                },
+            );
             RefreshReply {
                 rev,
                 upserts,

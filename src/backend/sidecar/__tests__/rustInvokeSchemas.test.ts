@@ -26,7 +26,8 @@ import {
   RUST_SHORTCUTS_REMOVE,
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
-  RUST_SHORTCUTS_STEAM_REMOVE
+  RUST_SHORTCUTS_STEAM_REMOVE,
+  RUST_STEAMLIB_INSTALL_SET
 } from 'common/types/sidecarTransport'
 
 const fixture = (name: string): Record<string, unknown> =>
@@ -94,7 +95,8 @@ describe('rustInvokeArgs', () => {
     // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(223)
+    // Phase 89 plan 12: 223 -> 224, steamlib_install_set (the first of the sixteen steamlib_* owner channels).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(224)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -437,6 +439,32 @@ describe('rustInvokeArgs', () => {
     expect(rustInvokeArgs.safety_check_removal.safeParse(badKind).success).toBe(
       false
     )
+  })
+
+  it('accepts a steamlib_install_set call and rejects drift (Phase 89 plan 12)', () => {
+    const schema = rustInvokeArgs[RUST_STEAMLIB_INSTALL_SET]
+    const ok = {
+      appId: '730',
+      installPath: '/games/steamapps/common/Counter-Strike',
+      sizeOnDisk: '1048576',
+      source: 'native'
+    }
+    expect(schema.safeParse([ok]).success).toBe(true)
+    expect(schema.safeParse([{ ...ok, buildid: '9000' }]).success).toBe(true)
+    for (const bad of [
+      [],
+      [{}],
+      [{ ...ok, extra: 1 }],
+      [{ ...ok, appId: '' }],
+      [{ ...ok, appId: '12345678901' }],
+      [{ ...ok, appId: '73a' }],
+      [{ ...ok, installPath: 'x'.repeat(65537) }],
+      [{ ...ok, sizeOnDisk: '9'.repeat(257) }],
+      [{ ...ok, buildid: 'b'.repeat(257) }],
+      [{ ...ok, source: 'steam' }]
+    ]) {
+      expect(schema.safeParse(bad).success).toBe(false)
+    }
   })
 
   it.each([...RUST_INVOKE_CHANNELS])(

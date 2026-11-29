@@ -148,6 +148,7 @@ mod single_instance;
 mod steam_window;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
+mod steamlib_dispatch;
 mod steampoll_dispatch;
 mod store_boot;
 mod store_dispatch;
@@ -179,6 +180,7 @@ use single_instance::*;
 use steam_window::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
+use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use store_embed::*;
 use store_gate_dispatch::*;
@@ -2489,6 +2491,7 @@ mod tests {
         "depot_dispatch.rs",
         "scan_dispatch.rs",
         "steamfiles_dispatch.rs",
+        "steamlib_dispatch.rs",
         "steampoll_dispatch.rs",
         "store_boot.rs",
         "store_dispatch.rs",
@@ -2559,6 +2562,7 @@ mod tests {
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
+        include_str!("steamlib_dispatch.rs"),
         include_str!("steampoll_dispatch.rs"),
         include_str!("store_boot.rs"),
         include_str!("store_dispatch.rs"),

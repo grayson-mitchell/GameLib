@@ -137,7 +137,7 @@ fn replay(id: &str, case: &Json, handle: tokio::runtime::Handle, deltas: &[Strin
 
     if is_delta {
         let expected = expected_games.expect("a delta case names its expected state");
-        let (held, _) = owner.snapshot();
+        let held = owner.snapshot().games;
         assert_eq!(held, expected, "{id}: entries are the TS state, truncated");
         assert_eq!(
             written_games(&fx),

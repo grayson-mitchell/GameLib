@@ -372,7 +372,7 @@ async fn refresh_and_enrichment_touch_only_owner_meta_on_existing_entries() {
             entries: result.clone(),
             synced_at_ms: PINNED_NOW_MS,
         });
-        let (after, _) = owner.snapshot();
+        let after = owner.snapshot().games;
 
         // Order is the result's order, and nothing else is held.
         let want_order: Vec<&str> = result.iter().map(|g| jstr(g, "app_name")).collect();

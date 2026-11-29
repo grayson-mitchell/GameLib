@@ -241,7 +241,9 @@ async fn a_failing_store_logs_once_per_kind_and_writes_on_the_next_success() {
     assert!(lines[0].contains("PermissionDenied"));
     assert!(!lines[0].contains("/fake"), "no path in a log line");
     assert_eq!(owner.persist_writes(), 0);
-    // A store that cannot be written does not hold the exit open.
+    // A store that cannot be written does not hold the exit open. (The mirror writer holds its own
+    // registrant for the moment a frame is queued, so let it finish first.)
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
     assert!(
         shutdown.drain(Duration::ZERO).is_empty(),
         "no registrant is held after a failed write"
@@ -273,7 +275,9 @@ async fn a_pending_write_holds_a_registrant_until_it_lands() {
     let owner = fx.open_with_shutdown(Handle::current(), shutdown.clone());
     owner.install_set("1000", &fields(4), PersistClass::Coalesced);
 
-    // Draining cancels the token and reports what is still held at a zero deadline.
+    // Draining cancels the token and reports what is still held at a zero deadline. The mirror writer
+    // holds its own registrant while the frame is queued, so let it hand the frame over first.
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
     let held = shutdown.drain(Duration::ZERO);
     assert_eq!(held, vec!["steamlib-persist"]);
 

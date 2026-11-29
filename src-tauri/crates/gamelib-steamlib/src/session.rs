@@ -33,6 +33,7 @@ use std::collections::HashMap;
 
 use indexmap::IndexSet;
 
+use crate::mirror::MirrorFrame;
 use crate::owner::Owner;
 
 /// An appId longer than this is not an appId; the op is ignored, so a bad caller cannot grow the
@@ -189,6 +190,8 @@ impl Owner {
         let change = st.session.apply(app_id, token, op);
         if change.changed {
             st.rev += 1;
+            // Nothing the mirror holds changed, but the rev moved: an empty frame keeps the revs gapless.
+            self.inner.mirror_push(&st, MirrorFrame::at(st.rev));
         }
         SessionReply {
             rev: st.rev,
@@ -204,6 +207,12 @@ impl Owner {
         let mut st = self.inner.lock();
         if st.session.bridge_failed_op(app_id, op) {
             st.rev += 1;
+            let frame = MirrorFrame {
+                rev: st.rev,
+                bridge_failed: Some(st.session.bridge_failed_ids()),
+                ..MirrorFrame::default()
+            };
+            self.inner.mirror_push(&st, frame);
         }
         let (in_flight, aborted) = st.session.flags(app_id);
         SessionReply {

@@ -108,7 +108,7 @@ impl Expect<'_> {
     fn library(&self, owner: &Owner) {
         let held: Vec<Json> = owner
             .snapshot()
-            .0
+            .games
             .iter()
             .map(|e| map_strings(e, &|s| s.replace(self.home, "<HOME>")))
             .collect();
@@ -491,7 +491,7 @@ mod reconcile_replay {
         assert!(owner.flush(Duration::from_secs(10)), "{id}: flush");
         let library = owner
             .snapshot()
-            .0
+            .games
             .iter()
             .map(|e| map_strings(e, &|s| s.replace(&home, "<HOME>")))
             .collect();
@@ -801,7 +801,7 @@ async fn golden_resume_init_cases_replay_through_the_boot_surface() {
             "{id}: one notification per surfaced app"
         );
 
-        let held: Vec<Json> = owner.snapshot().0;
+        let held: Vec<Json> = owner.snapshot().games;
         assert_eq!(held, jarr(step, "libraryAfter"), "{id}: library");
         let sha = step.get("fileSha256").expect("fileSha256");
         for name in ["steam_library", "steam_sync"] {

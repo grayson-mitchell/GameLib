@@ -149,6 +149,7 @@ pub(crate) enum RustInvokeChannel {
     SteampollStatus,
     SteampollUninstallStart,
     SteampollUninstallStop,
+    SteamlibInstallSet,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -376,6 +377,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteampollStatus,
         RustInvokeChannel::SteampollUninstallStart,
         RustInvokeChannel::SteampollUninstallStop,
+        RustInvokeChannel::SteamlibInstallSet,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -603,6 +605,7 @@ impl RustInvokeChannel {
             "steampoll_status" => Some(RustInvokeChannel::SteampollStatus),
             "steampoll_uninstall_start" => Some(RustInvokeChannel::SteampollUninstallStart),
             "steampoll_uninstall_stop" => Some(RustInvokeChannel::SteampollUninstallStop),
+            "steamlib_install_set" => Some(RustInvokeChannel::SteamlibInstallSet),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -832,6 +835,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteampollStatus => "steampoll_status",
             RustInvokeChannel::SteampollUninstallStart => "steampoll_uninstall_start",
             RustInvokeChannel::SteampollUninstallStop => "steampoll_uninstall_stop",
+            RustInvokeChannel::SteamlibInstallSet => "steamlib_install_set",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -3292,6 +3296,36 @@ impl SteampollUninstallStopArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steampoll_uninstall_stop:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steampoll_uninstall_stop:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamlibInstallSetArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "installPath")]
+    pub(crate) install_path: String,
+    #[serde(rename = "sizeOnDisk")]
+    pub(crate) size_on_disk: String,
+    #[serde(default)]
+    pub(crate) buildid: Option<String>,
+    pub(crate) source: SteamlibInstallSetArgsSource,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamlibInstallSetArgsSource {
+    #[serde(rename = "native")]
+    Native,
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "bridge")]
+    Bridge,
+}
+
+impl SteamlibInstallSetArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamlib_install_set:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamlib_install_set:bad-args".to_string())
     }
 }
 

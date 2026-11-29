@@ -46,10 +46,12 @@
 //!
 //! Plan 89-21 completes this record.
 
+pub mod dispatch;
 pub mod entry;
 pub mod groups;
 pub mod mac_arch;
 pub mod metadata;
+pub mod mirror;
 pub mod owner;
 pub mod persist;
 pub mod reconcile;
