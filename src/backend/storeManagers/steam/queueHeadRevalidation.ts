@@ -8,6 +8,7 @@ import type { FrontendMessageDeps } from '../../host/frontendMessage'
 import { join, resolve } from 'path'
 import { logInfo, LogPrefix } from 'backend/logger'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { getSteamLibraries, type SteamLibrariesDeps } from 'backend/utils'
 import { NUMERIC_APP_ID } from './gameConstants'
 import type { SteamStoresDeps } from './library/installRoot'
@@ -42,6 +43,7 @@ export async function steamQueueHeadAlreadyInstalled(
   deps: SteamStoresDeps &
     SteamLibrariesDeps &
     SteamLibraryStateDeps &
+    RustInvokeDeps &
     FrontendMessageDeps,
   appId: string,
   params: { path?: string }
@@ -69,7 +71,7 @@ export async function steamQueueHeadAlreadyInstalled(
       return false
     }
 
-    clearSteamResumeBreadcrumb(deps, appId)
+    await clearSteamResumeBreadcrumb(deps, appId)
     logInfo(
       `${appId} is a queued Steam install but its appmanifest is already a current full install — dropping it from the queue (todo 2026-11-09)`,
       LogPrefix.Steam

@@ -52,6 +52,14 @@ export interface SteamLibraryTestHandle extends Iterable<
 let seedRev = 0
 
 /**
+ * The next rev of the shared test counter. A seeded write and a faked shim reply (`steamLibShimFake`) both draw from
+ * it, so a reply is always newer than the seeds before it and a seed after a reply is not dropped as stale.
+ */
+export function nextSteamLibraryTestRev(): number {
+  return ++seedRev
+}
+
+/**
  * A handle on `libraryState`'s mirror. The reads delegate to it; the writes (`set`, `delete`,
  * `clear`) are `applyFrame` calls with the next seed rev.
  */

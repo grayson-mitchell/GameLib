@@ -3,7 +3,6 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import * as logger from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
-import type { SteamInstalledInfo } from 'common/types/steam'
 import * as lifecycle from '../bridgeBottleLifecycle'
 import {
   enumerateSteamInstallCopies,
@@ -20,7 +19,6 @@ import {
   type AcfUpdateFields
 } from '../library/acfUpdateState'
 import { verifyMacArchGroundTruth } from '../library/macArch'
-import { breadcrumbAppIsFullyInstalledOnDisk } from '../library/resumeBreadcrumbs'
 
 type Call = { channel: string; args: unknown[] }
 
@@ -326,30 +324,7 @@ describe('acfUpdateState rust arm', () => {
   })
 })
 
-describe('mac arch and breadcrumb rust arms', () => {
-  it('breadcrumbAppIsFullyInstalledOnDisk calls the Rust op and is false on rejection', async () => {
-    const install = {
-      steamResumeTargetSteamappsDir: '/s/steamapps'
-    } as Partial<SteamInstalledInfo>
-    const ok = makeDeps(() => true)
-    expect(
-      await breadcrumbAppIsFullyInstalledOnDisk(ok.deps, '10', install)
-    ).toBe(true)
-    expect(ok.calls[0]).toEqual({
-      channel: 'steampoll_breadcrumb_installed_on_disk',
-      args: [{ steamappsDir: '/s/steamapps', appId: '10' }]
-    })
-    const bad = makeDeps(() => {
-      throw new Error('x')
-    })
-    expect(
-      await breadcrumbAppIsFullyInstalledOnDisk(bad.deps, '10', install)
-    ).toBe(false)
-    expect(
-      await breadcrumbAppIsFullyInstalledOnDisk(ok.deps, '10', undefined)
-    ).toBe(false)
-  })
-
+describe('mac arch rust arms', () => {
   it('verifyMacArchGroundTruth keeps the source gate before calling Rust', async () => {
     const { deps, calls } = makeDeps(() => '64')
     await verifyMacArchGroundTruth(deps, '10', '/p', 'bottle')

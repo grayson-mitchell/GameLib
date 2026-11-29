@@ -13,6 +13,7 @@ import {
 } from '../installLocation'
 import { readAcfInstalldir } from '../acfInstalldir'
 import { startInstallPolling } from './installPolling'
+import { steamlibResume } from '../mirror/libraryShims'
 
 /**
  * Maps the host OS to Steam's depot `oslist` vocabulary ('windows'|'macos'|
@@ -203,15 +204,9 @@ export async function resumeInterruptedSteamInstall(
     // Clear the pending-resume marker up front — this call IS the resume
     // attempt; it must never be left stuck "pending" after the user has
     // already acted on it, even if the finalize step below fails.
-    const existing = deps.steamSession.libraryState.library.get(appId)
-    if (existing?.install?.steamResumePending) {
-      const updated: SteamGameInfo = {
-        ...existing,
-        install: { ...existing.install, steamResumePending: false }
-      }
-      deps.steamSession.libraryState.library.set(appId, updated)
-      deps.sendFrontendMessage('pushGameToLibrary', updated)
-    }
+    // Phase 89: the owner's `clearPending` resume op (a no-op when the entry is not pending), awaited so the
+    // mirror holds the cleared flag before the finalize below.
+    await steamlibResume(deps, appId, { op: 'clearPending' })
 
     try {
       const target = await locateDownloadingTarget(deps, appId)

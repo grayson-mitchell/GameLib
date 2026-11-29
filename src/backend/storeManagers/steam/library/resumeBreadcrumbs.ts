@@ -1,144 +1,82 @@
-import type { SteamGameInfo, SteamInstalledInfo } from 'common/types/steam'
-import type { SteamStoresDeps } from './installRoot'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
-import type { FrontendMessageDeps } from '../../../host/frontendMessage'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK } from 'common/types/sidecarTransport'
-import { invokeSteamPoll } from '../pollRust/rustSteamPoll'
+import { steamlibResume } from '../mirror/libraryShims'
+
+/** What the resume writers take: the rustInvoke call and the mirror its reply lands in. */
+type ResumeDeps = RustInvokeDeps & SteamLibraryStateDeps
 
 /**
  * D-UAT-09 (21-17): marks a Steam library entry as incomplete/resumable
  * after a SAME-SESSION native depot-download cancel (games.ts's
  * runNativeDepotDownload cancelled branch) — the one cancel path init()'s
- * startup-surface scan (above) does NOT cover, since the process never
- * restarted. Mirrors init()'s startup-surface pattern (surface as
- * resumable, never auto-drive) and reuses the existing steamResumePending
- * field (types.ts) rather than inventing a new one. Persists immediately
- * (GAP-17-BOTTLE-STORE-DIVERGENCE precedent — see the install poll's
- * 'installed' handling) so a restart mid-cancel can't read a stale
- * is_installed:true from steamLibraryStore. A no-op (never throws) when the
- * appId has no in-memory library entry — matches every other per-appId
- * surfacing helper in this file.
+ * startup-surface scan does NOT cover, since the process never restarted.
+ * Reuses the existing steamResumePending field rather than inventing a new
+ * one. Since Phase 89 (D-01, D-10) the write is the owner's `markIncomplete`
+ * resume op: Rust edits and persists the entry (immediately, so a restart
+ * mid-cancel cannot read a stale is_installed:true) and pushes it to the
+ * renderer; this resolves once its reply is in the mirror (D-02). The owner
+ * fabricates no entry for an appId it does not hold.
  */
-export function markSteamInstallIncomplete(
-  deps: SteamStoresDeps & SteamLibraryStateDeps & FrontendMessageDeps,
+export async function markSteamInstallIncomplete(
+  deps: ResumeDeps,
   appId: string
-): void {
-  const existing = deps.steamSession.libraryState.library.get(appId)
-  if (!existing) return
-
-  const updated: SteamGameInfo = {
-    ...existing,
-    is_installed: false,
-    install: { ...existing.install, steamResumePending: true }
-  }
-  deps.steamSession.libraryState.library.set(appId, updated)
-  deps.stores.steam.steamLibraryStore.set(
-    'games',
-    Array.from(deps.steamSession.libraryState.library.values())
-  )
-  deps.sendFrontendMessage('pushGameToLibrary', updated)
+): Promise<void> {
+  await steamlibResume(deps, appId, { op: 'markIncomplete' })
 }
 
 /**
  * 260821-rb5: persists a crash-surviving breadcrumb the MOMENT a native
- * depot download starts (games.ts's runNativeDepotDownload, synchronously
- * before the downloadSteamDepots await), so a hard kill (kill -9, crash,
- * power loss) — which leaves partial bytes on disk with NO appmanifest_*.acf
- * (case C of
+ * depot download starts (games.ts's runNativeDepotDownload, before the
+ * downloadSteamDepots await), so a hard kill (kill -9, crash, power loss) —
+ * which leaves partial bytes on disk with NO appmanifest_*.acf (case C of
  * .planning/todos/pending/2026-08-16-aborted-depot-residue-has-no-acf.md) —
  * still leaves a record somewhere init() can find it. `targetSteamappsDir`
  * and `installdir` are the values ACTUALLY resolved for this run (including
  * a bottle-root override), never re-derived or guessed later.
  *
- * Deliberately does NOT set `is_installed: false`, unlike
- * markSteamInstallIncomplete above — this runs at install START, and on an
- * update/reinstall the existing complete install is still launchable at
- * this moment, so dropping Play here would be a lie. The interrupted-update
- * sub-case self-heals instead (its .acf still has bit 4 set, so the startup
- * self-heal in init() below clears the breadcrumb rather than surfacing
- * it) — that is the conservative, non-nagging outcome and is intended, not
- * an oversight.
+ * Deliberately does NOT set `is_installed: false`: this runs at install
+ * START, and on an update/reinstall the existing complete install is still
+ * launchable at this moment, so dropping Play here would be a lie.
  *
- * No-op (never throws) when the appId has no in-memory library entry —
- * matches every other per-appId surfacing helper in this file. Persists
- * IMMEDIATELY (same markSteamInstallIncomplete sequence) so a kill
- * microseconds later already finds it on disk.
+ * Phase 89: the owner's `markStarted` resume op persists Immediately, and
+ * this resolves only after the owner answered, so the caller awaits it
+ * before downloadSteamDepots and a kill -9 microseconds later already finds
+ * the breadcrumb on disk. The caller must NOT await it inside the native
+ * single-flight guard (RESEARCH Pitfall 1): `nativeInstallsInFlight` is
+ * registered before this call.
  */
-export function markSteamNativeInstallStarted(
-  deps: SteamStoresDeps & SteamLibraryStateDeps & FrontendMessageDeps,
+export async function markSteamNativeInstallStarted(
+  deps: ResumeDeps,
   appId: string,
   breadcrumb: {
     targetSteamappsDir: string
     installdir: string
     installedAtStart?: boolean
   }
-): void {
-  const existing = deps.steamSession.libraryState.library.get(appId)
-  if (!existing) return
-
-  const updated: SteamGameInfo = {
-    ...existing,
-    install: {
-      ...existing.install,
-      steamResumePending: true,
-      steamResumeTargetSteamappsDir: breadcrumb.targetSteamappsDir,
-      steamResumeInstalldir: breadcrumb.installdir,
-      steamResumeInstalledAtStart: breadcrumb.installedAtStart === true
-    }
-  }
-  deps.steamSession.libraryState.library.set(appId, updated)
-  deps.stores.steam.steamLibraryStore.set(
-    'games',
-    Array.from(deps.steamSession.libraryState.library.values())
-  )
-  deps.sendFrontendMessage('pushGameToLibrary', updated)
+): Promise<void> {
+  await steamlibResume(deps, appId, {
+    op: 'markStarted',
+    targetSteamappsDir: breadcrumb.targetSteamappsDir,
+    installdir: breadcrumb.installdir,
+    installedAtStart: breadcrumb.installedAtStart === true
+  })
 }
 
 /**
- * 260821-rb5: clears the install-start breadcrumb above. Called both on a
- * successful native depot run (the ACF-derived path now covers this appId,
- * so keeping the breadcrumb would double-surface it) and at startup by
- * init()'s self-heal (a breadcrumb whose appId turns out to already have a
- * fully-installed on-disk manifest — see breadcrumbAppIsFullyInstalledOnDisk
- * below).
- *
- * Strips both breadcrumb fields by deleting them rather than setting them to
- * '' — absence is the discriminator getSteamResumeBreadcrumbAppIds reads.
- * No-op when there is no entry, or when the entry carries neither breadcrumb
- * field nor steamResumePending, avoiding a pointless whole-library
- * re-persist on every success.
+ * 260821-rb5: clears the install-start breadcrumb above on a successful
+ * native depot run (the ACF-derived path now covers this appId, so keeping
+ * the breadcrumb would double-surface it) and when a queued install turns
+ * out to be a current full install. The owner's `clear` op strips the three
+ * breadcrumb fields (absence is the discriminator
+ * getSteamResumeBreadcrumbAppIds reads) and is a no-op for an entry that
+ * carries none. The startup self-heal of a stale breadcrumb whose manifest
+ * is already fully installed is the owner's boot reconcile (Phase 89).
  */
-export function clearSteamResumeBreadcrumb(
-  deps: SteamStoresDeps & SteamLibraryStateDeps & FrontendMessageDeps,
+export async function clearSteamResumeBreadcrumb(
+  deps: ResumeDeps,
   appId: string
-): void {
-  const existing = deps.steamSession.libraryState.library.get(appId)
-  if (!existing) return
-  if (
-    !existing.install?.steamResumePending &&
-    !existing.install?.steamResumeTargetSteamappsDir &&
-    !existing.install?.steamResumeInstalldir &&
-    !existing.install?.steamResumeInstalledAtStart
-  ) {
-    return
-  }
-
-  const install = { ...existing.install }
-  delete install.steamResumeTargetSteamappsDir
-  delete install.steamResumeInstalldir
-  delete install.steamResumeInstalledAtStart
-
-  const updated: SteamGameInfo = {
-    ...existing,
-    install: { ...install, steamResumePending: false }
-  }
-  deps.steamSession.libraryState.library.set(appId, updated)
-  deps.stores.steam.steamLibraryStore.set(
-    'games',
-    Array.from(deps.steamSession.libraryState.library.values())
-  )
-  deps.sendFrontendMessage('pushGameToLibrary', updated)
+): Promise<void> {
+  await steamlibResume(deps, appId, { op: 'clear' })
 }
 
 /**
@@ -165,36 +103,4 @@ export function getSteamResumeBreadcrumbAppIds(
     }
   }
   return ids
-}
-
-/**
- * 260821-rb5 self-heal predicate: is a breadcrumb-carrying appId ALREADY
- * fully installed on disk? Checked at the breadcrumb's OWN persisted
- * `steamResumeTargetSteamappsDir` rather than re-scanning
- * getSteamLibraries(deps) — the only way a bottle-rooted install
- * (targetSteamappsDirOverride) is checkable at all here. Reuses
- * isFullyInstalledStateFlags so the installed/incomplete bit logic can
- * never diverge from buildInstalledMap/buildIncompleteInstallSet.
- *
- * False (never surfaces a false-positive clear) when the breadcrumb dir is
- * absent, when no ACF exists yet (the case-C path — no manifest means
- * SURFACE, not clear), or on any throw / corrupt ACF / NaN StateFlags — fail
- * toward surfacing, since surfacing is non-destructive (matches the "skip
- * corrupt ACF" discipline used elsewhere in this file).
- */
-export async function breadcrumbAppIsFullyInstalledOnDisk(
-  rust: RustInvokeDeps,
-  appId: string,
-  install: Partial<SteamInstalledInfo> | undefined
-): Promise<boolean> {
-  if (!install?.steamResumeTargetSteamappsDir) return false
-  try {
-    return (await invokeSteamPoll(
-      rust,
-      RUST_STEAMPOLL_BREADCRUMB_INSTALLED_ON_DISK,
-      { steamappsDir: install.steamResumeTargetSteamappsDir, appId }
-    )) as boolean
-  } catch {
-    return false
-  }
 }

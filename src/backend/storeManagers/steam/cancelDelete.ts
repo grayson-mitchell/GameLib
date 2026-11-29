@@ -28,6 +28,7 @@
 // D-UAT-11 (quick-261029-o5a): a successful delete also zeroes the frontend progress.
 
 import type { StatusUpdateDeps } from 'backend/appRuntime'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { lstatSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
@@ -126,6 +127,7 @@ export async function deleteCancelledSteamInstall(
     BottleSettingsDeps &
     SteamLibraryStateDeps &
     SteamGameSessionDeps &
+    RustInvokeDeps &
     StatusUpdateDeps &
     SteamSafetyDeps,
   appId: string,
@@ -315,7 +317,7 @@ export async function deleteCancelledSteamInstall(
       return { status: 'refused', reason: 'delete failed' }
     }
 
-    clearSteamResumeBreadcrumb(deps, appId)
+    await clearSteamResumeBreadcrumb(deps, appId)
     // D-UAT-11: the stale percent lives in the frontend store
     // useInstallProgressRaw[`${appId}_steam`], mirrored by every mounted
     // hasProgress. Emitting here is the last word: the in-flight settle wait

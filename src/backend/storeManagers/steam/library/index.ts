@@ -12,11 +12,7 @@ import { notify } from '../../../dialog/dialog'
 import i18next from 'i18next'
 import SteamGame from '../games'
 import { scanDownloadingAppIds } from './acfState'
-import {
-  clearSteamResumeBreadcrumb,
-  getSteamResumeBreadcrumbAppIds,
-  breadcrumbAppIsFullyInstalledOnDisk
-} from './resumeBreadcrumbs'
+import { getSteamResumeBreadcrumbAppIds } from './resumeBreadcrumbs'
 import { refresh, refreshInstallState } from './refresh'
 import { detectSteamUpdates, type SteamUpdateState } from '../updateDetection'
 import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
@@ -86,7 +82,6 @@ export default class SteamLibraryManager implements LibraryManager {
     // try so a scan failure (which case C triggers by definition — there IS
     // no ACF) can never skip breadcrumb surfacing.
     const breadcrumbIds = getSteamResumeBreadcrumbAppIds(this.deps)
-    const breadcrumbSet = new Set(breadcrumbIds)
     let downloadingIds: string[] = []
     try {
       downloadingIds = await scanDownloadingAppIds(this.deps)
@@ -121,29 +116,8 @@ export default class SteamLibraryManager implements LibraryManager {
       try {
         const existing = this.deps.steamSession.libraryState.library.get(appId)
 
-        // 260821-rb5 self-heal: a breadcrumb-carrying appId whose on-disk
-        // manifest turns out to be fully installed (e.g. Steam itself
-        // finished the download after the kill, or a stale breadcrumb from
-        // a completed update) must be CLEARED, not surfaced. Without this,
-        // a killed-then-Steam-completed install would nag "resume" on
-        // every launch forever — the breadcrumb has no other clear point,
-        // since case C never reaches the success-route clear in
-        // runNativeDepotDownload.
-        if (
-          breadcrumbSet.has(appId) &&
-          (await breadcrumbAppIsFullyInstalledOnDisk(
-            this.deps,
-            appId,
-            existing?.install
-          ))
-        ) {
-          clearSteamResumeBreadcrumb(this.deps, appId)
-          logInfo(
-            `Steam: appId ${appId} carried a 260821-rb5 install-start breadcrumb but its on-disk manifest is fully installed — clearing the breadcrumb instead of surfacing it`,
-            LogPrefix.Steam
-          )
-          continue
-        }
+        // 260821-rb5 self-heal (a breadcrumb whose manifest is already fully installed is cleared, not surfaced)
+        // is the owner's boot reconcile since Phase 89 (D-13); 89-17 replaces this whole surface with that call.
 
         if (existing) {
           const updated: SteamGameInfo = {

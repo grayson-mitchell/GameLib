@@ -6,8 +6,11 @@
  * extended by each later Phase 89 plan in the commit that creates the survivor.
  *
  * Shapes:
- * - shim / resolver: one returned typed `requestRustInvoke(RUST_STEAMLIB_*)` call (the 86 shape rule); 89-16 to 89-19
- *   add these.
+ * - shim / resolver: one returned typed `requestRustInvoke(RUST_STEAMLIB_*)` call (the 86 shape rule).
+ * - apply-shim (89-16): an exported async function in `mirror/libraryShims.ts` that makes exactly one call to the
+ *   file's `callAndApply`, naming exactly one `RUST_STEAMLIB_*` channel (the row's `channel`); `callAndApply` itself
+ *   holds exactly one `requestRustInvoke` and one `applyReply`, the apply after the await, so each shim sends one call
+ *   and applies one reply before it resolves (D-02). 89-17 and 89-19 add their shims as rows of this shape.
  * - view: the write-through mirror of Rust's state, pinned to Rust by a `vectors` test that imports it.
  * - listener: a `register*` helper that installs a shell-frame listener.
  * - survivor: TS that stays only because a later phase's TS calls it (D-30): an export, or a member of an exported
@@ -45,6 +48,7 @@ import {
 } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
+import * as ts from 'typescript'
 
 const BACKEND_FILES_FLOOR = 400
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
@@ -52,7 +56,7 @@ const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 const SHIM_DIRS = [MIRROR_DIR] as const
 const CHANNEL_PREFIXES = ['RUST_STEAMLIB_'] as const
 
-type Shape = ShimRow['shape'] | 'listener' | 'survivor'
+type Shape = ShimRow['shape'] | 'listener' | 'survivor' | 'apply-shim'
 
 interface ScheduleRow extends Omit<ShimRow, 'shape'> {
   shape: Shape
@@ -60,7 +64,7 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
   name: string
   /** Repo-relative file holding it. */
   file: string
-  /** Shims and resolvers: the `RUST_STEAMLIB_*` constant its one typed call sends. */
+  /** Shims, resolvers and apply-shims: the `RUST_STEAMLIB_*` constant its one typed call sends. */
   channel?: string
   /** `register*` helpers in `file` that only install this row's listeners; covered by being named here. */
   wiring?: readonly string[]
@@ -72,11 +76,14 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
   why?: string
   /** Repo-relative non-test files that import `file`, when the row pins them. */
   callers?: readonly string[]
+  /** Apply-shims: the repo-relative non-test files (other than `file`) that call this export by name, exactly. */
+  usedBy?: readonly string[]
   /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
   deletedBy: number
 }
 
 const SESSION_FILE = 'src/backend/storeManagers/steam/gameSessionState.ts'
+const LIBRARY_SHIMS = `${MIRROR_DIR}/libraryShims.ts`
 const D30 =
   'D-30: survives because its callers are Phase 90 TS, which deletes them and then it'
 
@@ -117,6 +124,20 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${MIRROR_DIR}/oneWayFrames.ts`,
     shape: 'listener',
     callers: ['src/backend/sidecar/handlers.ts'],
+    deletedBy: 90
+  },
+  // 89-16 (D-01, D-02, D-10): the install and resume field groups' TS writers are typed async shims over the owner. Each
+  // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. Phase 90 moves their callers
+  // (the install, uninstall and resume flows) into Rust and deletes them.
+  {
+    name: 'steamlibResume',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    channel: 'RUST_STEAMLIB_RESUME',
+    usedBy: [
+      'src/backend/storeManagers/steam/library/resume.ts',
+      'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts'
+    ],
     deletedBy: 90
   },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
@@ -322,6 +343,124 @@ const isShimShape = (
 ): row is ScheduleRow & { shape: 'shim' | 'resolver' } =>
   row.shape === 'shim' || row.shape === 'resolver'
 
+/** The top-level function declaration called `name`, or undefined. */
+function topLevelFunction(
+  sf: ts.SourceFile,
+  name: string
+): ts.FunctionDeclaration | undefined {
+  return sf.statements.find(
+    (st): st is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(st) && st.name?.text === name
+  )
+}
+
+/** Every node under `root` for which `pick` returns a value. */
+function collect<T>(root: ts.Node, pick: (n: ts.Node) => T | undefined): T[] {
+  const out: T[] = []
+  const visit = (n: ts.Node): void => {
+    const hit = pick(n)
+    if (hit !== undefined) out.push(hit)
+    ts.forEachChild(n, visit)
+  }
+  visit(root)
+  return out
+}
+
+/** The names of calls under `root`: `f(` gives `f`, `a.b(` gives `b`. */
+const calleeNames = (root: ts.Node): string[] =>
+  collect(root, (n) => {
+    if (!ts.isCallExpression(n)) return undefined
+    const c = n.expression
+    if (ts.isIdentifier(c)) return c.text
+    if (ts.isPropertyAccessExpression(c)) return c.name.text
+    return undefined
+  })
+
+/**
+ * Why an apply-shim row does not have its shape (89-16): the exported function is async, makes exactly one call to the
+ * file's `callAndApply` and names exactly one `RUST_STEAMLIB_*` constant (the row's channel); `callAndApply` makes one
+ * `requestRustInvoke` call and one `applyReply` call, the apply after the request (so the reply is applied before the
+ * shim resolves).
+ */
+function applyShimProblems(source: string, row: ScheduleRow): string[] {
+  const label = `${row.name} (apply-shim)`
+  const sf = ts.createSourceFile(
+    'shims.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    true
+  )
+  const fn = topLevelFunction(sf, row.name)
+  if (!fn) return [`${label}: no function of that name in the file`]
+  const problems: string[] = []
+  const isAsync = fn.modifiers?.some(
+    (m) => m.kind === ts.SyntaxKind.AsyncKeyword
+  )
+  if (!isAsync) problems.push(`${label}: the shim is not async`)
+  const channels = collect(fn, (n) =>
+    ts.isIdentifier(n) && /^RUST_STEAMLIB_[A-Z_]+$/.test(n.text)
+      ? n.text
+      : undefined
+  )
+  if (channels.length !== 1) {
+    problems.push(
+      `${label}: names ${String(channels.length)} RUST_STEAMLIB_ constants, expected exactly one`
+    )
+  } else if (channels[0] !== row.channel) {
+    problems.push(
+      `${label}: sends ${channels[0]}, the row says ${String(row.channel)}`
+    )
+  }
+  const own = calleeNames(fn)
+  if (own.filter((c) => c === 'callAndApply').length !== 1) {
+    problems.push(`${label}: does not make exactly one callAndApply call`)
+  }
+  if (own.some((c) => c === 'requestRustInvoke' || c === 'applyReply')) {
+    problems.push(`${label}: calls requestRustInvoke or applyReply itself`)
+  }
+  const helper = topLevelFunction(sf, 'callAndApply')
+  if (!helper) return [...problems, `${label}: the file has no callAndApply`]
+  const inner = calleeNames(helper)
+  if (inner.filter((c) => c === 'requestRustInvoke').length !== 1) {
+    problems.push(`${label}: callAndApply does not make exactly one request`)
+  }
+  if (inner.filter((c) => c === 'applyReply').length !== 1) {
+    problems.push(`${label}: callAndApply does not make exactly one applyReply`)
+  }
+  const at = (name: string): number =>
+    collect(helper, (n) => {
+      if (!ts.isCallExpression(n)) return undefined
+      const c = n.expression
+      const hit =
+        (ts.isPropertyAccessExpression(c) && c.name.text === name) ||
+        (ts.isIdentifier(c) && c.text === name)
+      return hit ? n.getStart(sf) : undefined
+    })[0] ?? -1
+  if (
+    !(
+      at('requestRustInvoke') >= 0 && at('applyReply') > at('requestRustInvoke')
+    )
+  ) {
+    problems.push(
+      `${label}: callAndApply does not apply the reply after the request`
+    )
+  }
+  return problems
+}
+
+/** The non-test files in `files`, other than `row.file`, that call `row.name(`. */
+function callersOf(files: readonly StrippedFile[], row: ScheduleRow): string[] {
+  const call = new RegExp(`\\b${row.name}\\(`)
+  return files
+    .filter((f) => f.path !== row.file && call.test(f.code))
+    .map((f) => f.path)
+    .sort()
+}
+
+const isApplyShim = (
+  row: ScheduleRow
+): row is ScheduleRow & { shape: 'apply-shim' } => row.shape === 'apply-shim'
+
 const planted = (path: string, code: string): StrippedFile => ({
   path,
   raw: code,
@@ -380,6 +519,37 @@ describe('steamLibShimSchedule', () => {
         channel: row.channel
       })
     }
+  })
+
+  it('every apply-shim row has the shape it claims and names its channel', () => {
+    for (const row of SCHEDULE) {
+      if (!isApplyShim(row)) continue
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({
+        row: row.name,
+        problems: applyShimProblems(source, row)
+      }).toEqual({ row: row.name, problems: [] })
+    }
+  })
+
+  it('every apply-shim row names its channel and the files that call it, exactly', () => {
+    for (const row of SCHEDULE) {
+      if (!isApplyShim(row)) continue
+      expect({ row: row.name, channel: row.channel !== undefined }).toEqual({
+        row: row.name,
+        channel: true
+      })
+      expect({
+        row: row.name,
+        usedBy: callersOf(allWalk.files, row)
+      }).toEqual({ row: row.name, usedBy: [...(row.usedBy ?? [])].sort() })
+    }
+  })
+
+  it('holds the apply-shims 89-16 schedules, each deleted by Phase 90', () => {
+    const rows = SCHEDULE.filter(isApplyShim)
+    expect(rows.map((r) => r.name).sort()).toEqual(['steamlibResume'])
+    for (const row of rows) expect(row.deletedBy).toBe(90)
   })
 
   it('every row exists in its file: the export, its companions, or the member it names', () => {
@@ -563,6 +733,104 @@ describe('steamLibShimSchedule detector (planted fixtures)', () => {
           }
         ])
       ).toEqual([])
+    })
+  })
+
+  describe('apply-shim shape', () => {
+    const SHIM_FILE = `
+async function callAndApply(deps, channel, appId, args) {
+  const answer = await deps.requestRustInvoke(channel, args)
+  deps.library.applyReply(answer.rev, appId, answer.entry)
+  return answer.entry
+}
+export async function f(deps, appId) {
+  return callAndApply(deps, RUST_STEAMLIB_X, appId, [{ appId }])
+}
+`
+    const row: ScheduleRow = {
+      name: 'f',
+      file: 'x.ts',
+      shape: 'apply-shim',
+      channel: 'RUST_STEAMLIB_X',
+      deletedBy: 90
+    }
+
+    it('a conforming shim has no problems', () => {
+      expect(applyShimProblems(SHIM_FILE, row)).toEqual([])
+    })
+
+    it('a second channel, a second call, a wrong channel and a missing function each fail', () => {
+      expect(
+        applyShimProblems(
+          SHIM_FILE.replace(
+            '[{ appId }])',
+            '[{ appId }]) && callAndApply(deps, RUST_STEAMLIB_Y, appId, [])'
+          ),
+          row
+        ).length
+      ).toBeGreaterThan(0)
+      expect(
+        applyShimProblems(SHIM_FILE, { ...row, channel: 'RUST_STEAMLIB_Z' })
+      ).toHaveLength(1)
+      expect(applyShimProblems(SHIM_FILE, { ...row, name: 'g' })).toHaveLength(
+        1
+      )
+    })
+
+    it('a shim that sends or applies by itself, or is not async, fails', () => {
+      expect(
+        applyShimProblems(
+          SHIM_FILE.replace(
+            'return callAndApply',
+            'deps.requestRustInvoke(RUST_STEAMLIB_X, []); return callAndApply'
+          ),
+          row
+        ).length
+      ).toBeGreaterThan(0)
+      expect(
+        applyShimProblems(
+          SHIM_FILE.replace('export async function f', 'export function f'),
+          row
+        )
+      ).toEqual([expect.stringMatching(/not async/)])
+    })
+
+    it('a callAndApply that applies before the request, twice, or not at all fails', () => {
+      const before = SHIM_FILE.replace(
+        'const answer = await deps.requestRustInvoke(channel, args)\n  deps.library.applyReply(answer.rev, appId, answer.entry)',
+        'deps.library.applyReply(0, appId, null)\n  const answer = await deps.requestRustInvoke(channel, args)'
+      )
+      expect(applyShimProblems(before, row)).toEqual([
+        expect.stringMatching(/after the request/)
+      ])
+      const none = SHIM_FILE.replace(
+        'deps.library.applyReply(answer.rev, appId, answer.entry)',
+        ''
+      )
+      expect(
+        applyShimProblems(none, row).some((p) =>
+          /exactly one applyReply/.test(p)
+        )
+      ).toBe(true)
+      const twice = SHIM_FILE.replace(
+        'return answer.entry',
+        'deps.library.applyReply(1, appId, null); return answer.entry'
+      )
+      expect(
+        applyShimProblems(twice, row).some((p) =>
+          /exactly one applyReply/.test(p)
+        )
+      ).toBe(true)
+    })
+
+    it('callersOf lists the files that call the export by name and not the file itself', () => {
+      const files = [
+        planted('a.ts', 'await f(deps, "1")'),
+        planted('b.ts', 'const g = 1'),
+        planted('x.ts', 'export async function f() {}'),
+        planted('c.ts', 'diff(1)')
+      ]
+      expect(callersOf(files, row)).toEqual(['a.ts'])
     })
   })
 

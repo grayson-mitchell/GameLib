@@ -513,7 +513,9 @@ export async function runNativeDepotDownloadLeased(
   // all, so no appmanifest_*.acf is ever written (case C of
   // .planning/todos/pending/2026-08-16-aborted-depot-residue-has-no-acf.md);
   // this breadcrumb is the ONLY record of the residue that survives.
-  // Must stay synchronous and above the await.
+  // Phase 89: this is now the owner's `markStarted` resume op, awaited, so it is on disk (Immediate) before the
+  // download starts. `nativeInstallsInFlight` was set by installDepotDownload before this run's first await, so the
+  // await below is outside the single-flight check-then-register (RESEARCH Pitfall 1, T-89-29).
   //
   // Todo 2026-11-09: also capture whether the title was ALREADY installed
   // (StateFlags & 4, any installed state) so cancel-delete can refuse after a
@@ -531,7 +533,7 @@ export async function runNativeDepotDownloadLeased(
       LogPrefix.Steam
     )
   }
-  resumeBreadcrumbs.markSteamNativeInstallStarted(
+  await resumeBreadcrumbs.markSteamNativeInstallStarted(
     steamGame.deps,
     steamGame.appId,
     {
@@ -576,7 +578,7 @@ export async function runNativeDepotDownloadLeased(
     // library entry incomplete/resumable now so the frontend never
     // renders a stale is_installed:true/Play for the rest of THIS
     // session (Task 2 reads is_installed + steamResumePending).
-    resumeBreadcrumbs.markSteamInstallIncomplete(
+    await resumeBreadcrumbs.markSteamInstallIncomplete(
       steamGame.deps,
       steamGame.appId
     )
@@ -607,7 +609,10 @@ export async function runNativeDepotDownloadLeased(
   // deliberately do NOT clear it — a cancelled or errored run leaves
   // residue too (markSteamInstallIncomplete's 'cancelled' spread
   // already preserves the breadcrumb fields).
-  resumeBreadcrumbs.clearSteamResumeBreadcrumb(steamGame.deps, steamGame.appId)
+  await resumeBreadcrumbs.clearSteamResumeBreadcrumb(
+    steamGame.deps,
+    steamGame.appId
+  )
 
   // Start ACF polling so Steam's own verify/repair pass (which flips
   // StateFlags 1026 -> 4) is reflected in the UI, same as the legacy

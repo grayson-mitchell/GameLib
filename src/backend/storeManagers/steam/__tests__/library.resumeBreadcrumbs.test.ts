@@ -1,282 +1,155 @@
-import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
-import {
-  createTestManagerDeps,
-  createInertSteamProcesses,
-  createTestStores
-} from 'backend/testUtils/testServices'
 /**
- * Unit tests for steam/library/resumeBreadcrumbs.ts. Moved out of
- * library.test.ts by Phase 65 plan 03 (D-03); mock preamble copied.
+ * Unit tests for steam/library/resumeBreadcrumbs.ts. Since Phase 89 (89-16) the three writers are awaited calls to the
+ * owner's resume op (`steamlib_resume`) and the mirror holds Rust's reply; what Rust does to the entry is pinned by
+ * its goldens (`golden/resume`), so these tests assert the call (channel and args) and the mirror after the reply they
+ * script, never a TS re-derivation of the entry.
  */
-
-// ── Imports ───────────────────────────────────────────────────────────────────
+import type { SteamGameInfo } from 'common/types/steam'
+import { RUST_STEAMLIB_RESUME } from 'common/types/sidecarTransport'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import {
+  nextSteamLibraryTestRev,
+  steamLibraryTestHandle
+} from 'backend/testUtils/steamLibrarySeed'
+import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
+import { createSteamLibraryState } from '../state'
+import {
+  clearSteamResumeBreadcrumb,
+  getSteamResumeBreadcrumbAppIds,
   markSteamInstallIncomplete,
-  markSteamNativeInstallStarted,
-  clearSteamResumeBreadcrumb
+  markSteamNativeInstallStarted
 } from '../library/resumeBreadcrumbs'
-import { mockedFsSteamFiles } from '../localFiles/__tests__/fixtures/mockedFsSteamFiles'
-const sendFrontendMessage = jest.fn()
-import { t as i18nextT } from 'i18next'
-import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
-import { listReadyBridgeBottleNames } from '../bridgeBottle'
-import type { Stores } from 'backend/services/types'
-
-const { steamLibraryStore } = jest.requireMock<Stores['steam']>('../stores')
-const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
-
-const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke: mockedFsSteamFiles().requestRustInvoke,
-  sendFrontendMessage,
-  steamProcesses: createInertSteamProcesses(),
-  stores: createTestStores({ steam: steamStoresModule })
-})
-
-// The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
-const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
-// ── Logger mock (factory form — prevents transitive fs-extra native crash) ───
-// steam/games.ts imports the shared shortcuts module, whose import graph does not load under
-// this file's mocks (quick 261026-c7r).
-jest.mock('../../../humbleshortcuts/shortcuts', () => ({
-  addShortcuts: jest.fn(),
-  removeShortcuts: jest.fn(),
-  shortcutFiles: jest.fn()
-}))
-
-jest.mock('backend/launchrust/knownFixes', () => ({
-  reportDetectedFix: jest.fn()
-}))
 
 jest.mock('backend/logger', () => ({
-  logDebug: jest.fn(),
   logInfo: jest.fn(),
-  logError: jest.fn(),
   logWarning: jest.fn(),
-  LogPrefix: {
-    Steam: 'Steam',
-    Backend: 'Backend'
+  logError: jest.fn(),
+  logDebug: jest.fn(),
+  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
+}))
+
+const game = (
+  appId: string,
+  over: Partial<SteamGameInfo> = {}
+): SteamGameInfo =>
+  steamGameInfoFixture({ app_name: appId, title: `Game ${appId}`, ...over })
+
+function setup() {
+  const fake = createSteamLibShimFake()
+  const libraryState = createSteamLibraryState()
+  const deps = {
+    requestRustInvoke: fake.requestRustInvoke,
+    steamSession: { libraryState }
   }
-}))
-
-// ── backend/utils mock — provides getSteamLibraries() and getFileSize() ─────
-// Note: resetMocks:true wipes any factory-provided implementation before each
-// test, so getFileSize's return value must be re-established per-describe
-// (see beforeEach blocks below) — same pattern as games.test.ts.
-jest.mock('backend/utils', () => ({
-  getSteamLibraries: jest.fn(),
-  getFileSize: jest.fn()
-}))
-
-// ── graceful-fs mock — readdirSync, readFileSync, existsSync ─────────────────
-jest.mock('graceful-fs')
-
-// ── dialog/dialog mock — notify (GAME-02/03: poller fires confirmed toast) ───
-jest.mock('../../../dialog/dialog', () => ({
-  notify: jest
-    .requireActual('backend/testUtils/propsOnlyMock')
-    .propsOnly(jest.fn())
-}))
-
-// ── i18next mock — returns the fallback string for body assertions ────────────
-// 23.2-04: t is a jest.fn (not a plain function) so its call args are
-// inspectable — the fallback-string return value is unchanged, so every
-// pre-existing body-text assertion in this file keeps passing byte-for-byte.
-// This is what makes the interpolation options object provable: the fallback
-// alone can only ever show the raw {{depots}} placeholder, never the actual
-// depot id.
-// The named `t` is the same jest.fn as `default.t`, so a test can reference it
-// without a default-import member access (import-x/no-named-as-default-member).
-jest.mock('i18next', () => {
-  const t = jest.fn((_key: string, fallback = '') => fallback)
-  return { __esModule: true, t, default: { t } }
-})
-
-// ── backend/constants/environment mock — platform-switching for reader tests ──
-jest.mock('backend/constants/environment', () => ({
-  isWindows: false,
-  isMac: false,
-  isLinux: true
-}))
-
-// ── stores mock — steamLibraryStore, steamMetadataStore, etc. ────────
-jest.mock('../stores', () => ({
-  configStore: {
-    get: jest.fn(),
-    get_nodefault: jest.fn(),
-    set: jest.fn(),
-    clear: jest.fn()
-  },
-  steamLibraryStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  },
-  steamMetadataStore: {
-    get: jest.fn(),
-    set: jest.fn(),
-    entries: jest.fn()
-  },
-  steamSyncStore: {
-    get: jest.fn(),
-    set: jest.fn()
-  }
-}))
-
-// ── bottle mock — getBottleSteamappsDir/getSteamBottleSettings/isBottleProvisioned ─
-jest.mock('../bottle', () => ({
-  getBottleSteamappsDir: jest.fn(),
-  getSteamBottleSettings: jest.fn(),
-  isSteamBottleProvisioned: jest.fn()
-}))
-jest.mock('../bridgeBottle', () => ({
-  createDrmBridgeRunners: () => ({}),
-  getBridgeBottleSettings: jest.fn(),
-  listReadyBridgeBottleNames: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
-}))
-
-// ── depot mock — downloadSteamDepots
-// (must NEVER be invoked from startup resume — Pitfall 4, no silent re-download) ─
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
-// ── backend/launcher mock — runWineCommand (D-05 no-auto-drive regression) ────
-
-// ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────
-// Defaulted to false in the shared beforeEach below so EVERY pre-existing
-// test is unaffected — non-eligible by default means the existing
-// native ?? bottle ?? bridge precedence holds unless a test explicitly
-// opts a game into bridge eligibility.
-jest.mock('../bridge/allowlist', () => ({
-  bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
-}))
-
-// ── platformCapture mock — only the queue factory survives (79-41) ─────────
-jest.mock('../bridge/launchTarget', () => ({
-  backfillBridgeLaunchTargets: jest.fn()
-}))
-jest.mock('../platformCapture', () => ({
-  createPlatformCaptureQueue: () => ({})
-}))
-// D-UAT-13: the install poller asks which Steam client PIDs are alive when a
-// native handoff finalizes. A bare jest.fn() resolves undefined = "inconclusive"
-// = fail open (no hold), so every pre-existing test keeps its old behaviour;
-// the D-UAT-13 describe below drives it explicitly. Never a real child spawn.
-// quick 261029-sex: bare jest.fn = undefined = no live signal = ACF behaviour.
-jest.mock('../steamClientProcess', () => ({
-  listSteamClientPids: jest.fn()
-}))
-
-// ── Shared fixtures ───────────────────────────────────────────────────────────
-
-// 23.2-04: this project's jest config sets `resetMocks: true`, which strips
-// jest.fn() implementations (not just call history) before EVERY test — so
-// the i18nextT mock's fallback-returning implementation (set once at
-// jest.mock() factory time, above) must be re-established file-wide, or any
-// test anywhere in this file that asserts on a notify() body derived from
-// i18nextT would see `undefined` instead of the fallback string. A plain
-// (non-jest.fn) function is immune to resetMocks, which is why this was not
-// needed before this key was added to observe the call args.
-beforeEach(() => {
-  ;(i18nextT as jest.Mock).mockImplementation(
-    (_key: string, fallback = '') => fallback
-  )
-  // quick/261016-u1w (D-C): default to "no ready bridge bottle" so every
-  // describe block that doesn't care about the bridge path (and therefore
-  // never arms this mock) gets the same falsy short-circuit the old
-  // isBridgeBottleReady()-returns-undefined default gave it, rather than a
-  // TypeError from calling .length on an un-mocked return value.
-  jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-  jest.mocked(backfillBridgeLaunchTargets).mockResolvedValue(0)
-})
-
-// ── D-UAT-09 (21-17): markSteamInstallIncomplete() — same-session cancel ─────
+  return { fake, deps, library: steamLibraryTestHandle(libraryState) }
+}
 
 describe('markSteamInstallIncomplete()', () => {
-  beforeEach(() => {
-    library.clear()
-    jest.mocked(sendFrontendMessage).mockClear()
-    ;(steamLibraryStore.set as jest.Mock).mockClear()
+  it('sends markIncomplete and the mirror holds the entry Rust answered', async () => {
+    const { fake, deps, library } = setup()
+    library.set('730', game('730', { is_installed: true }))
+    const answered = game('730', {
+      is_installed: false,
+      install: { steamResumePending: true }
+    })
+    fake.reply(RUST_STEAMLIB_RESUME, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry: answered
+    }))
+
+    await markSteamInstallIncomplete(deps, '730')
+
+    expect(fake.calls).toEqual([
+      {
+        channel: RUST_STEAMLIB_RESUME,
+        args: [{ appId: '730', op: 'markIncomplete' }]
+      }
+    ])
+    expect(library.get('730')).toEqual(answered)
   })
 
-  it('Test E: flips is_installed to false and steamResumePending to true, persists, and pushes to the frontend', () => {
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      title: 'CS:GO',
-      is_installed: true,
-      install: { install_path: '/steam/steamapps/common/csgo' },
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    markSteamInstallIncomplete(steamTestDeps, '730')
-
-    expect(library.get('730')?.is_installed).toBe(false)
-    expect(library.get('730')?.install?.steamResumePending).toBe(true)
-    // Prior install fields must survive the merge, not be clobbered.
-    expect(library.get('730')?.install?.install_path).toBe(
-      '/steam/steamapps/common/csgo'
-    )
-    expect(sendFrontendMessage).toHaveBeenCalledWith(
-      'pushGameToLibrary',
-      expect.objectContaining({
-        app_name: '730',
-        is_installed: false,
-        install: expect.objectContaining({ steamResumePending: true })
-      })
-    )
-  })
-
-  it('Test E: is a no-op (never throws) when the appId has no in-memory library entry', () => {
-    library.clear()
-    expect(() =>
-      markSteamInstallIncomplete(steamTestDeps, 'nonexistent')
-    ).not.toThrow()
-    expect(sendFrontendMessage).not.toHaveBeenCalled()
+  it('leaves the mirror alone when the owner holds no such entry', async () => {
+    const { fake, deps, library } = setup()
+    fake.reply(RUST_STEAMLIB_RESUME, () => ({ rev: 0, entry: null }))
+    await expect(
+      markSteamInstallIncomplete(deps, 'nonexistent')
+    ).resolves.toBeUndefined()
+    expect(library.size).toBe(0)
   })
 })
 
 describe('steamResumeInstalledAtStart breadcrumb field (todo 2026-11-09)', () => {
-  beforeEach(() => {
-    library.clear()
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      is_installed: true,
-      install: {}
-    } as any)
+  it('markStarted carries installedAtStart true and clear sends the clear op', async () => {
+    const { fake, deps } = setup()
+    await markSteamNativeInstallStarted(deps, '730', {
+      targetSteamappsDir: '/s/steamapps',
+      installdir: 'csgo',
+      installedAtStart: true
+    })
+    await clearSteamResumeBreadcrumb(deps, '730')
+    expect(fake.calls.map((c) => c.args)).toEqual([
+      [
+        {
+          appId: '730',
+          op: 'markStarted',
+          targetSteamappsDir: '/s/steamapps',
+          installdir: 'csgo',
+          installedAtStart: true
+        }
+      ],
+      [{ appId: '730', op: 'clear' }]
+    ])
   })
 
-  it('persists installedAtStart true and clear deletes it', () => {
-    markSteamNativeInstallStarted(steamTestDeps, '730', {
+  it('a start without the flag sends installedAtStart false, never undefined', async () => {
+    const { fake, deps } = setup()
+    await markSteamNativeInstallStarted(deps, '730', {
+      targetSteamappsDir: '/s/steamapps',
+      installdir: 'csgo'
+    })
+    expect(fake.calls[0]?.args).toEqual([
+      expect.objectContaining({ op: 'markStarted', installedAtStart: false })
+    ])
+  })
+
+  it('markStarted resolves only after its reply is in the mirror (read-your-writes)', async () => {
+    const { fake, deps, library } = setup()
+    const answered = game('730', {
+      install: {
+        steamResumePending: true,
+        steamResumeTargetSteamappsDir: '/s/steamapps',
+        steamResumeInstalldir: 'csgo',
+        steamResumeInstalledAtStart: true
+      }
+    })
+    fake.reply(RUST_STEAMLIB_RESUME, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry: answered
+    }))
+    await markSteamNativeInstallStarted(deps, '730', {
       targetSteamappsDir: '/s/steamapps',
       installdir: 'csgo',
       installedAtStart: true
     })
     expect(library.get('730')?.install?.steamResumeInstalledAtStart).toBe(true)
-
-    clearSteamResumeBreadcrumb(steamTestDeps, '730')
-    const install = library.get('730')?.install
-    expect(install?.steamResumeInstalledAtStart).toBeUndefined()
-    expect(install?.steamResumePending).toBe(false)
-  })
-
-  it('a fresh start without the flag overwrites a stale true', () => {
-    markSteamNativeInstallStarted(steamTestDeps, '730', {
-      targetSteamappsDir: '/s/steamapps',
-      installdir: 'csgo',
-      installedAtStart: true
-    })
-    markSteamNativeInstallStarted(steamTestDeps, '730', {
-      targetSteamappsDir: '/s/steamapps',
-      installdir: 'csgo'
-    })
-    expect(library.get('730')?.install?.steamResumeInstalledAtStart).toBe(false)
+    expect(getSteamResumeBreadcrumbAppIds(deps)).toEqual(['730'])
   })
 })
 
-// Phase 75-20: breadcrumbAppIsFullyInstalledOnDisk on the rust branch.
+describe('getSteamResumeBreadcrumbAppIds()', () => {
+  it('reads the mirror: only an entry with both breadcrumb fields counts', () => {
+    const { deps, library } = setup()
+    library.set(
+      '1',
+      game('1', {
+        install: {
+          steamResumeInstalldir: 'a',
+          steamResumeTargetSteamappsDir: '/s'
+        }
+      })
+    )
+    library.set('2', game('2', { install: { steamResumeInstalldir: 'b' } }))
+    library.set('3', game('3'))
+    expect(getSteamResumeBreadcrumbAppIds(deps)).toEqual(['1'])
+  })
+})
