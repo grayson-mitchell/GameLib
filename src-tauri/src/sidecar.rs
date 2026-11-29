@@ -444,7 +444,6 @@ pub(crate) fn start_reader(
             if trimmed == READY_SENTINEL {
                 // Sidecar bootstrapped; commands may already be queued and will now flow.
                 shell_eprintln!("[shell] sidecar signalled READY ({READY_SENTINEL})");
-                on_sidecar_ready_steampoll();
                 // Phase 89 (89-13): one full mirror frame, since any sent before this was dropped.
                 on_sidecar_ready_steamlib();
                 continue;
@@ -646,7 +645,6 @@ pub(crate) fn start_reader(
         // D-08: no consumer remains for any depot job's events or responses, so stop them all.
         // Runs for an intentional shutdown too; the exit path then waits for finalize.
         on_sidecar_eof_cancel_jobs();
-        on_sidecar_eof_steampoll();
 
         // Leases never outlive a dead sidecar; owed goonline is paid (Pitfall 1, D-03).
         // D-01/D-02: an EOF outside an intentional shutdown means the sidecar died. Tell the user.

@@ -464,12 +464,6 @@ fn invoke_abandoned_message(reason: &str, id: &str, channel: &str) -> String {
 fn timeout_for(channel: &str) -> Option<Duration> {
     if LONG_RUNNING_CHANNELS.contains(&channel) {
         None
-    } else if channel == "steamPollStateEvent" {
-        // Phase 80 D-05 / Pitfall 3: the poll's own ack timer is `ACK_TIMEOUT_MS`. This bound
-        // sits clearly below it so the invoke resolves (and its pending entry is removed) before
-        // that timer fires, instead of racing it (80-REVIEW B/WR-02). The poll host itself calls
-        // `invoke_until` with its own deadline; this is the plain-invoke cap.
-        Some(STATE_EVENT_INVOKE_BOUND)
     } else {
         Some(INVOKE_TIMEOUT)
     }
@@ -1162,9 +1156,6 @@ fn spawn_sidecar_state(
         job: Mutex::new(job),
     });
 
-    // Before the reader: a READY read before `manage_sidecar_state` must still reach the sidecar
-    // from the poll host (80-REVIEW B/CR-01).
-    set_steampoll_sidecar_state(&state);
     // Phase 85: the store dispatcher answers frames through this state; installed before the reader
     // so a frame can never arrive with nowhere to answer.
     store_dispatch::install_sidecar(&state);
@@ -3178,16 +3169,6 @@ mod tests {
     fn non_exempt_channel_is_bounded_at_invoke_timeout() {
         // Fails if timeout_for ever reverts to an unconditional None.
         assert_eq!(timeout_for("getGameInfo"), Some(INVOKE_TIMEOUT));
-        // Phase 80 D-05: the poll's state-event ack is bounded near 5 s, not 60 s, and strictly
-        // under the crate's own ack timer so the two never race (80-REVIEW B/WR-02).
-        assert_eq!(
-            timeout_for("steamPollStateEvent"),
-            Some(Duration::from_millis(4500))
-        );
-        assert!(
-            Duration::from_millis(4500)
-                < Duration::from_millis(gamelib_steampoll::constants::ACK_TIMEOUT_MS)
-        );
     }
 
     #[test]

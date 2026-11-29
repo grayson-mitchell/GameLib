@@ -5,11 +5,11 @@
 
 use super::*;
 use gamelib_i18n::Catalog;
-use gamelib_steampoll::events::{AckReply, StateEvent};
-use gamelib_steampoll::host::{BoxFuture, Notification, NotifyText, PollHost};
+use gamelib_steamlib::dispatch::facade as steamlib_facade;
+use gamelib_steamlib::owner::Owner;
+use gamelib_steampoll::host::{Notification, NotifyText, PollHost, StateSink};
 use gamelib_steampoll::profile::SidecarProfile;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
 pub(crate) fn rpc_steampoll_acf_enumerate_copies(args: &[Value]) -> Result<Value, String> {
     SteampollAcfEnumerateCopiesArgs::from_args(args)?;
@@ -156,14 +156,6 @@ pub(crate) fn rpc_steampoll_uninstall_stop(args: &[Value]) -> Result<Value, Stri
     gamelib_steampoll::dispatch("steampoll_uninstall_stop", args)
 }
 
-/// Set by the sidecar reader on the READY line. Before it, a state event is not written (D-08 / R1:
-/// the sidecar is not reading yet; the outbox keeps the event and replays it).
-static SIDECAR_READY: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn mark_sidecar_ready() {
-    SIDECAR_READY.store(true, Ordering::SeqCst);
-}
-
 /// Boot work: start the running poll (D-11: nothing re-arms a persisted restart hold at boot).
 /// Returns at once (T-80-65).
 pub(crate) fn steampoll_boot() {
@@ -175,118 +167,9 @@ pub(crate) fn steampoll_boot() {
     facade.running.start();
 }
 
-/// The sidecar the poll host writes state events to. Set by `spawn_sidecar_state` BEFORE the
-/// reader thread starts, so a READY line read before `app.manage(state)` still finds it
-/// (80-REVIEW B/CR-01: the boot replay used to see `try_state` = `None` and fail for good).
-static STEAMPOLL_SIDECAR: OnceLock<Arc<SidecarState>> = OnceLock::new();
-
-pub(crate) fn set_steampoll_sidecar_state(state: &Arc<SidecarState>) {
-    let _ = STEAMPOLL_SIDECAR.set(state.clone());
-}
-
-/// Sender half that keeps the outbox retry loop alive. `Some` while the loop runs;
-/// `steampoll_exit_shutdown` takes and drops it, which ends the loop.
-static RETRY_STOP: Mutex<Option<Sender<()>>> = Mutex::new(None);
-
-/// READY replay, then the in-session retry of unacked state events (80-REVIEW B/CR-01). READY
-/// fires once per process, so before this a state event whose ack failed after READY sat in the
-/// outbox until exit. Every `period` the loop calls `Outbox::retry_pending`, which does nothing
-/// while the sidecar is not ready or nothing is queued, and never overlaps a running flush.
-/// Returns when `stop`'s sender is dropped (or sends).
-fn run_outbox_retry_loop(
-    outbox: Arc<gamelib_steampoll::outbox::Outbox>,
-    host: Arc<dyn PollHost>,
-    period: Duration,
-    stop: std::sync::mpsc::Receiver<()>,
-) {
-    let rt = gamelib_steampoll::runtime::handle();
-    rt.block_on(outbox.mark_ready(host.as_ref()));
-    while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = stop.recv_timeout(period) {
-        rt.block_on(outbox.retry_pending(host.as_ref()));
-    }
-}
-
-/// READY sentinel: the sidecar now reads, so the outbox replays queued state events in seq order
-/// (R1), then retries whatever is still unacked every `RETRY_FLUSH_INTERVAL_MS`.
-pub(crate) fn on_sidecar_ready_steampoll() {
-    mark_sidecar_ready();
-    let Some(facade) = gamelib_steampoll::dispatch::facade::current() else {
-        return;
-    };
-    let period = Duration::from_millis(gamelib_steampoll::outbox::RETRY_FLUSH_INTERVAL_MS);
-    // A plain detached thread parked in `recv_timeout`: it never blocks the reader thread on the
-    // replay, and nothing waits for it at exit (process exit does not join it).
-    start_outbox_retry(
-        &RETRY_STOP,
-        facade.outbox.clone(),
-        facade.registry.host().clone(),
-        period,
-        |work| {
-            thread::Builder::new()
-                .name("steampoll-outbox-retry".into())
-                .spawn(work)
-                .map(|_| ())
-        },
-    );
-}
-
-/// The READY replay alone, on the steampoll runtime (the reader thread must not block on it).
-fn replay_on_runtime(outbox: Arc<gamelib_steampoll::outbox::Outbox>, host: Arc<dyn PollHost>) {
-    gamelib_steampoll::runtime::handle().spawn(async move {
-        outbox.mark_ready(host.as_ref()).await;
-    });
-}
-
-/// Starts the retry loop (whose first step is the READY replay) on a thread from `spawn`, once
-/// per `slot`. If a loop already holds `slot`, only the replay runs, on the runtime. If `spawn`
-/// fails, the slot is cleared so a later READY can try again, and the replay still runs on the
-/// runtime: without it the outbox would stay not-ready and hold every state event for the
-/// session (80-REVIEW B/WR-02, iteration 2).
-fn start_outbox_retry(
-    slot: &Mutex<Option<Sender<()>>>,
-    outbox: Arc<gamelib_steampoll::outbox::Outbox>,
-    host: Arc<dyn PollHost>,
-    period: Duration,
-    spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
-) {
-    let rx = {
-        let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.is_some() {
-            None
-        } else {
-            let (tx, rx) = mpsc_channel::<()>();
-            *slot = Some(tx);
-            Some(rx)
-        }
-    };
-    let Some(rx) = rx else {
-        // A retry loop already runs (READY is once per process; this is only a guard): replay
-        // once more on the runtime and let the existing loop keep retrying.
-        replay_on_runtime(outbox, host);
-        return;
-    };
-    let (o, h) = (outbox.clone(), host.clone());
-    if spawn(Box::new(move || run_outbox_retry_loop(o, h, period, rx))).is_err() {
-        shell_eprintln!("[shell] steampoll outbox retry thread failed to start; replaying once");
-        slot.lock().unwrap_or_else(|e| e.into_inner()).take();
-        replay_on_runtime(outbox, host);
-    }
-}
-
-/// Sidecar EOF: later events queue instead of writing to a dead pipe. Polls keep running until exit (R1).
-pub(crate) fn on_sidecar_eof_steampoll() {
-    SIDECAR_READY.store(false, Ordering::SeqCst);
-    if let Some(outbox) = gamelib_steampoll::dispatch::facade::outbox() {
-        outbox.mark_not_ready();
-    }
-}
-
 /// `RunEvent::Exit`: cancel every poll and kill every monitor child, within `bound` (D-07, D-12).
 /// Returns `true` when polls were still running at `bound`; the caller names that overrun.
 pub(crate) fn steampoll_exit_shutdown(bound: Duration) -> bool {
-    // End the outbox retry loop first, so it starts no new replay while the polls and the
-    // sidecar go down. A replay already running is not waited for.
-    RETRY_STOP.lock().unwrap_or_else(|e| e.into_inner()).take();
     let Some(facade) = gamelib_steampoll::dispatch::facade::current() else {
         return false;
     };
@@ -374,26 +257,6 @@ fn render_notify_text(catalog: &Catalog, text: &NotifyText) -> String {
     }
 }
 
-/// How long the shell waits for a `steamPollStateEvent` ack: clearly under the crate's
-/// `ACK_TIMEOUT_MS`, so the invoke settles (answered or timed out, pending entry removed) before
-/// the crate's own timer drops the future. Equal bounds raced, and the crate's timer always won,
-/// discarding an ack that arrived just in time (80-REVIEW B/WR-02).
-pub(crate) const STATE_EVENT_INVOKE_BOUND: Duration =
-    Duration::from_millis(gamelib_steampoll::constants::ACK_TIMEOUT_MS - 500);
-
-/// Below this much time left before the deadline the state-event frame is not written: the
-/// sidecar would apply it, the ack could not come back in time, and the crate would replay a
-/// duplicate (80-REVIEW B/IN-04). The event simply stays queued.
-pub(crate) const STATE_EVENT_MIN_WRITE_LEFT: Duration = Duration::from_millis(250);
-
-/// Reply of the sidecar's `steamPollStateEvent` handler, parsed leniently (T-80-61).
-fn ack_from_invoke(result: Result<Value, String>) -> AckReply {
-    match result {
-        Ok(v) => AckReply::from_value(v),
-        Err(_) => AckReply::not_acked(),
-    }
-}
-
 /// The one place in the shell that builds the `FRONTEND_MESSAGE_EVENT` payload for a push that
 /// originates in Rust. The sidecar relay (`sidecar.rs`) builds its own for sidecar-originated ones.
 pub(crate) struct TauriFrontendEmitter(pub(crate) AppHandle);
@@ -429,49 +292,6 @@ impl PollHost for ShellPollHost {
         show_translated_notification(&self.app, &self.profile, &self.locales_dir, n);
     }
 
-    fn state_event(&self, ev: StateEvent) -> BoxFuture<AckReply> {
-        let app = self.app.clone();
-        // Captured here, before the crate starts its `ACK_TIMEOUT_MS` timer around this future,
-        // so the invoke always settles first (B/WR-02).
-        let deadline = std::time::Instant::now() + STATE_EVENT_INVOKE_BOUND;
-        Box::pin(async move {
-            if !SIDECAR_READY.load(Ordering::SeqCst) {
-                return AckReply::not_acked();
-            }
-            // The OnceLock is set before the reader starts; `try_state` is only a fallback.
-            let state: Arc<SidecarState> = match STEAMPOLL_SIDECAR.get() {
-                Some(state) => state.clone(),
-                None => match app.try_state::<Arc<SidecarState>>() {
-                    Some(state) => state.inner().clone(),
-                    None => return AckReply::not_acked(),
-                },
-            };
-            let Ok(arg) = serde_json::to_value(&ev) else {
-                return AckReply::not_acked();
-            };
-            // `invoke` blocks on a std channel: never on a runtime worker (T-80-59). A blocking
-            // task cannot be cancelled, so a closure that only gets to write after the deadline
-            // (queued behind the 8-thread pool, or waiting on the shared stdin lock) must not
-            // write the frame: the crate has already given up on this event and re-queued it,
-            // and a newer event may have been applied since. `invoke_until` re-checks the
-            // deadline under the stdin lock and sizes the ack wait from it (B/WR-01).
-            let joined = gamelib_steampoll::runtime::handle()
-                .spawn_blocking(move || {
-                    state.invoke_until(
-                        "steamPollStateEvent".to_string(),
-                        vec![arg],
-                        deadline,
-                        STATE_EVENT_MIN_WRITE_LEFT,
-                    )
-                })
-                .await;
-            match joined {
-                Ok(result) => ack_from_invoke(result),
-                Err(_) => AckReply::not_acked(),
-            }
-        })
-    }
-
     fn bridge_helper_path(&self) -> Option<PathBuf> {
         self.helper.clone()
     }
@@ -481,7 +301,33 @@ impl PollHost for ShellPollHost {
     }
 }
 
-/// Builds the real host and installs the poll facade. Call before the sidecar is spawned.
+/// Installs the poll facade over `host`, with `owner` as the sink every poll applies its state events
+/// through (D-08). With no owner the facade is not installed and one line says so: a poll never runs
+/// without an applier, and nothing falls back to the TS handler (D-16, D-19). Answers whether the facade
+/// was installed.
+fn install_polls_over(
+    host: Arc<dyn PollHost>,
+    profile: SidecarProfile,
+    owner: Option<Owner>,
+) -> bool {
+    let Some(owner) = owner else {
+        shell_eprintln!(
+            "[shell] steampoll host not installed: no library owner to apply poll results"
+        );
+        return false;
+    };
+    let sink: Arc<dyn StateSink> = Arc::new(owner);
+    gamelib_steampoll::dispatch::facade::install(
+        host,
+        Arc::new(gamelib_proc::runner::ProcRunner::helper("steampoll")),
+        Arc::new(gamelib_steampoll::runtime::SystemClock),
+        profile,
+        sink,
+    )
+}
+
+/// Builds the real host and installs the poll facade over the library owner `install_steamlib_owner`
+/// installed. Call after it and before the sidecar is spawned.
 pub(crate) fn install_steampoll_host(app: &AppHandle) {
     let Some(mut profile) = SidecarProfile::current() else {
         shell_eprintln!("[shell] steampoll host not installed: no home directory");
@@ -498,29 +344,111 @@ pub(crate) fn install_steampoll_host(app: &AppHandle) {
         locales_dir,
         helper,
     });
-    gamelib_steampoll::dispatch::facade::install(
-        host,
-        Arc::new(gamelib_proc::runner::ProcRunner::helper("steampoll")),
-        Arc::new(gamelib_steampoll::runtime::SystemClock),
-        profile,
-    );
+    install_polls_over(host, profile, steamlib_facade::current());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_steamlib::owner::{KnownFixReport, OwnerHost};
+    use gamelib_steamlib::session::NativeOp;
+    use gamelib_steampoll::dispatch::facade;
     use serde_json::json;
+
+    /// The poll facade is process-wide: tests that touch it take turns, and each starts without one.
+    static FACADE: Mutex<()> = Mutex::new(());
+
+    fn facade_turn() -> std::sync::MutexGuard<'static, ()> {
+        let turn = FACADE.lock().unwrap_or_else(|e| e.into_inner());
+        facade::reset_for_test();
+        turn
+    }
+
+    struct QuietPollHost;
+
+    impl PollHost for QuietPollHost {
+        fn emit_frontend(&self, _channel: &str, _args: Vec<Value>) {}
+        fn notify(&self, _n: Notification) {}
+        fn bridge_helper_path(&self) -> Option<PathBuf> {
+            None
+        }
+        fn shell_pid(&self) -> u32 {
+            0
+        }
+    }
+
+    struct QuietOwnerHost;
+
+    impl OwnerHost for QuietOwnerHost {
+        fn emit_frontend(&self, _channel: &str, _args: Vec<Value>) {}
+        fn notify(&self, _n: Notification) {}
+        fn send_frame(&self, _channel: &str, _args: Vec<Value>) {}
+        fn report_known_fix(&self, _report: KnownFixReport) {}
+        fn log(&self, _line: &str) {}
+    }
+
+    fn quiet_owner() -> Owner {
+        Owner::open_read_only(
+            Arc::new(gamelib_core::clock::SystemClock),
+            Arc::new(QuietOwnerHost),
+            gamelib_steampoll::runtime::handle(),
+            Shutdown::new(),
+        )
+        .expect("a read-only owner")
+    }
+
+    fn profile() -> SidecarProfile {
+        SidecarProfile::resolve(
+            gamelib_steampoll::profile::Platform::current(),
+            "/fake",
+            &|_| None,
+        )
+    }
+
+    /// T-89-39: with no owner there is no applier, so the poll facade is not installed (and so no poll
+    /// can run, and none falls back to the TS handler).
+    #[test]
+    fn no_owner_means_no_poll_facade() {
+        let _turn = facade_turn();
+        assert!(!install_polls_over(
+            Arc::new(QuietPollHost),
+            profile(),
+            None
+        ));
+        assert!(facade::current().is_none());
+        // The steampoll channels then answer `not-configured`: nothing runs a poll.
+        assert_eq!(
+            gamelib_steampoll::dispatch("steampoll_install_stop", &[json!({"appId": "1"})]),
+            Err("steampoll:not-configured".to_string())
+        );
+    }
+
+    /// The owner the shell installed is the one the polls apply through: the facade's sink answers from it.
+    #[test]
+    fn the_installed_owner_is_the_polls_sink() {
+        let _turn = facade_turn();
+        let owner = quiet_owner();
+        assert!(install_polls_over(
+            Arc::new(QuietPollHost),
+            profile(),
+            Some(owner.clone())
+        ));
+        let sink = facade::current().expect("facade installed").sink.clone();
+        assert!(!sink.native_in_flight("1"));
+        owner.session_native("1", 1, NativeOp::Begin);
+        assert!(sink.native_in_flight("1"));
+        facade::reset_for_test();
+    }
 
     #[test]
     fn boot_and_hooks_are_inert_without_a_facade() {
+        let _turn = facade_turn();
         let start = std::time::Instant::now();
         steampoll_boot();
-        on_sidecar_ready_steampoll();
-        on_sidecar_eof_steampoll();
         let bound = Duration::from_millis(3_500);
         assert!(!steampoll_exit_shutdown(bound));
         assert!(start.elapsed() < bound);
-        SIDECAR_READY.store(false, Ordering::SeqCst);
     }
 
     #[test]
@@ -561,205 +489,6 @@ mod tests {
             params: serde_json::Map::new(),
         };
         assert!(render_notify_text(&c, &k).starts_with("Hello"));
-    }
-
-    /// Answers `applied` only once `fail_first` sends have been refused (B/CR-01).
-    struct FlakyAckHost {
-        sends: std::sync::atomic::AtomicUsize,
-        fail_first: usize,
-    }
-
-    impl PollHost for FlakyAckHost {
-        fn emit_frontend(&self, _channel: &str, _args: Vec<Value>) {}
-        fn notify(&self, _n: Notification) {}
-        fn state_event(&self, _ev: StateEvent) -> BoxFuture<AckReply> {
-            let n = self.sends.fetch_add(1, Ordering::SeqCst);
-            let applied = n >= self.fail_first;
-            Box::pin(async move {
-                AckReply {
-                    applied,
-                    ..AckReply::not_acked()
-                }
-            })
-        }
-        fn bridge_helper_path(&self) -> Option<PathBuf> {
-            None
-        }
-        fn shell_pid(&self) -> u32 {
-            0
-        }
-    }
-
-    fn installed(seq: u64) -> StateEvent {
-        StateEvent::Installed {
-            app_id: "440".into(),
-            seq,
-            source: "native".into(),
-            install_path: "/x".into(),
-            size_on_disk: "1".into(),
-            buildid: None,
-        }
-    }
-
-    #[test]
-    fn retry_loop_redelivers_an_event_whose_ack_failed_after_ready() {
-        let outbox = Arc::new(gamelib_steampoll::outbox::Outbox::new());
-        outbox.enqueue(installed(1));
-        // The READY replay and the first retry are refused; the second retry is applied.
-        let host = Arc::new(FlakyAckHost {
-            sends: std::sync::atomic::AtomicUsize::new(0),
-            fail_first: 2,
-        });
-        let (tx, rx) = mpsc_channel::<()>();
-        let (o, h) = (outbox.clone(), host.clone() as Arc<dyn PollHost>);
-        let loop_thread = thread::spawn(move || {
-            run_outbox_retry_loop(o, h, Duration::from_millis(10), rx);
-        });
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while outbox.queued_len() > 0 && std::time::Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(5));
-        }
-        assert_eq!(outbox.queued_len(), 0, "the retry loop never redelivered");
-        assert!(host.sends.load(Ordering::SeqCst) >= 3);
-        // Idle ticks send nothing.
-        let sent = host.sends.load(Ordering::SeqCst);
-        thread::sleep(Duration::from_millis(50));
-        assert_eq!(host.sends.load(Ordering::SeqCst), sent);
-        // Dropping the sender (what exit does) ends the loop promptly.
-        let stopped_at = std::time::Instant::now();
-        drop(tx);
-        loop_thread.join().unwrap();
-        assert!(stopped_at.elapsed() < Duration::from_secs(1));
-    }
-
-    fn wait_for(mut done: impl FnMut() -> bool) -> bool {
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while !done() {
-            if std::time::Instant::now() >= deadline {
-                return false;
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
-        true
-    }
-
-    #[test]
-    fn a_failed_retry_thread_spawn_still_replays_and_frees_the_slot() {
-        let slot: Mutex<Option<Sender<()>>> = Mutex::new(None);
-        let outbox = Arc::new(gamelib_steampoll::outbox::Outbox::new());
-        outbox.enqueue(installed(1));
-        let host = Arc::new(FlakyAckHost {
-            sends: std::sync::atomic::AtomicUsize::new(0),
-            fail_first: 0,
-        });
-        start_outbox_retry(
-            &slot,
-            outbox.clone(),
-            host.clone(),
-            Duration::from_millis(10),
-            |_work| Err(std::io::Error::other("no threads")),
-        );
-        // The READY replay ran anyway: the outbox is ready and the queued event was delivered.
-        assert!(wait_for(|| outbox.queued_len() == 0), "replay never ran");
-        assert!(outbox.is_ready());
-        // The slot is free, so a later READY starts the loop.
-        assert!(slot.lock().unwrap().is_none());
-        let (started_tx, started_rx) = mpsc_channel::<()>();
-        start_outbox_retry(
-            &slot,
-            outbox.clone(),
-            host.clone(),
-            Duration::from_millis(10),
-            move |work| {
-                thread::spawn(move || {
-                    let _ = started_tx.send(());
-                    work();
-                });
-                Ok(())
-            },
-        );
-        started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        // Dropping the sender ends that loop, as exit does.
-        slot.lock().unwrap().take();
-    }
-
-    #[test]
-    fn retry_loop_sends_nothing_while_the_sidecar_is_not_ready() {
-        let outbox = Arc::new(gamelib_steampoll::outbox::Outbox::new());
-        outbox.enqueue(installed(1));
-        let host = Arc::new(FlakyAckHost {
-            sends: std::sync::atomic::AtomicUsize::new(0),
-            fail_first: usize::MAX,
-        });
-        let (tx, rx) = mpsc_channel::<()>();
-        let (o, h) = (outbox.clone(), host.clone() as Arc<dyn PollHost>);
-        let loop_thread = thread::spawn(move || {
-            run_outbox_retry_loop(o, h, Duration::from_millis(10), rx);
-        });
-        thread::sleep(Duration::from_millis(30));
-        // Sidecar EOF: the loop keeps ticking but `retry_pending` must not send.
-        outbox.mark_not_ready();
-        thread::sleep(Duration::from_millis(30));
-        let sent = host.sends.load(Ordering::SeqCst);
-        thread::sleep(Duration::from_millis(60));
-        assert_eq!(host.sends.load(Ordering::SeqCst), sent);
-        assert_eq!(outbox.queued_len(), 1);
-        drop(tx);
-        loop_thread.join().unwrap();
-    }
-
-    #[test]
-    fn state_event_invoke_settles_before_the_crate_ack_timer() {
-        let ack = Duration::from_millis(gamelib_steampoll::constants::ACK_TIMEOUT_MS);
-        assert!(STATE_EVENT_INVOKE_BOUND < ack);
-        assert!(ack - STATE_EVENT_INVOKE_BOUND >= Duration::from_millis(500));
-    }
-
-    #[test]
-    fn a_closure_started_after_the_deadline_does_not_write() {
-        use crate::shell_state::time_left_to_write;
-        let t0 = std::time::Instant::now();
-        let deadline = t0 + Duration::from_millis(1000);
-        let floor = STATE_EVENT_MIN_WRITE_LEFT;
-        // Started in time: waits only for what is left, never past the deadline.
-        assert_eq!(
-            time_left_to_write(deadline, t0 + Duration::from_millis(400), floor),
-            Some(Duration::from_millis(600))
-        );
-        // Queued behind a full blocking pool (or the stdin lock) until the deadline or later:
-        // no write.
-        assert_eq!(time_left_to_write(deadline, deadline, floor), None);
-        assert_eq!(
-            time_left_to_write(deadline, deadline + Duration::from_secs(1), floor),
-            None
-        );
-        // 1 ms (or anything up to the floor) left is treated as none (B/IN-04).
-        assert_eq!(
-            time_left_to_write(deadline, deadline - Duration::from_millis(1), floor),
-            None
-        );
-        assert_eq!(time_left_to_write(deadline, deadline - floor, floor), None);
-        assert!(STATE_EVENT_MIN_WRITE_LEFT < STATE_EVENT_INVOKE_BOUND);
-    }
-
-    /// `SidecarState` needs a real child, so the ordering inside `invoke_until` is pinned on its
-    /// source: deadline re-checked after the stdin lock, frame written under that guard, and the
-    /// ack wait sized from the deadline after the write (80-REVIEW B/WR-01).
-    #[test]
-    fn invoke_until_rechecks_the_deadline_under_the_stdin_lock() {
-        let src = include_str!("shell_state.rs");
-        let start = src.find("pub(crate) fn invoke_until(").unwrap();
-        let body = &src[start..start + src[start..].find("\n    fn await_reply(").unwrap()];
-        let lock = body.find("self.stdin.lock()").unwrap();
-        let recheck = body[lock..].find("time_left_to_write(").unwrap() + lock;
-        let write = body.find("write_line(&mut stdin").unwrap();
-        let left = body
-            .find("let left = deadline.saturating_duration_since")
-            .unwrap();
-        let wait = body
-            .find("self.await_reply(&id, &channel, &rx, Some(left))")
-            .unwrap();
-        assert!(lock < recheck && recheck < write && write < left && left < wait);
     }
 
     #[test]
@@ -877,15 +606,5 @@ mod tests {
             SteampollReadRunningAppIdArgs::from_args(&[json!("x")]).unwrap_err(),
             "steampoll_read_running_app_id:bad-args"
         );
-    }
-
-    #[test]
-    fn malformed_or_failed_acks_are_not_acked() {
-        assert_eq!(
-            ack_from_invoke(Err("timeout".into())),
-            AckReply::not_acked()
-        );
-        assert_eq!(ack_from_invoke(Ok(json!("garbage"))), AckReply::not_acked());
-        assert!(ack_from_invoke(Ok(json!({"applied": true}))).applied);
     }
 }

@@ -473,6 +473,8 @@ windows = "0.61"
 # Phase 82 (D-07): the shell round-trip test for the safety arm builds its tree in a FakeHome.
 [dev-dependencies]
 gamelib-testutil = { path = "crates/gamelib-testutil" }
+# The steampoll facade's `reset_for_test`: the shell's own poll-install tests take turns over its one slot.
+gamelib-steampoll = { path = "crates/gamelib-steampoll", features = ["testing"] }
 
 # Restriction lints denied outright: both were at 0 hits on 2026-11-07 (quick 261107-8yq).
 # Everything else is held by meta/clippyRatchet.cjs rather than denied, so the warn-only baseline

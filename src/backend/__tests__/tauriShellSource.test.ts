@@ -5624,10 +5624,50 @@ describe('raw shell-source readers are allow-listed (D-10, 71-19 WR-01)', () => 
 
 // Phase 80 plan 21 (D-07, D-08): the poll lifecycle hooks and their order.
 describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
-  test('the READY branch and the EOF branch call the steampoll hooks', () => {
+  test('the polls apply their state events in process: no ack, outbox, retry loop or READY/EOF poll hook is left (Phase 89, D-08, T-89-22)', () => {
+    const all = readTauriShellProductionSource()
+    for (const gone of [
+      'steamPollStateEvent',
+      'STATE_EVENT_INVOKE_BOUND',
+      'STATE_EVENT_MIN_WRITE_LEFT',
+      'SIDECAR_READY',
+      'mark_sidecar_ready',
+      'run_outbox_retry_loop',
+      'start_outbox_retry',
+      'RETRY_STOP',
+      'STEAMPOLL_SIDECAR',
+      'set_steampoll_sidecar_state',
+      'ack_from_invoke',
+      'on_sidecar_ready_steampoll',
+      'on_sidecar_eof_steampoll',
+      'invoke_until',
+      'AckReply',
+      'ACK_TIMEOUT_MS'
+    ]) {
+      // `READY_SENTINEL` and `__GAMELIB_SIDECAR_READY__` are the sidecar's own line, not the old flag.
+      const hits = all
+        .split('\n')
+        .filter(
+          (l) => !/^\s*\/\//.test(l) && new RegExp(`\\b${gone}\\b`).test(l)
+        )
+      expect({ gone, hits }).toEqual({ gone, hits: [] })
+    }
+  })
+
+  test('the polls get the library owner as their sink, and no owner means no poll facade (Phase 89, D-08, D-16, T-89-39)', () => {
     const code = loadMainRsCode(readTauriShellProductionSource())
-    expect(code).toContain('on_sidecar_ready_steampoll();')
-    expect(code).toContain('on_sidecar_eof_steampoll();')
+    // One install site, over the owner the steamlib facade holds.
+    expect(code.split('install_polls_over(').length - 1).toBe(2) // the fn and its one call
+    expect(code).toContain(
+      'install_polls_over(host, profile, steamlib_facade::current());'
+    )
+    // The facade install is only reached once an owner is in hand.
+    const body = readTopLevelFnBody(code, 'install_polls_over', 4)
+    const noOwner = body.indexOf('let Some(owner) = owner else')
+    const install = body.indexOf('facade::install(')
+    expect(noOwner).toBeGreaterThan(-1)
+    expect(install).toBeGreaterThan(noOwner)
+    expect(body).toContain('Arc::new(owner)')
   })
 
   test('handle_exit drains depot, steamcm, steampoll, steamlib and store before the children stage signals the sidecar (Phase 83, D-12; Phase 85 adds store; Phase 89 adds steamlib)', () => {
@@ -5729,9 +5769,9 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(code.split('install_steamlib_owner(app.handle());').length - 1).toBe(
       1
     )
-    // The READY branch resends one full frame beside the poll hook, which keeps its outbox replay.
+    // The READY branch resends one full frame; the poll hook it once stood beside is gone (89-14).
     expect(code).toContain('on_sidecar_ready_steamlib();')
-    expect(code).toContain('on_sidecar_ready_steampoll();')
+    expect(code).not.toContain('on_sidecar_ready_steampoll();')
   })
 
   test('steampoll_boot runs after the host install and before spawn_sidecar_state', () => {
