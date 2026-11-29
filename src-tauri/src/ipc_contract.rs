@@ -5518,9 +5518,8 @@ impl LaunchFlightBeginArgs {
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LaunchFlightWaitArgs {
-    pub(crate) runner: String,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
+    #[serde(rename = "joinId")]
+    pub(crate) join_id: String,
 }
 
 impl LaunchFlightWaitArgs {

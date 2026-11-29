@@ -1711,16 +1711,17 @@ export const RUST_LAUNCH_RUN = 'launch_run' as const
 /**
  * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the Rust launch funnel (the TS Steam dispatch until 90.2) leads or joins
  * the one single-flight table. `launch_flight_begin` takes `[{ runner, appName }]` and answers `{ lead: <flightId> }` when the caller
- * now leads the key and must end it, or `{ join: true }` when a launch of the key is already in flight (decided under the table's one
- * lock, so two callers never both lead). The flight id is an opaque value Rust minted; it is not a key. A lookup, so the channel stays
+ * now leads the key and must end it, or `{ join: <joinId> }` when a launch of the key is already in flight (decided under the table's one
+ * lock, so two callers never both lead). The flight id and the join id are opaque values Rust minted; neither is a key. A lookup, so the channel stays
  * inside the 60 s bound.
  */
 export const RUST_LAUNCH_FLIGHT_BEGIN = 'launch_flight_begin' as const
 /**
- * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): the joiner half. `launch_flight_wait` takes `[{ runner, appName }]` and waits for the
- * leader of that key, whoever it is (a Rust funnel launch or a sidecar leader), answering the leader's settled value, or the word
- * `abandoned` when the leader ended without one, was released because the sidecar went away, or is no longer in flight (its value is
- * gone). The app shutdown rejects it with `launch_flight_wait:shutdown`. A joiner waits for the whole dispatch, which can take as
+ * Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): the joiner half. `launch_flight_wait` takes `[{ joinId }]`, the id a `launch_flight_begin`
+ * that joined answered, and waits for the leader of the flight that begin joined, whoever it is (a Rust funnel launch or a sidecar
+ * leader), answering the leader's settled value, or the word `abandoned` when the leader ended without one, was released because the
+ * sidecar went away, or the id holds no join (already waited on, dropped, never minted: the id binds the join to its flight, so no other
+ * flight's value is ever handed over, 88.3 WR-13). The app shutdown rejects it with `launch_flight_wait:shutdown`. A joiner waits for the whole dispatch, which can take as
  * long as a launch does, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`).
  */
 export const RUST_LAUNCH_FLIGHT_WAIT = 'launch_flight_wait' as const

@@ -1034,15 +1034,16 @@ fn flight_begin_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Val
 }
 
 /// The `launch_flight_begin` `rustInvoke` arm (88.3-11, D-04, D-19): a leader outside the Rust funnel (the TS Steam dispatch until
-/// 90.2) asks to lead `<runner>:<appName>` in the one single-flight table. It answers `{ lead: <flightId> }` or `{ join: true }`. A
+/// 90.2) asks to lead `<runner>:<appName>` in the one single-flight table. It answers `{ lead: <flightId> }` or `{ join: <joinId> }`. A
 /// lookup under one lock, so the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`. There is no sidecar fallback: before
 /// [`install`] the answer is `launch_flight_begin:not-ready`.
 pub(crate) fn rpc_launch_flight_begin(args: &[Value]) -> Result<Value, String> {
     flight_begin_over(launch_ctx(), args)
 }
 
-/// The body of the `launch_flight_wait` arm over a given context: the generated decode and an arity check first (the fixed
-/// `<op>:bad-args` literal), then the crate, which waits for the leader of the key on the context's shutdown token (the shell's own).
+/// The body of the `launch_flight_wait` arm over a given context: the generated decode (`[{ joinId }]`) and an arity check first
+/// (the fixed `<op>:bad-args` literal), then the crate, which waits for the flight the named join belongs to on the context's
+/// shutdown token (the shell's own).
 fn flight_wait_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
     LaunchFlightWaitArgs::from_args(args)?;
     if args.len() != 1 {
@@ -1051,9 +1052,10 @@ fn flight_wait_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Valu
     rpc_launch_op(ctx, "launch_flight_wait", args)
 }
 
-/// The `launch_flight_wait` `rustInvoke` arm (88.3-11, D-04, D-19): the joiner half. It waits for the leader of the key, a Rust
-/// funnel launch or a sidecar leader, and answers the leader's settled value, or the word `abandoned` when the leader ended without
-/// one or was released at sidecar EOF. It waits on the dispatcher's worker thread for this one request (never the reply thread)
+/// The `launch_flight_wait` `rustInvoke` arm (88.3-11, D-04, D-19): the joiner half. It takes the join id a `launch_flight_begin`
+/// answered (88.3 WR-13), waits for the leader of the flight that begin joined, a Rust funnel launch or a sidecar leader, and
+/// answers the leader's settled value, or the word `abandoned` when the leader ended without one, was released at sidecar EOF or the
+/// id holds no join. It waits on the dispatcher's worker thread for this one request (never the reply thread)
 /// for the whole dispatch of the leader, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the crate's
 /// `guarded` registrant, the leader's settle, [`release_sidecar_flights`] and the shutdown token end it.
 pub(crate) fn rpc_launch_flight_wait(args: &[Value]) -> Result<Value, String> {
@@ -3489,8 +3491,6 @@ mod tests {
         assert_eq!(shell.matches("shell_log(\"launch funnel: ").count(), 3);
     }
 
-    type FlightOver = fn(Option<&Arc<LaunchCtx>>, &[Value]) -> Result<Value, String>;
-
     fn flight_key() -> Value {
         json!({ "runner": "steam", "appName": "480" })
     }
@@ -3507,10 +3507,8 @@ mod tests {
         assert_eq!(id.len(), 32);
         assert_eq!(ctx.flights.len(), 1);
         // A second caller of the same key joins; a different key leads on its own.
-        assert_eq!(
-            flight_begin_over(Some(&ctx), &[flight_key()]).unwrap(),
-            json!({ "join": true })
-        );
+        let joined = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        assert_eq!(joined["join"].as_str().map(str::len), Some(32), "{joined}");
         let other = flight_begin_over(
             Some(&ctx),
             &[json!({ "runner": "legendary", "appName": "480" })],
@@ -3548,11 +3546,16 @@ mod tests {
         let ctx = ctx_over(&home);
         let led = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
         let id = led["lead"].as_str().unwrap().to_string();
+        let joined = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        let join_id = joined["join"].as_str().expect("a joiner").to_string();
         let (answered, answer) = std::sync::mpsc::channel();
         let waiter = {
             let ctx = Arc::clone(&ctx);
             thread::spawn(move || {
-                let _ = answered.send(flight_wait_over(Some(&ctx), &[flight_key()]));
+                let _ = answered.send(flight_wait_over(
+                    Some(&ctx),
+                    &[json!({ "joinId": join_id })],
+                ));
             })
         };
         assert!(
@@ -3576,11 +3579,16 @@ mod tests {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
         flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        let joined = flight_begin_over(Some(&ctx), &[flight_key()]).unwrap();
+        let join_id = joined["join"].as_str().expect("a joiner").to_string();
         let (answered, answer) = std::sync::mpsc::channel();
         let waiter = {
             let ctx = Arc::clone(&ctx);
             thread::spawn(move || {
-                let _ = answered.send(flight_wait_over(Some(&ctx), &[flight_key()]));
+                let _ = answered.send(flight_wait_over(
+                    Some(&ctx),
+                    &[json!({ "joinId": join_id })],
+                ));
             })
         };
         assert!(
@@ -3629,7 +3637,7 @@ mod tests {
             Err("launch_flight_begin:not-ready".to_string())
         );
         assert_eq!(
-            flight_wait_over(None, &[flight_key()]),
+            flight_wait_over(None, &[json!({ "joinId": "a".repeat(32) })]),
             Err("launch_flight_wait:not-ready".to_string())
         );
         assert_eq!(
@@ -3651,14 +3659,25 @@ mod tests {
         ];
         for args in &wrong_key {
             for ctx in [None, Some(&ctx)] {
-                for (op, over) in [
-                    ("launch_flight_begin", flight_begin_over as FlightOver),
-                    ("launch_flight_wait", flight_wait_over as FlightOver),
-                ] {
-                    let err = over(ctx, args).unwrap_err();
-                    assert_eq!(err, format!("{op}:bad-args"), "{args:?}");
-                    assert!(!err.contains(secret), "{args:?}");
-                }
+                let err = flight_begin_over(ctx, args).unwrap_err();
+                assert_eq!(err, "launch_flight_begin:bad-args", "{args:?}");
+                assert!(!err.contains(secret), "{args:?}");
+            }
+        }
+        let wrong_wait: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!(secret)],
+            vec![json!({})],
+            vec![json!({ "joinId": 7 })],
+            // The key is no longer a wait's argument (88.3 WR-13): a wait is bound to its join, not to a key.
+            vec![flight_key()],
+            vec![json!({ "joinId": "a".repeat(32) }), json!(secret)],
+        ];
+        for args in &wrong_wait {
+            for ctx in [None, Some(&ctx)] {
+                let err = flight_wait_over(ctx, args).unwrap_err();
+                assert_eq!(err, "launch_flight_wait:bad-args", "{args:?}");
+                assert!(!err.contains(secret), "{args:?}");
             }
         }
         // An unknown key and a name the crate bounds (empty, a path separator) are the crate's to refuse, which needs the context.
@@ -3667,14 +3686,19 @@ mod tests {
             json!({ "runner": "steam", "appName": "" }),
             json!({ "runner": "a/b", "appName": secret }),
         ] {
-            for (op, over) in [
-                ("launch_flight_begin", flight_begin_over as FlightOver),
-                ("launch_flight_wait", flight_wait_over as FlightOver),
-            ] {
-                let err = over(Some(&ctx), std::slice::from_ref(&bad)).unwrap_err();
-                assert_eq!(err, format!("{op}:bad-args"));
-                assert!(!err.contains(secret));
-            }
+            let err = flight_begin_over(Some(&ctx), std::slice::from_ref(&bad)).unwrap_err();
+            assert_eq!(err, "launch_flight_begin:bad-args");
+            assert!(!err.contains(secret));
+        }
+        // A join id of the wrong shape and an unknown key are the crate's to refuse.
+        for bad in [
+            json!({ "joinId": secret }),
+            json!({ "joinId": "A".repeat(32) }),
+            json!({ "joinId": "a".repeat(32), "runner": secret }),
+        ] {
+            let err = flight_wait_over(Some(&ctx), &[bad]).unwrap_err();
+            assert_eq!(err, "launch_flight_wait:bad-args");
+            assert!(!err.contains(secret));
         }
         assert!(ctx.flights.is_empty(), "no refused call led a flight");
 

@@ -20,8 +20,9 @@
 //!   the guard lives in a side table under an opaque [`FlightId`] the crate minted, and
 //!   [`LaunchFlights::release_owned_by_sidecar`] drops every one of them when the sidecar goes away, so their
 //!   joiners answer `abandoned` and nothing waits forever (Pitfall 8). A `begin` that answers `join` parks that
-//!   join for the `wait` that follows it, so a leader that settles between the two calls still gives the joiner
-//!   its value (88.3 WR-07).
+//!   join under an opaque [`JoinId`] and answers the id; the `wait` takes it by id, so a leader that settles
+//!   between the two calls still gives the joiner its value (88.3 WR-07) and a joiner can only ever take the join
+//!   its own `begin` made, never another flight's (88.3 WR-13).
 //!
 //! The table holds a value, not a status: what a leader settles is up to its caller.
 
@@ -80,15 +81,24 @@ pub struct LaunchFlights {
     /// The guards of flights a leader outside Rust holds, by flight id. Kept beside `Inner` (not in it): a guard
     /// holds an `Arc<Inner>`, so a guard inside `Inner` would be a reference cycle.
     owned: Arc<Mutex<HashMap<String, FlightGuard>>>,
-    /// The joins a sidecar `begin` answered `join` to, by key, taken by the `wait` that follows it. A joiner is
-    /// bound to the flight it joined at `begin`, so a leader that settles between the two calls still gives it
-    /// its value instead of `abandoned` (88.3 WR-07). Receivers only (no guard), so no cycle with `Inner`.
-    parked: Arc<Mutex<HashMap<String, Vec<FlightJoin>>>>,
-    /// Feeds the flight ids.
+    /// The joins a sidecar `begin` answered `join` to, by the [`JoinId`] it answered, taken by the `wait` that
+    /// names that id. A joiner is bound to the flight it joined at `begin`, so a leader that settles between the two
+    /// calls still gives it its value instead of `abandoned` (88.3 WR-07), and no other joiner can take it (88.3
+    /// WR-13). Receivers only (no guard), so no cycle with `Inner`.
+    parked: Arc<Mutex<HashMap<String, Parked>>>,
+    /// Feeds the flight and join ids.
     minted: Arc<AtomicU64>,
 }
 
-/// How many joins one key parks. A sidecar that begins a join and never waits cannot grow the table.
+/// A join waiting for its `wait`: the key it joined (for the per-key cap), its order, and the join itself.
+struct Parked {
+    key: String,
+    seq: u64,
+    join: FlightJoin,
+}
+
+/// How many joins one key parks. A sidecar that begins a join and never waits cannot grow the table: the oldest
+/// join of the key is dropped (its `wait`, if it ever comes, answers `abandoned`).
 const PARKED_PER_KEY: usize = 64;
 
 /// The opaque handle of a flight a leader outside Rust holds: 32 lowercase hex digits the crate minted, never
@@ -109,23 +119,44 @@ impl FlightId {
         &self.0
     }
 
-    /// Two hashes under the process's random hasher keys, mixed with a counter, the clock and the pid. Opaque and
-    /// unrepeated, which is all an id here needs to be (the peer is the sidecar the shell spawned).
     fn mint(counter: u64) -> FlightId {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let mut text = String::with_capacity(32);
-        for round in 0..2u64 {
-            let mut hasher = RandomState::new().build_hasher();
-            hasher.write_u64(counter);
-            hasher.write_u64(round);
-            hasher.write_u128(nanos);
-            hasher.write_u32(std::process::id());
-            text.push_str(&format!("{:016x}", hasher.finish()));
-        }
-        FlightId(text)
+        FlightId(mint_text(counter))
     }
+}
+
+/// The opaque handle of a parked join, minted at a `begin` that answered `join` and taken by the one `wait` that
+/// names it: 32 lowercase hex digits, never derived from the key, and distinct from every [`FlightId`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinId(String);
+
+impl JoinId {
+    /// Whether `text` has the shape of a minted id. A wrong shape is refused at the edge; a right shape that was
+    /// never minted (or was already taken) waits on nothing and answers `abandoned`.
+    pub fn parse(text: &str) -> Option<JoinId> {
+        FlightId::parse(text).map(|id| JoinId(id.0))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Two hashes under the process's random hasher keys, mixed with a counter, the clock and the pid. Opaque and
+/// unrepeated, which is all an id here needs to be (the peer is the sidecar the shell spawned).
+fn mint_text(counter: u64) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut text = String::with_capacity(32);
+    for round in 0..2u64 {
+        let mut hasher = RandomState::new().build_hasher();
+        hasher.write_u64(counter);
+        hasher.write_u64(round);
+        hasher.write_u128(nanos);
+        hasher.write_u32(std::process::id());
+        text.push_str(&format!("{:016x}", hasher.finish()));
+    }
+    text
 }
 
 /// What [`LaunchFlights::begin_owned`] decided.
@@ -133,8 +164,8 @@ impl FlightId {
 pub enum Begin {
     /// Nothing was in flight for the key: the caller leads, and ends the flight with this id.
     Lead(FlightId),
-    /// A launch is in flight: the caller waits for its result.
-    Join,
+    /// A launch is in flight: the caller waits for its result with this id.
+    Join(JoinId),
 }
 
 /// What [`LaunchFlights::enter`] decided.
@@ -186,15 +217,31 @@ impl LaunchFlights {
     pub fn begin_owned(&self, runner: &str, app_name: &str) -> Begin {
         match self.enter(runner, app_name) {
             Enter::Join(join) => {
+                let key = LaunchFlights::key_of(runner, app_name);
+                let counter = self.minted.fetch_add(1, Ordering::SeqCst);
+                let id = JoinId(mint_text(counter));
                 let mut parked = lock(&self.parked);
-                let queue = parked
-                    .entry(LaunchFlights::key_of(runner, app_name))
-                    .or_default();
-                if queue.len() >= PARKED_PER_KEY {
-                    queue.remove(0);
+                let held = parked.values().filter(|p| p.key == key).count();
+                if held >= PARKED_PER_KEY {
+                    // The oldest join of this key goes.
+                    let oldest = parked
+                        .iter()
+                        .filter(|(_, p)| p.key == key)
+                        .min_by_key(|(_, p)| p.seq)
+                        .map(|(id, _)| id.clone());
+                    if let Some(oldest) = oldest {
+                        parked.remove(&oldest);
+                    }
                 }
-                queue.push(join);
-                Begin::Join
+                parked.insert(
+                    id.as_str().to_string(),
+                    Parked {
+                        key,
+                        seq: counter,
+                        join,
+                    },
+                );
+                Begin::Join(id)
             }
             Enter::Lead(guard) => {
                 let id = FlightId::mint(self.minted.fetch_add(1, Ordering::SeqCst));
@@ -204,39 +251,20 @@ impl LaunchFlights {
         }
     }
 
-    /// The joiner half for a key led by anyone (the funnel or a leader outside Rust): the leader's value,
-    /// [`ABANDONED`] when it ended without one or when nothing is in flight and no join is parked (the leader had
-    /// already ended, so its value is gone), or [`SHUTDOWN`]. A wait that follows a [`LaunchFlights::begin_owned`]
-    /// answer of `Join` takes the join that call parked, so it waits on the flight the begin joined even when that
-    /// leader settles before this call arrives.
+    /// The joiner half: waits on the join a [`LaunchFlights::begin_owned`] answer of `Join(id)` parked, so it waits
+    /// on exactly the flight that `begin` joined (the funnel's or a leader outside Rust's), even when that leader
+    /// settles before this call arrives. Answers the leader's value, [`ABANDONED`] when it ended without one, or
+    /// [`SHUTDOWN`]. An id that holds nothing (never minted, already waited on, dropped by the per-key cap or at
+    /// sidecar EOF) answers [`ABANDONED`]: another flight's value is never handed over for it (88.3 WR-13).
     ///
     /// The lookup runs when this is called, not when the future is first polled: a caller that calls it and awaits
-    /// later still joins the flight that was in flight at the call.
+    /// later still holds the join taken at the call.
     pub fn wait<'a>(
         &self,
-        runner: &str,
-        app_name: &str,
+        join_id: &JoinId,
         shutdown: &'a Shutdown,
     ) -> impl std::future::Future<Output = Result<Value, &'static str>> + 'a {
-        let key = LaunchFlights::key_of(runner, app_name);
-        // The join `begin` answered, if one is parked: the flight it joined, even if that leader has since ended.
-        let parked = {
-            let mut parked = lock(&self.parked);
-            let taken = parked
-                .get_mut(&key)
-                .and_then(|queue| (!queue.is_empty()).then(|| queue.remove(0)));
-            if parked.get(&key).is_some_and(Vec::is_empty) {
-                parked.remove(&key);
-            }
-            taken
-        };
-        let join = parked.or_else(|| {
-            lock(&self.inner.entries)
-                .get(&key)
-                .map(|existing| FlightJoin {
-                    result: existing.result.clone(),
-                })
-        });
+        let join = lock(&self.parked).remove(join_id.as_str()).map(|p| p.join);
         async move {
             match join {
                 Some(join) => join.wait(shutdown).await,
@@ -396,6 +424,13 @@ mod tests {
         assert!(flights.is_empty());
     }
 
+    fn join_id(flights: &LaunchFlights, runner: &str, app: &str) -> JoinId {
+        match flights.begin_owned(runner, app) {
+            Begin::Join(id) => id,
+            Begin::Lead(_) => panic!("expected to join {runner}:{app}"),
+        }
+    }
+
     #[tokio::test]
     async fn a_sidecar_flight_ends_with_its_id_only() {
         let flights = LaunchFlights::new();
@@ -404,8 +439,8 @@ mod tests {
             panic!("expected to lead");
         };
         assert!(FlightId::parse(id.as_str()).is_some());
-        assert_eq!(flights.begin_owned("steam", "480"), Begin::Join);
-        let waiter = flights.wait("steam", "480", &shutdown);
+        let joined = join_id(&flights, "steam", "480");
+        let waiter = flights.wait(&joined, &shutdown);
         assert!(flights.end(&id, json!(true)));
         assert_eq!(waiter.await, Ok(json!(true)));
         assert!(!flights.end(&id, json!(false)), "ended once");
@@ -419,18 +454,85 @@ mod tests {
         let Begin::Lead(id) = flights.begin_owned("steam", "480") else {
             panic!("expected to lead");
         };
-        assert_eq!(flights.begin_owned("steam", "480"), Begin::Join);
+        let joined = join_id(&flights, "steam", "480");
         // The leader settles between the joiner's `begin` and its `wait` (88.3 WR-07).
         assert!(flights.end(&id, json!(true)));
         assert!(flights.is_empty());
+        assert_eq!(flights.wait(&joined, &shutdown).await, Ok(json!(true)));
+        // The join was taken: the same id waits on nothing.
+        assert_eq!(flights.wait(&joined, &shutdown).await, Err(ABANDONED));
+    }
+
+    #[tokio::test]
+    async fn a_join_is_bound_to_its_flight_whatever_order_the_waits_arrive_in() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        // Joiner A joins F1, F1 ends, a new leader starts F2, joiner B joins F2 (88.3 WR-13).
+        let Begin::Lead(first) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead");
+        };
+        let a = join_id(&flights, "steam", "480");
+        assert!(flights.end(&first, json!("first")));
+        let Begin::Lead(second) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead again");
+        };
+        let b = join_id(&flights, "steam", "480");
+        assert!(flights.end(&second, json!("second")));
+        // B's wait reaches Rust before A's: each still hears its own flight.
+        assert_eq!(flights.wait(&b, &shutdown).await, Ok(json!("second")));
+        assert_eq!(flights.wait(&a, &shutdown).await, Ok(json!("first")));
+    }
+
+    #[tokio::test]
+    async fn a_stale_join_never_gives_a_later_joiner_its_value() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        let Begin::Lead(first) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead");
+        };
+        // A joiner whose `wait` is lost (a rejected call, a transport error).
+        let _lost = join_id(&flights, "steam", "480");
+        assert!(flights.end(&first, json!("stale")));
+        let Begin::Lead(second) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead again");
+        };
+        let current = join_id(&flights, "steam", "480");
+        assert!(flights.end(&second, json!("current")));
         assert_eq!(
-            flights.wait("steam", "480", &shutdown).await,
-            Ok(json!(true))
+            flights.wait(&current, &shutdown).await,
+            Ok(json!("current"))
         );
-        // The join was taken: a wait with no begin before it finds nothing in flight.
+    }
+
+    #[tokio::test]
+    async fn an_id_that_holds_nothing_waits_on_nothing() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        let Begin::Lead(_leader) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead");
+        };
+        // A well-shaped id nothing minted.
+        let forged = JoinId::parse(&"0".repeat(32)).expect("the shape is valid");
+        assert_eq!(flights.wait(&forged, &shutdown).await, Err(ABANDONED));
+        assert!(JoinId::parse("steam:480").is_none());
+    }
+
+    #[tokio::test]
+    async fn the_oldest_join_of_a_key_is_dropped_past_the_cap() {
+        let flights = LaunchFlights::new();
+        let shutdown = Shutdown::new();
+        let Begin::Lead(id) = flights.begin_owned("steam", "480") else {
+            panic!("expected to lead");
+        };
+        let ids: Vec<JoinId> = (0..=PARKED_PER_KEY)
+            .map(|_| join_id(&flights, "steam", "480"))
+            .collect();
+        assert!(flights.end(&id, json!(true)));
+        assert_eq!(flights.wait(&ids[0], &shutdown).await, Err(ABANDONED));
+        assert_eq!(flights.wait(&ids[1], &shutdown).await, Ok(json!(true)));
         assert_eq!(
-            flights.wait("steam", "480", &shutdown).await,
-            Err(ABANDONED)
+            flights.wait(&ids[PARKED_PER_KEY], &shutdown).await,
+            Ok(json!(true))
         );
     }
 
@@ -441,13 +543,10 @@ mod tests {
         let Begin::Lead(id) = flights.begin_owned("steam", "480") else {
             panic!("expected to lead");
         };
-        assert_eq!(flights.begin_owned("steam", "480"), Begin::Join);
+        let joined = join_id(&flights, "steam", "480");
         assert!(flights.end(&id, json!(true)));
         assert_eq!(flights.release_owned_by_sidecar(), 0);
-        assert_eq!(
-            flights.wait("steam", "480", &shutdown).await,
-            Err(ABANDONED)
-        );
+        assert_eq!(flights.wait(&joined, &shutdown).await, Err(ABANDONED));
     }
 
     #[test]

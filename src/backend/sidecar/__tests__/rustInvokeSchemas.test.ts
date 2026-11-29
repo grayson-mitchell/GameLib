@@ -212,30 +212,41 @@ describe('rustInvokeArgs', () => {
     }
   })
 
-  it('accepts the launch_flight_* keys and end message and rejects drift (Phase 88.3 plan 11)', () => {
+  it('accepts the launch_flight_* keys, the wait join id and the end message and rejects drift (Phase 88.3 plan 11)', () => {
     const key = { runner: 'steam', appName: '480' }
-    for (const channel of [
-      RUST_LAUNCH_FLIGHT_BEGIN,
-      RUST_LAUNCH_FLIGHT_WAIT
-    ] as const) {
-      const schema = rustInvokeArgs[channel]
-      expect(schema.safeParse([key]).success).toBe(true)
-      expect(
-        schema.safeParse([{ runner: 'legendary', appName: 'alpha' }]).success
-      ).toBe(true)
-      for (const bad of [
-        [],
-        [{}],
-        [{ runner: 'steam' }],
-        [{ appName: '480' }],
-        [{ ...key, runner: 7 }],
-        [{ ...key, appName: 480 }],
-        [{ ...key, extra: 1 }],
-        ['steam:480'],
-        [key, {}]
-      ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
+    const begin = rustInvokeArgs[RUST_LAUNCH_FLIGHT_BEGIN]
+    expect(begin.safeParse([key]).success).toBe(true)
+    expect(
+      begin.safeParse([{ runner: 'legendary', appName: 'alpha' }]).success
+    ).toBe(true)
+    for (const bad of [
+      [],
+      [{}],
+      [{ runner: 'steam' }],
+      [{ appName: '480' }],
+      [{ ...key, runner: 7 }],
+      [{ ...key, appName: 480 }],
+      [{ ...key, extra: 1 }],
+      ['steam:480'],
+      [key, {}]
+    ]) {
+      expect(begin.safeParse(bad).success).toBe(false)
+    }
+    // The wait names the join a begin answered (88.3 WR-13), never a key.
+    const wait = rustInvokeArgs[RUST_LAUNCH_FLIGHT_WAIT]
+    const joinId = 'b'.repeat(32)
+    expect(wait.safeParse([{ joinId }]).success).toBe(true)
+    for (const bad of [
+      [],
+      [{}],
+      [{ joinId: 7 }],
+      [{ joinId, extra: 1 }],
+      [key],
+      [{ ...key, joinId }],
+      [joinId],
+      [{ joinId }, {}]
+    ]) {
+      expect(wait.safeParse(bad).success).toBe(false)
     }
     const end = rustInvokeArgs[RUST_LAUNCH_FLIGHT_END]
     const flightId = 'a'.repeat(32)

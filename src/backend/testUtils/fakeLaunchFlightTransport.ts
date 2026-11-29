@@ -1,9 +1,10 @@
 /**
  * A fake of the Rust single-flight table behind the three launch-flight channels (88.3-18), for the tests that need a
  * `LaunchFlights` without a shell: `createRustLaunchFlights` over `transport()` joins this table the way the boot's glue joins
- * `gamelib-launch`'s. It models the reply shapes 88.3-11 pinned: `begin` answers `{ lead }` or `{ join: true }` (decided
- * synchronously, as Rust decides under one lock), `wait` answers the leader's value or `abandoned` (and `abandoned` at once for
- * a key nobody leads), `end` answers a boolean. `releaseAtSidecarEof()` answers every waiter `abandoned` and frees every key;
+ * `gamelib-launch`'s. It models the reply shapes 88.3-11 and 88.3 WR-13 pinned: `begin` answers `{ lead }` or `{ join: <joinId> }`
+ * (decided synchronously, as Rust decides under one lock; the join is parked under the id), `wait` takes `{ joinId }` and answers the
+ * value of the flight that join belongs to, or `abandoned` at once for an id that holds no join (already taken, or cleared at sidecar
+ * EOF), `end` answers a boolean. `releaseAtSidecarEof()` answers every waiter `abandoned` and frees every key;
  * `shutdown()` rejects every waiter with `launch_flight_wait:shutdown`. No timer, no handle: every settle is a promise.
  * Plain object, no jest APIs.
  */
@@ -30,6 +31,7 @@ export interface FakeLaunchFlightTransport {
 export function createFakeLaunchFlightTransport(): FakeLaunchFlightTransport {
   const byKey = new Map<string, Flight>()
   const byId = new Map<string, Flight>()
+  const joins = new Map<string, Flight>()
   const sent: { channel: string; args: unknown[] }[] = []
   let counter = 0
 
@@ -42,7 +44,12 @@ export function createFakeLaunchFlightTransport(): FakeLaunchFlightTransport {
     switch (channel) {
       case 'launch_flight_begin': {
         const key = keyOf(args[0])
-        if (byKey.has(key)) return Promise.resolve({ join: true })
+        const existing = byKey.get(key)
+        if (existing) {
+          const joinId = `${(++counter).toString(16).padStart(32, '0')}`
+          joins.set(joinId, existing)
+          return Promise.resolve({ join: joinId })
+        }
         let settle!: Flight['settle']
         const settled = new Promise<
           { value: unknown } | { shutdown: true } | null
@@ -54,8 +61,10 @@ export function createFakeLaunchFlightTransport(): FakeLaunchFlightTransport {
         return Promise.resolve({ lead: id })
       }
       case 'launch_flight_wait': {
-        const flight = byKey.get(keyOf(args[0]))
+        const { joinId } = args[0] as { joinId: string }
+        const flight = joins.get(joinId)
         if (!flight) return Promise.resolve('abandoned')
+        joins.delete(joinId)
         return flight.settled.then((answer) => {
           if (answer === null) return 'abandoned'
           if ('shutdown' in answer) {
@@ -96,6 +105,7 @@ export function createFakeLaunchFlightTransport(): FakeLaunchFlightTransport {
       const flights = [...byKey.values()]
       byKey.clear()
       byId.clear()
+      joins.clear()
       for (const flight of flights) flight.settle(null)
     },
     shutdown: () => {

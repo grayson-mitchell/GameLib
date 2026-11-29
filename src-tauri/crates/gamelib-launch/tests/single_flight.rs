@@ -39,7 +39,7 @@ use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::Platform;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::funnel::flights::{Begin, Enter, FlightGuard, FlightId, LaunchFlights};
+use gamelib_launch::funnel::flights::{Begin, Enter, FlightGuard, FlightId, JoinId, LaunchFlights};
 use gamelib_launch::funnel::shell::testing::RecordingShell;
 use gamelib_launch::funnel::steps::testing::RecordingSteps;
 use gamelib_launch::funnel::testing::Tape;
@@ -891,7 +891,14 @@ fn two_keys_never_join() {
 fn sidecar_lead(ctx: &LaunchCtx, runner: &str, app: &str) -> FlightId {
     match ctx.flights.begin_owned(runner, app) {
         Begin::Lead(id) => id,
-        Begin::Join => panic!("expected to lead {runner}:{app}"),
+        Begin::Join(_) => panic!("expected to lead {runner}:{app}"),
+    }
+}
+
+fn sidecar_join(ctx: &LaunchCtx, runner: &str, app: &str) -> JoinId {
+    match ctx.flights.begin_owned(runner, app) {
+        Begin::Join(id) => id,
+        Begin::Lead(_) => panic!("expected to join {runner}:{app}"),
     }
 }
 
@@ -917,13 +924,10 @@ fn a_sidecar_leader_is_joined_by_a_funnel_play_and_both_get_its_result() {
             }
         });
         // And a sidecar joiner waits for the same flight.
+        let joined = sidecar_join(&ctx, "legendary", "alpha");
         let waiter = tokio::spawn({
             let ctx = ctx.clone();
-            async move {
-                ctx.flights
-                    .wait("legendary", "alpha", &ctx.engine.shutdown)
-                    .await
-            }
+            async move { ctx.flights.wait(&joined, &ctx.engine.shutdown).await }
         });
         settle_tasks().await;
         assert_eq!(
@@ -964,14 +968,10 @@ fn a_funnel_leader_is_joined_by_a_sidecar_wait() {
         settle_tasks().await;
         assert_eq!(ctx.flights.len(), 1);
         // A sidecar begin of the funnel's key joins; it does not lead a second launch.
-        assert_eq!(ctx.flights.begin_owned("legendary", "alpha"), Begin::Join);
+        let joined = sidecar_join(&ctx, "legendary", "alpha");
         let waiter = tokio::spawn({
             let ctx = ctx.clone();
-            async move {
-                ctx.flights
-                    .wait("legendary", "alpha", &ctx.engine.shutdown)
-                    .await
-            }
+            async move { ctx.flights.wait(&joined, &ctx.engine.shutdown).await }
         });
         settle_tasks().await;
         hooks.finish(0, true);
@@ -993,7 +993,7 @@ fn a_forged_flight_id_releases_nothing() {
         assert!(!ctx.flights.end(&forged, json!(true)));
         assert!(FlightId::parse("steam:480").is_none());
         assert_eq!(ctx.flights.len(), 1, "the real flight is still held");
-        assert_eq!(ctx.flights.begin_owned("steam", "480"), Begin::Join);
+        let _ = sidecar_join(&ctx, "steam", "480");
 
         // Ending it once releases it; the id is then stale and releases nothing, a successor's flight included.
         assert!(ctx.flights.end(&real, json!(true)));
@@ -1020,18 +1020,14 @@ fn releasing_sidecar_flights_answers_their_joiners_abandoned() {
             .into_iter()
             .map(|app| {
                 let ctx = ctx.clone();
-                tokio::spawn(
-                    async move { ctx.flights.wait("steam", app, &ctx.engine.shutdown).await },
-                )
+                let joined = sidecar_join(&ctx, "steam", app);
+                tokio::spawn(async move { ctx.flights.wait(&joined, &ctx.engine.shutdown).await })
             })
             .collect();
+        let other_join = sidecar_join(&ctx, "legendary", "alpha");
         let other = tokio::spawn({
             let ctx = ctx.clone();
-            async move {
-                ctx.flights
-                    .wait("legendary", "alpha", &ctx.engine.shutdown)
-                    .await
-            }
+            async move { ctx.flights.wait(&other_join, &ctx.engine.shutdown).await }
         });
         settle_tasks().await;
 
@@ -1067,7 +1063,7 @@ fn steam_and_runner_keys_never_join() {
         let steam = sidecar_lead(&ctx, "steam", "480");
         let other = sidecar_lead(&ctx, "legendary", "480");
         assert_eq!(ctx.flights.len(), 2);
-        assert_eq!(ctx.flights.begin_owned("steam", "480"), Begin::Join);
+        let _ = sidecar_join(&ctx, "steam", "480");
         assert!(ctx.flights.end(&other, json!(1)));
         assert_eq!(ctx.flights.len(), 1, "ending one key leaves the other");
         assert!(ctx.flights.end(&steam, json!(2)));
@@ -1108,24 +1104,36 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
     let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
     runtime().block_on(async {
         let key = json!({ "runner": "steam", "appName": "480" });
-        let led = gamelib_launch::dispatch("launch_flight_begin", std::slice::from_ref(&key), &ctx)
-            .await
-            .unwrap();
+        let begin = |ctx: LaunchCtx, key: serde_json::Value| async move {
+            gamelib_launch::dispatch("launch_flight_begin", &[key], &ctx)
+                .await
+                .unwrap()
+        };
+        let led = begin(ctx.clone(), key.clone()).await;
         let id = led["lead"]
             .as_str()
             .expect("a leader gets an id")
             .to_string();
         assert_eq!(id.len(), 32);
-        assert_eq!(
-            gamelib_launch::dispatch("launch_flight_begin", std::slice::from_ref(&key), &ctx)
-                .await
-                .unwrap(),
-            json!({ "join": true })
-        );
+        // A join is answered with the id of the join it parked (88.3 WR-13).
+        let joined = begin(ctx.clone(), key.clone()).await;
+        let join_id = joined["join"]
+            .as_str()
+            .expect("a joiner gets a join id")
+            .to_string();
+        assert_eq!(join_id.len(), 32);
+        assert_ne!(join_id, id);
         let waiter = tokio::spawn({
             let ctx = ctx.clone();
-            let key = key.clone();
-            async move { gamelib_launch::dispatch("launch_flight_wait", &[key], &ctx).await }
+            let join_id = join_id.clone();
+            async move {
+                gamelib_launch::dispatch(
+                    "launch_flight_wait",
+                    &[json!({ "joinId": join_id })],
+                    &ctx,
+                )
+                .await
+            }
         });
         settle_tasks().await;
         let ended = gamelib_launch::dispatch(
@@ -1138,13 +1146,16 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
         assert_eq!(ended, json!(true));
         assert_eq!(waiter.await.unwrap().unwrap(), json!(true));
 
-        // Nothing in flight: a wait answers the fixed word, an end of the same id answers false.
-        assert_eq!(
-            gamelib_launch::dispatch("launch_flight_wait", std::slice::from_ref(&key), &ctx)
-                .await
-                .unwrap(),
-            json!("abandoned")
-        );
+        // The join was taken by that wait: the same id again, and an id nothing minted, answer the fixed word, and an end
+        // of the same flight id answers false.
+        for stale in [join_id.clone(), "0".repeat(32)] {
+            assert_eq!(
+                gamelib_launch::dispatch("launch_flight_wait", &[json!({ "joinId": stale })], &ctx)
+                    .await
+                    .unwrap(),
+                json!("abandoned")
+            );
+        }
         assert_eq!(
             gamelib_launch::dispatch(
                 "launch_flight_end",
@@ -1157,12 +1168,19 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
         );
 
         // A flight left held is released with the sidecar, and its waiter answers the fixed word.
-        gamelib_launch::dispatch("launch_flight_begin", std::slice::from_ref(&key), &ctx)
-            .await
-            .unwrap();
+        begin(ctx.clone(), key.clone()).await;
+        let joined = begin(ctx.clone(), key.clone()).await;
+        let join_id = joined["join"].as_str().unwrap().to_string();
         let waiter = tokio::spawn({
             let ctx = ctx.clone();
-            async move { gamelib_launch::dispatch("launch_flight_wait", &[key], &ctx).await }
+            async move {
+                gamelib_launch::dispatch(
+                    "launch_flight_wait",
+                    &[json!({ "joinId": join_id })],
+                    &ctx,
+                )
+                .await
+            }
         });
         settle_tasks().await;
         assert_eq!(ctx.flights.release_owned_by_sidecar(), 1);
@@ -1180,17 +1198,21 @@ fn the_flight_ops_drive_the_same_table_with_fixed_replies() {
                 json!({ "runner": "a:b", "appName": "c" }),
             ),
             (
-                "launch_flight_wait",
-                json!({ "runner": "a:b", "appName": "c" }),
-            ),
-            (
                 "launch_flight_begin",
                 json!({ "runner": "steam", "appName": "" }),
             ),
-            ("launch_flight_wait", json!({ "runner": "steam" })),
+            // A wait names a join, never a key (88.3 WR-13).
             (
                 "launch_flight_wait",
-                json!({ "runner": "steam", "appName": "1", "extra": 1 }),
+                json!({ "runner": "steam", "appName": "480" }),
+            ),
+            ("launch_flight_wait", json!({})),
+            ("launch_flight_wait", json!({ "joinId": "short" })),
+            ("launch_flight_wait", json!({ "joinId": "A".repeat(32) })),
+            ("launch_flight_wait", json!({ "joinId": 7 })),
+            (
+                "launch_flight_wait",
+                json!({ "joinId": "a".repeat(32), "extra": 1 }),
             ),
             (
                 "launch_flight_end",
@@ -1218,12 +1240,13 @@ fn a_sidecar_wait_ends_on_the_shutdown_token() {
     let ctx = ctx_over(&rig, Arc::new(GateHooks::new(facts_json(), None)));
     runtime().block_on(async {
         let _id = sidecar_lead(&ctx, "steam", "480");
+        let joined = sidecar_join(&ctx, "steam", "480");
         let waiter = tokio::spawn({
             let ctx = ctx.clone();
             async move {
                 gamelib_launch::dispatch(
                     "launch_flight_wait",
-                    &[json!({ "runner": "steam", "appName": "480" })],
+                    &[json!({ "joinId": joined.as_str() })],
                     &ctx,
                 )
                 .await

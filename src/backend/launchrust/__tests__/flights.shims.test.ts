@@ -38,6 +38,7 @@ function recordingDeps(reply: unknown): { deps: RustInvokeDeps; sent: Sent[] } {
 }
 
 const KEY = { runner: 'steam', appName: '999005' }
+const JOIN = { joinId: 'ab' }
 
 describe('the three flight shims', () => {
   it('launchFlightBegin sends exactly [RUST_LAUNCH_FLIGHT_BEGIN, [key]] and answers untouched', async () => {
@@ -47,10 +48,10 @@ describe('the three flight shims', () => {
     expect(RUST_LAUNCH_FLIGHT_BEGIN).toBe('launch_flight_begin')
   })
 
-  it('launchFlightWait sends exactly [RUST_LAUNCH_FLIGHT_WAIT, [key]] and answers untouched', async () => {
+  it('launchFlightWait sends exactly [RUST_LAUNCH_FLIGHT_WAIT, [join]] and answers untouched', async () => {
     const { deps: d, sent } = recordingDeps(true)
-    await expect(launchFlightWait(d, KEY)).resolves.toBe(true)
-    expect(sent).toEqual([{ channel: RUST_LAUNCH_FLIGHT_WAIT, args: [KEY] }])
+    await expect(launchFlightWait(d, JOIN)).resolves.toBe(true)
+    expect(sent).toEqual([{ channel: RUST_LAUNCH_FLIGHT_WAIT, args: [JOIN] }])
     expect(RUST_LAUNCH_FLIGHT_WAIT).toBe('launch_flight_wait')
   })
 
@@ -67,8 +68,11 @@ describe('the three flight shims', () => {
       rustInvokeArgs[RUST_LAUNCH_FLIGHT_BEGIN].safeParse([KEY]).success
     ).toBe(true)
     expect(
-      rustInvokeArgs[RUST_LAUNCH_FLIGHT_WAIT].safeParse([KEY]).success
+      rustInvokeArgs[RUST_LAUNCH_FLIGHT_WAIT].safeParse([JOIN]).success
     ).toBe(true)
+    expect(
+      rustInvokeArgs[RUST_LAUNCH_FLIGHT_WAIT].safeParse([KEY]).success
+    ).toBe(false)
     expect(
       rustInvokeArgs[RUST_LAUNCH_FLIGHT_END].safeParse([
         { flightId: 'ab', result: { rejected: true } }
@@ -112,6 +116,70 @@ describe('createRustLaunchFlights', () => {
     expect(fake.sent[1]?.args).toEqual([
       { flightId: expect.any(String), result: true }
     ])
+  })
+
+  it('a joiner waits with the join id its own begin answered, and that begin is the call before its wait', async () => {
+    const { fake, flights } = build()
+    let release!: (v: string) => void
+    const lead = flights.singleFlightLaunch(
+      'steam',
+      '1',
+      jest.fn(),
+      () => new Promise<string>((resolve) => (release = resolve))
+    )
+    const joiner = flights.singleFlightLaunch(
+      'steam',
+      '1',
+      jest.fn(),
+      jest.fn()
+    )
+    await new Promise(setImmediate)
+    release('done')
+    await expect(lead).resolves.toBe('done')
+    await expect(joiner).resolves.toBe('done')
+    const begins = fake.sent.filter(
+      (s) => s.channel === RUST_LAUNCH_FLIGHT_BEGIN
+    )
+    const waits = fake.sent.filter((s) => s.channel === RUST_LAUNCH_FLIGHT_WAIT)
+    expect(begins).toHaveLength(2)
+    expect(waits).toEqual([
+      {
+        channel: RUST_LAUNCH_FLIGHT_WAIT,
+        args: [{ joinId: expect.any(String) }]
+      }
+    ])
+  })
+
+  it('a joiner that begins after its flight ended and a later flight began hears its own flight (88.3 WR-13)', async () => {
+    const { fake } = build()
+    const call = fake.deps.requestRustInvoke
+    // F1 leads, joiner A joins it (begin only), F1 ends; F2 leads, joiner B joins it and its wait arrives before A's.
+    const begin = (key: unknown) =>
+      call(RUST_LAUNCH_FLIGHT_BEGIN, [key] as never) as Promise<{
+        lead?: string
+        join?: string
+      }>
+    const k = { runner: 'steam', appName: '5' }
+    const f1 = await begin(k)
+    const a = await begin(k)
+    await call(RUST_LAUNCH_FLIGHT_END, [
+      { flightId: f1.lead, result: 'first' }
+    ] as never)
+    const f2 = await begin(k)
+    const b = await begin(k)
+    await call(RUST_LAUNCH_FLIGHT_END, [
+      { flightId: f2.lead, result: 'second' }
+    ] as never)
+    await expect(
+      launchFlightWait(fake.deps, { joinId: b.join as string })
+    ).resolves.toBe('second')
+    await expect(
+      launchFlightWait(fake.deps, { joinId: a.join as string })
+    ).resolves.toBe('first')
+    // A wait of an id already taken, or never minted, holds nothing.
+    await expect(
+      launchFlightWait(fake.deps, { joinId: a.join as string })
+    ).resolves.toBe('abandoned')
   })
 
   it('runs the leader once and gives its value to every joiner, calling onJoin per joiner', async () => {

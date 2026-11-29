@@ -13,14 +13,21 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * 90.2 moves it into Rust. The three shims are one returned typed call each (D-06); the schedule in `engineWineShimSchedule.test.ts`
  * pins that and the phase that deletes them.
  *
- * Reply shapes (88.3-11): `begin` answers `{ lead: <flightId> }` or `{ join: true }`; `wait` answers the leader's settled value
- * verbatim or the string `abandoned`, and rejects with `launch_flight_wait:shutdown` when the app shuts down; `end` answers a boolean.
+ * Reply shapes (88.3-11, 88.3 WR-13): `begin` answers `{ lead: <flightId> }` or `{ join: <joinId> }`; `wait` takes `{ joinId }`, the
+ * id that `begin` answered, and answers the leader's settled value verbatim or the string `abandoned` (the join is bound to its
+ * flight by the id, so no other flight's value can reach a joiner), and rejects with `launch_flight_wait:shutdown` when the app shuts
+ * down; `end` answers a boolean.
  * Every shim answers `unknown` (the transport is untyped) and {@link createRustLaunchFlights} narrows.
  */
 
-/** The key of one flight, as the `launch_flight_begin` and `launch_flight_wait` zod schemas take it. */
+/** The key of one flight, as the `launch_flight_begin` zod schema takes it. */
 export type LaunchFlightKey = RustInvokeArgsOf<
   typeof RUST_LAUNCH_FLIGHT_BEGIN
+>[0]
+
+/** The join a joiner waits on, as the `launch_flight_wait` zod schema takes it: the id a `begin` answered. */
+export type LaunchFlightJoin = RustInvokeArgsOf<
+  typeof RUST_LAUNCH_FLIGHT_WAIT
 >[0]
 
 /** The flight a leader ends, as the `launch_flight_end` zod schema takes it. */
@@ -28,7 +35,7 @@ export type LaunchFlightEnd = RustInvokeArgsOf<typeof RUST_LAUNCH_FLIGHT_END>[0]
 
 /**
  * Leads the flight of `key`, or joins the one in flight. Resolves `{ lead: <flightId> }` (the caller now leads and must end it) or
- * `{ join: true }`, as `unknown`. A lookup, inside the 60 s bound. Rejects with Rust's category word when the call could not be made.
+ * `{ join: <joinId> }` (the caller waits on that id), as `unknown`. A lookup, inside the 60 s bound. Rejects with Rust's category word when the call could not be made.
  */
 export async function launchFlightBegin(
   deps: RustInvokeDeps,
@@ -38,16 +45,17 @@ export async function launchFlightBegin(
 }
 
 /**
- * Waits for the leader of `key` to settle. Resolves its value, or `abandoned` when the leader ended without one, was released at
- * sidecar EOF or is no longer in flight, as `unknown`. Rejects with `launch_flight_wait:shutdown` when the app shuts down. The call
+ * Waits for the leader of the flight the join `join` names to settle (the flight the `begin` that answered the id joined, even when
+ * that leader settled before this call arrived). Resolves its value, or `abandoned` when the leader ended without one, was released
+ * at sidecar EOF or the id holds no join, as `unknown`. Rejects with `launch_flight_wait:shutdown` when the app shuts down. The call
  * lasts as long as the leader's dispatch, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); it ends on the leader's settle,
  * the sidecar EOF release or the shutdown token, never on a timer of ours.
  */
 export async function launchFlightWait(
   deps: RustInvokeDeps,
-  key: LaunchFlightKey
+  join: LaunchFlightJoin
 ): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_FLIGHT_WAIT, [key])
+  return deps.requestRustInvoke(RUST_LAUNCH_FLIGHT_WAIT, [join])
 }
 
 /**
@@ -87,12 +95,15 @@ function isRejectedMarker(value: unknown): boolean {
   )
 }
 
-/** The lead id of a `begin` reply, or `null` for a join; any other shape is a reply Rust never sends. */
-function readBegin(reply: unknown): string | null {
+/** What a `begin` reply decided: the id the caller leads with, or the id of the join it waits on. */
+type BeginAnswer = { lead: string } | { join: string }
+
+/** The lead or join id of a `begin` reply; any other shape is a reply Rust never sends. */
+function readBegin(reply: unknown): BeginAnswer {
   if (typeof reply === 'object' && reply !== null) {
     const { lead, join } = reply as { lead?: unknown; join?: unknown }
-    if (typeof lead === 'string' && lead !== '') return lead
-    if (join === true) return null
+    if (typeof lead === 'string' && lead !== '') return { lead }
+    if (typeof join === 'string' && join !== '') return { join }
   }
   throw new Error('launch_flight_begin:bad-reply')
 }
@@ -142,6 +153,7 @@ export function createRustLaunchFlights(deps: {
 
   async function join<T>(
     key: LaunchFlightKey,
+    joinId: string,
     onJoin: () => void | Promise<void>
   ): Promise<T> {
     // A throwing or rejecting notifier must never reject the joiner.
@@ -150,7 +162,7 @@ export function createRustLaunchFlights(deps: {
       .catch(() => undefined)
     let answer: unknown
     try {
-      answer = await launchFlightWait(deps.transport(), key)
+      answer = await launchFlightWait(deps.transport(), { joinId })
     } catch (error) {
       if (
         String(error instanceof Error ? error.message : error).includes(
@@ -183,8 +195,10 @@ export function createRustLaunchFlights(deps: {
     run: () => Promise<T>
   ): Promise<T> {
     const key = { runner, appName }
-    const flightId = readBegin(await launchFlightBegin(deps.transport(), key))
-    return flightId === null ? join<T>(key, onJoin) : lead(key, flightId, run)
+    const decided = readBegin(await launchFlightBegin(deps.transport(), key))
+    return 'join' in decided
+      ? join<T>(key, decided.join, onJoin)
+      : lead(key, decided.lead, run)
   }
 
   return { singleFlightLaunch }

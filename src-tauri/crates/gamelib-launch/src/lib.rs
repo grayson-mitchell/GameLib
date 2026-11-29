@@ -26,7 +26,7 @@ pub use tokio_util::sync::CancellationToken;
 
 use builders::{env, known_fix_env, wrappers};
 use ctx::LaunchCtx;
-use funnel::flights::{self, Begin, FlightId};
+use funnel::flights::{self, Begin, FlightId, JoinId};
 use gamelib_knownfix::types::Runner;
 use gamelib_wine::tools::ToolsHost;
 use gamelib_wine::wine_cmd::env::{GameSettingsView, SetupEnvView};
@@ -137,7 +137,8 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         }
         // A leader outside the funnel (the TS Steam dispatch until 90.2) leads or joins the one single-flight table
         // (88.3-11, D-04). Arguments `[{ runner, appName }]`. Answers `{ lead: <flightId> }` when the caller now
-        // leads the key and must end it, or `{ join: true }` when a launch of the key is already in flight. One
+        // leads the key and must end it, or `{ join: <joinId> }` when a launch of the key is already in flight: the
+        // id names the join this call parked, and the joiner's `launch_flight_wait` takes it (88.3 WR-13). One
         // lock decides, so two calls never both lead.
         "launch_flight_begin" => {
             let [call @ Value::Object(_)] = args else {
@@ -147,7 +148,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             Ok(
                 match ctx.flights.begin_owned(&call.runner, &call.app_name) {
                     Begin::Lead(id) => serde_json::json!({ "lead": id.as_str() }),
-                    Begin::Join => serde_json::json!({ "join": true }),
+                    Begin::Join(id) => serde_json::json!({ "join": id.as_str() }),
                 },
             )
         }
@@ -161,20 +162,18 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             let id = FlightId::parse(&call.flight_id).ok_or_else(bad)?;
             Ok(Value::Bool(ctx.flights.end(&id, call.result)))
         }
-        // The joiner half. Arguments `[{ runner, appName }]`. Waits for the whole of the leader's dispatch (so its
-        // shim lists the channel as unbounded) and answers the leader's settled value, or the word `abandoned` when
-        // the leader ended without one, was released at sidecar EOF or is no longer in flight. The app shutdown
-        // answers `launch_flight_wait:shutdown`.
+        // The joiner half. Arguments `[{ joinId }]`: the id a `launch_flight_begin` answered `join` with. Waits for
+        // the whole of the flight that begin joined (so its shim lists the channel as unbounded) and answers the
+        // leader's settled value, or the word `abandoned` when the leader ended without one, was released at
+        // sidecar EOF, or the id holds no join (already waited on, dropped, never minted). The app shutdown answers
+        // `launch_flight_wait:shutdown`.
         "launch_flight_wait" => {
             let [call @ Value::Object(_)] = args else {
                 return Err(bad());
             };
-            let call = flight_key_arg(call).ok_or_else(bad)?;
-            match ctx
-                .flights
-                .wait(&call.runner, &call.app_name, &ctx.engine.shutdown)
-                .await
-            {
+            let call: FlightJoinArgs = serde_json::from_value(call.clone()).map_err(|_| bad())?;
+            let id = JoinId::parse(&call.join_id).ok_or_else(bad)?;
+            match ctx.flights.wait(&id, &ctx.engine.shutdown).await {
                 Ok(value) => Ok(value),
                 Err(flights::SHUTDOWN) => Err(format!("{op}:shutdown")),
                 Err(word) => Ok(Value::String(word.to_string())),
@@ -579,7 +578,7 @@ fn run_id(id: &str) -> bool {
     bounded_name(id) && !id.chars().any(|c| c == '/' || c == '\\' || c.is_control())
 }
 
-/// The object argument of `launch_flight_begin` and `launch_flight_wait`.
+/// The object argument of `launch_flight_begin`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct FlightKeyArgs {
@@ -594,6 +593,13 @@ struct FlightKeyArgs {
 fn flight_key_arg(call: &Value) -> Option<FlightKeyArgs> {
     let call: FlightKeyArgs = serde_json::from_value(call.clone()).ok()?;
     (run_id(&call.runner) && !call.runner.contains(':') && run_id(&call.app_name)).then_some(call)
+}
+
+/// The object argument of `launch_flight_wait`: the join id a `launch_flight_begin` answered.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FlightJoinArgs {
+    join_id: String,
 }
 
 /// The object argument of `launch_flight_end`.

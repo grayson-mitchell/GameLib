@@ -1672,14 +1672,15 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // Phase 88.3 (SVC-03, 88.3-11, D-04, D-19): a leader outside the funnel leads, joins and ends flights in the one Rust single-flight
-  // table. `launch_flight_begin` and `launch_flight_wait` take `[{ runner, appName }]`, one strict object: the key is two plain
-  // strings the crate bounds (it is a runner name or `steam`, never a path); `launch_flight_end` takes `[{ flightId, result }]`, the
+  // table. `launch_flight_begin` takes `[{ runner, appName }]`, one strict object: the key is two plain strings the crate bounds (it is a
+  // runner name or `steam`, never a path). `launch_flight_wait` takes `[{ joinId }]`, the opaque id a `begin` that joined answered
+  // (88.3 WR-13: the join is bound to its flight by the id, never by the key). `launch_flight_end` takes `[{ flightId, result }]`, the
   // opaque id Rust minted and the value every joiner receives (opaque to the generated decode, `x-rust-value`).
   [RUST_LAUNCH_FLIGHT_BEGIN]: z.tuple([
     z.object({ runner: z.string(), appName: z.string() }).strict()
   ]),
   [RUST_LAUNCH_FLIGHT_WAIT]: z.tuple([
-    z.object({ runner: z.string(), appName: z.string() }).strict()
+    z.object({ joinId: z.string() }).strict()
   ]),
   [RUST_LAUNCH_FLIGHT_END]: z.tuple([
     z
