@@ -51,6 +51,7 @@ import {
   noteAutoUpdateAttempt
 } from './autoUpdateAttempts'
 import { updateRegisteredSteamGame } from './updateNative'
+import { steamlibInstallClear } from './mirror/libraryShims'
 import { readAcfUpdateState } from './library/acfUpdateState'
 
 export default class SteamGame implements Game {
@@ -547,36 +548,18 @@ export default class SteamGame implements Game {
    * This is for cases where Steam's own uninstall dialog has already completed
    * but the in-memory state has not been reconciled via the focus ACF re-read.
    *
-   * The entry is intentionally KEPT (never this.deps.steamSession.libraryState.library.delete'd): removing it would
-   * orphan an owned game and drop badge-relevant fields (e.g. mac_arch:'32')
-   * during an i386-recovery forceUninstall, which — if a subsequent bottle
-   * reinstall does not complete — would leave the game permanently missing
-   * from both the in-memory library and the persisted store
-   * (GAP-18-06-FORCEUNINSTALL-ORPHAN). The spread onto `existing` preserves
-   * every other field. The mutated Map is persisted immediately to
-   * steamLibraryStore (GAP-17-BOTTLE-STORE-DIVERGENCE class) so the
-   * not-installed state cannot diverge on the next persist. When the appId is
-   * absent from the Map, no entry is fabricated and no push is made.
-   * Analog: gog/games.ts lines 1282-1288; keep-entry pattern: library.ts
-   * pollUninstallOnce() 'absent' branch (~1131-1144).
+   * The entry is intentionally KEPT: removing it would orphan an owned game
+   * and drop badge-relevant fields (e.g. mac_arch:'32') during an
+   * i386-recovery forceUninstall, which — if a subsequent bottle reinstall
+   * does not complete — would leave the game permanently missing from both
+   * the library and the persisted store (GAP-18-06-FORCEUNINSTALL-ORPHAN).
+   * The owner's `install_clear` op preserves every other field and fabricates
+   * no entry for an appId it does not hold (Phase 89).
    */
   async forceUninstall(): Promise<void> {
-    const existing = this.deps.steamSession.libraryState.library.get(this.appId)
-    if (existing) {
-      const updated: SteamGameInfo = {
-        ...existing,
-        is_installed: false,
-        install: {}
-      }
-      this.deps.steamSession.libraryState.library.set(this.appId, updated)
-      // GAP-17-BOTTLE-STORE-DIVERGENCE / GAP-18-06: persist immediately so the
-      // not-installed (badge-preserving) state is not lost on the next persist.
-      this.deps.stores.steam.steamLibraryStore.set(
-        'games',
-        Array.from(this.deps.steamSession.libraryState.library.values())
-      )
-      this.deps.sendFrontendMessage('pushGameToLibrary', updated)
-    }
+    // Phase 89 (D-01, D-10): the owner's `install_clear` op keeps the entry, marks it not installed with its install
+    // fields dropped, persists it and pushes it; this resolves once the reply is in the mirror.
+    await steamlibInstallClear(this.deps, this.appId)
     logInfo(
       `SteamGame: force-uninstalled appId ${this.appId} — kept in-memory library entry marked not-installed`,
       LogPrefix.Steam

@@ -296,7 +296,7 @@ async function uninstallBridgeGame(steamGame: SteamGame): Promise<ExecResult> {
       `SteamGame: uninstallBridgeGame could not resolve the bridge install location for appId ${steamGame.appId} — nothing to remove`,
       LogPrefix.Steam
     )
-    markBridgeGameUninstalled(steamGame)
+    await markBridgeGameUninstalled(steamGame)
     return { stdout: '', stderr: '' }
   }
 

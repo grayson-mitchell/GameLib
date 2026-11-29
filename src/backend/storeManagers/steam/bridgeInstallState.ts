@@ -1,4 +1,3 @@
-import type { SteamGameInfo } from 'common/types/steam'
 /**
  * Bridge install state lifted out of gameInstall (65-11, D-12 step 4): the DRM
  * signal / prescreen persistence and the installed/uninstalled library flips.
@@ -14,6 +13,10 @@ import {
   setBridgeSteamApiPrescreen,
   writeBridgeDrmVerdict
 } from './bridge/bridgeVerdict'
+import {
+  steamlibBridgeInstalled,
+  steamlibBridgeUninstalled
+} from './mirror/libraryShims'
 import type SteamGame from './games'
 
 /**
@@ -151,82 +154,37 @@ export function resolveBridgeGameInstallRoot(
 }
 
 /**
- * Directly flips is_installed:true for a completed bridge install —
- * mirrors library.ts's pollInstallOnce() 'installed'-branch shape
- * (`{ ...existing, is_installed: true, install: { install_path,
- * install_size, platform } }` + persist + pushGameToLibrary), since the
- * bridge path has no ACF poller that can observe completion (see the
- * deviation note in installBridgeGame above).
+ * Flips is_installed:true for a completed bridge install, since the bridge
+ * path has no ACF poller that can observe completion (see the deviation note
+ * in installBridgeGame). Phase 89 (D-01, D-10): the flip is the owner's
+ * `bridge_installed` op (`{ install_path, install_size: '', platform:
+ * 'Windows' }`, persisted and pushed to the renderer by Rust), and this
+ * resolves once its reply is in the mirror.
  */
-export function markBridgeGameInstalled(
+export async function markBridgeGameInstalled(
   steamGame: SteamGame,
   installPath: string
-): void {
-  const existing = steamGame.deps.steamSession.libraryState.library.get(
-    steamGame.appId
-  )
-  if (existing) {
-    const updated: SteamGameInfo = {
-      ...existing,
-      is_installed: true,
-      install: {
-        install_path: installPath,
-        install_size: '',
-        platform: 'Windows'
-      }
-    }
-    steamGame.deps.steamSession.libraryState.library.set(
-      steamGame.appId,
-      updated
-    )
-    steamGame.deps.stores.steam.steamLibraryStore.set(
-      'games',
-      Array.from(steamGame.deps.steamSession.libraryState.library.values())
-    )
-    steamGame.deps.sendFrontendMessage('pushGameToLibrary', updated)
-  }
+): Promise<void> {
+  await steamlibBridgeInstalled(steamGame.deps, steamGame.appId, installPath)
   // Quick 261029-mbi: no 'done' here. The install keeps going (shared
   // redists, DRM prefetch) and installBridgeGame sends the one final 'done';
   // an early one cleared "Finishing install…" and showed Play for a moment.
 }
 
 /**
- * Directly flips is_installed:false for a bridge uninstall — the bridge
- * bottle has no ACF poller either (uninstallBridgeGame below performs a
- * real, synchronous file removal, so this is the correct completion
- * signal, not an ACF observation). Mirrors forceUninstall()'s keep-entry
- * shape (never library.delete's the entry).
+ * Flips is_installed:false for a bridge uninstall — the bridge bottle has no
+ * ACF poller either (uninstallBridgeGame performs a real, synchronous file
+ * removal, so this is the correct completion signal, not an ACF
+ * observation). Keep-entry shape: the owner never deletes the entry.
  *
- * D-UAT-24-07 fold-in: also emits a gameStatusUpdate 'done', mirroring
- * markBridgeGameInstalled() above — without it, the frontend's
- * "Uninstalling" pill never clears even though the backend uninstall
- * succeeded. Emitted OUTSIDE the `if (existing)` guard (same placement as
- * markBridgeGameInstalled's) so the pill clears regardless of whether the
- * library entry happens to be present.
+ * Phase 89 (D-01, D-10): the flip is the owner's `bridge_uninstalled` op, and
+ * Rust also sends the `gameStatusUpdate` 'done' (D-UAT-24-07: without it the
+ * frontend's "Uninstalling" pill never clears even though the backend
+ * uninstall succeeded; it is sent whether or not the entry is present), so
+ * there is no TS status send here.
  */
-export function markBridgeGameUninstalled(steamGame: SteamGame): void {
-  const existing = steamGame.deps.steamSession.libraryState.library.get(
-    steamGame.appId
-  )
-  if (existing) {
-    const updated: SteamGameInfo = {
-      ...existing,
-      is_installed: false,
-      install: {}
-    }
-    steamGame.deps.steamSession.libraryState.library.set(
-      steamGame.appId,
-      updated
-    )
-    steamGame.deps.stores.steam.steamLibraryStore.set(
-      'games',
-      Array.from(steamGame.deps.steamSession.libraryState.library.values())
-    )
-    steamGame.deps.sendFrontendMessage('pushGameToLibrary', updated)
-  }
-  steamGame.deps.sendFrontendMessage('gameStatusUpdate', {
-    appName: steamGame.appId,
-    runner: 'steam',
-    status: 'done'
-  })
+export async function markBridgeGameUninstalled(
+  steamGame: SteamGame
+): Promise<void> {
+  await steamlibBridgeUninstalled(steamGame.deps, steamGame.appId)
 }

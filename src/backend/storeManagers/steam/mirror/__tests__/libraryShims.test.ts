@@ -4,12 +4,24 @@
  * What Rust does with each op is pinned by the owner's goldens, not here.
  */
 import type { SteamGameInfo } from 'common/types/steam'
-import { RUST_STEAMLIB_RESUME } from 'common/types/sidecarTransport'
+import {
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_INSTALL_CLEAR,
+  RUST_STEAMLIB_RESUME,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE
+} from 'common/types/sidecarTransport'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { nextSteamLibraryTestRev } from 'backend/testUtils/steamLibrarySeed'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createSteamLibraryState } from '../../state'
-import { steamlibResume } from '../libraryShims'
+import {
+  steamlibBridgeInstalled,
+  steamlibBridgeUninstalled,
+  steamlibInstallClear,
+  steamlibResume,
+  steamlibUninstallObserve
+} from '../libraryShims'
 import { logWarning } from 'backend/logger'
 
 jest.mock('backend/logger', () => ({
@@ -140,5 +152,92 @@ describe('steamlibResume', () => {
     expect(jest.mocked(logWarning).mock.calls[0]?.[0]).toContain(
       RUST_STEAMLIB_RESUME
     )
+  })
+})
+
+describe('the install-group shims', () => {
+  test('steamlibInstallClear sends the appId and applies the reply', async () => {
+    const { fake, mirror, deps } = setup()
+    const entry = game('10', { is_installed: false, install: {} })
+    fake.reply(RUST_STEAMLIB_INSTALL_CLEAR, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry
+    }))
+    await steamlibInstallClear(deps, '10')
+    expect(fake.calls).toEqual([
+      { channel: RUST_STEAMLIB_INSTALL_CLEAR, args: [{ appId: '10' }] }
+    ])
+    expect(mirror.get('10')).toEqual(entry)
+  })
+
+  test('steamlibBridgeInstalled sends the install path and applies the reply', async () => {
+    const { fake, mirror, deps } = setup()
+    const entry = game('10', { is_installed: true })
+    fake.reply(RUST_STEAMLIB_BRIDGE_INSTALLED, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry
+    }))
+    await steamlibBridgeInstalled(deps, '10', '/b/common/Game')
+    expect(fake.calls).toEqual([
+      {
+        channel: RUST_STEAMLIB_BRIDGE_INSTALLED,
+        args: [{ appId: '10', installPath: '/b/common/Game' }]
+      }
+    ])
+    expect(mirror.get('10')?.is_installed).toBe(true)
+  })
+
+  test('steamlibBridgeUninstalled sends the appId and applies the reply', async () => {
+    const { fake, mirror, deps } = setup()
+    const entry = game('10', { is_installed: false, install: {} })
+    fake.reply(RUST_STEAMLIB_BRIDGE_UNINSTALLED, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry
+    }))
+    await steamlibBridgeUninstalled(deps, '10')
+    expect(fake.calls).toEqual([
+      { channel: RUST_STEAMLIB_BRIDGE_UNINSTALLED, args: [{ appId: '10' }] }
+    ])
+    expect(mirror.get('10')?.is_installed).toBe(false)
+  })
+})
+
+describe('steamlibUninstallObserve', () => {
+  test('gathers the roots and sends one call with the source and the bridge flag', async () => {
+    const { fake, steamSession, mirror } = setup()
+    const entry = game('10', { is_installed: false, install: {} })
+    fake.reply(RUST_STEAMLIB_UNINSTALL_OBSERVE, () => ({
+      rev: nextSteamLibraryTestRev(),
+      entry
+    }))
+    const deps = {
+      requestRustInvoke: fake.requestRustInvoke,
+      steamSession,
+      config: {
+        getSettings: () => ({ defaultSteamPath: "'/steam'" })
+      },
+      stores: {
+        steam: { steamMetadataStore: { get: () => undefined } }
+      },
+      // The bottle roots do not resolve on this fake host; `pollRootsFor` records them as null (best effort).
+      steamBottle: {
+        getSteamBottleSettings: () => {
+          throw new Error('no bottle')
+        }
+      },
+      paths: {}
+    }
+    await steamlibUninstallObserve(deps as never, '10', 'native')
+    expect(fake.calls).toHaveLength(1)
+    expect(fake.calls[0]?.channel).toBe(RUST_STEAMLIB_UNINSTALL_OBSERVE)
+    expect(fake.calls[0]?.args).toEqual([
+      {
+        appId: '10',
+        source: 'native',
+        roots: expect.objectContaining({ steamRoot: '/steam' }),
+        bridgeAuthoritative: false
+      }
+    ])
+    expect(mirror.get('10')).toEqual(entry)
   })
 })

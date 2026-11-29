@@ -736,7 +736,7 @@ export async function installBridgeGameLeased(
     bridgeBottleName
   )
   if (installRoot) {
-    markBridgeGameInstalled(steamGame, installRoot)
+    await markBridgeGameInstalled(steamGame, installRoot)
   }
 
   // D-UAT-24-03 cascade (a): a successful (re)install un-poisons the

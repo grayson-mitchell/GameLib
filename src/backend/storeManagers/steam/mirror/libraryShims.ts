@@ -3,12 +3,22 @@ import type { SteamGameInfo } from 'common/types/steam'
 import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
+  RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_RESUME,
+  RUST_STEAMLIB_UNINSTALL_OBSERVE,
   type RustSteamLibChannel
 } from 'common/types/sidecarTransport'
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
+import {
+  isBridgeAuthoritativeForInstallState,
+  type AcfSource,
+  type SteamStoresDeps
+} from '../library/installRoot'
+import { pollRootsFor } from '../pollRust/rustSteamPoll'
 
 /**
  * The typed async shims over Rust's Steam library owner (`gamelib-steamlib`, Phase 89, D-01, D-02, D-10). The install
@@ -86,5 +96,52 @@ export async function steamlibResume(
 ): Promise<SteamGameInfo | null> {
   return callAndApply(deps, RUST_STEAMLIB_RESUME, appId, [
     { appId, ...resumeOp }
+  ])
+}
+
+/** `forceUninstall`: the entry is kept and marked not installed, with its install fields dropped. */
+export async function steamlibInstallClear(
+  deps: ShimDeps,
+  appId: string
+): Promise<SteamGameInfo | null> {
+  return callAndApply(deps, RUST_STEAMLIB_INSTALL_CLEAR, appId, [{ appId }])
+}
+
+/** `markBridgeGameInstalled`: a completed bridge install flips the entry to installed at `installPath`. */
+export async function steamlibBridgeInstalled(
+  deps: ShimDeps,
+  appId: string,
+  installPath: string
+): Promise<SteamGameInfo | null> {
+  return callAndApply(deps, RUST_STEAMLIB_BRIDGE_INSTALLED, appId, [
+    { appId, installPath }
+  ])
+}
+
+/** `markBridgeGameUninstalled`: the entry is kept, marked not installed; Rust sends the `done` status. */
+export async function steamlibBridgeUninstalled(
+  deps: ShimDeps,
+  appId: string
+): Promise<SteamGameInfo | null> {
+  return callAndApply(deps, RUST_STEAMLIB_BRIDGE_UNINSTALLED, appId, [
+    { appId }
+  ])
+}
+
+/**
+ * `pollUninstallOnce`: one look at an uninstall on `source`. The roots are TS-only inputs (the bottle resolvers), so
+ * they are gathered first and the one call carries them; Rust reads the manifests, picks a surviving copy, flips the
+ * badge and sends the toast and the `done` status. Whether the bridge copy alone decides `is_installed` for this title
+ * is the other TS-only input and rides with the roots.
+ */
+export async function steamlibUninstallObserve(
+  deps: ShimDeps & SteamStoresDeps & Parameters<typeof pollRootsFor>[0],
+  appId: string,
+  source: AcfSource
+): Promise<SteamGameInfo | null> {
+  const roots = pollRootsFor(deps, appId, source)
+  const bridgeAuthoritative = isBridgeAuthoritativeForInstallState(deps, appId)
+  return callAndApply(deps, RUST_STEAMLIB_UNINSTALL_OBSERVE, appId, [
+    { appId, source, roots, bridgeAuthoritative }
   ])
 }

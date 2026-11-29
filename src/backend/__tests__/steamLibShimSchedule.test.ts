@@ -140,6 +140,38 @@ const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 90
   },
+  {
+    name: 'steamlibInstallClear',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    channel: 'RUST_STEAMLIB_INSTALL_CLEAR',
+    usedBy: ['src/backend/storeManagers/steam/games.ts'],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibBridgeInstalled',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    channel: 'RUST_STEAMLIB_BRIDGE_INSTALLED',
+    usedBy: ['src/backend/storeManagers/steam/bridgeInstallState.ts'],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibBridgeUninstalled',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    channel: 'RUST_STEAMLIB_BRIDGE_UNINSTALLED',
+    usedBy: ['src/backend/storeManagers/steam/bridgeInstallState.ts'],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibUninstallObserve',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    channel: 'RUST_STEAMLIB_UNINSTALL_OBSERVE',
+    usedBy: ['src/backend/storeManagers/steam/library/uninstallPolling.ts'],
+    deletedBy: 90
+  },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
   // owner's own flags; these join the TS install and launch flows to them until their TS moves.
   {
@@ -546,9 +578,15 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('holds the apply-shims 89-16 schedules, each deleted by Phase 90', () => {
+  it('holds the five apply-shims 89-16 schedules, each deleted by Phase 90', () => {
     const rows = SCHEDULE.filter(isApplyShim)
-    expect(rows.map((r) => r.name).sort()).toEqual(['steamlibResume'])
+    expect(rows.map((r) => r.name).sort()).toEqual([
+      'steamlibBridgeInstalled',
+      'steamlibBridgeUninstalled',
+      'steamlibInstallClear',
+      'steamlibResume',
+      'steamlibUninstallObserve'
+    ])
     for (const row of rows) expect(row.deletedBy).toBe(90)
   })
 
