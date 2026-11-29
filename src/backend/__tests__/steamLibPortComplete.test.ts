@@ -15,6 +15,7 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, relative } from 'path'
+import * as ts from 'typescript'
 
 const ROOT = join(__dirname, '..', '..', '..')
 
@@ -499,5 +500,407 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+/**
+ * The D-25 census (89-21): CONTEXT's "Modules that move" list, one disposition per file. The last Phase 89 plan leaves no
+ * TS state owner for a ported module, and this table is what proves it. It fails when a listed file comes back after
+ * being deleted, goes missing without being marked deleted, changes disposition, or a new file appears beside them,
+ * without this table changing in the same commit.
+ *
+ * - `deleted`: the file is gone for good (SC2, SC4, D-30).
+ * - `survivor`: a poll control or session join table that stays only because a Phase 90 TS caller needs it (D-30). Each
+ *   names its row(s) in `steamLibShimSchedule.test.ts`'s SCHEDULE, which carry the phase that deletes it; the four
+ *   poll controls must be deleted by Phase 90.
+ * - `phase90-helper`: a non-state helper kept for Phase 90's Steam services, with its reason. It must not hold a
+ *   module-level `Map`, `Set` or `WeakMap` (a state owner in disguise).
+ */
+type CensusDisposition =
+  | { disposition: 'deleted' }
+  | { disposition: 'survivor'; rows: readonly string[] }
+  | { disposition: 'phase90-helper'; reason: string }
+
+const LIB = 'src/backend/storeManagers/steam/library'
+const STEAM = 'src/backend/storeManagers/steam'
+
+const CENSUS: Readonly<Record<string, CensusDisposition>> = {
+  // Deleted: the event path and the local-library restore (the owner's `restoreLocal` reconcile, 89-17).
+  [`${LIB}/localLibrary.ts`]: { disposition: 'deleted' },
+  'src/backend/sidecar/steamPollEventRegistration.ts': {
+    disposition: 'deleted'
+  },
+  // D-30 poll controls: the polls run in Rust; these start, stop and read them for Phase 90 TS callers.
+  [`${LIB}/installPolling.ts`]: {
+    disposition: 'survivor',
+    rows: ['startInstallPolling']
+  },
+  [`${LIB}/uninstallPolling.ts`]: {
+    disposition: 'survivor',
+    rows: ['startUninstallPolling']
+  },
+  [`${LIB}/runningPoll.ts`]: {
+    disposition: 'survivor',
+    rows: ['readRunningAppId']
+  },
+  [`${STEAM}/pollRust/rustSteamPoll.ts`]: {
+    disposition: 'survivor',
+    rows: ['invokeSteamPoll']
+  },
+  // D-26 join tables: which installs and launches are in flight in this process.
+  [`${STEAM}/gameSessionState.ts`]: {
+    disposition: 'survivor',
+    rows: [
+      'nativeInstallsInFlight',
+      'bridgeLaunchesInFlight',
+      'bridgeLaunchBottles'
+    ]
+  },
+  // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
+  [`${LIB}/rustRefresh.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'builds the Refresh inputs and hands the owner what Rust assembled (steamlibApplyRefresh); Refresh orchestration is a Phase 90 Steam service'
+  },
+  [`${LIB}/acfState.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'reads ACF state and enumerates or removes install copies for the Phase 90 install and uninstall services; no library state'
+  },
+  [`${LIB}/index.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'SteamLibraryManager, the LibraryManager facade the Phase 90 Steam services replace; every write goes through a shim'
+  },
+  [`${LIB}/refresh.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'Refresh and install-state refresh orchestration, a Phase 90 Steam service; the state it applies is the owner'
+  },
+  [`${LIB}/resume.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'resumes an interrupted install through the TS install flow (Phase 90) and writes through steamlibResume'
+  },
+  [`${LIB}/installRoot.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'install-root and bottle-root path helpers for the Phase 90 install services'
+  },
+  [`${LIB}/macArch.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'the i386 prompt and the ground-truth probe, which call the owner through steamlibMacArch; the prompt is Phase 90 TS'
+  },
+  [`${LIB}/installedMap.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'pure builders of installed maps from ACF reads, called by the Phase 90 services'
+  },
+  [`${LIB}/resumeBreadcrumbs.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'the resume breadcrumb writers, shims over the owner (steamlibResume); their callers are Phase 90 TS'
+  },
+  [`${LIB}/acfUpdateState.ts`]: {
+    disposition: 'phase90-helper',
+    reason: 'pure ACF update-field readers for the Phase 90 update service'
+  },
+  [`${LIB}/manifestFlags.ts`]: {
+    disposition: 'phase90-helper',
+    reason: 'pure manifest StateFlags readers for the Phase 90 install services'
+  },
+  [`${STEAM}/updateDetection.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      'the ACF read, the batched PICS call and the Steam probe, with every state write a shim over the owner (D-31: badges are pulled)'
+  },
+  [`${STEAM}/state.ts`]: {
+    disposition: 'phase90-helper',
+    reason:
+      "holds the read-only library mirror and the metadata fetch limiter (D-05); the library itself is the owner's"
+  },
+  [`${STEAM}/pollRust/steamPollTypes.ts`]: {
+    disposition: 'phase90-helper',
+    reason: 'types of the poll channels the surviving poll controls send'
+  }
+}
+
+/**
+ * Files beside the census in the two directories it walks that CONTEXT's list does not name. A file in either directory
+ * is a census row or one of these, so a new file cannot appear unclassified.
+ */
+const ADJACENT: Readonly<Record<string, string>> = {
+  [`${LIB}/installReconcile.ts`]:
+    'the boot, focus and after-Refresh reconcile caller of steamlibReconcile (89-17); the owner holds the diff',
+  [`${LIB}/installStop.ts`]: 'stops an install; no library state',
+  [`${LIB}/macSteamPathFlag.ts`]: 'reads the GAMELIB_STEAM_MAC_PATH flag'
+}
+
+/** The directories whose every non-test `.ts` file is a census row or `ADJACENT`. */
+const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
+
+/** The four poll controls D-30 keeps for Phase 90's TS callers: file -> the schedule row that must delete it in 90. */
+const D30_POLL_CONTROLS: Readonly<Record<string, string>> = {
+  [`${LIB}/installPolling.ts`]: 'startInstallPolling',
+  [`${LIB}/uninstallPolling.ts`]: 'startUninstallPolling',
+  [`${LIB}/runningPoll.ts`]: 'readRunningAppId',
+  [`${STEAM}/pollRust/rustSteamPoll.ts`]: 'invokeSteamPoll'
+}
+
+const SCHEDULE_TEST = 'src/backend/__tests__/steamLibShimSchedule.test.ts'
+
+interface ScheduleRowFact {
+  name: string
+  file: string
+  deletedBy: number | undefined
+}
+
+/**
+ * The (name, file, deletedBy) of every row of `SCHEDULE` in the schedule test's source, read with the TypeScript parser:
+ * the test file cannot be imported (importing it would run its suites), and its rows name files through top-level string
+ * constants and template literals, which this resolves.
+ */
+function scheduleRowFacts(source: string): ScheduleRowFact[] {
+  const sf = ts.createSourceFile(
+    'schedule.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    true
+  )
+  const consts = new Map<string, string>()
+  const evalString = (node: ts.Node | undefined): string | undefined => {
+    if (!node) return undefined
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      return node.text
+    }
+    if (ts.isIdentifier(node)) return consts.get(node.text)
+    if (ts.isTemplateExpression(node)) {
+      let out = node.head.text
+      for (const span of node.templateSpans) {
+        const v = evalString(span.expression)
+        if (v === undefined) return undefined
+        out += v + span.literal.text
+      }
+      return out
+    }
+    return undefined
+  }
+  let rows: ts.ArrayLiteralExpression | undefined
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue
+      if (decl.name.text === 'SCHEDULE') {
+        if (ts.isArrayLiteralExpression(decl.initializer)) {
+          rows = decl.initializer
+        }
+        continue
+      }
+      const v = evalString(decl.initializer)
+      if (v !== undefined) consts.set(decl.name.text, v)
+    }
+  }
+  if (!rows) return []
+  const facts: ScheduleRowFact[] = []
+  for (const el of rows.elements) {
+    if (!ts.isObjectLiteralExpression(el)) continue
+    const fact: ScheduleRowFact = {
+      name: '',
+      file: '',
+      deletedBy: undefined
+    }
+    for (const prop of el.properties) {
+      if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) {
+        continue
+      }
+      if (prop.name.text === 'name')
+        fact.name = evalString(prop.initializer) ?? ''
+      if (prop.name.text === 'file')
+        fact.file = evalString(prop.initializer) ?? ''
+      if (
+        prop.name.text === 'deletedBy' &&
+        ts.isNumericLiteral(prop.initializer)
+      ) {
+        fact.deletedBy = Number(prop.initializer.text)
+      }
+    }
+    facts.push(fact)
+  }
+  return facts
+}
+
+const STATE_CONSTRUCTORS = new Set(['Map', 'Set', 'WeakMap', 'WeakSet'])
+
+/** The names of module-level `Map`, `Set`, `WeakMap` or `WeakSet` bindings in `source` (a state owner in disguise). */
+function moduleLevelCollections(source: string): string[] {
+  const sf = ts.createSourceFile('m.ts', source, ts.ScriptTarget.Latest, true)
+  const hits: string[] = []
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      let init: ts.Expression | undefined = decl.initializer
+      while (
+        init &&
+        (ts.isParenthesizedExpression(init) ||
+          ts.isAsExpression(init) ||
+          ts.isNonNullExpression(init))
+      ) {
+        init = init.expression
+      }
+      if (
+        init &&
+        ts.isNewExpression(init) &&
+        ts.isIdentifier(init.expression) &&
+        STATE_CONSTRUCTORS.has(init.expression.text)
+      ) {
+        hits.push(decl.name.getText(sf))
+      }
+    }
+  }
+  return hits
+}
+
+/** The member names of `interface <name>` in `source`, in order. */
+function interfaceMembers(source: string, name: string): string[] {
+  const sf = ts.createSourceFile('i.ts', source, ts.ScriptTarget.Latest, true)
+  for (const stmt of sf.statements) {
+    if (ts.isInterfaceDeclaration(stmt) && stmt.name.text === name) {
+      return stmt.members.map((m) => m.name?.getText(sf) ?? '')
+    }
+  }
+  return []
+}
+
+describe('D-25 census (89-21): no TS state owner is left for a ported module', () => {
+  const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8')
+  const facts = scheduleRowFacts(read(SCHEDULE_TEST))
+
+  it.each(Object.entries(CENSUS))('%s: its disposition holds', (path, spec) => {
+    const exists = existsSync(join(ROOT, path))
+    if (spec.disposition === 'deleted') {
+      expect({ path, exists }).toEqual({ path, exists: false })
+      return
+    }
+    expect({ path, exists }).toEqual({ path, exists: true })
+    if (spec.disposition === 'survivor') {
+      expect(spec.rows.length).toBeGreaterThan(0)
+      for (const name of spec.rows) {
+        expect({
+          name,
+          scheduled: facts.some((f) => f.name === name && f.file === path)
+        }).toEqual({ name, scheduled: true })
+      }
+    } else {
+      expect(spec.reason.length).toBeGreaterThan(0)
+      expect({ path, collections: moduleLevelCollections(read(path)) }).toEqual(
+        {
+          path,
+          collections: []
+        }
+      )
+    }
+  })
+
+  it("the census has one row per module in CONTEXT's list (21), and each is a known disposition", () => {
+    expect(Object.keys(CENSUS)).toHaveLength(21)
+    for (const spec of Object.values(CENSUS)) {
+      expect(['deleted', 'survivor', 'phase90-helper']).toContain(
+        spec.disposition
+      )
+    }
+  })
+
+  it('every non-test file in the two census directories is a census row or adjacent, and every adjacent file exists', () => {
+    const found: string[] = []
+    for (const dir of CENSUS_DIRS) {
+      for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+        if (e.isFile() && /\.tsx?$/.test(e.name)) found.push(`${dir}/${e.name}`)
+      }
+    }
+    const known = new Set([...Object.keys(CENSUS), ...Object.keys(ADJACENT)])
+    expect(found.filter((f) => !known.has(f))).toEqual([])
+    for (const f of Object.keys(ADJACENT)) {
+      expect({ f, exists: existsSync(join(ROOT, f)) }).toEqual({
+        f,
+        exists: true
+      })
+      expect({ f, collections: moduleLevelCollections(read(f)) }).toEqual({
+        f,
+        collections: []
+      })
+    }
+  })
+
+  it('D-30: each of the four poll controls is a survivor whose schedule row is deleted by Phase 90', () => {
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(4)
+    for (const [file, name] of Object.entries(D30_POLL_CONTROLS)) {
+      expect({ file, disposition: CENSUS[file]?.disposition }).toEqual({
+        file,
+        disposition: 'survivor'
+      })
+      const row = facts.find((f) => f.name === name && f.file === file)
+      expect({ file, name, deletedBy: row?.deletedBy }).toEqual({
+        file,
+        name,
+        deletedBy: 90
+      })
+    }
+  })
+
+  it('every schedule row in a census survivor file is named by its census row, so a survivor cannot hide an unlisted row', () => {
+    for (const [path, spec] of Object.entries(CENSUS)) {
+      if (spec.disposition !== 'survivor') continue
+      const scheduled = facts.filter((f) => f.file === path).map((f) => f.name)
+      expect({ path, scheduled: [...scheduled].sort() }).toEqual({
+        path,
+        scheduled: [...spec.rows].sort()
+      })
+    }
+  })
+
+  it('D-05: SteamLibraryState has exactly the library mirror, the dedup set and the two slot methods', () => {
+    expect(
+      interfaceMembers(read(`${STEAM}/state.ts`), 'SteamLibraryState')
+    ).toEqual([
+      'library',
+      'pendingFetches',
+      'acquireMetadataSlot',
+      'releaseMetadataSlot'
+    ])
+  })
+
+  it('the schedule reader can fail: it resolves a constant and a template file, and reads deletedBy', () => {
+    const rows = scheduleRowFacts(
+      [
+        "const DIR = 'a/b'",
+        'const F = `${DIR}/c.ts`',
+        'const SCHEDULE = [',
+        "  { name: 'x', file: F, deletedBy: 90 },",
+        "  { name: 'y', file: `${DIR}/d.ts`, deletedBy: 96 },",
+        "  { name: 'z', file: 'e.ts' }",
+        ']'
+      ].join('\n')
+    )
+    expect(rows).toEqual([
+      { name: 'x', file: 'a/b/c.ts', deletedBy: 90 },
+      { name: 'y', file: 'a/b/d.ts', deletedBy: 96 },
+      { name: 'z', file: 'e.ts', deletedBy: undefined }
+    ])
+    // anti-vacuity: the reader found the real schedule (26 rows at 89-21). Never lower.
+    expect(facts.length).toBeGreaterThanOrEqual(26)
+  })
+
+  it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {
+    expect(
+      moduleLevelCollections(
+        'const a = new Map<string, number>()\nexport let b: Set<string> = new Set()\nconst c = new WeakMap() as WeakMap<object, number>'
+      )
+    ).toEqual(['a', 'b', 'c'])
+    expect(
+      moduleLevelCollections(
+        'export function f() { const m = new Map(); return m }\ntype T = Map<string, number>\nconst d = [1]'
+      )
+    ).toEqual([])
   })
 })
