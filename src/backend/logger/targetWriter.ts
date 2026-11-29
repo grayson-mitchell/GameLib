@@ -75,6 +75,12 @@ export default class LogWriter {
   #rotatePending: boolean
   /** True once this writer claimed a rotation: the funnel's hand-off asks it (88.3-08). */
   #rotationClaimed = false
+  /**
+   * True for the funnel's hand-off facade (`rotationOwed` given): a rotation it claimed and could not send goes back to the
+   * funnel (`rotationClaimed` false, so Rust rotates) and to this facade's own next entry, never to the forwarder, whose
+   * owed set is shared by every writer of the target (WR-14).
+   */
+  readonly #rotationReturnsToFunnel: boolean
   #closed = false
   /** Tail of the chain of Promise-valued raw messages, so one writer's entries keep their order. */
   #tail: Promise<void> = Promise.resolve()
@@ -94,6 +100,7 @@ export default class LogWriter {
     this.#target = target
     this.#logsDisabled = logsDisabled
     this.#rotatePending = options?.rotationOwed ?? target.kind !== 'general'
+    this.#rotationReturnsToFunnel = options?.rotationOwed !== undefined
     const refusal = logTargetRefusal(target)
     this.#refused = refusal !== null
     if (refusal !== null) {
@@ -122,11 +129,20 @@ export default class LogWriter {
   }
 
   /**
-   * The claimed rotation did not reach a frame (its Promise message rejected): the forwarder owes it again and this
-   * writer no longer reports having claimed it, so the answer to the funnel follows what reached a frame (WR-09).
+   * The claimed rotation did not reach a frame (its Promise message rejected), so this writer no longer reports having
+   * claimed it and the answer to the funnel follows what reached a frame (WR-09). Who owes it then depends on the writer:
+   * an ordinary writer gives it to the forwarder, whose next entry for the target carries it (WR-05). The funnel's
+   * hand-off facade must not: the funnel is told `rotated: false` and rotates the file itself, so an owed entry left in
+   * the forwarder would rotate it a second time on the next TS line, mid-session, after Rust wrote its own (WR-14). Its
+   * own next entry owes it instead, so a line it writes before the funnel does still rotates once, and `rotationClaimed`
+   * follows that entry.
    */
   #giveRotationBack(): void {
-    oweLogRotation(this.#target)
+    if (this.#rotationReturnsToFunnel) {
+      this.#rotatePending = true
+    } else {
+      oweLogRotation(this.#target)
+    }
     this.#rotationClaimed = false
   }
 

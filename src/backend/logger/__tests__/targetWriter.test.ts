@@ -501,6 +501,56 @@ describe('LogWriter facade over the forwarder', () => {
       expect(structuredFirst.rotationClaimed).toBe(false)
     })
 
+    it('a hand-off facade whose claimed rotation is lost reports it unclaimed and leaves none owed to the forwarder, so the file rotates once (WR-14)', async () => {
+      const { index, LogWriter, frames } = load()
+      const facade = index.gameLogWriterFromHandOff({
+        target: GAME,
+        disabled: false,
+        rotate: true
+      })
+      await expect(
+        facade.writeString(Promise.reject(new Error('lost')))
+      ).rejects.toThrow('lost')
+      // What the `launch` hook reports to the funnel: not rotated here, so Rust rotates once.
+      expect(facade.rotationClaimed).toBe(false)
+      // Another TS writer of the same target (the manager's other facade, the forwarder's own callers) writes next.
+      const other = new LogWriter(GAME, false, { rotationOwed: false })
+      await other.logInfo('after the loss')
+      await index.flushLogForwarder()
+      const rotates = batchesFor(frames, 'game').filter((b) => b.rotate)
+      expect(rotates).toEqual([])
+    })
+
+    it('a hand-off facade whose claimed rotation is lost still rotates once on its own next entry, and reports it claimed (WR-14)', async () => {
+      const { index, frames } = load()
+      const facade = index.gameLogWriterFromHandOff({
+        target: GAME,
+        disabled: false,
+        rotate: true
+      })
+      await expect(
+        facade.writeString(Promise.reject(new Error('lost')))
+      ).rejects.toThrow('lost')
+      expect(facade.rotationClaimed).toBe(false)
+      await facade.logInfo('next')
+      await facade.logInfo('after')
+      await index.flushLogForwarder()
+      expect(facade.rotationClaimed).toBe(true)
+      expect(batchesFor(frames, 'game').filter((b) => b.rotate)).toHaveLength(1)
+    })
+
+    it('an ordinary writer whose claimed rotation is lost still owes it to the forwarder (WR-05)', async () => {
+      const { index, LogWriter, frames } = load()
+      const w = new LogWriter(GAME, false)
+      await expect(
+        w.writeString(Promise.reject(new Error('lost')))
+      ).rejects.toThrow('lost')
+      const other = new LogWriter(GAME, false, { rotationOwed: false })
+      await other.logInfo('carries the owed rotation')
+      await index.flushLogForwarder()
+      expect(batchesFor(frames, 'game').filter((b) => b.rotate)).toHaveLength(1)
+    })
+
     it('a facade that writes nothing leaves the rotation unclaimed', async () => {
       const { LogWriter } = load()
       const w = new LogWriter(GAME, false, { rotationOwed: true })
