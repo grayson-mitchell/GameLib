@@ -9,9 +9,7 @@
 import { isDeepStrictEqual } from 'util'
 import type { ExecResult } from 'common/types'
 import type { SteamGameInfo } from 'common/types/steam'
-import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import { RUST_STEAMCM_REFRESH } from 'common/types/sidecarTransport'
-import { invalidPaths, stripToSchema } from 'backend/utils/schemaStrip'
 import { logInfo, logError, logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
 import { getFileSize } from 'backend/utils'
@@ -24,19 +22,14 @@ import { leaseIdOf } from '../cm/RustCmClient'
 import { invokeSteamCm } from '../cm/rustSteamCm'
 import type { RefreshResult } from '../cm/steamCmTypes'
 import type { SteamMetadataCacheEntry } from '../stores'
-import { restoreLocalSteamLibrary } from './localLibrary'
+import { steamlibApplyRefresh, steamlibReconcile } from '../mirror/libraryShims'
+import { reconcileInstallState } from './installReconcile'
 import {
   buildInstalledMap,
   buildIncompleteInstallSet,
   buildBottleInstalledMap,
-  buildBridgeInstalledMap,
-  installVersionField
+  buildBridgeInstalledMap
 } from './installedMap'
-import {
-  type AcfSource,
-  installPlatformForSource,
-  isBridgeAuthoritativeForInstallState
-} from './installRoot'
 
 type Client = NonNullable<ReturnType<ManagerDeps['steamUser']['getClient']>>
 
@@ -129,117 +122,19 @@ export async function buildRustRefreshInputs(
   }
 }
 
-type Breadcrumb = { dir: string; name: string }
-
-/** Install-start breadcrumbs by app id: the same read as the Rust assembler's `breadcrumbs`. */
-function breadcrumbsOf(
-  games: Iterable<SteamGameInfo>
-): Map<string, Breadcrumb> {
-  const out = new Map<string, Breadcrumb>()
-  for (const g of games) {
-    const dir = g.install?.steamResumeTargetSteamappsDir
-    const name = g.install?.steamResumeInstalldir
-    if (dir && name) out.set(g.app_name, { dir, name })
-  }
-  return out
-}
-
-/** Everything one app's install fields are derived from, as a comparable key. */
-function installInputsKey(
-  appId: string,
-  state: InstallStateArg,
-  crumbs: Map<string, Breadcrumb>
-): string {
-  return JSON.stringify([
-    state.native[appId] ?? null,
-    state.bottle?.[appId] ?? null,
-    state.bridge?.[appId] ?? null,
-    state.incomplete.includes(Number(appId)),
-    crumbs.get(appId) ?? null
-  ])
-}
-
-/** The install half of the Rust assembler (refresh/assemble.rs `assemble_library`), for one app. */
-function installFieldsFor(
-  deps: ManagerDeps,
-  appId: string,
-  state: InstallStateArg,
-  crumbs: Map<string, Breadcrumb>
-): Pick<SteamGameInfo, 'is_installed' | 'install'> {
-  const native = state.native[appId]
-  const bottle = state.bottle?.[appId]
-  const bridge = state.bridge?.[appId]
-  let installed: AcfInstallArg | undefined
-  let source: AcfSource
-  if (isBridgeAuthoritativeForInstallState(deps, appId)) {
-    installed = bridge
-    source = 'bridge'
-  } else if (native) {
-    installed = native
-    source = 'native'
-  } else if (bottle) {
-    installed = bottle
-    source = 'bottle'
-  } else {
-    installed = bridge
-    source = 'bridge'
-  }
-  const install: SteamGameInfo['install'] = {}
-  if (installed) {
-    install.install_path = installed.installPath
-    install.install_size = installed.installSize
-    install.platform = installPlatformForSource(source)
-    Object.assign(install, installVersionField(installed.buildid))
-  } else {
-    if (state.incomplete.includes(Number(appId))) {
-      install.steamResumePending = true
-    }
-    const crumb = crumbs.get(appId)
-    if (crumb) {
-      install.steamResumePending = true
-      install.steamResumeTargetSteamappsDir = crumb.dir
-      install.steamResumeInstalldir = crumb.name
-    }
-  }
-  return { is_installed: installed !== undefined, install }
-}
-
 /**
- * C1/WR-01: the op's games were assembled from install state read before a call of up to 150 s.
- * An install, uninstall or install start that landed meanwhile must not be reverted, so every app
- * whose install inputs changed since the snapshot gets its install fields rebuilt from the live
- * state. Apps whose inputs did not change keep Rust's fields untouched.
+ * The Refresh's apply (D-10). The `steam_metadata` writes stay here under the platform-capture lock until Phase 90;
+ * the library is the owner's. The entries and the time go to `steamlibApplyRefresh`, which merges by field group in
+ * Rust and applies the reply to the mirror as one frame: an entry the owner holds keeps its install, resume and arch
+ * fields (a Refresh is up to 150 s long, so an install that landed meanwhile is never reverted, 79-REVIEW WR-01 and
+ * WR-04). AppIds the owner did not hold carry install fields read before the call, and get one reconcile pass.
  */
-function overlayLiveInstallState(
-  deps: ManagerDeps,
-  games: SteamGameInfo[],
-  sent: { state: InstallStateArg; crumbs: Map<string, Breadcrumb> },
-  live: { state: InstallStateArg; crumbs: Map<string, Breadcrumb> }
-): { games: SteamGameInfo[]; overlaid: number } {
-  let overlaid = 0
-  const out = games.map((game) => {
-    const id = game.app_name
-    if (
-      installInputsKey(id, sent.state, sent.crumbs) ===
-      installInputsKey(id, live.state, live.crumbs)
-    ) {
-      return game
-    }
-    overlaid++
-    return { ...game, ...installFieldsFor(deps, id, live.state, live.crumbs) }
-  })
-  return { games: out, overlaid }
-}
-
 export async function applyRustRefreshResult(
   deps: ManagerDeps,
   sentMetadata: Record<string, SteamMetadataCacheEntry>,
-  result: RefreshResult,
-  /** The install snapshot the op was built from. When given, install changes since are kept. */
-  sentInstall?: Pick<RustRefreshInputs, 'installState' | 'previousGames'>
+  result: RefreshResult
 ): Promise<{ written: number; staleSkipped: number }> {
-  const { steamLibraryStore, steamMetadataStore, steamSyncStore } =
-    deps.stores.steam
+  const { steamMetadataStore } = deps.stores.steam
   let written = 0
   let staleSkipped = 0
   await deps.steamLaunchRuntime.platformCapture.withPlatformCaptureLock(
@@ -261,62 +156,16 @@ export async function applyRustRefreshResult(
     LogPrefix.Steam
   )
 
-  // C1/WR-01: re-read install state now, after the long op, as the pre-79 sync did. A failed read
-  // keeps the op's snapshot rather than failing the Refresh.
-  let liveState: InstallStateArg | null = null
-  if (sentInstall) {
-    try {
-      liveState = (await readInstallState(deps)).installState
-    } catch (err) {
-      logWarning(
-        [
-          'Steam Refresh: install state re-read failed, keeping the snapshot:',
-          err instanceof Error ? err.name : 'unknown'
-        ],
-        LogPrefix.Steam
-      )
-    }
+  const { needsReconcile } = await steamlibApplyRefresh(deps, {
+    entries: result.games,
+    syncedAtMs: Date.now()
+  })
+  if (needsReconcile.length > 0) {
+    await steamlibReconcile(deps, {
+      mode: 'afterRefresh',
+      appIds: needsReconcile
+    })
   }
-
-  const library = deps.steamSession.libraryState.library
-  // No await from here to the store write: the breadcrumbs are read from the library as it stands.
-  let games = result.games
-  if (sentInstall && liveState) {
-    const overlay = overlayLiveInstallState(
-      deps,
-      games,
-      {
-        state: sentInstall.installState,
-        crumbs: breadcrumbsOf(sentInstall.previousGames)
-      },
-      { state: liveState, crumbs: breadcrumbsOf(library.values()) }
-    )
-    games = overlay.games
-    if (overlay.overlaid > 0) {
-      logInfo(
-        `Steam Refresh: install state changed during the op, overlaid=${overlay.overlaid}`,
-        LogPrefix.Steam
-      )
-    }
-  }
-  library.clear()
-  for (const game of games) {
-    // T-79-93: the same strip the TS path applies, before libraryState or the store sees it.
-    const clean = stripToSchema(game, steamGameInfoSchema, {
-      dropInvalidOptional: true
-    }) as SteamGameInfo
-    const stillInvalid = invalidPaths(clean, steamGameInfoSchema)
-    if (stillInvalid.length > 0) {
-      logWarning(
-        `Steam library entry ${clean.app_name} is still schema-invalid after the strip at: ${stillInvalid.join(', ')}`,
-        LogPrefix.Steam
-      )
-    }
-    library.set(clean.app_name, clean)
-    deps.sendFrontendMessage('pushGameToLibrary', clean)
-  }
-  steamLibraryStore.set('games', Array.from(library.values()))
-  steamSyncStore.set('syncedAt', Date.now())
   return { written, staleSkipped }
 }
 
@@ -338,7 +187,7 @@ async function failOwned(
   reason: 'owned-apps-failed' | 'client-not-ready',
   detail: string
 ): Promise<ExecResult> {
-  await restoreLocalSteamLibrary(deps, { pushAll: true })
+  await reconcileInstallState(deps, 'restoreLocal')
   deps.sendFrontendMessage('steamSyncStatus', { status: 'failed', reason })
   return { stdout: '', stderr: detail }
 }
@@ -403,7 +252,7 @@ export async function syncOwnedLibraryRust(
   }
 
   try {
-    await applyRustRefreshResult(deps, args.metadata, result, args)
+    await applyRustRefreshResult(deps, args.metadata, result)
   } catch (err) {
     return syncFailed(deps, err)
   }
@@ -490,7 +339,7 @@ export async function tryMacSteamRefresh(
 
   logSummary(result)
   try {
-    await applyRustRefreshResult(deps, args.metadata, result, args)
+    await applyRustRefreshResult(deps, args.metadata, result)
   } catch (err) {
     return syncFailed(deps, err)
   }

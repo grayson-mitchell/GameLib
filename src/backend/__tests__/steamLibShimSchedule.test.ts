@@ -78,6 +78,8 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
   callers?: readonly string[]
   /** Apply-shims: the repo-relative non-test files (other than `file`) that call this export by name, exactly. */
   usedBy?: readonly string[]
+  /** Apply-shims: the file's helper the one call goes through. `callAndApply` (an `{ rev, entry }` op) by default. */
+  helper?: 'callAndApply' | 'callAndApplyFrame'
   /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
   deletedBy: number
 }
@@ -170,6 +172,39 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_UNINSTALL_OBSERVE',
     usedBy: ['src/backend/storeManagers/steam/library/uninstallPolling.ts'],
+    deletedBy: 90
+  },
+  // 89-17 (D-10, D-13): the last library writers outside the Mac arch group. The Refresh and the enrichment hand the owner
+  // what Rust assembled and it merges by field group; the reconcile is the boot, focus, after-Refresh and restore-local
+  // install-state diff. The Refresh and the reconcile answer entries, applied as one frame (`callAndApplyFrame`).
+  {
+    name: 'steamlibApplyEnrichment',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    channel: 'RUST_STEAMLIB_APPLY_ENRICHMENT',
+    usedBy: ['src/backend/storeManagers/steam/gameMetadata.ts'],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibApplyRefresh',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    helper: 'callAndApplyFrame',
+    channel: 'RUST_STEAMLIB_APPLY_REFRESH',
+    usedBy: ['src/backend/storeManagers/steam/library/rustRefresh.ts'],
+    deletedBy: 90
+  },
+  {
+    name: 'steamlibReconcile',
+    file: LIBRARY_SHIMS,
+    shape: 'apply-shim',
+    helper: 'callAndApplyFrame',
+    channel: 'RUST_STEAMLIB_RECONCILE',
+    usedBy: [
+      'src/backend/storeManagers/steam/library/index.ts',
+      'src/backend/storeManagers/steam/library/installReconcile.ts',
+      'src/backend/storeManagers/steam/library/rustRefresh.ts'
+    ],
     deletedBy: 90
   },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
@@ -443,21 +478,32 @@ function applyShimProblems(source: string, row: ScheduleRow): string[] {
       `${label}: sends ${channels[0]}, the row says ${String(row.channel)}`
     )
   }
+  const helperName = row.helper ?? 'callAndApply'
+  const applyName = helperName === 'callAndApply' ? 'applyReply' : 'applyFrame'
   const own = calleeNames(fn)
-  if (own.filter((c) => c === 'callAndApply').length !== 1) {
-    problems.push(`${label}: does not make exactly one callAndApply call`)
+  if (own.filter((c) => c === helperName).length !== 1) {
+    problems.push(`${label}: does not make exactly one ${helperName} call`)
   }
-  if (own.some((c) => c === 'requestRustInvoke' || c === 'applyReply')) {
-    problems.push(`${label}: calls requestRustInvoke or applyReply itself`)
+  if (
+    own.some(
+      (c) =>
+        c === 'requestRustInvoke' || c === 'applyReply' || c === 'applyFrame'
+    )
+  ) {
+    problems.push(
+      `${label}: calls requestRustInvoke, applyReply or applyFrame itself`
+    )
   }
-  const helper = topLevelFunction(sf, 'callAndApply')
-  if (!helper) return [...problems, `${label}: the file has no callAndApply`]
+  const helper = topLevelFunction(sf, helperName)
+  if (!helper) return [...problems, `${label}: the file has no ${helperName}`]
   const inner = calleeNames(helper)
   if (inner.filter((c) => c === 'requestRustInvoke').length !== 1) {
-    problems.push(`${label}: callAndApply does not make exactly one request`)
+    problems.push(`${label}: ${helperName} does not make exactly one request`)
   }
-  if (inner.filter((c) => c === 'applyReply').length !== 1) {
-    problems.push(`${label}: callAndApply does not make exactly one applyReply`)
+  if (inner.filter((c) => c === applyName).length !== 1) {
+    problems.push(
+      `${label}: ${helperName} does not make exactly one ${applyName}`
+    )
   }
   const at = (name: string): number =>
     collect(helper, (n) => {
@@ -469,12 +515,10 @@ function applyShimProblems(source: string, row: ScheduleRow): string[] {
       return hit ? n.getStart(sf) : undefined
     })[0] ?? -1
   if (
-    !(
-      at('requestRustInvoke') >= 0 && at('applyReply') > at('requestRustInvoke')
-    )
+    !(at('requestRustInvoke') >= 0 && at(applyName) > at('requestRustInvoke'))
   ) {
     problems.push(
-      `${label}: callAndApply does not apply the reply after the request`
+      `${label}: ${helperName} does not apply the reply after the request`
     )
   }
   return problems
@@ -578,12 +622,15 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('holds the five apply-shims 89-16 schedules, each deleted by Phase 90', () => {
+  it('holds the eight apply-shims 89-16 and 89-17 schedule, each deleted by Phase 90', () => {
     const rows = SCHEDULE.filter(isApplyShim)
     expect(rows.map((r) => r.name).sort()).toEqual([
+      'steamlibApplyEnrichment',
+      'steamlibApplyRefresh',
       'steamlibBridgeInstalled',
       'steamlibBridgeUninstalled',
       'steamlibInstallClear',
+      'steamlibReconcile',
       'steamlibResume',
       'steamlibUninstallObserve'
     ])
@@ -859,6 +906,43 @@ export async function f(deps, appId) {
           /exactly one applyReply/.test(p)
         )
       ).toBe(true)
+    })
+
+    it('a frame shim goes through callAndApplyFrame and applyFrame, and a mismatch of either fails', () => {
+      const FRAME_FILE = `
+async function callAndApplyFrame(deps, channel, args) {
+  const answer = await deps.requestRustInvoke(channel, args)
+  deps.library.applyFrame({ rev: answer.rev, upserts: answer.upserts })
+  return answer
+}
+export async function f(deps) {
+  return callAndApplyFrame(deps, RUST_STEAMLIB_X, [])
+}
+`
+      const frameRow: ScheduleRow = { ...row, helper: 'callAndApplyFrame' }
+      expect(applyShimProblems(FRAME_FILE, frameRow)).toEqual([])
+      // The frame row against a file whose shim calls the op helper, and a helper that applies a reply instead.
+      expect(
+        applyShimProblems(
+          FRAME_FILE.replace('return callAndApplyFrame', 'return callAndApply'),
+          frameRow
+        ).length
+      ).toBeGreaterThan(0)
+      expect(
+        applyShimProblems(
+          FRAME_FILE.replace('applyFrame({', 'applyReply({'),
+          frameRow
+        ).some((p) => /exactly one applyFrame/.test(p))
+      ).toBe(true)
+      expect(
+        applyShimProblems(
+          FRAME_FILE.replace(
+            'return callAndApplyFrame',
+            'deps.library.applyFrame({}); return callAndApplyFrame'
+          ),
+          frameRow
+        ).length
+      ).toBeGreaterThan(0)
     })
 
     it('callersOf lists the files that call the export by name and not the file itself', () => {

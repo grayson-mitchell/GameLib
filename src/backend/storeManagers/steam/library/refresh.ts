@@ -1,28 +1,10 @@
-import type { SteamGameInfo } from 'common/types/steam'
 import { ExecResult } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
-import { getFileSize } from 'backend/utils'
 import type { ManagerDeps } from 'backend/services/types'
-import { listReadyBridgeBottleNames } from '../bridgeBottle'
-import {
-  type AcfSource,
-  installPlatformForSource,
-  isBridgeAuthoritativeForInstallState
-} from './installRoot'
-import { restoreLocalSteamLibrary } from './localLibrary'
+import { reconcileInstallState } from './installReconcile'
 import { syncOwnedLibraryRust, tryMacSteamRefresh } from './rustRefresh'
 import { macSteamPathEnabled } from './macSteamPathFlag'
-import { RUST_STEAMPOLL_STATUS } from 'common/types/sidecarTransport'
-import { invokeSteamPoll } from '../pollRust/rustSteamPoll'
-import type { PollStatus } from '../pollRust/steamPollTypes'
-import { verifyMacArchGroundTruth } from './macArch'
-import {
-  buildInstalledMap,
-  buildBottleInstalledMap,
-  buildBridgeInstalledMap,
-  installVersionField
-} from './installedMap'
 
 export async function refresh(deps: ManagerDeps): Promise<ExecResult | null> {
   // Synchronous and before any await, so a grant armed by the dispatch that
@@ -37,7 +19,7 @@ export async function refresh(deps: ManagerDeps): Promise<ExecResult | null> {
       `Steam: library refresh deferred — no explicit Refresh and no open Steam session, showing the cached library with no CM logon (trigger=${deps.steamSession.authTrigger.currentTriggerLabel()})`,
       LogPrefix.Steam
     )
-    await restoreLocalSteamLibrary(deps)
+    await reconcileInstallState(deps, 'restoreLocal')
     deps.sendFrontendMessage('steamSyncStatus', { status: 'idle' })
     return null
   }
@@ -78,7 +60,7 @@ export async function refresh(deps: ManagerDeps): Promise<ExecResult | null> {
       )
       // UAT 23: a signed-out boot showed no Steam games and
       // `update check apps=0` because the backend map stayed empty here.
-      await restoreLocalSteamLibrary(deps)
+      await reconcileInstallState(deps, 'restoreLocal')
       // 34.15 D-07 exit path 1 of 4.
       deps.sendFrontendMessage('steamSyncStatus', {
         status: 'failed',
@@ -104,7 +86,7 @@ export async function refresh(deps: ManagerDeps): Promise<ExecResult | null> {
         'Steam client not ready (no steamID), skipping library refresh',
         LogPrefix.Steam
       )
-      await restoreLocalSteamLibrary(deps)
+      await reconcileInstallState(deps, 'restoreLocal')
       deps.sendFrontendMessage('steamSyncStatus', {
         status: 'failed',
         reason: 'client-not-ready'
@@ -122,178 +104,13 @@ export async function refresh(deps: ManagerDeps): Promise<ExecResult | null> {
 }
 
 /**
- * Re-reads ACF manifests from disk via buildInstalledMap(deps) and pushes
- * updated install badges to the frontend for any game whose is_installed
- * state actually changed since the last read.
- *
- * This is the D-01/D-02 reconciliation path:
- *  - D-01: triggered by BrowserWindow 'focus' (main.ts), not by polling.
- *  - D-02: badges flip only after confirmed ACF data; never optimistically
- *    from a click.
- *
- * 17-03 (MACSTEAM-05): when isMac && isBottleProvisioned(), ALSO diffs each
- * library entry against buildBottleInstalledMap(deps) (the dedicated CrossOver
- * bottle's own ACF root) and reconciles bottle-installed games with
- * install.platform: 'Windows' (Pitfall 3) — never the host OS. D-UAT-24-07
- * (quick/261016-u1w D-C): when isMac && listReadyBridgeBottleNames() is
- * non-empty, ALSO diffs against buildBridgeInstalledMap() (every ready
- * bridge bottle's own ACF root — legacy shared bottle plus every per-game
- * bottle), so a bridge-installed game's badge is not clobbered back to
- * false by this focus-triggered reconciliation either — same 'Windows'
- * platform label (installPlatformForSource). Bottle reconciliation is
- * gated strictly behind isBottleProvisioned() (T-17-03: a
- * missing/unprovisioned bottle is a no-op, not a repeated failing scan) and
- * is skipped entirely on Linux/Windows or an un-provisioned macOS, leaving
- * the native-only reconciliation byte-for-byte unchanged in those cases.
- * The native map always takes precedence for a given appId — a bottle
- * result is only consulted when the native scan found nothing for that
- * appId, so the two roots are never double-counted or conflated.
- *
- * Only games whose state changed (installed flag, version, or install path) are
- * pushed (avoids flooding the frontend).
- * The GameInfo install shape matches refresh() when installed:
- *   install_path, install_size, platform ('Windows' always for a bottle
- *   install; host-OS-derived for a native install)
- * and is set to {} when not installed.
+ * The install-badge reconciliation (D-01/D-02): triggered by the shell's window-focus frame, not by polling, and
+ * flipped only after confirmed ACF data, never optimistically from a click. Since Phase 89 the diff is the owner's
+ * (`steamlib_reconcile`, mode `focus`): it reads the native libraries, the Phase 17 bottle and the bridge bottles
+ * (native wins, then the bottle, then a bridge copy; a bridge-eligible title consults the bridge alone), changes only
+ * the entries whose installed flag, version or install path differ, and pushes those. Here the focus pass is the one
+ * call, then the arch check for each native install it flipped (quick 261024-exo).
  */
 export async function refreshInstallState(deps: ManagerDeps): Promise<void> {
-  const { steamLibraryStore } = deps.stores.steam
-  // D-01: the poll registry lives in Rust. One status call per reconcile, made inside the scan
-  // `try` below, so a rejected status read skips the reconcile before any entry is touched
-  // (80-REVIEW C-WR-07).
-  let activeInstallPolls: Set<string>
-  // WR-01 (75 review): a rejected manifest scan (rustInvoke timeout, shell
-  // restart) says nothing about what is installed. Skip this reconcile
-  // instead of diffing against an empty map, which would persist every
-  // installed title as not installed; the next focus retries.
-  let installedMap: Awaited<ReturnType<typeof buildInstalledMap>>
-  let bottleInstalledMap: Awaited<
-    ReturnType<typeof buildBottleInstalledMap>
-  > | null
-  let bridgeInstalledMap: Awaited<
-    ReturnType<typeof buildBridgeInstalledMap>
-  > | null
-  try {
-    // D-11: the installed map is the ACF scan as read, with no hold filter.
-    installedMap = await buildInstalledMap(deps)
-    const status = (await invokeSteamPoll(
-      deps,
-      RUST_STEAMPOLL_STATUS
-    )) as PollStatus
-    activeInstallPolls = new Set(status.installs.map((i) => i.appId))
-    bottleInstalledMap =
-      isMac && deps.steamBottle.isSteamBottleProvisioned()
-        ? await buildBottleInstalledMap(deps)
-        : null
-    // D-UAT-24-07 (quick/261016-u1w D-C): same bridge-map consult as
-    // refresh(), so a focus/post-launch reconciliation does not clobber a
-    // bridge-installed game's badge back to false either. Gated on ANY
-    // bridge bottle being ready, not just the legacy shared one.
-    bridgeInstalledMap =
-      isMac && listReadyBridgeBottleNames(deps.paths).length > 0
-        ? await buildBridgeInstalledMap(deps.paths, deps)
-        : null
-  } catch (err) {
-    logWarning(
-      ['Steam: install-state scan failed; skipping this reconcile:', err],
-      LogPrefix.Steam
-    )
-    return
-  }
-
-  for (const [
-    appIdStr,
-    gameInfo
-  ] of deps.steamSession.libraryState.library.entries()) {
-    const appId = parseInt(appIdStr, 10)
-    const nativeInstalledData = installedMap.get(appId)
-    const bottleInstalledData = bottleInstalledMap?.get(appId)
-    const bridgeInstalledData = bridgeInstalledMap?.get(appId)
-    // D-UAT-24-02 (24-17): same bridge-authoritative selection as
-    // refresh() — a bridge-eligible title reconciles ONLY against the
-    // bridge map, so a stale native/Phase-17-bottle-only badge gets
-    // correctly flipped to not-installed rather than surviving focus
-    // reconciliation. Precedence for non-eligible titles is unchanged:
-    // native wins, then Phase 17 bottle, then bridge — never
-    // double-count/conflate the three roots.
-    const bridgeAuthoritative = isBridgeAuthoritativeForInstallState(
-      deps,
-      appIdStr
-    )
-    const installedData = bridgeAuthoritative
-      ? bridgeInstalledData
-      : (nativeInstalledData ?? bottleInstalledData ?? bridgeInstalledData)
-    const source: AcfSource = bridgeAuthoritative
-      ? 'bridge'
-      : nativeInstalledData
-        ? 'native'
-        : bottleInstalledData
-          ? 'bottle'
-          : 'bridge'
-    const isNowInstalled = !!installedData
-
-    const flipped = gameInfo.is_installed !== isNowInstalled
-    // quick 261114-rc8: a Steam update changes the buildid without flipping
-    // is_installed, so a version-only change must also persist and push.
-    const versionStale =
-      isNowInstalled &&
-      gameInfo.install?.version !==
-        installVersionField(installedData.buildid).version
-
-    // quick 261122-9sl (spike 090 step 7): the cached install_path was never re-derived after a
-    // move, so a game moved by GameLib or inside Steam showed "not available" until a full
-    // Refresh. A path-only change (same buildid, same installed flag) must also persist and push.
-    const pathStale =
-      isNowInstalled &&
-      gameInfo.install?.install_path !== installedData.installPath
-
-    if (flipped || versionStale || pathStale) {
-      const updated: SteamGameInfo = {
-        ...gameInfo,
-        is_installed: isNowInstalled,
-        install: isNowInstalled
-          ? {
-              install_path: installedData.installPath,
-              install_size: getFileSize(Number(installedData.sizeOnDisk)),
-              platform: installPlatformForSource(source),
-              ...installVersionField(installedData.buildid)
-            }
-          : {}
-      }
-      deps.steamSession.libraryState.library.set(appIdStr, updated)
-      // GAP-17-BOTTLE-STORE-DIVERGENCE: persist immediately so the in-memory
-      // Map and the on-disk cache never diverge (mirrors refresh() and
-      // gog/library.ts's installedGamesStore.set-immediately-after-mutate
-      // pattern) — otherwise an app restart before the next full refresh()
-      // would read a stale is_installed from steamLibraryStore.
-      steamLibraryStore.set(
-        'games',
-        Array.from(deps.steamSession.libraryState.library.values())
-      )
-      deps.sendFrontendMessage('pushGameToLibrary', updated)
-
-      // quick 261024-exo: arch-check backstop for a delegated steam://install
-      // whose poll already stopped (no-manifest window or MAX_TICKS expired
-      // while the app stayed open) — focus reconciliation is then the only
-      // thing that sees the false->true flip. Fire-and-forget like MAC32-03,
-      // placed AFTER the badge flip so it can never delay it. A live poll
-      // runs the same check on its own 'installed' tick, so skip when one is
-      // registered (no double prompt); verifyMacArchGroundTruth's cached-
-      // verdict early return makes repeat focus events cheap.
-      if (
-        flipped &&
-        isNowInstalled &&
-        source === 'native' &&
-        isMac &&
-        !activeInstallPolls.has(appIdStr)
-      ) {
-        void verifyMacArchGroundTruth(
-          deps,
-          appIdStr,
-          installedData.installPath,
-          'native'
-        )
-      }
-    }
-  }
+  await reconcileInstallState(deps, 'focus')
 }

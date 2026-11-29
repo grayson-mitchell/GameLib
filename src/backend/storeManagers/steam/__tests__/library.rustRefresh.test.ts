@@ -10,7 +10,18 @@ import {
   createTestManagerDeps,
   createTestStores
 } from 'backend/testUtils/testServices'
+import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import type { SteamGameInfo } from 'common/types/steam'
+import {
+  RUST_STEAMLIB_APPLY_REFRESH,
+  RUST_STEAMLIB_RECONCILE
+} from 'common/types/sidecarTransport'
+import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
+import { nextSteamLibraryTestRev } from 'backend/testUtils/steamLibrarySeed'
+import {
+  createSteamLibShimFake,
+  routeSteamLib
+} from 'backend/testUtils/steamLibShimFake'
 import type { RefreshResult } from '../cm/steamCmTypes'
 
 jest.mock('backend/logger', () => ({
@@ -83,10 +94,15 @@ import { listReadyBridgeBottleNames } from '../bridgeBottle'
 const stores =
   jest.requireMock<ReturnType<typeof createTestStores>['steam']>('../stores')
 const sendFrontendMessage = jest.fn()
+const steamLib = createSteamLibShimFake()
 const deps = createTestManagerDeps({
+  config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
   stores: createTestStores({ steam: stores as never }),
   sendFrontendMessage,
-  requestRustInvoke: withEmptyPollStatus(() => Promise.resolve(undefined))
+  requestRustInvoke: routeSteamLib(
+    steamLib,
+    withEmptyPollStatus(() => Promise.resolve(undefined))
+  )
 })
 const library = steamLibraryTestHandle(deps.steamSession.libraryState)
 // Typed handles: reading .set off the mocked stores trips @typescript-eslint/unbound-method.
@@ -97,19 +113,7 @@ const storeMocks = stores as unknown as Record<
 const allowlistMocks = bridgeAllowlist as unknown as { seedIds: jest.Mock }
 
 const game = (id: string, extra: Partial<SteamGameInfo> = {}): SteamGameInfo =>
-  ({
-    runner: 'steam',
-    app_name: id,
-    title: `Game ${id}`,
-    art_cover: '',
-    art_square: '',
-    is_installed: false,
-    install: {},
-    extra: { reqs: [] },
-    canRunOffline: true,
-    installable: true,
-    ...extra
-  }) as unknown as SteamGameInfo
+  steamGameInfoFixture({ app_name: id, title: `Game ${id}`, ...extra })
 
 const result = (over: Partial<RefreshResult> = {}): RefreshResult => ({
   games: [],
@@ -139,6 +143,7 @@ const result = (over: Partial<RefreshResult> = {}): RefreshResult => ({
 beforeEach(() => {
   jest.clearAllMocks()
   library.clear()
+  steamLib.calls.length = 0
   env.isMac = false
   env.isAppleSiliconMac = true
   stores.steamMetadataStore.entries = jest.fn().mockReturnValue([])
@@ -254,128 +259,75 @@ describe('applyRustRefreshResult', () => {
     )
   })
 
-  it('replaces libraryState, pushes every game once, persists games and syncedAt', async () => {
+  it('sends the Refresh entries and the time to the owner in one call, and the mirror holds its answer', async () => {
     library.set('stale', game('stale'))
-    await applyRustRefreshResult(
-      deps,
-      {},
-      result({ games: [game('1'), game('2')] })
-    )
+    const entries = [game('1'), game('2')]
+    steamLib.reply(RUST_STEAMLIB_APPLY_REFRESH, (args) => ({
+      rev: nextSteamLibraryTestRev(),
+      upserts: (args[0] as { entries: SteamGameInfo[] }).entries,
+      removed: ['stale'],
+      needsReconcile: []
+    }))
+    const before = Date.now()
+    await applyRustRefreshResult(deps, {}, result({ games: entries }))
 
-    expect([...library.keys()]).toEqual(['1', '2'])
-    expect(sendFrontendMessage).toHaveBeenCalledTimes(2)
-    expect(storeMocks.steamLibraryStore.set).toHaveBeenCalledWith(
-      'games',
-      expect.arrayContaining([
-        expect.objectContaining({ app_name: '1' }),
-        expect.objectContaining({ app_name: '2' })
-      ])
-    )
-    expect(storeMocks.steamSyncStore.set).toHaveBeenCalledWith(
-      'syncedAt',
-      expect.any(Number)
-    )
-  })
-
-  it('strips a stray key from a Rust game before it reaches state', async () => {
-    const dirty = { ...game('1'), bogusKey: 'x' } as unknown as SteamGameInfo
-    await applyRustRefreshResult(deps, {}, result({ games: [dirty] }))
-    expect(library.get('1')).not.toHaveProperty('bogusKey')
-  })
-})
-
-describe('applyRustRefreshResult: install state that changed during the op (C1/WR-01)', () => {
-  const acf = (path: string, buildid?: string) => ({
-    installPath: path,
-    installSize: '9 B',
-    ...(buildid !== undefined ? { buildid } : {})
-  })
-  const installedGame = (id: string, path: string) =>
-    game(id, {
-      is_installed: true,
-      install: { install_path: path, install_size: '9 B', platform: 'linux' }
-    } as Partial<SteamGameInfo>)
-
-  it('keeps an install that finished during the op', async () => {
-    // The op saw nothing installed; by apply time the ACF is fully installed.
-    jest
-      .mocked(buildInstalledMap)
-      .mockResolvedValue(
-        new Map([[1, { installPath: '/n/1', sizeOnDisk: '9', buildid: '7' }]])
-      )
-    await applyRustRefreshResult(deps, {}, result({ games: [game('1')] }), {
-      installState: { native: {}, incomplete: [] },
-      previousGames: []
-    })
-    expect(library.get('1')).toMatchObject({
-      is_installed: true,
-      install: { install_path: '/n/1', install_size: '9 B', version: '7' }
-    })
-    expect(storeMocks.steamLibraryStore.set).toHaveBeenCalledWith('games', [
-      expect.objectContaining({ app_name: '1', is_installed: true })
+    const calls = steamLib.callsOn(RUST_STEAMLIB_APPLY_REFRESH)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.args).toEqual([
+      { entries, syncedAtMs: expect.any(Number) }
     ])
+    expect(
+      (calls[0]?.args[0] as { syncedAtMs: number }).syncedAtMs
+    ).toBeGreaterThanOrEqual(before)
+    expect([...library.keys()]).toEqual(['1', '2'])
   })
 
-  it('does not bring back an install that was uninstalled during the op', async () => {
-    await applyRustRefreshResult(
-      deps,
-      {},
-      result({ games: [installedGame('2', '/n/2')] }),
-      {
-        installState: { native: { '2': acf('/n/2') }, incomplete: [] },
-        previousGames: []
-      }
+  it('writes neither the library store nor the sync store, and pushes nothing itself (the owner does)', async () => {
+    await applyRustRefreshResult(deps, {}, result({ games: [game('1')] }))
+    expect(storeMocks.steamLibraryStore.set).not.toHaveBeenCalled()
+    expect(storeMocks.steamSyncStore.set).not.toHaveBeenCalled()
+    expect(sendFrontendMessage).not.toHaveBeenCalled()
+  })
+
+  it('reads no install state after the op: the owner merges by field group, nothing is overlaid', async () => {
+    await applyRustRefreshResult(deps, {}, result({ games: [game('1')] }))
+    expect(buildInstalledMap).not.toHaveBeenCalled()
+    expect(buildIncompleteInstallSet).not.toHaveBeenCalled()
+  })
+
+  it('runs one afterRefresh reconcile over the appIds the owner did not hold, and none when there are none', async () => {
+    steamLib.reply(RUST_STEAMLIB_APPLY_REFRESH, () => ({
+      rev: nextSteamLibraryTestRev(),
+      upserts: [],
+      removed: [],
+      needsReconcile: ['7', '9']
+    }))
+    await applyRustRefreshResult(deps, {}, result({ games: [game('7')] }))
+    const reconciles = steamLib.callsOn(RUST_STEAMLIB_RECONCILE)
+    expect(reconciles).toHaveLength(1)
+    expect(reconciles[0]?.args).toEqual([
+      expect.objectContaining({ mode: 'afterRefresh', appIds: ['7', '9'] })
+    ])
+
+    steamLib.calls.length = 0
+    steamLib.reply(RUST_STEAMLIB_APPLY_REFRESH, () => ({
+      rev: nextSteamLibraryTestRev(),
+      upserts: [],
+      removed: [],
+      needsReconcile: []
+    }))
+    await applyRustRefreshResult(deps, {}, result({ games: [game('7')] }))
+    expect(steamLib.callsOn(RUST_STEAMLIB_RECONCILE)).toHaveLength(0)
+  })
+
+  it('lets a refusal from the owner propagate: there is no TS fallback write', async () => {
+    steamLib.reply(RUST_STEAMLIB_APPLY_REFRESH, () =>
+      Promise.reject(new Error('steamlib_apply_refresh:bad-args'))
     )
-    expect(library.get('2')).toMatchObject({ is_installed: false, install: {} })
-  })
-
-  it('keeps a resume breadcrumb written by an install that started during the op', async () => {
-    library.set(
-      '3',
-      game('3', {
-        install: {
-          steamResumePending: true,
-          steamResumeTargetSteamappsDir: '/steamapps',
-          steamResumeInstalldir: 'Game'
-        }
-      } as Partial<SteamGameInfo>)
-    )
-    await applyRustRefreshResult(deps, {}, result({ games: [game('3')] }), {
-      installState: { native: {}, incomplete: [] },
-      previousGames: [game('3')]
-    })
-    expect(library.get('3')?.install).toEqual({
-      steamResumePending: true,
-      steamResumeTargetSteamappsDir: '/steamapps',
-      steamResumeInstalldir: 'Game'
-    })
-  })
-
-  it("leaves Rust's fields alone for an app whose install inputs did not change", async () => {
-    jest
-      .mocked(buildInstalledMap)
-      .mockResolvedValue(
-        new Map([[4, { installPath: '/n/4', sizeOnDisk: '9' }]])
-      )
-    const fromRust = installedGame('4', '/n/4')
-    await applyRustRefreshResult(deps, {}, result({ games: [fromRust] }), {
-      installState: { native: { '4': acf('/n/4') }, incomplete: [] },
-      previousGames: []
-    })
-    expect(library.get('4')?.install).toEqual(fromRust.install)
-  })
-
-  it("keeps the op's snapshot when the re-read fails", async () => {
-    jest.mocked(buildInstalledMap).mockRejectedValue(new Error('scan'))
-    await applyRustRefreshResult(
-      deps,
-      {},
-      result({ games: [installedGame('5', '/n/5')] }),
-      {
-        installState: { native: { '5': acf('/n/5') }, incomplete: [] },
-        previousGames: []
-      }
-    )
-    expect(library.get('5')?.is_installed).toBe(true)
+    await expect(
+      applyRustRefreshResult(deps, {}, result({ games: [game('1')] }))
+    ).rejects.toThrow('bad-args')
+    expect([...library.keys()]).toEqual([])
+    expect(storeMocks.steamLibraryStore.set).not.toHaveBeenCalled()
   })
 })
