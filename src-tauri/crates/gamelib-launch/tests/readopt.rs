@@ -1205,6 +1205,46 @@ async fn a_re_adopted_game_holds_its_flight_until_it_ends() {
     );
 }
 
+/// 88.3 WR-12: a Play already in flight when the boot scan finds a record for the same game owns the game, so the
+/// scan adopts nothing: no second session, no registry entry, the record stays for the next start and the process
+/// is left alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_play_already_in_flight_keeps_the_boot_scan_from_adopting_its_game() {
+    use gamelib_launch::funnel::flights::Enter;
+    let home = FakeHome::new("readopt-flight-first-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+
+    // The Play leads the key first, as a launch that began before the scan reached the record.
+    let Enter::Lead(play) = ctx.flights.enter("sideload", "stubapp") else {
+        panic!("the key is free at the start");
+    };
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 0, "{report:?}");
+    assert_eq!(report.skipped, 1, "{report:?}");
+    assert!(!ctx.registry.games_running(), "nothing is registered");
+    assert!(
+        ctx.sessions.for_run("sideload", "stubapp").is_none(),
+        "no session began over the Play's game"
+    );
+    assert!(path.exists(), "the record stays for the next start");
+    assert!(probe::is_alive(pid), "the process is left alone");
+
+    // The key is still the Play's: it settles it as it would.
+    let Enter::Join(join) = ctx.flights.enter("sideload", "stubapp") else {
+        panic!("the Play still holds the key");
+    };
+    play.settle(serde_json::json!({ "status": "done" }));
+    let value = join
+        .wait(&ctx.engine.shutdown)
+        .await
+        .expect("the joiner hears the Play");
+    assert_eq!(value, serde_json::json!({ "status": "done" }));
+}
+
 /// A watch ended by the shutdown token leaves the game running and its record on disk, so its capture file
 /// stays too: a resumed tail would read from it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

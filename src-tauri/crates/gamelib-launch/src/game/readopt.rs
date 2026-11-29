@@ -413,10 +413,20 @@ fn adopt(
     let app_name = record.app_name.clone();
     // The game's single-flight key is led for as long as the game runs, as a live launch's is (88.3 WR-03): a
     // second Play of it, from any entry point, joins this one and never starts a second copy. A key already in
-    // flight (a Play that raced the boot scan) is that launch's; the funnel's own guard then refuses to start.
+    // flight is a Play that began before this adoption registered anything (88.3 WR-12): its funnel checked the
+    // registry before this entry existed and goes on to start the game, so adopting too would put two sessions
+    // over one game. The key being taken is the proof, so nothing is adopted here; the record stays for the next
+    // boot.
     let flight = match ctx.flights.enter(runner.as_str(), &app_name) {
-        Enter::Lead(guard) => Some(guard),
-        Enter::Join(_) => None,
+        Enter::Lead(guard) => guard,
+        Enter::Join(_) => {
+            general(
+                ctx,
+                Level::Warning,
+                "Launch record left for the next start: a launch of the game is already in progress",
+            );
+            return false;
+        }
     };
     // The session first: the quit's kill finds the game through it the moment the entry is registered.
     let session = begin_session(
@@ -474,7 +484,7 @@ fn adopt(
     handle.spawn(async move {
         let ended = watch(ctx, host, runner, entry, session, record, log, resume).await;
         // The game ended (or GameLib is closing, which drops the guard and tells the joiners `abandoned`).
-        if let (true, Some(flight)) = (ended, flight) {
+        if ended {
             flight.settle(LaunchStatus::Done.to_value());
         }
     });
