@@ -39,6 +39,14 @@ predecessor: .planning/debug/resolved/bridged-launch-kicks-other-session.md
   src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts, src/backend/storeManagers/steam/bridge/helperProcess.ts,
   src/backend/storeManagers/steam/gameBridgeLaunch.ts,
   src/frontend/screens/Game/GamePage/components/SteamBridgeSetup.tsx, gamelib.json locale.
+- OPERATOR DECISION 2026-11-30 (decision checkpoint, verbatim answers): "Measure once more (Recommended)" (both
+  devices signed in and idle, one diagnostic-only unguarded kick from a scratchpad build, never shipped), and "If
+  'Play here' ends up signing the other device out and closing its game without a save prompt, is that acceptable for
+  the product? Yes, with clear wording". This RELAXES the Symptoms requirement "both devices stay signed in": a
+  whole-session kick of the other device is now an acceptable outcome, shipped with clear sign-out copy (option 1), and
+  no longer leads to closing the todo. What is still required: the Mac stays signed in with Friends, the Mac game
+  launches, nothing is kicked on the Mac side, and the dialog states plainly that the other device's game closes without
+  a save prompt and that device is signed out.
 
 ## Current Focus
 
@@ -53,13 +61,17 @@ expecting: kicked 1; returned 1; stillPlaying 0 (cleared 1) within a few seconds
   signed in; connection_log shows no `Logged In Elsewhere` / `RecvMsgClientLoggedOff` on the Mac; no new gameprocess_log
   tracking line for the helper. Any of: PC signed out, Mac signed out, stillPlaying never reaching 0, returned 0 with the
   game still running = hypothesis refuted, Option A needs another route.
-next_action: CHECKPOINT REACHED (decision), 2026-11-30 18:20: today's observations put "both devices stay signed in" in
-  doubt: Valve's own PC prompt-and-confirm logged the idle Mac session off, and the Mac signing in during the PC game logged
-  the PC off. The kick has still not been invoked. The operator chooses: (1) ship Play here as "signs the other device out",
-  (2) one more measurement (recommended first): both devices signed in and idle, diagnostic-only unguarded kick from the Mac
-  helper, to see whether our call logs the PC session off or leaves it signed in, then the PC-playing measurement if the PC
-  survives, (3) keep tell-and-cancel, (4) a separate spike on sending CMsgClientKickPlayingSession{only_stop_game} from
-  GameLib's own signed-in CM session. No app wiring (Rust/TS IPC, backend `playHere`, dialog button) until the operator chooses.
+next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:25: ARMED, waiting for "ready". The operator chose option 2
+  (measure once more) and accepted a sign-out of the other device with clear wording. A diagnostic-only unguarded kick is
+  built in a SCRATCHPAD copy of the helper source (not in the repo): `<scratchpad>/pk2/helper-diag` (flag
+  `--measure-unguarded`, which also demands GL_KICK_UNGUARDED=1), driven by `<scratchpad>/pk2/measure-idle-kick.sh`, which
+  refuses without GL_IDLE_KICK_OK=1, refuses if the Mac is signed out or the baseline says someone is PLAYING, then
+  records pre-read, the kick's return, reads at +0/+3/+8 s and connection/gameprocess/console log deltas. The operator
+  must sign the PC back in next to the Mac, both idle, and reply "ready"; then run
+  `GL_IDLE_KICK_OK=1 sh <scratchpad>/pk2/measure-idle-kick.sh` from "/", and ask what the PC showed. Outcomes: PC session
+  logged off = whole-session kick, proceed to option 1 (ship Play here with sign-out copy; one further PC-playing
+  measurement if reachable); PC stays signed in = our call differs from the PC prompt, retry with the PC playing. No app
+  wiring (Rust/TS IPC, backend `playHere`, dialog button, copy) until this measurement is read.
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
 ## Evidence
