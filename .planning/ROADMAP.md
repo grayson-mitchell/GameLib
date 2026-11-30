@@ -192,7 +192,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 88: Launch scaffolding and known fixes** — 17/17 plans in 14 waves; completed 2026-11-25 (SVC-03 part 1 of 4; split 2026-11-25, 88-CONTEXT D-30)
 - [x] **Phase 88.1: Launch builders and prepare steps** — 24/24 plans (20 in 15 waves + 4 gap closure for CR-01); completed 2026-11-28, re-verified passed 8/8 after gap closure (SVC-03 part 2 of 4; D-30)
 - [x] **Phase 88.2: Command runner and game processes** — 31/31 plans (25 in 18 waves + 6 gap closure for G-88.2-1, G-88.2-2); completed 2026-11-28, UAT complete and re-verified passed 13/13 after gap closure (SVC-03 part 3 of 4; D-30)
-- [ ] **Phase 88.3: Launch funnel, re-adoption and the live gate** — not planned (runs the Phase 88 live gate)
+- [x] **Phase 88.3: Launch funnel, re-adoption and the live gate** — 22/22 plans in 16 waves; completed 2026-11-30, UAT 15/16 passed (test 12 deferred), re-verified passed 4/4 after two code-review fix rounds (SVC-03 part 4 of 4; real Windows and Linux titles carried to Phase 99)
 - [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [ ] **Phase 90: Steam services and TypeScript depot path** — not planned (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
@@ -1121,7 +1121,7 @@ Plans:
   3. A game launched from the UI starts and runs on macOS (live, signed 88.3 build over the signed 87 gap build) and on Windows and Linux (CI plus Phase 99)
   4. `launcher.ts` and every remaining ported TS and registration are deleted, leaving only scheduled shims
 
-**Plans:** 22/22 plans executed in 16 waves; planned 2026-11-27 (goldens are recorded from the TS before each Rust slice, D-25; every plan fits the 100k budget and stays below 15 files; no 88.3 commit outside .planning/ lands before the 88.1-24 and 88.2-25 pushes)
+**Plans:** 22/22 plans complete in 16 waves; planned 2026-11-27 (goldens are recorded from the TS before each Rust slice, D-25; every plan fits the 100k budget and stays below 15 files; no 88.3 commit outside .planning/ lands before the 88.1-24 and 88.2-25 pushes)
 
 Plans:
 **Wave 1**
