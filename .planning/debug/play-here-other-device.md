@@ -77,12 +77,10 @@ reasoning_checkpoint:
     - "code: no UI path to the already-working kick (the dialog only offered Cancel)"
     - "environment: a stale play claim on the calling Mac session (orphaned Wine processes) makes the CM drop the Mac instead of the other device; the guard cannot see it"
   and_gate: "no for the build: one contributing condition (missing UI path). The stale-claim environment condition is a precondition for the live gate, not for the feature."
-next_action: CHECKPOINT REACHED (human-action), 2026-11-30 19:10: built, committed (f27eade03 backend, f1e2ce62f frontend, 6908c8f7a inventory), shipped helper rebuilt
-  (`pnpm build-steam-bridge`, contains --steam-kick-other-session, read-only --dry-run answered kickSlot 222), sidecar bundle rebuilt (build/main/sidecar.js 19:01,
-  contains steamPlayHere). Waiting for the operator to restart `pnpm tauri:dev` and run the live gate: PC (same account) playing, Mac signed in and idle with no stale
-  claim, press Play on a bridged game, press Play here. Afterwards read: Mac connection_log (no new `Logged In Elsewhere`, count stays 6), gameprocess_log (the game
-  tracked), `--steam-playing-session` from "/", gamelib.log (`Steam play-here: disconnected the other session (cleared after N ms)`), `ps` for orphan Wine processes,
-  and the operator's PC/Mac observations.
+next_action: LIVE GATE PASSED (Evidence 19:57-19:59). Remaining: the operator quits the Mac game (AppID 2706020) and reports; then read-only `ps`
+  for orphan Wine processes (winedevice.exe, wineserver) and Mac gameprocess_log for `Remove 2706020 from running list`; an orphan goes
+  against the orphan todo (9102c46bc). Then resolve: move this file to .planning/debug/resolved/, move the source todo
+  2026-11-22-play-here-on-the-other-device-prompt.md to completed/, scoped commits.
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
 ## Evidence
@@ -192,6 +190,11 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
   implication: the feature is complete and verified at unit and gate level; what is unproven is the live path (sidecar -> helper -> relaunch through the guard) and the app-level
   outcome. The live gate is the operator's; the helper kick must never be run by the debugger.
 
+- timestamp: 2026-11-30 19:57-19:59 NZDT (session 2, session manager; read-only). LIVE GATE, operator at the PC and Mac.
+  checked: operator reply (verbatim, relayed): "done, as expected, signed out on pc" (relayed steps: dev restarted with `pnpm tauri:dev`, Play on a bridged game, dialog, Play here pressed; "Disconnecting..." then the game launched on the Mac; PC Steam signed out; Mac Friends kept). Mac connection_log, gameprocess_log, gamelib.log, and `--steam-playing-session` from "/" with the AppID env unset.
+  found: gamelib.log: `19:57:54 SteamGame: appId 2706020 not starting a bridged session: another session of this Steam account is playing (app 264160)...` then `bridge helper not ready for appId 2706020 (status=other-session-playing) - not launching`, then `19:58:02 Steam play-here: disconnected the other session (cleared after 508 ms)` (the measured 510 ms). The bridged game (AppID 2706020) was tracked on the Mac from 19:58:06. Mac connection_log: NO logoff, reconnect or logon line after the 18:41:37 session-7 logon (only routine update-hosts lines at 19:41:37), and the `Logged In Elsewhere` count is still 6, so nothing was dropped on the Mac. Helper read `{"loggedOn":1,"otherSessionPlaying":0,"otherAppId":0}` at 19:59 (the PC is disconnected, the Mac signed in). Operator: the PC is signed out of Steam, as the dialog says. The Mac game was still running at 19:59, so the orphan-process check is deferred until the operator quits it.
+  implication: the live gate passes as specified, with the relaxed requirement: Play here disconnects the other device's Steam session, the Mac stays signed in with no `Logged In Elsewhere`, and the Mac game launches. Pre-existing, unrelated to this change: `valveClient.test.ts` "rejects a symlink entry" fails alone ("unzip extraction failed" vs expected "regular file"); the orchestrator re-ran it alone and no file under bridge/drm was touched.
+
 ## Eliminated
 
 - hypothesis: "an unguarded BKickOtherPlayingSession from the Mac, with the other device signed in and idle, logs the OTHER device's session off." Eliminated 2026-11-30 18:25: the PC stayed signed in and showed nothing (operator, "still signed in, nothing appeared"); the Mac's own session was the one logged off. Scope: this removes the idle-target reading only; it says nothing about a kick when the other device is playing.
@@ -210,7 +213,7 @@ verification:
   adjacent_tests: { result: pass, suites_run: ["src/backend/sidecar", "src/backend/storeManagers/steam", "src/preload", "src/common", "src/frontend/screens/Game/GamePage", "src/frontend/state", "meta/__tests__/genIpcContract.test.ts", "8 i18n gate suites"], note: "one unrelated failure: valveClient.test.ts 'rejects a symlink entry' (unzip message of this machine), nothing in bridge/drm touched" }
   revert_and_reconfirm: { result: pass, bug_returned_on_revert: true, fixed_on_reapply: true, note: "feature gap: with the pre-change SteamBridgeSetup.tsx the render test fails 10 of 16 (Cancel-only dialog); with the pre-change otherSessionPlaying.ts both backend suites throw kickOtherSession is not a function; both restored from git, 86 of 86 green" }
   guardrail_verdict: accepted
-  live_gate: pending (operator)
+  live_gate: pass (operator, 2026-11-30 19:58; orphan-process check after the Mac game exits pending)
 files_changed:
   - src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts
   - src/backend/storeManagers/steam/playHere.ts
