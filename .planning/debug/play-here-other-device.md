@@ -53,9 +53,11 @@ expecting: kicked 1; returned 1; stillPlaying 0 (cleared 1) within a few seconds
   signed in; connection_log shows no `Logged In Elsewhere` / `RecvMsgClientLoggedOff` on the Mac; no new gameprocess_log
   tracking line for the helper. Any of: PC signed out, Mac signed out, stillPlaying never reaching 0, returned 0 with the
   game still running = hypothesis refuted, Option A needs another route.
-next_action: CHECKPOINT REACHED (human-action): the operator puts a throwaway game on the PC (same account), saves, and
-  replies "ready"; the continuation then runs measure-kick.sh with GL_KICK_OK=1 from "/", reads the output and the log
-  deltas, asks the operator what the PC and Mac Steam show, and records Evidence. Only after the hypothesis is confirmed:
+next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:13: the PC is playing but Mac Steam was logged off ('Logged In
+  Elsewhere', 18:10:50) when the PC took over, so the baseline reads loggedOn 0 and the measurement cannot arm. The operator
+  must sign Mac Steam back in (Steam UI) while the PC keeps playing, and say what the PC showed at 18:10:50. When the helper
+  reads loggedOn 1 + otherSessionPlaying 1, run measure-kick.sh with GL_KICK_OK=1 from "/", read the output and the log
+  deltas, ask the operator what the PC and Mac Steam show, and record Evidence. Only after the hypothesis is confirmed:
   Rust/TS IPC, backend `playHere`, dialog button, tests, live gate.
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
@@ -80,6 +82,11 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
   checked: scratchpad/pk/measure-kick.sh abort path, run without GL_KICK_OK
   found: baseline read 0 -> the script printed `ABORT: baseline does not say another session is playing; nothing was kicked` and exited 3; a baseline of 1 without GL_KICK_OK=1 aborts with exit 4.
   implication: running the script can only kick when the operator has confirmed (GL_KICK_OK=1) AND the helper itself reads the PC playing.
+
+- timestamp: 2026-11-30 18:10-18:13 NZDT (session 2, session manager; operator at the PC)
+  checked: operator reply to the human-action checkpoint ("PC is playing a game now, mac steam signed out as soon as confirmed on pc. go ahead"), then read-only `--steam-playing-session` from cwd "/" (AppID env unset) and ~/Library/Application Support/Steam/logs/connection_log.txt. The kick was NOT invoked (measure-kick.sh not run).
+  found: Mac connection_log line 10538 `2026-11-30 18:10:50 [Logged On, 4, 1507] RecvMsgClientLoggedOff('Logged In Elsewhere')` followed by `ConnectionDisconnected() not auto reconnecting due to Logged In Elsewhere` (Mac session 1507 had been logged on since 17:44:58). The Mac was NOT playing anything: its last game (AppID 22000 World of Goo) exited 17:57:00, and gameprocess_log has no tracking line after that, so the helper, GameLib and any bridged game were not involved. Since 18:10:50 Mac Steam cycles Connecting -> Connected -> `RecvMsgClientLogOnResponse() 'Try another CM' / 'Failure', ignored since we're not waiting for a logon response` every ~70 s (18:11:59, 18:13:10) and never logs on by itself. The helper reads `{"result":"ok","loggedOn":0,"otherSessionPlaying":null,"otherAppId":null}` at 18:12:01, 18:12:38, 18:13:26.
+  implication: (1) the baseline is loggedOn 0, so the measurement cannot run: BLoggedOn must be 1 for the kick to arm, and measure-kick.sh would abort. (2) The PC taking the play slot (or signing in, the operator did not say which) logged the whole Mac session off with no kick from the Mac side. That is the same "whole session, not just the game" resolution the predecessor saw (Mac 19:16 and 19:57, PC 19:50), here caused by the PC's own action. It bears on the hypothesis: BKickOtherPlayingSession may stop only the other game (what Mac Steam's own prompt is designed for), but the CM's handling of a play claim by a second session can drop a session. (3) Open for the operator: did the PC show a prompt before the Mac dropped, and was the PC freshly signed in at that moment or already signed in and idle before the game started? A fresh PC sign-in kicking the Mac is a different mechanism from the PC starting a game. (4) The Mac stays signed out until the operator signs in again in the Steam UI (state is WaitingForCredentials, no auto-retry of the logon).
 
 ## Eliminated
 
