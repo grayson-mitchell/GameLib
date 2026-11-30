@@ -46,13 +46,17 @@ predecessor: .planning/debug/resolved/bridged-launch-kicks-other-session.md
   whole-session kick of the other device is now an acceptable outcome, shipped with clear sign-out copy (option 1), and
   no longer leads to closing the todo. What is still required: the Mac stays signed in with Friends, the Mac game
   launches, nothing is kicked on the Mac side, and the dialog states plainly that the other device's game closes without
-  a save prompt and that device is signed out.
+  a save prompt and that device is signed out. UPDATE 2026-11-30 18:50 (measured): the call disconnects the other device's Steam session
+  and does NOT close its game, so the copy must say "disconnected from Steam", not "its game closes".
 
 ## Current Focus
 
-hypothesis: Calling IClientUser::BKickOtherPlayingSession from a read-only, non-game-tracked helper process stops the
-  other device's game without logging either session off, after which BIsOtherSessionPlaying reads 0 and a bridged
-  launch proceeds without a kick.
+hypothesis: CONFIRMED (revised) 2026-11-30: calling IClientUser::BKickOtherPlayingSession from the read-only, non-game-tracked
+  helper, while another device of the account is playing, disconnects that device's Steam session within about 0.5 s and leaves
+  the Mac session signed in; afterwards BIsOtherSessionPlaying reads 0 and a bridged launch can proceed without a kick. It does NOT
+  stop the other device's game, which keeps running without a Steam connection. Preconditions found along the way: a stale play
+  claim on the calling Mac session (here: orphaned bridge Wine processes registered as Gothic 1 Remake) makes the CM drop the Mac
+  instead, and an unguarded kick with nobody else playing does the same. The guard stays.
 test: operator-attended live measurement with the PC playing a throwaway game on the same account:
   `GL_KICK_OK=1 sh <scratchpad>/pk/measure-kick.sh` (baseline read, dry run, `--steam-kick-other-session --wait 20`,
   three reads after, Steam log deltas). Helper commit 28988b249 (`--steam-kick-other-session`); binary under test is
@@ -61,15 +65,19 @@ expecting: kicked 1; returned 1; stillPlaying 0 (cleared 1) within a few seconds
   signed in; connection_log shows no `Logged In Elsewhere` / `RecvMsgClientLoggedOff` on the Mac; no new gameprocess_log
   tracking line for the helper. Any of: PC signed out, Mac signed out, stillPlaying never reaching 0, returned 0 with the
   game still running = hypothesis refuted, Option A needs another route.
-next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:47: the guarded kick RAN ONCE with the PC playing 264160 (Evidence 18:45:02):
-  returned 1, `otherSessionPlaying` 1 to 0 in 510 ms, Mac stayed signed in, no new Mac connection_log line. Waiting for the operator's
-  PC-side answers (did the PC game close? did PC Steam stay signed in or get disconnected? did the Mac keep Friends? any dialog on either
-  device?). Do NOT run measure-kick.sh again without a new operator go. Next, on those answers: the measurement is complete, so build
-  the feature: Rust/TS IPC and backend `playHere` (one bounded helper spawn `--steam-kick-other-session --wait N`, the 510 ms clear time
-  sets the bound, with margin), the "Play here" button next to Cancel, `gamelib.json` copy that says the other device is disconnected from
-  Steam and its game closes without a save prompt, tests (fake-HOME rule for any new spawn test), then the live gate (PC playing, Mac
-  Play here: PC game stops, Mac launches with Friends, no `Logged In Elsewhere` on the Mac). Keep the guard (never kick when
-  BIsOtherSessionPlaying reads 0).
+next_action: CHECKPOINT REACHED (decision), 2026-11-30 18:52: measurement complete, behaviour confirmed (Evidence 18:45:02 and 18:50).
+  Waiting for the operator's GO to build. Plan: (1) backend: a bounded `kickOtherSession` next to readOtherSessionPlaying in
+  src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts, same injected runner and darwin/helper-exists/env-off guards, spawning
+  `steam-bridge-helper --steam-kick-other-session --wait 5` with an outer timeout of about 10 s; verdict kicked+cleared -> ok,
+  `nobody-playing` -> ok (already clear), anything else (signed-out, method-unverified:*, still playing after the wait, timeout, spawn
+  failure) -> a named failure; never throws; (2) an IPC handler for it following the window.api pattern used by
+  SteamBridgeSetup.tsx (window.api.launch), then the frontend re-launches as "press Play again" does today; (3) a "Play here" primary
+  button next to Cancel in SteamBridgeSetup.tsx with a pending state and an inline failure line, no auto-launch on failure; (4) copy in
+  public/locales/en/gamelib.json (only the otherSessionPlaying* lines): Play here disconnects the other device from Steam, its game
+  keeps running but loses its Steam connection; (5) tests: backend unit (runner fake, each verdict), helper test for the argument
+  shapes already exist (16 of 16), frontend render test for the button and the failure state, fake-HOME for any new spawn test;
+  (6) rebuild the shipped helper with `pnpm build-steam-bridge`, restart `pnpm tauri:dev`; (7) the live gate: PC playing, Mac Play here ->
+  the PC is disconnected from Steam, the Mac launches the game with Friends, no `Logged In Elsewhere` on the Mac. Do NOT build before the go.
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
 ## Evidence
@@ -136,8 +144,16 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
   found: dry run `{"kicked":0,"dryRun":true,"kickSlot":222}`. THE KICK (`--wait 20`): `{"loggedOn":1,"otherSessionPlaying":1,"otherAppId":264160,"kicked":1,"returned":1,"callMs":0,"stillPlaying":0,"waitMs":510,"cleared":1}`. Reads after the kick at +0 s (18:45:03), +3 s and +8 s: `{"loggedOn":1,"otherSessionPlaying":0,"otherAppId":0}` each; one more at 18:45:21: the same. Mac Steam logs: NO new connection_log line after the 10878-line snapshot (no logoff, no reconnect), no new gameprocess_log line, nothing matching in console_log; `Logged In Elsewhere` count unchanged (6). So the Mac stayed signed in, `BIsOtherSessionPlaying` went 1 to 0 within 510 ms of the call, and the CM did not touch the Mac session.
   implication: with the Mac session free of a stale claim and the PC genuinely playing, BKickOtherPlayingSession (slot 222, resolved by function ID, adjacent to the read slot) clears the other session's play claim in about half a second and leaves the caller signed in. This confirms reading M and refutes reading C for this build: the idle-kick logoff of the caller at 18:25:00 was the stale Gothic claim, not the call. Still to be read from the operator: whether the PC's game actually closed, whether PC Steam stayed signed in or was disconnected (Valve's wording says the other session is disconnected), whether the Mac kept Friends, and any dialog on either device.
 
+- timestamp: 2026-11-30 18:50 NZDT (session 2, session manager; read-only). OPERATOR'S PC-SIDE ANSWERS TO THE GUARDED KICK.
+  checked: operator answers (verbatim, relayed) to "did the PC game close / did PC Steam stay signed in / did the Mac keep Friends / any dialog": "1. no 2. no 3. yes 4. no". Corroborated against the script output `<scratchpad>/pk/measure-20261130-184502.txt` and the Mac logs at 18:46-18:50 (connection_log has no line after the 10878-line snapshot; `Logged In Elsewhere` count still 6; helper read `{"loggedOn":1,"otherSessionPlaying":0,"otherAppId":0}`).
+  found: (1) The PC's game did NOT close. (2) PC Steam did NOT stay signed in: it was disconnected. (3) The Mac stayed signed in with Friends. (4) No dialog on either device. The Mac-side record agrees: the call returned 1 with callMs 0, the other session's claim went 1 to 0 within 510 ms (cleared 1), the Mac session was untouched, and there was nothing on the Mac to log because the disconnect was of the PC's session.
+  implication: reading M holds for the playing case, and the product behaviour is now MEASURED: BKickOtherPlayingSession from the Mac helper disconnects the OTHER device's Steam session (the PC) within about half a second and leaves the Mac signed in; it does not stop the other device's game. The game keeps running on the PC, now without a Steam connection; whether it later closes, loses online features or fails a DRM check is not measured and depends on the game. This fits Valve's own wording ("will disconnect the other session from steam"). The dialog copy must therefore say the other device is DISCONNECTED FROM STEAM, not that its game closes; the todo's "stops the other device's game" is wrong for this call. The operator's earlier acceptance ("sign-out acceptable with clear wording") covers it, and the actual effect is milder than the closing-without-saving case that was accepted.
+
 ## Eliminated
 
 - hypothesis: "an unguarded BKickOtherPlayingSession from the Mac, with the other device signed in and idle, logs the OTHER device's session off." Eliminated 2026-11-30 18:25: the PC stayed signed in and showed nothing (operator, "still signed in, nothing appeared"); the Mac's own session was the one logged off. Scope: this removes the idle-target reading only; it says nothing about a kick when the other device is playing.
+
+- hypothesis: "the CM logs off the requester whenever BKickOtherPlayingSession is called (reading C), so the call can never be Play here." Eliminated 2026-11-30 18:45: with the PC genuinely playing and no stale claim on the Mac, the call returned 1, cleared the claim in 510 ms and left the Mac signed in.
+- hypothesis: "BKickOtherPlayingSession stops the other device's GAME." Refuted 2026-11-30 18:50: the PC game kept running (operator); only the PC's Steam session was disconnected.
 
 ## Resolution
