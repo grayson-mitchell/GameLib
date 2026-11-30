@@ -1199,6 +1199,7 @@ pub(crate) const RENDERER_CHANNELS: &[&str] = &[
     "steamClientSetupStart",
     "steamDirectLaunchVerdict",
     "steamLaunchWithoutSteamOnce",
+    "steamPlayHere",
     "steamPollCredential",
     "steamPollQR",
     "steamRemoveAllCopies",

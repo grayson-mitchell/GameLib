@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 238,
+  "channelCount": 239,
   "channels": [
     {
       "channel": "abort",
@@ -6914,6 +6914,23 @@
     },
     {
       "channel": "steamLaunchWithoutSteamOnce",
+      "kind": "invoke",
+      "owner": "sidecar",
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "pattern": "^\\d{1,10}$"
+          }
+        ],
+        "items": false,
+        "minItems": 1,
+        "maxItems": 1
+      }
+    },
+    {
+      "channel": "steamPlayHere",
       "kind": "invoke",
       "owner": "sidecar",
       "args": {

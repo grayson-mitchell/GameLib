@@ -1,6 +1,8 @@
 import {
   createOtherSessionGuard,
+  kickOtherSession,
   readOtherSessionPlaying,
+  type OtherSessionKickResult,
   type OtherSessionVerdict
 } from '../otherSessionPlaying'
 
@@ -11,13 +13,16 @@ import * as loggerModule from 'backend/logger'
 // both before each test, so each describe's beforeEach re-arms them.
 const mockedExists = jest.fn<boolean, [string]>()
 let mockedLogInfo: jest.SpyInstance
+let mockedLogWarning: jest.SpyInstance
 
 function armMocks() {
   mockedExists.mockReturnValue(true)
   mockedLogInfo = jest
     .spyOn(loggerModule, 'logInfo')
     .mockImplementation(() => undefined)
-  jest.spyOn(loggerModule, 'logWarning').mockImplementation(() => undefined)
+  mockedLogWarning = jest
+    .spyOn(loggerModule, 'logWarning')
+    .mockImplementation(() => undefined)
   jest.spyOn(loggerModule, 'logError').mockImplementation(() => undefined)
 }
 
@@ -289,4 +294,242 @@ describe('createOtherSessionGuard (per-launch, remembers a signed-out reading)',
     expect(unknownLogs).toHaveLength(1)
     expect(String(unknownLogs[0][0])).toContain('signed-out')
   })
+})
+
+// Debug play-here-other-device: the "Play here" half. The helper does the guarded kick; these tests
+// pin how GameLib asks it and how each answer it can give is read.
+describe('kickOtherSession (the helper --steam-kick-other-session "Play here")', () => {
+  beforeEach(() => {
+    armMocks()
+  })
+
+  const KICKED_CLEARED = line({
+    result: 'ok',
+    loggedOn: 1,
+    otherSessionPlaying: 1,
+    otherAppId: 264160,
+    kicked: 1,
+    returned: 1,
+    callMs: 0,
+    stillPlaying: 0,
+    waitMs: 510,
+    cleared: 1
+  })
+  const KICKED_STILL_PLAYING = line({
+    result: 'ok',
+    loggedOn: 1,
+    otherSessionPlaying: 1,
+    otherAppId: 264160,
+    kicked: 1,
+    returned: 1,
+    callMs: 0,
+    stillPlaying: 1,
+    waitMs: 8000,
+    cleared: 0
+  })
+  const NOBODY_PLAYING = line({
+    result: 'ok',
+    loggedOn: 1,
+    otherSessionPlaying: 0,
+    kicked: 0,
+    reason: 'nobody-playing'
+  })
+  const SIGNED_OUT = line({
+    result: 'ok',
+    loggedOn: 0,
+    kicked: 0,
+    reason: 'signed-out'
+  })
+
+  const kick = (
+    run: jest.Mock,
+    extra: Partial<Parameters<typeof kickOtherSession>[0]> = {}
+  ): Promise<OtherSessionKickResult> =>
+    kickOtherSession({
+      paths: PATHS,
+      exists: mockedExists,
+      platform: 'darwin',
+      run,
+      ...extra
+    })
+
+  it('asks the helper for the guarded kick with a bounded wait, and never for anything unguarded', async () => {
+    const run = runReturning(KICKED_CLEARED)
+    await kick(run)
+    expect(run).toHaveBeenCalledTimes(1)
+    // Exactly these arguments: no --dry-run, and no flag that would skip the helper's own guard
+    // (it kicks only when it reads this Mac signed in AND another session playing).
+    expect(run).toHaveBeenCalledWith(
+      PATHS.steamBridgeHelperPath,
+      ['--steam-kick-other-session', '--wait', '8'],
+      expect.any(Number)
+    )
+    const timeoutMs = run.mock.calls[0][2] as number
+    expect(timeoutMs).toBeGreaterThan(8_000 + 1_000) // past the post-kick wait plus the attach
+    expect(timeoutMs).toBeLessThanOrEqual(20_000)
+  })
+
+  it('kicked and the read went clear -> ok, cleared (the measured 2026-11-30 answer)', async () => {
+    await expect(kick(runReturning(KICKED_CLEARED))).resolves.toEqual({
+      ok: true,
+      outcome: 'cleared'
+    })
+    const msgs = mockedLogInfo.mock.calls.map((c) => String(c[0]))
+    expect(msgs).toHaveLength(1)
+    expect(msgs[0]).toContain('play-here')
+    expect(msgs[0]).toContain('510 ms')
+  })
+
+  it('the read is the truth: a kick that returned 0 but cleared the claim is still ok', async () => {
+    const out = line({
+      result: 'ok',
+      loggedOn: 1,
+      otherSessionPlaying: 1,
+      otherAppId: 440,
+      kicked: 1,
+      returned: 0,
+      callMs: 0,
+      stillPlaying: 0,
+      waitMs: 250,
+      cleared: 1
+    })
+    await expect(kick(runReturning(out))).resolves.toEqual({
+      ok: true,
+      outcome: 'cleared'
+    })
+  })
+
+  it('nobody playing any more is ok (already clear): the helper declined to kick and the launch may go on', async () => {
+    await expect(kick(runReturning(NOBODY_PLAYING))).resolves.toEqual({
+      ok: true,
+      outcome: 'already-clear'
+    })
+  })
+
+  it('kicked but the other session is still playing after the wait is a named failure, never a go', async () => {
+    await expect(kick(runReturning(KICKED_STILL_PLAYING))).resolves.toEqual({
+      ok: false,
+      reason: 'still-playing'
+    })
+    expect(mockedLogWarning).toHaveBeenCalledTimes(1)
+    expect(String(mockedLogWarning.mock.calls[0][0])).toContain('still-playing')
+  })
+
+  it('a signed-out Steam is a failure (signed-out): nothing can be kicked and the launch must not start', async () => {
+    await expect(kick(runReturning(SIGNED_OUT))).resolves.toEqual({
+      ok: false,
+      reason: 'signed-out'
+    })
+  })
+
+  it.each([
+    ['steam-not-running', 2],
+    ['steamclient-missing', 2],
+    ['no-iclientuser', 2],
+    ['method-unverified:BLoggedOn', 2],
+    ['method-unverified:BIsOtherSessionPlaying', 2],
+    ['method-unverified:BKickOtherPlayingSession', 2],
+    ['unsupported-arch', 2]
+  ])(
+    'an unavailable line (%s) is a failure with that reason',
+    async (reason) => {
+      await expect(
+        kick(runReturning(line({ result: 'unavailable', reason }), 2))
+      ).resolves.toEqual({ ok: false, reason })
+    }
+  )
+
+  it.each([
+    ['no output at all', '', 0],
+    ['a usage line', line({ result: 'usage', error: 'bad-wait' }), 64],
+    ['garbage', 'not json at all\n', 0],
+    ['a JSON scalar', '42\n', 0],
+    ['an ok line with kicked missing', line({ result: 'ok', loggedOn: 1 }), 0],
+    [
+      'a kick that reports no cleared field (we always pass --wait)',
+      line({
+        result: 'ok',
+        loggedOn: 1,
+        otherSessionPlaying: 1,
+        kicked: 1,
+        returned: 1,
+        stillPlaying: 0
+      }),
+      0
+    ],
+    [
+      'a declined kick that is not "nobody-playing"',
+      line({ result: 'ok', loggedOn: 1, kicked: 0, reason: 'something-new' }),
+      0
+    ],
+    [
+      'a dry run (never asked for)',
+      line({
+        result: 'ok',
+        loggedOn: 1,
+        otherSessionPlaying: 1,
+        kicked: 0,
+        dryRun: true,
+        kickSlot: 222
+      }),
+      0
+    ],
+    [
+      'a timeout or truncation (code null) even with a good-looking line',
+      KICKED_CLEARED,
+      null
+    ]
+  ])('%s is a helper-failed failure, never a go', async (_n, out, code) => {
+    await expect(kick(runReturning(out, code))).resolves.toEqual({
+      ok: false,
+      reason: 'helper-failed'
+    })
+  })
+
+  it('a runner that throws is helper-failed, and kickOtherSession never throws', async () => {
+    const run = jest.fn().mockRejectedValue(new Error('spawn EACCES'))
+    await expect(kick(run)).resolves.toEqual({
+      ok: false,
+      reason: 'helper-failed'
+    })
+  })
+
+  it('logs only a bounded stderr tail when there is no result line (logSecretGate)', async () => {
+    const noisy = `${'x'.repeat(2_000)}END`
+    await kick(runReturning('', 0, noisy))
+    expect(mockedLogWarning).toHaveBeenCalledTimes(1)
+    const msg = String(mockedLogWarning.mock.calls[0][0])
+    expect(msg).toContain('END')
+    expect(msg.length).toBeLessThan(600)
+  })
+
+  it('GAMELIB_STEAM_OTHER_SESSION_CHECK=off refuses without spawning anything', async () => {
+    const run = runReturning(KICKED_CLEARED)
+    await expect(
+      kick(run, { env: { GAMELIB_STEAM_OTHER_SESSION_CHECK: 'off' } })
+    ).resolves.toEqual({ ok: false, reason: 'disabled' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('a missing helper binary refuses without spawning anything', async () => {
+    mockedExists.mockReturnValue(false)
+    const run = runReturning(KICKED_CLEARED)
+    await expect(kick(run)).resolves.toEqual({
+      ok: false,
+      reason: 'helper-missing'
+    })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it.each(['linux', 'win32'] as const)(
+    'off macOS (%s) refuses without spawning anything',
+    async (platform) => {
+      const run = runReturning(KICKED_CLEARED)
+      await expect(kick(run, { platform })).resolves.toEqual({
+        ok: false,
+        reason: 'unsupported-platform'
+      })
+      expect(run).not.toHaveBeenCalled()
+    }
+  )
 })

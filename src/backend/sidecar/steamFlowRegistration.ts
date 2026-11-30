@@ -111,6 +111,9 @@ import {
   answerSteamAdoptionRestartNow,
   answerSteamAdoptionStatus
 } from '../storeManagers/steam/adoptionStatus'
+// Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
+// dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
+import { answerSteamPlayHere } from '../storeManagers/steam/playHere'
 import type { SteamDirectLaunchView } from 'common/types/steam'
 import { logInfo, logWarning, LogPrefix, RunnerToLogPrefixMap } from '../logger'
 import type { LaunchParams, Runner, StatusPromise } from 'common/types'
@@ -529,6 +532,12 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
         (id) => deps.managers.library.steam.getGame(id),
         args[0]
       )
+  )
+  deps.ipc.handle('steamPlayHere', (_event: unknown, ...args: unknown[]) =>
+    answerSteamPlayHere(
+      (id) => deps.managers.library.steam.getGame(id),
+      args[0]
+    )
   )
 
   // Restores the install-badge reconciliation trigger dropped in the

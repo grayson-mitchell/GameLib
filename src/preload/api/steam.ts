@@ -49,6 +49,9 @@ export const steamAdoptionStatus = makeHandlerInvoker('steamAdoptionStatus')
 export const steamAdoptionRestartNow = makeHandlerInvoker('steamAdoptionRestartNow')
 /** @public reached only as `window.api.steamAdoptionOpenSteam` through the preload api bundle, which knip cannot trace */
 export const steamAdoptionOpenSteam = makeHandlerInvoker('steamAdoptionOpenSteam')
+// Debug play-here-other-device: "Play here" on the Playing-on-another-device dialog (sidecar-only).
+/** @public reached only as `window.api.steamPlayHere` through the preload api bundle, which knip cannot trace */
+export const steamPlayHere = makeHandlerInvoker('steamPlayHere')
 // One-way push (17-05 emits, 17-06 subscribes) — no handler, listener only.
 export const handleSteamBottleSetupRequired = frontendListenerSlot('steamBottleSetupRequired')
 // quick 261027-tot: one-way push (setupDownloads.ts emits, SteamSetupDownloads.ts

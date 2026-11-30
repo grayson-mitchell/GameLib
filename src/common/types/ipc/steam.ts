@@ -48,7 +48,10 @@ export const steamAsyncArgs = {
   steamAdoptionStatus: z.tuple([z.string().regex(/^\d{1,10}$/)]),
   // D-02 / D-03: the note's two actions (same renderer-input appId rule).
   steamAdoptionRestartNow: z.tuple([z.string().regex(/^\d{1,10}$/)]),
-  steamAdoptionOpenSteam: z.tuple([z.string().regex(/^\d{1,10}$/)])
+  steamAdoptionOpenSteam: z.tuple([z.string().regex(/^\d{1,10}$/)]),
+  // Debug play-here-other-device: "Play here" on the Playing-on-another-device dialog (appId is
+  // the game the user wanted to start; renderer input, same rule).
+  steamPlayHere: z.tuple([z.string().regex(/^\d{1,10}$/)])
 }
 
 interface SteamAsyncReturns {
@@ -59,6 +62,8 @@ interface SteamAsyncReturns {
   steamAdoptionStatus: Promise<SteamAdoptionStatus>
   steamAdoptionRestartNow: Promise<SteamAdoptionRestartOutcome>
   steamAdoptionOpenSteam: Promise<void>
+  /** True when the other device's play claim is gone and the renderer may press Play again. */
+  steamPlayHere: Promise<boolean>
 }
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend, so the
