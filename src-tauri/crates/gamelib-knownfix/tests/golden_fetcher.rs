@@ -1,5 +1,5 @@
 //! The remote known-fixes fetcher against the TS goldens (88-07 recorded them, 88-11 replays them; D-03,
-//! D-15, T-88-27, T-88-28). `golden/fetcher` holds 38 cases, each a list of steps run on one fresh fake
+//! D-15, T-88-27, T-88-28). `golden/fetcher` holds 39 cases (one authored by hand after the TS oracle was deleted: quick 261129-cn2), each a list of steps run on one fresh fake
 //! HOME: a step seeds files under `<APPFOLDER>`, runs `fetch_remote_known_fixes` for one game and is
 //! compared on the URLs asked, the `<APPFOLDER>` tree afterwards and the log lines.
 //!
@@ -45,9 +45,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-/// `golden/fetcher` holds 38 cases: the tracer, the 14 titles of `knownFixesFetcher.test.ts` and 23 rule
-/// cases. The plan asks for at least 20. A later edit may raise this, never lower it.
-const FETCHER_FLOOR: usize = 38;
+/// `golden/fetcher` holds 39 cases: the tracer, the 14 titles of `knownFixesFetcher.test.ts`, 23 rule
+/// cases recorded from the TS, and one rule case authored after the TS slice was deleted (quick 261129-cn2,
+/// see `deltas.json`). The plan asks for at least 20. A later edit may raise this, never lower it.
+const FETCHER_FLOOR: usize = 39;
 
 /// The version the context reports; the replay's `User-Agent` is derived from it.
 const VERSION: &str = "0.8.0";
@@ -444,6 +445,93 @@ fn the_floor_matches_the_manifest_and_an_empty_list_fails() {
     assert!(check_floor("the full list", FETCHER_FLOOR, FETCHER_FLOOR).is_ok());
 }
 
+/// A fetcher golden is edited by hand now: the TS oracle that recorded these was deleted in 88-16, and the
+/// replay above is unix only, so it does not run on a Windows leg. This test runs on every leg and checks
+/// that each case's files agree with each other (the steps, the requests, the last tree, the recorded
+/// exchanges, the event order and the bodies), so a hand edit that left one of them behind fails here.
+#[test]
+fn every_fetcher_golden_agrees_with_its_own_files() {
+    let cases = load_cases();
+    let mut failures: Vec<String> = Vec::new();
+    for case in &cases {
+        let id = case["id"].as_str().unwrap();
+        let steps = case["steps"].as_array().unwrap();
+        let dir = golden_dir().join("expected").join(id);
+
+        let result = read_json(&dir.join("result.json"));
+        let got = result["steps"].as_array().unwrap();
+        if got.len() != steps.len() {
+            failures.push(format!(
+                "{id}: result has {} steps, the case has {}",
+                got.len(),
+                steps.len()
+            ));
+            continue;
+        }
+        for (index, (want, step)) in got.iter().zip(steps).enumerate() {
+            if want["appName"] != step["appName"] || want["runner"] != step["runner"] {
+                failures.push(format!("{id}: result step {index} names another game"));
+            }
+        }
+
+        let requested: Vec<Value> = got
+            .iter()
+            .flat_map(|s| s["requested"].as_array().unwrap().iter())
+            .map(|url| json!(format!("GET {}", url.as_str().unwrap())))
+            .collect();
+        let requests = read_json(&dir.join("requests.json"));
+        if requests != Value::Array(requested.clone()) {
+            failures.push(format!("{id}: requests differ from the steps' requested"));
+        }
+
+        let last_tree = got.last().map(|s| s["treeAfter"].clone());
+        if last_tree.is_some_and(|tree| tree != read_json(&dir.join("tree.json"))) {
+            failures.push(format!("{id}: tree differs from the last step's treeAfter"));
+        }
+
+        let exchanges = read_json(&recorded_dir().join(id).join("exchanges.json"));
+        let mut recorded = Vec::new();
+        for exchange in exchanges.as_array().unwrap() {
+            if exchange["tsOnly"] == true || exchange["rustOnly"] == true {
+                continue;
+            }
+            recorded.push(json!(format!(
+                "{} {}",
+                exchange["request"]["method"].as_str().unwrap(),
+                exchange["request"]["url"].as_str().unwrap()
+            )));
+            if let Some(body) = exchange["response"]["bodyFile"].as_str() {
+                if !recorded_dir().join(id).join(body).is_file() {
+                    failures.push(format!("{id}: the body file {body} does not exist"));
+                }
+            }
+        }
+        if Value::Array(recorded) != Value::Array(requested) {
+            failures.push(format!("{id}: the recorded exchanges differ from requests"));
+        }
+
+        let mut last_step = 0u64;
+        for event in read_json(&dir.join("events.json")).as_array().unwrap() {
+            let step = event["step"].as_u64().unwrap();
+            if step as usize >= steps.len() || step < last_step {
+                failures.push(format!(
+                    "{id}: an events step {step} is out of range or goes back"
+                ));
+            }
+            last_step = step;
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
+    check_floor("fetcher goldens checked", cases.len(), FETCHER_FLOOR).unwrap();
+}
+
 #[test]
 fn every_case_has_recorded_exchanges_and_every_documented_delta_names_a_case() {
     let cases = load_cases();
@@ -479,5 +567,5 @@ fn the_feed_bases_are_the_ts_literals() {
 #[cfg(not(unix))]
 #[test]
 fn the_unix_only_replay_is_named_as_skipped() {
-    println!("skipped on this leg: golden_fetcher (38 cases)");
+    println!("skipped on this leg: golden_fetcher (39 cases)");
 }

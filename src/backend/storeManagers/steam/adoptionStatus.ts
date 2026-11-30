@@ -32,6 +32,7 @@ import type { SteamStoresDeps } from './library/installRoot'
 import { hostPlatform, pushAdoptRestartRefusal } from './playAdoption'
 import { invokeSteamPoll } from './pollRust/rustSteamPoll'
 import type { PollStatus } from './pollRust/steamPollTypes'
+import { STEAM_RESTART_FLIGHT_VALUE } from './restartFlightValue'
 import type { SteamInstallRuntime } from './steamInstallRuntime'
 import type {
   SteamAdoptionRestartOutcome,
@@ -286,8 +287,10 @@ async function runRestartNow(
 /**
  * D-02: "Restart Steam now". Serialised with Play through the shared Steam single flight, so a
  * second click or a Play pressed meanwhile joins this one instead of starting another restart.
- * The flight resolves false (no game is launched), so a joining Play records no recent game.
- * Never rejects: a failure answers 'error'.
+ * The flight settles `STEAM_RESTART_FLIGHT_VALUE`, never a launch's boolean, so a Play that joined is
+ * not answered as a failed launch: the Steam dispatch enters the flight again for its own launch once
+ * the restart has settled (quick 261128-dtg). The flight body never rejects, so a failed restart
+ * settles that value too. Never rejects: a failure answers 'error'.
  */
 export async function restartSteamNowForAdoption(
   steamGame: SteamGame,
@@ -304,13 +307,21 @@ export async function restartSteamNowForAdoption(
         joined = true
       },
       async () => {
-        outcome = await runRestartNow(steamGame, platform)
-        return false
+        try {
+          outcome = await runRestartNow(steamGame, platform)
+        } catch (err) {
+          logWarning(
+            `SteamGame: Restart Steam now for ${appId} failed: ${String(err)}`,
+            LogPrefix.Steam
+          )
+          outcome = 'error'
+        }
+        return STEAM_RESTART_FLIGHT_VALUE
       }
     )
   } catch (err) {
     logWarning(
-      `SteamGame: Restart Steam now for ${appId} failed: ${String(err)}`,
+      `SteamGame: Restart Steam now for ${appId}: the Steam flight failed: ${String(err)}`,
       LogPrefix.Steam
     )
     return joined ? 'in-progress' : 'error'

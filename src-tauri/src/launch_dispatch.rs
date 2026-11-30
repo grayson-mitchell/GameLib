@@ -28,7 +28,8 @@
 //!
 //! 88.1-14 (D-28): the context carries a dialog source, [`ShellDialogs`], the same native message box
 //! `dialog_message` shows, so `checkWineBeforeLaunch` asks its question from Rust. A dismissal is `None`, never
-//! index 0 (CR-04).
+//! index 0 (CR-04). The box is shown on a thread of its own, so the op awaits a future and a quit with the question
+//! open ends the op at once.
 
 use super::*;
 
@@ -44,28 +45,59 @@ pub(crate) fn launch_ctx() -> Option<&'static Arc<LaunchCtx>> {
     LAUNCH_CTX.get()
 }
 
+/// The name of the thread each launch question's native box is shown and awaited on (never the shared blocking
+/// pool: the user may take as long as they like to answer, and a pool worker held that long is one the rest of
+/// the shell needs; and dropping a runtime waits without limit for its blocking tasks).
+const DIALOG_THREAD_NAME: &str = "launch-dialog";
+
 /// The prepare steps' modal over the shell's native message box: the same box `dialog_message` builds
 /// ([`dialogs::rpc_dialog_message`]: two labels are an `OkCancelCustom`, built and shown on the main thread and
-/// awaited on a spawned one). The call blocks the worker thread that runs the op until the user answers, as the
-/// `dialog_message` arm blocks its own. A dismissal, a failure to show it and any answer that is not a button index
-/// are all `None` (CR-04, T-88.1-34): a failed dialog is never read as "Yes".
+/// awaited on the calling one). The call is awaited on a `launch-dialog` thread of its own ([`ask_on_own_thread`]),
+/// and the op awaits a future, so `guarded` and the funnel's launch task still poll their shutdown `select!` while
+/// the question is open (88.1-REVIEW WR-04). A thread still waiting for an answer at exit holds no registrant and
+/// ends with the process. A dismissal, a failure to show it, a thread that would not start or ended without
+/// answering, and any answer that is not a button index are all `None` (CR-04, T-88.1-34): a failed dialog is
+/// never read as "Yes".
 struct ShellDialogs {
     app: AppHandle,
 }
 
 impl LaunchDialogs for ShellDialogs {
-    fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {
-        let answer = dialogs::rpc_dialog_message(
-            &[serde_json::json!({ "title": title, "message": message, "buttons": buttons })],
-            &self.app,
-        )
-        .ok()?;
-        // A dismissal is `null`; a click is the button's index, which must be one of the labels shown.
-        answer
-            .as_u64()
-            .map(|index| index as usize)
-            .filter(|index| *index < buttons.len())
+    fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        buttons: &[String],
+    ) -> gamelib_core::process::BoxFuture<Option<usize>> {
+        let app = self.app.clone();
+        let argument =
+            serde_json::json!({ "title": title, "message": message, "buttons": buttons });
+        let shown = buttons.len();
+        ask_on_own_thread(move || {
+            let answer = dialogs::rpc_dialog_message(&[argument], &app).ok()?;
+            // A dismissal is `null`; a click is the button's index, which must be one of the labels shown.
+            answer
+                .as_u64()
+                .map(|index| index as usize)
+                .filter(|index| *index < shown)
+        })
     }
+}
+
+/// Runs `show` (the native box, which waits for the user) on a thread named [`DIALOG_THREAD_NAME`] and answers
+/// what it answers through a one-shot slot, so the caller is never parked. A thread that would not start, and one
+/// that ended without answering (a panic), answer `None`: a failed dialog is never read as "Yes".
+fn ask_on_own_thread(
+    show: impl FnOnce() -> Option<usize> + Send + 'static,
+) -> gamelib_core::process::BoxFuture<Option<usize>> {
+    let (tx, rx) = hook_slot::<Option<usize>>();
+    let spawned = thread::Builder::new()
+        .name(DIALOG_THREAD_NAME.into())
+        .spawn(move || tx.send(show()));
+    if spawned.is_err() {
+        return Box::pin(std::future::ready(None));
+    }
+    Box::pin(async move { rx.await.flatten() })
 }
 
 /// The Rust-to-sidecar invoke channel the TS managers answer (88.2-18, D-26). Called as `[op, payload]`: 88.2's
@@ -684,8 +716,9 @@ fn known_fix_env_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Va
 }
 
 /// The `launch_known_fix_env` `rustInvoke` arm (the managers' `getKnownFixesEnvVariables` shim, 88.1-07): the
-/// game's tier-1 `envVariables` as the file holds them, `{}` when there is none. A disk read, so the sidecar keeps
-/// it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
+/// game's tier-1 `envVariables` as an object of string values (numbers and booleans as their `String()` text, anything
+/// else dropped with a warning), `{}` when there is none (quick 261129-cn8). A disk read, so the sidecar keeps it
+/// inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
 pub(crate) fn rpc_launch_known_fix_env(args: &[Value]) -> Result<Value, String> {
     known_fix_env_over(launch_ctx(), args)
 }
@@ -2068,7 +2101,9 @@ mod tests {
         assert!(ctx.dialogs.is_none());
         let buttons = ["YES".to_string(), "NO".to_string()];
         assert_eq!(
-            gamelib_launch::prepare::dialogs::ask(&ctx, "title", "message", &buttons),
+            block_on(gamelib_launch::prepare::dialogs::ask(
+                &ctx, "title", "message", &buttons
+            )),
             None
         );
     }
@@ -2694,6 +2729,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_launch_dialog_is_shown_on_a_thread_of_its_own_and_never_blocks_the_caller() {
+        let (name_tx, name_rx) = std::sync::mpsc::channel::<Option<String>>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let future = ask_on_own_thread(move || {
+            name_tx
+                .send(thread::current().name().map(str::to_string))
+                .ok();
+            // A closure run inline on the caller would answer `Some(9)` here, after the timeout.
+            match release_rx.recv_timeout(Duration::from_secs(10)) {
+                Ok(()) => Some(0),
+                Err(_) => Some(9),
+            }
+        });
+        // The caller got its future back while the box is still waiting for an answer.
+        let name = name_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the dialog closure never ran");
+        assert_eq!(name.as_deref(), Some(DIALOG_THREAD_NAME));
+        assert_ne!(
+            name.as_deref(),
+            thread::current().name(),
+            "the box was shown on the caller's thread"
+        );
+        release_tx.send(()).unwrap();
+        assert_eq!(block_on(future), Some(0));
+    }
+
+    #[test]
+    fn a_launch_dialog_thread_that_ends_without_answering_is_a_dismissal() {
+        // A box that could not be shown (here a panic on its thread) is never read as "Yes".
+        let answer = block_on(ask_on_own_thread(|| panic!("the box could not be shown")));
+        assert_eq!(answer, None);
+    }
+
     /// What a scripted invoke saw: the channel, its arguments and the name of the thread it ran on.
     type Seen = Arc<Mutex<Vec<(String, Vec<Value>, Option<String>)>>>;
 
@@ -2937,10 +3007,15 @@ mod tests {
 
     #[cfg(unix)]
     impl LaunchDialogs for YesDialogs {
-        fn ask(&self, title: &str, _message: &str, buttons: &[String]) -> Option<usize> {
+        fn ask(
+            &self,
+            title: &str,
+            _message: &str,
+            buttons: &[String],
+        ) -> gamelib_core::process::BoxFuture<Option<usize>> {
             self.0.lock().unwrap().push(title.to_string());
             assert_eq!(buttons.len(), 2);
-            Some(1)
+            Box::pin(std::future::ready(Some(1)))
         }
     }
 
@@ -3886,7 +3961,7 @@ mod tests {
     #[test]
     fn a_surviving_game_is_adopted_at_boot_announced_and_killed_by_the_quit() {
         use gamelib_launch::game::record::{
-            read_record, record_path, write_atomic, LaunchRecord, RecordState, RECORD_VERSION,
+            record_path, write_atomic, LaunchRecord, RecordState, RECORD_VERSION,
         };
         let home = FakeHome::new("launch-shell-");
         let pushed = Arc::new(Pushed::default());
@@ -3948,17 +4023,16 @@ mod tests {
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(true)));
         assert!(gamelib_proc::probe::is_alive(pid));
 
-        // The quit's kill ends it through its proof, and its record is owed (`quitKilled`).
+        // The quit's kill ends it through its proof, and its record, which owes no after script, is
+        // removed at the kill (quick 261128-dth)..
         assert_eq!(tracked_kill_all_over(Some(&ctx), &[]), Ok(json!(1)));
         assert!(
             wait_until(|| !gamelib_proc::probe::is_alive(pid)),
             "the game was not ended"
         );
         assert!(
-            wait_until(
-                || read_record(&path).is_ok_and(|record| record.state == RecordState::QuitKilled)
-            ),
-            "the record never read quitKilled"
+            wait_until(|| !path.exists()),
+            "a record that owes nothing was kept"
         );
         assert!(
             wait_until(|| games_running_over(Some(&ctx), &[]) == Ok(json!(false))),

@@ -3,8 +3,10 @@
 //! launch log prints and Settings shows. The goldens (`golden/sysinfo`, 88.1-05) record the TS.
 //!
 //! - Every probe is one [`gamelib_core::process::ProcSpec`] through the context's `proc` runner (a
-//!   Helper, D-21) with the TS's 30 s bound; a missing binary rejects the read where the TS rejected it
-//!   and a timeout or a non-zero exit reaches the same fallback.
+//!   Helper, D-21) with the TS's 30 s bound; a missing binary, a timeout and a non-zero exit all reach
+//!   the same fallback (a missing binary adds one fixed note; the TS rejected the whole read there, see
+//!   `deltas.json`, kind `spawn-failure-falls-back`). The read fails only for a host that lists no CPU
+//!   and for a cancelled read.
 //! - Everything the TS read from Node (`os.cpus()`, `os.release()`, the os-release file, the
 //!   environment) comes through [`host::HostFacts`] (D-13).
 //! - A probe failure logs fixed text through the context's log: never a hostname, hardware id, query or
@@ -40,11 +42,12 @@ use versions::{resolve_runner_bins, runner_versions, RunnerBins, SoftwareVersion
 /// `genericSpawnWrapper`'s default bound for a system probe (`DEFAULT_TIMEOUT_MS`).
 pub const PROBE_TIMEOUT: Duration = Duration::from_millis(30_000);
 
-/// Why a system-information read failed outright (the TS rejected the whole promise).
+/// Why a system-information read failed outright, or why one probe could not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbeError {
     /// A probe's program could not be started (the TS: `spawn <program> ENOENT`). Names the program,
-    /// a fixed identifier of this crate's, never anything the system answered.
+    /// a fixed identifier of this crate's, never anything the system answered. Every probe caller falls
+    /// back on it, so it never ends a read.
     Spawn(String),
     /// The host reported no CPU (`os.cpus() returned no CPUs`).
     NoCpus,
@@ -162,6 +165,9 @@ struct ProbeParts {
     cpus: Vec<String>,
     memory: MemoryInfo,
     gpus: Vec<GpuInfo>,
+    /// False when a GPU was left out because a `pci.ids` lookup failed or was cut off by the naming
+    /// deadline (not because `pci.ids` has no name for it): the read that holds this list is not kept.
+    gpu_names_complete: bool,
     os_name: String,
     os_version: String,
     steam_deck: SteamDeckInfo,
@@ -170,25 +176,27 @@ struct ProbeParts {
 }
 
 /// The probes of `fetchSystemInfo` in the TS's order: the CPU list, memory, GPUs, the operating system and
-/// the Steam Deck check. The first probe that cannot start rejects the whole read.
+/// the Steam Deck check. A probe that cannot start reaches the fallback a timeout reaches, with one fixed
+/// note, so no probe rejects the read (it fails later only for a host that lists no CPU).
 async fn probe_parts(
     ctx: &InfoCtx,
     host: &dyn HostFacts,
     resolver: &dyn TxtResolver,
 ) -> Result<ProbeParts, ProbeError> {
     let cpus = host.cpu_models();
-    let memory = get_memory_info(ctx, host).await?;
-    let gpus = gpu::get_gpu_info(ctx, resolver).await;
-    let os = get_os_info(ctx, host).await?;
+    let memory = get_memory_info(ctx, host).await;
+    let named = gpu::get_gpu_info(ctx, resolver).await;
+    let os = get_os_info(ctx, host).await;
     let steam_deck = steam_deck_info(
         cpus.first().map(String::as_str),
-        &gpus,
+        &named.gpus,
         host.steam_deck_game_mode(),
     );
     Ok(ProbeParts {
         cpus,
         memory,
-        gpus,
+        gpus: named.gpus,
+        gpu_names_complete: named.complete,
         // `os.release()` unless the detailed probe found a version of its own.
         os_version: os.version.unwrap_or_else(|| host.release()),
         os_name: os.name,
@@ -262,15 +270,30 @@ pub async fn fetch_system_info(
     resolver: &dyn TxtResolver,
     bins: &RunnerBins,
 ) -> Result<SystemInformation, ProbeError> {
+    fetch_system_info_and_naming(ctx, host, resolver, bins)
+        .await
+        .map(|(info, _)| info)
+}
+
+/// [`fetch_system_info`] and whether the GPU naming was complete: false when a GPU was left out because a
+/// `pci.ids` lookup failed or was cut off, so the cache does not keep the read.
+async fn fetch_system_info_and_naming(
+    ctx: &InfoCtx,
+    host: &dyn HostFacts,
+    resolver: &dyn TxtResolver,
+    bins: &RunnerBins,
+) -> Result<(SystemInformation, bool), ProbeError> {
     let parts = probe_parts(ctx, host, resolver).await?;
+    let names_complete = parts.gpu_names_complete;
     let software = runner_versions(ctx, bins).await;
     let probe = parts.into_probe(ctx.platform)?;
-    Ok(SystemInformation {
+    let info = SystemInformation {
         total_formatted: filesize(probe.memory.total as f64, true),
         used_formatted: filesize(probe.memory.used as f64, true),
         probe,
         software,
-    })
+    };
+    Ok((info, names_complete))
 }
 
 /// `getSystemInfo(cache)` of one context: the production host facts and resolver over [`fetch_system_info`],
@@ -282,9 +305,9 @@ pub async fn get_system_info(
     let host = RealHostFacts::new(ctx.host_env.clone());
     let resolver = SystemTxtResolver::new(ctx.shutdown.clone());
     ctx.sysinfo
-        .get(cache, async {
+        .get_keeping(cache, async {
             let bins = resolve_runner_bins(ctx);
-            fetch_system_info(ctx, &host, &resolver, &bins).await
+            fetch_system_info_and_naming(ctx, &host, &resolver, &bins).await
         })
         .await
 }

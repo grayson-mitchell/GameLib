@@ -324,6 +324,93 @@ async fn launch_tails_output_and_waits_for_the_grandchild() {
     assert_eq!(written, expected_lines(20));
 }
 
+/// The todo `launch-command-log-line-carries-the-raw-home-path-and-env` (quick 261129-21r): a launch's command
+/// line in `gamelib.log` (uploadable) carries no home path, no env value and no argument text. The argv is the
+/// shape a Linux Proton launch really has: `getWineFlags` builds the `--wrapper` value as ONE element,
+/// `"<home>/.../proton" waitforexitandrun`, which opens with a quote, so the whole-element reduction of the
+/// helper form (quick 261127-u6h) does not see a path in it and the raw home path reached the log. The test must
+/// not be relaxed to the helper form's text: a game-class run writes the launch form, the runner by file name,
+/// `args=<redacted N>` and the env names.
+#[tokio::test]
+async fn a_launch_writes_no_home_path_argument_or_env_value_to_the_general_log() {
+    let home = FakeHome::new("stub-game-launch-form-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let root = home.root().to_string_lossy().into_owned();
+    let root_fwd = root.replace('\\', "/");
+    let root_back = root.replace('/', "\\");
+
+    let wrapper = format!(
+        "\"{root_fwd}/.local/share/Steam/compatibilitytools.d/GE-Proton9/proton\" waitforexitandrun"
+    );
+    let prefix_dir = format!("{root_fwd}/Games/GameLib/Prefixes/default/Example");
+    let mut call = game_call(
+        "launch-redact",
+        &[
+            "exit",
+            "--code",
+            "3",
+            "--no-wine",
+            "--wrapper",
+            &wrapper,
+            "--wine-prefix",
+            &prefix_dir,
+            "--",
+            "-username=operator",
+        ],
+    );
+    call.log_message_prefix = Some("Launching Example".to_string());
+    call.env.0 = vec![
+        ("WINEPREFIX".to_string(), prefix_dir.clone()),
+        ("LANG".to_string(), "en_NZ.UTF-8".to_string()),
+    ];
+    let host = RunnerHost {
+        env: BTreeMap::new(),
+        path: String::new(),
+    };
+    let result: ExecResult = call_runner(&ctx, call, &host, recorded.clone()).await;
+    assert_eq!(
+        result.error.as_deref(),
+        Some("Process exited with code 3"),
+        "the stub must end as a game-class error: {result:?}"
+    );
+
+    let general = lock(&recorded.general).clone();
+    for line in &general {
+        for needle in [
+            root.as_str(),
+            root_fwd.as_str(),
+            root_back.as_str(),
+            "waitforexitandrun",
+            "GE-Proton9",
+            "operator",
+            "en_NZ",
+        ] {
+            assert!(
+                !line.contains(needle),
+                "a general (gamelib.log) line carries {needle:?}: {line:?}\nall lines: {general:#?}"
+            );
+        }
+    }
+    let stub_name = Path::new(STUB)
+        .file_name()
+        .expect("the stub has a file name")
+        .to_string_lossy()
+        .into_owned();
+    let launch_form = format!("{stub_name} args=<redacted 10> (env: WINEPREFIX, LANG)");
+    assert_eq!(
+        general.first().map(String::as_str),
+        Some(format!("Launching Example: {launch_form}").as_str()),
+        "all lines: {general:#?}"
+    );
+    assert!(
+        general.contains(&format!(
+            "Error running command \"{launch_form}\": Process exited with code 3"
+        )),
+        "all lines: {general:#?}"
+    );
+}
+
 /// The stub in its `shell` mode: a stand-in for GameLib that runs `launch_runner_call` over a context rooted
 /// in `user_data`, with the fake profile applied (never a hand-rolled env literal). Its stderr goes to a file,
 /// so a leftover process can never hold a pipe the test waits on.
@@ -839,17 +926,10 @@ impl ManagerHooks for StubGameHooks {
         _runner: RunnerName,
         app_name: &str,
     ) -> BoxFuture<Result<LaunchFacts, HookError>> {
-        // The game's own `verboseLogs` switch: on unless its settings say otherwise.
-        let verbose = self
-            .settings
-            .get("verboseLogs")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
         let facts: LaunchFacts = serde_json::from_value(serde_json::json!({
             "gameInfo": { "title": app_name, "install": {} },
             "settings": self.settings,
             "isNative": true,
-            "verboseLogs": verbose,
         }))
         .expect("the facts read");
         Box::pin(async move { Ok(facts) })
@@ -1326,9 +1406,91 @@ async fn quit_kill_through_the_funnel_records_playtime_and_owes_the_after_script
         !ran_the_after_script(&steps),
         "the after script ran at the quit"
     );
-    assert!(lock(&recorded.general)
-        .iter()
-        .any(|line| line.contains("was ended by the quit")));
+    let general = lock(&recorded.general).clone();
+    assert_eq!(
+        general
+            .iter()
+            .filter(|line| line.ends_with(
+                "(stubapp) was ended by the quit; its after script is owed to the next start"
+            ))
+            .count(),
+        1,
+        "{general:?}"
+    );
+    assert!(ctx.flights.is_empty() && ctx.sessions.is_empty());
+}
+
+/// A launch with no after script owes nothing at the quit's kill: its record is removed at the kill, its play
+/// time is recorded there, and its line makes no owed claim (quick 261128-dth).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn quit_kill_through_the_funnel_of_a_game_with_no_after_script_removes_its_record() {
+    let home = FakeHome::new("stub-game-quitfunnel-noscript-");
+    let recorded = Arc::new(Recorded::default());
+    let (ctx, hooks, steps) = funnel_ctx_with(
+        &home,
+        &recorded,
+        60_000,
+        serde_json::json!({ "verboseLogs": true }),
+        false,
+    );
+    let mut strays = Strays(Vec::new());
+    let path = stub_record_path(&home);
+
+    let run = {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { run_launch(&ctx, funnel_params(), &FunnelHost::default()).await })
+    };
+    wait_async("the game to publish its pid", || {
+        recorded_pids(&hooks.pids_file(0), 1).is_some()
+    })
+    .await;
+    strays.add(game_pid(&hooks, 0));
+    // A game with no after script writes a record that owes none.
+    assert!(wait_for_record(&path).after_script.is_none());
+
+    let t0 = now_ms();
+    let killed = ctx.registry.kill_all(&ctx.engine.shutdown).await;
+    let t1 = now_ms();
+    assert_eq!(killed, 1);
+
+    let status = tokio::time::timeout(LIMIT, run)
+        .await
+        .expect("the funnel answers after the quit-kill")
+        .expect("task");
+    assert!(status.is_ok(), "the funnel answered: {status:?}");
+    assert!(
+        !probe::is_alive(game_pid(&hooks, 0)),
+        "the quit ended the game"
+    );
+
+    assert!(
+        !path.exists(),
+        "a quit-kill that owes no after script removes the record at the kill"
+    );
+    let played = last_played(&home).expect("play time is recorded at the kill");
+    assert!(
+        iso_string(t0) <= played && played <= iso_string(t1),
+        "{played} not between the two instants around the kill"
+    );
+    assert!(
+        !ran_the_after_script(&steps),
+        "the after script ran at the quit"
+    );
+    let general = lock(&recorded.general).clone();
+    assert_eq!(
+        general
+            .iter()
+            .filter(|line| line.ends_with("(stubapp) was ended by the quit"))
+            .count(),
+        1,
+        "{general:?}"
+    );
+    assert!(
+        !general
+            .iter()
+            .any(|line| line.contains("after script is owed")),
+        "{general:?}"
+    );
     assert!(ctx.flights.is_empty() && ctx.sessions.is_empty());
 }
 

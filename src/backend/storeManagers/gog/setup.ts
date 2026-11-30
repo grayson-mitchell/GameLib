@@ -16,6 +16,7 @@ import type { WineCommandArgs } from 'common/types'
 import type { GOGManagerDeps } from './library'
 import { readFile } from 'node:fs/promises'
 import shlex from 'shlex'
+import i18next from 'i18next'
 import {
   GOGRedistManifest,
   GOGv1Manifest,
@@ -24,12 +25,24 @@ import {
 import { deriveGogPaths } from './constants'
 import { isWindows } from 'backend/constants/environment'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { runElevatedSteps, type ElevatedStep } from './windowsElevation'
+import {
+  runElevatedStepsWithRetry,
+  type ElevatedStep
+} from './windowsElevation'
 import { endEngineLaunch } from 'backend/enginewine/launch'
 import {
   launchSettingsFor,
   runLaunchEngineStep
 } from 'backend/launchEngineStep'
+
+/** What a setup run resolves: how many elevated launches failed (a declined UAC prompt counts). */
+interface GogSetupResult {
+  failedElevatedSteps: number
+}
+
+const NO_FAILED_STEPS: GogSetupResult = Object.freeze({
+  failedElevatedSteps: 0
+})
 
 /** What GOG setup reads: the manager map, the wine launcher helpers and the runners. */
 export type SetupDeps = StatusUpdateDeps &
@@ -93,13 +106,13 @@ async function setup(
   appName: string,
   installInfo?: GogInstalledInfo,
   installRedist = true
-): Promise<void> {
+): Promise<GogSetupResult> {
   const gameInfo = deps.libraryManagers.gog.getGameInfo(appName)
   if (installInfo && gameInfo) {
     gameInfo.install = installInfo
   }
   if (!gameInfo || gameInfo.install.platform !== 'windows') {
-    return
+    return NO_FAILED_STEPS
   }
 
   const stored = deps.gameConfigs.get(appName).config
@@ -129,7 +142,7 @@ async function setup(
       ['Setup: no usable engine for', gameInfo.title, 'skipping setup'],
       LogPrefix.Gog
     )
-    return
+    return NO_FAILED_STEPS
   }
   if (step.kind === 'use') {
     try {
@@ -159,15 +172,51 @@ async function setup(
       ['Was not possible to run setup using', stored.wineVersion.name],
       LogPrefix.Gog
     )
-    return
+    return NO_FAILED_STEPS
   }
   return runGogSetup(deps, appName, gameInfo, stored, installRedist)
+}
+
+/**
+ * Asks whether to run the failed elevated setup again. Cancel is the safe answer, so a dismissed
+ * or failed dialog never raises another UAC prompt (quick 261129-21q). A transport failure reads
+ * as Cancel.
+ */
+export async function askSetupElevationRetry(
+  deps: Pick<SetupDeps, 'dialogs'>,
+  title: string
+): Promise<boolean> {
+  try {
+    const { response } = await deps.dialogs.showMessageBox({
+      type: 'warning',
+      title: i18next.t(
+        'gamelib:box.gog.setupElevationDeclined.title',
+        "Setup didn't finish"
+      ),
+      message: i18next.t(
+        'gamelib:box.gog.setupElevationDeclined.message',
+        "GameLib couldn't finish setting up {{title}} because the Windows permission prompt was declined, so its redistributables and uninstaller weren't installed. Choose Try again, then Yes when Windows PowerShell asks for permission.",
+        // The native dialog shows plain text: the title must not be HTML-escaped.
+        { title, interpolation: { escapeValue: false } }
+      ),
+      buttons: [
+        i18next.t('gamelib:box.gog.setupElevationDeclined.retry', 'Try again'),
+        i18next.t('gamelib:box.cancel', 'Cancel')
+      ],
+      // Cancel is the safe decline: Esc, closing the window and a failed dialog all resolve it.
+      cancelId: 1
+    })
+    return response === 0
+  } catch {
+    return false
+  }
 }
 
 /**
  * Runs GOG's setup. On Windows every elevated step is queued while the setup is walked, then
  * flushed once, so the steps share one UAC prompt. The flush is in a finally, so steps queued
  * before an early return or a throw still run, as they did when each step ran at once.
+ * Resolves how many elevated launches failed; 0 when nothing was elevated or every launch exited 0.
  */
 async function runGogSetup(
   deps: SetupDeps,
@@ -175,8 +224,9 @@ async function runGogSetup(
   gameInfo: GogGameInfo,
   gameSettings: GameSettings,
   installRedist: boolean
-): Promise<void> {
+): Promise<GogSetupResult> {
   const elevated: ElevatedStep[] = []
+  let failed = 0
   try {
     await collectGogSetupSteps(
       deps,
@@ -195,9 +245,24 @@ async function runGogSetup(
         status: 'redist',
         context: 'GOG'
       })
-      await runElevatedSteps(deps, elevated)
+      failed = (
+        await runElevatedStepsWithRetry(deps, elevated, () =>
+          askSetupElevationRetry(deps, gameInfo.title)
+        )
+      ).failed
     }
   }
+  if (failed > 0) {
+    logWarning(
+      [
+        'GOG setup elevation failed for',
+        gameInfo.title,
+        `failedLaunches=${failed}`
+      ],
+      LogPrefix.Gog
+    )
+  }
+  return { failedElevatedSteps: failed }
 }
 
 async function collectGogSetupSteps(

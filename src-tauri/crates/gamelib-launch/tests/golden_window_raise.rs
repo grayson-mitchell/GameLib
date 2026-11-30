@@ -17,6 +17,9 @@
 //!   (an OS error can carry a path), so a recorded two-part warning is compared on its first part.
 //! - `construct-has-no-rust-object`: there is no raiser object to construct, so the `construct` case replays as
 //!   "a stop with nothing in flight spawns nothing".
+//! - `exe-name-cut-at-the-program-exe-on-either-separator` (quick 261128-r55): the exe name is cut at the first `.exe`
+//!   followed by a space or the end, after the last of either separator, so two rows of the `exe-names` case are
+//!   compared against the new answers.
 //!
 //! The count floor lives here, next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -42,6 +45,13 @@ use tokio::time::Instant;
 
 /// The cases of `golden/window_raise` this file compares. A later edit may raise this, never lower it.
 const WINDOW_RAISE_FLOOR: usize = 25;
+/// The delta `exe-name-cut-at-the-program-exe-on-either-separator` (quick 261128-r55): this test's own copy of the key.
+const EXE_NAME_DELTA: &str = "exe-name-cut-at-the-program-exe-on-either-separator";
+/// The two `exe-names` rows the delta changes, as input and the new answer (this test's own copy of the literals).
+const EXE_NAME_DELTA_ROWS: [(&str, Option<&str>); 2] = [
+    ("D:/Games/Forward/Slash.exe", Some("Slash.exe")),
+    ("C:\\a\\b.exe.bak", None),
+];
 /// The tracer replays the one case it names.
 const TRACER_FLOOR: usize = 1;
 /// The tracer's case: eleven misses 1500 ms apart, a hit on the twelfth attempt, then the settle re-raise.
@@ -355,9 +365,24 @@ fn compare_exe_names(case: &Case) {
         "{}: one row per input",
         case.id
     );
+    let mut swapped = 0;
     for (input, row) in case.inputs.iter().zip(rows) {
         assert_eq!(row["input"].as_str(), Some(input.as_str()));
-        let want = row["output"].as_str().map(str::to_string);
+        let recorded = row["output"].as_str().map(str::to_string);
+        // `exe-name-cut-at-the-program-exe-on-either-separator`: two rows are compared against the new answers.
+        let want = match EXE_NAME_DELTA_ROWS.iter().find(|(i, _)| *i == input) {
+            Some((_, new)) => {
+                let new = new.map(str::to_string);
+                assert_ne!(
+                    recorded, new,
+                    "{}: {input:?}: the delta is no longer needed",
+                    case.id
+                );
+                swapped += 1;
+                new
+            }
+            None => recorded,
+        };
         assert_eq!(
             windows_exe_name_from_command(input),
             want,
@@ -365,6 +390,12 @@ fn compare_exe_names(case: &Case) {
             case.id
         );
     }
+    assert_eq!(
+        swapped,
+        EXE_NAME_DELTA_ROWS.len(),
+        "{}: the delta rows swapped",
+        case.id
+    );
 }
 
 /// `construct-has-no-rust-object`: a stop with nothing in flight arms nothing and a second context starts clean.
@@ -494,10 +525,35 @@ fn the_deltas_file_names_the_documented_differences() {
         "stop-is-the-shutdown-token",
         "spawn-failure-text",
         "construct-has-no-rust-object",
+        EXE_NAME_DELTA,
     ] {
         assert!(
             deltas[key].as_str().is_some_and(|t| t.len() > 40),
             "delta {key}"
         );
     }
+}
+
+/// The exe-name delta is recorded under its key, with its reason, and the file holds exactly the four deltas.
+#[test]
+fn the_window_raise_deltas_file_records_the_exe_name_rule() {
+    let deltas = read_json(&golden_dir().join("deltas.json"));
+    let keys: std::collections::BTreeSet<&str> = deltas
+        .as_object()
+        .expect("deltas is an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let want: std::collections::BTreeSet<&str> = [
+        "construct-has-no-rust-object",
+        EXE_NAME_DELTA,
+        "spawn-failure-text",
+        "stop-is-the-shutdown-token",
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(keys, want);
+    assert!(deltas[EXE_NAME_DELTA]
+        .as_str()
+        .is_some_and(|t| t.starts_with("quick 261128-r55:")));
 }

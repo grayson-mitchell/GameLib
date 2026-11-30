@@ -544,7 +544,7 @@ mod tests {
         assert!(ctx
             .registry
             .set_engine_selection_quiet(None, "gog:1", selection));
-        ctx.registry.clear_engine_selection("gog:1");
+        ctx.registry.clear_engine_selection(None, "gog:1");
         assert!(!deps.has_live_selection("gog:1"));
         assert_eq!(deps.overlay("gog:1", &stored), stored);
         // Without a selection the stored override decides, as before: a read of a game whose bottle

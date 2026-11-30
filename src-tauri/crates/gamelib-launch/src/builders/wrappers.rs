@@ -39,6 +39,54 @@ impl ShlexError {
     }
 }
 
+impl ShlexError {
+    /// What is wrong with the text, as a phrase that follows "the arguments ... " in a message that names
+    /// the setting (quick 261129-adw). A fixed literal: no input is echoed.
+    pub fn problem(self) -> &'static str {
+        match self {
+            ShlexError::QuotedEof => "have an unterminated quote",
+            ShlexError::EscapeEof => "end in a lone backslash",
+        }
+    }
+}
+
+/// A setting whose text does not split into words (quick 261129-adw). The message names the setting and
+/// what is wrong with it, never the text the user typed nor the wrapper path (T-adw-01). The TS let npm
+/// shlex's own `Got EOF while in a quoted string` escape with no hint of which setting caused it; the
+/// deltas in `golden/builders` and `golden/gamescope` record where this departs from the recorded TS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnreadableSetting {
+    /// The arguments of wrapper command `index` (1-based, counting every row of `wrapperOptions`).
+    WrapperArgs { index: usize, cause: ShlexError },
+    /// The Gamescope additional options.
+    GamescopeOptions { cause: ShlexError },
+}
+
+impl UnreadableSetting {
+    /// The text a launch refusal and a rejected op carry: two fixed templates, a row number and a fixed
+    /// phrase interpolated, nothing else.
+    pub fn message(&self) -> String {
+        match self {
+            UnreadableSetting::WrapperArgs { index, cause } => format!(
+                "The arguments of wrapper command {index} {}. Fix them in the game's settings, under Wrapper command, and launch again.",
+                cause.problem()
+            ),
+            UnreadableSetting::GamescopeOptions { cause } => format!(
+                "The Gamescope additional options {}. Fix them in the game's settings, under Gamescope, and launch again.",
+                cause.problem()
+            ),
+        }
+    }
+}
+
+impl std::fmt::Display for UnreadableSetting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+
+impl std::error::Error for UnreadableSetting {}
+
 impl std::fmt::Display for ShlexError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.message())
@@ -312,23 +360,44 @@ pub struct WrapperVariable {
     pub args: Option<String>,
 }
 
+/// The words of one wrapper entry's `args`, an error naming its 1-based row when they do not split. The
+/// one place a row is numbered, so the dispatch error and the prepare refusal cannot disagree.
+fn split_entry_args(
+    position: usize,
+    entry: &WrapperVariable,
+) -> Result<Vec<String>, UnreadableSetting> {
+    split(entry.args.as_deref().unwrap_or("")).map_err(|cause| UnreadableSetting::WrapperArgs {
+        index: position + 1,
+        cause,
+    })
+}
+
+/// Whether every wrapper entry's `args` splits: the check `prepareLaunch` makes so a launch is refused
+/// with a reason before `setupWrappers` would reject it (quick 261129-adw).
+pub fn check_wrapper_options(options: &[WrapperVariable]) -> Result<(), UnreadableSetting> {
+    for (position, entry) in options.iter().enumerate() {
+        split_entry_args(position, entry)?;
+    }
+    Ok(())
+}
+
 /// `setupWrappers`, in the TS order: the gamescope command first, then each user wrapper (its `exe`, then
 /// its `args` split), the MangoHud command only when the gamescope command is present and empty, the
-/// GameMode binary last; empty entries dropped. A wrapper whose `args` has an unterminated quote is an
-/// error, as the TS throws shlex's own (recorded D-20 quirk, a todo of 88.1-01).
+/// GameMode binary last; empty entries dropped. A wrapper whose `args` does not split (an unterminated
+/// quote, a lone trailing backslash) is an error naming its row (quick 261129-adw).
 pub fn setup_wrappers(
     wrapper_options: Option<&[WrapperVariable]>,
     mango_hud_command: Option<&[String]>,
     game_mode_bin: Option<&str>,
     game_scope_command: Option<&[String]>,
-) -> Result<Vec<String>, ShlexError> {
+) -> Result<Vec<String>, UnreadableSetting> {
     let mut wrappers: Vec<String> = Vec::new();
     if let Some(game_scope) = game_scope_command {
         wrappers.extend(game_scope.iter().cloned());
     }
-    for entry in wrapper_options.unwrap_or_default() {
+    for (position, entry) in wrapper_options.unwrap_or_default().iter().enumerate() {
         wrappers.push(entry.exe.clone());
-        wrappers.extend(split(entry.args.as_deref().unwrap_or(""))?);
+        wrappers.extend(split_entry_args(position, entry)?);
     }
     if let (Some(mango), Some([])) = (mango_hud_command, game_scope_command) {
         wrappers.extend(mango.iter().cloned());
@@ -468,15 +537,111 @@ mod tests {
         );
     }
 
+    const ROW_2_QUOTE: &str = "The arguments of wrapper command 2 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again.";
+
+    fn bad_list() -> [WrapperVariable; 2] {
+        [
+            WrapperVariable {
+                exe: "nice".into(),
+                args: Some("-n 5".into()),
+            },
+            WrapperVariable {
+                exe: "/home/someone/bin/wrap".into(),
+                args: Some("--opt \"secret-arg".into()),
+            },
+        ]
+    }
+
     #[test]
-    fn a_wrapper_with_an_unterminated_quote_is_the_recorded_error() {
+    fn a_wrapper_with_an_unterminated_quote_is_an_error_naming_its_row() {
+        let options = bad_list();
+        let err = setup_wrappers(Some(&options), None, None, None).unwrap_err();
+        assert_eq!(
+            err,
+            UnreadableSetting::WrapperArgs {
+                index: 2,
+                cause: ShlexError::QuotedEof
+            }
+        );
+        assert_eq!(err.message(), ROW_2_QUOTE);
+        assert_eq!(err.to_string(), ROW_2_QUOTE);
+        for typed in ["secret-arg", "--opt", "/home/someone"] {
+            assert!(!err.message().contains(typed), "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_trailing_backslash_is_named_as_one() {
         let options = [WrapperVariable {
             exe: "env".into(),
-            args: Some("FOO=\"a b".into()),
+            args: Some("a b\\".into()),
         }];
         assert_eq!(
-            setup_wrappers(Some(&options), None, None, None),
-            Err(ShlexError::QuotedEof)
+            setup_wrappers(Some(&options), None, None, None)
+                .unwrap_err()
+                .message(),
+            "The arguments of wrapper command 1 end in a lone backslash. Fix them in the game's settings, under Wrapper command, and launch again."
+        );
+    }
+
+    #[test]
+    fn check_wrapper_options_agrees_with_setup_wrappers() {
+        assert_eq!(check_wrapper_options(&[]), Ok(()));
+        let balanced = [
+            WrapperVariable {
+                exe: "env".into(),
+                args: Some("A=\"b c\" d".into()),
+            },
+            WrapperVariable {
+                exe: "nice".into(),
+                args: None,
+            },
+        ];
+        assert_eq!(check_wrapper_options(&balanced), Ok(()));
+        let options = bad_list();
+        assert_eq!(
+            check_wrapper_options(&options),
+            setup_wrappers(Some(&options), None, None, None).map(|_| ())
+        );
+        assert_eq!(
+            check_wrapper_options(&options).unwrap_err().message(),
+            ROW_2_QUOTE
+        );
+        // An entry with an empty exe still counts as a row.
+        let with_empty_exe = [
+            WrapperVariable {
+                exe: String::new(),
+                args: None,
+            },
+            WrapperVariable {
+                exe: "env".into(),
+                args: Some("'x".into()),
+            },
+        ];
+        assert_eq!(
+            check_wrapper_options(&with_empty_exe).unwrap_err(),
+            UnreadableSetting::WrapperArgs {
+                index: 2,
+                cause: ShlexError::QuotedEof
+            }
+        );
+    }
+
+    #[test]
+    fn the_gamescope_message_names_the_setting_and_nothing_typed() {
+        let err = UnreadableSetting::GamescopeOptions {
+            cause: ShlexError::QuotedEof,
+        };
+        assert_eq!(
+            err.message(),
+            "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again."
+        );
+        assert_eq!(
+            UnreadableSetting::GamescopeOptions {
+                cause: ShlexError::EscapeEof
+            }
+            .message(),
+            "The Gamescope additional options end in a lone backslash. Fix them in the game's settings, under Gamescope, and launch again."
         );
     }
 }

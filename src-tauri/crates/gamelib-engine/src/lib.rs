@@ -279,12 +279,15 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
         }
         // Drops the registry's selection for a title (the launch stopped, the deadline fired, the launch
         // failed). `true` when one was removed. The reply is the sidecar view's own update, so the change
-        // hook stays quiet.
+        // hook stays quiet. The clear is logged (one `selection cleared` line per real removal, 261128-acl) so
+        // the live gate can see a Stop's clear: TS `dropEngineSelection` reaches this op on every Steam Stop,
+        // launch deadline and launch error.
         "engine_selection_clear" => {
             let request: SelectionClearRequest = decode(op, args)?;
-            Ok(Value::Bool(
-                ctx.registry.clear_engine_selection_quiet(&request.key),
-            ))
+            Ok(Value::Bool(ctx.registry.clear_engine_selection_quiet(
+                ctx.log.as_deref(),
+                &request.key,
+            )))
         }
         // D-09: the global default engine, derived or stored, Legacy included.
         "engine_default_engine" => {
@@ -1993,7 +1996,8 @@ mod tests {
     async fn the_selection_clear_op_drops_a_selection_quietly() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let home = FakeHome::new("engine-lib-");
-        let ctx = ctx(&home);
+        let log = Arc::new(testing::RecordingLog::new());
+        let ctx = ctx(&home).with_log(log.clone());
         let heard = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&heard);
         ctx.registry.set_change_hook(Some(Arc::new(move |_, _| {
@@ -2015,6 +2019,15 @@ mod tests {
             .unwrap();
         assert_eq!(again, json!(false));
         assert_eq!(heard.load(Ordering::SeqCst), 0, "the reply is the update");
+        // 261128-acl: the clear is logged (once, for the real removal) so a live Stop is observable.
+        assert_eq!(
+            log.lines(),
+            [(
+                "info",
+                "Engine: 620 selection cleared (was engine=crossover build=unknown reason=cx-healthy)"
+                    .to_string()
+            )]
+        );
         for bad in [
             vec![],
             vec![json!({"key": "620", "x": 1})],

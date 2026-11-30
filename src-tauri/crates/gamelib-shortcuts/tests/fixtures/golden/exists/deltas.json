@@ -1,0 +1,38 @@
+{
+  "darwin-reserved-con-desktop-file-menu-none": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing is looked up under the game's sanitized app name, the name the writers give its files; the TS looked up the stem-less path, which paths/deltas.json records and which no longer counts as this game's shortcut.",
+    "appName": "conapp",
+    "pathsCase": "darwin-reserved-con",
+    "stemlessExists": false
+  },
+  "darwin-reserved-con-desktop-none-menu-present": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing is looked up under the game's sanitized app name, the name the writers give its files; the TS looked up the stem-less path, which paths/deltas.json records and which no longer counts as this game's shortcut.",
+    "appName": "conapp",
+    "pathsCase": "darwin-reserved-con",
+    "stemlessExists": false
+  },
+  "linux-reserved-con-desktop-file-menu-none": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing is looked up under the game's sanitized app name, the name the writers give its files; the TS looked up the stem-less path, which paths/deltas.json records and which no longer counts as this game's shortcut.",
+    "appName": "conapp",
+    "pathsCase": "linux-reserved-con",
+    "stemlessExists": false
+  },
+  "linux-reserved-con-desktop-none-menu-present": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing is looked up under the game's sanitized app name, the name the writers give its files; the TS looked up the stem-less path, which paths/deltas.json records and which no longer counts as this game's shortcut.",
+    "appName": "conapp",
+    "pathsCase": "linux-reserved-con",
+    "stemlessExists": false
+  },
+  "win32-reg-reserved-con-desktop-file-menu-none": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing is looked up under the game's sanitized app name, the name the writers give its files; the TS looked up the stem-less path, which paths/deltas.json records and which no longer counts as this game's shortcut.",
+    "appName": "conapp",
+    "pathsCase": "win32-registry-reserved-con",
+    "stemlessExists": false
+  },
+  "win32-reg-reserved-con-desktop-none-menu-present": {
+    "reason": "quick 261129-cn1: a title that sanitizes to nothing is looked up under the game's sanitized app name, the name the writers give its files; the TS looked up the stem-less path, which paths/deltas.json records and which no longer counts as this game's shortcut.",
+    "appName": "conapp",
+    "pathsCase": "win32-registry-reserved-con",
+    "stemlessExists": false
+  }
+}

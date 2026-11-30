@@ -852,22 +852,12 @@
         "replies": {}
       },
       {
-        "appName": "..",
-        "runner": "gog",
-        "replies": {}
-      },
-      {
         "appName": "a/b",
         "runner": "gog",
         "replies": {}
       },
       {
         "appName": "/abs",
-        "runner": "gog",
-        "replies": {}
-      },
-      {
-        "appName": "..dots",
         "runner": "gog",
         "replies": {}
       }
@@ -881,6 +871,35 @@
         "runner": "gog",
         "replies": {
           "https://raw.githubusercontent.com/grayson-mitchell/known-fixes/main/gog/a..b-gog.json": {
+            "status": 200,
+            "data": {
+              "title": "t"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "rule-app-name-starting-with-two-dots-is-allowed",
+    "steps": [
+      {
+        "appName": "..dots",
+        "runner": "gog",
+        "replies": {
+          "https://raw.githubusercontent.com/grayson-mitchell/known-fixes/main/gog/..dots-gog.json": {
+            "status": 200,
+            "data": {
+              "title": "t"
+            }
+          }
+        }
+      },
+      {
+        "appName": "..",
+        "runner": "gog",
+        "replies": {
+          "https://raw.githubusercontent.com/grayson-mitchell/known-fixes/main/gog/..-gog.json": {
             "status": 200,
             "data": {
               "title": "t"

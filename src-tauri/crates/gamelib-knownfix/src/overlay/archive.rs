@@ -180,9 +180,10 @@ fn gunzip(archive: &[u8], cap: u64) -> Result<Vec<u8>, String> {
 }
 
 /// The files of a `.tar.gz` as `(path, bytes)` in archive order, accepting nothing but regular ustar
-/// entries whose names are exactly `expected` (a path and the most bytes it may hold), and a payload of
-/// at most `max_uncompressed_bytes`. The checks and their order are the TS reader's, and so are its
-/// recorded quirks: an entry smaller than its pin is accepted (the install verifies sizes afterwards).
+/// entries whose names are exactly `expected` (a path and the exact size it must have: an entry shorter
+/// or longer than its pin is refused, an empty one included), and a payload of at most
+/// `max_uncompressed_bytes`. The checks and their order are the TS reader's; quick 261129-cn4 made the
+/// size check exact in both (it was an upper bound, with the install's verify catching a short entry).
 pub fn read_overlay_tar_gz(
     archive: &[u8],
     expected: &[(String, u64)],
@@ -228,6 +229,11 @@ pub fn read_overlay_tar_gz(
         if size > *want {
             return Err(format!(
                 "overlay archive: entry larger than expected: {name}"
+            ));
+        }
+        if size < *want {
+            return Err(format!(
+                "overlay archive: entry smaller than expected: {name}"
             ));
         }
         let data_start = pos + BLOCK;

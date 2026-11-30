@@ -12,8 +12,8 @@
 //!   exit watch;
 //! - a `running` record whose game is gone, or whose pid now belongs to another process, is removed. Nothing is
 //!   signalled and no play time is recorded: nothing proves when the game ended;
-//! - a `quitKilled` record is a launch the quit ended: its play time was recorded then, and its after-script is
-//!   owed (D-31). It runs as a Helper in a bounded task, and the record is removed after it;
+//! - a `quitKilled` record is a launch the quit ended that owes its after-script (D-31): its play time was
+//!   recorded then. It runs as a Helper in a bounded task, and the record is removed after it;
 //! - a file that cannot be read as a record is removed only when it is a regular file the current user owns.
 //!
 //! **A record is only a claim.** Nothing here signals a process on a record's word: the proof is repeated by
@@ -22,8 +22,9 @@
 //! **The exit watch** holds a shutdown registrant from adoption to the end of its tail and ends on the shutdown
 //! token with nothing signalled and the record kept. When the game is over it records play time, runs the
 //! after-script (bounded by the shutdown token and [`READOPT_SCRIPT_LIMIT`]), sends `done`, removes the record and
-//! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time and marked the
-//! record `quitKilled`, so the tail only says so and leaves the record for the next start.
+//! unregisters. If the quit's kill ended the game, the kill's observer already recorded play time, and kept the
+//! record as `quitKilled` for the next start when an after script is owed or removed it when none is; the tail only
+//! says which.
 //!
 //! **Resumed capture (D-09, D-29).** A re-adopted game keeps writing to its private capture file. When its record
 //! carries a `captureOffset` (the live run's tail had been writing to the game's own launch log) and the capture
@@ -298,7 +299,8 @@ fn owed_script(
     // The quit's kill ended the game: its output has nothing left to be resumed for.
     discard_launch_captures(ctx, runner, &record.app_name);
     let Some(args) = record.after_script.clone() else {
-        // Owes nothing: its play time was recorded at the quit.
+        // Owes nothing: a `quitKilled` record with no after script is one an earlier build wrote, since the kill now
+        // removes such a record itself (quick 261128-dth). Its play time was recorded at the quit.
         if remove_record(path).is_ok() {
             report.removed += 1;
         } else {
@@ -588,28 +590,21 @@ async fn watch(
     discard_launch_captures(&ctx, runner, app_name);
 
     if session.quit_killed() {
-        // Play time was recorded at the kill and the record says `quitKilled` (the kill's observer).
-        general(
-            &ctx,
-            Level::Info,
-            &format!(
-                "{app_name} was ended by the quit; its after script is owed to the next start"
-            ),
-        );
+        // Play time was recorded at the kill. The kill's observer marked the record `quitKilled` when an after script
+        // is owed, or removed it when none is (quick 261128-dth).
+        let line = if session.owes_after_script() {
+            format!("{app_name} was ended by the quit; its after script is owed to the next start")
+        } else {
+            format!("{app_name} was ended by the quit")
+        };
+        general(&ctx, Level::Info, &line);
         log.close();
         emit_status(&ctx, runner.as_str(), app_name, "done");
         return true;
     }
 
     let ended_ms = ctx.engine.clock.now_ms();
-    record_session_playtime(
-        &ctx,
-        runner,
-        app_name,
-        record.launch_started_at_ms,
-        record.start_playing_at_ms,
-        ended_ms,
-    );
+    record_session_playtime(&ctx, runner, app_name, record.start_playing_at_ms, ended_ms);
     if let Some(args) = record.after_script.clone() {
         if run_after_script(&ctx, &host, args, &log).await == ScriptEnd::Stopped {
             // The play time is recorded: what is owed now is only the script, as after a quit.

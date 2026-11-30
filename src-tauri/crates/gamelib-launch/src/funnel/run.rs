@@ -1,27 +1,36 @@
 //! `run_launch` (88.3-04, D-01): `launchEventCallback` and `runLaunchEventCallback` of `launcher.ts`, ported.
 //!
 //! One Play of one game. The funnel enters the single-flight table first (a second Play of the same game joins
-//! the first and gets its result, WR-03), then, as the leader, runs in a task of its own so that a caller who
+//! the first, gets its result and is told so with the notice the Steam dispatch shows, WR-03, quick 261128-dtf), then, as the leader, runs in a task of its own so that a caller who
 //! goes away neither stops the launch nor strands the Plays that joined it. The task holds a
 //! `Shutdown` registrant for as long as the launch is in flight and ends with `launch:shutdown` when the app
 //! begins to exit.
 //!
 //! **Every branch of the TS funnel** is here, in the TS order (88.3-04 ported the tracer's path, 88.3-05 the
-//! rest): a missing install folder (the question, `done`, `abort`); the cloud-saves download and upload; the
+//! rest): a missing install folder (the question, `done`, `abort`); the cloud-saves download and upload (the
+//! upload is announced by `syncing-saves` alone, with no `done` before it, quick 261128-dtb); the
 //! hide-window rule; the display-sleep blocker, started once per context and stopped on every end that began
-//! after its start (87-73 RF2); the per-game log and its two forced warnings; every answer of the engine step
+//! after its start (87-73 RF2); the per-game log and its two forced warnings (both follow the game settings' `verboseLogs`, quick 261128-dtd); every answer of the engine step
 //! (a refused, a thrown and a `use` whose overlay replaces the settings for everything after, and whose key is
 //! released after the after-script, a failed release logged and never replacing the result); the Wine check,
 //! only when the game is not native and no engine controls the launch, with its two `wineVersion` writes;
-//! the before and after scripts; the launch hook with the presence calls; the play time, the macOS runs-for-me
-//! record, the GOG playtime post and the recent-game write; and the exit of a launch made without a window.
+//! the before and after scripts; the launch hook with the presence calls; the play time (counted from the launch
+//! hook, quick 261128-dtc), the macOS runs-for-me record, the GOG playtime post and the recent-game write; and the
+//! exit of a launch made without a window.
 //! Nothing calls `run_launch` until 88.3-06 adds the op.
 //!
 //! Every line the funnel writes to `gamelib.log` is the TS's fixed text, with the app name and title the TS line
 //! already carried. A hook, step or script failure is a category word (T-88.3-09, T-88.2-14), never an error
 //! text: the TS handler behind a hook writes its own error line, and a rejection the TS let escape the launch
-//! (a rejected before or after script, a failed Wine check or GOG playtime post, a failed engine step) answers
-//! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed).
+//! (a failed engine step) answers
+//! `Err("launch:<what>:<word>")`, leaving exactly what the TS left undone undone (D-20: recorded, not fixed). A
+//! failed Wine check, wine-settings write or bottle-wine persist still answers its `launch:<what>:<word>` but now
+//! ends like a failed engine step (quick 261128-dt7). A before script that cannot be started still answers
+//! `launch:script:before-failed` but now ends, after the engine release, like a failed engine step (quick
+//! 261128-dt8). An after script that cannot be started is no longer a rejection: the funnel logs a fixed warning,
+//! closes the game's log and runs the rest of the tail, and the Play answers as the game ended (quick 261128-dt9). A GOG playtime post that fails is no longer a rejection
+//! either: the funnel logs a fixed warning and runs the rest of the tail, and the Play answers as the game ended
+//! (quick 261128-dta).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -31,7 +40,7 @@ use gamelib_engine::launch::step::{Purpose, SelectArgs, SelectKind, SelectReply}
 use gamelib_info::recent::AddArgs;
 use gamelib_knownfix::types::Runner;
 use gamelib_log::{Level, Prefix};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use super::flights::Enter;
 use super::log::LaunchLog;
@@ -54,6 +63,26 @@ use crate::runner::RunnerName;
 /// What a launch ends with when it is not a status: a fixed text, never an error message.
 type Failure = String;
 
+/// The notice a second Play of a game in flight shows: the Steam dispatch's (`launchDispatch.ts`
+/// `notifyAlreadyLaunching`), whose key is shared so that both launch paths say the same thing (quick 261128-dtf).
+const ALREADY_STARTING_KEY: &str = "gamelib:steam.bridge.alreadyLaunching";
+const ALREADY_STARTING_DEFAULT: &str =
+    "This game is already starting. Wait for its window to open.";
+
+/// Tells the user their Play joined a launch in flight: an OS notification titled with the manager's title for the game.
+/// A context with no UI (the CLI, a headless run) answers at once and asks no title.
+async fn notify_already_starting(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) {
+    let Some(ui) = &ctx.engine.ui else {
+        return;
+    };
+    let title = crate::runner::error_handler::title_for(ctx, runner, app_name).await;
+    let body = ctx
+        .engine
+        .i18n
+        .t(ALREADY_STARTING_KEY, ALREADY_STARTING_DEFAULT, &Map::new());
+    ui.notify(&title, &body);
+}
+
 /// `launchEventCallback`: one Play. `Err` is a fixed `launch:<reason>` text: `no-hooks` and `facts:<word>` (the
 /// managers could not be asked), `unported:<branch>` (see the module comment), `shutdown`, `panic`, and, for a
 /// Play that joined a launch which failed, the leader's own text.
@@ -75,7 +104,16 @@ pub async fn run_launch(
                     runner.as_str()
                 ),
             );
-            match join.wait(&ctx.engine.shutdown).await {
+            // The notice races the wait, so a slow title never holds the joiner past its leader, and a leader that
+            // settles first needs no notice (quick 261128-dtf).
+            let wait = join.wait(&ctx.engine.shutdown);
+            tokio::pin!(wait);
+            let answer = tokio::select! {
+                biased;
+                answer = &mut wait => answer,
+                () = notify_already_starting(ctx, runner, &params.app_name) => wait.await,
+            };
+            match answer {
                 Ok(value) => from_flight(&value),
                 Err(word) => Err(format!("launch:{word}")),
             }
@@ -177,6 +215,15 @@ fn release_display_sleep(ctx: &LaunchCtx) {
     }
 }
 
+/// The end of a launch that stops after the blocker and the per-game log began and before the game starts: the
+/// blocker is given back, the frontend gets `done` and the log is closed, in the order the engine step's catch
+/// used (87-73 RF2, quick 261128-dt7).
+fn end_before_launch(ctx: &LaunchCtx, app_name: &str, runner: RunnerName, log: &mut LaunchLog) {
+    release_display_sleep(ctx);
+    send_status(ctx, app_name, runner, "done");
+    log.close();
+}
+
 /// `releaseEngine`: a release that fails (the app is quitting) must not replace the launch's own result or error.
 fn release_engine(ctx: &LaunchCtx, steps: &dyn FunnelSteps, key: Option<&str>) {
     let Some(key) = key else {
@@ -275,7 +322,8 @@ fn launch_script_args(
 
 /// `runBeforeLaunchScript` / `runAfterLaunchScript`: a game with no script of this stage is a no-op; otherwise the
 /// `Running script ...` line goes to the game's log and the script runs through the step. `Err` is a script that
-/// could not be started (the TS rejected the launch with it).
+/// could not be started: the before stage ends the launch with it, the after stage is logged and the tail runs
+/// (quick 261128-dt9).
 #[allow(clippy::too_many_arguments)]
 async fn run_launch_script(
     ctx: &LaunchCtx,
@@ -368,10 +416,12 @@ async fn lead(
             .cloned()
     });
 
-    // `startPlayingDate`, taken before any pre-launch work: the session includes it (D-20 candidate).
-    let start_ms = ctx.engine.clock.now_ms();
+    // The instant of the Play, before any pre-launch work. `firstPlayed` (a date) and the launch record carry it. The
+    // play time counts from the launch hook's instant instead (quick 261128-dtc): the TS counted from here, so a
+    // session included the save download, the engine step and the before script.
+    let launch_started_at_ms = ctx.engine.clock.now_ms();
     let play_times = PlayTimes::open(ctx);
-    play_times.first_played_if_new(ctx, &app_name, start_ms);
+    play_times.first_played_if_new(ctx, &app_name, launch_started_at_ms);
 
     ctx.log_sink.general(
         Prefix::Backend,
@@ -424,14 +474,20 @@ async fn lead(
         }
     }
 
+    // The game's settings own `verboseLogs` (quick 261128-dtd). It decides the per-game log, its two forced warnings,
+    // the Wine check's game-log lines and, through `launch_script_args`, the scripts' verbose flag. An engine overlay
+    // copies every stored key and adds only the wine keys, so it carries the same value. The TS opened the log with
+    // the game config store's `verboseLogs`, read separately: a game whose two reads disagreed got the warnings over
+    // a log that was written, or a disabled log with no warning (D-20).
+    let verbose_logs = truthy(settings.get("verboseLogs"));
     let mut log = LaunchLog::open(
         Arc::clone(&ctx.log_sink),
         &app_name,
         runner,
         facts.global.disable_logs,
-        facts.verbose_logs,
+        verbose_logs,
     );
-    if !truthy(settings.get("verboseLogs")) {
+    if !verbose_logs {
         log.write_line(
             Level::Warning,
             Prefix::General,
@@ -469,9 +525,7 @@ async fn lead(
         Ok(answer) => answer,
         Err(word) => {
             // A launch whose engine step failed ends here: its status and its blocker end with it (87-73, RF2).
-            release_display_sleep(ctx);
-            send_status(ctx, &app_name, runner, "done");
-            log.close();
+            end_before_launch(ctx, &app_name, runner, &mut log);
             return Err(format!("launch:engine-step:{word}"));
         }
     };
@@ -492,9 +546,7 @@ async fn lead(
         }
     }
     if matches!(step, EngineStep::Refused(_)) {
-        release_display_sleep(ctx);
-        send_status(ctx, &app_name, runner, "done");
-        log.close();
+        end_before_launch(ctx, &app_name, runner, &mut log);
         return Ok(LaunchStatus::Abort);
     }
     // Only a `use` is released after the launch; the key outlives the match.
@@ -513,75 +565,93 @@ async fn lead(
 
     // Check that Wine is valid when the game is not native. An engine-controlled launch skips this: the engine
     // step already validated its Wine, and the check's self-heal would persist a derived or fallback engine into
-    // `wineVersion` (D-08). A check that fails to answer escapes the launch with nothing released, as in the TS.
+    // `wineVersion` (D-08). A check, wine-settings write or bottle-wine persist that fails ends the launch as a
+    // failed engine step does (quick 261128-dt7), where the TS let it escape with nothing released. No engine
+    // release is added to that end: the block runs only when no engine controls the launch, so `release_key` is
+    // `None` and there is no selection to release.
     if !facts.is_native && !engine_controlled {
-        let runner_arg = Runner::parse(runner.as_str()).map(RunnerArg);
-        let args = CheckWineArgs {
-            app_name: app_name.clone(),
-            runner: runner_arg.ok_or_else(|| "launch:wine-check:runner".to_string())?,
-            wine_version: settings.get("wineVersion").cloned().unwrap_or(Value::Null),
-            verbose_logs: truthy(settings.get("verboseLogs")),
-            disable_logs: facts.global.disable_logs,
-        };
-        let check = steps
-            .check_wine(ctx, args, &host.wine)
-            .await
-            .map_err(|word| format!("launch:wine-check:{word}"))?;
-        for entry in &check.log {
-            log.write_entry(entry.level, &entry.parts);
-        }
-        let wine = check
-            .wine_version
-            .as_ref()
-            .and_then(|wine| serde_json::to_value(wine).ok());
-        let global = check
-            .global_wine_version
-            .as_ref()
-            .and_then(|wine| serde_json::to_value(wine).ok());
-        if global.is_some() || wine.is_some() {
-            // The global write came first in the TS: the default wine was set when it was downloaded.
-            let write = WineSettingsWrite {
-                global,
-                game: wine.clone().filter(|_| check.persist_game_wine),
+        let checked: Result<bool, Failure> = async {
+            let runner_arg = Runner::parse(runner.as_str()).map(RunnerArg);
+            let args = CheckWineArgs {
+                app_name: app_name.clone(),
+                runner: runner_arg.ok_or_else(|| "launch:wine-check:runner".to_string())?,
+                wine_version: settings.get("wineVersion").cloned().unwrap_or(Value::Null),
+                verbose_logs,
+                disable_logs: facts.global.disable_logs,
             };
-            hooks
-                .wine_settings_write(&app_name, write)
+            let check = steps
+                .check_wine(ctx, args, &host.wine)
                 .await
-                .map_err(|e| format!("launch:wine-settings-write:{}", e.0))?;
-        }
-        if let (Some(wine), Some(object)) = (wine, settings.as_object_mut()) {
-            // The in-place change of `gameSettings.wineVersion` (a recorded quirk), for everything after.
-            object.insert("wineVersion".to_string(), wine);
-        }
-        if !check.ok {
-            let name = settings
-                .pointer("/wineVersion/name")
-                .map_or_else(|| "undefined".to_string(), super::log::stringify_log_value);
-            ctx.log_sink.general(
-                Prefix::Backend,
-                Level::Error,
-                &format!("Was not possible to launch using {name}"),
-            );
-            release_display_sleep(ctx);
-            send_status(ctx, &app_name, runner, "done");
-            log.close();
-            return Ok(LaunchStatus::Error);
-        }
+                .map_err(|word| format!("launch:wine-check:{word}"))?;
+            for entry in &check.log {
+                log.write_entry(entry.level, &entry.parts);
+            }
+            let wine = check
+                .wine_version
+                .as_ref()
+                .and_then(|wine| serde_json::to_value(wine).ok());
+            let global = check
+                .global_wine_version
+                .as_ref()
+                .and_then(|wine| serde_json::to_value(wine).ok());
+            if global.is_some() || wine.is_some() {
+                // The global write came first in the TS: the default wine was set when it was downloaded.
+                let write = WineSettingsWrite {
+                    global,
+                    game: wine.clone().filter(|_| check.persist_game_wine),
+                };
+                hooks
+                    .wine_settings_write(&app_name, write)
+                    .await
+                    .map_err(|e| format!("launch:wine-settings-write:{}", e.0))?;
+            }
+            if let (Some(wine), Some(object)) = (wine, settings.as_object_mut()) {
+                // The in-place change of `gameSettings.wineVersion` (a recorded quirk), for everything after.
+                object.insert("wineVersion".to_string(), wine);
+            }
+            if !check.ok {
+                return Ok(false);
+            }
 
-        // A Steam bottle game's own store never reads the game config the self-heal wrote to, so its re-persist is
-        // a hook (`persistBottleWineVersion?.()`); a store that defines none answers `unavailable`.
-        let persisted = hooks
-            .persist_bottle_wine_version(
-                runner,
-                &app_name,
-                settings.get("wineVersion").cloned().unwrap_or(Value::Null),
-            )
-            .await;
-        escaped(persisted, "persist-bottle-wine")?;
+            // A Steam bottle game's own store never reads the game config the self-heal wrote to, so its
+            // re-persist is a hook (`persistBottleWineVersion?.()`); a store that defines none answers
+            // `unavailable`.
+            let persisted = hooks
+                .persist_bottle_wine_version(
+                    runner,
+                    &app_name,
+                    settings.get("wineVersion").cloned().unwrap_or(Value::Null),
+                )
+                .await;
+            escaped(persisted, "persist-bottle-wine")?;
+            Ok(true)
+        }
+        .await;
+        match checked {
+            Err(text) => {
+                end_before_launch(ctx, &app_name, runner, &mut log);
+                return Err(text);
+            }
+            Ok(false) => {
+                let name = settings
+                    .pointer("/wineVersion/name")
+                    .map_or_else(|| "undefined".to_string(), super::log::stringify_log_value);
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Error,
+                    &format!("Was not possible to launch using {name}"),
+                );
+                end_before_launch(ctx, &app_name, runner, &mut log);
+                return Ok(LaunchStatus::Error);
+            }
+            Ok(true) => {}
+        }
     }
 
-    // The before script, the second `launching`, the launch and the presence call. Anything that fails here
-    // releases the engine selection ("must not outlive a launch that never got going") and escapes.
+    // The before script, the second `launching`, the launch and the presence call. A before script that cannot be
+    // started releases the engine selection ("must not outlive a launch that never got going") and then ends the
+    // launch as a failed engine step does (quick 261128-dt8), where the TS let it escape with the blocker held, no
+    // `done` and the log open.
     if run_launch_script(
         ctx,
         steps,
@@ -598,13 +668,15 @@ async fn lead(
     .is_err()
     {
         release_engine(ctx, steps, release_key.as_deref());
+        end_before_launch(ctx, &app_name, runner, &mut log);
         return Err("launch:script:before-failed".to_string());
     }
 
     send_status(ctx, &app_name, runner, "launching");
 
-    // Quick 261029-mkz: taken right at launch, NOT the start date (which precedes the pre-launch work): the play
-    // signal is the time the game ran.
+    // Taken right at the launch hook, NOT the Play's instant (which precedes the pre-launch work): the time the game
+    // ran. The play signal (runs-for-me, quick 261029-mkz) and every play-time write (`lastPlayed`, `totalPlayed`,
+    // the GOG post, quick 261128-dtc) count from it.
     let launched_at_ms = ctx.engine.clock.now_ms();
     let hand_off = LaunchHookArgs {
         launch_arguments,
@@ -618,7 +690,7 @@ async fn lead(
         ctx,
         runner,
         &app_name,
-        start_ms,
+        launch_started_at_ms,
         launched_at_ms,
         launch_script_args(
             ScriptStage::After,
@@ -680,15 +752,17 @@ async fn lead(
         }
     };
 
-    // D-31: the quit's kill ended this game. Its play time was recorded at the kill and its record says so; the
-    // after script is owed to the next start, and nothing unbounded (a script, a network call) runs inside the
-    // exit budget. The rest of the tail is what is bounded and local.
+    // D-31: the quit's kill ended this game, and its play time was recorded at the kill. When the game has an after
+    // script, its record says `quitKilled` and the script is owed to the next start. When it has none, the kill
+    // removed the record, as `finish` would, and nothing is owed (quick 261128-dth). Nothing unbounded (a script, a
+    // network call) runs inside the exit budget. The rest of the tail is what is bounded and local.
     if session.quit_killed() {
-        ctx.log_sink.general(
-            Prefix::Backend,
-            Level::Info,
-            &format!("{title} ({app_name}) was ended by the quit; its after script is owed to the next start"),
-        );
+        let line = if session.owes_after_script() {
+            format!("{title} ({app_name}) was ended by the quit; its after script is owed to the next start")
+        } else {
+            format!("{title} ({app_name}) was ended by the quit")
+        };
+        ctx.log_sink.general(Prefix::Backend, Level::Info, &line);
         log.close();
         release_engine(ctx, steps, release_key.as_deref());
         release_display_sleep(ctx);
@@ -701,7 +775,9 @@ async fn lead(
         });
     }
 
-    // The `finally` of the launch promise: the after script, then the log's end, then the engine release.
+    // The `finally` of the launch promise: the after script, then the log's end, then the engine release. An after
+    // script that cannot be started is logged and the rest of the tail runs (quick 261128-dt9); the TS skipped the
+    // log's close and rejected the launch with the tail undone (D-20).
     let after = run_launch_script(
         ctx,
         steps,
@@ -717,13 +793,17 @@ async fn lead(
     .await;
     // The game and its after script are over: the record has nothing left to prove (88.3-07).
     session.finish();
-    if after.is_ok() {
-        log.close();
-    }
-    release_engine(ctx, steps, release_key.as_deref());
     if after.is_err() {
-        return Err("launch:script:after-failed".to_string());
+        ctx.log_sink.general(
+            Prefix::Backend,
+            Level::Warning,
+            &format!(
+                "The after script of {title} ({app_name}) could not be started; finishing the launch without it"
+            ),
+        );
     }
+    log.close();
+    release_engine(ctx, steps, release_key.as_deref());
 
     // `await command` resolved when the game process exited, so its duration is a play signal. Steam is skipped:
     // its launch promise tracks a steam:// hand-off, not the game.
@@ -746,7 +826,7 @@ async fn lead(
 
     // Update playtime and last played date.
     let finished_ms = ctx.engine.clock.now_ms();
-    play_times.record_session_end(ctx, &app_name, start_ms, finished_ms);
+    play_times.record_session_end(ctx, &app_name, launched_at_ms, finished_ms);
 
     if runner == RunnerName::Gog && !sidecar_lost {
         if facts.global.disable_playtime_sync {
@@ -756,18 +836,35 @@ async fn lead(
                 "Posting playtime session to server skipped - playtime sync disabled",
             );
         } else {
-            // A rejected post rejects the whole launch in the TS: the rest of the tail is skipped (D-20).
-            hooks
-                .update_gog_playtime(&app_name, &iso_string(start_ms), &iso_string(finished_ms))
+            // A post that fails is caught as the recent-game write is: the fixed warning carries the hook's word and
+            // the rest of the tail runs (quick 261128-dta). The TS let it reject the launch, skipping the
+            // recent-game write, the upload and `done` (D-20). Every word gets the warning, `unavailable` included:
+            // the TS always made the post.
+            if let Err(HookError(word)) = hooks
+                .update_gog_playtime(
+                    &app_name,
+                    &iso_string(launched_at_ms),
+                    &iso_string(finished_ms),
+                )
                 .await
-                .map_err(|e| format!("launch:gog-playtime:{}", e.0))?;
+            {
+                ctx.log_sink.general(
+                    Prefix::Backend,
+                    Level::Warning,
+                    &format!(
+                        "Posting playtime session to server failed for {title} ({app_name}): {word}"
+                    ),
+                );
+            }
         }
     }
 
     recent_add(ctx, steps, runner, &app_name, &title);
 
+    // The upload is announced with `syncing-saves` alone (quick 261128-dtb). The TS sent `done` first, so the renderer
+    // saw the game finish and then turn busy again (D-20, recorded by 88.3-05). The `done` after the block is the
+    // launch's last status either way.
     if auto_sync_saves && ctx.engine.is_online() && !sidecar_lost {
-        send_status(ctx, &app_name, runner, "done");
         send_status(ctx, &app_name, runner, "syncing-saves");
         ctx.log_sink.general(
             Prefix::Backend,
@@ -829,7 +926,8 @@ fn recent_add(
 }
 
 /// Begins the launch's session (88.3-07): the facts its record carries, and the quit hook that records the play
-/// time at the kill and rewrites the record as `quitKilled` (D-31).
+/// time at the kill. The hook then rewrites the record as `quitKilled` when it owes an after script, or removes it
+/// when it owes none (D-31, quick 261128-dth).
 pub(crate) fn begin_session(
     ctx: &LaunchCtx,
     runner: RunnerName,
@@ -843,15 +941,8 @@ pub(crate) fn begin_session(
         let app_name = app_name.to_string();
         Arc::new(move |id| {
             let killed_at = ctx.engine.clock.now_ms();
-            // The session's own start time, as the tail would have used it (`startPlayingDate`).
-            record_session_playtime(
-                &ctx,
-                runner,
-                &app_name,
-                launch_started_at_ms,
-                start_playing_at_ms,
-                killed_at,
-            );
+            // The launch hook's instant, as the tail counts from it (quick 261128-dtc).
+            record_session_playtime(&ctx, runner, &app_name, start_playing_at_ms, killed_at);
             record::mark_quit_killed(&ctx, id, killed_at);
         })
     };

@@ -1,6 +1,7 @@
 //! The per-launch record (88.3-07, D-08): `<appFolder>/launches/<runner>-<safe app name>-<hash>.json`, a plain file
 //! (not a store kind, RESEARCH A1) that a funnel launch writes when its game spawns and deletes when the funnel
-//! ends the session normally. After a crash it is what the next start has to find the game again: the leader's
+//! ends the session normally, or when the quit's kill ends a launch that owes no after script (quick 261128-dth).
+//! After a crash it is what the next start has to find the game again: the leader's
 //! pid and start stamp, the process group, and the live members seen while GameLib ran (Pitfall 10: the Wine
 //! loader exits about a second in and the game lives on in the group), plus the after-script's arguments, which a
 //! crash or a quit owes.
@@ -14,7 +15,8 @@
 //! lock, so a stale snapshot never lands over a newer one.
 //!
 //! **Files (T-88.3-15, RESEARCH V12).** A write creates the temp sibling with `create_new` and mode 0600, syncs it
-//! and renames it over the target, and refuses a symlink at the target or at the `launches` folder. A read takes a
+//! and renames it over the target, and refuses a symlink at the target or at the `launches` folder (the capture
+//! file's folder goes through the same `ensure_dir` check). A read takes a
 //! regular file only (opened `O_NOFOLLOW` on unix), at most [`RECORD_MAX_BYTES`], owned by the current user and
 //! readable by nobody else, decoded strictly (`deny_unknown_fields`, a `version` from [`OLDEST_RECORD_VERSION`]
 //! to [`RECORD_VERSION`]). Version 2 added `captureOffset`; a version-1 record reads as a version-2 one with no
@@ -37,7 +39,7 @@ use super::capture::launch_file_stem;
 use super::registry::GameEntry;
 use crate::ctx::LaunchCtx;
 use crate::funnel::log::launch_log_target;
-use crate::funnel::session::SessionId;
+use crate::funnel::session::{QuitKilledRecord, SessionId};
 use crate::runner::script::ScriptRunArgs;
 use crate::runner::RunnerName;
 
@@ -90,8 +92,9 @@ impl From<RecordMember> for Member {
     }
 }
 
-/// Where the launch stands: `running` until the funnel ends it, `quitKilled` once the quit's kill ended the game
-/// and the after-script is owed to the next start (D-31).
+/// Where the launch stands: `running` until the funnel ends it, `quitKilled` once the quit's kill ended a launch
+/// whose record carries an after script, which is owed to the next start (D-31). A launch with none has its record
+/// removed at the kill instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RecordState {
@@ -172,10 +175,17 @@ pub fn record_path(app_folder: &Path, runner: RunnerName, app_name: &str) -> Pat
     ))
 }
 
-/// The folder the record goes in: made (0700 on unix) when missing, refused when it is a symlink.
-fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
+/// The one function that makes the `launches` folder, called by both of its writers ([`write_atomic`] here and
+/// `capture::create_capture`): made (0700 on unix) when missing, refused when it is a symlink or another
+/// non-directory, whichever file is written first. An existing folder with group or other bits is tightened to
+/// 0700 (best effort, through a handle that never follows a link); off unix nothing is tightened.
+pub(crate) fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
     match std::fs::symlink_metadata(dir) {
-        Ok(meta) if meta.file_type().is_dir() => Ok(()),
+        Ok(meta) if meta.file_type().is_dir() => {
+            #[cfg(unix)]
+            tighten_dir(dir);
+            Ok(())
+        }
         Ok(_) => Err(RecordError::NotRegular),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let mut builder = std::fs::DirBuilder::new();
@@ -188,6 +198,28 @@ fn ensure_dir(dir: &Path) -> Result<(), RecordError> {
             builder.create(dir).map_err(io_error)
         }
         Err(e) => Err(io_error(e)),
+    }
+}
+
+/// Tightens an existing folder with group or other bits to 0700 (the mode GameLib makes it with), the way
+/// `gamelib-store`'s `tighten_token_paths` does: only when `mode & 0o077 != 0`, and every failure is ignored, so
+/// neither a launch nor a record write fails over it. The fchmod goes through a handle opened `O_NOFOLLOW |
+/// O_DIRECTORY`, so it never acts through a link swapped in after the check.
+#[cfg(unix)]
+fn tighten_dir(dir: &Path) {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let Ok(handle) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+        .open(dir)
+    else {
+        return;
+    };
+    let Ok(meta) = handle.metadata() else {
+        return;
+    };
+    if meta.is_dir() && meta.permissions().mode() & 0o077 != 0 {
+        let _ = handle.set_permissions(std::fs::Permissions::from_mode(0o700));
     }
 }
 
@@ -433,14 +465,25 @@ pub fn refresh_adopted_members(
     }
 }
 
-/// The quit's kill ended the session's game at `killed_at_ms`: the record says `quitKilled` and when.
+/// The quit's kill ended the session's game at `killed_at_ms`. A record that owes an after script says
+/// `quitKilled` and when; one that owes none is removed, as
+/// [`SessionGuard::finish`](crate::funnel::session::SessionGuard::finish) would (quick 261128-dth). It is one
+/// bounded file operation, inside the exit budget.
 pub fn mark_quit_killed(ctx: &LaunchCtx, id: SessionId, killed_at_ms: u64) {
     let _writes = ctx.sessions.lock_record_writes();
-    let Some((path, record)) = ctx.sessions.quit_killed_record(id, killed_at_ms) else {
-        return;
-    };
-    if let Err(e) = write_atomic(&path, &record) {
-        warn(ctx, &format!("Launch record not updated ({})", e.word()));
+    match ctx.sessions.quit_killed_record(id, killed_at_ms) {
+        Some(QuitKilledRecord::Owed(path, record)) => {
+            if let Err(e) = write_atomic(&path, &record) {
+                warn(ctx, &format!("Launch record not updated ({})", e.word()));
+            }
+        }
+        Some(QuitKilledRecord::OwesNothing(path)) => {
+            // A record that will not go says `running` on disk: the next start proves the game gone and removes it.
+            if let Err(e) = remove_record(&path) {
+                warn(ctx, &format!("Launch record not removed ({})", e.word()));
+            }
+        }
+        None => {}
     }
 }
 
@@ -757,6 +800,23 @@ mod tests {
         let mode = |p: &Path| std::fs::metadata(p).expect("meta").permissions().mode() & 0o777;
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(path.parent().expect("parent")), 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_0755_launches_folder_is_tightened_to_0700_by_a_record_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let launches = dir.path().join("launches");
+        std::fs::create_dir(&launches).expect("launches");
+        std::fs::set_permissions(&launches, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let path = record_path(dir.path(), RunnerName::Sideload, "alpha");
+        write_atomic(&path, &sample()).expect("writes");
+        let mode = std::fs::metadata(&launches)
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[test]

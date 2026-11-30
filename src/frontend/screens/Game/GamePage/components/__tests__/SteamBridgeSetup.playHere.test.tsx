@@ -304,8 +304,8 @@ describe('SteamBridgeSetup "Play here" (debug play-here-other-device)', () => {
     buttonLabelled(render(), 'Play here')!.props.onClick()
     await settle()
     expect(logError).toHaveBeenCalledTimes(1)
-    expect(String(logError.mock.calls[0][0])).toContain('launch blew up')
-    expect(String(logError.mock.calls[0][0])).toContain('3205720')
+    expect(String(logError.mock.calls[0]?.[0])).toContain('launch blew up')
+    expect(String(logError.mock.calls[0]?.[0])).toContain('3205720')
   })
 
   it('Cancel still just closes the dialog and asks the backend for nothing', () => {

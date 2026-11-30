@@ -4,12 +4,13 @@
 //!
 //! Both deny unknown fields and are camelCase, so a drifting caller fails as `<op>:bad-args` and no
 //! renderer or sidecar string is echoed (T-94-33). The title is not trusted as a path: every path join goes
-//! through [`crate::sanitize::sanitize_filename`] in [`crate::paths::shortcut_files`].
+//! through [`crate::sanitize::sanitize_filename`] in [`crate::paths::shortcut_files`], which names the files
+//! by the app name when the title sanitizes to nothing (quick 261129-cn1).
 
 use serde::Deserialize;
 
-/// The game a shortcut is for. `title` is what names the files; `app_name` and `runner` are what a
-/// shortcut launches.
+/// The game a shortcut is for. `title` is what names the files, and `app_name` does when the title sanitizes
+/// to nothing; `app_name` and `runner` are also what a shortcut launches.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ShortcutGame {

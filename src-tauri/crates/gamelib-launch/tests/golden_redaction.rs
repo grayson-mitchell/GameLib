@@ -7,14 +7,22 @@
 //! `sanitize-*` vector is run through the sanitizer it is named for. A count floor lives here next to the
 //! replay, so editing `vectors.json` alone cannot lower the bar.
 //!
-//! Two vectors no longer hold the TypeScript output: `redact-plain-repeated-flag` and
-//! `redact-ps-repeated-flag` both recorded the TS leak of a repeated flag's second value, and quick
-//! 261128-v90 re-recorded their `output` to the every-occurrence form. Nothing re-records them, because the
-//! TS runner is gone. Every other vector is as the oracle wrote it. This replay has no deltas.json: it
-//! compares byte for byte, so this paragraph is the record of the change.
+//! The PowerShell branch is compared under the `powershell-verbatim-literals` delta (quick 261129-21p): the TS
+//! wrapped each argument of the `-ArgumentList` string as a double-quoted (expandable) PowerShell string, Rust
+//! writes a single-quoted (verbatim) one. The recorded vectors stay as the TS wrote them; the replay rewrites each
+//! `redact` vector's argv and its recorded line through `tests/ps_oracle/mod.rs`, which calls no `gamelib_launch`
+//! function, and `VERBATIM_VECTORS` pins how many vectors that is.
+//!
+//! The two repeated-flag vectors are compared under the `repeated-flag-equals-form-and-credential-env-redacted`
+//! delta (quick 261129-21u): the TS redacted only the value after the first occurrence of a flag and left the
+//! second in the clear, the Rust redacts every occurrence. The recorded vectors stay byte for byte as the TS
+//! wrote them; the replay swaps the leaked value for `<redacted>` with its own literals below, and imports no
+//! production constant.
 //!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
+
+mod ps_oracle;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -25,6 +33,15 @@ use gamelib_launch::runner::sanitize::LogSanitizer;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+
+/// The delta quick 261129-21u records in `deltas.json` (a test-side literal, never a production constant).
+const REDACTION_DELTA: &str = "repeated-flag-equals-form-and-credential-env-redacted";
+
+/// The vectors the delta changes, each with the value the TS left in the clear (test-side literals).
+const REPEATED_FLAG_VECTORS: [(&str, &str); 2] = [
+    ("redact-plain-repeated-flag", "second-synth"),
+    ("redact-ps-repeated-flag", "second-synth"),
+];
 
 /// The vectors this replay compares: all of `golden/redaction` (54 redaction, 34 sanitizer). A later edit
 /// may raise this, never lower it.
@@ -111,21 +128,54 @@ fn own_env() -> BTreeMap<String, String> {
     .collect()
 }
 
+/// The argv a `redact` vector recorded, as the TS wrote it.
+fn recorded_argv(vector: &Vector) -> Result<Vec<String>, String> {
+    match &vector.input.command {
+        Some(Value::Array(items)) => Ok(items
+            .iter()
+            .map(|v| v.as_str().unwrap_or_default().to_string())
+            .collect()),
+        // The legendary command object: the adapter converts it to argv before the call.
+        Some(_) => Ok(vector.input.converts.clone()),
+        None => Err(format!("{}: a redact vector with no command", vector.name)),
+    }
+}
+
+/// The line the replay expects of `vector`: a `redact` vector's recorded line under the
+/// `powershell-verbatim-literals` delta, anything else as recorded.
+fn wanted_output(vector: &Vector) -> String {
+    if vector.kind == "redact" {
+        let line = ps_oracle::verbatim_recorded(&vector.output, true);
+        match REPEATED_FLAG_VECTORS
+            .iter()
+            .find(|(name, _)| *name == vector.name)
+        {
+            // The TS left the second value in the clear; the delta redacts it.
+            Some((name, leaked)) => {
+                assert_eq!(
+                    line.matches(leaked).count(),
+                    1,
+                    "{name}: the recording must hold {leaked} exactly once"
+                );
+                line.replace(leaked, "<redacted>")
+            }
+            None => line,
+        }
+    } else {
+        vector.output.clone()
+    }
+}
+
 /// What the TS answered for `vector`, as Rust answers it. `Err` names a kind the replay does not know,
 /// so a new kind in the file fails by name instead of passing unchecked.
 fn answer(vector: &Vector) -> Result<String, String> {
     let input = &vector.input;
     match vector.kind.as_str() {
         "redact" => {
-            let command: Vec<String> = match &input.command {
-                Some(Value::Array(items)) => items
-                    .iter()
-                    .map(|v| v.as_str().unwrap_or_default().to_string())
-                    .collect(),
-                // The legendary command object: the adapter converts it to argv before the call.
-                Some(_) => input.converts.clone(),
-                None => return Err(format!("{}: a redact vector with no command", vector.name)),
-            };
+            let command: Vec<String> = recorded_argv(vector)?
+                .iter()
+                .map(|text| ps_oracle::verbatim_recorded(text, false))
+                .collect();
             // An undefined value prints as nothing: no own value is `undefined`, so it is always listed.
             let env: Vec<(String, String)> = input
                 .env
@@ -200,14 +250,22 @@ fn the_manifest_matches_the_list_and_the_floor() {
 #[test]
 fn golden_redaction_replays_every_vector() {
     let vectors = load_vectors();
+    for (name, _) in REPEATED_FLAG_VECTORS {
+        assert!(
+            vectors.iter().any(|v| v.name == name),
+            "the delta names {name}, which is not in vectors.json"
+        );
+    }
     let mut compared = 0usize;
     let mut failures = Vec::new();
     for vector in vectors.iter() {
         match answer(vector) {
-            Ok(got) if got == vector.output => compared += 1,
+            Ok(got) if got == wanted_output(vector) => compared += 1,
             Ok(got) => failures.push(format!(
-                "{}: got {got:?}, the TS answered {:?}",
-                vector.name, vector.output
+                "{}: got {got:?}, the TS answered {:?} (wanted {:?})",
+                vector.name,
+                vector.output,
+                wanted_output(vector)
             )),
             Err(why) => failures.push(why),
         }
@@ -227,4 +285,84 @@ fn an_empty_or_shrunken_vector_list_fails_the_floor() {
     assert!(check_floor("x", 0, REDACTION_FLOOR).is_err());
     assert!(check_floor("x", REDACTION_FLOOR - 1, REDACTION_FLOOR).is_err());
     assert!(check_floor("x", REDACTION_FLOOR, REDACTION_FLOOR).is_ok());
+}
+
+/// The `redact` vectors the `powershell-verbatim-literals` delta rewrites (pinned: a different count means the
+/// oracle's rules or the recordings moved; editing a vector to the new shape lowers it).
+const VERBATIM_VECTORS: usize = 15;
+/// The argv elements those vectors rewrite.
+const VERBATIM_ARGV_ELEMENTS: usize = 29;
+
+#[test]
+fn the_powershell_delta_rewrites_the_recorded_vectors() {
+    let (mut vectors, mut elements, mut lines) = (0usize, 0usize, 0usize);
+    for vector in load_vectors().iter().filter(|v| v.kind == "redact") {
+        let recorded = recorded_argv(vector).expect("a redact vector has an argv");
+        let changed = recorded
+            .iter()
+            .filter(|text| ps_oracle::verbatim_recorded(text, false) != **text)
+            .count();
+        let line = ps_oracle::verbatim_recorded(&vector.output, true) != vector.output;
+        elements += changed;
+        lines += usize::from(line);
+        vectors += usize::from(changed > 0 || line);
+        // No rewritten string still holds the recorded opening.
+        for text in recorded
+            .iter()
+            .map(|t| ps_oracle::verbatim_recorded(t, false))
+            .chain([ps_oracle::verbatim_recorded(&vector.output, true)])
+        {
+            assert!(
+                !text.contains("\"`\""),
+                "{}: still holds the recorded wrapper: {text}",
+                vector.name
+            );
+        }
+    }
+    assert_eq!(vectors, VERBATIM_VECTORS, "vectors changed");
+    assert_eq!(elements, VERBATIM_ARGV_ELEMENTS, "argv elements changed");
+    assert_eq!(lines, VERBATIM_VECTORS, "recorded lines changed");
+}
+
+#[test]
+fn deltas_json_names_the_powershell_delta_with_a_reason() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas["powershell-verbatim-literals"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(reason.len() > 20, "the delta has no reason");
+}
+
+#[test]
+fn the_redaction_deltas_file_records_the_decisions() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let mut keys: Vec<&str> = deltas
+        .as_object()
+        .expect("deltas.json is an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above.
+    assert_eq!(
+        keys,
+        vec!["powershell-verbatim-literals", REDACTION_DELTA],
+        "deltas.json keys"
+    );
+    let reason = deltas[REDACTION_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261129-21u:"), "{reason}");
+    for (name, _) in REPEATED_FLAG_VECTORS {
+        assert!(reason.contains(name), "the reason names {name}");
+    }
+    for phrase in ["<flag>=<redacted>", "NAME=<redacted>", "261127-u6h"] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
 }

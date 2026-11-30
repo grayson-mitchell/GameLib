@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::call_runner::RUNNER_READ_CHUNK;
 use super::lock;
-use super::stream::{ByteWindow, OutputSink};
+use super::stream::{ByteWindow, OutputSink, WIDE_WINDOW_BYTES};
 use crate::ctx::LaunchCtx;
 use crate::game::registry::{GameGuard, RunIds};
 
@@ -118,8 +118,8 @@ pub async fn spawn_async(
     spec.hide_window = args.windows_hide;
     spec.read_chunk = RUNNER_READ_CHUNK;
 
-    let stdout = Arc::new(Mutex::new(ByteWindow::new()));
-    let stderr = Arc::new(Mutex::new(ByteWindow::new()));
+    let stdout = Arc::new(Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)));
+    let stderr = Arc::new(Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)));
     let (window_out, window_err) = (Arc::clone(&stdout), Arc::clone(&stderr));
     let chunks: ChunkSink = Box::new(move |pipe, text| {
         // The observer first, then the window, as the TS did; the chunk is kept as it came, not trimmed.
@@ -137,8 +137,8 @@ pub async fn spawn_async(
     if out.code.is_none() && out.signal.is_none() && !out.cancelled && !out.timed_out {
         return Err(out.stderr);
     }
-    let stdout = lock(&stdout).text();
-    let stderr = lock(&stderr).text();
+    let stdout = lock(&stdout).text().to_string();
+    let stderr = lock(&stderr).text().to_string();
     Ok(SpawnAsyncResult {
         code: if out.cancelled || out.timed_out {
             None

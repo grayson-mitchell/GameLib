@@ -17,9 +17,11 @@
 //! a shape description, never a path. The parser message in the malformed-file warning is `serde_json`'s
 //! own (line and column), a documented difference from V8's text (`golden/reader/deltas.json`).
 //!
-//! Recorded quirk, kept as recorded (D-20): the TS `storeMap` has no store word for `sideload`, so three
-//! of the four readers look for `<id>-undefined.json` and `readGamelibFixStatus` answers `None` for the
-//! same runner. See the todo `2026-11-25-known-fix-readers-read-undefined-store-file-for-sideload`.
+//! A runner with no store word has no fix file (quick 261129-cn3, golden delta
+//! `sideload-has-no-fix-file`): `sideload` has no entry in the TS `storeMap`, so the TS looked for
+//! `<id>-undefined.json` in three of the four readers (which is what `golden/reader` recorded) while
+//! `readGamelibFixStatus` answered `None`. Every reader now answers `None` for such a runner, and nothing
+//! is opened or logged; the guard is the first statement of `read_within`, the one file opener.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -49,11 +51,6 @@ pub fn store_suffix(runner: Runner) -> Option<&'static str> {
         Runner::Steam => Some("steam"),
         Runner::Sideload => None,
     }
-}
-
-/// The word the TS puts in the file name: `storeMap[runner]` interpolated, so `undefined` for `sideload`.
-fn file_store_word(runner: Runner) -> &'static str {
-    store_suffix(runner).unwrap_or("undefined")
 }
 
 fn warn(ctx: &KnownFixCtx, line: String) {
@@ -139,8 +136,9 @@ fn contained(dir: &Path, name: &str) -> Option<PathBuf> {
     Some(full)
 }
 
-/// Reads and parses `<dir>/<appName>-<store><suffix>`: `None` for a name that escapes `dir` (warned), a
-/// file that is absent (silent), or one that cannot be read or parsed (warned).
+/// Reads and parses `<dir>/<appName>-<store><suffix>`: `None` for a runner with no store word (silent,
+/// nothing is opened), a name that escapes `dir` (warned), a file that is absent (silent), or one that
+/// cannot be read or parsed (warned).
 fn read_within(
     ctx: &KnownFixCtx,
     dir: &Path,
@@ -149,7 +147,8 @@ fn read_within(
     suffix: &str,
     layer: FixLayer,
 ) -> Option<JsValue> {
-    let name = format!("{app_name}-{}{suffix}", file_store_word(runner));
+    let store = store_suffix(runner)?;
+    let name = format!("{app_name}-{store}{suffix}");
     let Some(fix_path) = contained(dir, &name) else {
         warn(
             ctx,
@@ -404,13 +403,13 @@ pub fn read_known_fix_profile(
 /// first, then tier 2; the remote layer never counts. The launch notice comes from the winning tier-1
 /// file only, trimmed. A tier-1 file that carries only routing keys (`macArch`, `drm`) does not count:
 /// it shadows the lower layer's tier-1 file whole-file, so the probe goes on to the tier-2 profiles.
-/// `sideload` has no store word, so it answers `None`.
+/// A runner with no store word (`sideload`) answers `None`: the guard lives in `read_within`, which
+/// serves all four readers.
 pub fn read_gamelib_fix_status(
     ctx: &KnownFixCtx,
     app_name: &str,
     runner: Runner,
 ) -> Option<GamelibFixStatus> {
-    store_suffix(runner)?;
     for (layer, dir) in local_layers(ctx) {
         let Some(parsed) = read_within(ctx, dir, app_name, runner, TIER1_FILE_SUFFIX, layer) else {
             continue;
@@ -605,12 +604,45 @@ mod tests {
     }
 
     #[test]
-    fn the_sideload_runner_reads_the_undefined_store_file_as_the_ts_does() {
+    fn a_runner_with_no_store_word_has_no_fix_file_and_every_reader_answers_none() {
         let rig = Rig::new();
-        rig.seed(&rig.local("app1-undefined.json"), r#"{"title":"sideload"}"#);
+        // The stray `-undefined` files the TS used to read, in every layer; the local tier-1 copy is
+        // malformed, so a read of it would log a warning.
+        rig.seed(&rig.local("app1-undefined.json"), "{ not json");
+        rig.seed(&rig.bundled("app1-undefined.json"), r#"{"title":"b"}"#);
+        rig.seed(
+            &rig.bundled("app1-undefined.profile.json"),
+            r#"{"title":"p"}"#,
+        );
+        rig.seed(&rig.remote("app1-undefined.json"), r#"{"title":"r"}"#);
         rig.seed(&rig.local("app1-sideload.json"), r#"{"title":"wrong"}"#);
-        let got = read_known_fixes(&rig.ctx, "app1", Runner::Sideload).unwrap();
-        assert_eq!(got.title, Some(json!("sideload")));
+        assert_eq!(read_known_fixes(&rig.ctx, "app1", Runner::Sideload), None);
+        assert_eq!(
+            read_known_fixes_with_layer(&rig.ctx, "app1", Runner::Sideload),
+            None
+        );
+        assert_eq!(
+            read_known_fix_profile(&rig.ctx, "app1", Runner::Sideload),
+            None
+        );
+        assert_eq!(
+            read_gamelib_fix_status(&rig.ctx, "app1", Runner::Sideload),
+            None
+        );
+        // No name is built, so a traversing one has nothing to contain and nothing to warn about.
+        assert_eq!(
+            read_known_fixes(&rig.ctx, "../escape", Runner::Sideload),
+            None
+        );
+        assert!(
+            rig.log.lines().is_empty(),
+            "nothing was opened, so nothing is logged: {:?}",
+            rig.log.lines()
+        );
+        // Control: the same rig reads a file for a runner that has a store word.
+        rig.seed(&rig.bundled("app1-gog.json"), r#"{"title":"gog"}"#);
+        let got = read_known_fixes(&rig.ctx, "app1", Runner::Gog).unwrap();
+        assert_eq!(got.title, Some(json!("gog")));
     }
 
     #[test]

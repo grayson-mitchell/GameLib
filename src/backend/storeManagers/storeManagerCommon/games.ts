@@ -102,6 +102,16 @@ export async function launchGame(
       gameModeBin
     } = await deps.launcher.prepareLaunch(gameSettings, logWriter, gameInfo)
 
+    if (!launchPrepSuccess) {
+      logWriter.logError(['Launch aborted:', launchPrepFailReason])
+      showDialogBoxModalAuto(deps, {
+        title: i18next.t('box.error.launchAborted', 'Launch aborted'),
+        message: launchPrepFailReason!,
+        type: 'ERROR'
+      })
+      return false
+    }
+
     // The sideload path does not merge tier-1 envVariables (unchanged), so it
     // opts out of tier-1 in the overlay base and log.
     const wineLaunch = !isNative
@@ -116,16 +126,6 @@ export async function launchGame(
       gameModeBin,
       gameScopeCommand
     )
-
-    if (!launchPrepSuccess) {
-      logWriter.logError(['Launch aborted:', launchPrepFailReason])
-      showDialogBoxModalAuto(deps, {
-        title: i18next.t('box.error.launchAborted', 'Launch aborted'),
-        message: launchPrepFailReason!,
-        type: 'ERROR'
-      })
-      return false
-    }
 
     sendGameStatusUpdate(deps, {
       appName,

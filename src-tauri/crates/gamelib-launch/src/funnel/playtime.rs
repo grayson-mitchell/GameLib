@@ -2,10 +2,11 @@
 //! `totalPlayed` (82 amendment row `timestampStore`, target 88.3) and the macOS "Runs for me" record
 //! (82 amendment row `runsForMeStore`, target 88.3), both through the store host.
 //!
-//! **Play time** is the TS launcher's own arithmetic, copied as recorded: `startPlayingDate` is taken before any
-//! pre-launch work (so a session includes the save download, the engine step and the before script), the session
-//! is the whole minutes since then (`Math.floor` of the stored total plus the fractional session), and a store
-//! that refuses a write is a fixed warning, never a failed launch.
+//! **Play time** counts from the launch hook, as runs-for-me does (quick 261128-dtc). The TS took
+//! `startPlayingDate` before any pre-launch work, so its session included the save download, the engine step and
+//! the before script. The session's minutes are added to the stored total and rounded to the nearest minute (quick
+//! 261128-dtc; the TS floored), so the store stays whole minutes, as the renderer and the GOG server's total read
+//! it. A store that refuses a write is a fixed warning, never a failed launch.
 //!
 //! **Runs for me** is `common/runsForMe.ts` and `backend/runsForMe/index.ts`: a per-game tri-state kept as one
 //! whole-record `games` map keyed `<appName>_<runner>` (a dotted app name is a dot path to the store, so the map
@@ -13,9 +14,11 @@
 //! overriding a user's choice, macOS only, and never failing the launch. The TS stays for the renderer and the
 //! Steam bottle monitor, so `golden/runs_for_me` stays live as the pin between the two.
 //!
-//! D-20 candidates copied as recorded, not fixed here: the map is read twice per write (once to decide, once
-//! inside the write), a push failure after a successful write is reported as "could not record", and a
-//! hand-edited store holding an array is read by index.
+//! D-20 candidates, copied as recorded by 88.3-05 and fixed in quick 261128-r54 (the TS changed with them, so
+//! `golden/runs_for_me` still pins the two): the map was read twice per write (once to decide, once inside the
+//! write), now it is read once and passed down; a push failure after a successful write was reported as "could not
+//! record", now it is its own warning and the record is kept; and a hand-edited store holding an array was read by
+//! index, an array is not a plain object and now reads as empty, like any other non-object.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -107,7 +110,8 @@ impl PlayTimes {
     }
 
     /// The end of a session: `lastPlayed`, then `totalPlayed` as the stored total plus the session's minutes,
-    /// floored. `started_ms` is the instant taken before the pre-launch work.
+    /// rounded to the nearest minute (quick 261128-dtc). The TS floored it, so every session lost up to a minute;
+    /// Rust's `round` is `Math.round` for every non-negative total. `started_ms` is the launch hook's instant.
     pub fn record_session_end(
         &self,
         ctx: &LaunchCtx,
@@ -127,24 +131,23 @@ impl PlayTimes {
             .and_then(|value| value.to_value().as_f64())
             .unwrap_or(0.0);
         let session_minutes = ended_ms.saturating_sub(started_ms) as f64 / 1000.0 / 60.0;
-        let total = (session_minutes + stored_total).floor();
+        let total = (session_minutes + stored_total).round();
         self.set(ctx, &format!("{app_name}.totalPlayed"), json!(total as i64));
     }
 }
 
 /// What a session that ended outside the funnel's own tail records (88.3-07's quit-kill, 88.3-09's re-adopted
-/// game): `lastPlayed` and `totalPlayed` from the launch's own start, as the funnel's tail writes them, then, but
-/// for Steam (its launch promise tracks a hand-off, not the game), the macOS runs-for-me record from the time the
-/// game ran.
+/// game): `lastPlayed` and `totalPlayed`, then, but for Steam (its launch promise tracks a hand-off, not the game),
+/// the macOS runs-for-me record, all from the launch hook's instant, as the funnel's tail writes them (quick
+/// 261128-dtc).
 pub fn record_session_playtime(
     ctx: &LaunchCtx,
     runner: RunnerName,
     app_name: &str,
-    launch_started_at_ms: u64,
     start_playing_at_ms: u64,
     ended_ms: u64,
 ) {
-    PlayTimes::open(ctx).record_session_end(ctx, app_name, launch_started_at_ms, ended_ms);
+    PlayTimes::open(ctx).record_session_end(ctx, app_name, start_playing_at_ms, ended_ms);
     if runner != RunnerName::Steam {
         let elapsed = ended_ms.saturating_sub(start_playing_at_ms);
         record_play_session(
@@ -215,28 +218,20 @@ pub fn next_runs_for_me_after_user_toggle(on: bool) -> RunsForMeState {
     }
 }
 
-/// `getRunsForMeMap`: the persisted map with every value outside the three-state set dropped. A value that is
-/// not an object is empty; an array is read by index, as `Object.entries` does (a recorded D-20 candidate).
+/// `getRunsForMeMap`: the persisted map with every value outside the three-state set dropped. Anything but a plain
+/// JSON object (an array, null, a number, a string) is empty, so a hand-edited store cannot leak garbage, or an
+/// array's indexes, into the UI or the next written record (T-mkz-02, quick 261128-r54).
 pub fn runs_for_me_map(raw: &Value) -> BTreeMap<String, RunsForMeState> {
-    let entries: Vec<(String, &Value)> = match raw {
-        Value::Object(map) => map
-            .iter()
-            .map(|(key, value)| (key.clone(), value))
-            .collect(),
-        Value::Array(items) => items
-            .iter()
-            .enumerate()
-            .map(|(index, value)| (index.to_string(), value))
-            .collect(),
-        _ => Vec::new(),
+    let Value::Object(entries) = raw else {
+        return BTreeMap::new();
     };
     entries
-        .into_iter()
+        .iter()
         .filter_map(|(key, value)| {
             value
                 .as_str()
                 .and_then(RunsForMeState::parse)
-                .map(|state| (key, state))
+                .map(|state| (key.clone(), state))
         })
         .collect()
 }
@@ -305,38 +300,45 @@ impl RunsForMeIo for CtxRunsForMe<'_> {
     }
 }
 
-/// `writeAndPush`: a whole-record read (never `get('games.' + key)`: dots in app names), the key set, the
-/// record written, and the renderer told.
-fn write_and_push(
+/// `writeRecord`: the already-read map with `key` set, written back as a whole record (never `get('games.' + key)`:
+/// dots in app names). It reads nothing and pushes nothing, so a record reads the store once (quick 261128-r54).
+/// It answers the map and the value that was written, for the push.
+fn write_record(
     io: &dyn RunsForMeIo,
+    mut map: BTreeMap<String, RunsForMeState>,
     key: &str,
     state: RunsForMeState,
-) -> Result<BTreeMap<String, RunsForMeState>, &'static str> {
-    let mut next = runs_for_me_map(&io.read_games()?);
-    next.insert(key.to_string(), state);
-    let value = map_value(&next);
+) -> Result<(BTreeMap<String, RunsForMeState>, Value), &'static str> {
+    map.insert(key.to_string(), state);
+    let value = map_value(&map);
     io.write_games(&value)?;
-    io.push(&value)?;
-    Ok(next)
+    Ok((map, value))
 }
 
-/// `setRunsForMeByUser` (U-1): an explicit user toggle, which wins over auto until toggled again.
+/// `setRunsForMeByUser` (U-1): an explicit user toggle, which wins over auto until toggled again. It reads the store
+/// once, and a push failure returns to the caller.
 pub fn set_runs_for_me_by_user(
     io: &dyn RunsForMeIo,
     app_name: &str,
     runner: RunnerName,
     on: bool,
 ) -> Result<BTreeMap<String, RunsForMeState>, &'static str> {
-    write_and_push(
+    let map = runs_for_me_map(&io.read_games()?);
+    let (next, value) = write_record(
         io,
+        map,
         &runs_for_me_key(app_name, runner),
         next_runs_for_me_after_user_toggle(on),
-    )
+    )?;
+    io.push(&value)?;
+    Ok(next)
 }
 
 /// `recordPlaySession` (U-2) over an IO and a log: records a finished session, auto-setting once it lasted the
-/// threshold and never overriding a user's choice. macOS only (`platform` is `process.platform`'s word). Never
-/// fails: a store problem is a fixed warning, because it must not break a game-stop path (T-mkz-03).
+/// threshold and never overriding a user's choice. macOS only (`platform` is `process.platform`'s word). It reads the
+/// store once and passes the map down to the write. A push to the renderer that fails after the record was kept is
+/// its own warning, not a failed record (quick 261128-r54). Never fails: a store problem is a fixed warning, because
+/// it must not break a game-stop path (T-mkz-03).
 pub fn record_play_session_with(
     io: &dyn RunsForMeIo,
     log: &dyn LaunchLogSink,
@@ -348,35 +350,50 @@ pub fn record_play_session_with(
     if platform != "darwin" {
         return;
     }
-    let attempt = || -> Result<(), &'static str> {
+    let attempt = || -> Result<Option<Value>, &'static str> {
         let key = runs_for_me_key(app_name, runner);
-        let current = runs_for_me_map(&io.read_games()?).get(&key).copied();
+        let map = runs_for_me_map(&io.read_games()?);
+        let current = map.get(&key).copied();
         let next = next_runs_for_me_after_session(current, elapsed_ms);
         let Some(next) = next else {
-            return Ok(());
+            return Ok(None);
         };
         if Some(next) == current {
-            return Ok(());
+            return Ok(None);
         }
-        write_and_push(io, &key, next)?;
-        log.general(
-            Prefix::Backend,
-            Level::Info,
-            &format!(
-                "Runs for me: auto-set for {app_name} ({}) after {}s of play",
-                runner.as_str(),
-                (elapsed_ms as f64 / 1000.0).round() as i64
-            ),
-        );
-        Ok(())
+        let (_, value) = write_record(io, map, &key, next)?;
+        Ok(Some(value))
     };
-    if let Err(word) = attempt() {
+    let value = match attempt() {
+        Ok(Some(value)) => value,
+        Ok(None) => return,
+        Err(word) => {
+            log.general(
+                Prefix::Backend,
+                Level::Warning,
+                &format!("Runs for me: could not record play session for {app_name}: {word}"),
+            );
+            return;
+        }
+    };
+    if let Err(word) = io.push(&value) {
         log.general(
             Prefix::Backend,
             Level::Warning,
-            &format!("Runs for me: could not record play session for {app_name}: {word}"),
+            &format!(
+                "Runs for me: recorded the play session for {app_name}, but could not push it to the renderer: {word}"
+            ),
         );
     }
+    log.general(
+        Prefix::Backend,
+        Level::Info,
+        &format!(
+            "Runs for me: auto-set for {app_name} ({}) after {}s of play",
+            runner.as_str(),
+            (elapsed_ms as f64 / 1000.0).round() as i64
+        ),
+    );
 }
 
 /// `process.platform`'s word for a platform.
@@ -435,12 +452,11 @@ mod tests {
     }
 
     #[test]
-    fn the_map_drops_garbage_and_reads_an_array_by_index() {
+    fn the_map_drops_garbage_and_treats_an_array_as_empty() {
         let map = runs_for_me_map(&json!({ "a_gog": "auto", "b_nile": "maybe", "c": 3 }));
         assert_eq!(map.len(), 1);
         assert_eq!(map["a_gog"], RunsForMeState::Auto);
-        let by_index = runs_for_me_map(&json!(["auto"]));
-        assert_eq!(by_index["0"], RunsForMeState::Auto);
+        assert!(runs_for_me_map(&json!(["auto"])).is_empty());
         assert!(runs_for_me_map(&json!("auto")).is_empty());
         assert!(runs_for_me_map(&Value::Null).is_empty());
     }

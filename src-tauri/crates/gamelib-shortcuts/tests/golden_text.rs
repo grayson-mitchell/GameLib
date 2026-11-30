@@ -12,11 +12,24 @@
 //! refuses (FND-02, D-22), so those cases replay against the recorded delta: the item is left and
 //! the Desktop link is reported refused.
 //!
-//! The apostrophe cases (`golden/text/deltas.json`, 8 darwin cases) are the TS writing `'` raw inside the
-//! single-quoted launch URL of `run.sh`, which closes the quotes early (quick 261128-9fj). The Rust writes it
-//! `%27`, so those cases replay against the TS bytes with that one substitution applied
-//! ([`with_text_delta`]), never against a run.sh typed here; no recorded case file is edited. The delta set
-//! is held to the cases' own inputs by `the_text_deltas_are_exactly_the_apostrophe_cases`.
+//! Three groups of cases replay against a recorded delta instead of the TS bytes alone, each the TS bytes with
+//! one substitution applied, never against bytes typed here; no recorded case file is edited. The first two
+//! are in `golden/text/deltas.json` ([`with_text_delta`]):
+//!
+//! - the 8 darwin apostrophe cases: the TS writes `'` raw inside the single-quoted launch URL of `run.sh`,
+//!   which closes the quotes early (quick 261128-9fj). The Rust writes it `%27`;
+//! - every linux case whose tree holds a `.desktop` file (quick 261128-r51): the TS writes the launch URL
+//!   raw and unquoted after `Exec=xdg-open`. The Rust writes it percent-encoded, every `%` as `%%`, inside
+//!   the Desktop Entry spec's double quotes. A title holding a backslash, newline, tab or carriage return
+//!   also has its `Name=` line written with the spec's string escapes (4 cases), where the TS wrote it raw.
+//!
+//! The delta set is held to the cases' own inputs by `the_text_deltas_are_exactly_the_cases_the_rust_rewrites`.
+//!
+//! The third group is in `golden/text/stem-deltas.json` (quick 261129-cn1, `tests/common`): a title that
+//! sanitizes to nothing (`CON`, `...`, none at all) names its files by the sanitized app name, where the TS
+//! wrote a stem-less `.app` or `.desktop`. Those 16 cases replay with every stem-less name in their recorded
+//! paths and Desktop link target written `<appName>.<ext>`, after the text delta above, and
+//! `the_text_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing` holds the set to the inputs.
 //!
 //! A host that cannot make symlinks (a Windows account without the privilege) compares everything
 //! but the link and says so on stderr; on CI that is a panic, not a skip.
@@ -24,6 +37,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use gamelib_shortcuts::ctx::{Platform, ShortcutPaths};
 use gamelib_shortcuts::launch_url::launch_url;
@@ -32,6 +46,8 @@ use gamelib_shortcuts::mac::{link_desktop, write_mac_app, DesktopRefused};
 use gamelib_shortcuts::paths::shortcut_files;
 use gamelib_testutil::FakeHome;
 use serde_json::Value;
+
+mod common;
 
 fn golden_dir(slice: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -45,7 +61,7 @@ fn on_ci() -> bool {
     std::env::var_os("CI").is_some()
 }
 
-/// Every `*.json` case in a slice (not the manifest or the deltas), by id.
+/// Every `*.json` case in a slice (not the manifest or either delta file), by id.
 fn load_cases(slice: &str, prefix: &str) -> BTreeMap<String, Value> {
     let mut cases = BTreeMap::new();
     for entry in fs::read_dir(golden_dir(slice)).expect("the slice directory exists") {
@@ -57,6 +73,7 @@ fn load_cases(slice: &str, prefix: &str) -> BTreeMap<String, Value> {
         if !name.ends_with(".json")
             || name == "MANIFEST.json"
             || name == "deltas.json"
+            || name == common::STEM_DELTAS
             || !name.starts_with(prefix)
         {
             continue;
@@ -363,6 +380,17 @@ fn text_deltas() -> BTreeMap<String, String> {
     serde_json::from_str(&text).expect("deltas.json is an object from case id to reason")
 }
 
+/// The recorded stem deltas of the text slice, read once for the whole test binary.
+fn text_stem_deltas() -> &'static BTreeMap<String, String> {
+    static DELTAS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    DELTAS.get_or_init(|| common::stem_deltas("text"))
+}
+
+/// The case the Rust is expected to reproduce: the text delta applied first, then the stem delta.
+fn expected_case(id: &str, case: &Value) -> Value {
+    common::with_stem_delta(id, &with_text_delta(id, case), text_stem_deltas())
+}
+
 /// The golden's macOS `run.sh` entry.
 fn run_sh_entry(case: &Value) -> &Value {
     case["tree"]["Applications"]
@@ -387,19 +415,104 @@ fn run_sh_command_line(case: &Value) -> String {
 }
 
 /// The case the Rust is expected to reproduce: the golden itself, unless `id` has a recorded delta. A
-/// delta is exactly one substitution in the TS's own bytes: the single-quoted launch URL, with every `'`
-/// written `%27`. It panics when the delta does not apply (empty reason, not darwin, no `'` in the TS
-/// URL, or the TS URL not found in `run.sh` exactly once).
+/// delta is exactly the substitution its platform's writer makes in the TS's own bytes. It panics when
+/// the delta does not apply (empty reason, a platform with no delta, or the TS text not found exactly
+/// once).
 fn with_text_delta(id: &str, case: &Value) -> Value {
     let Some(reason) = text_deltas().remove(id) else {
         return case.clone();
     };
     assert!(!reason.trim().is_empty(), "{id}: the delta has no reason");
-    assert_eq!(
-        platform_of(case),
-        "darwin",
-        "{id}: a run.sh delta on a non-darwin case"
+    match platform_of(case) {
+        "darwin" => darwin_run_sh_delta(id, case),
+        "linux" => linux_desktop_delta(id, case, &reason),
+        other => panic!("{id}: a text delta on a {other} case"),
+    }
+}
+
+/// Whether a recorded tree entry is a `.desktop` file.
+fn is_desktop_entry(entry: &Value) -> bool {
+    entry["path"]
+        .as_str()
+        .is_some_and(|p| p.ends_with(".desktop"))
+}
+
+/// Whether a case's tree holds a `.desktop` file.
+fn has_desktop_entry(case: &Value) -> bool {
+    case["tree"].as_object().is_some_and(|tree| {
+        tree.values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .any(is_desktop_entry)
+    })
+}
+
+/// The linux delta: in every `.desktop` entry the TS's `Exec=xdg-open <raw URL>` line becomes the quoted,
+/// percent-encoded, `%`-doubled form, and, when the title holds a backslash, LF, TAB or CR, the TS's raw
+/// `Name=` line becomes the title with the spec's string escapes (backslash first). It panics when an
+/// anchor is not in an entry exactly once, when the `Name=` one does not start the entry, when the reason
+/// of a Name= case does not say `Name=`, or when no entry is rewritten.
+fn linux_desktop_delta(id: &str, case: &Value, reason: &str) -> Value {
+    let input = &case["input"];
+    let title = input["title"].as_str().expect("title");
+    let escape_name = title.contains(['\\', '\n', '\t', '\r']);
+    if escape_name {
+        assert!(
+            reason.contains("Name="),
+            "{id}: the title is escaped but the reason does not say Name="
+        );
+    }
+    let name_anchor = format!("[Desktop Entry]\nName={title}\n");
+    let name_fixed = format!(
+        "[Desktop Entry]\nName={}\n",
+        title
+            .replace('\\', "\\\\")
+            .replace('\n', "\\n")
+            .replace('\t', "\\t")
+            .replace('\r', "\\r")
     );
+    let app_name = input["appName"].as_str().expect("appName");
+    let runner = input["runner"].as_str().expect("runner");
+    let anchor = format!("\nExec=xdg-open {}\n", launch_url(app_name, runner, false));
+    let fixed = format!(
+        "\nExec=xdg-open \"{}\"\n",
+        launch_url(app_name, runner, true).replace('%', "%%")
+    );
+    let mut out = case.clone();
+    let mut rewritten = 0;
+    for entries in out["tree"].as_object_mut().expect("a tree").values_mut() {
+        for entry in entries.as_array_mut().expect("tree entries") {
+            if !is_desktop_entry(entry) {
+                continue;
+            }
+            let utf8 = entry["utf8"].as_str().expect(".desktop utf8").to_string();
+            assert_eq!(
+                utf8.matches(&anchor).count(),
+                1,
+                "{id}: the TS's Exec line is not in the .desktop exactly once"
+            );
+            let mut rewritten_utf8 = utf8.replacen(&anchor, &fixed, 1);
+            if escape_name {
+                assert!(
+                    utf8.starts_with(&name_anchor) && utf8.matches(&name_anchor).count() == 1,
+                    "{id}: the TS's Name= line does not start the .desktop exactly once"
+                );
+                rewritten_utf8 = rewritten_utf8.replacen(&name_anchor, &name_fixed, 1);
+            }
+            entry["utf8"] = Value::String(rewritten_utf8);
+            rewritten += 1;
+        }
+    }
+    assert!(
+        rewritten > 0,
+        "{id}: the delta is unused, no .desktop entry"
+    );
+    out
+}
+
+/// The darwin delta: the single-quoted launch URL of `run.sh`, with every `'` written `%27`. It panics
+/// when the TS URL holds no `'` or is not found in `run.sh` exactly once.
+fn darwin_run_sh_delta(id: &str, case: &Value) -> Value {
     let input = &case["input"];
     let ts_url = launch_url(
         input["appName"].as_str().expect("appName"),
@@ -433,7 +546,7 @@ fn with_text_delta(id: &str, case: &Value) -> Value {
 /// One macOS text case: what `addShortcuts` does on darwin, then the tree comparison. Returns
 /// whether the Desktop symlink could not be made on this host (and was therefore not compared).
 fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
-    let case = &with_text_delta(id, case);
+    let case = &expected_case(id, case);
     let profile = Profile::new();
     let input = &case["input"];
     let title = input["title"].as_str().expect("title");
@@ -444,7 +557,8 @@ fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
     let menu_wanted = setting(input, "addStartMenuShortcuts");
     let icon = icon_for(&profile, input, app_name);
 
-    let (desktop_file, menu_file) = shortcut_files(Platform::Mac, &profile.paths, title, None);
+    let (desktop_file, menu_file) =
+        shortcut_files(Platform::Mac, &profile.paths, title, app_name, None);
     let (desktop_file, menu_file) = (desktop_file.expect("desktop"), menu_file.expect("menu"));
     let mut link_skipped = false;
     let mut bundle_written = false;
@@ -488,6 +602,7 @@ fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
 
 /// One Linux text case: what `addShortcuts` does on linux, then the tree comparison.
 fn replay_linux(id: &str, case: &Value) -> Result<bool, String> {
+    let case = &expected_case(id, case);
     let profile = Profile::new();
     let input = &case["input"];
     let title = input["title"].as_str().expect("title");
@@ -505,7 +620,8 @@ fn replay_linux(id: &str, case: &Value) -> Result<bool, String> {
         ))
     });
 
-    let (desktop_file, menu_file) = shortcut_files(Platform::Linux, &profile.paths, title, None);
+    let (desktop_file, menu_file) =
+        shortcut_files(Platform::Linux, &profile.paths, title, app_name, None);
     let (desktop_file, menu_file) = (desktop_file.expect("desktop"), menu_file.expect("menu"));
     if setting(input, "addDesktopShortcuts") || from_menu {
         write_desktop_file(
@@ -697,10 +813,31 @@ fn the_subshell_hostile_run_sh_is_byte_identical() {
     println!("hostile subshell cases replayed: {}", hostile.len());
 }
 
-/// The delta set is the apostrophe cases and nothing else, computed from the cases' own inputs: a delta
-/// that goes unused, or an apostrophe case without one, fails here.
+/// The `Exec=` value of every `.desktop` entry of a case.
+fn desktop_exec_values(case: &Value) -> Vec<String> {
+    let mut values = Vec::new();
+    for entries in case["tree"].as_object().expect("a tree").values() {
+        for entry in entries.as_array().expect("tree entries") {
+            if !is_desktop_entry(entry) {
+                continue;
+            }
+            let utf8 = entry["utf8"].as_str().expect(".desktop utf8");
+            let value = utf8
+                .split("\nExec=")
+                .nth(1)
+                .and_then(|rest| rest.split("\nTerminal=").next())
+                .unwrap_or_else(|| panic!("no Exec line in {utf8:?}"));
+            values.push(value.to_string());
+        }
+    }
+    values
+}
+
+/// The delta set is the darwin apostrophe cases plus the linux cases whose tree holds a `.desktop` file,
+/// computed from the cases' own inputs: a delta that goes unused, or a rewritten case without one, fails
+/// here.
 #[test]
-fn the_text_deltas_are_exactly_the_apostrophe_cases() {
+fn the_text_deltas_are_exactly_the_cases_the_rust_rewrites() {
     let cases = text_cases();
     let deltas = text_deltas();
     let has_apostrophe = |case: &Value| {
@@ -710,18 +847,46 @@ fn the_text_deltas_are_exactly_the_apostrophe_cases() {
     };
     let want: BTreeSet<&String> = cases
         .iter()
-        .filter(|(_, c)| platform_of(c) == "darwin" && has_apostrophe(c))
+        .filter(|(_, c)| match platform_of(c) {
+            "darwin" => has_apostrophe(c),
+            "linux" => has_desktop_entry(c),
+            _ => false,
+        })
         .map(|(id, _)| id)
         .collect();
     let got: BTreeSet<&String> = deltas.keys().collect();
-    assert!(!got.is_empty(), "no run.sh deltas are recorded");
+    assert!(!got.is_empty(), "no text deltas are recorded");
     assert_eq!(
         got, want,
-        "deltas.json does not list exactly the apostrophe cases"
+        "deltas.json does not list exactly the cases the Rust rewrites"
     );
     for (id, reason) in &deltas {
         assert!(!reason.trim().is_empty(), "{id}: an empty reason");
         let case = &cases[id];
+        if platform_of(case) == "linux" {
+            let title = case["input"]["title"].as_str().expect("title");
+            assert_eq!(
+                reason.contains("Name="),
+                title.contains(['\\', '\n', '\t', '\r']),
+                "{id}: the reason says Name= exactly when the title holds a backslash, LF, TAB or CR"
+            );
+            let ts = desktop_exec_values(case);
+            let rust = desktop_exec_values(&with_text_delta(id, case));
+            assert!(!ts.is_empty(), "{id}: no .desktop Exec line");
+            for exec in &ts {
+                assert!(
+                    !exec.starts_with("xdg-open \""),
+                    "{id}: the TS Exec line is already quoted: {exec:?}"
+                );
+            }
+            for exec in &rust {
+                assert!(
+                    exec.starts_with("xdg-open \"gamelib://launch?") && exec.ends_with('"'),
+                    "{id}: the delta-applied Exec line is {exec:?}"
+                );
+            }
+            continue;
+        }
         let before = run_sh_command_line(case).matches('\'').count();
         let after = run_sh_command_line(&with_text_delta(id, case))
             .matches('\'')
@@ -733,6 +898,23 @@ fn the_text_deltas_are_exactly_the_apostrophe_cases() {
         assert_eq!(
             after, 2,
             "{id}: the delta-applied run.sh must hold only the URL's pair"
+        );
+    }
+}
+
+/// The stem deltas are the cases whose title sanitizes to nothing (`...`, `CON`, `aux.txt`, none), computed
+/// from the goldens' own inputs, and a delta applied to a case renames at least one path in it.
+#[test]
+fn the_text_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
+    let cases = text_cases();
+    let deltas = text_stem_deltas();
+    common::assert_stem_delta_set("text", &cases, deltas);
+    for (id, case) in &cases {
+        let expected = expected_case(id, case);
+        assert_eq!(
+            expected != with_text_delta(id, case),
+            deltas.contains_key(id),
+            "{id}: the stem delta must change exactly the delta cases"
         );
     }
 }
@@ -830,12 +1012,14 @@ fn an_unproven_desktop_item_is_left_and_reported_refused() {
         if !seed(&profile, &before) {
             continue;
         }
-        let (desktop_file, menu_file) = shortcut_files(Platform::Mac, &profile.paths, title, None);
+        let app_name = input["appName"].as_str().expect("appName");
+        let (desktop_file, menu_file) =
+            shortcut_files(Platform::Mac, &profile.paths, title, app_name, None);
         let (desktop_file, menu_file) = (desktop_file.expect("desktop"), menu_file.expect("menu"));
         write_mac_app(
             &profile.paths,
             title,
-            input["appName"].as_str().expect("appName"),
+            app_name,
             "legendary",
             &profile.paths.shell_exe,
             None,

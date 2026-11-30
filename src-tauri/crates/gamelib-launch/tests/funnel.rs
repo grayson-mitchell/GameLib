@@ -24,10 +24,38 @@
 //!   crosses into Rust), so the replay's recording hooks write them to the tape.
 //! - `release-warning-is-a-fixed-word`: the TS warning for an engine release that failed printed
 //!   `String(error)`; the Rust line carries the fixed word of the step (`rejected`).
+//! - `wine-check-failure-ends-like-an-engine-step-failure`: the TS let a rejected Wine check escape with nothing
+//!   released; the Rust funnel ends it like a failed engine step (quick 261128-dt7), so the golden case whose
+//!   check rejects gains the four release events of the engine-throws golden.
+//! - `before-script-failure-ends-the-launch`: the TS let a before script that could not be started escape after the
+//!   engine release, with the blocker held, no `done` and the log open; Rust ends it like a failed engine step
+//!   (quick 261128-dt8), so the one golden case that stops at its before script gains the release tail.
+//! - `after-script-failure-runs-the-tail`: the TS let an after script that could not be started skip the log's end
+//!   and the whole tail; Rust logs a warning and runs it (quick 261128-dt9), so the replay gives the one case that
+//!   stops there the warning, `End of log`, the tail of `funnel--engine-skip-wine-check-runs` and its `done`.
+//! - `gog-playtime-failure-runs-the-tail`: the TS let a GOG playtime post that failed skip the recent-game write, the
+//!   upload and `done`; Rust logs a warning and runs them (quick 261128-dta), so the replay gives the one case that
+//!   stops there the warning, the tail of `funnel--gog-playtime-posted` and its `done`.
+//! - `save-upload-sends-no-first-done`: quick 261128-dtb made the funnel announce the save upload with
+//!   `syncing-saves` alone, so the replay drops the `done` the TS sent right before it from the seven cases with
+//!   the upload.
+//! - `total-played-rounds-to-the-nearest-minute`: quick 261128-dtc made the stored total round the session to the
+//!   nearest minute where the TS floored it, so the replay checks each recorded `totalPlayed` is the floor, then
+//!   compares the rounded value.
 //!
 //! The play-time writes (`tsStore`) and the runs-for-me write are compared in order with the rest: the store
 //! host's change listener writes them to the tape, and every other recorder waits for the host's queue to drain
 //! before it writes its own event.
+//!
+//! Three tests script a failure the TS recorder never reached (a Wine check, a wine-settings write and a
+//! bottle-wine persist that fail). Quick 261128-dt7 made those end the way the engine step's failure does, so each
+//! is compared against the golden's own prefix and the engine-throws release tail. These are not golden cases and
+//! use no delta. One more test scripts a rejected GOG playtime post over `funnel--pairwise-05` to show the save upload
+//! still runs, compared against that golden's own tail. Two more give the save download, the engine step and the
+//! before script wall time through `preLaunchMs` over `funnel--pairwise-05`: one shows the play time counts from the
+//! launch hook (quick 261128-dtc), the other that the GOG post does too. Both compare against that golden. Two tests (quick 261128-dtd) pin that the game's settings own `verboseLogs`: one
+//! sets the TS recorder's second store against them in both directions over the tracer, the other checks that no
+//! recorded case has the two disagree, which is why the decision needs no delta.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -40,9 +68,10 @@ use std::sync::{Arc, Mutex};
 use gamelib_engine::ctx::Platform;
 use gamelib_launch::funnel::shell::testing::RecordingShell;
 use gamelib_launch::funnel::steps::testing::RecordingSteps;
+use gamelib_launch::funnel::testing::Tape;
 use gamelib_launch::funnel::{run::run_launch, FunnelHost, LaunchParams};
 use gamelib_launch::hooks::testing::RecordingHooks;
-use gamelib_launch::hooks::{LaunchFacts, LaunchHookReply};
+use gamelib_launch::hooks::{HookError, LaunchFacts, LaunchHookReply};
 use gamelib_launch::runner::RunnerName;
 use serde_json::{json, Value};
 
@@ -54,6 +83,17 @@ const FUNNEL_FLOOR: usize = 59;
 
 /// The tracer.
 const TRACER: &str = "funnel--native-legendary-plain";
+
+/// The recorded case whose scenario matches `funnel--after-script-rejects` in every fact the tail reads, so its tail
+/// is the tail that case now runs (quick 261128-dt9).
+const FULL_TAIL_CASE: &str = "funnel--engine-skip-wine-check-runs";
+
+/// The recorded case whose scenario differs from `funnel--gog-playtime-post-rejects` only in the post's answer, so its
+/// events after the post are the tail that case now runs (quick 261128-dta).
+const GOG_POSTED_CASE: &str = "funnel--gog-playtime-posted";
+
+/// The per-game log's closing line.
+const END_OF_LOG: &str = "============= End of log =============";
 
 fn golden_dir() -> std::path::PathBuf {
     fixtures().join("golden/funnel")
@@ -113,6 +153,47 @@ struct Replay {
 }
 
 fn replay(case: &Value, used: &Used) -> Replay {
+    replay_with(case, used, |hooks| hooks)
+}
+
+/// The tape the hooks and the steps write to. Without `preLaunchMs` it is the rig's tape itself. With it, each event is
+/// forwarded to the rig's tape and then costs the fake clock the time the scenario gives that pre-launch work.
+fn timed_tape(rig: &FunnelRig, costs: Option<&Value>) -> Tape {
+    let Some(costs) = costs.cloned() else {
+        return rig.tape.clone();
+    };
+    let tape = rig.tape.clone();
+    let clock = Arc::clone(&rig.clock);
+    Arc::new(move |event: Value| {
+        let cost = pre_launch_cost(&costs, &event);
+        tape(event);
+        clock.0.fetch_add(cost, Ordering::SeqCst);
+    })
+}
+
+/// What an event costs the fake clock: the save download (a `syncSaves` hook whose first argument is
+/// `--skip-upload`), the engine step, and the before script. A key the scenario leaves out costs nothing.
+fn pre_launch_cost(costs: &Value, event: &Value) -> u64 {
+    let key = match event["kind"].as_str() {
+        Some("hook") if event["hook"] == "syncSaves" && event["args"][0] == "--skip-upload" => {
+            "savesDownload"
+        }
+        Some("rust") if event["channel"] == "engine_launch_select" => "engineStep",
+        Some("script") if event["when"] == "before" => "beforeScript",
+        _ => return 0,
+    };
+    costs[key].as_u64().unwrap_or(0)
+}
+
+/// `replay`, with `adjust` applied to the recording hooks just before they are installed.
+///
+/// `preLaunchMs` is never in `cases.json`. A test adds it in memory to give the save download, the engine step and
+/// the before script wall time on the fake clock, which the TS recorder's clock never had (quick 261128-dtc).
+fn replay_with(
+    case: &Value,
+    used: &Used,
+    adjust: impl FnOnce(RecordingHooks) -> RecordingHooks,
+) -> Replay {
     let s = &case["scenario"];
     let runner = runner_of(s["runner"].as_str().unwrap());
     let app_name = s["appName"].as_str().unwrap().to_string();
@@ -128,6 +209,7 @@ fn replay(case: &Value, used: &Used) -> Replay {
         rig.seed_total_played(&app_name, &s["tsStore"]["totalPlayed"]);
     }
     rig.listen_to_play_time();
+    let tape = timed_tape(&rig, s.get("preLaunchMs"));
 
     // `game.getGameInfo()`: the install folder is named in the fake HOME, present or absent as the scenario says.
     let mut install = serde_json::Map::new();
@@ -144,8 +226,7 @@ fn replay(case: &Value, used: &Used) -> Replay {
     if let Some(platform) = s.get("installPlatform") {
         install.insert("platform".into(), platform.clone());
     }
-    // What the managers answer: the TS `getGameInfo`, `getSettings`, `isNative`, the game config's
-    // `verboseLogs`, the global settings.
+    // What the managers answer: the TS `getGameInfo`, `getSettings`, `isNative` and the global settings.
     let facts: LaunchFacts = serde_json::from_value(json!({
         "gameInfo": {
             "app_name": app_name,
@@ -155,7 +236,6 @@ fn replay(case: &Value, used: &Used) -> Replay {
         },
         "settings": s["gameSettings"],
         "isNative": s["native"],
-        "verboseLogs": s["gameConfigSettings"]["verboseLogs"],
         "global": s["globalSettings"],
         "cliNoGui": s["isCLINoGui"],
     }))
@@ -174,7 +254,7 @@ fn replay(case: &Value, used: &Used) -> Replay {
                 clock.0.fetch_add(session_ms, Ordering::SeqCst);
             })
         })
-        .with_tape(rig.tape.clone());
+        .with_tape(tape.clone());
     match answer_of(&s["hooks"]["launch"]) {
         Ok(launched) => {
             hooks = hooks.with_launch(Ok(LaunchHookReply {
@@ -208,7 +288,7 @@ fn replay(case: &Value, used: &Used) -> Replay {
             .expect("a channel has an answer")
             .map(|_| ())
     };
-    let mut steps = RecordingSteps::new().with_tape(rig.tape.clone());
+    let mut steps = RecordingSteps::new().with_tape(tape.clone());
     steps = steps
         .with_select_script(answers_of(rust, "engine_launch_select"))
         .with_check_wine_script(answers_of(rust, "launch_check_wine_before_launch"))
@@ -239,6 +319,7 @@ fn replay(case: &Value, used: &Used) -> Replay {
             engine.online.store(false, Ordering::SeqCst);
         }));
     }
+    hooks = adjust(hooks);
     let ctx = ctx.with_hooks(Arc::new(hooks));
 
     let params = LaunchParams {
@@ -290,13 +371,68 @@ fn replay(case: &Value, used: &Used) -> Replay {
     }
 }
 
+/// The last event that is neither a bus event nor the engine release is an after `script` event: the launch stopped
+/// at its after script. Works on the raw and the filtered list alike.
+fn stops_at_after_script(events: &[Value]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find(|e| e["kind"] != "bus" && e["channel"] != "engine_launch_end")
+        .is_some_and(|e| e["kind"] == "script" && e["when"] == "after")
+}
+
+/// The warning an after script that could not be started leaves in `gamelib.log`.
+fn after_script_warning(id: &str) -> Value {
+    let case = case_named(id);
+    let s = &case["scenario"];
+    json!({
+        "kind": "log",
+        "level": "warning",
+        "prefix": "Backend",
+        "text": format!(
+            "The after script of {} ({}) could not be started; finishing the launch without it",
+            s["title"].as_str().unwrap(),
+            s["appName"].as_str().unwrap()
+        ),
+    })
+}
+
+/// The last event that is not a bus event is the GOG playtime post: the launch stopped at its post. Works on the raw
+/// and the filtered list alike.
+fn stops_at_gog_post(events: &[Value]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find(|e| e["kind"] != "bus")
+        .is_some_and(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+}
+
+/// The warning a GOG playtime post that failed leaves in `gamelib.log`; the word is the recording hooks' own.
+fn gog_post_warning(title: &str, app_name: &str) -> Value {
+    json!({
+        "kind": "log",
+        "level": "warning",
+        "prefix": "Backend",
+        "text": format!("Posting playtime session to server failed for {title} ({app_name}): failed"),
+    })
+}
+
 /// The golden's events with what the deltas drop or reshape taken out; each delta applied is noted in `used`.
 fn expected_events(id: &str, used: &Used) -> Vec<Value> {
     let note = |delta: &'static str| {
         used.lock().unwrap().insert(delta);
     };
     let events = read_json(&golden_dir().join("expected").join(id).join("events.json"));
-    events
+    // What the rig seeds as the stored total and what the session adds, in minutes: the recorded `totalPlayed` is the
+    // TS floor of their sum, and Rust rounds it (quick 261128-dtc).
+    let scenario = &case_named(id)["scenario"];
+    let stored_total = if scenario["tsStore"]["hasApp"].as_bool().unwrap_or(false) {
+        scenario["tsStore"]["totalPlayed"].as_f64().unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    let session_minutes = scenario["sessionMs"].as_f64().unwrap_or(0.0) / 60_000.0;
+    let mut events: Vec<Value> = events
         .as_array()
         .expect("events.json is a list")
         .iter()
@@ -314,6 +450,23 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
                 return None;
             }
             let mut event = event.clone();
+            if kind == "tsStore"
+                && event["key"]
+                    .as_str()
+                    .is_some_and(|key| key.ends_with(".totalPlayed"))
+            {
+                let floored = (stored_total + session_minutes).floor();
+                assert_eq!(
+                    event["value"].as_i64(),
+                    Some(floored as i64),
+                    "{id}: the recorded total is the TS floor of the stored total plus the session"
+                );
+                let rounded = (stored_total + session_minutes).round();
+                if rounded != floored {
+                    note("total-played-rounds-to-the-nearest-minute");
+                    event["value"] = json!(rounded as i64);
+                }
+            }
             if kind == "log" {
                 if let Some(parts) = event["text"].as_array() {
                     note("recent-game-warning-text");
@@ -334,11 +487,128 @@ fn expected_events(id: &str, used: &Used) -> Vec<Value> {
             }
             Some(event)
         })
-        .collect()
+        .collect();
+    // A Wine check that rejected ended the TS launch there, with nothing released; Rust ends it like a failed
+    // engine step (quick 261128-dt7). No log line claimed the rotation before the check in such a case.
+    if let Some(app_name) = events
+        .last()
+        .filter(|e| {
+            e["channel"] == "launch_check_wine_before_launch" && e.get("rejected").is_some()
+        })
+        .map(|e| e["args"][0]["appName"].clone())
+    {
+        note("wine-check-failure-ends-like-an-engine-step-failure");
+        for mut event in release_tail(true) {
+            // The tail is the engine-throws golden's: it names that game, this launch's is `app_name`.
+            if event["kind"] == "frontend" {
+                event["args"][0]["appName"] = app_name.clone();
+            } else if event["kind"] == "gameLog" {
+                event["target"]["appName"] = app_name.clone();
+            }
+            events.push(event);
+        }
+    }
+    // A before script that could not be started ended the TS launch after the engine release with nothing else
+    // released; Rust ends it like a failed engine step (quick 261128-dt8), after that release. Every golden whose
+    // before script runs has a later `launching`, so the stopped one is the one whose last event other than the
+    // engine release is its before `script` event. Both games are `alpha`, so the tail needs no renaming.
+    let stopped_at_before_script = events
+        .iter()
+        .rev()
+        .find(|e| e["channel"] != "engine_launch_end")
+        .is_some_and(|e| e["kind"] == "script" && e["when"] == "before");
+    if stopped_at_before_script {
+        note("before-script-failure-ends-the-launch");
+        let rotated = events
+            .iter()
+            .any(|e| e["kind"] == "gameLog" && e["rotate"] == json!(true));
+        events.extend(release_tail(!rotated));
+    }
+    // An after script that could not be started skipped the log's end and the whole tail in the TS; Rust logs it and
+    // runs the tail (quick 261128-dt9). The tail is the one of the recorded case with the same scenario, read through
+    // this function so a later delta reaches it too.
+    if stops_at_after_script(&events) {
+        note("after-script-failure-runs-the-tail");
+        let at = events
+            .iter()
+            .position(|e| e["kind"] == "script" && e["when"] == "after")
+            .expect("the golden has its after script");
+        let released = events.split_off(at + 1);
+        let sibling = expected_events(FULL_TAIL_CASE, used);
+        let end = sibling
+            .iter()
+            .position(|e| e["kind"] == "gameLog" && e["raw"] == END_OF_LOG)
+            .unwrap_or_else(|| panic!("{FULL_TAIL_CASE} has no End of log event"));
+        let rotated = events
+            .iter()
+            .any(|e| e["kind"] == "gameLog" && e["rotate"] == json!(true));
+        let mut end_of_log = sibling[end].clone();
+        end_of_log["rotate"] = json!(!rotated);
+        events.push(after_script_warning(id));
+        events.push(end_of_log);
+        events.extend(released);
+        events.extend(sibling[end + 1..].iter().cloned());
+    }
+    // A GOG playtime post that failed rejected the TS launch there, with the recent-game write, the upload and `done`
+    // skipped; Rust logs it and runs them (quick 261128-dta). The tail is the one of the recorded case whose scenario
+    // differs only in the post's answer, read through this function so a later delta reaches it too.
+    if stops_at_gog_post(&events) {
+        note("gog-playtime-failure-runs-the-tail");
+        let case = case_named(id);
+        let s = &case["scenario"];
+        let sibling = expected_events(GOG_POSTED_CASE, used);
+        let post = sibling
+            .iter()
+            .position(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+            .unwrap_or_else(|| panic!("{GOG_POSTED_CASE} has no updateGOGPlaytime event"));
+        events.push(gog_post_warning(
+            s["title"].as_str().unwrap(),
+            s["appName"].as_str().unwrap(),
+        ));
+        events.extend(sibling[post + 1..].iter().cloned());
+    }
+    // The TS sent `done` right before the save upload's `syncing-saves`; Rust announces the upload with
+    // `syncing-saves` alone (quick 261128-dtb). This pass is last so that it also sees tails borrowed from a sibling
+    // case, and it is idempotent: a list borrowed through this function has already had it.
+    let mut kept: Vec<Value> = Vec::with_capacity(events.len());
+    for (at, event) in events.iter().enumerate() {
+        if is_status(event, "done")
+            && events
+                .get(at + 1)
+                .is_some_and(|next| is_status(next, "syncing-saves"))
+        {
+            note("save-upload-sends-no-first-done");
+            continue;
+        }
+        kept.push(event.clone());
+    }
+    kept
+}
+
+/// Whether `event` is the frontend's `gameStatusUpdate` with this `status`.
+fn is_status(event: &Value, status: &str) -> bool {
+    event["kind"] == "frontend"
+        && event["channel"] == "gameStatusUpdate"
+        && event["args"][0]["status"] == status
 }
 
 /// The golden's result with a rejected Play's message taken out (`rejection-text-is-a-fixed-word`).
 fn expected_plays(id: &str, used: &Used) -> Vec<Value> {
+    // A launch the TS stopped at its after script answers as the game ended in Rust (quick 261128-dt9).
+    let recorded = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+    if stops_at_after_script(recorded.as_array().expect("events.json is a list")) {
+        used.lock()
+            .unwrap()
+            .insert("after-script-failure-runs-the-tail");
+        return expected_plays(FULL_TAIL_CASE, used);
+    }
+    // A launch the TS stopped at its GOG playtime post answers as the game ended in Rust (quick 261128-dta).
+    if stops_at_gog_post(recorded.as_array().expect("events.json is a list")) {
+        used.lock()
+            .unwrap()
+            .insert("gog-playtime-failure-runs-the-tail");
+        return expected_plays(GOG_POSTED_CASE, used);
+    }
     let result = read_json(&golden_dir().join("expected").join(id).join("result.json"));
     result["plays"]
         .as_array()
@@ -531,6 +801,715 @@ fn every_delta_has_a_reason_of_its_own() {
         assert!(
             reason.as_str().is_some_and(|reason| reason.len() > 20),
             "deltas.json documents {name}"
+        );
+    }
+}
+
+fn case_named(id: &str) -> Value {
+    cases()
+        .into_iter()
+        .find(|c| case_id(c) == id)
+        .unwrap_or_else(|| panic!("{id} is not a case of cases.json"))
+}
+
+/// The four events a launch that ends before the game starts writes after its last step: the engine-throws golden's
+/// own, with the per-game log's rotation as the case left it (`rotate` is true only when no line claimed it).
+fn release_tail(rotate: bool) -> Vec<Value> {
+    let id = "funnel--engine-throws-releases-the-blocker-and-rethrows";
+    let events = expected_events(id, &Arc::default());
+    let cut = events
+        .iter()
+        .position(|e| e["channel"] == "engine_launch_select")
+        .expect("the golden has its engine step");
+    let mut tail = events[cut + 1..].to_vec();
+    assert_eq!(tail.len(), 4, "the release tail is four events: {tail:?}");
+    assert_eq!(tail[3]["kind"], "gameLog");
+    tail[3]["rotate"] = json!(rotate);
+    tail
+}
+
+/// A replayed failure: everything before the failing event is the golden's, then the release tail, then nothing.
+fn assert_ends_like_a_failed_engine_step(
+    base: &str,
+    got: &Replay,
+    is_failing_event: impl Fn(&Value) -> bool,
+    rotate: bool,
+    text: &str,
+) {
+    let want = expected_events(base, &Arc::default());
+    let cut = got
+        .events
+        .iter()
+        .position(is_failing_event)
+        .unwrap_or_else(|| {
+            panic!(
+                "no failing event in
+{}",
+                pretty(&got.events)
+            )
+        });
+    assert_eq!(
+        got.events[..cut],
+        want[..cut],
+        "the pre-launch work of {base}"
+    );
+    assert_eq!(
+        got.events[cut + 1..],
+        release_tail(rotate),
+        "after the failing event of {base}
+--- got
+{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "rejected": text })]);
+}
+
+#[test]
+fn a_rejected_before_script_ends_like_a_failed_engine_step() {
+    let id = "funnel--before-script-rejects-releases-engine";
+    let got = replay(&case_named(id), &Arc::default());
+    let cut = got
+        .events
+        .iter()
+        .position(|e| e["channel"] == "engine_launch_end")
+        .unwrap_or_else(|| {
+            panic!(
+                "no engine release in
+{}",
+                pretty(&got.events)
+            )
+        });
+    let script = got
+        .events
+        .iter()
+        .position(|e| e["kind"] == "script" && e["when"] == "before")
+        .expect("the before script ran");
+    assert!(script < cut, "the engine release follows the before script");
+    let want = expected_events(id, &Arc::default());
+    assert_eq!(
+        got.events[..=cut],
+        want[..=cut],
+        "the recorded prefix of {id}"
+    );
+    assert_eq!(
+        got.events[cut + 1..],
+        release_tail(false),
+        "after the engine release of {id}
+--- got
+{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.plays,
+        vec![json!({ "rejected": "launch:script:before-failed" })]
+    );
+}
+
+#[test]
+fn a_wine_check_that_fails_to_answer_ends_like_a_failed_engine_step() {
+    let base = "funnel--engine-skip-wine-check-runs";
+    let mut case = case_named(base);
+    case["scenario"]["rust"]["launch_check_wine_before_launch"] =
+        json!({ "rejects": "launch_check_wine_before_launch is down" });
+    let got = replay(&case, &Arc::default());
+    assert_ends_like_a_failed_engine_step(
+        base,
+        &got,
+        |e| e["channel"] == "launch_check_wine_before_launch",
+        true,
+        "launch:wine-check:rejected",
+    );
+}
+
+#[test]
+fn a_wine_settings_write_that_fails_ends_like_a_failed_engine_step() {
+    let base = "funnel--wine-check-heals-and-persists";
+    let got = replay_with(&case_named(base), &Arc::default(), |hooks| {
+        hooks.with_wine_settings_write(Err(HookError("rejected")))
+    });
+    assert_ends_like_a_failed_engine_step(
+        base,
+        &got,
+        |e| e["kind"] == "gameConfig" && e["member"] == "setSetting",
+        false,
+        "launch:wine-settings-write:rejected",
+    );
+}
+
+#[test]
+fn a_bottle_wine_persist_that_fails_ends_like_a_failed_engine_step() {
+    let base = "funnel--persist-bottle-wine-version-hook";
+    let got = replay_with(&case_named(base), &Arc::default(), |hooks| {
+        hooks.with_persist_bottle_wine_version_reply(Err(HookError("rejected")))
+    });
+    assert_ends_like_a_failed_engine_step(
+        base,
+        &got,
+        |e| e["kind"] == "hook" && e["hook"] == "persistBottleWineVersion",
+        false,
+        "launch:persist-bottle-wine:rejected",
+    );
+}
+
+#[test]
+fn a_rejected_after_script_is_logged_and_the_tail_runs() {
+    let id = "funnel--after-script-rejects";
+    let case = case_named(id);
+    let sibling = case_named(FULL_TAIL_CASE);
+    // The tail is borrowed from the sibling, so every fact the tail reads has to match.
+    for (a, b, what) in [
+        (
+            &case["scenario"]["runner"],
+            &sibling["scenario"]["runner"],
+            "runner",
+        ),
+        (
+            &case["scenario"]["appName"],
+            &sibling["scenario"]["appName"],
+            "appName",
+        ),
+        (
+            &case["scenario"]["title"],
+            &sibling["scenario"]["title"],
+            "title",
+        ),
+        (
+            &case["scenario"]["native"],
+            &sibling["scenario"]["native"],
+            "native",
+        ),
+        (
+            &case["scenario"]["platform"],
+            &sibling["scenario"]["platform"],
+            "platform",
+        ),
+        (
+            &case["scenario"]["isCLINoGui"],
+            &sibling["scenario"]["isCLINoGui"],
+            "isCLINoGui",
+        ),
+        (
+            &case["scenario"]["online"],
+            &sibling["scenario"]["online"],
+            "online",
+        ),
+        (
+            &case["scenario"]["tsStore"],
+            &sibling["scenario"]["tsStore"],
+            "tsStore",
+        ),
+        (
+            &case["scenario"]["globalSettings"],
+            &sibling["scenario"]["globalSettings"],
+            "globalSettings",
+        ),
+        (
+            &case["scenario"]["gameSettings"]["autoSyncSaves"],
+            &sibling["scenario"]["gameSettings"]["autoSyncSaves"],
+            "gameSettings.autoSyncSaves",
+        ),
+        (
+            &case["scenario"]["hooks"]["presence"],
+            &sibling["scenario"]["hooks"]["presence"],
+            "hooks.presence",
+        ),
+        (
+            &case["scenario"]["hooks"]["launch"],
+            &sibling["scenario"]["hooks"]["launch"],
+            "hooks.launch",
+        ),
+        (
+            &case["scenario"]["sessionMs"],
+            &sibling["scenario"]["sessionMs"],
+            "sessionMs",
+        ),
+        (
+            &case["scenario"]["rust"]["info_recent_add"],
+            &sibling["scenario"]["rust"]["info_recent_add"],
+            "rust.info_recent_add",
+        ),
+        (
+            &case["scenario"]["installPath"],
+            &sibling["scenario"]["installPath"],
+            "installPath",
+        ),
+        (
+            &case["scenario"]["installPlatform"],
+            &sibling["scenario"]["installPlatform"],
+            "installPlatform",
+        ),
+    ] {
+        assert_eq!(a, b, "{id} and {FULL_TAIL_CASE} differ in {what}");
+    }
+
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+    let s = got
+        .events
+        .iter()
+        .position(|e| e["kind"] == "script" && e["when"] == "after")
+        .unwrap_or_else(|| panic!("no after script in\n{}", pretty(&got.events)));
+    let want = expected_events(id, &used);
+    assert_eq!(got.events[..=s], want[..=s], "the recorded prefix of {id}");
+    assert_eq!(
+        got.events[s + 1],
+        json!({
+            "kind": "log",
+            "level": "warning",
+            "prefix": "Backend",
+            "text": "The after script of Alpha (alpha) could not be started; finishing the launch without it",
+        }),
+        "the warning, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.events[s + 2]["kind"], "gameLog");
+    assert_eq!(got.events[s + 2]["raw"], END_OF_LOG);
+    assert_eq!(got.events[s + 2]["rotate"], json!(false));
+    assert_eq!(got.events[s + 3]["channel"], "engine_launch_end");
+    assert_eq!(
+        got.events[s + 3]["args"],
+        json!([{ "key": "legendary:alpha" }])
+    );
+
+    let sibling_events = expected_events(FULL_TAIL_CASE, &used);
+    let end = sibling_events
+        .iter()
+        .position(|e| e["kind"] == "gameLog" && e["raw"] == END_OF_LOG)
+        .expect("the sibling closes its log");
+    let tail = &got.events[s + 4..];
+    assert_eq!(
+        tail,
+        &sibling_events[end + 1..],
+        "the tail of {FULL_TAIL_CASE}\n--- got\n{}",
+        pretty(&got.events)
+    );
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "appState" && e["member"] == "wakeLock.stop"));
+    let last = tail.last().expect("the tail has events");
+    assert_eq!(last["kind"], "frontend");
+    assert_eq!(last["args"][0]["status"], "done");
+
+    // The Play answers as the game ended, not as a rejection.
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn a_rejected_gog_playtime_post_is_logged_and_the_tail_runs() {
+    let id = "funnel--gog-playtime-post-rejects";
+    let case = case_named(id);
+    let sibling = case_named(GOG_POSTED_CASE);
+    // The tail is borrowed from the sibling, so the scenarios differ only in the post's answer.
+    let without_post = |case: &Value| {
+        let mut scenario = case["scenario"].clone();
+        scenario["hooks"]
+            .as_object_mut()
+            .expect("hooks is an object")
+            .remove("updateGOGPlaytime");
+        scenario
+    };
+    assert_eq!(
+        without_post(&case),
+        without_post(&sibling),
+        "{id} and {GOG_POSTED_CASE} differ in more than the post's answer"
+    );
+    assert!(case["scenario"]["hooks"]["updateGOGPlaytime"]
+        .get("rejects")
+        .is_some());
+    assert!(sibling["scenario"]["hooks"]["updateGOGPlaytime"]
+        .get("rejects")
+        .is_none());
+
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+    let post = |events: &[Value]| {
+        events
+            .iter()
+            .position(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+            .unwrap_or_else(|| panic!("no GOG playtime post in\n{}", pretty(events)))
+    };
+    let p = post(&got.events);
+    let want = expected_events(id, &used);
+    assert_eq!(got.events[..=p], want[..=p], "the recorded prefix of {id}");
+    assert_eq!(
+        got.events[p + 1],
+        gog_post_warning("Alpha", "gog-app"),
+        "the warning, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.events[p + 1]["text"],
+        "Posting playtime session to server failed for Alpha (gog-app): failed"
+    );
+
+    let sibling_events = expected_events(GOG_POSTED_CASE, &used);
+    let tail = &got.events[p + 2..];
+    assert_eq!(
+        tail,
+        &sibling_events[post(&sibling_events) + 1..],
+        "the tail of {GOG_POSTED_CASE}\n--- got\n{}",
+        pretty(&got.events)
+    );
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "rust" && e["channel"] == "info_recent_add"));
+    let last = tail.last().expect("the tail has events");
+    assert_eq!(last["kind"], "frontend");
+    assert_eq!(last["args"][0]["status"], "done");
+
+    // The Play answers as the game ended, not as a rejection.
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn a_rejected_gog_playtime_post_still_uploads_the_saves() {
+    let base = "funnel--pairwise-05";
+    let mut case = case_named(base);
+    let s = &case["scenario"];
+    assert_eq!(s["runner"], "gog", "{base} is a GOG launch");
+    assert_eq!(s["online"], json!(true), "{base} is online");
+    assert_eq!(
+        s["gameSettings"]["autoSyncSaves"],
+        json!(true),
+        "{base} syncs saves"
+    );
+    assert_eq!(
+        s["globalSettings"]["disablePlaytimeSync"],
+        json!(true),
+        "{base} skips the post"
+    );
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{base} launches"
+    );
+    assert!(
+        s["hooks"]["syncSaves"].get("rejects").is_none(),
+        "{base}: syncSaves rejects"
+    );
+    assert_ne!(
+        s["goesOfflineDuringGetSettings"],
+        json!(true),
+        "{base} goes offline"
+    );
+
+    case["scenario"]["globalSettings"]["disablePlaytimeSync"] = json!(false);
+    case["scenario"]["hooks"]["updateGOGPlaytime"] = json!({ "rejects": "gog is unreachable" });
+    let used: Used = Arc::default();
+    let want = expected_events(base, &used);
+    let w = want
+        .iter()
+        .position(|e| {
+            e["kind"] == "log"
+                && e["text"]
+                    == "Posting playtime session to server skipped - playtime sync disabled"
+        })
+        .expect("the recorded launch skips the post");
+    let got = replay(&case, &used);
+    assert_eq!(got.events[..w], want[..w], "the recorded prefix of {base}");
+    assert!(
+        got.events[w]["kind"] == "hook"
+            && got.events[w]["hook"] == "updateGOGPlaytime"
+            && got.events[w]["runner"] == "gog",
+        "the post, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.events[w + 1],
+        gog_post_warning("Title of gog", "gog-app"),
+        "the warning, in\n{}",
+        pretty(&got.events)
+    );
+    let tail = &got.events[w + 2..];
+    assert_eq!(
+        tail,
+        &want[w + 1..],
+        "the tail of {base}\n--- got\n{}",
+        pretty(&got.events)
+    );
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "hook" && e["hook"] == "syncSaves"));
+    assert!(tail
+        .iter()
+        .any(|e| e["kind"] == "log" && e["text"] == "Saves uploaded for Title of gog"));
+    let last = tail.last().expect("the tail has events");
+    assert_eq!(last["kind"], "frontend");
+    assert_eq!(last["args"][0]["status"], "done");
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn a_cloud_saves_upload_sends_syncing_saves_without_a_done_first() {
+    let id = "funnel--saves-download-rejects-logs-and-goes-on";
+    let case = case_named(id);
+    let s = &case["scenario"];
+    assert_eq!(
+        s["gameSettings"]["autoSyncSaves"],
+        json!(true),
+        "{id}: gameSettings.autoSyncSaves"
+    );
+    assert_eq!(s["online"], json!(true), "{id}: online");
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{id}: hooks.launch.resolves"
+    );
+
+    let statuses = |events: &[Value]| -> Vec<String> {
+        events
+            .iter()
+            .filter(|e| e["kind"] == "frontend" && e["channel"] == "gameStatusUpdate")
+            .map(|e| e["args"][0]["status"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+    assert_eq!(
+        statuses(&got.events),
+        [
+            "syncing-saves",
+            "launching",
+            "launching",
+            "syncing-saves",
+            "done"
+        ],
+        "in\n{}",
+        pretty(&got.events)
+    );
+    let recorded = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+    assert_eq!(
+        statuses(recorded.as_array().expect("events.json is a list")),
+        [
+            "syncing-saves",
+            "launching",
+            "launching",
+            "done",
+            "syncing-saves",
+            "done"
+        ],
+        "the recorded statuses: the delta is exactly the one removal"
+    );
+
+    let upload = got
+        .events
+        .iter()
+        .rposition(|e| is_status(e, "syncing-saves"))
+        .expect("the upload's syncing-saves");
+    assert!(
+        got.events[upload - 1]["kind"] == "rust"
+            && got.events[upload - 1]["channel"] == "info_recent_add",
+        "the event before the upload's syncing-saves, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(
+        got.events[upload + 1],
+        json!({
+            "kind": "log",
+            "level": "info",
+            "prefix": "Backend",
+            "text": "Uploading saves for Alpha",
+        }),
+        "the log after the upload's syncing-saves"
+    );
+
+    assert_eq!(got.events, expected_events(id, &used));
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+/// The scenario of `funnel--pairwise-05` the two launch-hook timing tests give pre-launch work to, asserted so a
+/// changed recording cannot quietly change what they prove.
+fn timed_pairwise_case() -> Value {
+    let base = "funnel--pairwise-05";
+    let mut case = case_named(base);
+    let s = &case["scenario"];
+    assert_eq!(s["runner"], "gog", "{base}: runner");
+    assert_eq!(s["online"], json!(true), "{base}: online");
+    assert_eq!(
+        s["gameSettings"]["autoSyncSaves"],
+        json!(true),
+        "{base}: gameSettings.autoSyncSaves"
+    );
+    assert_eq!(
+        s["scripts"]["before"]["resolves"],
+        json!(true),
+        "{base}: scripts.before.resolves"
+    );
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{base}: hooks.launch.resolves"
+    );
+    assert_eq!(
+        s["tsStore"],
+        json!({ "hasApp": true, "totalPlayed": 120 }),
+        "{base}: tsStore"
+    );
+    assert_eq!(s["sessionMs"], json!(90_000), "{base}: sessionMs");
+    assert_eq!(
+        s["globalSettings"]["disablePlaytimeSync"],
+        json!(true),
+        "{base}: globalSettings.disablePlaytimeSync"
+    );
+    // 90 s of pre-launch work, as long as the game ran.
+    case["scenario"]["preLaunchMs"] =
+        json!({ "savesDownload": 20_000, "engineStep": 10_000, "beforeScript": 60_000 });
+    case
+}
+
+#[test]
+fn the_played_time_counts_from_the_launch_hook_not_from_the_pre_launch_work() {
+    let base = "funnel--pairwise-05";
+    let case = timed_pairwise_case();
+    let used: Used = Arc::default();
+    let want = expected_events(base, &used);
+    let got = replay(&case, &used);
+
+    // The game ends after 90 s of pre-launch work and 90 s of play: its end is 3 minutes after the Play.
+    let mut want_timed = want.clone();
+    let last_played = want_timed
+        .iter_mut()
+        .find(|e| e["kind"] == "tsStore" && e["key"] == "gog-app.lastPlayed")
+        .expect("the golden writes lastPlayed");
+    assert_eq!(last_played["value"], json!("2026-01-01T00:01:30.000Z"));
+    last_played["value"] = json!("2026-01-01T00:03:00.000Z");
+
+    if let Some(difference) = first_difference(&got.events, &want_timed) {
+        panic!("{difference}");
+    }
+    // The reader: the total grows by the session alone, whatever the rounding makes of it.
+    let total = |events: &[Value]| {
+        events
+            .iter()
+            .find(|e| e["kind"] == "tsStore" && e["key"] == "gog-app.totalPlayed")
+            .map(|e| e["value"].clone())
+            .expect("a totalPlayed write")
+    };
+    assert_eq!(total(&got.events), total(&want));
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn the_gog_playtime_post_counts_from_the_launch_hook() {
+    let mut case = timed_pairwise_case();
+    case["scenario"]["globalSettings"]["disablePlaytimeSync"] = json!(false);
+    let used: Used = Arc::default();
+    let got = replay(&case, &used);
+
+    let posts: Vec<&Value> = got
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "hook" && e["hook"] == "updateGOGPlaytime")
+        .collect();
+    assert_eq!(posts.len(), 1, "one post, in\n{}", pretty(&got.events));
+    assert_eq!(
+        posts[0]["args"],
+        json!(["2026-01-01T00:01:30.000Z", "2026-01-01T00:03:00.000Z"]),
+        "the post counts the 90 s the game ran, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn the_stored_total_rounds_the_session_to_the_nearest_minute() {
+    let base = case_named(TRACER);
+    let s = &base["scenario"];
+    assert_eq!(
+        s["tsStore"]["hasApp"],
+        json!(false),
+        "{TRACER}: tsStore.hasApp"
+    );
+    assert_eq!(
+        s["hooks"]["launch"]["resolves"],
+        json!(true),
+        "{TRACER}: hooks.launch.resolves"
+    );
+    for (session_ms, minutes) in [
+        (29_000u64, 0i64),
+        (30_000, 1),
+        (89_000, 1),
+        (90_000, 2),
+        (150_000, 3),
+    ] {
+        let mut case = base.clone();
+        case["scenario"]["sessionMs"] = json!(session_ms);
+        let used: Used = Arc::default();
+        let got = replay(&case, &used);
+        let totals: Vec<Value> = got
+            .events
+            .iter()
+            .filter(|e| {
+                e["kind"] == "tsStore" && e["op"] == "set" && e["key"] == "alpha.totalPlayed"
+            })
+            .map(|e| e["value"].clone())
+            .collect();
+        assert_eq!(
+            totals,
+            vec![json!(minutes)],
+            "a session of {session_ms} ms, in
+{}",
+            pretty(&got.events)
+        );
+    }
+}
+
+/// The `text` of each per-game log line of a transcript, in order.
+fn game_log_texts(events: &[Value]) -> Vec<Value> {
+    events
+        .iter()
+        .filter(|e| e["kind"] == "gameLog")
+        .map(|e| e["text"].clone())
+        .collect()
+}
+
+#[test]
+fn the_game_settings_alone_decide_the_per_game_log_and_its_warnings() {
+    // `gameConfigSettings` is the TS recorder's second store. Quick 261128-dtd made the game's settings the only
+    // owner of `verboseLogs`, so the second store is set against them here and must decide nothing.
+    let mut off = case_named(TRACER);
+    off["scenario"]["gameSettings"]["verboseLogs"] = json!(false);
+    off["scenario"]["gameConfigSettings"]["verboseLogs"] = json!(true);
+    let used: Used = Arc::default();
+    let got = replay(&off, &used);
+    let warnings = expected_events("funnel--pairwise-04", &used);
+    assert_eq!(
+        game_log_texts(&got.events),
+        game_log_texts(&warnings),
+        "settings off, game config on: the two forced warnings and nothing else, in\n{}",
+        pretty(&got.events)
+    );
+    assert!(
+        !got.events
+            .iter()
+            .any(|e| e["kind"] == "gameLog" && e["raw"] == END_OF_LOG),
+        "a disabled log has no End of log, in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+
+    let mut on = case_named(TRACER);
+    on["scenario"]["gameSettings"]["verboseLogs"] = json!(true);
+    on["scenario"]["gameConfigSettings"]["verboseLogs"] = json!(false);
+    let used: Used = Arc::default();
+    let got = replay(&on, &used);
+    let want = expected_events(TRACER, &used);
+    if let Some(difference) = first_difference(&got.events, &want) {
+        panic!("settings on, game config off: {difference}");
+    }
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
+#[test]
+fn no_recorded_case_reads_two_different_verbose_logs() {
+    for case in cases() {
+        let s = &case["scenario"];
+        assert_eq!(
+            s["gameSettings"]["verboseLogs"],
+            s["gameConfigSettings"]["verboseLogs"],
+            "{}: a recorded case where the game's settings and the game config disagree on verboseLogs needs a \
+             delta, now that the game's settings own the key (quick 261128-dtd)",
+            case_id(&case)
         );
     }
 }

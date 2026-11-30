@@ -103,6 +103,46 @@ function redactSecrets(text: string, secrets: readonly string[]): string {
   return out
 }
 
+/**
+ * An install whose elevated setup launch failed is not an installed game: the redistributables
+ * and the uninstaller never ran. Takes the installed record back out and reports the install as
+ * failed. The downloaded files stay on disk, as a failed gogdl download leaves them, so Install
+ * again re-runs the setup (quick 261129-21q).
+ */
+export function withdrawInstallAfterSetupFailure(
+  deps: Pick<
+    GOGManagerDeps,
+    'stores' | 'libraryManagers' | 'sendFrontendMessage'
+  >,
+  appName: string,
+  gameInfo: GogGameInfo,
+  failedSteps: number
+): { status: 'error'; error: string } {
+  const installed = deps.stores.gog.installedGamesStore.get('installed', [])
+  deps.stores.gog.installedGamesStore.set(
+    'installed',
+    installed.filter((entry) => entry.appName !== appName)
+  )
+  deps.libraryManagers.gog.refreshInstalled()
+  gameInfo.is_installed = false
+  gameInfo.install = { is_dlc: false }
+  deps.sendFrontendMessage('pushGameToLibrary', gameInfo)
+  logWarning(
+    [
+      'GOG setup did not run for',
+      gameInfo.title,
+      `failedLaunches=${failedSteps}`,
+      'so it is not marked installed; its downloaded files were left in place'
+    ],
+    LogPrefix.Gog
+  )
+  return {
+    status: 'error',
+    error:
+      'GOG setup did not run (the elevated launch failed or its Windows permission prompt was declined)'
+  }
+}
+
 export default class GOGGame implements Game {
   private readonly id: string
 
@@ -533,13 +573,15 @@ export default class GOGGame implements Game {
     gameInfo.is_installed = true
     gameInfo.install = installedData
     this.deps.libraryManagers.gog.refreshInstalled()
+    let failedElevatedSteps = 0
     if (isWindows) {
       logInfo(
         'Windows os, running setup instructions on install',
         LogPrefix.Gog
       )
       try {
-        await setup(this.deps, this.id, installedData)
+        failedElevatedSteps = (await setup(this.deps, this.id, installedData))
+          .failedElevatedSteps
       } catch (e) {
         logWarning(
           [
@@ -548,6 +590,14 @@ export default class GOGGame implements Game {
             e
           ],
           LogPrefix.Gog
+        )
+      }
+      if (failedElevatedSteps > 0) {
+        return withdrawInstallAfterSetupFailure(
+          this.deps,
+          this.id,
+          gameInfo,
+          failedElevatedSteps
         )
       }
     } else if (isLinuxNative) {

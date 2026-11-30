@@ -159,13 +159,15 @@ describe('createRunnerAdapter.callRunner', () => {
     expect(r.events).toEqual(['flushed', 'invoke'])
   })
 
-  it('appends the runner writer to the caller writers and hands each off, the runner writer last, once', async () => {
+  it('hands each caller writer off and the runner writer last, once, and leaves the caller array as it was', async () => {
     const r = rig()
     const gameWriter = new LogWriter(GAME_TARGET, false)
-    const options: RunnerAdapterCallOptions = { logWriters: [gameWriter] }
+    const callerWriters = [gameWriter]
+    const options: RunnerAdapterCallOptions = { logWriters: callerWriters }
     await r.adapter.callRunner(['install', 'Fortnite'], runnerProps, options)
 
-    expect(options.logWriters).toEqual([gameWriter, r.runnerWriter])
+    expect(options.logWriters).toBe(callerWriters)
+    expect(options.logWriters).toEqual([gameWriter])
     const { channel, args } = invokeAt(r, 0)
     expect(channel).toBe(RUST_LAUNCH_RUNNER_CALL)
     const [request] = args as [{ logTargets: unknown }]
@@ -183,6 +185,36 @@ describe('createRunnerAdapter.callRunner', () => {
       { target: GAME_TARGET, disabled: false, rotate: false },
       { target: RUNNER_TARGET, disabled: false, rotate: false }
     ])
+  })
+
+  it('a reused options object hands the runner writer off once per call, not once per earlier call', async () => {
+    const r = rig()
+    const gameWriter = new LogWriter(GAME_TARGET, false)
+    const options: RunnerAdapterCallOptions = { logWriters: [gameWriter] }
+    await r.adapter.callRunner(['list'], runnerProps, options)
+    await r.adapter.callRunner(['list'], runnerProps, options)
+
+    const second = invokeAt(r, 1)
+    expect((second.args[0] as { logTargets: unknown }).logTargets).toEqual([
+      { target: GAME_TARGET, disabled: false, rotate: false },
+      { target: RUNNER_TARGET, disabled: false, rotate: false }
+    ])
+    expect(options.logWriters).toEqual([gameWriter])
+  })
+
+  it('a reused options object with no writers gains no logWriters and hands off only the runner writer', async () => {
+    const r = rig()
+    const options: RunnerAdapterCallOptions = {}
+    await r.adapter.callRunner(['list'], runnerProps, options)
+    await r.adapter.callRunner(['list'], runnerProps, options)
+
+    expect(options.logWriters).toBeUndefined()
+    const second = invokeAt(r, 1)
+    expect(
+      (
+        second.args[0] as { logTargets: Array<{ target: LogFrameTarget }> }
+      ).logTargets.map((t) => t.target)
+    ).toEqual([RUNNER_TARGET])
   })
 
   it('does not hand off a closed writer', async () => {
@@ -360,6 +392,45 @@ describe('createRunnerAdapter.runWineCommand', () => {
     expect(sent).not.toBe(commandParts)
     expect(parsed[0]).not.toHaveProperty('streamId')
     expect(parsed[0]).not.toHaveProperty('observe')
+  })
+
+  // The TS runner deleted in 88.2-24 (686537757) took the first wrapper out of the caller's own list as the spawned
+  // binary, so a launch retried with the same prepared options ran without that wrapper and raised no error. This pins
+  // that the second call still sees the whole list and that each wire request carries a copy of it. The todo is
+  // 2026-11-27-run-wine-command-shifts-the-first-wrapper.
+  it('sends the whole wrappers list on every call when a caller reuses one prepared options object', async () => {
+    const r = rig(() => ({ stdout: 'ok', stderr: '', code: 0 }))
+    const commandParts = ['cmd', '/c', 'echo', 'x']
+    const wrappers = ['gamemoderun', 'mangohud']
+    const options = { wrappers, trackKey: 'key-1' }
+    const first = await r.adapter.runWineCommand({
+      gameSettings: WINE_SETTINGS,
+      commandParts,
+      options
+    })
+    const second = await r.adapter.runWineCommand({
+      gameSettings: WINE_SETTINGS,
+      commandParts,
+      options
+    })
+    expect(first).toEqual({ stdout: 'ok', stderr: '', code: 0 })
+    expect(second).toEqual({ stdout: 'ok', stderr: '', code: 0 })
+
+    const sent: unknown[] = []
+    for (const index of [0, 1]) {
+      const { channel, args } = invokeAt(r, index)
+      expect(channel).toBe(RUST_LAUNCH_WINE_COMMAND)
+      const parsed = rustInvokeArgs[RUST_LAUNCH_WINE_COMMAND].parse(args)
+      expect(parsed[0].options?.wrappers).toEqual(['gamemoderun', 'mangohud'])
+      const raw = (args[0] as { options: { wrappers: string[] } }).options
+        .wrappers
+      expect(raw).not.toBe(wrappers)
+      sent.push(raw)
+    }
+    expect(sent[0]).not.toBe(sent[1])
+
+    expect(wrappers).toEqual(['gamemoderun', 'mangohud'])
+    expect(options.wrappers).toBe(wrappers)
   })
 
   it('sends the flags, the wrapper-less options as absent and the game spawn class', async () => {

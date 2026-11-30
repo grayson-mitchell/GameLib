@@ -67,6 +67,8 @@ function build(
   const libraryManagers = {
     gog: {
       getGameInfo: () => info,
+      // 261128-r50: the shape is the overlaid one the real `getListOfGames` returns
+      // (`is_installed: true`, the installed record as `install`), pinned in library.test.ts.
       getListOfGames: () => [
         { ...info, install: { install_path: installDir } }
       ],

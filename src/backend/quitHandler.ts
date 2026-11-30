@@ -43,6 +43,42 @@ export interface QuitHandlerDeps {
 }
 
 export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
+  /**
+   * What the dialog says: the sentence for each thing quitting would end, then the question. Bridge hosting keeps its
+   * own text only when nothing else is running; beside a game or a download it adds no sentence of its own.
+   */
+  function quitMessage(state: {
+    gameRunning: boolean
+    downloading: boolean
+    bridgeHosting: boolean
+  }): string {
+    if (state.bridgeHosting && !state.gameRunning && !state.downloading) {
+      return deps.t(
+        'box.quit.bridgeHosting',
+        'A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?'
+      )
+    }
+    const sentences: string[] = []
+    if (state.gameRunning) {
+      sentences.push(
+        deps.t(
+          'gamelib:box.quit.gameRunning',
+          'A game is running. Quitting GameLib closes it.'
+        )
+      )
+    }
+    if (state.downloading) {
+      sentences.push(
+        deps.t(
+          'gamelib:box.quit.download',
+          'A download is in progress. Quitting GameLib stops it.'
+        )
+      )
+    }
+    sentences.push(deps.t('gamelib:box.quit.confirm', 'Quit anyway?'))
+    return sentences.join(' ')
+  }
+
   async function handleExit(): Promise<void> {
     const isLocked = deps.isLocked()
     const isBridgeHosting = deps.isBridgeHosting()
@@ -69,16 +105,12 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
         // dialog-dismiss). Before that, a dismissal on Windows/Linux came back as
         // buttons[1], so Esc here meant "Yes, kill everything and quit".
         cancelId: 0,
-        message:
-          isBridgeHosting && !isLocked && !isRunning && !isGameRunning
-            ? deps.t(
-                'box.quit.bridgeHosting',
-                'A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?'
-              )
-            : deps.t(
-                'box.quit.message',
-                'There are pending operations, are you sure?'
-              ),
+        message: quitMessage({
+          gameRunning: isGameRunning,
+          // The legacy lock file and the download queue both mean a download (the lock file is the legacy marker).
+          downloading: isLocked || isRunning,
+          bridgeHosting: isBridgeHosting
+        }),
         title: deps.t('box.quit.title', 'Exit')
       })
 

@@ -81,7 +81,7 @@ export interface LaunchFlights {
 
 /**
  * What a leader ends its flight with when `run` rejected: every joiner reads it and rejects. A leader's own value is never this
- * shape (the Steam dispatch settles a boolean).
+ * shape (a Steam launch settles a boolean and Restart Steam now settles `{ steamRestart: true }`, quick 261128-dtg).
  */
 const REJECTED_MARKER = { rejected: true } as const
 

@@ -99,8 +99,9 @@ export async function setupWrappers(
 }
 
 /**
- * The tier-1 known-fix `envVariables` of a game as its file holds them (`{}` when there is none), local over bundled
- * over remote.
+ * The tier-1 known-fix `envVariables` of a game as an object of string values (`{}` when there is none), local over
+ * bundled over remote. A number or boolean value is its `String()` text; anything else is dropped with a warning
+ * (quick 261129-cn8).
  */
 export async function getKnownFixesEnvVariables(
   deps: RustInvokeDeps,

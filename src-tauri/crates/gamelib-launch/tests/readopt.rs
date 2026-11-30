@@ -1278,7 +1278,8 @@ async fn an_adopted_game_keeps_its_capture_when_gamelib_closes_first() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_quit_kill_of_an_adopted_game_records_playtime_at_the_kill() {
     let home = FakeHome::new("readopt-quit-");
-    let ctx = ctx_over(&home);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
     let mut strays = Strays(Vec::new());
     let marker = home.root().join("quit-ran.txt");
     let script = marker_script(home.root(), &marker);
@@ -1313,6 +1314,78 @@ async fn the_quit_kill_of_an_adopted_game_records_playtime_at_the_kill() {
     );
     assert!(stored(&home, "stubapp", "totalPlayed").is_some());
     assert!(!marker.exists(), "the after script ran at the quit");
+    assert_eq!(
+        lines_with(
+            &lines,
+            "stubapp was ended by the quit; its after script is owed to the next start"
+        ),
+        1,
+        "{:?}",
+        lines.general()
+    );
+}
+
+/// A launch with no after script owes nothing at the quit's kill: its record is removed at the kill, as the funnel's
+/// end would, its play time is recorded once there, and its line makes no owed claim (quick 261128-dth).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_quit_kill_of_an_adopted_game_with_no_after_script_removes_its_record() {
+    let home = FakeHome::new("readopt-quit-noscript-");
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx_over(&home).with_log_sink(lines.clone());
+    let mut strays = Strays(Vec::new());
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let path = write_record(&home, &running_record("stubapp", pid, stamp));
+
+    assert_eq!(start(&ctx).adopted, 1);
+    let t0 = now_ms();
+    let killed = ctx.registry.kill_all(&ctx.engine.shutdown).await;
+    let t1 = now_ms();
+    assert_eq!(killed, 1);
+    wait_async("the game to end", || !probe::is_alive(pid)).await;
+    wait_async("the watch to finish", || {
+        !ctx.registry.games_running() && ctx.sessions.is_empty()
+    })
+    .await;
+
+    assert!(
+        !path.exists(),
+        "a quit-kill that owes no after script removes the record at the kill"
+    );
+    let last_played =
+        stored(&home, "stubapp", "lastPlayed").expect("play time is recorded at the kill");
+    let last_played = last_played.as_str().expect("an ISO string").to_string();
+    assert!(
+        iso_string(t0) <= last_played && last_played <= iso_string(t1),
+        "{last_played} not between the two instants around the kill"
+    );
+    let total_played = stored(&home, "stubapp", "totalPlayed").expect("total play time");
+    assert_eq!(
+        lines
+            .general()
+            .iter()
+            .filter(|line| line.as_str() == "stubapp was ended by the quit")
+            .count(),
+        1,
+        "{:?}",
+        lines.general()
+    );
+    assert_eq!(lines_with(&lines, "after script is owed"), 0);
+
+    let again = start(&ctx);
+    assert_eq!(
+        (
+            again.adopted,
+            again.removed,
+            again.owed_scripts,
+            again.skipped
+        ),
+        (0, 0, 0, 0)
+    );
+    assert_eq!(
+        stored(&home, "stubapp", "lastPlayed"),
+        Some(serde_json::json!(last_played))
+    );
+    assert_eq!(stored(&home, "stubapp", "totalPlayed"), Some(total_played));
 }
 
 /// Pitfall 9: nothing is announced until the renderer listens; `announce` then says Playing for every adopted

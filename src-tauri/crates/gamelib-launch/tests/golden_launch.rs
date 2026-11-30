@@ -93,6 +93,43 @@ fn read_json(path: &Path) -> Value {
         .unwrap_or_else(|e| panic!("{path:?}: {e}"))
 }
 
+/// The delta id of `golden/prepare_wine/deltas.json` (quick 261128-a20): the test's own copy of the literal, as
+/// the oracle never imports a production constant.
+const GALAXY_DUMMY_SKIP_DELTA: &str = "galaxy-dummy-skips-empty-winepath";
+
+/// The one warning Rust writes where the TS wrote the recorded pair of error lines.
+const GALAXY_DUMMY_SKIPPED: &str =
+    "Skipped the GalaxyCommunication dummy: winepath gave no path for it in the prefix";
+
+/// The start of the recorded `Couldn't get wine path for <Galaxy dummy path>.` error line.
+const RECORDED_WINEPATH_LINE: &str = "Couldn't get wine path for ";
+
+/// The start of the recorded `Failed to install GalaxyCommunication dummy into the prefix: Error: ...` line.
+const RECORDED_DUMMY_FAILURE: &str =
+    "Failed to install GalaxyCommunication dummy into the prefix: ";
+
+/// The recorded `prepare_wine` cases whose Galaxy winepath answered nothing.
+const GALAXY_DUMMY_SKIP_CASES: usize = 23;
+
+/// Whether `first` and `second` are the recorded pair the `galaxy-dummy-skips-empty-winepath` delta replaces
+/// (quick 261128-a20): the TS logged `Couldn't get wine path for <the Galaxy dummy's path>.` and then, because it
+/// went on to copy to `''`, the dummy failure line ending `-> ''`. Rust skips the step with one warning.
+fn is_galaxy_skip_pair(first: &Value, second: Option<&Value>) -> bool {
+    let is_error_log = |entry: &Value| entry["kind"] == "backend-log" && entry["level"] == "error";
+    let Some(second) = second else {
+        return false;
+    };
+    if !is_error_log(first) || !is_error_log(second) {
+        return false;
+    }
+    let first_text = first["text"].as_str().unwrap_or_default();
+    let second_text = second["text"].as_str().unwrap_or_default();
+    first_text.starts_with(&format!(
+        "{RECORDED_WINEPATH_LINE}C:\\ProgramData\\GOG.com\\Galaxy\\redists\\GalaxyCommunication.exe."
+    )) && second_text.starts_with(RECORDED_DUMMY_FAILURE)
+        && second_text.ends_with("-> ''")
+}
+
 /// A case list is usable only at or above its floor: an empty or shrunken list is an error, so the replay
 /// cannot pass by iterating nothing.
 fn check_floor(what: &str, count: usize, floor: usize) -> Result<(), String> {
@@ -1099,10 +1136,10 @@ fn the_prepare_launch_replay_is_unix_only() {
 //   bus emit to follow its renderer push, and compares the pushes.
 // - `online-monitor-observation`: the TS's `online-monitor` entries are how often it asked the monitor; the
 //   step reads the one answer the shell passes, and the downloads it gates are compared through the calls.
-// - `winepath-error-line-fixed-text`: the TS logged `Couldn't get wine path for <path>.\n<stderr>`; Rust logs the
-//   fixed `Couldn't get wine path` (the path and winepath's own output can name the profile).
-// - `dummy-failure-line-fixed-text`: the TS appended the error (`: Error: ENOENT ...`, which names paths) to the
-//   `Failed to install GalaxyCommunication dummy into the prefix` line; Rust logs the fixed text.
+// - `galaxy-dummy-skips-empty-winepath` (`golden/prepare_wine/deltas.json`, quick 261128-a20): the TS logged
+//   `Couldn't get wine path for <path>.` and then, copying to `''`, the `Failed to install GalaxyCommunication
+//   dummy into the prefix: Error: ENOENT ...` line; Rust skips the step with one fixed warning, and the replay
+//   swaps the recorded pair for it.
 // - `settle-warning-fixed-text`: the TS's registry, overlay env and deadline warnings carried the rejection's
 //   `Error: ...` text; Rust's carry none.
 // - `tier1-env-line-key-order`: the known-fix env line lists the tier-1 variables in the order the fix file
@@ -1132,7 +1169,7 @@ mod wine_begin_replay {
     /// 361 of the 391 cases run past the begin half (the other 30 end inside it); the floor is the golden's.
     const FINISH_HALVES_FLOOR: usize = 361;
 
-    const DELTAS: [&str; 11] = [
+    const DELTAS: [&str; 10] = [
         "in-process-wine-valid",
         "eos-overlay-slot",
         "adapter-writes-prefix-line",
@@ -1140,8 +1177,7 @@ mod wine_begin_replay {
         "dialog-without-ack-id",
         "game-status-bus-emit",
         "online-monitor-observation",
-        "winepath-error-line-fixed-text",
-        "dummy-failure-line-fixed-text",
+        GALAXY_DUMMY_SKIP_DELTA,
         "settle-warning-fixed-text",
         "tier1-env-line-key-order",
     ];
@@ -1529,16 +1565,6 @@ mod wine_begin_replay {
     /// path, the transport's own output or a rejection's `Error: ...` text (T-88.1-12), and the delta that names
     /// the difference. `None` for a line that is the same on both sides.
     fn fixed_text_twin(text: &str) -> Option<(&'static str, String)> {
-        if text.starts_with("Couldn't get wine path for ") {
-            return Some((
-                "winepath-error-line-fixed-text",
-                "Couldn't get wine path".to_string(),
-            ));
-        }
-        const DUMMY: &str = "Failed to install GalaxyCommunication dummy into the prefix";
-        if text.starts_with(&format!("{DUMMY}: ")) {
-            return Some(("dummy-failure-line-fixed-text", DUMMY.to_string()));
-        }
         // `<label>: known-fix registry step failed: Error: <text>; launching without it` and the overlay's.
         if text.contains(": Error: ") && text.ends_with("; launching without it") {
             let cut = text.find(": Error: ").unwrap();
@@ -1575,7 +1601,13 @@ mod wine_begin_replay {
         };
         let (mut sent, mut emitted) = (0usize, 0usize);
         let mut hooks = 0usize;
-        for entry in finish["trace"].as_array().unwrap() {
+        let trace = finish["trace"].as_array().unwrap();
+        let mut skip_next = false;
+        for (index, entry) in trace.iter().enumerate() {
+            // The second line of a recorded Galaxy skip pair, already compared as the one warning.
+            if std::mem::take(&mut skip_next) {
+                continue;
+            }
             match entry["kind"].as_str().unwrap() {
                 "hook" => {
                     if entry["member"] != "prepareLaunch" {
@@ -1615,6 +1647,13 @@ mod wine_begin_replay {
                 }
                 "spawn" => want.spawns.push(golden_wine_spawn(entry)),
                 "backend-log" => {
+                    if is_galaxy_skip_pair(entry, trace.get(index + 1)) {
+                        used.0.insert(GALAXY_DUMMY_SKIP_DELTA);
+                        want.app_lines
+                            .push(("warning".to_string(), GALAXY_DUMMY_SKIPPED.to_string()));
+                        skip_next = true;
+                        continue;
+                    }
                     let text = entry["text"].as_str().unwrap();
                     let text = match fixed_text_twin(text) {
                         Some((delta, twin)) => {
@@ -2236,6 +2275,51 @@ mod wine_begin_replay {
         )
         .is_ok());
     }
+}
+
+/// The recorded delta of the finish half's GOG dummy skip: `deltas.json` names it with a reason that opens with
+/// the quick id, and the recorded finish traces hold exactly the pairs the replay swaps for the one warning, with
+/// no lone line of either kind. Reads the recordings and never the op, so it runs on every platform.
+#[test]
+fn the_prepare_wine_deltas_file_records_the_galaxy_dummy_skip() {
+    let deltas = read_json(&fixtures().join("golden/prepare_wine/deltas.json"));
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    assert_eq!(
+        deltas.keys().map(String::as_str).collect::<Vec<_>>(),
+        [GALAXY_DUMMY_SKIP_DELTA]
+    );
+    let reason = deltas[GALAXY_DUMMY_SKIP_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(reason.starts_with("quick 261128-a20:"), "{reason}");
+    assert!(reason.contains(GALAXY_DUMMY_SKIPPED), "{reason}");
+    assert!(!reason.contains("<HOME>"), "{reason}");
+
+    let (mut pairs, mut lines) = (0usize, 0usize);
+    let mut cases = std::fs::read_dir(fixtures().join("golden/prepare_wine/expected"))
+        .expect("the prepare_wine expected directory")
+        .map(|entry| entry.unwrap().path().join("finish.json"))
+        .filter(|path| path.exists())
+        .collect::<Vec<_>>();
+    cases.sort();
+    for path in cases {
+        let finish = read_json(&path);
+        let trace = finish["trace"].as_array().expect("a trace");
+        for (index, entry) in trace.iter().enumerate() {
+            let text = entry["text"].as_str().unwrap_or_default();
+            if entry["kind"] == "backend-log"
+                && (text.starts_with(RECORDED_WINEPATH_LINE)
+                    || text.starts_with(RECORDED_DUMMY_FAILURE))
+            {
+                lines += 1;
+            }
+            if is_galaxy_skip_pair(entry, trace.get(index + 1)) {
+                pairs += 1;
+            }
+        }
+    }
+    assert_eq!(pairs, GALAXY_DUMMY_SKIP_CASES);
+    assert_eq!(lines, 2 * GALAXY_DUMMY_SKIP_CASES, "a lone line exists");
 }
 
 #[test]

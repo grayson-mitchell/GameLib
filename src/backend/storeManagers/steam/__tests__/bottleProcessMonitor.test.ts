@@ -11,7 +11,7 @@
  *  - backend/constants/environment mocked as a MUTABLE double (isMac
  *    defaults true; flipped per-test via jest.requireMock for case (h))
  */
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { logInfo, logWarning } from 'backend/logger'
 const sendFrontendMessage = jest.fn()
 import { recordPlaySession } from 'backend/runsForMe'
@@ -1499,6 +1499,25 @@ describe('bottleProcessMonitor.ts', () => {
       expect(mockedRaise).toHaveBeenCalledWith(expect.anything(), {
         context: 'bridge:38410',
         pids: ['4242'],
+        processNames: ['fallout2.exe']
+      })
+      jest.useRealTimers()
+    })
+
+    test('a host-path match (plain Wine engine) hands the raise the bare exe name (quick 261128-r55)', async () => {
+      mockedSpawnAsync.mockResolvedValue({
+        code: 0,
+        stdout: `  79 ${installPath}${sep}bin/fallout2.exe -windowed\n`,
+        stderr: ''
+      })
+      jest.useFakeTimers()
+      start('bridge')
+      await jest.advanceTimersByTimeAsync(1500)
+      await flushMicrotasks()
+      expect(mockedRaise).toHaveBeenCalledTimes(1)
+      expect(mockedRaise).toHaveBeenCalledWith(expect.anything(), {
+        context: 'bridge:38410',
+        pids: ['79'],
         processNames: ['fallout2.exe']
       })
       jest.useRealTimers()

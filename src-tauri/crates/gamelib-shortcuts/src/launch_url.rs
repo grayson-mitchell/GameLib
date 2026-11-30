@@ -1,14 +1,15 @@
 //! The `gamelib://launch` URL a shortcut opens. Ported from the three places the TypeScript builds
-//! it (`shortcuts.ts`): the macOS `run.sh` and the Windows `.lnk` percent-encode `appName` and
-//! `runner` with this `encodeURIComponent` port (T-34.5-C6-17); the Linux `.desktop` `Exec=` writes
-//! them raw.
+//! it (`shortcuts.ts`): the macOS `run.sh`, the Windows `.lnk` and, since quick 261128-r51, the Linux
+//! `.desktop` `Exec=` all percent-encode `appName` and `runner` with this `encodeURIComponent` port
+//! (T-34.5-C6-17).
 //!
 //! This encoder stays JavaScript-exact, `'` included, because the Windows `.lnk` goldens pin it. The
-//! macOS arm writes `'` as `%27` on top of it, in `mac.rs` (`run_sh_url`).
+//! macOS arm writes `'` as `%27` on top of it, in `mac.rs` (`run_sh_url`); the Linux arm doubles every
+//! `%` and double-quotes the URL on top of it, in `linux.rs` (`exec_launch_arg`).
 //!
-//! The raw Linux form is reproduced byte for byte (the goldens pin it), including its defect: a
-//! name holding a space or `&` is not encoded there. That is recorded in the 94-14 summary and in
-//! `.planning/todos/pending/2026-11-28-linux-desktop-exec-writes-app-name-and-runner-unencoded.md`.
+//! The `encode: false` form is what the TypeScript's Linux arm wrote. No writer uses it any more: it
+//! is kept so the golden replays can find the TypeScript's bytes (`golden_text.rs`, `golden_add.rs`).
+//! The fix is recorded in `.planning/todos/completed/2026-11-28-linux-desktop-exec-writes-app-name-and-runner-unencoded.md`.
 
 /// JavaScript `encodeURIComponent`'s unreserved set besides ASCII letters and digits.
 const UNRESERVED_MARKS: &[u8] = b"-_.!~*'()";

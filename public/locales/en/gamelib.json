@@ -33,6 +33,13 @@
                 "title": "Could not open the file picker"
             }
         },
+        "gog": {
+            "setupElevationDeclined": {
+                "message": "GameLib couldn't finish setting up {{title}} because the Windows permission prompt was declined, so its redistributables and uninstaller weren't installed. Choose Try again, then Yes when Windows PowerShell asks for permission.",
+                "retry": "Try again",
+                "title": "Setup didn't finish"
+            }
+        },
         "mac32Detected": {
             "confirm": "Install Windows version",
             "message": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can remove it and install the Windows version instead, which runs through your Wine or CrossOver setup.",
@@ -50,7 +57,10 @@
             }
         },
         "quit": {
-            "bridgeHosting": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?"
+            "bridgeHosting": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
+            "confirm": "Quit anyway?",
+            "download": "A download is in progress. Quitting GameLib stops it.",
+            "gameRunning": "A game is running. Quitting GameLib closes it."
         },
         "shortcuts": {
             "messageMacDesktop": "Shortcuts were created in the Applications folder and on the Desktop",

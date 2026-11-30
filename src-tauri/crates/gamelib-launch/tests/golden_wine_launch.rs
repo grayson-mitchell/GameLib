@@ -1170,6 +1170,27 @@ fn replay_wine_launch(case: &LaunchCase) -> Result<(), String> {
     compare_wine_launch(case, &rig, &expected, is_game, &played)
 }
 
+/// Whether the recorded parts of a general line are the `Running Wine command:` line.
+fn is_running_wine_command(parts: &Value) -> bool {
+    parts
+        .as_array()
+        .and_then(|p| p.first())
+        .and_then(Value::as_str)
+        == Some("Running Wine command:")
+}
+
+/// How many parts a game-class `Running Wine command:` line logged: the case input's `commandParts`, plus the
+/// Proton verb the command builder inserts ahead of them, which the recorded line shows as its first word
+/// (`recorded` is the line's text, `Running Wine command: <parts>`).
+fn logged_part_count(case: &LaunchCase, recorded: &str) -> usize {
+    let first_word = recorded
+        .strip_prefix("Running Wine command: ")
+        .and_then(|rest| rest.split(' ').next());
+    let verb_first = case.args.proton_verb.as_deref().is_some()
+        && first_word == case.args.proton_verb.as_deref();
+    case.args.command_parts.len() + usize::from(verb_first)
+}
+
 fn compare_wine_launch(
     case: &LaunchCase,
     rig: &Rig,
@@ -1401,7 +1422,13 @@ fn compare_wine_launch(
                 }
                 other => panic!("unexpected parts {other}"),
             };
-            let text = if exact {
+            let text = if is_game && is_running_wine_command(&e["parts"]) {
+                // `general-log-launch-form`: a game-class run writes no argument line.
+                format!(
+                    "Running Wine command: {}",
+                    log_oracle::redacted_args(logged_part_count(case, &text))
+                )
+            } else if exact {
                 log_oracle::reduce_recorded_paths(&text)
             } else {
                 text
@@ -2095,6 +2122,53 @@ fn the_window_delta_changes_the_response_it_names() {
     );
 }
 
+/// The recorded game-class `Running Wine command:` lines the `general-log-launch-form` delta rewrites (pinned: a
+/// different count means the form's rules or the recordings moved): one in each of the 10 `runner.wine_command.launch`
+/// cases.
+const LAUNCH_FORM_WINE_LINES: usize = 10;
+
+#[test]
+fn the_launch_form_delta_rewrites_the_recorded_game_wine_lines() {
+    let mut changed = 0usize;
+    let mut proton = 0usize;
+    for case in launch_cases() {
+        if class_of(&case.call_site) != "game" {
+            continue;
+        }
+        let path = fixtures()
+            .join("golden/wine_launch/expected")
+            .join(&case.id)
+            .join("events.json");
+        for event in read_json(&path).as_array().cloned().unwrap_or_default() {
+            if !is_running_wine_command(&event["parts"]) {
+                continue;
+            }
+            let text = event["parts"]
+                .as_array()
+                .map(|p| {
+                    p.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .unwrap_or_default();
+            let count = logged_part_count(&case, &text);
+            proton += usize::from(count > case.args.command_parts.len());
+            if format!("Running Wine command: {}", log_oracle::redacted_args(count)) != text {
+                changed += 1;
+            }
+        }
+    }
+    assert_eq!(
+        changed, LAUNCH_FORM_WINE_LINES,
+        "recorded game wine lines changed"
+    );
+    assert_eq!(
+        proton, 2,
+        "of them, lines that logged the Proton verb as a part"
+    );
+}
+
 #[test]
 fn the_launch_replay_applies_no_delta_of_the_wine_crate_and_names_its_own() {
     let wine_deltas = read_json(&wine_command_dir().join("deltas.json"));
@@ -2122,6 +2196,7 @@ fn the_launch_replay_applies_no_delta_of_the_wine_crate_and_names_its_own() {
         "helper-spawn-not-reported",
         "general-log-paths-and-env-reduced",
         "result-window-byte-tail",
+        "general-log-launch-form",
     ] {
         assert!(
             launch_deltas[key].as_str().is_some_and(|t| t.len() > 40),

@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use super::deps::PrepareDeps;
 use super::settings_log::{filter_game_settings_for_log, js_truthy};
 use crate::builders::gamescope::{build_gamescope_command, GamescopeSettings};
+use crate::builders::wrappers::{check_wrapper_options, WrapperVariable};
 use crate::ctx::LaunchCtx;
 
 /// A runner name, one of the closed set of five.
@@ -182,10 +183,12 @@ fn settings_text<'a>(settings: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|text| !text.is_empty())
 }
 
-/// `prepareLaunch`: the reply and the log lines of one launch's preparation. `Err` is only the gamescope
-/// additional options (Linux), where the TS threw twice: an unterminated quote (shlex's own message) and a
-/// value that is not text (shlex's `split` read it with `charAt`). Every other gamescope field is read as
-/// the TS read it, so a number or `null` there costs at most that flag.
+/// `prepareLaunch`: the reply and the log lines of one launch's preparation. `Err` is only gamescope
+/// additional options that are not text (Linux): the TS split them with shlex, which read the value with
+/// `charAt` and threw. Every other gamescope field is read as the TS read it, so a number or `null` there costs at
+/// most that flag. A wrapper command's arguments, or gamescope's additional options, that do not split into words
+/// are a refusal (`success` false) that names the setting (quick 261129-adw), where the TS let shlex's own error
+/// escape.
 pub async fn prepare_launch(
     ctx: &LaunchCtx,
     deps: &dyn PrepareDeps,
@@ -298,6 +301,26 @@ pub async fn prepare_launch(
     )])]));
 
     let offline = Some(offline_mode);
+    let failed = |reason: String, log: Vec<LogEntry>| PrepareLaunchReply {
+        success: false,
+        failure_reason: Some(reason),
+        log,
+        ..PrepareLaunchReply::default()
+    };
+
+    // A wrapper command whose arguments do not split would make `setupWrappers` reject, on every platform
+    // and after the game's prefix work, with no hint of which row. Refuse it here, naming the row (quick
+    // 261129-adw). A list that is absent, null or of another shape is not checked: `launch_setup_wrappers`
+    // keeps answering `bad-args` for it, so this adds no new failure class.
+    if let Some(options) = settings
+        .get("wrapperOptions")
+        .and_then(|list| serde_json::from_value::<Vec<WrapperVariable>>(list.clone()).ok())
+    {
+        if let Err(unreadable) = check_wrapper_options(&options) {
+            return Ok(failed(unreadable.message(), log));
+        }
+    }
+
     // If we are not on Linux, we can return here.
     if platform != Platform::Linux {
         return Ok(PrepareLaunchReply {
@@ -312,13 +335,6 @@ pub async fn prepare_launch(
     let mut mango_hud_command: Vec<String> = Vec::new();
     let mut game_mode_bin: Option<String> = None;
     let mut game_scope_command: Vec<String> = Vec::new();
-    let failed = |reason: String, log: Vec<LogEntry>| PrepareLaunchReply {
-        success: false,
-        failure_reason: Some(reason),
-        log,
-        ..PrepareLaunchReply::default()
-    };
-
     if settings_flag(settings, "showMangohud") && !host.steam_deck_game_mode {
         let Some(bin) = deps.search_on_path("mangohud") else {
             let mut reason =
@@ -372,13 +388,16 @@ pub async fn prepare_launch(
                 let group: GamescopeSettings =
                     serde_json::from_value(gamescope.cloned().unwrap_or(Value::Null))
                         .map_err(|_| "the gamescope additional options are not text".to_string())?;
-                game_scope_command = build_gamescope_command(
+                game_scope_command = match build_gamescope_command(
                     &bin,
                     &group,
                     &help,
                     settings_flag(settings, "showMangohud"),
-                )
-                .map_err(|e| e.message().to_string())?;
+                ) {
+                    Ok(command) => command,
+                    // Additional options that do not split: a refusal naming the setting (quick 261129-adw).
+                    Err(unreadable) => return Ok(failed(unreadable.message(), log)),
+                };
             }
         }
     }
@@ -491,6 +510,149 @@ mod tests {
             full.result_value(),
             json!({"success": true, "mangoHudCommand": ["/m", "--dlsym"], "gameModeBin": "/g",
                    "gameScopeCommand": [], "offlineMode": false})
+        );
+    }
+
+    use std::sync::Arc;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::process::SpecOutput;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths};
+    use gamelib_engine::testing::ScriptedSpecRunner;
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use gamelib_wine::ctx::WineCtx;
+    use gamelib_wine::wine_cmd::WineHost;
+
+    use super::super::deps::testing::ScriptedPrepareDeps;
+
+    const GAMESCOPE_QUOTE: &str = "The Gamescope additional options have an unterminated quote. Fix them in the game's settings, under Gamescope, and launch again.";
+
+    /// A context over a fake home on `platform` whose spawn runner answers only `gamescope --help`, so no
+    /// real process starts.
+    fn ctx_on(home: &FakeHome, platform: Platform) -> LaunchCtx {
+        let root = home.root().to_path_buf();
+        let help = SpecOutput {
+            code: Some(0),
+            stderr: "usage ... -F, --filter ...".into(),
+            ..SpecOutput::default()
+        };
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                platform,
+                EnginePaths {
+                    tools_path: root.join("tools"),
+                    user_data: root.join("data"),
+                    app_folder: root.join("app"),
+                    user_home: root.clone(),
+                    temp: root.join("tmp"),
+                },
+                Shutdown::new(),
+            )
+            .with_proc(Arc::new(ScriptedSpecRunner::new(Vec::new()).on(
+                "/usr/bin/gamescope",
+                &["--help"],
+                help,
+            ))),
+        );
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "t",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: root.join("app"),
+                user_data: root.join("app"),
+                temp: root.join("tmp"),
+                public_dir: None,
+            },
+            "t".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        LaunchCtx::new(engine, knownfix, wine, info)
+    }
+
+    fn prepare_on(platform: Platform, settings: Value) -> PrepareLaunchReply {
+        let home = FakeHome::new("prepare-launch-");
+        let ctx = ctx_on(&home, platform);
+        let host = WineHost::default();
+        let mut deps = ScriptedPrepareDeps::new(&ctx, &host);
+        deps.executables
+            .insert("gamescope".into(), Some("/usr/bin/gamescope".into()));
+        let args: PrepareLaunchArgs = serde_json::from_value(json!({
+            "settings": settings,
+            "runner": "gog",
+            "appName": "app1",
+            "title": "A Game",
+            "canRunOffline": true,
+            "isNative": true,
+            "storeExpired": false,
+            "installPath": "/games/a",
+        }))
+        .unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(prepare_launch(&ctx, &deps, args, &PrepareHost::default()))
+            .unwrap()
+    }
+
+    fn gamescope_settings(options: &str) -> Value {
+        json!({"gamescope": {
+            "enableLimiter": true,
+            "fpsLimiter": "60",
+            "additionalOptions": options,
+        }})
+    }
+
+    #[test]
+    fn gamescope_options_that_do_not_split_refuse_the_launch_naming_the_setting() {
+        let reply = prepare_on(Platform::Linux, gamescope_settings("--foo \"bar"));
+        assert!(!reply.success);
+        assert_eq!(reply.failure_reason.as_deref(), Some(GAMESCOPE_QUOTE));
+        assert_eq!(reply.game_scope_command, None);
+        assert!(!reply.log.is_empty());
+        assert!(!GAMESCOPE_QUOTE.contains("--foo"));
+    }
+
+    #[test]
+    fn gamescope_options_that_split_still_launch() {
+        let reply = prepare_on(Platform::Linux, gamescope_settings("--foo \"bar baz\""));
+        assert!(reply.success, "{:?}", reply.failure_reason);
+        assert_eq!(
+            reply.game_scope_command,
+            Some(
+                ["/usr/bin/gamescope", "-r", "60", "--foo", "bar baz", "--"]
+                    .map(String::from)
+                    .to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn a_wrapper_argument_that_does_not_split_refuses_the_launch_before_the_non_linux_return() {
+        let reply = prepare_on(
+            Platform::Mac,
+            json!({"wrapperOptions": [{"exe": "env", "args": "FOO=\"a b"}]}),
+        );
+        assert!(!reply.success);
+        assert_eq!(
+            reply.failure_reason.as_deref(),
+            Some("The arguments of wrapper command 1 have an unterminated quote. Fix them in the game's settings, under Wrapper command, and launch again.")
         );
     }
 }

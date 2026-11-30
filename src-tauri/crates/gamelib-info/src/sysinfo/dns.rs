@@ -11,8 +11,9 @@
 //!   into the message, and is skipped over, not read through), caps the answers it walks, and reads no
 //!   more than the packet holds. A reply that does not echo our id and question is dropped. The answer is
 //!   used only as a display name and is never logged.
-//! - The whole lookup is bounded to [`LOOKUP_TIMEOUT`] (T-88.1-19) and gives up at once when the
-//!   application is shutting down. It holds a shutdown registrant for exactly as long as it is in flight.
+//! - Each lookup is bounded to [`LOOKUP_TIMEOUT`] (T-88.1-19), and the GPU naming step as a whole by
+//!   `pci_ids::NAMING_TIMEOUT`. A lookup gives up at once when the application is shutting down. It holds
+//!   a shutdown registrant for exactly as long as it is in flight.
 //! - A failed lookup logs nothing: the TS swallowed the error without a line (`.catch(() => [])`) and the
 //!   goldens record no event for it, and a hostname, address or answer must not reach `gamelib.log`
 //!   (prohibition 1).
@@ -44,11 +45,38 @@ const HEADER_LEN: usize = 12;
 const TYPE_TXT: u16 = 16;
 const CLASS_IN: u16 = 1;
 
+/// What a TXT lookup amounts to, with a failed resolver told apart from a name that has no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TxtAnswer {
+    /// The first string of the first TXT record, `i=` already removed.
+    Found(String),
+    /// Definite: the name or its TXT record does not exist, the reply was truncated, or the name is one
+    /// no resolver would take. Asking again later would not change it.
+    NoAnswer,
+    /// No answer for a reason that may pass: every resolver failed or stayed silent, the bound was
+    /// reached, or the application is shutting down.
+    Failed,
+}
+
 /// Resolves a TXT name to the first string of its first record, with a leading `i=` removed
 /// (`pciIdDnsQuery`). `None` is "no answer" for any reason: the TS answered `false` for a lookup
 /// error, a missing name and a missing record alike.
 pub trait TxtResolver: Send + Sync {
     fn lookup(&self, name: &str) -> BoxFuture<Option<String>>;
+
+    /// [`lookup`](TxtResolver::lookup) with a failed resolver told apart from a definite no-answer. The
+    /// default reports every `None` as a definite [`TxtAnswer::NoAnswer`]: a resolver that cannot tell a
+    /// failure from an absent name is read the way the TS read it (`.catch(() => [])`), and the golden's
+    /// scripted resolver (which scripts only `ENOTFOUND`) relies on that.
+    fn lookup_answer(&self, name: &str) -> BoxFuture<TxtAnswer> {
+        let lookup = self.lookup(name);
+        Box::pin(async move {
+            match lookup.await {
+                Some(text) => TxtAnswer::Found(text),
+                None => TxtAnswer::NoAnswer,
+            }
+        })
+    }
 }
 
 /// What one datagram from a resolver amounts to.
@@ -322,8 +350,10 @@ async fn ask(server: SocketAddr, query: &[u8], timeout: Duration) -> Reply {
     }
 }
 
-async fn resolve(servers: &[SocketAddr], name: &str) -> Option<String> {
-    let query = build_query(random_id(), name)?;
+async fn resolve(servers: &[SocketAddr], name: &str) -> TxtAnswer {
+    let Some(query) = build_query(random_id(), name) else {
+        return TxtAnswer::NoAnswer;
+    };
     let deadline = Instant::now() + LOOKUP_TIMEOUT;
     for server in servers.iter().take(MAX_SERVERS) {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -331,12 +361,12 @@ async fn resolve(servers: &[SocketAddr], name: &str) -> Option<String> {
             break;
         }
         match ask(*server, &query, left.min(PER_SERVER_TIMEOUT)).await {
-            Reply::Answer(text) => return Some(text),
-            Reply::NoAnswer => return None,
+            Reply::Answer(text) => return TxtAnswer::Found(text),
+            Reply::NoAnswer => return TxtAnswer::NoAnswer,
             Reply::ServerFailed | Reply::Invalid => {}
         }
     }
-    None
+    TxtAnswer::Failed
 }
 
 /// The production resolver: the system's nameservers, read when a lookup starts.
@@ -365,13 +395,23 @@ impl SystemTxtResolver {
 
 impl TxtResolver for SystemTxtResolver {
     fn lookup(&self, name: &str) -> BoxFuture<Option<String>> {
+        let answer = self.lookup_answer(name);
+        Box::pin(async move {
+            match answer.await {
+                TxtAnswer::Found(text) => Some(text),
+                TxtAnswer::NoAnswer | TxtAnswer::Failed => None,
+            }
+        })
+    }
+
+    fn lookup_answer(&self, name: &str) -> BoxFuture<TxtAnswer> {
         let shutdown = self.shutdown.clone();
         let fixed = self.servers.clone();
         let name = name.to_string();
         Box::pin(async move {
             let token = shutdown.token();
             if token.is_cancelled() {
-                return None;
+                return TxtAnswer::Failed;
             }
             // Held for exactly the time the lookup is in flight.
             let _registrant = shutdown.register("info-pciids-dns");
@@ -387,9 +427,9 @@ impl TxtResolver for SystemTxtResolver {
                 found
             });
             tokio::select! {
-                _ = token.cancelled() => None,
+                _ = token.cancelled() => TxtAnswer::Failed,
                 found = tokio::time::timeout(LOOKUP_TIMEOUT, resolve(&servers, &name)) => {
-                    found.ok().flatten()
+                    found.unwrap_or(TxtAnswer::Failed)
                 }
             }
         })
@@ -733,6 +773,42 @@ mod tests {
         let started = std::time::Instant::now();
         assert_eq!(resolver.lookup("73bf.1002.pci.id.ucw.cz").await, None);
         assert!(started.elapsed() < Duration::from_secs(1));
+        // The same answer, read as a definite no-answer rather than a failure.
+        let missing = responder(|q| vec![reply_to(q, 0x8183, 0, &[])]).await;
+        let resolver = SystemTxtResolver::with_servers(Shutdown::new(), vec![missing]);
+        assert_eq!(
+            resolver.lookup_answer("73bf.1002.pci.id.ucw.cz").await,
+            TxtAnswer::NoAnswer
+        );
+    }
+
+    #[tokio::test]
+    async fn lookup_answer_tells_a_failed_resolver_from_a_definite_no_answer() {
+        let servfail = responder(|q| vec![reply_to(q, 0x8182, 0, &[])]).await;
+        let resolver = SystemTxtResolver::with_servers(Shutdown::new(), vec![servfail]);
+        assert_eq!(
+            resolver.lookup_answer("1002.pci.id.ucw.cz").await,
+            TxtAnswer::Failed
+        );
+        let shutdown = Shutdown::new();
+        let unused: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let resolver = SystemTxtResolver::with_servers(shutdown.clone(), vec![unused]);
+        assert_eq!(
+            resolver.lookup_answer("bad name").await,
+            TxtAnswer::NoAnswer
+        );
+        shutdown.token().cancel();
+        assert_eq!(
+            resolver.lookup_answer("1002.pci.id.ucw.cz").await,
+            TxtAnswer::Failed
+        );
+        let found =
+            responder(|q| vec![reply_to(q, OK, 1, &record(16, 1, &txt(&["i=Name"])))]).await;
+        let resolver = SystemTxtResolver::with_servers(Shutdown::new(), vec![found]);
+        assert_eq!(
+            resolver.lookup_answer("1002.pci.id.ucw.cz").await,
+            TxtAnswer::Found("Name".to_string())
+        );
     }
 
     #[tokio::test]
@@ -769,7 +845,10 @@ mod tests {
         let addr = silent.local_addr().unwrap();
         let resolver = SystemTxtResolver::with_servers(Shutdown::new(), vec![addr]);
         let started = std::time::Instant::now();
-        assert_eq!(resolver.lookup("1002.pci.id.ucw.cz").await, None);
+        assert_eq!(
+            resolver.lookup_answer("1002.pci.id.ucw.cz").await,
+            TxtAnswer::Failed
+        );
         let took = started.elapsed();
         assert!(took >= Duration::from_millis(1_500), "{took:?}");
         assert!(took < LOOKUP_TIMEOUT, "{took:?}");

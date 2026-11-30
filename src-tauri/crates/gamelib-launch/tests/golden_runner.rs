@@ -27,15 +27,30 @@
 //! `tests/log_oracle/mod.rs`, which does not call the production reduction, and every general line is checked to
 //! carry no rig placeholder and no deep absolute path.
 //!
-//! The result window counts bytes, not reads, since quick 261128-spr: the `result-window-byte-tail` delta. The
-//! TS kept the last 50 reads of each stream and trimmed each read, so a recorded result can differ from what
-//! the same chunks make under the byte rule (4 results and 4 error-handler texts in 4 cases). The recorded
-//! files stay as the TS wrote them; the replay checks that each recorded window text is the 50-read rule's
-//! text of the recorded chunks, then derives the byte rule's text with `tests/window_oracle/mod.rs`, which
-//! calls no production code.
+//! The Windows PowerShell form is compared under the `powershell-verbatim-literals` delta (quick 261129-21p): the
+//! TS wrote the runner path and each argument as a PowerShell double-quoted (expandable) string, so `$` and a
+//! backtick in a value were expanded and `$(...)` ran; Rust writes each as a single-quoted (verbatim) string. The
+//! recorded files stay as the TS wrote them and the replay rewrites the WANT side (the spawn argv, `fullCommand`,
+//! the writers' header and the general lines) through `tests/ps_oracle/mod.rs`, which calls no `gamelib_launch`
+//! function. `VERBATIM_RUNNER_STRINGS` pins how many recorded strings that is.
+//!
+//! The result's stdout and stderr and the error handler's text are compared under the `result-trimmed-once` delta
+//! (quick 261129-adr): the TS trimmed each chunk as it was pushed to the window, so a token a pipe cut at a space
+//! lost the space (and a stderr cut gained a newline), and stdout read in more than one chunk lost the line
+//! breaks between the reads; Rust keeps the chunks raw and trims each stream's joined text once. The recorded
+//! files stay as the TS wrote them and the replay derives the expected strings from each case's recorded chunks
+//! through `tests/chunk_oracle/mod.rs`, which calls no `gamelib_launch` function. A game-class case stays under
+//! `game-merged-streams`. `TRIM_ONCE_RESULT_STRINGS` and `TRIM_ONCE_ERROR_TEXTS` pin how many recorded strings
+//! that moves.
+//!
+//! Under the `result-window-bytes` delta (quick 261129-adt) a result holds the last 512 KiB of each stream as the
+//! child wrote it, whatever the reads, so the same oracle answers the whole printed stream per pipe (the TS kept
+//! the last 50 chunks). Every recorded stream is checked to be under the cap, so no cut is derived here, and
+//! `BYTE_WINDOW_RESULT_STRINGS` pins how many recorded strings the window changes beyond the trim-once delta.
 
+mod chunk_oracle;
 mod log_oracle;
-mod window_oracle;
+mod ps_oracle;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -209,68 +224,6 @@ fn load_cases() -> Vec<Case> {
     let path = fixtures().join("golden/runner/cases.json");
     serde_json::from_slice(&std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}")))
         .unwrap_or_else(|e| panic!("{path:?}: {e}"))
-}
-
-/// The texts of one stream of a step's recorded chunks (`Some("stdout")`), or of all of them (`None`).
-fn step_reads<'a>(step: &'a Step, stream: Option<&str>) -> Vec<&'a str> {
-    window_oracle::reads(
-        step.chunks
-            .iter()
-            .map(|c| (c.stream.as_str(), c.text.as_str())),
-        stream,
-    )
-}
-
-/// What the TS 50-read rule made of a helper step's chunks: `(stdout, stderr)` as `callRunner` answered them.
-fn recorded_window(step: &Step) -> (String, String) {
-    (
-        window_oracle::recorded_trimmed(&step_reads(step, Some("stdout")), ""),
-        window_oracle::recorded_trimmed(&step_reads(step, Some("stderr")), "\n"),
-    )
-}
-
-/// The error handler's text the TS made of a helper step's chunks (each stream joined with nothing).
-fn recorded_error_text(step: &Step) -> String {
-    format!(
-        "{}{}",
-        window_oracle::recorded_trimmed(&step_reads(step, Some("stdout")), ""),
-        window_oracle::recorded_trimmed(&step_reads(step, Some("stderr")), "")
-    )
-}
-
-/// What the byte rule makes of a helper step's chunks: `(stdout, stderr)`, each stream trimmed once.
-fn byte_window(step: &Step) -> (String, String) {
-    (
-        window_oracle::trimmed(&step_reads(step, Some("stdout"))),
-        window_oracle::trimmed(&step_reads(step, Some("stderr"))),
-    )
-}
-
-/// The error handler's text under the byte rule: the trimmed stdout followed by the trimmed stderr.
-fn byte_error_text(step: &Step) -> String {
-    let (stdout, stderr) = byte_window(step);
-    format!("{stdout}{stderr}")
-}
-
-/// A recorded error-handler text of a helper case under the byte rule: when it is the 50-read rule's text of
-/// one step's chunks, that step's text under the byte rule; otherwise (an exit or signal message) as recorded.
-fn byte_rule_error(case: &Case, recorded: &str) -> String {
-    case.script
-        .iter()
-        .find(|step| recorded_error_text(step) == recorded)
-        .map(byte_error_text)
-        .unwrap_or_else(|| recorded.to_string())
-}
-
-/// The step a recorded result came from: its index in `result.json`, or the spawn group the `identical` list
-/// gives it (the concurrent cases).
-fn step_of_result(want_result: &Value, index: usize) -> usize {
-    want_result
-        .get("identical")
-        .and_then(Value::as_array)
-        .and_then(|groups| groups.get(index))
-        .and_then(Value::as_u64)
-        .map_or(index, |group| group as usize)
 }
 
 fn class_of(site: &str) -> String {
@@ -792,7 +745,75 @@ struct Outcome {
 /// Windows form (a Windows process has no SIGTERM to die of), so those cases are counted apart there.
 const NOT_REPLAYABLE_HERE: &str = "not replayable on this host";
 
+/// One step's chunks as the oracle takes them: `(is_stdout, text)` in the order read.
+fn oracle_chunks(step: &Step) -> Vec<(bool, &str)> {
+    step.chunks
+        .iter()
+        .map(|c| (c.stream == "stdout", c.text.as_str()))
+        .collect()
+}
+
+/// Every step of a helper case as its `(recorded, trimmed-once)` window forms (`result-trimmed-once` alone: the
+/// last 50 chunks per pipe, trimmed once).
+fn trim_once_steps(case: &Case) -> Vec<(chunk_oracle::Forms, chunk_oracle::Forms)> {
+    case.script
+        .iter()
+        .map(|step| {
+            let chunks = oracle_chunks(step);
+            (
+                chunk_oracle::recorded_forms(&chunks),
+                chunk_oracle::chunk_window_forms(&chunks),
+            )
+        })
+        .collect()
+}
+
+/// Every step of a helper case as its `(recorded, byte-window)` forms (`result-window-bytes`: the whole printed
+/// stream per pipe, trimmed once, the error handler's text the raw stdout then the raw stderr).
+fn byte_window_steps(case: &Case) -> Vec<(chunk_oracle::Forms, chunk_oracle::Forms)> {
+    case.script
+        .iter()
+        .map(|step| {
+            let chunks = oracle_chunks(step);
+            (
+                chunk_oracle::recorded_forms(&chunks),
+                chunk_oracle::new_forms(&chunks),
+            )
+        })
+        .collect()
+}
+
+/// A test-local copy of the cap (512 KiB), not the production constant: the oracle takes the whole stream, so a
+/// recorded stream at or over it needs the oracle to take the tail first.
+const ORACLE_CAP: usize = 512 * 1024;
+
+/// One step's printed text on one pipe: the chunk texts concatenated in order. Calls no `gamelib_launch` function.
+fn printed_stream(step: &Step, pipe: &str) -> String {
+    step.chunks
+        .iter()
+        .filter(|c| c.stream == pipe)
+        .map(|c| c.text.as_str())
+        .collect()
+}
+
+/// The case's streams must be under [`ORACLE_CAP`], or the whole-stream oracle is wrong for it.
+fn check_under_the_oracle_cap(case: &Case) -> Result<(), String> {
+    for (index, step) in case.script.iter().enumerate() {
+        for pipe in ["stdout", "stderr"] {
+            let len = printed_stream(step, pipe).len();
+            if len >= ORACLE_CAP {
+                return Err(format!(
+                    "{}: step {index} prints {len} bytes on {pipe}, which reaches the {ORACLE_CAP}-byte cap;                      the oracle must take the tail of the stream (a character-boundary cut) once a case crosses it",
+                    case.id
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
+    check_under_the_oracle_cap(case)?;
     let expected = fixtures().join("golden/runner/expected").join(&case.id);
     if let Some(direct) = &case.direct {
         return replay_direct(case, direct, rig, &expected);
@@ -1002,8 +1023,8 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
     let norm = |v: &Value| walk(v, &fold_text);
     // `game-merged-streams`: the error handler is given the window's text, which for a game is one stream
-    // read from one file, so it holds the whitespace the TS per-read trim took off between chunks; a game's
-    // text is compared without whitespace.
+    // read from one file, so it holds the whitespace the TS helper's per-chunk trim (what the golden recorded)
+    // took off between chunks; a game's text is compared without whitespace.
     let merged = |text: &str| {
         if is_game {
             text.chars()
@@ -1015,7 +1036,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     };
 
     // result.json
-    let want_result = read_json(&expected.join("result.json"));
+    let want_result = verbatim_results(read_json(&expected.join("result.json")));
     let want_results = want_result["results"]
         .as_array()
         .cloned()
@@ -1047,30 +1068,28 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             }
         } else {
             let mut want = want.clone();
-            if want.get("error").is_none() && want.get("abort").is_none() {
-                let step = case.script.get(step_of_result(&want_result, index));
-                if is_game {
-                    // `game-merged-streams`: a game's output is one capture file, so a run that ended on its
-                    // own answers everything it printed as stdout (the byte window, trimmed once) and no
-                    // stderr.
-                    let printed = step.map(|s| step_reads(s, None)).unwrap_or_default();
-                    want["stdout"] = Value::String(fold_text(&window_oracle::trimmed(&printed)));
-                    want["stderr"] = Value::String(String::new());
-                } else if let Some(step) = step {
-                    // `result-window-byte-tail`: prove the recording is the 50-read rule's text of its
-                    // chunks, then derive the byte rule's text of the same chunks.
-                    let (recorded_out, recorded_err) = recorded_window(step);
-                    if want["stdout"].as_str() != Some(recorded_out.as_str())
-                        || want["stderr"].as_str() != Some(recorded_err.as_str())
-                    {
-                        return Err(format!(
-                            "{id}: result {index} is not the recorded window of its chunks: recorded {want}, \
-                             the 50-read rule makes stdout {recorded_out:?} and stderr {recorded_err:?}"
-                        ));
-                    }
-                    let (stdout, stderr) = byte_window(step);
-                    want["stdout"] = Value::String(fold_text(&stdout));
-                    want["stderr"] = Value::String(fold_text(&stderr));
+            let ended_on_its_own = want.get("error").is_none() && want.get("abort").is_none();
+            // `game-merged-streams`: a game's output is one capture file, so a run that ended on its own
+            // answers everything it printed as stdout (trimmed once, as every result is) and no stderr.
+            if is_game && ended_on_its_own {
+                let printed: String = case
+                    .script
+                    .get(index)
+                    .map(|step| step.chunks.iter().map(|c| c.text.as_str()).collect())
+                    .unwrap_or_default();
+                want["stdout"] = Value::String(fold_text(chunk_oracle::js_trim(&printed)));
+                want["stderr"] = Value::String(String::new());
+            } else if ended_on_its_own {
+                // `result-trimmed-once`, `result-window-bytes`: the recorded text is the TS's per-chunk-trimmed
+                // last 50 chunks; Rust answers the whole stream trimmed once.
+                for (key, kind) in [
+                    ("stdout", chunk_oracle::Kind::Stdout),
+                    ("stderr", chunk_oracle::Kind::Stderr),
+                ] {
+                    let recorded = want[key].as_str().unwrap_or_default().to_string();
+                    let now = chunk_oracle::rewrite(&byte_window_steps(case), kind, &recorded)
+                        .map_err(|why| format!("{id}: {why}"))?;
+                    want[key] = Value::String(now);
                 }
             }
             if got != want {
@@ -1098,7 +1117,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
 
     // spawns.json
-    let want_spawns = read_json(&expected.join("spawns.json"));
+    let want_spawns = verbatim_spawns(read_json(&expected.join("spawns.json")));
     let want_spawns = want_spawns.as_array().cloned().unwrap_or_default();
     let specs = lock(&runner.specs).clone();
     if specs.len() != want_spawns.len() {
@@ -1191,33 +1210,40 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
         .unwrap_or_default()
         .into_iter()
         .filter(|c| c["seam"] != "searchForExecutableOnPath" && c["seam"] != "commandToArgsArray")
-        .map(|c| match c["seam"].as_str() {
-            Some("abort.create") => {
-                json!(["create", id_class(c["id"].as_str().unwrap_or_default())])
-            }
-            Some("abort.remove") => json!([
-                "remove",
-                id_class(c["id"].as_str().unwrap_or_default()),
-                c["aborted"]
-            ]),
-            _ => {
-                let error = c["error"].as_str().unwrap_or_default();
-                json!([
-                    "error",
-                    if is_spawn_failure(error) {
-                        "<spawn failure>".to_string()
-                    } else if is_game {
-                        merged(error)
-                    } else {
-                        // `result-window-byte-tail`: the error handler is given the byte rule's text.
-                        byte_rule_error(case, error)
-                    },
-                    c["appName"],
-                    c["runner"]
-                ])
-            }
+        .map(|c| -> Result<Value, String> {
+            Ok(match c["seam"].as_str() {
+                Some("abort.create") => {
+                    json!(["create", id_class(c["id"].as_str().unwrap_or_default())])
+                }
+                Some("abort.remove") => json!([
+                    "remove",
+                    id_class(c["id"].as_str().unwrap_or_default()),
+                    c["aborted"]
+                ]),
+                _ => {
+                    let error = c["error"].as_str().unwrap_or_default();
+                    json!([
+                        "error",
+                        if is_spawn_failure(error) {
+                            "<spawn failure>".to_string()
+                        } else if is_game {
+                            merged(error)
+                        } else {
+                            // `result-trimmed-once`, `result-window-bytes`: the handler is given the raw text.
+                            chunk_oracle::rewrite(
+                                &byte_window_steps(case),
+                                chunk_oracle::Kind::Error,
+                                error,
+                            )
+                            .map_err(|why| format!("{id}: {why}"))?
+                        },
+                        c["appName"],
+                        c["runner"]
+                    ])
+                }
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     let got_seq: Vec<Value> = recorded_events
         .iter()
         .filter_map(|e| match e {
@@ -1307,7 +1333,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
 
     // logFrames.json
-    let want_frames = read_json(&expected.join("logFrames.json"));
+    let want_frames = verbatim_frames(read_json(&expected.join("logFrames.json")));
     let want_frames = want_frames.as_array().cloned().unwrap_or_default();
     let got_frames = lock(&sink.frames).clone();
     let mut got_frames: Vec<Value> = got_frames.iter().map(norm).collect();
@@ -1359,7 +1385,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     }
 
     // events.json: the general log, one line per `{ level, prefix, parts }`
-    let want_events = read_json(&expected.join("events.json"));
+    let want_events = verbatim_events(read_json(&expected.join("events.json")));
     let want_events = want_events.as_array().cloned().unwrap_or_default();
     let got_general = lock(&sink.general).clone();
     if got_general.len() != want_events.len() {
@@ -1377,7 +1403,13 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             ));
         }
         let parts = want["parts"].as_array().cloned().unwrap_or_default();
-        let parts = reduced_want_parts(want["level"].as_str().unwrap_or_default(), &parts);
+        let level_text = want["level"].as_str().unwrap_or_default();
+        let parts = if is_game {
+            // `general-log-launch-form`: a game-class line is the launch form, derived from the case input.
+            launch_want_parts(level_text, &parts, launch_shape(case)?)
+        } else {
+            reduced_want_parts(level_text, &parts)
+        };
         let level_ok = level.as_str().to_lowercase() == want["level"].as_str().unwrap_or_default();
         let prefix_ok = prefix.as_str() == want["prefix"].as_str().unwrap_or_default();
         let text_ok = if want["level"] == "error" {
@@ -1404,28 +1436,126 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
     Ok(())
 }
 
-/// The recorded parts of one general line under the `general-log-paths-and-env-reduced` delta: the command
-/// the TS logged, reduced by the test-side oracle. A line that holds no command is returned as recorded.
-fn reduced_want_parts(level: &str, parts: &[Value]) -> Vec<Value> {
+/// The `powershell-verbatim-literals` delta on the WANT side (quick 261129-21p): the recorded wrapped words
+/// rewritten to the verbatim form by `tests/ps_oracle/mod.rs`. One function per recorded file, each touching only
+/// the strings that hold the shape.
+fn rewrite_strings(value: &mut Value, in_line: bool) {
+    match value {
+        Value::String(text) => *text = ps_oracle::verbatim_recorded(text, in_line),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| rewrite_strings(item, in_line)),
+        _ => {}
+    }
+}
+
+/// `spawns.json`: each spawn's argv elements.
+fn verbatim_spawns(mut spawns: Value) -> Value {
+    for spawn in spawns.as_array_mut().into_iter().flatten() {
+        rewrite_strings(&mut spawn["argv"], false);
+    }
+    spawns
+}
+
+/// `result.json`: each result's `fullCommand`.
+fn verbatim_results(mut result: Value) -> Value {
+    for item in result["results"].as_array_mut().into_iter().flatten() {
+        rewrite_strings(&mut item["fullCommand"], true);
+    }
+    result
+}
+
+/// `logFrames.json`: the message of each line frame (the writers' header).
+fn verbatim_frames(mut frames: Value) -> Value {
+    for frame in frames.as_array_mut().into_iter().flatten() {
+        if let Some(line) = frame.get_mut("line") {
+            rewrite_strings(&mut line["message"], true);
+        }
+    }
+    frames
+}
+
+/// `events.json`: each string part of each general line (the objects, the stringified Error, stay).
+fn verbatim_events(mut events: Value) -> Value {
+    for event in events.as_array_mut().into_iter().flatten() {
+        rewrite_strings(&mut event["parts"], true);
+    }
+    events
+}
+
+/// The recorded parts of one general line with its command rewritten by `reduce`. A line that holds no command is
+/// returned as recorded.
+fn map_command_parts(level: &str, parts: &[Value], reduce: impl Fn(&str) -> String) -> Vec<Value> {
     let text = |index: usize| parts.get(index).and_then(Value::as_str);
     let mut out = parts.to_vec();
     if text(0) == Some("Abort command") && parts.len() == 2 {
         if let Some(cmd) = text(1).and_then(|t| t.strip_prefix('"')?.strip_suffix('"')) {
-            out[1] = Value::String(format!("\"{}\"", log_oracle::reduce_recorded_command(cmd)));
+            out[1] = Value::String(format!("\"{}\"", reduce(cmd)));
         }
     } else if level == "error" {
         if parts.len() >= 3 {
             if let Some(cmd) = text(2).and_then(|t| t.strip_prefix('"')?.strip_suffix("\":")) {
-                out[2] =
-                    Value::String(format!("\"{}\":", log_oracle::reduce_recorded_command(cmd)));
+                out[2] = Value::String(format!("\"{}\":", reduce(cmd)));
             }
         }
     } else if parts.len() == 2 {
         if let Some(cmd) = text(1) {
-            out[1] = Value::String(log_oracle::reduce_recorded_command(cmd));
+            out[1] = Value::String(reduce(cmd));
         }
     }
     out
+}
+
+/// The recorded parts of one general line under the `general-log-paths-and-env-reduced` delta: the command
+/// the TS logged, reduced by the test-side oracle. A line that holds no command is returned as recorded.
+fn reduced_want_parts(level: &str, parts: &[Value]) -> Vec<Value> {
+    map_command_parts(level, parts, log_oracle::reduce_recorded_command)
+}
+
+/// What a game-class case's launch form is built from: the runner's bin and the non-empty caller parts, both read
+/// from the case input (never from the recorded line, which holds the argument line the form drops).
+#[derive(Clone, Copy)]
+struct LaunchShape<'a> {
+    runner_bin: &'a str,
+    part_count: usize,
+}
+
+/// The launch shape of a game-class case. Every call of the case must agree, or the case cannot be compared
+/// line by line and says so.
+fn launch_shape(case: &Case) -> Result<LaunchShape<'_>, String> {
+    fn shape_of(call: &CaseCall) -> LaunchShape<'_> {
+        LaunchShape {
+            runner_bin: call.runner.bin.as_str(),
+            part_count: call.command_parts.iter().filter(|p| !p.is_empty()).count(),
+        }
+    }
+    let first = case
+        .calls
+        .first()
+        .map(shape_of)
+        .ok_or_else(|| format!("{}: a game case with no call", case.id))?;
+    for call in &case.calls {
+        let other = shape_of(call);
+        if other.runner_bin != first.runner_bin || other.part_count != first.part_count {
+            return Err(format!(
+                "{}: the calls of a game case differ in runner or part count",
+                case.id
+            ));
+        }
+    }
+    Ok(first)
+}
+
+/// The recorded parts of one general line under the `general-log-launch-form` delta (quick 261129-21r): the
+/// command is the launch form, with the env names taken from the recorded line's leading `NAME=value` words.
+fn launch_want_parts(level: &str, parts: &[Value], shape: LaunchShape<'_>) -> Vec<Value> {
+    map_command_parts(level, parts, |cmd| {
+        log_oracle::launch_form(
+            shape.runner_bin,
+            shape.part_count,
+            &log_oracle::recorded_env_names(cmd),
+        )
+    })
 }
 
 /// The number of recorded runner lines the delta changes (pinned: a different count means the oracle's rules or
@@ -1469,6 +1599,44 @@ fn the_general_log_delta_reduces_the_recorded_runner_lines() {
         log_oracle::reduce_recorded_command("gog download app-gog --path /games"),
         "gog download app-gog --path /games"
     );
+}
+
+/// The number of recorded command-bearing general lines in game-class cases that the `general-log-launch-form`
+/// delta rewrites: 40 lines in the 24 `runner.call.launch` cases, every one of which logs a command (the
+/// `<prefix>:` line, `Abort command` and `Error running command`). A different count means the form's rules or the
+/// recordings moved.
+const LAUNCH_FORM_RUNNER_LINES: usize = 40;
+
+#[test]
+fn the_launch_form_delta_rewrites_the_recorded_game_lines() {
+    let mut changed = 0usize;
+    let mut cases = 0usize;
+    for case in load_cases() {
+        if case.direct.is_some() || class_of(&case.call_site) != "game" {
+            continue;
+        }
+        let shape = launch_shape(&case).expect("a game case has one launch shape");
+        let path = fixtures()
+            .join("golden/runner/expected")
+            .join(&case.id)
+            .join("events.json");
+        let events = read_json(&path);
+        let mut in_case = 0usize;
+        for event in events.as_array().cloned().unwrap_or_default() {
+            let parts = event["parts"].as_array().cloned().unwrap_or_default();
+            let level = event["level"].as_str().unwrap_or_default();
+            if launch_want_parts(level, &parts, shape) != parts {
+                in_case += 1;
+            }
+        }
+        changed += in_case;
+        cases += usize::from(in_case > 0);
+    }
+    assert_eq!(
+        changed, LAUNCH_FORM_RUNNER_LINES,
+        "recorded game-class runner lines changed ({cases} cases)"
+    );
+    assert_eq!(cases, 24, "game-class cases holding a changed line");
 }
 
 #[test]
@@ -1548,112 +1716,15 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "test-local-sanitizer",
         "game-merged-streams",
         "general-log-paths-and-env-reduced",
-        "result-window-byte-tail",
+        "powershell-verbatim-literals",
+        "powershell-windows-quoted-arguments",
+        "general-log-launch-form",
+        "result-trimmed-once",
+        "result-window-bytes",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");
     }
-}
-
-/// The results and error-handler texts the `result-window-byte-tail` delta changes (pinned: a different count
-/// means the oracle's rules or the recordings moved).
-const WINDOW_DELTA_RESULTS: usize = 4;
-const WINDOW_DELTA_ERRORS: usize = 4;
-
-#[test]
-fn the_window_delta_changes_the_cases_it_names() {
-    let mut results = 0usize;
-    let mut errors = 0usize;
-    let mut ids = BTreeSet::new();
-    for case in load_cases() {
-        if case.direct.is_some() || class_of(&case.call_site) == "game" {
-            continue;
-        }
-        let expected = fixtures().join("golden/runner/expected").join(&case.id);
-        let want_result = read_json(&expected.join("result.json"));
-        let mut changed = 0usize;
-        for (index, want) in want_result["results"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .enumerate()
-        {
-            if want.get("error").is_some() || want.get("abort").is_some() {
-                continue;
-            }
-            let Some(step) = case.script.get(step_of_result(&want_result, index)) else {
-                continue;
-            };
-            if recorded_window(step) != byte_window(step) {
-                changed += 1;
-                results += 1;
-            }
-        }
-        let calls = read_json(&expected.join("calls.json"));
-        for call in calls.as_array().cloned().unwrap_or_default() {
-            let Some(error) = call["error"].as_str() else {
-                continue;
-            };
-            if call["seam"].is_string() && call["seam"] != "errorHandler" {
-                continue;
-            }
-            if is_spawn_failure(error) {
-                continue;
-            }
-            if byte_rule_error(&case, error) != error {
-                changed += 1;
-                errors += 1;
-            }
-        }
-        if changed > 0 {
-            ids.insert(case.id.clone());
-        }
-    }
-    assert_eq!(results, WINDOW_DELTA_RESULTS, "results the delta changes");
-    assert_eq!(
-        errors, WINDOW_DELTA_ERRORS,
-        "error-handler texts it changes"
-    );
-    let want: BTreeSet<String> = [
-        "commandRunner--layer-2-callrunner-characterization-66-1-mh-4-layer-2-joins-trimmed-stdout-chunks-with-and-trimmed-stderr-chunks-with-a-newline",
-        "runner-transcript-legendary-install-progress",
-        "runner-transcript-gog-download-interleaved",
-        "runner-transcript-nile-json-split",
-    ]
-    .iter()
-    .map(|id| id.to_string())
-    .collect();
-    assert_eq!(ids, want);
-
-    // The example the delta is about: a per-read trim glues words across a cut, the byte rule does not.
-    let reads = ["{\"title\": \"Alpha", " Game\"}\n"];
-    assert_eq!(
-        window_oracle::recorded_trimmed(&reads, ""),
-        "{\"title\": \"AlphaGame\"}"
-    );
-    assert_eq!(
-        window_oracle::trimmed(&reads),
-        "{\"title\": \"Alpha Game\"}"
-    );
-}
-
-#[test]
-fn a_recording_that_is_not_the_recorded_window_of_its_chunks_fails_loudly() {
-    let mut cases = load_cases();
-    let case = cases
-        .iter_mut()
-        .find(|c| c.id == "runner-transcript-nile-json-split")
-        .expect("the nile case");
-    let chunk = case.script[0]
-        .chunks
-        .iter_mut()
-        .find(|c| c.stream == "stdout")
-        .expect("a stdout chunk");
-    chunk.text.push('x');
-    let rig = Rig::new();
-    let why = replay(case, &rig).expect_err("a corrupted recording must not replay");
-    assert!(why.contains("not the recorded window"), "{why}");
 }
 
 #[test]
@@ -1661,4 +1732,263 @@ fn run_abort_on_an_unknown_id_answers_false() {
     let rig = Rig::new();
     let ctx = rig.launch_ctx(Platform::Linux, Arc::new(CaseRunner::new(&[])));
     assert!(!run_abort(&ctx, "nothing-here"));
+}
+
+/// The recorded strings the `powershell-verbatim-literals` delta rewrites (pinned: a different count means the
+/// oracle's rules or the recordings moved; editing a recorded file to the new shape lowers it).
+const VERBATIM_RUNNER_STRINGS: usize = 55;
+
+/// The strings that differ between two values of one shape.
+fn changed_strings(before: &Value, after: &Value) -> usize {
+    match (before, after) {
+        (Value::String(a), Value::String(b)) => usize::from(a != b),
+        (Value::Array(a), Value::Array(b)) => {
+            a.iter().zip(b).map(|(x, y)| changed_strings(x, y)).sum()
+        }
+        (Value::Object(a), Value::Object(b)) => a
+            .iter()
+            .map(|(key, x)| b.get(key).map_or(0, |y| changed_strings(x, y)))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// Every string anywhere in a value.
+fn all_strings(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| all_strings(item, out)),
+        Value::Object(map) => map.values().for_each(|item| all_strings(item, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_powershell_delta_rewrites_the_recorded_wrapper() {
+    type Rewrite = fn(Value) -> Value;
+    let files: [(&str, Rewrite); 4] = [
+        ("spawns.json", verbatim_spawns),
+        ("result.json", verbatim_results),
+        ("logFrames.json", verbatim_frames),
+        ("events.json", verbatim_events),
+    ];
+    let mut changed = 0usize;
+    let mut cases = 0usize;
+    for entry in std::fs::read_dir(fixtures().join("golden/runner/expected")).expect("expected dir")
+    {
+        let dir = entry.expect("entry").path();
+        let mut in_case = 0usize;
+        for (name, rewrite) in files {
+            let path = dir.join(name);
+            if !path.is_file() {
+                continue;
+            }
+            let recorded = read_json(&path);
+            let rewritten = rewrite(recorded.clone());
+            in_case += changed_strings(&recorded, &rewritten);
+            let mut strings = Vec::new();
+            all_strings(&rewritten, &mut strings);
+            // The rewritten spawn argv and `fullCommand`/header/general strings hold no recorded wrapper.
+            for text in strings {
+                assert!(
+                    !text.contains("\"`\""),
+                    "{path:?} still holds the recorded wrapper: {text}"
+                );
+            }
+        }
+        changed += in_case;
+        cases += usize::from(in_case > 0);
+    }
+    assert_eq!(
+        changed, VERBATIM_RUNNER_STRINGS,
+        "recorded runner strings changed ({cases} cases)"
+    );
+    assert_eq!(cases, 9, "cases holding a rewritten string");
+}
+
+/// The recorded PowerShell words in the runner goldens (pinned: a different count means the recordings moved).
+/// The oracle in `tests/ps_oracle/mod.rs` keeps a recorded value byte for byte, which is right only while no
+/// recorded word holds a backslash or a double quote; a recording that does needs the oracle to learn the Windows
+/// quoting rule (the delta `powershell-windows-quoted-arguments`) first.
+const RECORDED_POWERSHELL_WORDS: usize = 236;
+
+#[test]
+fn no_recorded_powershell_word_holds_a_backslash_or_a_double_quote() {
+    let mut words = 0usize;
+    for entry in std::fs::read_dir(fixtures().join("golden/runner/expected")).expect("expected dir")
+    {
+        let dir = entry.expect("entry").path();
+        for name in [
+            "spawns.json",
+            "result.json",
+            "logFrames.json",
+            "events.json",
+        ] {
+            let path = dir.join(name);
+            if !path.is_file() {
+                continue;
+            }
+            let mut strings = Vec::new();
+            all_strings(&read_json(&path), &mut strings);
+            for text in strings {
+                for value in ps_oracle::recorded_inner_values(&text) {
+                    assert!(
+                        !value.contains('\\') && !value.contains('"'),
+                        "{path:?} holds a recorded PowerShell word with a backslash or a double quote: {value}"
+                    );
+                    words += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(
+        words, RECORDED_POWERSHELL_WORDS,
+        "recorded PowerShell words"
+    );
+}
+
+/// The recorded result strings (a stdout or a stderr) and error-handler texts the `result-trimmed-once` delta
+/// moves in the helper cases (pinned: a different count means the oracle's rules or the recordings moved).
+/// Measured when the delta landed: 5 result strings in 4 cases and 11 error-handler texts in 10 cases.
+const TRIM_ONCE_RESULT_STRINGS: usize = 5;
+const TRIM_ONCE_ERROR_TEXTS: usize = 11;
+
+#[test]
+fn the_trim_once_delta_moves_the_recorded_results() {
+    let (mut results, mut result_cases) = (0usize, 0usize);
+    let (mut errors, mut error_cases) = (0usize, 0usize);
+    let mut nile = None;
+    for case in load_cases() {
+        if case.direct.is_some() || class_of(&case.call_site) == "game" {
+            continue;
+        }
+        let steps = trim_once_steps(&case);
+        let dir = fixtures().join("golden/runner/expected").join(&case.id);
+
+        let mut in_results = 0usize;
+        let recorded = read_json(&dir.join("result.json"));
+        for item in recorded["results"].as_array().cloned().unwrap_or_default() {
+            if item.get("error").is_some() || item.get("abort").is_some() {
+                continue;
+            }
+            for (key, kind) in [
+                ("stdout", chunk_oracle::Kind::Stdout),
+                ("stderr", chunk_oracle::Kind::Stderr),
+            ] {
+                let was = item[key].as_str().unwrap_or_default();
+                let now = chunk_oracle::rewrite(&steps, kind, was).expect("one new form");
+                in_results += usize::from(now != was);
+                if case.id == "runner-transcript-nile-json-split" && key == "stdout" {
+                    nile = Some(now);
+                }
+            }
+        }
+        results += in_results;
+        result_cases += usize::from(in_results > 0);
+
+        let mut in_errors = 0usize;
+        let calls = read_json(&dir.join("calls.json"));
+        for call in calls.as_array().cloned().unwrap_or_default() {
+            if call["seam"] != "errorHandler" {
+                continue;
+            }
+            let was = call["error"].as_str().unwrap_or_default();
+            if is_spawn_failure(was) {
+                continue;
+            }
+            let now = chunk_oracle::rewrite(&steps, chunk_oracle::Kind::Error, was)
+                .expect("one new form");
+            in_errors += usize::from(now != was);
+        }
+        errors += in_errors;
+        error_cases += usize::from(in_errors > 0);
+    }
+    assert_eq!(
+        results, TRIM_ONCE_RESULT_STRINGS,
+        "recorded result strings changed ({result_cases} cases)"
+    );
+    assert_eq!(result_cases, 4, "cases holding a changed result string");
+    assert_eq!(
+        errors, TRIM_ONCE_ERROR_TEXTS,
+        "recorded error-handler texts changed ({error_cases} cases)"
+    );
+    assert_eq!(error_cases, 10, "cases holding a changed error text");
+    let nile = nile.expect("the nile json split case is recorded");
+    assert!(
+        nile.contains("Alpha Game") && nile.contains("Beta Quest"),
+        "{nile}"
+    );
+}
+
+/// The recorded result strings (a stdout or a stderr) and error-handler texts the `result-window-bytes` delta
+/// moves in the helper cases, beyond what `result-trimmed-once` already moved (pinned: a different count means the
+/// oracle's rules or the recordings moved). The chunk-window form is the last 50 chunks per pipe, trimmed once;
+/// the byte-window form is the whole stream, trimmed once. Measured when the delta landed: 1 result string and
+/// 1 error-handler text, both in `runner-transcript-legendary-install-progress` (60 stdout reads, 4,878 bytes).
+const BYTE_WINDOW_RESULT_STRINGS: usize = 1;
+const BYTE_WINDOW_ERROR_TEXTS: usize = 1;
+
+#[test]
+fn the_byte_window_delta_changes_the_recorded_results() {
+    let mut results: Vec<String> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    for case in load_cases() {
+        if case.direct.is_some() || class_of(&case.call_site) == "game" {
+            continue;
+        }
+        let chunk_steps = trim_once_steps(&case);
+        let byte_steps = byte_window_steps(&case);
+        let dir = fixtures().join("golden/runner/expected").join(&case.id);
+
+        let recorded = read_json(&dir.join("result.json"));
+        for item in recorded["results"].as_array().cloned().unwrap_or_default() {
+            if item.get("error").is_some() || item.get("abort").is_some() {
+                continue;
+            }
+            for (key, kind) in [
+                ("stdout", chunk_oracle::Kind::Stdout),
+                ("stderr", chunk_oracle::Kind::Stderr),
+            ] {
+                let was = item[key].as_str().unwrap_or_default();
+                let by_chunks = chunk_oracle::rewrite(&chunk_steps, kind, was).expect("one form");
+                let by_bytes = chunk_oracle::rewrite(&byte_steps, kind, was).expect("one form");
+                if by_chunks != by_bytes {
+                    results.push(format!("{} {key}", case.id));
+                }
+            }
+        }
+        let calls = read_json(&dir.join("calls.json"));
+        for call in calls.as_array().cloned().unwrap_or_default() {
+            if call["seam"] != "errorHandler" {
+                continue;
+            }
+            let was = call["error"].as_str().unwrap_or_default();
+            if is_spawn_failure(was) {
+                continue;
+            }
+            let kind = chunk_oracle::Kind::Error;
+            let by_chunks = chunk_oracle::rewrite(&chunk_steps, kind, was).expect("one form");
+            let by_bytes = chunk_oracle::rewrite(&byte_steps, kind, was).expect("one form");
+            if by_chunks != by_bytes {
+                errors.push(case.id.clone());
+            }
+        }
+    }
+    assert_eq!(
+        results.len(),
+        BYTE_WINDOW_RESULT_STRINGS,
+        "recorded result strings changed: {results:?}"
+    );
+    assert_eq!(
+        errors.len(),
+        BYTE_WINDOW_ERROR_TEXTS,
+        "recorded error-handler texts changed in: {errors:?}"
+    );
+    assert!(
+        results
+            .iter()
+            .chain(&errors)
+            .all(|id| id.starts_with("runner-transcript-legendary-install-progress")),
+        "{results:?} {errors:?}"
+    );
 }

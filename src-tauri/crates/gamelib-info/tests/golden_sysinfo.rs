@@ -8,7 +8,8 @@
 //!
 //! A count floor lives in this file next to the replay (equal to the MANIFEST's), so editing the JSON
 //! alone cannot lower the bar, and an empty list fails. The only differences from the TS are the entries
-//! of `deltas.json`, each with its reason; a delta that no case uses is itself an error.
+//! of `deltas.json`, each with its reason (the formatted text is compared through them too); a delta that
+//! no case uses is itself an error.
 //!
 //! 88.1-10 completes the replay: the four version probes (a direct `<bin> --version` spawn each, where
 //! the TS went through its library managers), the `filesize` vectors, the formatted text and the
@@ -83,6 +84,21 @@ const VERSION_DIRECT_SPAWN: &str = "version-probe-direct-spawn";
 /// The delta kind for the bound those direct spawns carry (30 s; the TS had none).
 const VERSION_BOUNDED: &str = "version-probe-bounded";
 
+/// The delta kind for the formatted text's GPU fields: the TS printed the word for a missing value where a
+/// GPU had no subsystem ids or no driver, the Rust prints the delta's `rust` word and keeps every line.
+const GPU_FIELD_UNKNOWN: &str = "gpu-field-unknown";
+
+/// The delta kind for a probe that cannot start. The TS rejected the whole read there (so its scenario
+/// scripts nothing past the failing probe); the Rust falls back as a timeout does and goes on. The delta
+/// scripts the probes the TS never reached (each must be `null` in the recorded scenario), appends their
+/// spawns to the recorded ones, and gives the read the Rust now answers in `rust`.
+const SPAWN_FAILURE_FALLS_BACK: &str = "spawn-failure-falls-back";
+
+/// The delta kind for an os-release case whose TS answer kept the enclosing quotes of a value. The Rust
+/// removes one matching pair from every field it reads; the Rust answer is the entry's `rust.OS` (the
+/// `systemInfo.OS` object) and `rust.osLine` (the `OS: ` line of the formatted text).
+const OS_RELEASE_UNQUOTED: &str = "os-release-unquoted";
+
 /// One documented difference between the TS golden and the Rust answer.
 struct Delta {
     id: String,
@@ -90,6 +106,10 @@ struct Delta {
     kind: String,
     rust: Option<Value>,
     programs: Vec<String>,
+    /// `spawn-failure-falls-back`: the scripts for the probes the TS never reached.
+    scripts: Option<Value>,
+    /// `spawn-failure-falls-back`: those probes' spawns, in the golden's own shape.
+    spawns: Vec<Value>,
 }
 
 struct Deltas {
@@ -116,7 +136,10 @@ impl Deltas {
                         "replace",
                         "env-inherited",
                         VERSION_DIRECT_SPAWN,
-                        VERSION_BOUNDED
+                        VERSION_BOUNDED,
+                        GPU_FIELD_UNKNOWN,
+                        SPAWN_FAILURE_FALLS_BACK,
+                        OS_RELEASE_UNQUOTED
                     ]
                     .contains(&kind.as_str()),
                     "unknown delta kind {kind}"
@@ -134,6 +157,8 @@ impl Deltas {
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    scripts: d.get("scripts").cloned(),
+                    spawns: d["spawns"].as_array().cloned().unwrap_or_default(),
                 }
             })
             .collect();
@@ -150,10 +175,66 @@ impl Deltas {
             d.file == file
                 && d.kind != VERSION_DIRECT_SPAWN
                 && d.kind != VERSION_BOUNDED
+                && d.kind != GPU_FIELD_UNKNOWN
                 && (d.id == id || (d.kind == "env-inherited" && d.id == "*"))
         })?;
         self.used.lock().unwrap().insert(at);
         Some(&self.entries[at])
+    }
+
+    /// The `spawn-failure-falls-back` delta of the case `id`, marked used.
+    fn falls_back(&self, id: &str) -> Option<&Delta> {
+        let at = self
+            .entries
+            .iter()
+            .position(|d| d.kind == SPAWN_FAILURE_FALLS_BACK && d.id == id)?;
+        self.used.lock().unwrap().insert(at);
+        Some(&self.entries[at])
+    }
+
+    /// The `os-release-unquoted` delta of the case `id`, marked used.
+    fn os_release_unquoted(&self, id: &str) -> Option<&Delta> {
+        let at = self
+            .entries
+            .iter()
+            .position(|d| d.kind == OS_RELEASE_UNQUOTED && d.id == id)?;
+        self.used.lock().unwrap().insert(at);
+        Some(&self.entries[at])
+    }
+
+    /// The recorded text with the case's `os-release-unquoted` delta applied: the one `OS: ` line reads as
+    /// the delta's `rust.osLine`. A text with no such line, or two, or a line the delta would not change,
+    /// is an error, so a stale delta cannot hide.
+    fn expected_os_line(&self, id: &str, text: String) -> String {
+        let Some(d) = self.os_release_unquoted(id) else {
+            return text;
+        };
+        let os_line = d
+            .rust
+            .as_ref()
+            .and_then(|r| r["osLine"].as_str())
+            .unwrap_or_else(|| panic!("{id}: the {OS_RELEASE_UNQUOTED} delta needs a rust.osLine"));
+        let at: Vec<usize> = text
+            .split('\n')
+            .enumerate()
+            .filter(|(_, line)| line.starts_with("OS: "))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(
+            at.len(),
+            1,
+            "{id}: the recorded text needs exactly one `OS: ` line: {text:?}"
+        );
+        let mut lines: Vec<&str> = text.split('\n').collect();
+        assert_ne!(
+            lines[at[0]], os_line,
+            "{id}: the {OS_RELEASE_UNQUOTED} delta rewrites nothing in the text"
+        );
+        lines[at[0]] = os_line;
+        lines.join(
+            "
+",
+        )
     }
 
     /// The delta of `kind` (a version-probe one), marked used.
@@ -167,10 +248,70 @@ impl Deltas {
         &self.entries[at]
     }
 
+    /// The recorded text with the `gpu-field-unknown` delta applied: on an `IDs:` line the TS's ` SD=undefined`
+    /// and ` SV=undefined`, and a `Driver:` line that is exactly `undefined`, read as the delta's word. The
+    /// delta is marked used only when it rewrote a line.
+    fn expected_text(&self, want: &str) -> String {
+        let at = self
+            .entries
+            .iter()
+            .position(|d| d.kind == GPU_FIELD_UNKNOWN)
+            .unwrap_or_else(|| panic!("deltas.json has no {GPU_FIELD_UNKNOWN} delta"));
+        let word = self.entries[at]
+            .rust
+            .as_ref()
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("the {GPU_FIELD_UNKNOWN} delta needs a rust word"));
+        let mut changed = false;
+        let lines: Vec<String> = want
+            .split('\n')
+            .map(|line| {
+                let rewritten = if line.starts_with("    IDs: D=") {
+                    line.replace(" SD=undefined", &format!(" SD={word}"))
+                        .replace(" SV=undefined", &format!(" SV={word}"))
+                } else if line == "    Driver: undefined" {
+                    format!("    Driver: {word}")
+                } else {
+                    line.to_string()
+                };
+                changed |= rewritten != line;
+                rewritten
+            })
+            .collect();
+        if changed {
+            self.used.lock().unwrap().insert(at);
+        }
+        lines.join("\n")
+    }
+
     /// What the golden says the case's `file` holds, with its documented delta applied.
     fn expected(&self, id: &str, file: &str, want: Value) -> Value {
         match self.find(id, file) {
-            Some(d) if d.kind == "replace" => d.rust.clone().expect("replace needs rust"),
+            Some(d) if d.kind == "replace" || d.kind == SPAWN_FAILURE_FALLS_BACK => {
+                d.rust.clone().expect("replace needs rust")
+            }
+            Some(d) if d.kind == OS_RELEASE_UNQUOTED => {
+                // Only `systemInfo.OS` is the Rust's; every other key stays as recorded.
+                let mut want = want;
+                let os = d
+                    .rust
+                    .as_ref()
+                    .and_then(|r| r.get("OS"))
+                    .filter(|os| os.is_object())
+                    .unwrap_or_else(|| {
+                        panic!("{id}: the {OS_RELEASE_UNQUOTED} delta needs a rust.OS object")
+                    });
+                let slot = want
+                    .get_mut("systemInfo")
+                    .and_then(|info| info.get_mut("OS"))
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{id}: the {OS_RELEASE_UNQUOTED} delta needs a recorded systemInfo.OS"
+                        )
+                    });
+                *slot = os.clone();
+                want
+            }
             Some(d) => {
                 // `env-inherited`: the spawns of the listed programs add their variables to the
                 // inherited environment instead of replacing it.
@@ -738,7 +879,25 @@ fn caches_of(ctx: &InfoCtx) -> Value {
 fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
     let id = case["id"].as_str().expect("case id");
     let dir = fixtures().join("expected").join(id);
-    let scenario = &case["scenario"];
+    let recorded = &case["scenario"];
+    // A probe that could not start no longer ends the read: answer the probes the TS never reached.
+    let falls_back = deltas.falls_back(id);
+    let mut scenario_with_scripts = recorded.clone();
+    if let Some(d) = falls_back {
+        for (key, script) in d
+            .scripts
+            .as_ref()
+            .and_then(Value::as_object)
+            .expect("a spawn-failure-falls-back delta scripts the probes the TS never reached")
+        {
+            assert!(
+                recorded[key].is_null(),
+                "{id}: the delta scripts {key}, which the TS recorded"
+            );
+            scenario_with_scripts[key] = script.clone();
+        }
+    }
+    let scenario = &scenario_with_scripts;
     let machine = Machine::of(scenario);
     let home_text = machine.home.root().to_string_lossy().into_owned();
     let caches_before = caches_of(&machine.ctx);
@@ -761,13 +920,32 @@ fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
         ));
     }
 
+    // Every successful read: no OS name or version keeps an enclosing quote (the os-release rule).
+    if let Ok(info) = &outcome {
+        for key in ["name", "version"] {
+            if let Some(value) = info.to_value()["OS"][key].as_str() {
+                if value.starts_with(['"', '\'']) || value.ends_with(['"', '\'']) {
+                    failures.push(format!(
+                        "{id}: the OS {key} keeps an enclosing quote: {value:?}"
+                    ));
+                }
+            }
+        }
+    }
+
     // The text the clipboard gets, for a read that succeeded.
     let want_text = read_json(&dir.join("text.json"));
     if let (Ok(info), Some(text)) = (&outcome, want_text["text"].as_str()) {
         let got_text = format_system_info(info, machine.platform);
+        let text = deltas.expected_os_line(id, deltas.expected_text(text));
         if got_text != text {
             failures.push(format!(
                 "{id}: text.json\n  want {text:?}\n  got  {got_text:?}"
+            ));
+        }
+        if got_text.contains("undefined") {
+            failures.push(format!(
+                "{id}: the formatted text printed a missing value: {got_text:?}"
             ));
         }
     }
@@ -802,15 +980,17 @@ fn run_case(case: &Value, deltas: &Deltas) -> Vec<String> {
         ));
     }
 
+    let mut recorded_spawns = read_json(&dir.join("spawns.json"));
+    if let Some(d) = falls_back {
+        recorded_spawns
+            .as_array_mut()
+            .expect("spawns.json is an array")
+            .extend(d.spawns.iter().cloned());
+    }
     let want_spawns = deltas.expected(
         id,
         "spawns.json",
-        expected_spawns(
-            &read_json(&dir.join("spawns.json")),
-            deltas,
-            &home_text,
-            scenario,
-        ),
+        expected_spawns(&recorded_spawns, deltas, &home_text, scenario),
     );
     let got_spawns = Value::Array(machine.runner.spawns().iter().map(spawn_shape).collect());
     if want_spawns != got_spawns {
@@ -1076,6 +1256,41 @@ fn every_case_has_an_expected_folder_and_every_kind_is_handled() {
             "{id}: the kind {kind} is not handled"
         );
     }
+}
+
+/// A `vm_stat` that cannot start has no golden of its own (the TS goldens record a `sysctl` spawn failure
+/// only), so this builds the scenario from the macOS timeout case: `sysctl` answers 16384 and `vm_stat`
+/// throws. The read answers zero used memory with the one fixed note, and spawns nothing unscripted.
+#[test]
+fn a_vm_stat_that_cannot_start_falls_back_to_zero_used_memory_with_one_warning() {
+    let cases = read_json(&fixtures().join("cases.json"));
+    let case = cases
+        .as_array()
+        .expect("cases.json is an array")
+        .iter()
+        .find(|c| {
+            c["id"]
+                == "system-information-probes-spawn-through-the-runner-macos-sysctl-then-vm-stat-timeout-falls-back-to-defaults"
+        })
+        .expect("the macOS timeout case");
+    let mut scenario = case["scenario"].clone();
+    scenario["sysctl"] = json!({ "stdout": "16384
+" });
+    scenario["vmStat"] = json!({ "throws": "spawn vm_stat ENOENT" });
+    let machine = Machine::of(&scenario);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let info = runtime
+        .block_on(machine.read())
+        .expect("a vm_stat that cannot start does not fail the read");
+    assert_eq!(info.probe.memory.total, 34_359_738_368);
+    assert_eq!(info.probe.memory.used, 0);
+    assert_eq!(
+        *machine.lines.0.lock().unwrap(),
+        vec!["Could not read memory: vm_stat missing or failed".to_string()]
+    );
+    assert!(machine.runner.unscripted().is_empty());
 }
 
 #[test]

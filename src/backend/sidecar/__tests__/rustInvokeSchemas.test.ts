@@ -45,7 +45,8 @@ import {
   RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
-  RUST_STEAMLIB_UPDATE_SET_ESTIMATE
+  RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+  RUST_WINDOWS_SHELL_FOLDER_READ
 } from 'common/types/sidecarTransport'
 
 const fixture = (name: string): Record<string, unknown> =>
@@ -116,7 +117,8 @@ describe('rustInvokeArgs', () => {
     // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* owner channels (the sixteen of the plan and
     // steamlib_update_needs_pics, which 89-10 added for 89-19's batched PICS shim).
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, read through the sink).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(239)
+    // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(240)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -371,6 +373,20 @@ describe('rustInvokeArgs', () => {
       [game, game]
     ]) {
       expect(exist.safeParse(bad).success).toBe(false)
+    }
+  })
+
+  it('accepts only the two readable shell folders and rejects drift (quick 261128-7wv)', () => {
+    const read = rustInvokeArgs[RUST_WINDOWS_SHELL_FOLDER_READ]
+    expect(read.safeParse([{ name: 'Desktop' }]).success).toBe(true)
+    expect(read.safeParse([{ name: 'Personal' }]).success).toBe(true)
+    for (const bad of [
+      [{ name: 'Startup' }],
+      [{ name: 'Desktop', extra: 1 }],
+      [{}],
+      []
+    ]) {
+      expect(read.safeParse(bad).success).toBe(false)
     }
   })
 

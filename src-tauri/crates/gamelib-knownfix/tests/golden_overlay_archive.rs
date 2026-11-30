@@ -413,6 +413,7 @@ fn every_rejection_the_goldens_record_is_a_message_of_the_reader() {
         "overlay archive: unexpected path:",
         "overlay archive: duplicate path:",
         "overlay archive: entry larger than expected:",
+        "overlay archive: entry smaller than expected:",
         "overlay archive: truncated data for",
         "overlay archive: missing expected path:",
         "overlay archive: absolute path:",

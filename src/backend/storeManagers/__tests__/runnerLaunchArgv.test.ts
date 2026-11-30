@@ -175,7 +175,6 @@ describe('legendary launch argv: known-fix launchArgs (quick 261029-mbl)', () =>
 
 describe('nile launch argv: passthrough args sit after `--`', () => {
   const base = {
-    exeOverrideFlag: [],
     wineFlag: ['--wrapper', 'gamemoderun'],
     launchArgumentArgs: '',
     launcherArgs: '-userarg',
@@ -212,7 +211,6 @@ describe('nile launch argv: passthrough args sit after `--`', () => {
 
 describe('nile launch argv: known-fix launchArgs (quick 261029-mbl)', () => {
   const base = {
-    exeOverrideFlag: [],
     wineFlag: [],
     launchArgumentArgs: '',
     launcherArgs: '-userarg',

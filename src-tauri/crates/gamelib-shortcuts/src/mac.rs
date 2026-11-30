@@ -170,7 +170,7 @@ pub fn write_mac_app(
     shell_exe: &Path,
     icon_png: Option<&Path>,
 ) -> Result<MacAppWritten, MacAppRefused> {
-    let (_, menu) = shortcut_files(Platform::Mac, paths, title, None);
+    let (_, menu) = shortcut_files(Platform::Mac, paths, title, app_name, None);
     let bundle = menu.ok_or_else(|| MacAppRefused::Io("no Applications path".to_string()))?;
     let resources = bundle.join("Contents").join("Resources");
     let macos = bundle.join("Contents").join("MacOS");

@@ -49,9 +49,10 @@ pub struct GlobalFacts {
 }
 
 /// What the funnel needs to know about a game before it launches (`launch_facts`): the TS `getGameInfo()` and
-/// `getSettings()` answers as JSON the funnel reads by key, whether the game is native, the game config's
-/// `verboseLogs` (a different store from `settings`, so it is its own field: D-20 candidate), the global
-/// settings and whether this process was started without a window (`isCLINoGui`).
+/// `getSettings()` answers as JSON the funnel reads by key, whether the game is native, the global settings and
+/// whether this process was started without a window (`isCLINoGui`). The game's settings own `verboseLogs` (quick
+/// 261128-dtd), where the TS also read it from the game config store and let that read decide the per-game log
+/// (D-20, recorded by 88.3-01).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LaunchFacts {
@@ -59,8 +60,6 @@ pub struct LaunchFacts {
     pub settings: Value,
     #[serde(default)]
     pub is_native: bool,
-    #[serde(default)]
-    pub verbose_logs: bool,
     #[serde(default)]
     pub global: GlobalFacts,
     #[serde(default)]
@@ -147,8 +146,7 @@ pub trait ManagerHooks: Send + Sync {
         app_name: &str,
     ) -> BoxFuture<Result<(), HookError>>;
 
-    /// What the funnel reads before a launch (`getGameInfo`, `getSettings`, `isNative`, the game config's
-    /// `verboseLogs`, the global settings). Unavailable unless an implementation answers it.
+    /// What the funnel reads before a launch (`getGameInfo`, `getSettings`, `isNative`, the global settings). Unavailable unless an implementation answers it.
     fn launch_facts(
         &self,
         _runner: RunnerName,
@@ -309,6 +307,8 @@ pub mod testing {
         sync_saves: Result<(), String>,
         presence_defined: bool,
         persist_defined: bool,
+        /// What a defined `persistBottleWineVersion` answers once its call and event are recorded.
+        persist_reply: Result<(), HookError>,
         update_gog: Result<(), String>,
         wine_write: Result<(), HookError>,
         /// The title the TS handler's own lines carry.
@@ -331,6 +331,7 @@ pub mod testing {
                 sync_saves: Ok(()),
                 presence_defined: false,
                 persist_defined: false,
+                persist_reply: Ok(()),
                 update_gog: Ok(()),
                 wine_write: Ok(()),
                 line_title: String::new(),
@@ -412,6 +413,16 @@ pub mod testing {
         /// The store defines `persistBottleWineVersion` (the Steam store does).
         pub fn with_persist_bottle_wine_version(mut self, defined: bool) -> RecordingHooks {
             self.persist_defined = defined;
+            self
+        }
+
+        /// The defined `persistBottleWineVersion` answers `reply` once its call and hook event are recorded, and an
+        /// `Err` is the fixed word of a TS call that threw (quick 261128-dt7).
+        pub fn with_persist_bottle_wine_version_reply(
+            mut self,
+            reply: Result<(), HookError>,
+        ) -> RecordingHooks {
+            self.persist_reply = reply;
             self
         }
 
@@ -667,7 +678,7 @@ pub mod testing {
             });
             let answer = if self.persist_defined {
                 self.hook_event("persistBottleWineVersion", runner.as_str(), vec![wine]);
-                Ok(())
+                self.persist_reply
             } else {
                 Err(HookError("unavailable"))
             };

@@ -37,22 +37,13 @@ import { isMac, isLinux } from 'backend/constants/environment'
 import { downloadSetupPayload } from './setupDownloads'
 import { STEAM_DOWNLOAD_URL, STEAM_SETUP_EXE_URL } from './constants'
 import { NUMERIC_APP_ID } from './gameConstants'
+import { toPowerShellLiteral } from 'backend/utils/powershellLiteral'
 
 // Shown to the user after the frontend's "Steam setup could not start: " prefix;
 // the exit code and stderr detail go to the log instead.
 const WINDOWS_LAUNCH_FAILED =
   'The Steam installer did not open (administrator permission was declined or the launch failed)'
 const MAC_LAUNCH_FAILED = 'The Steam installer disk image did not open'
-
-/**
- * Wraps a string as a PowerShell single-quoted literal. Nothing inside is
- * interpolated, and doubling every apostrophe means the value can neither
- * close the literal early nor split into several arguments (a Windows
- * username may contain a space or an apostrophe).
- */
-function toPowerShellLiteral(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`
-}
 
 // Not exported (this and EnsureSteamClientReadyResult, StartGuidedInstallStatus and
 // StartGuidedInstallResult below): verified to have no importer anywhere -- not in any
@@ -268,6 +259,7 @@ export async function startGuidedClientInstall(
             '-NonInteractive',
             'Start-Process',
             '-FilePath',
+            // A Windows username may hold a space or a quote character, so the path is one literal.
             toPowerShellLiteral(destPath),
             '-Verb',
             'RunAs',

@@ -431,7 +431,7 @@
       ],
       "runnerPath": "/opt/legendary"
     },
-    "output": "/opt/legendary auth --code <redacted> --code <redacted>"
+    "output": "/opt/legendary auth --code <redacted> --code second-synth"
   },
   {
     "name": "redact-ps-repeated-flag",
@@ -448,7 +448,7 @@
       ],
       "runnerPath": "powershell"
     },
-    "output": "powershell -NoProfile Start-Process \"`\"/opt/legendary`\"\" -Wait -NoNewWindow -ArgumentList \"`\"auth`\"\",\"`\"--code`\"\",\"`\"<redacted>`\"\",\"`\"--code`\"\",\"`\"<redacted>`\"\""
+    "output": "powershell -NoProfile Start-Process \"`\"/opt/legendary`\"\" -Wait -NoNewWindow -ArgumentList \"`\"auth`\"\",\"`\"--code`\"\",\"`\"<redacted>`\"\",\"`\"--code`\"\",\"`\"second-synth`\"\""
   },
   {
     "name": "redact-env-equal-value-skipped",

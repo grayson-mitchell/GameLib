@@ -122,7 +122,7 @@ const nileDeps = {
   }
 } as unknown as Parameters<typeof nileSetup>[0]
 
-const runners: Array<[string, (a: string) => Promise<void>]> = [
+const runners: Array<[string, (a: string) => Promise<unknown>]> = [
   ['gog', (a) => gogSetup(gogDeps, a)],
   ['nile', (a) => nileSetup(nileDeps, a)]
 ]

@@ -10,14 +10,11 @@
 //! in `golden/epic_status/deltas.json`); a request error here is a [`gamelib_engine::fetch::FetchError`]
 //! category and nothing else, and the status URL is never in a line.
 //!
-//! Recorded quirk kept as the TS has it (D-20, filed by 88.1-02): only the literal status `major` counts as
-//! offline (the status page says `major_outage`).
-//!
-//! One deliberate change against the TS: a service the page does not list (no component of that name, an empty
-//! list, or a `components` string) is an unknown status. The TS showed the offline notification and then
-//! answered online; Rust shows no notification, logs one fixed-text warning naming the service and answers
-//! online. It is the delta `epic-status-unlisted-service-is-unknown` in `golden/epic_status/deltas.json`
-//! (quick 261128-twz).
+//! Recorded quirks (D-20, todos filed by 88.1-02), both fixed by quick 261129-21o and each recorded in
+//! `golden/epic_status/deltas.json`: the TS counted only the literal status `major` as offline where the
+//! status page says `major_outage` (`epic-status-major-outage-is-offline`), and a service the page does not
+//! list showed the offline notification and then answered online (`epic-status-absent-component-warns`: now
+//! online, no notification, one fixed warning).
 
 use std::time::Duration;
 
@@ -34,6 +31,13 @@ const ACCEPT: &str = "application/json, text/plain, */*";
 
 /// The shared axios client's timeout (`axiosClient`), connect and body together.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The component statuses that count as offline. The components endpoint's API page
+/// (`status.epicgames.com/api/v2`, read 2026-11-29) lists the statuses as `operational`,
+/// `degraded_performance`, `partial_outage` and `major_outage`; only `major_outage` is an outage a launch,
+/// install or update should stop for. `major` is kept only for the recorded goldens, which drive the offline
+/// branch with it; no live response sends it (it is a page-level `status.indicator` word).
+pub const OFFLINE_STATUSES: [&str; 2] = ["major_outage", "major"];
 
 /// The services the status page lists that a launch or an install asks about (`type` of the TS).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -110,20 +114,27 @@ impl From<FetchError> for StatusFailure {
     }
 }
 
-/// What the decision called back: the notification, the unreachable warning, the unlisted-service warning or
-/// the error line.
+/// What the TS decision called back: the notification, the unreachable warning or the error line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Callback {
     /// `deps.notify()`.
     Notify,
-    /// The status page lists no component named the service, so its status is unknown (the delta
-    /// `epic-status-unlisted-service-is-unknown`, quick 261128-twz). The caller logs one fixed-text warning
-    /// and shows nothing. The TS has no such callback: it called `notify` here.
-    Unlisted,
     /// `deps.onUnreachable(error)`.
     Unreachable,
     /// `deps.onError(error)`, with the category the fixed-text line names.
     Error(String),
+    /// The page lists no component for the asked service. No TS callback corresponds to it: the TS called
+    /// `notify`, and Rust logs one fixed warning ([`absent_line`]) instead.
+    Absent,
+}
+
+/// The one line logged when the status page lists no component for `service`: one of three fixed lines, never
+/// the URL and nothing from the response (prohibition 1).
+pub fn absent_line(service: EpicService) -> String {
+    format!(
+        "The Epic status page does not list {}, treating it as online",
+        service.name()
+    )
 }
 
 /// The answer of [`check_epic_service_offline`]: whether Epic is offline and the one callback it made.
@@ -160,11 +171,10 @@ pub fn check_epic_service_offline(
             offline,
             callback: offline.then_some(Callback::Notify),
         },
-        // The component is not listed, so the status is unknown: no notification, one fixed warning, online.
-        // The TS notified here (delta `epic-status-unlisted-service-is-unknown`, quick 261128-twz).
+        // The component is not listed: online, no notification, one fixed warning (the TS notified).
         Some(Decision::Absent) => Check {
             offline: false,
-            callback: Some(Callback::Unlisted),
+            callback: Some(Callback::Absent),
         },
         // `data.components` is not iterable, or a listed entry cannot be destructured: a TypeError.
         None => Check {
@@ -175,9 +185,9 @@ pub fn check_epic_service_offline(
 }
 
 enum Decision {
-    /// The first component named `service` was found; `offline` is its status being `major`.
+    /// The first component named `service` was found; `offline` is its status being in [`OFFLINE_STATUSES`].
     Found { offline: bool },
-    /// No component carries the name (or no entry has a `name`), or `components` is a string.
+    /// No component carries the name.
     Absent,
 }
 
@@ -199,7 +209,10 @@ fn decide(data: &Value, service: EpicService) -> Option<Decision> {
             continue;
         };
         if object.get("name").and_then(Value::as_str) == Some(service.name()) {
-            let offline = object.get("status").and_then(Value::as_str) == Some("major");
+            let offline = object
+                .get("status")
+                .and_then(Value::as_str)
+                .is_some_and(|status| OFFLINE_STATUSES.contains(&status));
             return Some(Decision::Found { offline });
         }
     }
@@ -234,9 +247,10 @@ fn log_error(ctx: &LaunchCtx, line: &str) {
 }
 
 /// `isEpicServiceOffline`: `true` when the app is not online (no request is made), when the page says the
-/// service is `major`, or when the page cannot be reached at all. Only a listed `major` shows the
-/// notification (`EngineUi::notify`); a service the page does not list answers online with one fixed-text
-/// warning, and an HTTP error or an unreadable body answers online with one fixed-text error line.
+/// service is `major_outage` (or the recorded `major`), or when the page cannot be reached at all. An offline
+/// answer from the page shows the notification (`EngineUi::notify`); an HTTP error or an unreadable body
+/// answers online with one fixed-text error line. A page that lists no component for `service` answers online
+/// with one fixed warning ([`absent_line`]) and no notification.
 pub async fn epic_service_offline(ctx: &LaunchCtx, service: EpicService) -> bool {
     if !ctx.engine.is_online() {
         return true;
@@ -246,17 +260,11 @@ pub async fn epic_service_offline(ctx: &LaunchCtx, service: EpicService) -> bool
     match &check.callback {
         None => {}
         Some(Callback::Notify) => notify(ctx, service),
-        Some(Callback::Unlisted) => log_warn(
-            ctx,
-            &format!(
-                "Epic status page does not list {}, treating it as online for this launch/install check",
-                service.name()
-            ),
-        ),
         Some(Callback::Unreachable) => log_warn(
             ctx,
             "Could not reach the Epic status page, treating Epic as offline for this launch/install check",
         ),
+        Some(Callback::Absent) => log_warn(ctx, &absent_line(service)),
         Some(Callback::Error(category)) => log_error(
             ctx,
             &format!("Failed to get epic service status with {category}"),
@@ -314,16 +322,25 @@ mod tests {
     }
 
     #[test]
-    fn only_the_literal_major_is_offline_and_it_notifies() {
-        let data = components(json!([{"name": "Epic Games Store", "status": "major"}]));
-        assert_eq!(
-            check(&data, EpicService::EpicGamesStore),
-            Check {
-                offline: true,
-                callback: Some(Callback::Notify)
-            }
-        );
-        for status in ["operational", "major_outage", "partial_outage", ""] {
+    fn major_outage_and_the_recorded_major_are_offline_and_notify() {
+        for status in ["major_outage", "major"] {
+            let data = components(json!([{"name": "Epic Games Store", "status": status}]));
+            assert_eq!(
+                check(&data, EpicService::EpicGamesStore),
+                Check {
+                    offline: true,
+                    callback: Some(Callback::Notify)
+                },
+                "{status}"
+            );
+        }
+        for status in [
+            "operational",
+            "degraded_performance",
+            "partial_outage",
+            "under_maintenance",
+            "",
+        ] {
             let data = components(json!([{"name": "Epic Games Store", "status": status}]));
             assert_eq!(
                 check(&data, EpicService::EpicGamesStore),
@@ -337,38 +354,38 @@ mod tests {
     }
 
     #[test]
-    fn a_service_the_page_does_not_list_is_unknown_and_answers_online() {
-        let unlisted = Check {
-            offline: false,
-            callback: Some(Callback::Unlisted),
-        };
-        let cases = [
-            (
-                "other services only",
-                components(json!([{"name": "Other", "status": "major"}])),
-                EpicService::EpicGamesStore,
-            ),
-            (
-                "an empty list",
-                components(json!([])),
-                EpicService::EpicGamesStore,
-            ),
-            (
-                "a components string",
-                components(json!("Epic Games Store")),
-                EpicService::EpicGamesStore,
-            ),
-            (
-                "another service listed as major",
-                components(json!([
-                    {"name": "Epic Games Store", "status": "major"},
-                    {"name": "Rocket League", "status": "major"}
-                ])),
-                EpicService::Fortnite,
-            ),
-        ];
-        for (what, data, service) in cases {
-            assert_eq!(check(&data, service), unlisted, "{what}");
+    fn a_service_the_page_does_not_list_answers_online_with_the_absent_warning() {
+        for data in [
+            components(json!([{"name": "Other", "status": "major_outage"}])),
+            components(json!([])),
+            json!({"components": "text"}),
+        ] {
+            assert_eq!(
+                check(&data, EpicService::EpicGamesStore),
+                Check {
+                    offline: false,
+                    callback: Some(Callback::Absent)
+                },
+                "{data}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_absent_line_names_the_service_and_never_a_url() {
+        assert_eq!(
+            absent_line(EpicService::Fortnite),
+            "The Epic status page does not list Fortnite, treating it as online"
+        );
+        for service in [
+            EpicService::EpicGamesStore,
+            EpicService::Fortnite,
+            EpicService::RocketLeague,
+        ] {
+            let line = absent_line(service);
+            for word in ["http", "://", "epicgames"] {
+                assert!(!line.contains(word), "{line}");
+            }
         }
     }
 

@@ -18,9 +18,10 @@ use crate::runner::RunnerName;
 /// The index of the "Yes" button, the one destructive answer.
 const YES: usize = 1;
 
-/// The dialog title: the manager's title for the game, the app name when the hook fails, is absent or
-/// answers an empty string (`resolveTitleForGame`: an empty title counts as absent).
-async fn title_for(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) -> String {
+/// The title a notice or dialog names a game by (`resolveTitleForGame`), shared by the force-uninstall dialog and the
+/// funnel's join notice (quick 261128-dtf): the manager's title for the game, the app name when there are no hooks,
+/// when the hook fails or when it answers an empty string (an empty title counts as absent).
+pub(crate) async fn title_for(ctx: &LaunchCtx, runner: RunnerName, app_name: &str) -> String {
     let Some(hooks) = &ctx.hooks else {
         return app_name.to_string();
     };
@@ -51,7 +52,7 @@ pub async fn ask_force_uninstall(
         i18n.t("box.no", "No", &none),
         i18n.t("box.yes", "Yes", &none),
     ];
-    let answer = dialogs::ask(ctx, &title, &message, &buttons);
+    let answer = dialogs::ask(ctx, &title, &message, &buttons).await;
     if answer == Some(YES) {
         if let Some(hooks) = &ctx.hooks {
             if hooks.force_uninstall(runner, app_name).await.is_err() {

@@ -81,15 +81,13 @@ export async function answerFunnelHook(
       const gameInfo = game.getGameInfo()
       const settings = await game.getSettings()
       const isNative = game.isNative()
-      // The per-game config is a different store from `settings`, read separately as the TS did.
-      const verboseLogs = (await deps.gameConfigs.get(appName).getSettings())
-        .verboseLogs
+      // The game's settings own the verbose-logs switch (quick 261128-dtd): the funnel reads it from `settings`. A
+      // second store would be a second read of the global settings too, because the game config's `getSettings` merges them.
       const global = deps.config.getSettings()
       return {
         gameInfo,
         settings,
         isNative,
-        verboseLogs: Boolean(verboseLogs),
         global: {
           minimizeOnLaunch: Boolean(global.minimizeOnLaunch),
           noTrayIcon: Boolean(global.noTrayIcon),

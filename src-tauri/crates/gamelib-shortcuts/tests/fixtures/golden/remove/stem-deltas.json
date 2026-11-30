@@ -1,0 +1,5 @@
+{
+  "darwin-created-both-reserved-con": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name (see golden/paths/deltas.json); the TS wrote a stem-less name, so two such games shared one file; this case replays with that name renamed in its recorded paths, and every other byte is the TS's.",
+  "linux-created-both-reserved-con": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name (see golden/paths/deltas.json); the TS wrote a stem-less name, so two such games shared one file; this case replays with that name renamed in its recorded paths, and every other byte is the TS's.",
+  "win32-created-both-reserved-con": "quick 261129-cn1: a title that sanitizes to nothing names its shortcut files by the sanitized app name (see golden/paths/deltas.json); the TS wrote a stem-less name, so two such games shared one file; this case replays with that name renamed in its recorded paths, and every other byte is the TS's."
+}

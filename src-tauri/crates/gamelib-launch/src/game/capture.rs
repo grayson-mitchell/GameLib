@@ -1,7 +1,8 @@
 //! The private capture file a game's stdout and stderr go to, and the tailer that reads it (D-29, the
 //! D-30 interim).
 //!
-//! The file is `<app_folder>/launches/<runner>-<safe appName>-<hash>.out` ([`launch_file_stem`]), created by GameLib (mode 0600 on unix) and
+//! The file is `<app_folder>/launches/<runner>-<safe appName>-<hash>.out` ([`launch_file_stem`]), created by GameLib
+//! (mode 0600 on unix, in a `launches` folder made through `record::ensure_dir`: 0700 on unix, a symlink refused) and
 //! truncated before the game is spawned. The game's two streams share the one file, so a chunk read from
 //! it cannot be told apart by pipe: the runner reports every chunk as stdout.
 //!
@@ -22,6 +23,8 @@ use gamelib_log::{Level, Prefix};
 
 use crate::ctx::LaunchCtx;
 use crate::runner::RunnerName;
+
+use super::record::{ensure_dir, RecordError};
 
 /// How often the tailer looks for growth when the last read found none.
 pub const TAIL_POLL: Duration = Duration::from_millis(100);
@@ -131,11 +134,22 @@ pub fn discard_capture(ctx: &LaunchCtx, path: &Path) {
     }
 }
 
+/// The `io::Error` a refused folder is reported as: its own kind for an I/O failure, `AlreadyExists` for a
+/// symlink or another non-directory where the folder belongs (the kind a regular file there gives too).
+fn folder_error(e: RecordError) -> io::Error {
+    match e {
+        RecordError::Io(kind) => io::Error::from(kind),
+        _ => io::Error::from(io::ErrorKind::AlreadyExists),
+    }
+}
+
 /// Creates the capture file's folder and the file itself, empty: an earlier run's output is truncated away
-/// before the game is spawned, and on unix the file is readable by its owner only.
+/// before the game is spawned, and on unix the file is readable by its owner only. The folder is made through
+/// [`ensure_dir`] (0700 on unix, a symlink refused), so it is the same whether this file or the record is
+/// written first.
 pub fn create_capture(path: &Path) -> io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        ensure_dir(parent).map_err(folder_error)?;
     }
     let mut options = std::fs::OpenOptions::new();
     options.create(true).write(true).truncate(true);
@@ -505,6 +519,67 @@ mod tests {
         assert_eq!(std::fs::read(&path).expect("read"), b"");
         let mode = std::fs::metadata(&path).expect("meta").permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn a_capture_file_made_first_makes_its_folder_and_on_unix_the_folder_is_0700() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let launches = dir.path().join("launches");
+        let path = launches.join("gog-x.out");
+        create_capture(&path).expect("create");
+        assert!(launches.is_dir());
+        assert_eq!(std::fs::read(&path).expect("read"), b"");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&launches)
+                .expect("meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_launches_folder_is_refused_and_nothing_is_written_through_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let elsewhere = tempfile::tempdir().expect("elsewhere");
+        std::fs::set_permissions(elsewhere.path(), std::fs::Permissions::from_mode(0o755))
+            .expect("chmod");
+        let app = tempfile::tempdir().expect("app");
+        std::os::unix::fs::symlink(elsewhere.path(), app.path().join("launches")).expect("link");
+        let path = app.path().join("launches").join("gog-x.out");
+        let err = create_capture(&path).expect_err("refused");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            std::fs::read_dir(elsewhere.path())
+                .expect("elsewhere")
+                .count(),
+            0
+        );
+        // The tighten never acts through a link: the target keeps its own mode.
+        let mode = std::fs::metadata(elsewhere.path())
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_0755_launches_folder_is_tightened_to_0700_by_the_capture_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let app = tempfile::tempdir().expect("app");
+        let launches = app.path().join("launches");
+        std::fs::create_dir(&launches).expect("launches");
+        std::fs::set_permissions(&launches, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        create_capture(&launches.join("gog-x.out")).expect("create");
+        let mode = std::fs::metadata(&launches)
+            .expect("meta")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[tokio::test]

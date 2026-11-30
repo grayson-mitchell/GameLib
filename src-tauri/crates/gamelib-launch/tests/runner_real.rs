@@ -1,7 +1,7 @@
 //! The runner against real children (88.2-07), the Rust twins of the four `Layer-2: real children` tests of
 //! `commandRunner.test.ts` plus the cases the scripted replay cannot show: a real exit code, a real signal,
-//! each stream answered as its raw text trimmed once, an abort that kills the child's whole group, and a 60-read
-//! transcript answered whole however the pipe cut it.
+//! the trim-once result text, an abort that kills the child's whole group, a 60-read transcript kept whole, and
+//! a run past the byte window keeping exactly its last bytes.
 //!
 //! Every child runs through `SpecProcRunner` (a `SpawnClass::Helper` tokio child) on a fresh `FakeHome`
 //! environment, never the real profile. Unix only: the children are `/bin/sh` scripts.
@@ -23,7 +23,7 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{
     call_runner, run_abort, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
-use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink, WINDOW_BYTES};
 use gamelib_launch::runner::{RunnerErrors, RunnerName};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_proc::SpecProcRunner;
@@ -323,10 +323,8 @@ async fn a_child_ended_by_a_signal_is_an_error_naming_it() {
     );
 }
 
-// Each stream is its raw text trimmed once (quick 261128-spr): the newline between two lines is the
-// child's own, not a join of reads.
 #[tokio::test]
-async fn each_stream_is_its_raw_text_trimmed_once() {
+async fn each_stream_answers_its_text_as_written() {
     let rig = Rig::new("runner-real-join-");
     let script = "echo e1 >&2; sleep 0.3; echo e2 >&2; echo o1; sleep 0.3; echo o2";
     let observer = Observer::new();
@@ -339,10 +337,30 @@ async fn each_stream_is_its_raw_text_trimmed_once() {
     assert!(result.full_command.starts_with("/bin/sh -c "));
 }
 
-// A 60-line transcript is answered whole, however many reads the pipe cut it into: the window counts
-// bytes, so what the child printed is what the result holds.
+// A token a pipe cuts at a space keeps the space on each stream (quick 261129-adr): the window keeps each read
+// raw and the result trims the joined text once, so no space is lost and no newline is added.
 #[tokio::test]
-async fn every_line_of_a_sixty_line_transcript_is_answered_however_the_pipe_cut_it() {
+async fn a_token_split_across_two_reads_keeps_its_space_on_each_stream() {
+    let rig = Rig::new("runner-real-split-");
+    let script = r#"printf '{"title": "Alpha '; printf 'err ' >&2; sleep 0.3; printf 'Game"}\n'; printf 'tail\n' >&2"#;
+    let observer = Observer::new();
+    let result = rig
+        .run(rig.args(script, "real-split", true), observer.clone())
+        .await;
+    assert_eq!(result.error, None, "{result:?}");
+    assert!(
+        observer.stdout_chunks().len() >= 2,
+        "the reply was read in one chunk: {:?}",
+        observer.stdout_chunks()
+    );
+    assert_eq!(result.stdout, r#"{"title": "Alpha Game"}"#);
+    assert_eq!(result.stderr, "err tail");
+}
+
+// A 60-read transcript keeps every line (quick 261129-adt: the window counts bytes, and 60 short lines are far
+// under it), whatever number of reads the pipe made: what the observer saw, all of it, is what the result holds.
+#[tokio::test]
+async fn a_sixty_read_transcript_keeps_every_line_whatever_the_reads() {
     let rig = Rig::new("runner-real-window-");
     let script = "i=1; while [ $i -le 60 ]; do echo line$i; sleep 0.05; i=$((i+1)); done";
     let observer = Observer::new();
@@ -350,9 +368,36 @@ async fn every_line_of_a_sixty_line_transcript_is_answered_however_the_pipe_cut_
         .run(rig.args(script, "real-window", true), observer.clone())
         .await;
     assert_eq!(result.error, None, "{result:?}");
-    assert!(!observer.stdout_chunks().is_empty());
-    let printed: Vec<String> = (1..=60).map(|i| format!("line{i}")).collect();
-    assert_eq!(result.stdout, printed.join("\n"));
+    let seen: String = observer.stdout_chunks().concat();
+    assert_eq!(result.stdout, seen.trim());
+    let written: String = (1..=60).map(|i| format!("line{i}\n")).collect();
+    assert_eq!(result.stdout, written.trim());
+    assert!(result.stdout.starts_with("line1\n") && result.stdout.ends_with("line60"));
+}
+
+// A run that writes past the byte window keeps exactly its last `WINDOW_BYTES`, whatever the reads cut
+// (quick 261129-adt). 7,000 lines of 81 bytes is 567,000 bytes, ASCII, so the cut is a plain offset.
+#[tokio::test]
+async fn a_run_past_the_byte_window_keeps_its_last_bytes_whatever_the_reads() {
+    let rig = Rig::new("runner-real-window-bytes-");
+    let script = r"i=0; while [ $i -lt 7000 ]; do printf '%080d\n' $i; i=$((i+1)); done";
+    let observer = Observer::new();
+    let result = rig
+        .run(
+            rig.args(script, "real-window-bytes", true),
+            observer.clone(),
+        )
+        .await;
+    assert_eq!(result.error, None, "{result:?}");
+    let seen: String = observer.stdout_chunks().concat();
+    assert_eq!(seen.len(), 7000 * 81);
+    let tail = &seen[seen.len() - WINDOW_BYTES..];
+    assert_eq!(result.stdout, tail.trim());
+    assert!(result.stdout.ends_with(&format!("{:080}", 6999)));
+    assert!(
+        !result.stdout.contains(&"0".repeat(80)),
+        "line 0 left the window"
+    );
 }
 
 #[tokio::test]

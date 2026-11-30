@@ -12,7 +12,9 @@
 //! the store failure (`Error: store unreadable`); Rust never carries a store's error text into `gamelib.log`
 //! (a path, an OS message: T-88.3-09), so the warning ends with the fixed word of the failed step (`store-read`,
 //! `store-write`, `push`). The replay reads the golden's text up to the colon and compares the rest as that word,
-//! and a test below proves the difference was applied by at least one vector.
+//! and a test below proves the difference was applied by at least one vector. A failed push after a kept write has
+//! its own head, `Runs for me: recorded the play session for <app>, but could not push it to the renderer: `, and
+//! is followed by the record's `info` line, which is compared as recorded (quick 261128-r54).
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -134,23 +136,37 @@ impl LaunchLogSink for VectorLog {
     }
 }
 
-/// The golden's output with the documented difference applied; `true` when it was.
+/// The golden's output with the documented difference applied; `true` when it was. Only a `warning` line is
+/// rewritten (a push failure is followed by the record's own `info` line, which stays verbatim).
 fn expected_record(vector: &Value) -> (Value, bool) {
     let input = &vector["input"];
     let mut output = vector["output"].clone();
-    let word = if input.get("getThrows").is_some() {
-        "store-read"
+    let app = input["appName"].as_str().unwrap();
+    let (head, word) = if input.get("getThrows").is_some() {
+        (
+            format!("Runs for me: could not record play session for {app}: "),
+            "store-read",
+        )
     } else if input.get("setThrows").is_some() {
-        "store-write"
+        (
+            format!("Runs for me: could not record play session for {app}: "),
+            "store-write",
+        )
     } else if input.get("pushThrows").is_some() {
-        "push"
+        (
+            format!(
+                "Runs for me: recorded the play session for {app}, but could not push it to the renderer: "
+            ),
+            "push",
+        )
     } else {
         return (output, false);
     };
-    let app = input["appName"].as_str().unwrap();
-    let head = format!("Runs for me: could not record play session for {app}: ");
     let mut applied = false;
     for line in output["logs"].as_array_mut().unwrap() {
+        if line["level"] != "warning" {
+            continue;
+        }
         let text = line["text"].as_str().unwrap();
         assert!(text.starts_with(&head), "{text}");
         line["text"] = json!(format!("{head}{word}"));
@@ -286,4 +302,67 @@ fn every_kind_of_vector_is_replayed_and_names_are_unique() {
     let names: std::collections::BTreeSet<&str> =
         all.iter().filter_map(|v| v["name"].as_str()).collect();
     assert_eq!(names.len(), all.len(), "a vector name is listed twice");
+}
+
+/// The `record-session` vectors, with their names, for the property tests below.
+fn record_outputs() -> Vec<(String, Value)> {
+    vectors()
+        .into_iter()
+        .filter(|v| v["kind"] == "record-session")
+        .map(|v| (v["name"].as_str().unwrap().to_string(), v["output"].clone()))
+        .collect()
+}
+
+#[test]
+fn a_record_reads_the_store_at_most_once_and_a_push_failure_keeps_the_write() {
+    let outputs = record_outputs();
+    assert!(!outputs.is_empty());
+    for (name, output) in &outputs {
+        assert!(output["reads"].as_array().unwrap().len() <= 1, "{name}");
+    }
+    let (_, pushed) = outputs
+        .iter()
+        .find(|(name, _)| {
+            name == "record-darwin-push-throws-after-the-write-is-logged-and-swallowed"
+        })
+        .expect("the push-throws vector");
+    assert_eq!(pushed["threw"], Value::Null);
+    assert_eq!(pushed["writes"].as_array().unwrap().len(), 1);
+    let levels: Vec<&str> = pushed["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| line["level"].as_str().unwrap())
+        .collect();
+    assert_eq!(levels, ["warning", "info"]);
+}
+
+fn has_digit_key(value: &Value) -> bool {
+    value.as_object().is_some_and(|map| {
+        map.keys()
+            .any(|key| key.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
+#[test]
+fn an_array_store_is_empty_and_no_index_key_is_written() {
+    let all = vectors();
+    let mut arrays = 0;
+    for vector in all.iter().filter(|v| v["kind"] == "map") {
+        if vector["input"]["games"].is_array() {
+            arrays += 1;
+            assert_eq!(vector["output"], json!({ "map": {} }), "{}", vector["name"]);
+        }
+    }
+    assert!(arrays >= 1, "no map vector holds an array");
+    for (name, output) in record_outputs() {
+        for write in output["writes"].as_array().unwrap() {
+            assert!(!has_digit_key(&write["value"]), "{name}");
+        }
+        for message in output["frontend"].as_array().unwrap() {
+            for arg in message["args"].as_array().unwrap() {
+                assert!(!has_digit_key(arg), "{name}");
+            }
+        }
+    }
 }

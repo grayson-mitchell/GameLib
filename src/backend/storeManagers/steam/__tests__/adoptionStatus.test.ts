@@ -15,6 +15,7 @@ import type { Clock } from 'backend/process/types'
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 import * as backendUtils from 'backend/utils'
 import {
+  RUST_INFO_RECENT_ADD,
   RUST_STEAM_WINDOW_RAISE,
   RUST_STEAMPOLL_ADOPTION_UNWATCH,
   RUST_STEAMPOLL_NEXT_NOTICE_SEQ,
@@ -32,7 +33,9 @@ import {
   pushSteamAdoptionStatus,
   restartSteamNowForAdoption
 } from '../adoptionStatus'
+import { dispatchSteamLaunch } from '../launchDispatch'
 import { MAC_STEAM_OFFLINE_OWED_FILE } from '../macSteamClient'
+import { STEAM_RESTART_FLIGHT_VALUE } from '../restartFlightValue'
 import type SteamGame from '../games'
 import type { PendingAdoptionRecord } from '../macSteamAdoption'
 
@@ -363,6 +366,37 @@ function harness(
   }
 }
 
+/**
+ * The Play's side of the same boot: the dispatch deps over the same flight table as the restart, with
+ * a game whose launch is `launch`. The recent-game write goes through the harness game's own
+ * `requestRustInvoke`, so it lands in `h.rust`.
+ */
+function playDeps(
+  h: Harness,
+  launch: jest.Mock
+): Parameters<typeof dispatchSteamLaunch>[0] {
+  return {
+    libraryManagers: {
+      steam: {
+        getGame: () => ({
+          launch,
+          getSettings: jest.fn().mockResolvedValue({}),
+          getGameInfo: () => ({
+            app_name: APP_ID,
+            title: 'Dota 2',
+            runner: 'steam'
+          })
+        })
+      }
+    },
+    notifications: { show: jest.fn() },
+    sendFrontendMessage: h.sendFrontendMessage,
+    requestRustInvoke: h.game.deps.requestRustInvoke,
+    stores: {},
+    appRuntime: { launchFlights: h.flights }
+  } as unknown as Parameters<typeof dispatchSteamLaunch>[0]
+}
+
 const notices = (h: Harness) =>
   h.sendFrontendMessage.mock.calls
     .filter((c) => c[0] === 'steamRequestNotice')
@@ -501,13 +535,66 @@ describe('restartSteamNowForAdoption (D-02)', () => {
     h.hold?.release()
     await expect(second).resolves.toBe('in-progress')
     await expect(first).resolves.toBe('relaunched')
-    // The flight resolves false: a joining Play records no recent game.
-    await expect(playResult).resolves.toBe(false)
+    // The restart settles its own value, never a launch's boolean, and a raw joiner runs no body and
+    // records no recent game (quick 261128-dtg).
+    await expect(playResult).resolves.toEqual(STEAM_RESTART_FLIGHT_VALUE)
     expect(play).not.toHaveBeenCalled()
     expect(onJoin).toHaveBeenCalledTimes(1)
     expect(
       h.openExternal.mock.calls.filter(([u]) => u === 'steam://exit')
     ).toHaveLength(1)
+  })
+
+  test.each([
+    [true, 1],
+    [false, 0]
+  ])(
+    'a Play pressed during the restart waits it out, then runs its own launch and answers its own result (launch %p, %p recent-game writes; quick 261128-dtg)',
+    async (launched, recentWrites) => {
+      const h = harness({ holdRestart: true })
+      const launch = jest.fn().mockResolvedValue(launched)
+      const first = restartSteamNowForAdoption(h.game, 'linux')
+      await Promise.resolve()
+      const play = dispatchSteamLaunch(playDeps(h, launch), APP_ID)
+      await new Promise(setImmediate)
+      // T-81-28: the Play's own launch never runs while the restart is in flight.
+      expect(launch).not.toHaveBeenCalled()
+      h.hold?.release()
+      await expect(first).resolves.toBe('relaunched')
+      await expect(play).resolves.toBe(launched)
+      expect(launch).toHaveBeenCalledTimes(1)
+      const openMain = h.openExternal.mock.calls.findIndex(
+        ([u]) => u === 'steam://open/main'
+      )
+      expect(openMain).toBeGreaterThanOrEqual(0)
+      expect(launch.mock.invocationCallOrder[0] ?? 0).toBeGreaterThan(
+        h.openExternal.mock.invocationCallOrder[openMain] ?? Infinity
+      )
+      expect(
+        h.openExternal.mock.calls.filter(([u]) => u === 'steam://exit')
+      ).toHaveLength(1)
+      expect(h.store.has(APP_ID)).toBe(false)
+      const writes = h.rust.filter((c) => c.channel === RUST_INFO_RECENT_ADD)
+      expect(writes).toHaveLength(recentWrites)
+      if (recentWrites === 1) {
+        expect(writes[0]?.args).toEqual([
+          { appName: APP_ID, title: 'Dota 2', runner: 'steam' }
+        ])
+      }
+    }
+  )
+
+  test('a restart whose relaunch throws still settles the restart value: a Play pressed meanwhile runs its own launch (quick 261128-dtg)', async () => {
+    const h = harness({ holdRestart: true, relaunchFails: true })
+    const launch = jest.fn().mockResolvedValue(true)
+    const first = restartSteamNowForAdoption(h.game, 'linux')
+    await Promise.resolve()
+    const play = dispatchSteamLaunch(playDeps(h, launch), APP_ID)
+    h.hold?.release()
+    await expect(first).resolves.toBe('error')
+    expect(h.store.has(APP_ID)).toBe(true)
+    await expect(play).resolves.toBe(true)
+    expect(launch).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -1232,13 +1232,129 @@ mod tests {
             .set_engine_selection_quiet(None, "620", selection.clone()));
         assert!(seen.lock().unwrap().is_empty(), "a quiet set sends nothing");
         assert!(ctx.registry.set_engine_selection(None, "620", selection));
-        ctx.registry.clear_engine_selection("620");
+        ctx.registry.clear_engine_selection(None, "620");
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             [
                 "send engineSelectionChanged [{\"key\":\"620\",\"selection\":{\"binDir\":\"/b\",\"crossoverBuild\":null,\"kind\":\"crossover\",\"reason\":\"cx-healthy\"}}]",
                 "send engineSelectionChanged [{\"key\":\"620\",\"selection\":null}]"
             ]
+        );
+    }
+
+    /// Quick 261128-acl (owed live check 56b-1): a title's engine set and the `engine_selection_clear` op that
+    /// TS `dropEngineSelection` reaches on every Steam Stop each reach `gamelib.log` as one `[INFO]` `[Shell]`
+    /// line, through the shell's own context (`build_ctx`'s engine log), and the redactor leaves both bodies
+    /// byte-unchanged. A second clear of the same title writes nothing. Platform-agnostic: the registry and
+    /// the op do not depend on the OS.
+    #[test]
+    fn the_selection_set_and_clear_lines_reach_gamelib_log_as_shell_info_lines() {
+        use std::time::Duration;
+
+        struct FixedNow;
+        impl gamelib_core::clock::Clock for FixedNow {
+            fn now_ms(&self) -> u64 {
+                1_795_133_109_000
+            }
+        }
+        struct Utc;
+        impl gamelib_log::writer::TzOffset for Utc {
+            fn offset_minutes(&self, _epoch_ms: u64) -> i32 {
+                0
+            }
+        }
+
+        let home = gamelib_testutil::FakeHome::new("engine-selection-log-");
+        let root = home.root().to_string_lossy().into_owned();
+        let platform = gamelib_core::paths::Platform::current();
+        let logger = Arc::new(gamelib_log::writer::Logger::start(
+            gamelib_log::writer::LogConfig {
+                platform,
+                user_data: gamelib_core::paths::join(platform, &root, &["userData"]),
+                log_dir: root.clone(),
+                clock: Arc::new(FixedNow),
+                tz: Arc::new(Utc),
+            },
+        ));
+        let sink_logger = Arc::clone(&logger);
+        let log = crate::engine_log::ShellEngineLog::for_home(home.root()).with_sink(Box::new(
+            move |level, line| crate::shell_log_at_to(Some(&sink_logger), level, line),
+        ));
+        let emitter: Arc<dyn FrontendEmitter> = Arc::new(gamelib_engine::sinks::NullEmitter);
+        let ctx = build_ctx(
+            Arc::new(StoreHost::new()),
+            &home.root().join("userData"),
+            home.root().to_path_buf(),
+            home.root().join("tmp"),
+            Arc::clone(&emitter),
+            Arc::new(ShellEngineUi::silent(emitter)),
+            Shutdown::new(),
+        )
+        .with_log(Arc::new(log));
+
+        let wine = home.root().join("wine");
+        let wineserver = home.root().join("wineserver");
+        std::fs::write(&wine, b"").unwrap();
+        std::fs::write(&wineserver, b"").unwrap();
+        let selection: gamelib_engine::bottles::registry::EngineSelection =
+            serde_json::from_value(serde_json::json!({
+                "kind": "pinned",
+                "pinId": "pin",
+                "reason": "cx-missing",
+                "wineBin": wine.to_string_lossy(),
+                "wineserverBin": wineserver.to_string_lossy(),
+                "label": "Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)",
+                "version": "11.20",
+                "dxvk": null,
+            }))
+            .unwrap();
+        assert!(ctx
+            .registry
+            .set_engine_selection_quiet(ctx.log.as_deref(), "206060", selection));
+        let clear = || {
+            gamelib_engine::dispatch_sync(
+                "engine_selection_clear",
+                &[serde_json::json!({"key": "206060"})],
+                &ctx,
+            )
+            .expect("the op answers")
+        };
+        assert_eq!(clear(), serde_json::json!(true));
+        assert_eq!(clear(), serde_json::json!(false));
+
+        assert!(logger.flush(Duration::from_secs(10)), "flush timed out");
+        let written =
+            std::fs::read_to_string(gamelib_core::paths::join(platform, &root, &["gamelib.log"]))
+                .unwrap_or_default();
+        let lines: Vec<&str> = written
+            .lines()
+            .filter(|line| line.contains("Engine: 206060 "))
+            .collect();
+        assert_eq!(lines.len(), 2, "not exactly two lines: {written:?}");
+        for line in &lines {
+            assert!(
+                line.contains("[INFO]") && line.contains("[Shell]"),
+                "{line}"
+            );
+        }
+        assert!(
+            lines[0].ends_with(
+                "Engine: 206060 uses engine=pinned name=\"Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)\" version=11.20 reason=cx-missing"
+            ),
+            "{}",
+            lines[0]
+        );
+        assert!(
+            lines[1].ends_with(
+                "Engine: 206060 selection cleared (was engine=pinned name=\"Wine-Staging 11.20 + DXVK-macOS 1.10.3 (built-in)\" version=11.20 reason=cx-missing)"
+            ),
+            "{}",
+            lines[1]
+        );
+        assert_eq!(
+            written.matches(" selection cleared (was ").count(),
+            1,
+            "{written:?}"
         );
     }
 

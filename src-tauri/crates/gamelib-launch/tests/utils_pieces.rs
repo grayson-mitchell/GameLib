@@ -7,15 +7,19 @@
 //! case. The online flag is `EngineCtx.online`, the notification goes through a recording `EngineUi` with the
 //! real English catalogue, and the log is a recording `EngineLog`.
 //!
-//! Two differences are documented in `deltas.json`, and each must be used by a case. The first is
-//! `epic-status-log-fixed-text` (prohibition 1): the TS logged the error object, so its two log lines end with a
-//! JavaScript error text or an error code. Rust's lines are fixed text with a category (`status(503)`,
-//! `unexpected-response`) and never the status URL. Level, line prefix and count are compared; the suffix is
-//! replaced by the rule below. The second is `epic-status-unlisted-service-is-unknown` (quick 261128-twz): the TS
-//! showed the offline notification for a service the status page does not list and answered online, and Rust
-//! treats that as an unknown status. The notification is replaced by one fixed warn line, and the pure
-//! decision's `notify` by `unlisted`. It applies only where the golden's notify-and-online signature and the
-//! recorded components list (the service is not listed) agree, and a case where only one holds fails.
+//! The documented differences are the keys of `deltas.json`, each required to be used by a case or the test
+//! fails:
+//! - `epic-status-log-fixed-text` (prohibition 1): the TS logged the error object, so its two log lines end with
+//!   a JavaScript error text or an error code. Rust's lines are fixed text with a category (`status(503)`,
+//!   `unexpected-response`) and never the status URL. Level, line prefix and count are compared; the suffix is
+//!   replaced by the rule below.
+//! - `epic-status-major-outage-is-offline` (quick 261129-21o): the TS counted only the literal `major` as
+//!   offline, so a `major_outage` component answered online. Rust answers offline with the notification. The 3
+//!   `-status-major_outage` cases are compared against that answer in place of the recorded one.
+//! - `epic-status-absent-component-warns` (quick 261129-21o): the TS showed the offline notification for a
+//!   service the page does not list, then answered online. Rust answers online with no notification and one
+//!   fixed warning. The 5 absent cases (4 `isOffline`, 1 `check`) are compared against that in place of the
+//!   recorded notification (`check`: callback `absent` in place of `notify`).
 //!
 //! A count floor lives in this file, so editing the JSON alone cannot lower the bar, and an empty case list
 //! fails.
@@ -37,6 +41,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
@@ -57,10 +62,10 @@ use gamelib_launch::prepare::check_wine::{
     check_wine_before_launch, download_default_wine, CheckWineArgs,
 };
 use gamelib_launch::prepare::deps::testing::{Call, ScriptedPrepareDeps};
-use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
+use gamelib_launch::prepare::dialogs::testing::{ScriptedDialogs, UnansweredDialogs};
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
 use gamelib_launch::prepare::epic::{
-    check_epic_service_offline, epic_service_offline, Callback, EpicService, StatusFailure,
+    check_epic_service_offline, epic_service_offline, Callback, Check, EpicService, StatusFailure,
 };
 use gamelib_launch::prepare::launch::RunnerArg;
 use gamelib_store::host::StoreHost;
@@ -92,11 +97,17 @@ const ORACLE_VERSION: &str = "oracle";
 /// The delta this slice records: the log lines carry fixed text, not the JavaScript error.
 const FIXED_TEXT_DELTA: &str = "epic-status-log-fixed-text";
 
-/// The delta of quick 261128-twz: an unlisted service is an unknown status, not an offline notice.
-const UNLISTED_DELTA: &str = "epic-status-unlisted-service-is-unknown";
+/// quick 261129-21o: a `major_outage` component is offline (the TS answered online).
+const MAJOR_OUTAGE_DELTA: &str = "epic-status-major-outage-is-offline";
 
-/// The deltas `golden/epic_status/deltas.json` documents, each of which a case must use.
-const EPIC_DELTAS: [&str; 2] = [FIXED_TEXT_DELTA, UNLISTED_DELTA];
+/// quick 261129-21o: an absent component warns once and shows no notification (the TS notified).
+const ABSENT_DELTA: &str = "epic-status-absent-component-warns";
+
+/// Every delta reason this quick adds opens with this prefix.
+const QUICK_PREFIX: &str = "quick 261129-21o:";
+
+/// The notification body of `epic.offline-notification-body` in the English catalogue.
+const OFFLINE_BODY: &str = "Online services may not work fully as Epic Games servers are offline!";
 
 /// The codes `EPIC_NETWORK_ERROR_CODES` of `epicServiceStatus.ts` lists, which make a plain errno-style object a
 /// network-level failure.
@@ -277,6 +288,87 @@ fn service_of(name: &str) -> EpicService {
     EpicService::parse(name).unwrap_or_else(|| panic!("unknown service {name}"))
 }
 
+/// What the status page said about one asked service, read from a recorded input the way the TS loop did.
+#[derive(Debug, PartialEq, Eq)]
+enum Asked {
+    /// The first object named like the service, with its `status` when that is a string.
+    Status(Option<String>),
+    /// No component is named like the service.
+    Absent,
+    /// The TS threw: `components` is not iterable or an entry is `null`.
+    Unreadable,
+}
+
+fn asked(data: &Value, service: &str) -> Asked {
+    let Some(components) = data.as_object().and_then(|object| object.get("components")) else {
+        return Asked::Unreadable;
+    };
+    let entries = match components {
+        Value::Array(entries) => entries,
+        Value::String(_) => return Asked::Absent,
+        _ => return Asked::Unreadable,
+    };
+    for entry in entries {
+        if entry.is_null() {
+            return Asked::Unreadable;
+        }
+        let Some(object) = entry.as_object() else {
+            continue;
+        };
+        if object.get("name").and_then(Value::as_str) == Some(service) {
+            return Asked::Status(
+                object
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+            );
+        }
+    }
+    Asked::Absent
+}
+
+/// The delta a recorded answer takes, when it takes one.
+fn delta_of(asked: &Asked) -> Option<&'static str> {
+    match asked {
+        Asked::Status(Some(status)) if status == "major_outage" => Some(MAJOR_OUTAGE_DELTA),
+        Asked::Absent => Some(ABSENT_DELTA),
+        _ => None,
+    }
+}
+
+/// The decision inputs of a case, as `(data, service)`: an `isOffline` case that is online and replied with a
+/// components list gives one, a `check` case gives one per run that resolved with data, any other gives none.
+fn decision_inputs(case: &Value) -> Vec<(Value, String)> {
+    let call = &case["call"];
+    match call["op"].as_str().unwrap() {
+        "isOffline" if call["online"] == true && call["reply"]["kind"] == "components" => {
+            vec![(
+                json!({ "components": call["reply"]["components"] }),
+                call["type"].as_str().unwrap().to_string(),
+            )]
+        }
+        "check" => call["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|run| {
+                let data = run["fetch"].get("resolve")?;
+                let service = run["type"].as_str().unwrap_or("Epic Games Store");
+                Some((data.clone(), service.to_string()))
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The deltas each decision input of the case takes.
+fn case_deltas(case: &Value) -> Vec<Option<&'static str>> {
+    decision_inputs(case)
+        .iter()
+        .map(|(data, service)| delta_of(&asked(data, service)))
+        .collect()
+}
+
 // ---------------------------------------------------------------------------------------------
 // isOffline
 // ---------------------------------------------------------------------------------------------
@@ -339,86 +431,87 @@ fn same_fixed_line(want: &(String, String), got: &(&str, String)) -> bool {
     false
 }
 
-/// Whether the recorded `components` value is one the decision answers "not listed" for: a string, or an
-/// array with no entry named `service` and no `null` entry (which the TS threw on). Anything else is the error
-/// answer or a listed service, not this delta's.
-fn lists_no_such_service(components: &Value, service: EpicService) -> bool {
-    match components {
-        Value::String(_) => true,
-        Value::Array(entries) => entries.iter().all(|entry| {
-            !entry.is_null() && entry.get("name").and_then(Value::as_str) != Some(service.name())
-        }),
-        _ => false,
-    }
-}
-
-/// The warn line Rust logs for an unlisted service. The text is written here and not imported, so the oracle
-/// stays independent of the code under test.
-fn unlisted_line(service: EpicService) -> (String, String) {
-    (
-        "warn".to_string(),
-        format!(
-            "Epic status page does not list {}, treating it as online for this launch/install check",
-            service.name()
-        ),
-    )
-}
-
-fn replay_is_offline(
-    case: &Value,
-    deltas_used: &mut BTreeSet<&'static str>,
-    unlisted: &mut usize,
-) -> Result<(), String> {
+fn replay_is_offline(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> Result<(), String> {
     let id = case["id"].as_str().unwrap();
     let call = &case["call"];
     let dir = golden_dir().join("expected").join(id);
     let online = call["online"].as_bool().unwrap();
     let rig = Rig::new(id, online);
-    let service = service_of(call["type"].as_str().unwrap());
-    let got = runtime().block_on(epic_service_offline(&rig.ctx, service));
+    let got = runtime().block_on(epic_service_offline(
+        &rig.ctx,
+        service_of(call["type"].as_str().unwrap()),
+    ));
 
     let want = read_json(&dir.join("result.json"));
+    let events = read_json(&dir.join("events.json"));
+    let service = call["type"].as_str().unwrap();
+    let delta = case_deltas(case).first().copied().flatten();
+    if delta == Some(MAJOR_OUTAGE_DELTA) {
+        // The recorded golden holds the TS answer the delta replaces; Rust answers offline with the notice.
+        if want != json!(false)
+            || !golden_notifications(&events).is_empty()
+            || !golden_log_lines(&events).is_empty()
+        {
+            return Err(format!(
+                "{id}: the golden no longer holds the TS answer the delta replaces"
+            ));
+        }
+        let shown = shown_notifications(id, &rig);
+        let title = format!("{service} offline");
+        if !got || shown != [(title, OFFLINE_BODY.to_string())] || !rig.log.lines().is_empty() {
+            return Err(format!(
+                "{id}: major outage want true + one notification + no log, got {got} {shown:?} {:?}",
+                rig.log.lines()
+            ));
+        }
+        deltas_used.insert(MAJOR_OUTAGE_DELTA);
+        return finish_requests(id, &rig, &dir, online);
+    }
+    if delta == Some(ABSENT_DELTA) {
+        // The recorded golden holds the TS answer the delta replaces: online, one notification, no log line.
+        let title = format!("{service} offline");
+        if want != json!(false)
+            || golden_notifications(&events) != [(title, OFFLINE_BODY.to_string())]
+            || !golden_log_lines(&events).is_empty()
+        {
+            return Err(format!(
+                "{id}: the golden no longer holds the TS answer the delta replaces"
+            ));
+        }
+        // The wording is this test's own copy, so the replay checks it independently of `absent_line`.
+        let line = format!("The Epic status page does not list {service}, treating it as online");
+        let lines = rig.log.lines();
+        if got
+            || !shown_notifications(id, &rig).is_empty()
+            || lines.len() != 1
+            || lines[0].0 != "warn"
+            || lines[0].1 != line
+        {
+            return Err(format!(
+                "{id}: absent want false + no notification + one warn {line:?}, got {got} {:?} {lines:?}",
+                shown_notifications(id, &rig)
+            ));
+        }
+        deltas_used.insert(ABSENT_DELTA);
+        return finish_requests(id, &rig, &dir, online);
+    }
     if want != json!(got) {
         return Err(format!("{id}: result want {want} got {got}"));
     }
 
-    let events = read_json(&dir.join("events.json"));
-    // The TS's own absent signature is an online answer with a notification, the one path that did both. The
-    // recorded side is a components list that does not list the service. The delta applies only where both hold.
-    let signature = want == json!(false) && !golden_notifications(&events).is_empty();
-    let recorded = call["reply"]["kind"] == "components"
-        && lists_no_such_service(&call["reply"]["components"], service);
-    if signature != recorded {
+    let shown = shown_notifications(id, &rig);
+    if golden_notifications(&events) != shown {
         return Err(format!(
-            "{id}: the golden's notify-and-online signature is {signature} but the recorded components list says an unlisted service is {recorded}"
-        ));
-    }
-    let shown: Vec<(String, String)> = rig
-        .ui
-        .events()
-        .into_iter()
-        .map(|event| match event {
-            UiEvent::Notify { title, body } => (title, body),
-            other => panic!("{id}: an unexpected UI call {other:?}"),
-        })
-        .collect();
-    let want_notifications = if signature {
-        Vec::new()
-    } else {
-        golden_notifications(&events)
-    };
-    if want_notifications != shown {
-        return Err(format!(
-            "{id}: notifications want {want_notifications:?} got {shown:?}"
+            "{id}: notifications want {:?} got {shown:?}",
+            golden_notifications(&events)
         ));
     }
 
     let want_lines = golden_log_lines(&events);
     let got_lines = rig.log.lines();
-    let extra = usize::from(signature);
-    if want_lines.len() + extra != got_lines.len() {
+    if want_lines.len() != got_lines.len() {
         return Err(format!(
-            "{id}: log lines want {want_lines:?} (plus the unlisted warning: {signature}) got {got_lines:?}"
+            "{id}: log lines want {want_lines:?} got {got_lines:?}"
         ));
     }
     for (want, got) in want_lines.iter().zip(got_lines.iter()) {
@@ -428,18 +521,25 @@ fn replay_is_offline(
         }
         deltas_used.insert(FIXED_TEXT_DELTA);
     }
-    if signature {
-        let want = unlisted_line(service);
-        let got = &got_lines[want_lines.len()];
-        if (want.0.as_str(), want.1.as_str()) != (got.0, got.1.as_str()) {
-            return Err(format!("{id}: log line want {want:?} got {got:?}"));
-        }
-        deltas_used.insert(UNLISTED_DELTA);
-        *unlisted += 1;
-    }
 
-    // The request: the golden's `requests.json` is the one GET (or none), and the replay fails on any request
-    // the recording does not hold and on any recorded one that was not made.
+    finish_requests(id, &rig, &dir, online)
+}
+
+/// The notifications the rig's UI showed, as `(title, body)`.
+fn shown_notifications(id: &str, rig: &Rig) -> Vec<(String, String)> {
+    rig.ui
+        .events()
+        .into_iter()
+        .map(|event| match event {
+            UiEvent::Notify { title, body } => (title, body),
+            other => panic!("{id}: an unexpected UI call {other:?}"),
+        })
+        .collect()
+}
+
+/// The request: the golden's `requests.json` is the one GET (or none), and the replay fails on any request
+/// the recording does not hold and on any recorded one that was not made.
+fn finish_requests(id: &str, rig: &Rig, dir: &Path, online: bool) -> Result<(), String> {
     rig.replay
         .finish()
         .map_err(|problem| format!("{id}: {problem}"))?;
@@ -497,31 +597,56 @@ fn replay_network_level(case: &Value) -> Result<(), String> {
 fn callback_name(callback: &Callback) -> &'static str {
     match callback {
         Callback::Notify => "notify",
-        // No TS name: this is the delta `epic-status-unlisted-service-is-unknown`'s.
-        Callback::Unlisted => "unlisted",
         Callback::Unreachable => "onUnreachable",
         Callback::Error(_) => "onError",
+        Callback::Absent => "absent",
     }
 }
 
-fn replay_check(
-    case: &Value,
+/// A run that takes a delta: Rust must give the delta's answer, and that answer maps back to the recorded
+/// TS pair, which the comparison below then requires the golden to hold.
+fn recorded_pair(
+    id: &str,
+    delta: &'static str,
+    check: Check,
     deltas_used: &mut BTreeSet<&'static str>,
-    unlisted: &mut usize,
-) -> Result<(), String> {
+) -> Result<Check, String> {
+    let want = match delta {
+        MAJOR_OUTAGE_DELTA => Check {
+            offline: true,
+            callback: Some(Callback::Notify),
+        },
+        ABSENT_DELTA => Check {
+            offline: false,
+            callback: Some(Callback::Absent),
+        },
+        other => panic!("{id}: no replay rule for the delta {other}"),
+    };
+    if check != want {
+        return Err(format!("{id}: delta {delta} want {want:?} got {check:?}"));
+    }
+    deltas_used.insert(delta);
+    // The recorded TS pair: the major outage answered online with no callback, an absent component notified.
+    Ok(Check {
+        offline: false,
+        callback: (delta == ABSENT_DELTA).then_some(Callback::Notify),
+    })
+}
+
+fn replay_check(case: &Value, deltas_used: &mut BTreeSet<&'static str>) -> Result<(), String> {
     let id = case["id"].as_str().unwrap();
     let mut results = Vec::new();
     let mut events = Vec::new();
-    let runs = case["call"]["runs"].as_array().unwrap();
-    let service_of_run = |entry: &Value| {
-        entry["type"]
+    for (run, entry) in case["call"]["runs"].as_array().unwrap().iter().enumerate() {
+        let service = entry["type"]
             .as_str()
-            .map_or(EpicService::default(), service_of)
-    };
-    for (run, entry) in runs.iter().enumerate() {
-        let service = service_of_run(entry);
+            .map_or(EpicService::default(), service_of);
         let check = if let Some(data) = entry["fetch"].get("resolve") {
-            check_epic_service_offline(Ok(data), service)
+            let check = check_epic_service_offline(Ok(data), service);
+            match delta_of(&asked(data, service.name())) {
+                Some(delta) => recorded_pair(id, delta, check, deltas_used)?,
+                None => check,
+            }
         } else {
             let failure = failure_of(&entry["fetch"]["reject"]).unwrap();
             check_epic_service_offline(Err(&failure), service)
@@ -538,40 +663,15 @@ fn replay_check(
         return Err(format!("{id}: result want {want} got {results:?}"));
     }
     // The golden's callback events also carry the JavaScript error object; only the name and order compare.
-    // A golden `notify` run that answered online is the TS's absent signature. It is rewritten to `unlisted` only
-    // where the recorded components list agrees (the service is not listed); where only one holds, the case fails.
-    let mut want_events: Vec<Value> = Vec::new();
-    let mut current_run = 0usize;
-    for e in read_json(&dir.join("events.json")).as_array().unwrap() {
-        match e["kind"].as_str().unwrap() {
-            "run" => {
-                current_run = e["run"].as_u64().unwrap() as usize;
-                want_events.push(e.clone());
-            }
-            "callback" => {
-                let mut name = e["name"].clone();
-                if name == "notify" {
-                    let entry = &runs[current_run];
-                    let signature = want[current_run] == json!(false);
-                    let recorded = entry["fetch"].get("resolve").is_some_and(|data| {
-                        lists_no_such_service(&data["components"], service_of_run(entry))
-                    });
-                    if signature != recorded {
-                        return Err(format!(
-                            "{id}: run {current_run}: the golden's notify-and-online signature is {signature} but the recorded components list says an unlisted service is {recorded}"
-                        ));
-                    }
-                    if signature {
-                        name = json!("unlisted");
-                        deltas_used.insert(UNLISTED_DELTA);
-                        *unlisted += 1;
-                    }
-                }
-                want_events.push(json!({ "kind": "callback", "name": name }));
-            }
-            _ => want_events.push(e.clone()),
-        }
-    }
+    let want_events: Vec<Value> = read_json(&dir.join("events.json"))
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| match e["kind"].as_str().unwrap() {
+            "callback" => json!({ "kind": "callback", "name": e["name"] }),
+            _ => e.clone(),
+        })
+        .collect();
     if want_events != events {
         return Err(format!("{id}: events want {want_events:?} got {events:?}"));
     }
@@ -601,7 +701,6 @@ fn every_golden_epic_status_case_replays() {
     let mut failures = Vec::new();
     let mut deltas_used = BTreeSet::new();
     let mut compared = 0usize;
-    let mut unlisted = 0usize;
     for case in cases {
         let op = case["call"]["op"].as_str().unwrap();
         assert!(
@@ -610,18 +709,16 @@ fn every_golden_epic_status_case_replays() {
             case["id"]
         );
         let outcome = match op {
-            "isOffline" => replay_is_offline(case, &mut deltas_used, &mut unlisted),
+            "isOffline" => replay_is_offline(case, &mut deltas_used),
             "networkLevel" => replay_network_level(case),
-            _ => replay_check(case, &mut deltas_used, &mut unlisted),
+            _ => replay_check(case, &mut deltas_used),
         };
         compared += 1;
         if let Err(problem) = outcome {
             failures.push(problem);
         }
     }
-    println!(
-        "golden epic_status: compared {compared} floor {EPIC_STATUS_FLOOR} unlisted {unlisted}"
-    );
+    println!("golden epic_status: compared {compared} floor {EPIC_STATUS_FLOOR}");
     assert!(
         failures.is_empty(),
         "{} case(s) differ:\n{}",
@@ -638,18 +735,95 @@ fn every_golden_epic_status_case_replays() {
         .keys()
         .map(String::as_str)
         .collect();
-    let expected: BTreeSet<&str> = EPIC_DELTAS.into_iter().collect();
+    let all = BTreeSet::from([FIXED_TEXT_DELTA, MAJOR_OUTAGE_DELTA, ABSENT_DELTA]);
     assert_eq!(
-        documented, expected,
-        "deltas.json documents exactly the fixed-text and unlisted-service deltas"
+        documented, all,
+        "deltas.json documents exactly the deltas this replay applies"
     );
-    for delta in EPIC_DELTAS {
+    for delta in &all {
         assert!(
-            deltas[delta].as_str().unwrap().len() > 40,
-            "{delta}: a delta without a reason of its own is not documented"
+            deltas[*delta].as_str().unwrap().len() > 40,
+            "a delta without a reason of its own is not documented"
         );
     }
-    assert_eq!(deltas_used, expected);
+    for delta in [MAJOR_OUTAGE_DELTA, ABSENT_DELTA] {
+        assert!(deltas[delta].as_str().unwrap().starts_with(QUICK_PREFIX));
+    }
+    assert_eq!(deltas_used, all);
+}
+
+/// Each quick 261129-21o delta applies to exactly the cases it names, nothing else in the golden changes, and
+/// no `prepare_launch` case takes one (its Epic answers are replayed on unix only, so this pins them here).
+#[test]
+fn the_epic_status_deltas_name_exactly_the_cases_they_change() {
+    let cases = read_json(&golden_dir().join("cases.json"));
+    let cases = cases.as_array().unwrap();
+    let taking = |delta: &'static str| -> BTreeSet<String> {
+        cases
+            .iter()
+            .filter(|case| case_deltas(case).contains(&Some(delta)))
+            .map(|case| case["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let majors: BTreeSet<String> = [
+        "epic-epic-games-store-status-major_outage",
+        "epic-fortnite-status-major_outage",
+        "epic-rocket-league-status-major_outage",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(taking(MAJOR_OUTAGE_DELTA), majors);
+    let absent: BTreeSet<String> = [
+        "epic-epic-games-store-component-absent",
+        "epic-fortnite-component-absent",
+        "epic-rocket-league-component-absent",
+        "epic-epic-games-store-components-empty",
+        "epicServiceStatus--checkepicserviceoffline-notifies-and-returns-false-when-the-component-is-absent",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(taking(ABSENT_DELTA), absent);
+    assert!(taking(ABSENT_DELTA).is_disjoint(&taking(MAJOR_OUTAGE_DELTA)));
+
+    // Every recorded notification is `<service> offline` with the catalogue body.
+    for case in cases {
+        let id = case["id"].as_str().unwrap();
+        let events = read_json(&golden_dir().join("expected").join(id).join("events.json"));
+        for (title, body) in golden_notifications(&events) {
+            if case["call"]["op"] == "isOffline" {
+                assert_eq!(
+                    title,
+                    format!("{} offline", case["call"]["type"].as_str().unwrap())
+                );
+            }
+            assert_eq!(body, OFFLINE_BODY, "{id}");
+        }
+    }
+
+    // The unix prepare_launch replay's Epic inputs: 64 recorded, none of them takes a delta.
+    let taking_any: BTreeSet<String> = cases
+        .iter()
+        .filter(|case| case_deltas(case).iter().any(Option::is_some))
+        .map(|case| case["id"].as_str().unwrap().to_string())
+        .collect();
+    let expected = golden_dir().join("../prepare_launch/expected");
+    let mut named = 0;
+    for entry in std::fs::read_dir(&expected).unwrap() {
+        let input = entry.unwrap().path().join("input.json");
+        if !input.is_file() {
+            continue;
+        }
+        if let Some(exchange) = read_json(&input)["epicStatusExchange"].as_str() {
+            named += 1;
+            assert!(
+                !taking_any.contains(exchange),
+                "{input:?} names {exchange}, which takes a delta"
+            );
+        }
+    }
+    assert_eq!(named, 64);
 }
 
 #[test]
@@ -718,7 +892,12 @@ struct TimelineDialogs {
 }
 
 impl LaunchDialogs for TimelineDialogs {
-    fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {
+    fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        buttons: &[String],
+    ) -> gamelib_core::process::BoxFuture<Option<usize>> {
         push(&self.timeline, "dialog".to_string());
         self.inner.ask(title, message, buttons)
     }
@@ -1148,7 +1327,9 @@ fn a_context_with_no_dialog_source_answers_every_question_as_a_dismissal() {
     assert!(ctx.dialogs.is_none());
     let buttons = ["Yes".to_string(), "No".to_string()];
     assert_eq!(
-        gamelib_launch::prepare::dialogs::ask(&ctx, "t", "m", &buttons),
+        runtime().block_on(gamelib_launch::prepare::dialogs::ask(
+            &ctx, "t", "m", &buttons
+        )),
         None
     );
     // And no window was raised for a question nobody saw.
@@ -1247,4 +1428,138 @@ fn a_rejected_discovery_is_no_wine_found_and_the_default_download_carries_the_la
         .position(|entry| entry == "call:wine_discover_alternatives:[true]")
         .expect("the check asked for the alternative wines");
     assert_eq!(timeline[first_discovery + 1], line);
+}
+
+/// A context over the rig's parts whose dialog source is asked and never answers (a user who has not clicked yet),
+/// and the question's recorder.
+fn unanswered_context(rig: &CheckRig) -> (LaunchCtx, Arc<UnansweredDialogs>) {
+    let dialogs = Arc::new(UnansweredDialogs::default());
+    let ctx = LaunchCtx::new(
+        rig.ctx.engine.clone(),
+        rig.ctx.knownfix.clone(),
+        rig.ctx.wine.clone(),
+        rig.ctx.info.clone(),
+    )
+    .with_dialogs(dialogs.clone());
+    (ctx, dialogs)
+}
+
+/// The inputs that reach the use-another-wine question: the game's wine is not valid and the default one is.
+fn wine_change_question_inputs<'a>(
+    ctx: &'a LaunchCtx,
+    host: &'a WineHost,
+) -> (ScriptedPrepareDeps<'a>, CheckWineArgs) {
+    let mut deps = ScriptedPrepareDeps::new(ctx, host);
+    deps.unlisted_wines_valid = false;
+    deps.default_wine = Some(wine_of(
+        &json!({"name": "Wine-Default-9.0", "type": "wine", "bin": "/d/wine", "wineserver": "/d/wineserver"}),
+    ));
+    deps.wine_validity
+        .insert("Wine-Default-9.0".to_string(), true);
+    let args = CheckWineArgs {
+        app_name: "app".to_string(),
+        runner: RunnerArg(Runner::Gog),
+        wine_version: json!({"name": "Wine-Game-8.0", "type": "wine", "bin": "/g/wine"}),
+        verbose_logs: false,
+        disable_logs: false,
+    };
+    (deps, args)
+}
+
+/// Yields until the dialog has been asked once, then begins the shutdown (cancels the token).
+async fn cancel_once_asked(dialogs: &UnansweredDialogs, token: CancellationToken) {
+    while dialogs.asked().len() != 1 {
+        tokio::task::yield_now().await;
+    }
+    token.cancel();
+}
+
+#[test]
+fn a_shutdown_while_the_wine_change_question_is_open_ends_the_op_and_releases_the_launch_registrant(
+) {
+    // The defect (88.1-REVIEW WR-04): the question parked the op's thread, so nothing polled the `select!` that
+    // races the shutdown token, and the `launch` registrant was held through the whole drain budget.
+    let rig = CheckRig::new(Platform::Linux, Vec::new());
+    let (ctx, dialogs) = unanswered_context(&rig);
+    let host = WineHost::default();
+    let (deps, args) = wine_change_question_inputs(&ctx, &host);
+    let token = ctx.engine.shutdown.token();
+
+    let (answer, ()) = runtime().block_on(async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(
+                gamelib_launch::guarded("launch_check_wine_before_launch", &ctx, async {
+                    check_wine_before_launch(&ctx, &deps, args, &host)
+                        .await
+                        .map_err(str::to_string)
+                        .and_then(|reply| serde_json::to_value(&reply).map_err(|e| e.to_string()))
+                }),
+                cancel_once_asked(&dialogs, token),
+            )
+        })
+        .await
+        .expect("the op did not end within 10 s of the shutdown")
+    });
+
+    assert_eq!(
+        answer,
+        Err("launch_check_wine_before_launch:shutdown".to_string())
+    );
+    assert!(
+        ctx.engine
+            .shutdown
+            .drain(Duration::from_millis(50))
+            .is_empty(),
+        "a registrant is still held after the op ended"
+    );
+    let asked = dialogs.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].title, "Wine not found!");
+}
+
+#[test]
+fn a_shutdown_while_the_wine_change_question_is_open_is_a_no_and_the_launch_is_not_continued() {
+    // The todo's second half: the question itself watches the token, so a shutdown is a dismissal, which is "No".
+    let rig = CheckRig::new(Platform::Linux, Vec::new());
+    let (ctx, dialogs) = unanswered_context(&rig);
+    let host = WineHost::default();
+    let (deps, args) = wine_change_question_inputs(&ctx, &host);
+    let token = ctx.engine.shutdown.token();
+
+    let (reply, ()) = runtime().block_on(async {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(
+                check_wine_before_launch(&ctx, &deps, args, &host),
+                cancel_once_asked(&dialogs, token),
+            )
+        })
+        .await
+        .expect("the question did not end within 10 s of the shutdown")
+    });
+
+    let reply = reply.unwrap();
+    assert!(!reply.ok);
+    assert!(reply.wine_version.is_none() && !reply.persist_game_wine);
+    assert_eq!(dialogs.asked().len(), 1);
+    let timeline = rig.timeline.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(
+        timeline.contains(&"log:info:User canceled the launch".to_string()),
+        "{timeline:?}"
+    );
+}
+
+#[test]
+fn once_shutdown_has_begun_no_question_is_shown_and_no_window_is_raised() {
+    let rig = CheckRig::new(Platform::Linux, vec![Some(0)]);
+    rig.ctx.engine.shutdown.token().cancel();
+    let buttons = ["Yes".to_string(), "No".to_string()];
+    let answer = runtime().block_on(gamelib_launch::prepare::dialogs::ask(
+        &rig.ctx, "t", "m", &buttons,
+    ));
+    assert_eq!(answer, None);
+    // The scripted Yes was never consumed, and nothing reached the dialog or the window.
+    assert!(rig.dialogs.asked().is_empty());
+    assert!(!rig.ui.events().contains(&UiEvent::RaiseMainWindow));
+    let timeline = rig.timeline.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(!timeline.contains(&"dialog".to_string()), "{timeline:?}");
 }

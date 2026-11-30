@@ -68,15 +68,17 @@ pub struct Planned {
     pub menu: Option<Shortcut>,
 }
 
-/// Where `title`'s shortcut files live, each with its trust root: the folder the shell supplied that the
-/// file name is joined under, never anything derived from the file itself.
+/// Where `title`'s shortcut files live (named by `app_name` when the title sanitizes to nothing), each with
+/// its trust root: the folder the shell supplied that the file name is joined under, never anything derived
+/// from the file itself.
 pub fn plan(
     platform: Platform,
     paths: &ShortcutPaths,
     title: &str,
+    app_name: &str,
     windows_desktop: Option<&Path>,
 ) -> Planned {
-    let (desktop, menu) = shortcut_files(platform, paths, title, windows_desktop);
+    let (desktop, menu) = shortcut_files(platform, paths, title, app_name, windows_desktop);
     let (desktop_root, menu_root) = match platform {
         Platform::Mac => (
             Some(paths.user_home.join("Desktop")),
@@ -196,7 +198,14 @@ fn display(paths: &[PathBuf]) -> Vec<String> {
 pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOutcome {
     let title = args.game.title.as_str();
     let windows_desktop = windows_desktop_for(ctx).await;
-    let planned = plan(ctx.platform, &ctx.paths, title, windows_desktop.as_deref());
+    let app_name = args.game.app_name.as_str();
+    let planned = plan(
+        ctx.platform,
+        &ctx.paths,
+        title,
+        app_name,
+        windows_desktop.as_deref(),
+    );
     // A game with no title is never looked up (260905-mv5): its title feeds a path. A DLC has no shortcut.
     let nothing_to_do = args.game.is_dlc || title.is_empty();
     // 261027-c4g: snapshot BEFORE removal, the notice follows what was on disk, not the setting.
@@ -225,6 +234,7 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
         ctx.platform,
         &ctx.paths,
         Some(title),
+        app_name,
         windows_desktop.as_deref(),
         &shortcut_path_present,
     );

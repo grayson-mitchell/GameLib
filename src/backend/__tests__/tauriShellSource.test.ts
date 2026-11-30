@@ -535,7 +535,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
     // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* channels (the sixteen of the plan and steamlib_update_needs_pics).
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, 89-18, D-26).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(239)
+    // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(240)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1181,7 +1182,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'shortcuts_remove',
       'shortcuts_steam_add',
       'shortcuts_steam_remove',
-      'shortcuts_steam_is_added'
+      'shortcuts_steam_is_added',
+      // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
+      // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.
+      'windows_shell_folder_read'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)

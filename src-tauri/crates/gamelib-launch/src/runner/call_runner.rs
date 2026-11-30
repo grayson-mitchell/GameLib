@@ -1,8 +1,9 @@
 //! `callRunner`'s helper path (88.2-07, D-02, D-21): one store CLI command (legendary, gogdl, nile, comet,
 //! a sideload script) run as a `SpawnClass::Helper` through the context's spawn seam, with no timeout, the
 //! merged environment replacing the inherited one, the credential-free command line logged, every chunk
-//! handed to the caller's log writers and to an observer, and a result built from the last 4 MiB of each
-//! stream, trimmed once.
+//! handed to the caller's log writers and to an observer, and a result built from the last `WINDOW_BYTES` of each
+//! stream as the child wrote it (read boundaries do not show, and each stream is trimmed once, so a token a pipe cut
+//! in two reads stays whole).
 //!
 //! A port of `callRunner` in `commandRunner.ts`; the differences are in `golden/runner/deltas.json`.
 //!
@@ -15,7 +16,9 @@
 //!   with `Game Output:` when an app name is found; every chunk then goes to each writer. The writers
 //!   (and the result's `fullCommand`) get [`get_runner_call_without_credentials`]'s output. The general
 //!   log (`gamelib.log`, which is uploadable) gets the general-log form instead: the runner and deep
-//!   absolute arguments by file name, the env as names only (`general_log_command`, quick 261127-u6h).
+//!   absolute arguments by file name, the env as names only (`general_log_command`, quick 261127-u6h). A
+//!   game-class run (a launch) gets the launch form: the runner by file name, `args=<redacted N>` and the env
+//!   names, no argument text at all (`launch_log_command`, quick 261129-21r and its todo).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -269,19 +272,78 @@ fn powershell_on_path(path: &str) -> bool {
     })
 }
 
-/// The PowerShell form of a command: `-NoProfile Start-Process "<runner>" -Wait -NoNewWindow
-/// -ArgumentList <parts>`, each part's backslashes doubled and wrapped as `"`part`"`.
+/// The characters Windows PowerShell 5.1 reads as a single quote inside a single-quoted string: U+0027 and the
+/// four typographic quotes U+2018 to U+201B (measured 2026-11-29: `'a<U+2019>b'` fails with "The string is
+/// missing the terminator"; U+201C is not special). Each is doubled in a literal.
+const POWERSHELL_SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
+
+/// `value` as a PowerShell single-quoted (verbatim) string: `$name`, `${..}`, `$(..)` and backtick escapes are
+/// not evaluated, and every character PowerShell reads as a single quote is doubled so no value can close it.
+fn powershell_literal(value: &str) -> String {
+    let mut literal = String::with_capacity(value.len() + 2);
+    literal.push('\'');
+    for c in value.chars() {
+        literal.push(c);
+        if POWERSHELL_SINGLE_QUOTES.contains(&c) {
+            literal.push(c);
+        }
+    }
+    literal.push('\'');
+    literal
+}
+
+/// One argument quoted by the CommandLineToArgvW rules, always wrapped in double quotes: each `"` is
+/// backslash-escaped, the backslashes before a `"` are doubled (n become 2n + 1 before the `"`), and the
+/// backslashes before the closing quote are doubled (n become 2n). This follows `toWindowsArgument`
+/// (`src/backend/storeManagers/gog/windowsElevation.ts`) and libuv's quote_cmd_arg, with one difference: both of
+/// those wrap only an argument that needs it, this always wraps. Why: a part holding no backslash and no `"` keeps
+/// the old word byte for byte (`"part"`), so every recorded golden stays as it is and the `'"<flag>"','"` opening
+/// and `"'` closing that `redact_wrapped` matches do not move.
+fn windows_argument(part: &str) -> String {
+    let mut word = String::with_capacity(part.len() + 2);
+    word.push('"');
+    let mut backslashes = 0usize;
+    for c in part.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                word.push_str(&"\\".repeat(backslashes * 2 + 1));
+                word.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                word.push_str(&"\\".repeat(backslashes));
+                word.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    word.push_str(&"\\".repeat(backslashes * 2));
+    word.push('"');
+    word
+}
+
+/// The PowerShell form of a command: `-NoProfile Start-Process <runner> -Wait -NoNewWindow -ArgumentList
+/// <parts>`. The runner path and each part are single-quoted (verbatim) PowerShell literals. Each argument is
+/// Windows-quoted ([`windows_argument`]) and then made a verbatim literal; the runner path is the path wrapped in
+/// double quotes, its backslashes not doubled. Start-Process joins `-ArgumentList` with spaces, so
+/// CommandLineToArgvW quoting is what makes each part arrive as one argument, backslashes and double quotes
+/// intact (measured through the real powershell.exe, 2026-11-29). The delta `powershell-verbatim-literals`: the TS
+/// wrote the words as double-quoted, expandable strings, so `$` and a backtick in a value were expanded and
+/// `$(..)` ran. The delta `powershell-windows-quoted-arguments`: the TS (and the first Rust form) doubled every
+/// backslash and did not escape a `"`, which is not CommandLineToArgvW quoting. A part with no backslash and no
+/// double quote is byte for byte the TS word, so for every argument the old form passed intact the runner's
+/// command line is the same.
 pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<String> {
     let arguments = parts
         .iter()
-        .map(|part| part.replace('\\', "\\\\"))
-        .map(|part| format!("\"`\"{part}`\"\""))
+        .map(|part| powershell_literal(&windows_argument(part)))
         .collect::<Vec<_>>()
         .join(",");
     let mut command = vec![
         "-NoProfile".to_string(),
         "Start-Process".to_string(),
-        format!("\"`\"{full_runner_path}`\"\""),
+        powershell_literal(&format!("\"{full_runner_path}\"")),
         "-Wait".to_string(),
         "-NoNewWindow".to_string(),
     ];
@@ -292,7 +354,8 @@ pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<Strin
     command
 }
 
-/// The general-log form of a runner command (`gamelib.log`, which is uploadable): credentials redacted on
+/// The general-log form of a helper-class runner command (`gamelib.log`, which is uploadable; a game-class run gets
+/// [`launch_log_command`] instead): credentials redacted on
 /// the unwrapped arguments by exact element, the runner named by its file name, every deep absolute
 /// argument reduced to its file name, and the env the caller added shown as the names of the variables whose
 /// value differs from GameLib's own, appended as ` (env: NAME, NAME)`. On the PowerShell branch the
@@ -325,10 +388,48 @@ fn general_log_command(
         *word = quote_if_necessary(word);
     }
     let mut command = words.join(" ");
+    push_env_names(&mut command, env, own_env);
+    command
+}
+
+/// The count wording of a command line whose arguments are not written: `args=<redacted N>`. It is the 87-61
+/// engine-log redactor's rule-4 shape (`engine_log.rs`, `EngineLineRedactor::redact`), so a launch line reads like an
+/// engine line.
+pub(crate) fn redacted_argument_count(count: usize) -> String {
+    format!("args=<redacted {count}>")
+}
+
+/// Appends ` (env: NAME, NAME)`, the names of the caller's variables whose value differs from GameLib's own.
+fn push_env_names(
+    command: &mut String,
+    env: &[(String, String)],
+    own_env: &BTreeMap<String, String>,
+) {
     let names = changed_env_names(env, own_env);
     if !names.is_empty() {
         command.push_str(&format!(" (env: {})", names.join(", ")));
     }
+}
+
+/// The launch form of a command line (`gamelib.log`, which is uploadable), for a game-class run (quick 261129-21r,
+/// the todo `launch-command-log-line-carries-the-raw-home-path-and-env`): the runner by file name, the arguments
+/// as `args=<redacted N>` (N the non-empty caller parts) and the env names, as [`general_log_command`] writes
+/// them. No argument text is left, so no home path can be: the Proton or umu `--wrapper` value is one element that
+/// opens with a quote and a typed launcher argument can hold a path anywhere, which no whole-element reduction
+/// catches. On the PowerShell branch the line names the runner, not `powershell`, because no argument shape is
+/// left to show.
+fn launch_log_command(
+    runner_path: &str,
+    part_count: usize,
+    env: &[(String, String)],
+    own_env: &BTreeMap<String, String>,
+) -> String {
+    let mut command = format!(
+        "{} {}",
+        quote_if_necessary(file_name_of(runner_path)),
+        redacted_argument_count(part_count)
+    );
+    push_env_names(&mut command, env, own_env);
     command
 }
 
@@ -390,7 +491,8 @@ struct Run {
 
 /// The chunk callback of a run: each chunk to the caller's writers (through `sanitizer` when the call
 /// names one), then the observer, then the window. The sanitizer sees the writers' text only; the
-/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`).
+/// observer and the window get the chunk as the pipe delivered it (the TS order in `onChunk`). The byte window
+/// keeps the last `WINDOW_BYTES` of each stream raw; a result trims each stream's tail once (quick 261129-adr, 261129-adt).
 fn chunk_callback(
     targets: Arc<Mutex<LogTargets>>,
     sanitizer: Option<LogSanitizer>,
@@ -493,7 +595,7 @@ impl Run {
         // No timeout: a store CLI download or install runs as long as the transfer takes; the user
         // cancels through the abort id.
         spec.timeout = None;
-        // The result is built from the chunk windows, so the runner's own capture is not kept.
+        // The result is built from the byte windows, so the runner's own capture is not kept.
         spec.max_buffer = 0;
         spec.cancel = Some(self.abort.clone());
         spec.hide_window = false;
@@ -511,11 +613,8 @@ impl Run {
             return self.classify_failure(&out.stderr, false);
         }
 
-        let joined = format!(
-            "{}{}",
-            lock(&self.stdout).trimmed(),
-            lock(&self.stderr).trimmed()
-        );
+        // The raw window text, stdout then stderr: the line-scoped rules read the child's own line ends.
+        let joined = format!("{}{}", lock(&self.stdout).text(), lock(&self.stderr).text());
         self.error_handler(&joined);
 
         // Ended by the abort id, a tracked kill or the app shutdown: a cancellation, never an error.
@@ -526,7 +625,7 @@ impl Run {
     }
 
     /// The result of a run that ended on its own: a signal and a non-zero exit are errors (a store CLI that
-    /// caught SIGTERM and failed, or an abort when the user cancelled), anything else is the windows' text.
+    /// caught SIGTERM and failed, or an abort when the user cancelled), anything else is each window's text, joined and trimmed once.
     fn settle(&self, code: Option<i32>, signal: Option<i32>) -> ExecResult {
         if let Some(signal) = signal {
             return self.classify_failure(
@@ -540,8 +639,8 @@ impl Run {
             }
         }
         ExecResult {
-            stdout: lock(&self.stdout).trimmed(),
-            stderr: lock(&self.stderr).trimmed(),
+            stdout: lock(&self.stdout).trimmed_text(),
+            stderr: lock(&self.stderr).trimmed_text(),
             full_command: self.safe_command.clone(),
             error: None,
             abort: None,
@@ -549,7 +648,7 @@ impl Run {
     }
 
     /// The game class (88.2-10, D-05, D-29): the game spawns into its own session (or Game Job) writing a
-    /// private capture file, Rust tails the file into the log writers, the observer and the window, the run
+    /// private capture file, Rust tails the file into the log writers, the observer and the byte window, the run
     /// is registered while it lasts, and it resolves when the game and its group have ended. Nothing in
     /// GameLib holds a pipe to the game. A run dropped by the shutdown token stops tailing and signals
     /// nothing, and the game keeps running.
@@ -656,11 +755,8 @@ impl Run {
         // so nothing can re-adopt it and nothing reads the file again. A shutdown, a dropped run or a crash
         // never gets here, and the file stays for the re-adoption.
         capture::discard_capture(&self.ctx, &path);
-        let joined = format!(
-            "{}{}",
-            lock(&self.stdout).trimmed(),
-            lock(&self.stderr).trimmed()
-        );
+        // The raw window text, stdout then stderr: the line-scoped rules read the child's own line ends.
+        let joined = format!("{}{}", lock(&self.stdout).text(), lock(&self.stderr).text());
         self.error_handler(&joined);
         // Ended by a registry kill (a stop, a quit) or by the abort id: a cancellation, never an error.
         if entry.was_killed() || self.abort.is_cancelled() {
@@ -810,13 +906,22 @@ pub async fn call_runner(
     let safe_command =
         get_runner_call_without_credentials(&parts, &args.env.0, &host.env, &full_runner_path);
 
-    let general_command = general_log_command(
-        &general_parts,
-        &general_runner_path,
-        use_powershell,
-        &args.env.0,
-        &host.env,
-    );
+    let general_command = if args.spawn_class == SpawnClassArg::Game {
+        launch_log_command(
+            &general_runner_path,
+            general_parts.len(),
+            &args.env.0,
+            &host.env,
+        )
+    } else {
+        general_log_command(
+            &general_parts,
+            &general_runner_path,
+            use_powershell,
+            &args.env.0,
+            &host.env,
+        )
+    };
 
     let prefix = format!(
         "{}:",
@@ -1046,6 +1151,7 @@ pub async fn abort_run(ctx: &LaunchCtx, abort_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runner::stream::WINDOW_BYTES;
 
     fn parts(words: &[&str]) -> Vec<String> {
         words.iter().map(|w| (*w).to_string()).collect()
@@ -1125,6 +1231,48 @@ mod tests {
     }
 
     #[test]
+    fn a_launch_names_the_runner_counts_the_arguments_and_lists_env_names() {
+        let got = launch_log_command(RUNNER, 6, &caller_env(), &own_env());
+        assert_eq!(got, "legendary args=<redacted 6> (env: LANG)");
+        assert!(!got.contains("/home/u"), "{got}");
+    }
+
+    #[test]
+    fn a_launch_line_carries_no_home_path_whatever_the_arguments_hold() {
+        // The element a Proton launch carries: a quote first, so it is not a path to a whole-element reduction.
+        let proton = "\"/home/u/.steam/compatibilitytools.d/GE-Proton9/proton\" waitforexitandrun";
+        let words = parts(&["launch", "app", "--wrapper", proton, "--", "-username=u"]);
+        let got = launch_log_command(RUNNER, words.len(), &caller_env(), &own_env());
+        assert_eq!(got, "legendary args=<redacted 6> (env: LANG)");
+        assert!(!got.contains("/home/u") && !got.contains("Proton"), "{got}");
+    }
+
+    #[test]
+    fn a_launch_runner_name_with_a_space_is_quoted() {
+        let got = launch_log_command("/opt/my tools/run it", 0, &[], &own_env());
+        assert_eq!(got, "\"run it\" args=<redacted 0>");
+    }
+
+    #[test]
+    fn a_launch_with_no_changed_env_has_no_env_suffix() {
+        let got = launch_log_command(
+            RUNNER,
+            2,
+            &[("SAME".to_string(), "1".to_string())],
+            &own_env(),
+        );
+        assert_eq!(got, "legendary args=<redacted 2>");
+    }
+
+    #[test]
+    fn a_launch_counts_the_non_empty_caller_parts() {
+        let words = ["launch", "", "app", ""];
+        let non_empty = words.iter().filter(|w| !w.is_empty()).count();
+        let got = launch_log_command(RUNNER, non_empty, &[], &own_env());
+        assert_eq!(got, "legendary args=<redacted 2>");
+    }
+
+    #[test]
     fn a_runner_named_powershell_still_has_its_password_redacted() {
         let got = general_log_command(
             &parts(&["login", "--password", "hunter2"]),
@@ -1183,13 +1331,116 @@ mod tests {
     }
 
     #[test]
-    fn the_powershell_form_doubles_backslashes_and_wraps_each_part() {
-        let got = powershell_command("C:\\r\\x.exe", &parts(&["a b", "C:\\dir"]));
+    fn the_powershell_form_writes_each_word_as_a_verbatim_literal() {
+        let got = powershell_command(r#"C:\r\x.exe"#, &parts(&["a b", r#"C:\dir"#]));
         assert_eq!(got[0], "-NoProfile");
-        assert_eq!(got[2], "\"`\"C:\\r\\x.exe`\"\"");
+        assert_eq!(got[1], "Start-Process");
+        // Neither the runner's backslashes nor a part's are doubled: a backslash only changes before a `"`.
+        assert_eq!(got[2], r#"'"C:\r\x.exe"'"#);
+        assert_eq!(got[3], "-Wait");
+        assert_eq!(got[4], "-NoNewWindow");
         assert_eq!(got[5], "-ArgumentList");
-        assert_eq!(got[6], "\"`\"a b`\"\",\"`\"C:\\\\dir`\"\"");
+        assert_eq!(got[6], r#"'"a b"','"C:\dir"'"#);
         assert_eq!(powershell_command("r", &[]).len(), 5);
+    }
+
+    #[test]
+    fn each_argument_is_quoted_by_the_command_line_rules() {
+        // Runtime values, not Rust escapes: each row is (the part, the word windows_argument writes).
+        for (part, want) in [
+            (r#"C:\dir\x"#, r#""C:\dir\x""#),
+            (r#"C:\my dir\"#, r#""C:\my dir\\""#),
+            (r#"\"#, r#""\\""#),
+            (r#"a"b"#, r#""a\"b""#),
+            (r#"a\"b"#, r#""a\\\"b""#),
+            (r#"x y\\"#, r#""x y\\\\""#),
+            ("", r#""""#),
+            (r#"""#, r#""\"""#),
+        ] {
+            assert_eq!(windows_argument(part), want, "{part:?}");
+        }
+        // The word is what the literal wraps: only the five single-quote characters are doubled on top.
+        let got = powershell_command("r", &parts(&[r#"it's a\"b"#]));
+        assert_eq!(got[6], r#"'"it''s a\\\"b"'"#);
+    }
+
+    #[test]
+    fn a_part_with_no_backslash_or_double_quote_keeps_the_old_word() {
+        // The old word, restated: `'"`, the part with each single-quote character doubled, then `"'`.
+        let old_word = |part: &str| {
+            let mut word = String::from("'\"");
+            for c in part.chars() {
+                word.push(c);
+                if ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'].contains(&c) {
+                    word.push(c);
+                }
+            }
+            word.push_str("\"'");
+            word
+        };
+        for part in [
+            "launch",
+            "two words",
+            "$HOME",
+            "it's",
+            "a\u{2019}b",
+            "--flag=v",
+            "",
+        ] {
+            let got = powershell_command("r", &parts(&[part]));
+            assert_eq!(got[6], old_word(part), "{part:?}");
+        }
+    }
+
+    #[test]
+    fn a_dollar_or_backtick_in_a_part_is_inside_the_literal_unchanged() {
+        let value = "$(x) ${env:A} $HOME `n `$y pa$$word";
+        let got = powershell_command("r", &parts(&[value]));
+        assert_eq!(got[6], format!("'\"{value}\"'"));
+    }
+
+    #[test]
+    fn every_character_powershell_reads_as_a_single_quote_is_doubled() {
+        for quote in ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'] {
+            let got = powershell_command("r", &parts(&[&format!("a{quote}b")]));
+            assert_eq!(got[6], format!("'\"a{quote}{quote}b\"'"), "{quote:?}");
+        }
+        // A left double quotation mark is not special to a single-quoted string.
+        let got = powershell_command("r", &parts(&["a\u{201c}b"]));
+        assert_eq!(got[6], "'\"a\u{201c}b\"'");
+        // The runner path is a literal too.
+        let got = powershell_command("C:\\it's\\x.exe", &[]);
+        assert_eq!(got[2], "'\"C:\\it''s\\x.exe\"'");
+    }
+
+    #[test]
+    fn a_hostile_password_never_reaches_the_credential_free_powershell_line() {
+        for password in [
+            "it's",
+            "a\"'b",
+            "x''y",
+            "hu$$ter2",
+            "$(Get-Secret)",
+            "a`tb",
+            "caf\u{2019}e-s3cret",
+            r#"q\z9\"#,
+            r#"k"j\"m"#,
+            r#"v\\"w"#,
+        ] {
+            let wrapped = powershell_command(
+                "C:\\r\\x.exe",
+                &parts(&["auth", "--password", password, "--keep"]),
+            );
+            let got =
+                get_runner_call_without_credentials(&wrapped, &[], &BTreeMap::new(), "powershell");
+            assert!(got.contains("<redacted>"), "{got}");
+            assert!(got.contains("--keep"), "{got}");
+            let chars: Vec<char> = password.chars().collect();
+            for window in chars.windows(3) {
+                let piece: String = window.iter().collect();
+                assert!(!got.contains(&piece), "{piece:?} of {password:?} in {got}");
+            }
+        }
     }
 
     #[test]
@@ -1301,6 +1552,51 @@ mod tests {
         assert!(written[0].contains("\"access_token\":\"<redacted>\""));
         assert_eq!(*lock(&recorded.streamed), vec![chunk.to_string()]);
         assert_eq!(lock(&stdout).text(), chunk);
+    }
+
+    /// The result trims each stream's joined text once, so a token cut across two reads keeps its space.
+    #[test]
+    fn a_token_cut_across_two_reads_keeps_its_space_in_each_streams_text() {
+        let recorded = Arc::new(Recorded::default());
+        let stdout = Arc::new(Mutex::new(ByteWindow::new()));
+        let stderr = Arc::new(Mutex::new(ByteWindow::new()));
+        let mut sink = chunk_callback(
+            one_runner_writer(),
+            None,
+            recorded.clone(),
+            recorded,
+            stdout.clone(),
+            stderr.clone(),
+        );
+        sink(Pipe::Stdout, "Alpha ");
+        sink(Pipe::Stderr, "err ");
+        sink(Pipe::Stdout, "Game");
+        sink(Pipe::Stderr, "tail\n");
+        assert_eq!(lock(&stdout).trimmed_text(), "Alpha Game");
+        assert_eq!(lock(&stderr).trimmed_text(), "err tail");
+        // The window holds the streams as written, with nothing between the reads.
+        assert_eq!(lock(&stderr).text(), "err tail\n");
+    }
+
+    /// The result goes back to the sidecar as one JSON line on `launch_runner_call`, an unbounded channel
+    /// (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH` (10 MiB) is dropped
+    /// with no answer. serde_json writes a control byte as six characters.
+    #[test]
+    fn two_full_windows_of_control_bytes_fit_one_sidecar_reply() {
+        const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
+        let reply = |bytes: usize| {
+            let result = ExecResult {
+                stdout: "\u{1b}".repeat(bytes),
+                stderr: "\u{1b}".repeat(bytes),
+                full_command: "c".repeat(4096),
+                error: None,
+                abort: None,
+            };
+            serde_json::to_string(&result).unwrap().len()
+        };
+        assert!(reply(WINDOW_BYTES) < MAX_LINE_LENGTH);
+        // The old window of 50 reads of 64 KiB per stream did not.
+        assert!(reply(50 * RUNNER_READ_CHUNK) > MAX_LINE_LENGTH);
     }
 
     #[test]

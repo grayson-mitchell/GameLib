@@ -41,6 +41,7 @@ import {
   SteamOverlayOverride,
   LaunchWithoutSteam
 } from '../../components'
+import { offersAlternativeExe } from '../../components/AlternativeExe'
 import { TabPanel } from 'frontend/components/UI'
 import Tools from '../../components/Tools'
 import SettingsContext from '../../SettingsContext'
@@ -329,11 +330,13 @@ export default function GamesSettings({
       </TabPanel>
 
       <TabPanel value={value} index={'advanced'}>
-        <SettingsCard
-          title={t('gamelib:settings.cards.launchTarget', 'Launch target')}
-        >
-          <AlternativeExe />
-        </SettingsCard>
+        {offersAlternativeExe(isDefault, runner) && (
+          <SettingsCard
+            title={t('gamelib:settings.cards.launchTarget', 'Launch target')}
+          >
+            <AlternativeExe />
+          </SettingsCard>
+        )}
         <SettingsCard title={t('gamelib:settings.cards.scripts', 'Scripts')}>
           <BeforeLaunchScriptPath />
           <AfterLaunchScriptPath />

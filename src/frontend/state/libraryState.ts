@@ -348,6 +348,9 @@ const useLibraryStateRaw = create<LibraryState>()(
         )
 
         // in these cases we just add the new status
+        // A game that ends into its save upload goes playing -> syncing-saves -> done. The funnel no longer sends a
+        // done between the first two (quick 261128-dtb), so syncing-saves has to replace the entry; before, the done
+        // had removed it first.
         if (
           [
             'installing',
@@ -355,6 +358,7 @@ const useLibraryStateRaw = create<LibraryState>()(
             'playing',
             'extracting',
             'launching',
+            'syncing-saves',
             'winetricks',
             'redist',
             'drm-setup',
@@ -621,24 +625,27 @@ const useLibraryStateRaw = create<LibraryState>()(
 
         const currentLibraryLength = startEpic?.length
 
-        // Each block asks only "is the CACHE empty, so we must fetch?". Testing
-        // the length of the in-memory array too made a fresh login (which empties
-        // it before refreshing) refetch data the cache already held (measured:
-        // debug/resolved/gog-login-ui-never-updates.md, ~10s for nothing). A
-        // genuinely empty cache still refetches. Each block is also gated on its
-        // `includesX` flag: a runner-scoped call never re-reads the other
-        // runners' caches, and a variable that was not recomputed defaults to
-        // the UNCHANGED current value, never an empty placeholder.
+        // This reads the caches. For GOG and Amazon it never asks the backend to
+        // refresh the runner: `refreshLibrary` has already asked it for the same
+        // scope before it calls `refresh()`. Testing the length of the in-memory
+        // array too made a fresh login (which empties it before refreshing)
+        // refetch data the cache already held (measured:
+        // debug/resolved/gog-login-ui-never-updates.md, ~10s for nothing). Since
+        // 85-17 the RPC reply and the store push have no relative order, so an
+        // empty read here means the refill has not landed yet, and
+        // `registerLibraryStoreFollowers` applies it when it does
+        // (debug/scoped-refresh-stale-library). Asking the backend again for it
+        // cost a second full GOG library + gamesdb fetch on every reconnect after
+        // an offline version-change launch
+        // (todo 2026-11-25-gog-double-refresh-on-reconnect).
         //
-        // Reconnect after an offline version-change launch (todo
-        // 2026-11-25-gog-double-refresh-on-reconnect, quick 261128-u6z): the
-        // push-driven refreshLibrary awaits one backend refresh, and its store
-        // write reaches this snapshot only after the RPC answers, so the cache
-        // reads empty here and this guard fetched a second time. The snapshot
-        // cannot tell "not pushed yet" from "not fetched", so after a backend
-        // refresh (`afterBackendRefresh`) the fill is left to
-        // registerLibraryStoreFollowers. A standalone call, with no backend
-        // refresh before it, keeps the empty-cache fetch.
+        // Epic's empty-cache fill is not only a read: `readConfig('library')`
+        // runs a legendary refresh in the backend. So it is skipped after a
+        // backend refresh (`afterBackendRefresh`, quick 261128-u6z) and kept for
+        // a standalone call. Each block is also gated on its `includesX` flag: a
+        // runner-scoped call never re-reads the other runners' caches, and a
+        // variable that was not recomputed defaults to the UNCHANGED current
+        // value, never an empty placeholder.
         let epicLibrary = startEpic
         if (includesEpic) {
           epicLibrary = libraryStore.get('library', [])
@@ -656,24 +663,20 @@ const useLibraryStateRaw = create<LibraryState>()(
         let gogLibrary = startGog
         if (includesGog) {
           gogLibrary = loadGOGLibrary(overrides)
-          if (auth.gogUsername && !gogLibrary.length && !afterBackendRefresh) {
-            window.api.logInfo('No cache found, getting data from gog...')
-            await window.api.refreshLibrary('gog')
-            gogLibrary = loadGOGLibrary(overrides)
+          if (auth.gogUsername && !gogLibrary.length) {
+            window.api.logInfo(
+              'GOG cache is empty after the library refresh; the library shows it when the store write lands'
+            )
           }
         }
 
         let amazonLibrary = startAmazon
         if (includesAmazon) {
           amazonLibrary = nileLibraryStore.get('library', [])
-          if (
-            auth.amazonUserId &&
-            !amazonLibrary.length &&
-            !afterBackendRefresh
-          ) {
-            window.api.logInfo('No cache found, getting data from nile...')
-            await window.api.refreshLibrary('nile')
-            amazonLibrary = loadAmazonLibrary(overrides)
+          if (auth.amazonUserId && !amazonLibrary.length) {
+            window.api.logInfo(
+              'Amazon cache is empty after the library refresh; the library shows it when the store write lands'
+            )
           }
         }
 

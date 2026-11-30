@@ -17,13 +17,17 @@
  *                    `lastEnvOption`)
  *   overlay_archive/ `buildOverlayTarGz` and `readOverlayTarGz` over every recorded step
  *
- * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20).
+ * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20). The one
+ * decided difference is `sideload-has-no-fix-file` (`reader/deltas.json`, quick 261129-cn3): the recorded reader
+ * goldens stay as the TS wrote them, and `sideloadHasNoFixFile` derives what the readers answer now for a runner
+ * with no store word (null, and no log line).
  *
  * Isolation (D-12, D-13, D-22): every reader case runs on a fresh fake HOME with `withPinnedBaseEnv`; nothing
  * reads the real profile. The logger is spied on, with the real writer never reached.
  */
 import { createHash } from 'crypto'
-import { readFileSync, rmSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { gunzipSync } from 'zlib'
 import { describeSkipOnWindows } from 'backend/__tests__/skip'
@@ -99,6 +103,37 @@ function readGolden(slice: string, id: string): ReaderGolden {
   return {
     result: JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')),
     events: JSON.parse(readFileSync(join(dir, 'events.json'), 'utf8'))
+  }
+}
+
+/**
+ * The delta `sideload-has-no-fix-file` (quick 261129-cn3, `reader/deltas.json`), derived on the want side and
+ * mirroring `golden_reader.rs`: every `read` step whose runner is `sideload` answers null for every reader and
+ * logs nothing. Calls no twin function, so it cannot agree with the twin by construction.
+ */
+function sideloadHasNoFixFile(
+  c: ReaderCase,
+  golden: ReaderGolden
+): ReaderGolden {
+  const sideload = new Set(
+    c.steps.flatMap((s, i) =>
+      s.op === 'read' && s.runner === 'sideload' ? [i] : []
+    )
+  )
+  return {
+    result: {
+      steps: golden.result.steps.map((step, i) =>
+        sideload.has(i) && step.answers
+          ? {
+              ...step,
+              answers: Object.fromEntries(
+                Object.keys(step.answers).map((key) => [key, null])
+              )
+            }
+          : step
+      )
+    },
+    events: golden.events.filter((e) => !sideload.has(e.step))
   }
 }
 
@@ -182,6 +217,121 @@ async function runReaderCase(
   })
 }
 
+describe('the sideload delta (quick 261129-cn3), which reads only recorded JSON and temp files', () => {
+  const reader = loadCases<ReaderCase>(CRATE, 'reader')
+
+  /** What one reader's comparison looks at: the asked steps' answers and that call's events. */
+  const view = (c: ReaderCase, g: ReaderGolden, call: ReaderCall) => ({
+    answers: c.steps.flatMap((s, i) =>
+      asks(call)(s) ? [g.result.steps[i]?.answers?.[call]] : []
+    ),
+    events: g.events.filter((e) => e.call === call)
+  })
+  const changedBy = (call: ReaderCall): string[] =>
+    reader
+      .filter((c) => c.steps.some(asks(call)))
+      .filter((c) => {
+        const recorded = readGolden('reader', c.id)
+        return (
+          JSON.stringify(view(c, recorded, call)) !==
+          JSON.stringify(view(c, sideloadHasNoFixFile(c, recorded), call))
+        )
+      })
+      .map((c) => c.id)
+      .sort()
+
+  it('is documented in reader/deltas.json', () => {
+    const deltas = JSON.parse(
+      readFileSync(join(goldenDir(CRATE, 'reader'), 'deltas.json'), 'utf8')
+    ) as Record<string, string>
+    expect(deltas['sideload-has-no-fix-file']).toBeTruthy()
+  })
+
+  it('changes the tier-1 comparison of exactly the 9 recorded cases that read a sideload title', () => {
+    expect(changedBy('readKnownFixes')).toEqual([
+      'pairwise-015',
+      'pairwise-016',
+      'pairwise-017',
+      'pairwise-018',
+      'pairwise-027',
+      'pairwise-028',
+      'pairwise-035',
+      'pairwise-036',
+      'sideload-reads-the-undefined-store-file'
+    ])
+  })
+
+  it('changes the profile comparison of exactly 4 of them', () => {
+    expect(changedBy('readKnownFixProfile')).toEqual([
+      'pairwise-016',
+      'pairwise-017',
+      'pairwise-028',
+      'pairwise-035'
+    ])
+  })
+
+  it('leaves the already all-null status case unchanged', () => {
+    const id = 'knownFixesGamelibStatus--readgamelibfixstatus-sideload-null'
+    const c = reader.find((x) => x.id === id)
+    if (!c) throw new Error(`${id} is missing from golden/reader`)
+    const recorded = readGolden('reader', id)
+    expect(sideloadHasNoFixFile(c, recorded)).toEqual(recorded)
+  })
+
+  describe('a runner with no store word has no fix file', () => {
+    let root: string
+    let warn: jest.SpyInstance
+    const dirs = () => ({
+      localFixesPath: join(root, 'local'),
+      bundledFixesPath: join(root, 'bundled'),
+      fixesPath: join(root, 'remote')
+    })
+    const put = (layer: string, name: string, text: string): void => {
+      mkdirSync(join(root, layer), { recursive: true })
+      writeFileSync(join(root, layer, name), text)
+    }
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'knownfix-sideload-'))
+      warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {
+        return undefined
+      })
+    })
+    afterEach(() => {
+      warn.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    it('answers null from every reader, opens nothing and logs nothing', () => {
+      const tier1 = '{"title":"t","winetricks":["x"],"launchArgs":["-a"]}'
+      const profile = '{"title":"p","steamSharedRedists":["229007"]}'
+      // the local tier-1 copy is malformed, so opening it would log a warning
+      put('local', 'app1-undefined.json', '{ not json')
+      put('local', 'app1-undefined.profile.json', profile)
+      put('bundled', 'app1-undefined.json', tier1)
+      put('bundled', 'app1-undefined.profile.json', profile)
+      put('remote', 'app1-undefined.json', tier1)
+      const deps = { paths: dirs() }
+      expect(readKnownFixes(deps, 'app1', 'sideload')).toBeNull()
+      expect(readKnownFixProfile(deps, 'app1', 'sideload')).toBeNull()
+      expect(
+        readKnownFixLaunchOverridesSync(deps, 'app1', 'sideload', undefined)
+          .launchArgs
+      ).toEqual([])
+      expect(readKnownFixes(deps, '../escape', 'sideload')).toBeNull()
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('control: a runner with a store word still reads its file in the same tree', () => {
+      put('bundled', 'app1-undefined.json', '{"title":"stray"}')
+      put('bundled', 'app1-gog.json', '{"title":"gog"}')
+      const deps = { paths: dirs() }
+      expect(readKnownFixes(deps, 'app1', 'gog')).toEqual({ title: 'gog' })
+      expect(readKnownFixes(deps, 'app1', 'sideload')).toBeNull()
+    })
+  })
+})
+
 describeSkipOnWindows(
   'known-fix twins pinned to the Rust goldens (88-13)',
   () => {
@@ -197,7 +347,7 @@ describeSkipOnWindows(
       })
 
       it.each(comparable)('$id', async (c) => {
-        const expected = readGolden('reader', c.id)
+        const expected = sideloadHasNoFixFile(c, readGolden('reader', c.id))
         const got = await runReaderCase(c)
         c.steps.forEach((s, index) => {
           if (!asksForTier1(s)) return
@@ -213,7 +363,7 @@ describeSkipOnWindows(
       it('self-test: a planted mismatch (one expected value altered in memory) fails the comparison', async () => {
         const c = comparable.find((x) => x.id === 'pairwise-002')
         if (!c) throw new Error('pairwise-002 is missing from golden/reader')
-        const expected = readGolden('reader', c.id)
+        const expected = sideloadHasNoFixFile(c, readGolden('reader', c.id))
         const got = await runReaderCase(c)
         const planted = JSON.parse(
           JSON.stringify(expected.result.steps[0]?.answers?.readKnownFixes)
@@ -234,7 +384,7 @@ describeSkipOnWindows(
       })
 
       it.each(comparable)('$id', async (c) => {
-        const expected = readGolden('reader', c.id)
+        const expected = sideloadHasNoFixFile(c, readGolden('reader', c.id))
         const got = await runReaderCase(c, 'readKnownFixProfile')
         c.steps.forEach((s, index) => {
           if (!asksForProfile(s)) return
@@ -248,16 +398,17 @@ describeSkipOnWindows(
       })
 
       it('self-test: a planted mismatch (one expected profile altered in memory) fails the comparison', async () => {
+        const derived = (x: ReaderCase): ReaderGolden =>
+          sideloadHasNoFixFile(x, readGolden('reader', x.id))
         const c = comparable.find((x) =>
           x.steps.some(
             (s, i) =>
               asksForProfile(s) &&
-              readGolden('reader', x.id).result.steps[i]?.answers
-                ?.readKnownFixProfile != null
+              derived(x).result.steps[i]?.answers?.readKnownFixProfile != null
           )
         )
         if (!c) throw new Error('no golden/reader case answers a profile')
-        const expected = readGolden('reader', c.id)
+        const expected = derived(c)
         const index = c.steps.findIndex(
           (s, i) =>
             asksForProfile(s) &&

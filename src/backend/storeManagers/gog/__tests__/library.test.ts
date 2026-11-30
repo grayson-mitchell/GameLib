@@ -93,7 +93,9 @@ const mockConfigStoreGetNodefault = jest.fn()
 const fakeGogStores = {
   libraryStore: {
     get: (...a: unknown[]) => mockLibraryStoreGet(...a),
-    set: jest.fn()
+    set: jest.fn(),
+    // The fakes never see a clear, so a refresh pass over them runs once.
+    clearGeneration: 0
   },
   installedGamesStore: {
     get: (...a: unknown[]) => mockInstalledGamesStoreGet(...a),
@@ -109,7 +111,8 @@ const fakeGogStores = {
     set: jest.fn(),
     use_in_memory: jest.fn(),
     commit: jest.fn(),
-    discard: jest.fn()
+    discard: jest.fn(),
+    clearGeneration: 0
   },
   privateBranchesStore: {
     get: (...a: unknown[]) => mockPrivateBranchesStoreGet(...a)
@@ -144,12 +147,26 @@ jest.mock('axios', () => ({
 }))
 
 import GOGLibraryManager from '../library'
+import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { GOGUser } from '../user'
-import { getRunnerLogWriter, logError, logWarning } from 'backend/logger'
+import {
+  getRunnerLogWriter,
+  logError,
+  logInfo,
+  logWarning
+} from 'backend/logger'
+import { axiosClient } from 'backend/utils'
+import CacheStore from 'backend/cache'
+import Store from 'backend/store_backend'
+import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import type {
   GOGCredentials,
+  GogGameInfo,
   GogInstalledInfo,
   GOGImportData,
+  GamesDBData,
   Library
 } from 'common/types/gog'
 
@@ -894,5 +911,329 @@ describe('refresh() keeps the cached library when per-game fetches fail (gog-off
     expect(getGamesdbData).not.toHaveBeenCalled()
     expect(fakeGogStores.libraryStore.set).toHaveBeenCalledTimes(1)
     expect(fakeGogStores.apiInfoCache.commit).toHaveBeenCalledTimes(1)
+  })
+})
+
+/**
+ * .planning/todos/completed/2026-11-25-version-change-clear-races-startup-gog-refresh.md: a cache
+ * clear (the version change, Clear Cache, a GOG sign-out) that landed between `use_in_memory()`
+ * and `commit()` emptied only the in-memory batch, so the pass wrote an emptied gog_api_info.json
+ * next to a full gog_library.json. These cases run the real manager over real CacheStores (the
+ * stored files are read back through a second Store on the same root), because the bug lives in
+ * how the two interact.
+ */
+describe('a cache clear during an in-flight refresh (version-change-clear-races-startup-gog-refresh)', () => {
+  const galaxyEntry = (id: string) => ({
+    platform_id: 'gog',
+    external_id: id,
+    origin: 'galaxy',
+    owned: true,
+    date_created: 0,
+    owned_since: null,
+    certificate: `cert-${id}`
+  })
+  const unifiedFor = (data: { id?: string | number }) => ({
+    app_name: String(data.id),
+    runner: 'gog',
+    title: `Game ${String(data.id)}`,
+    install: {},
+    is_installed: false,
+    canRunOffline: true
+  })
+  const GAME_IDS = ['1', '2']
+
+  let rootDir: string
+  let manager: GOGLibraryManager
+  let apiInfoCache: CacheStore<GamesDBData>
+  let libraryStore: CacheStore<GogGameInfo[], 'games'>
+  let storedApiInfo: Store
+  let storedLibrary: Store
+  let gamesdbRequests: string[]
+
+  /** The GOG half of `clearCache` (utils.ts): what a version change, Clear Cache or sign-out runs. */
+  function clearGogCaches() {
+    apiInfoCache.clear()
+    libraryStore.clear()
+  }
+
+  const gettingLibraryCount = () =>
+    jest
+      .mocked(logInfo)
+      .mock.calls.filter(([message]) => message === 'Getting GOG library')
+      .length
+
+  const storedGameNames = () =>
+    (storedLibrary.get('games') as GogGameInfo[] | undefined)?.map(
+      (g) => g.app_name
+    )
+
+  function seedFromFirstPass(ids: string[]) {
+    // What the startup refresh meets after an ordinary launch: gamesdb entries (with an id, so
+    // `getGamesdbData` answers from the cache) and the library the previous refresh wrote.
+    for (const id of ids) {
+      apiInfoCache.set(`gog_${id}`, { id, etag: `old-${id}` } as GamesDBData)
+    }
+    libraryStore.set(
+      'games',
+      ids.map((id) => unifiedFor({ id }) as unknown as GogGameInfo)
+    )
+  }
+
+  function galaxy(ids: string[]) {
+    jest
+      .spyOn(
+        manager as unknown as { getGalaxyLibrary: () => Promise<unknown[]> },
+        'getGalaxyLibrary'
+      )
+      .mockResolvedValue(ids.map(galaxyEntry))
+  }
+
+  beforeEach(() => {
+    rootDir = mkdtempSync(joinPath(tmpdir(), 'gog-clear-race-'))
+    const root = createTestStoreRoot(rootDir)
+    apiInfoCache = new CacheStore<GamesDBData>('gog_api_info', undefined, {
+      root,
+      kind: 'cache'
+    })
+    libraryStore = new CacheStore<GogGameInfo[], 'games'>('gog_library', null, {
+      root,
+      kind: 'user-state'
+    })
+    storedApiInfo = new Store({
+      root,
+      cwd: 'store_cache',
+      name: 'gog_api_info'
+    })
+    storedLibrary = new Store({ root, cwd: 'store_cache', name: 'gog_library' })
+
+    const baseDeps = makeDeps()
+    manager = new GOGLibraryManager({
+      ...baseDeps,
+      stores: {
+        gog: { ...fakeGogStores, apiInfoCache, libraryStore }
+      } as unknown as GOGManagerDeps['stores']
+    })
+    mockIsOnline.mockReturnValue(true)
+    mockIsLoggedIn.mockReturnValue(true)
+    mockGetCredentials.mockResolvedValue(fakeCredentials)
+    mockInstalledGamesStoreGet.mockReturnValue([])
+    jest
+      .mocked(getRunnerLogWriter)
+      .mockReturnValue({ logInfo: jest.fn() } as never)
+    gamesdbRequests = []
+    jest.mocked(axiosClient.get).mockImplementation((async (url: string) => {
+      const id = url.split('/').pop() as string
+      gamesdbRequests.push(id)
+      return { data: { id }, headers: { etag: `fresh-${id}` } }
+    }) as never)
+  })
+
+  afterEach(() => {
+    rmSync(rootDir, { recursive: true, force: true })
+  })
+
+  it('a clear after the last api_info write still leaves gog_api_info and gog_library filled', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    let converted = 0
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      converted += 1
+      // Pass one, second game: every api_info write of the pass is behind it.
+      if (converted === 2) clearGogCaches()
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    expect(storedApiInfo.get('gog_1')).toEqual(
+      expect.objectContaining({ id: '1', etag: 'fresh-1' })
+    )
+    expect(storedApiInfo.get('gog_2')).toEqual(
+      expect.objectContaining({ id: '2', etag: 'fresh-2' })
+    )
+    expect(storedGameNames()).toEqual(['gog-redist', '1', '2'])
+    expect(gettingLibraryCount()).toBe(2)
+    expect(logInfo).toHaveBeenCalledWith(
+      'GOG caches were cleared during the library refresh, refreshing again',
+      'Gog'
+    )
+  })
+
+  it('a clear between games stops the interrupted pass before the remaining fetches', async () => {
+    const ids = ['1', '2', '3']
+    galaxy(ids)
+    let converted = 0
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      converted += 1
+      if (converted === 1) clearGogCaches()
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    // Pass one asked for game 1 only (it stopped at the top of the next iteration); pass two
+    // asked for all three. A pass that fetched on would have asked for 2 and 3 twice.
+    expect(gamesdbRequests).toEqual(['1', '1', '2', '3'])
+    expect(storedGameNames()).toEqual(['gog-redist', '1', '2', '3'])
+    for (const id of ids) {
+      expect(storedApiInfo.get(`gog_${id}`)).toEqual(
+        expect.objectContaining({ id, etag: `fresh-${id}` })
+      )
+    }
+  })
+
+  it('a sign-out during the refresh writes no library back', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      // GOGUser.logout: the signed-out account's caches are cleared.
+      clearGogCaches()
+      mockIsLoggedIn.mockReturnValue(false)
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    expect(storedGameNames() ?? []).toEqual([])
+    expect(
+      Object.keys(storedApiInfo.store).filter((key) => key.startsWith('gog_'))
+    ).toEqual([])
+    expect(gettingLibraryCount()).toBe(1)
+  })
+
+  it('clears on every pass stop after 3 passes, leaving both caches as the clear left them', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      clearGogCaches()
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+
+    expect(gettingLibraryCount()).toBe(3)
+    expect(
+      jest
+        .mocked(logError)
+        .mock.calls.filter(([message]) =>
+          String(message).includes('each of 3 library refresh passes')
+        )
+    ).toHaveLength(1)
+    expect(storedGameNames() ?? []).toEqual([])
+    expect(
+      Object.keys(storedApiInfo.store).filter((key) => key.startsWith('gog_'))
+    ).toEqual([])
+  })
+
+  it('a refresh asked for after the clear joins the post-clear pass instead of racing it', async () => {
+    seedFromFirstPass(GAME_IDS)
+    galaxy(GAME_IDS)
+    let converted = 0
+    let joined: Promise<unknown> | undefined
+    jest.spyOn(manager, 'gogToUnifiedInfo').mockImplementation((async (data: {
+      id?: string | number
+    }) => {
+      converted += 1
+      if (converted === 2) {
+        clearGogCaches()
+        // A second caller (the sidecar's refreshLibrary handler) arriving mid-pass, not awaited.
+        joined = manager.refresh()
+      }
+      return unifiedFor(data)
+    }) as never)
+
+    await manager.refresh()
+    await joined
+
+    expect(gettingLibraryCount()).toBe(2)
+    for (const id of GAME_IDS) {
+      expect(storedApiInfo.get(`gog_${id}`)).toEqual(
+        expect.objectContaining({ id, etag: `fresh-${id}` })
+      )
+    }
+    expect(storedGameNames()).toEqual(['gog-redist', '1', '2'])
+  })
+})
+
+// The persisted entries below are the real shape `refresh()` writes (`is_installed: false`, no
+// install path). The guard is driven through the real manager rather than a fake list, because
+// the fake lists in uninstallSafety.test.ts and knownInstalls.test.ts hid this (todo
+// 2026-11-28-gog-installs-invisible-to-cross-store-removal-guard).
+describe('getListOfGames applies the installed.json overlay (261128-r50)', () => {
+  let manager: GOGLibraryManager
+  let installedEntry: GogGameInfo
+  let otherEntry: GogGameInfo
+
+  const record: GogInstalledInfo = {
+    appName: '1207658930',
+    install_path: '/games/Some Game',
+    executable: '/games/Some Game/game.exe',
+    install_size: '100',
+    is_dlc: false,
+    version: '1.0.0',
+    platform: 'windows',
+    buildId: 'build-1',
+    language: 'en-US',
+    installedDLCs: [],
+    installedWithDLCs: false,
+    versionEtag: 'etag-1',
+    pinnedVersion: false
+  }
+
+  beforeEach(() => {
+    manager = new GOGLibraryManager(makeDeps())
+    installedEntry = {
+      app_name: '1207658930',
+      runner: 'gog',
+      title: 'Some Game',
+      install: {},
+      is_installed: false
+    } as unknown as GogGameInfo
+    otherEntry = {
+      app_name: '2',
+      runner: 'gog',
+      title: 'Other Game',
+      install: {},
+      is_installed: false
+    } as unknown as GogGameInfo
+    mockLibraryStoreGet.mockReturnValue([installedEntry, otherEntry])
+    mockInstalledGamesStoreGet.mockReturnValue([record])
+  })
+
+  it('returns an installed entry with the installed record as its install and leaves the persisted entries untouched', () => {
+    manager.refreshInstalled()
+
+    const list = manager.getListOfGames()
+
+    expect(list).toHaveLength(2)
+    expect(list[0]?.is_installed).toBe(true)
+    expect(list[0]?.install).toEqual(record)
+    expect(list[1]).toEqual(otherEntry)
+    expect(list[1]?.is_installed).toBe(false)
+    expect(installedEntry.is_installed).toBe(false)
+    expect(installedEntry.install).toEqual({})
+    expect(fakeGogStores.libraryStore.set).not.toHaveBeenCalled()
+  })
+
+  it('the cross-store removal guard counts the GOG install as known', () => {
+    manager.refreshInstalled()
+    const deps = {
+      libraryManagers: { gog: manager }
+    } as unknown as Parameters<typeof collectKnownInstalls>[0]
+
+    expect(
+      collectKnownInstalls(deps, { runner: 'legendary', appName: 'other' })
+    ).toEqual([{ key: 'gog:1207658930', path: '/games/Some Game' }])
+    expect(
+      collectKnownInstalls(deps, { runner: 'gog', appName: '1207658930' })
+    ).toEqual([])
   })
 })

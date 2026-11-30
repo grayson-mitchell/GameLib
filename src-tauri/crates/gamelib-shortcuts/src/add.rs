@@ -183,8 +183,13 @@ pub async fn add_with_desktop(
     } = args;
     let mut attempts = Attempts::default();
     if !game.is_dlc {
-        let (desktop_file, menu_file) =
-            shortcut_files(ctx.platform, &ctx.paths, &game.title, windows_desktop);
+        let (desktop_file, menu_file) = shortcut_files(
+            ctx.platform,
+            &ctx.paths,
+            &game.title,
+            &game.app_name,
+            windows_desktop,
+        );
         // Only Windows can lack a Desktop path (its registry lookup failed); Linux and macOS always get
         // both, so their early return keeps the TS semantics.
         let both_or_windows = desktop_file.is_some() || ctx.platform == Platform::Windows;
@@ -211,6 +216,7 @@ pub async fn add_with_desktop(
         ctx.platform,
         &ctx.paths,
         Some(&game.title),
+        &game.app_name,
         windows_desktop,
         &shortcut_path_present,
     );

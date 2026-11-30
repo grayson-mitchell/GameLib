@@ -327,3 +327,60 @@ describe('a push refresh after the version-change clear fetches each signed-in s
     }
   )
 })
+
+describe('the push-origin refresh after a version-change clear (todo 2026-11-25-gog-double-refresh-on-reconnect)', () => {
+  it.each([
+    ['gog', 'gogLibrary', 'gog_library', 'games'],
+    ['nile', 'amazonLibrary', 'nile_library', 'library']
+  ] as const)(
+    '%s: a cleared cache makes one backend request, and the library fills when the store push lands',
+    async (runner, stateKey, store, key) => {
+      disposeFollowers = registerLibraryStoreFollowers()
+      // Only this runner is signed in, so only its no-cache branch is armed.
+      useAuthState.setState({
+        epicUsername: null,
+        gogUsername: runner === 'gog' ? 'g' : null,
+        amazonUserId: runner === 'nile' ? 'a' : null
+      })
+
+      // The shell announces a Store.clear() as one invalidating push; the transport re-fetches and
+      // the route answers with no values, so the snapshot is empty, as a cleared store is.
+      emitToRenderer({
+        channel: STORE_CHANGED_CHANNEL,
+        args: [{ store, key: '', invalidated: true, rev: nextRev() }]
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(useLibraryState.getState()[stateKey]).toEqual([])
+
+      const requests: unknown[][] = []
+      const previous = route.handler
+      route.handler = (cmd, payload) => {
+        if (cmd === SIDECAR_INVOKE) {
+          const { channel, args } = payload as {
+            channel: string
+            args: unknown[]
+          }
+          if (channel === 'refreshLibrary') requests.push(args)
+        }
+        return previous(cmd, payload)
+      }
+
+      // The exact options handleRefreshLibrary (initStateSubscriptions) passes for the backend's
+      // argument-less refreshLibrary push.
+      await useLibraryState.getState().refreshLibrary({
+        checkForUpdates: false,
+        runInBackground: true,
+        library: undefined,
+        origin: 'push'
+      })
+
+      expect(requests).toHaveLength(1)
+      expect(requests[0]?.[0] ?? null).toBeNull()
+
+      // The shell's post-persist push for the refilled cache lands after the RPC reply.
+      pushCacheWrite(store, key, [game('back', runner)])
+      expect(names(useLibraryState.getState()[stateKey])).toEqual(['back'])
+      expect(requests).toHaveLength(1)
+    }
+  )
+})
