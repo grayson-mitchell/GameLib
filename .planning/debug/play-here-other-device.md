@@ -61,21 +61,16 @@ expecting: kicked 1; returned 1; stillPlaying 0 (cleared 1) within a few seconds
   signed in; connection_log shows no `Logged In Elsewhere` / `RecvMsgClientLoggedOff` on the Mac; no new gameprocess_log
   tracking line for the helper. Any of: PC signed out, Mac signed out, stillPlaying never reaching 0, returned 0 with the
   game still running = hypothesis refuted, Option A needs another route.
-next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:27: the idle unguarded kick RAN ONCE (see the 18:25:00 Evidence
-  entry): it returned 1 and the Mac's own session was logged off ('Logged In Elsewhere') the same second. Waiting for the
-  operator's three answers about the PC (stayed signed in with Friends? any prompt or message? did the PC also drop?) and for
-  the Mac to be signed in again before any further step. Do NOT run measure-idle-kick.sh again without a new operator go.
-  Historical (superseded) text of the armed step follows. The operator chose option 2
-  (measure once more) and accepted a sign-out of the other device with clear wording. A diagnostic-only unguarded kick is
-  built in a SCRATCHPAD copy of the helper source (not in the repo): `<scratchpad>/pk2/helper-diag` (flag
-  `--measure-unguarded`, which also demands GL_KICK_UNGUARDED=1), driven by `<scratchpad>/pk2/measure-idle-kick.sh`, which
-  refuses without GL_IDLE_KICK_OK=1, refuses if the Mac is signed out or the baseline says someone is PLAYING, then
-  records pre-read, the kick's return, reads at +0/+3/+8 s and connection/gameprocess/console log deltas. The operator
-  must sign the PC back in next to the Mac, both idle, and reply "ready"; then run
-  `GL_IDLE_KICK_OK=1 sh <scratchpad>/pk2/measure-idle-kick.sh` from "/", and ask what the PC showed. Outcomes: PC session
-  logged off = whole-session kick, proceed to option 1 (ship Play here with sign-out copy; one further PC-playing
-  measurement if reachable); PC stays signed in = our call differs from the PC prompt, retry with the PC playing. No app
-  wiring (Rust/TS IPC, backend `playHere`, dialog button, copy) until this measurement is read.
+next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:28: ARMED for the playing case, waiting for the operator's "ready".
+  Operator decision (verbatim): "Try the playing case once (Recommended): sign the Mac in, then start a throwaway game on the PC,
+  reply "ready" if both stay signed in; guarded script kicks once." The Mac was already signed back in at 18:27:18. Nothing was
+  kicked. The guarded script `<scratchpad>/pk/measure-kick.sh` (helper `<scratchpad>/pk/helper-new`, repo source of commit
+  28988b249, unchanged since) was checked: with the PC idle it aborts exit 3 ("baseline does not say another session is playing");
+  it aborts exit 4 without GL_KICK_OK=1; helper-new has no unguarded flag (unknown-argument, rc 64). On "ready": run
+  `GL_KICK_OK=1 sh <scratchpad>/pk/measure-kick.sh` ONCE from "/", then ask: did the PC game close, did PC Steam stay signed in,
+  did the Mac stay signed in with Friends, any dialog on either. Also record whether the PC showed a launch prompt when the game
+  started (a prompt with the Mac idle points to a stale claim; if so the operator should CANCEL it and tell us). Do NOT run
+  measure-idle-kick.sh again. No app wiring until the playing case is read.
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
 ## Evidence
@@ -117,6 +112,13 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
   operator report (verbatim, relayed, no timestamp of its own): "mac signed out". Timing read against the Mac connection_log, not the report: Mac session 1535 was logged on at 18:17:44 and still held its connection at 18:24:10 (`ScheduledAttemptReconnect() not reconnecting due to already having an hConnection`), which is after the PC's Steam was back on the LAN at 18:23:47 (remote_connections; that shows the PC client running, not when it signed in). The logoff is stamped 18:25:00, the same second as the kick, and the +0 s read straight after the call still said loggedOn 1. So the Mac was NOT dropped by the PC signing in (that would have shown as a logoff before 18:25:00, and there is none); it was dropped by or at the kick. The one caveat: a PC action at exactly 18:25:00 is not excluded by the Mac logs, only made unlikely by the operator being told to leave the PC idle. Still unasked: what the PC showed (stayed signed in with Friends? any prompt or message? did it also drop?).
   operator follow-up (verbatim, relayed): asked whether the Mac dropped before or after our call, the operator answered "after". Corroborated by the log order and the helper's own reads: the script's connection_log snapshot (wc -l = 10739) was taken at 18:25:00 immediately before the kick, and line 10739 is the routine 18:24:10 line; the `RecvMsgClientLoggedOff('Logged In Elsewhere')` is line 10740, the very first line written after the snapshot. The pre-read and the +0 s read (after the call returned, callMs 0) both said loggedOn 1; the logoff then landed within the same wall-clock second (the log and the script clock have 1 s resolution, so sub-second order is not recoverable) and the +3 s read said loggedOn 0. So: our BKickOtherPlayingSession call with nobody playing was followed within about a second by 'Logged In Elsewhere' on the CALLING (Mac) session. Nothing in the Mac logs shows the PC session at all; the PC's state and prompt are still unknown.
 
+- timestamp: 2026-11-30 18:30-18:35 NZDT (session 2, session manager). Nothing was run; this entry is the operator's PC-side answer and the reassessment.
+  checked: operator answer (verbatim, relayed) to "did PC Steam stay signed in with Friends online, any prompt or message, did the PC do anything at 18:25": "still signed in, nothing appeared". Taken with the earlier "after" answer and the connection_log order. Not answered, low priority: what the PC game at 18:10 was, and the PC prompt's exact wording.
+  found: after our unguarded idle kick the PC stayed signed in and showed nothing; only the calling Mac session was logged off ('Logged In Elsewhere', 18:25:00, after the call).
+  implication: (1) The idle-target reading of the hypothesis ("the kick logs the other device's session off") is eliminated for an idle other device. (2) For the playing case there are two readings the data cannot tell apart, and they predict opposite results. Reading M (victim = the session holding the play claim, requester or not): the Mac itself may have held a stale claim, which would also explain the PC prompt at 18:10:50 with the Mac idle (the CM saw an "other session playing") and the PC confirm dropping the Mac; then a kick with the PC genuinely playing should drop the PC and keep the Mac, which is exactly Play here with sign-out. Reading C (the CM logs off the requester whenever the kick is not the one the playing session's own client issues): then this call can never be Play here, and the guard would only prevent a self-sign-out. M is a hypothesis, not a finding: nothing observed yet shows a stale Mac claim (World of Goo exited cleanly at 17:57:00; the current Mac session 1535 has played nothing). (3) The helper's guard (kick only when BIsOtherSessionPlaying reads 1) held up as designed: the unguarded run is how the Mac got logged off, so the shipped path must keep the guard. (4) The discriminating measurement is the playing case itself, on a fresh Mac session that has played nothing: if the PC then shows no prompt, M's stale-claim premise gains support; if the guarded kick then drops the PC and keeps the Mac, Play here is viable with sign-out copy; if it drops the Mac, reading C holds and the call is not usable. The earlier ordering problem (PC plays last dropped the Mac, Mac signs in last dropped the PC) may be an artifact of the stale claim or of the in-session game, and is retested by the same ordering.
+
 ## Eliminated
+
+- hypothesis: "an unguarded BKickOtherPlayingSession from the Mac, with the other device signed in and idle, logs the OTHER device's session off." Eliminated 2026-11-30 18:25: the PC stayed signed in and showed nothing (operator, "still signed in, nothing appeared"); the Mac's own session was the one logged off. Scope: this removes the idle-target reading only; it says nothing about a kick when the other device is playing.
 
 ## Resolution
