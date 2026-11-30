@@ -61,14 +61,15 @@ expecting: kicked 1; returned 1; stillPlaying 0 (cleared 1) within a few seconds
   signed in; connection_log shows no `Logged In Elsewhere` / `RecvMsgClientLoggedOff` on the Mac; no new gameprocess_log
   tracking line for the helper. Any of: PC signed out, Mac signed out, stillPlaying never reaching 0, returned 0 with the
   game still running = hypothesis refuted, Option A needs another route.
-next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:43: Mac Steam restarted; the new logon (18:41:37) shows no `logged on while
-  running` line and the helper reads loggedOn 1, otherSessionPlaying 0: the ghost is gone from the tracker (the orphaned winedevice.exe
-  PIDs 93841 and 99968, which held it, are still alive). Operator next: confirm PC Steam is signed in and idle (Friends online on both),
-  then start a throwaway game on the PC. If the prompt names Gothic, CANCEL it and report (then kill 93841 and 99968 with the operator's
-  OK). If no prompt and the game runs, reply "ready" only if both devices stay signed in. On "ready" with the helper reading loggedOn 1
-  + otherSessionPlaying 1 run `GL_KICK_OK=1 sh <scratchpad>/pk/measure-kick.sh` ONCE (guarded). Expected under reading M: PC dropped,
-  Mac stays. Do NOT run measure-idle-kick.sh. No app wiring until the playing case is read. Dialog copy: the other device is
-  disconnected from Steam and its game closes without a save prompt.
+next_action: CHECKPOINT REACHED (human-action), 2026-11-30 18:47: the guarded kick RAN ONCE with the PC playing 264160 (Evidence 18:45:02):
+  returned 1, `otherSessionPlaying` 1 to 0 in 510 ms, Mac stayed signed in, no new Mac connection_log line. Waiting for the operator's
+  PC-side answers (did the PC game close? did PC Steam stay signed in or get disconnected? did the Mac keep Friends? any dialog on either
+  device?). Do NOT run measure-kick.sh again without a new operator go. Next, on those answers: the measurement is complete, so build
+  the feature: Rust/TS IPC and backend `playHere` (one bounded helper spawn `--steam-kick-other-session --wait N`, the 510 ms clear time
+  sets the bound, with margin), the "Play here" button next to Cancel, `gamelib.json` copy that says the other device is disconnected from
+  Steam and its game closes without a save prompt, tests (fake-HOME rule for any new spawn test), then the live gate (PC playing, Mac
+  Play here: PC game stops, Mac launches with Friends, no `Logged In Elsewhere` on the Mac). Keep the guard (never kick when
+  BIsOtherSessionPlaying reads 0).
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
 ## Evidence
@@ -129,6 +130,11 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
   checked: operator "ready" (relayed: PC prompt cancelled, Mac Steam fully quit, reopened and signed in, nothing played on the Mac; whether PC Steam is still signed in was not stated, treat as unknown). Mac gameprocess_log, connection_log, console_log, bootstrap_log, `ps`, and the helper read from cwd "/" with the AppID env unset.
   found: (1) New Steam process PID 35405 started 18:41:33; new Mac session 7 logged on 18:41:37 with a fresh `Client version` / `SSGL: UI mode` header and NO `SSGL: logged on while running` line (the last one is 18:27:18). (2) As the old Steam quit at 18:41:28 its tracker closed out AppID 1297900: `no longer tracking PID 5080, 5079, 4795, 4790, 93824` and `Game 1297900 going away; no longer tracking PID 93841` and `... PID 99968`. (3) PIDs 93824, 93841 and 99968 were ADDED as tracked processes of AppID 1297900 on 2026-11-28 at 16:09:44, 16:09:45 and 16:35:44. 93841 and 99968 are the orphaned `winedevice.exe` processes (parent launchd) found earlier, and BOTH ARE STILL ALIVE at 18:42 (the other tracked PIDs had died). (4) Helper read: `{"result":"ok","loggedOn":1,"otherSessionPlaying":0,"otherAppId":0}`. No kick was run.
   implication: the stale "playing Gothic 1 Remake" claim was held by LIVE Wine device processes that Steam registered as part of Gothic on Nov 28 at 16:09-16:35 and that never exited, so Steam never saw the game end. The claim has therefore existed since Nov 28 16:09, i.e. through all of this session's earlier checks (which is why the Mac could never read the PC's claim cleanly and why every Mac logon re-announced it). The two defect candidates recorded earlier are one defect: a bridged game's Wine helper processes (winedevice.exe) outlive the game and keep Steam's running list non-empty, so the account looks like it is playing and any other device's launch prompt or kick disconnects the Mac. The Steam restart cleared the tracker, not the cause: both processes are still alive and Steam has not re-added them since the restart (no `adding PID` line 18:41:37-18:42). If a prompt naming Gothic appears again, they are the first suspects (kill PIDs 93841 and 99968, operator's decision).
+
+- timestamp: 2026-11-30 18:45:02 NZDT (session 2, session manager). THE GUARDED PLAYING-CASE KICK, run once: `GL_KICK_OK=1 sh <scratchpad>/pk/measure-kick.sh` from cwd "/", AppID env unset, helper-new (repo source of 28988b249). Output: `<scratchpad>/pk/measure-20261130-184502.txt`.
+  checked: operator "ready" after the Steam restart, PC signed in with a throwaway game running and no prompt reported, both clients signed in, Mac idle (relayed; the operator's PC-side answers about the result are still pending). Read-only baseline at 18:44:56 and the script's own baseline at 18:45:02 both read `{"loggedOn":1,"otherSessionPlaying":1,"otherAppId":264160}`.
+  found: dry run `{"kicked":0,"dryRun":true,"kickSlot":222}`. THE KICK (`--wait 20`): `{"loggedOn":1,"otherSessionPlaying":1,"otherAppId":264160,"kicked":1,"returned":1,"callMs":0,"stillPlaying":0,"waitMs":510,"cleared":1}`. Reads after the kick at +0 s (18:45:03), +3 s and +8 s: `{"loggedOn":1,"otherSessionPlaying":0,"otherAppId":0}` each; one more at 18:45:21: the same. Mac Steam logs: NO new connection_log line after the 10878-line snapshot (no logoff, no reconnect), no new gameprocess_log line, nothing matching in console_log; `Logged In Elsewhere` count unchanged (6). So the Mac stayed signed in, `BIsOtherSessionPlaying` went 1 to 0 within 510 ms of the call, and the CM did not touch the Mac session.
+  implication: with the Mac session free of a stale claim and the PC genuinely playing, BKickOtherPlayingSession (slot 222, resolved by function ID, adjacent to the read slot) clears the other session's play claim in about half a second and leaves the caller signed in. This confirms reading M and refutes reading C for this build: the idle-kick logoff of the caller at 18:25:00 was the stale Gothic claim, not the call. Still to be read from the operator: whether the PC's game actually closed, whether PC Steam stayed signed in or was disconnected (Valve's wording says the other session is disconnected), whether the Mac kept Friends, and any dialog on either device.
 
 ## Eliminated
 
