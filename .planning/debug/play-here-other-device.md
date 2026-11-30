@@ -1,8 +1,8 @@
 ---
-status: investigating
+status: awaiting_human_verify
 trigger: "The \"Playing on another device\" dialog has no \"Play here\" option, so taking over from the PC means walking over to it"
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-30
 source_todo: .planning/todos/pending/2026-11-22-play-here-on-the-other-device-prompt.md
 predecessor: .planning/debug/resolved/bridged-launch-kicks-other-session.md
 ---
@@ -65,19 +65,24 @@ expecting: kicked 1; returned 1; stillPlaying 0 (cleared 1) within a few seconds
   signed in; connection_log shows no `Logged In Elsewhere` / `RecvMsgClientLoggedOff` on the Mac; no new gameprocess_log
   tracking line for the helper. Any of: PC signed out, Mac signed out, stillPlaying never reaching 0, returned 0 with the
   game still running = hypothesis refuted, Option A needs another route.
-next_action: CHECKPOINT REACHED (decision), 2026-11-30 18:52: measurement complete, behaviour confirmed (Evidence 18:45:02 and 18:50).
-  Waiting for the operator's GO to build. Plan: (1) backend: a bounded `kickOtherSession` next to readOtherSessionPlaying in
-  src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts, same injected runner and darwin/helper-exists/env-off guards, spawning
-  `steam-bridge-helper --steam-kick-other-session --wait 5` with an outer timeout of about 10 s; verdict kicked+cleared -> ok,
-  `nobody-playing` -> ok (already clear), anything else (signed-out, method-unverified:*, still playing after the wait, timeout, spawn
-  failure) -> a named failure; never throws; (2) an IPC handler for it following the window.api pattern used by
-  SteamBridgeSetup.tsx (window.api.launch), then the frontend re-launches as "press Play again" does today; (3) a "Play here" primary
-  button next to Cancel in SteamBridgeSetup.tsx with a pending state and an inline failure line, no auto-launch on failure; (4) copy in
-  public/locales/en/gamelib.json (only the otherSessionPlaying* lines): Play here disconnects the other device from Steam, its game
-  keeps running but loses its Steam connection; (5) tests: backend unit (runner fake, each verdict), helper test for the argument
-  shapes already exist (16 of 16), frontend render test for the button and the failure state, fake-HOME for any new spawn test;
-  (6) rebuild the shipped helper with `pnpm build-steam-bridge`, restart `pnpm tauri:dev`; (7) the live gate: PC playing, Mac Play here ->
-  the PC is disconnected from Steam, the Mac launches the game with Friends, no `Logged In Elsewhere` on the Mac. Do NOT build before the go.
+reasoning_checkpoint:
+  hypothesis: "Pressing Play here on the Playing-on-another-device dialog and calling the guarded helper kick (BKickOtherPlayingSession) disconnects the other device's Steam session within ~0.5 s and leaves the Mac signed in, so a relaunch through the existing launch channel then passes the other-session guard and starts the game without a kick."
+  confirming_evidence:
+    - "Evidence 18:45:02 (guarded kick, PC playing, no stale Mac claim): kicked 1, returned 1, callMs 0, cleared 1 at waitMs 510; Mac connection_log unchanged, Logged In Elsewhere count unchanged."
+    - "Evidence 18:50 (operator): PC game did not close, PC Steam disconnected, Mac stayed signed in with Friends, no dialog on either device."
+  falsification_test: "Live gate: PC playing a throwaway game, Mac idle with no stale claim, press Play here. Refuted if the Mac gets `Logged In Elsewhere` in connection_log, the PC stays connected, the relaunch re-shows the dialog, or Friends drop on the Mac."
+  fix_rationale: "The feature gap is that the dialog is a dead end. Play here reuses the already-measured helper call and the existing launch entrypoint; the helper's own guard (kick only on BLoggedOn 1 AND BIsOtherSessionPlaying 1) is not bypassed, and any non-ok answer keeps the dialog open and launches nothing."
+  blind_spots: "Not measured: the live app path end to end (sidecar -> helper -> relaunch), a PC game that later closes or fails a DRM check once disconnected, a stale claim on the Mac at press time (an orphan winedevice.exe would drop the Mac; tracked in its own todo), launch options dropped on the relaunch (args: [], same as the existing fallback)."
+  candidate_causes:
+    - "code: no UI path to the already-working kick (the dialog only offered Cancel)"
+    - "environment: a stale play claim on the calling Mac session (orphaned Wine processes) makes the CM drop the Mac instead of the other device; the guard cannot see it"
+  and_gate: "no for the build: one contributing condition (missing UI path). The stale-claim environment condition is a precondition for the live gate, not for the feature."
+next_action: CHECKPOINT REACHED (human-action), 2026-11-30 19:10: built, committed (f27eade03 backend, f1e2ce62f frontend, 6908c8f7a inventory), shipped helper rebuilt
+  (`pnpm build-steam-bridge`, contains --steam-kick-other-session, read-only --dry-run answered kickSlot 222), sidecar bundle rebuilt (build/main/sidecar.js 19:01,
+  contains steamPlayHere). Waiting for the operator to restart `pnpm tauri:dev` and run the live gate: PC (same account) playing, Mac signed in and idle with no stale
+  claim, press Play on a bridged game, press Play here. Afterwards read: Mac connection_log (no new `Logged In Elsewhere`, count stays 6), gameprocess_log (the game
+  tracked), `--steam-playing-session` from "/", gamelib.log (`Steam play-here: disconnected the other session (cleared after N ms)`), `ps` for orphan Wine processes,
+  and the operator's PC/Mac observations.
 bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 
 ## Evidence
@@ -154,6 +159,39 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
   found: both orphaned `winedevice.exe` processes are gone. Todo filed: `.planning/todos/pending/2026-11-30-bridged-windows-game-leaves-orphan-winedevice-processes-holding-a-stale-steam-claim.md` (severity medium, platform macos, ready live-gate; carries the tracked PIDs, dates, about 32 CPU-minutes each, SIGTERM ignored, and the gamelib.log retention gap). `python3 .planning/todos/todo-frontmatter-gate.py` OK (107 pending todos) and `pnpm planning-gates` 12 of 12 passed.
   implication: the build of Play here is authorised, with copy that says the other device is disconnected from Steam and its game may keep running offline (it does not close). The guard (never kick when BIsOtherSessionPlaying reads 0) stays. The stale-claim cause is tracked in its own todo and is not part of this fix.
 
+- timestamp: 2026-11-30 19:10 NZDT (session 3, debugger; build). PLAY HERE BUILT, NOT YET LIVE-GATED.
+  checked: implemented the plan from next_action, then the verification battery. Commits: f27eade03 (backend: `kickOtherSession` beside `readOtherSessionPlaying` in
+  src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts, `answerSteamPlayHere` in steam/playHere.ts, the `steamPlayHere` invoke channel in
+  common/types/ipc/steam.ts + preload/api/steam.ts + sidecar/steamFlowRegistration.ts, regenerated src-tauri/src/ipc_contract.rs and ipcSchemaSnapshot.json, census +1, tests),
+  f1e2ce62f (frontend: primary "Play here" next to Cancel in SteamBridgeSetup.tsx for the other-session-playing reason only, pending + inline failure line, gamelib.json keys
+  `steam.bridge.setup.playHere|playHereFailed|playHerePending` plus the reworded `otherSessionPlaying` body, presence baseline), 6908c8f7a (IPC-PORT-INVENTORY.md filing).
+  found: (1) Design as built: the helper is spawned as `--steam-kick-other-session --wait 8` with a 15 s outer runner bound (no --dry-run, no unguarded flag; the diagnostic
+  unguarded flag was never added to the repo). Verdicts: kicked + cleared 1 -> ok; `reason: nobody-playing` -> ok (already clear); signed-out, unavailable reasons
+  (steam-not-running, method-unverified:*, steamclient-missing...), kicked but cleared 0 (`still-playing`), a timeout (code null), spawn failure, any malformed line, the env
+  switch (`disabled`), non-macOS, missing helper -> a named failure, never throws. `steamPlayHere` returns a boolean; the dialog shows one generic failure line and the reason
+  goes to gamelib.log. (2) On true the renderer calls `window.api.launch({appName, runner:'steam', args: []})`, the same call the existing bottled-Steam fallback in that
+  component makes, AFTER closing the dialog (so a setup dialog the launch raises is not closed); on false or a rejected call the dialog stays and nothing launches; a dialog
+  dismissed or replaced while the kick ran is not launched from. KNOWN SIMPLIFICATION: launch options (`launchArguments`) picked on the original Play press are not carried
+  over (the same `args: []` the fallback uses). (3) Copy (plain, no claim that the game closes): body "This Steam account is playing a game on another device. Play here
+  disconnects that device from Steam; its game may keep running offline."; buttons "Play here" / "Disconnecting..." / existing Cancel; failure "Could not disconnect the other
+  device. Try again, or close the game on that device." (4) Tests: otherSessionPlaying.test.ts +kick suite and playHere.test.ts: 70/70; SteamBridgeSetup.playHere.test.tsx 16/16;
+  six hand-made mutants all killed (cleared 0 treated as ok; any declined reason treated as ok; signed-out check removed; failure early-return removed; dismissed-dialog check
+  removed; close-before-launch removed), sources restored byte-identical. Wide run src/backend/sidecar, storeManagers/steam, src/preload, src/common, GamePage, frontend/state,
+  genIpcContract: 442 suites passed, 1 failed (`valveClient.test.ts` "rejects a symlink entry": expected "regular file", got "unzip extraction failed"; unrelated, nothing in
+  bridge/drm was touched, an `unzip` behaviour of this machine). i18n gates (gamelibCatalogParity, genI18nGateScope, hardcodedStringGate, churn guard, lintTranslations, glossary,
+  parser config, labelSuiteI18nCensus): 8 suites passed; baseline regenerated, diff is exactly 3 keys x 48 locales = 144 pairs. `pnpm codecheck` clean, eslint clean on every
+  touched file, `prettier --check` clean on every non-ignored path (gamelib.json, ipcSchemaSnapshot.json ignored; ipc_contract.rs has no parser), `pnpm check:ipc-contract` up to
+  date, `pnpm planning-gates` 12/12 after the inventory commit (it needs the inventory committed, 11/12 before). (5) Shipped helper: `pnpm build-steam-bridge` rebuilt
+  public/bin/arm64/darwin/steam-bridge-helper (gitignored by `**/steam-bridge-helper`, not committed; the old Nov 22 binary had no `steam-kick-other-session` string, the new one has
+  it). Read-only checks from cwd "/" with the AppID env unset: `--steam-playing-session` -> `{"loggedOn":1,"otherSessionPlaying":1,"otherAppId":264160}` (the PC is playing
+  right now); `--steam-kick-other-session --dry-run` -> `{"kicked":0,"dryRun":true,"kickSlot":222}`, kick slot resolved on the shipped binary, nothing kicked. `pnpm build:sidecar`
+  rebuilt build/main/sidecar.js (19:01, contains `steamPlayHere` and the kick arguments). The Rust shell was NOT compiled here: its only change is one generated, sorted string in
+  the RENDERER_CHANNELS array, and `tauri dev` recompiles it on start. (6) Pre-gate Mac state, read-only: Steam session 7 signed in since 18:41:37, gameprocess_log has no
+  tracking line after the 18:41:28 close-out of Gothic, no winedevice/wineserver/bridge-helper process in `ps`, `Logged In Elsewhere` count 6. A `pnpm tauri:dev` started about
+  17:57 is still running with the OLD sidecar and shell: it must be restarted for the live gate (not touched here).
+  implication: the feature is complete and verified at unit and gate level; what is unproven is the live path (sidecar -> helper -> relaunch through the guard) and the app-level
+  outcome. The live gate is the operator's; the helper kick must never be run by the debugger.
+
 ## Eliminated
 
 - hypothesis: "an unguarded BKickOtherPlayingSession from the Mac, with the other device signed in and idle, logs the OTHER device's session off." Eliminated 2026-11-30 18:25: the PC stayed signed in and showed nothing (operator, "still signed in, nothing appeared"); the Mac's own session was the one logged off. Scope: this removes the idle-target reading only; it says nothing about a kick when the other device is playing.
@@ -162,3 +200,27 @@ bug_class: Bohrbug (feature gap, deterministic; no SBFL: no failing test)
 - hypothesis: "BKickOtherPlayingSession stops the other device's GAME." Refuted 2026-11-30 18:50: the PC game kept running (operator); only the PC's Steam session was disconnected.
 
 ## Resolution
+
+root_cause: The dialog was a dead end by design: the guard (fb7f9b243) refuses to register "playing" while another device of the account plays, because that unmediated registration made the CM log one whole session off, and nothing offered the user the takeover Mac Steam's own prompt offers. The takeover call (IClientUser::BKickOtherPlayingSession) works from the helper: measured 2026-11-30 it disconnects the other device's Steam session in about half a second, leaves this Mac signed in, and does not close the other device's game. It only misbehaves when this Mac carries a stale play claim (orphaned winedevice.exe, its own todo) or when called with nobody else playing (the helper's guard refuses that).
+fix: "Play here" button on the other-session-playing dialog -> `steamPlayHere` sidecar channel -> `answerSteamPlayHere` -> `kickOtherSession` -> the shipped helper's guarded `--steam-kick-other-session --wait 8`; on success the dialog closes and the game is launched through the existing `launch` channel, on failure the dialog stays with one inline line and nothing launches. Copy says the other device is disconnected from Steam and its game may keep running offline.
+verification:
+  target_test: { result: pass, suites: [otherSessionPlaying.test.ts 70 with playHere.test.ts, SteamBridgeSetup.playHere.test.tsx 16] }
+  mutation_check: { result: pass, reason_if_skipped: "Stryker is not configured in this repo, so the signal was run by hand", mutant_killed: "6 of 6 hand-made mutants killed (cleared 0 -> ok; any declined reason -> ok; signed-out check removed; !cleared early return removed; dismissed-dialog check removed; close-before-launch removed)" }
+  no_op_deletion: { result: pass, deletion_justified_by_rca: false, note: "purely additive; the one refactor (helperUnaskableReason shared by the read and the kick) keeps every existing read test green" }
+  adjacent_tests: { result: pass, suites_run: ["src/backend/sidecar", "src/backend/storeManagers/steam", "src/preload", "src/common", "src/frontend/screens/Game/GamePage", "src/frontend/state", "meta/__tests__/genIpcContract.test.ts", "8 i18n gate suites"], note: "one unrelated failure: valveClient.test.ts 'rejects a symlink entry' (unzip message of this machine), nothing in bridge/drm touched" }
+  revert_and_reconfirm: { result: pass, bug_returned_on_revert: true, fixed_on_reapply: true, note: "feature gap: with the pre-change SteamBridgeSetup.tsx the render test fails 10 of 16 (Cancel-only dialog); with the pre-change otherSessionPlaying.ts both backend suites throw kickOtherSession is not a function; both restored from git, 86 of 86 green" }
+  guardrail_verdict: accepted
+  live_gate: pending (operator)
+files_changed:
+  - src/backend/storeManagers/steam/bridge/otherSessionPlaying.ts
+  - src/backend/storeManagers/steam/playHere.ts
+  - src/backend/sidecar/steamFlowRegistration.ts
+  - src/common/types/ipc/steam.ts
+  - src/common/types/ipc/ipcSchemaSnapshot.json
+  - src-tauri/src/ipc_contract.rs
+  - src/preload/api/steam.ts
+  - src/frontend/screens/Game/GamePage/components/SteamBridgeSetup.tsx
+  - public/locales/en/gamelib.json
+  - meta/i18nCatalogPresenceBaseline.json
+  - .planning/IPC-PORT-INVENTORY.md
+  - tests: otherSessionPlaying.test.ts, playHere.test.ts, SteamBridgeSetup.playHere.test.tsx, flowRegistrationCensus.test.ts, ipcDomainCensus.test.ts, queueStorePush.test.ts
