@@ -15,47 +15,16 @@ import { nextSteamLibraryTestRev } from 'backend/testUtils/steamLibrarySeed'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
-import { logWarning } from 'backend/logger'
-import { listReadyBridgeBottleNames } from '../../bridgeBottle'
+import * as logger from 'backend/logger'
+import * as environment from 'backend/constants/environment'
+import * as bridgeBottle from '../../bridgeBottle'
 import { bridgeAllowlist } from '../../bridge/allowlist'
-import {
-  getBottleSteamappsRoot,
-  getBridgeBottleSteamappsRoot
-} from '../../library/installRoot'
+import * as installRoot from '../../library/installRoot'
 import {
   steamlibApplyEnrichment,
   steamlibApplyRefresh,
   steamlibReconcile
 } from '../libraryShims'
-
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
-
-const env = { isMac: false }
-jest.mock('backend/constants/environment', () =>
-  Object.defineProperty(
-    { ...jest.requireActual<object>('backend/constants/environment') },
-    'isMac',
-    { get: () => env.isMac, enumerable: true }
-  )
-)
-jest.mock('../../bridgeBottle', () => ({
-  ...jest.requireActual<object>('../../bridgeBottle'),
-  listReadyBridgeBottleNames: jest.fn(() => [])
-}))
-jest.mock('../../library/installRoot', () => ({
-  ...jest.requireActual<object>('../../library/installRoot'),
-  getBridgeBottleSteamappsRoot: jest.fn(),
-  getBottleSteamappsRoot: jest.fn(() => '/bottle/steamapps')
-}))
-jest.mock('../../bridge/allowlist', () => ({
-  bridgeAllowlist: { seedIds: jest.fn() }
-}))
 
 const game = (appId: string, over: Partial<SteamGameInfo> = {}) =>
   steamGameInfoFixture({ app_name: appId, title: `Game ${appId}`, ...over })
@@ -83,12 +52,31 @@ const reconcileReply = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
+let logWarning: jest.SpyInstance
+let isMac: jest.ReplaceProperty<boolean>
+let listReadyBridgeBottleNames: jest.SpyInstance
+let getBridgeBottleSteamappsRoot: jest.SpyInstance
+
 beforeEach(() => {
-  jest.clearAllMocks()
-  env.isMac = false
-  jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-  jest.mocked(bridgeAllowlist.seedIds).mockReturnValue(['730'])
-  jest.mocked(getBottleSteamappsRoot).mockReturnValue('/bottle/steamapps')
+  logWarning = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
+  isMac = jest.replaceProperty(environment, 'isMac', false)
+  listReadyBridgeBottleNames = jest
+    .spyOn(bridgeBottle, 'listReadyBridgeBottleNames')
+    .mockReturnValue([])
+  getBridgeBottleSteamappsRoot = jest.spyOn(
+    installRoot,
+    'getBridgeBottleSteamappsRoot'
+  )
+  jest
+    .spyOn(installRoot, 'getBottleSteamappsRoot')
+    .mockReturnValue('/bottle/steamapps')
+  jest.spyOn(bridgeAllowlist, 'seedIds').mockReturnValue(['730'])
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
 })
 
 describe('steamlibApplyEnrichment', () => {
@@ -228,13 +216,14 @@ describe('steamlibReconcile', () => {
   })
 
   test('titles in different bridge bottles are never decided against one root: the mode call takes the first group and afterRefresh each other', async () => {
-    env.isMac = true
-    jest
-      .mocked(listReadyBridgeBottleNames)
-      .mockReturnValue(['GameLibSteamBridge-10', 'GameLibSteamBridge-20'])
-    jest
-      .mocked(getBridgeBottleSteamappsRoot)
-      .mockImplementation((_d, id) => `/bottles/${id}/steamapps`)
+    isMac.replaceValue(true)
+    listReadyBridgeBottleNames.mockReturnValue([
+      'GameLibSteamBridge-10',
+      'GameLibSteamBridge-20'
+    ])
+    getBridgeBottleSteamappsRoot.mockImplementation(
+      (_d: unknown, id: string) => `/bottles/${id}/steamapps`
+    )
     const { fake, deps } = setup(['10', '20'])
     deps.steamBottle.isSteamBottleProvisioned = () => false
     fake.reply(RUST_STEAMLIB_RECONCILE, () =>
@@ -258,13 +247,9 @@ describe('steamlibReconcile', () => {
   })
 
   test('one bridge bottle for every title is one unscoped call', async () => {
-    env.isMac = true
-    jest
-      .mocked(listReadyBridgeBottleNames)
-      .mockReturnValue(['GameLibSteamBridge'])
-    jest
-      .mocked(getBridgeBottleSteamappsRoot)
-      .mockReturnValue('/bottles/shared/steamapps')
+    isMac.replaceValue(true)
+    listReadyBridgeBottleNames.mockReturnValue(['GameLibSteamBridge'])
+    getBridgeBottleSteamappsRoot.mockReturnValue('/bottles/shared/steamapps')
     const { fake, deps } = setup(['10', '20'])
     deps.steamBottle.isSteamBottleProvisioned = () => false
 
@@ -278,13 +263,14 @@ describe('steamlibReconcile', () => {
   })
 
   test('merges the calls: incomplete and skipped are sticky, a reply that is not a reconcile answer marks it incomplete', async () => {
-    env.isMac = true
-    jest
-      .mocked(listReadyBridgeBottleNames)
-      .mockReturnValue(['GameLibSteamBridge-10', 'GameLibSteamBridge-20'])
-    jest
-      .mocked(getBridgeBottleSteamappsRoot)
-      .mockImplementation((_d, id) => `/bottles/${id}/steamapps`)
+    isMac.replaceValue(true)
+    listReadyBridgeBottleNames.mockReturnValue([
+      'GameLibSteamBridge-10',
+      'GameLibSteamBridge-20'
+    ])
+    getBridgeBottleSteamappsRoot.mockImplementation(
+      (_d: unknown, id: string) => `/bottles/${id}/steamapps`
+    )
     const { fake, deps } = setup(['10', '20'])
     deps.steamBottle.isSteamBottleProvisioned = () => false
     let n = 0

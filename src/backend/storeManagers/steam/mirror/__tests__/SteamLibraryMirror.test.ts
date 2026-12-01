@@ -18,15 +18,13 @@ import {
   SteamLibraryMirror,
   type SteamLibraryFrame
 } from '../SteamLibraryMirror'
-import { logInfo } from 'backend/logger'
+import * as logger from 'backend/logger'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
+let logInfoSpy: jest.SpyInstance
+
+beforeEach(() => {
+  logInfoSpy = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
+})
 
 const game = (appId: string, title = `Game ${appId}`): SteamGameInfo =>
   steamGameInfoFixture({ app_name: appId, title })
@@ -364,8 +362,8 @@ describe('hydrateSteamLibraryMirror (the boot pull, D-13)', () => {
     await pulled
     expect(settled).toBe(true)
     expect(mirror.size).toBe(0)
-    expect(logInfo).toHaveBeenCalledTimes(1)
-    expect(String(jest.mocked(logInfo).mock.calls[0]?.[0])).toBe(
+    expect(logInfoSpy).toHaveBeenCalledTimes(1)
+    expect(String(logInfoSpy.mock.calls[0]?.[0])).toBe(
       'steam library mirror: snapshot timeout'
     )
     // The timer is cleared, so nothing is left to hold the process.
@@ -397,8 +395,8 @@ describe('hydrateSteamLibraryMirror (the boot pull, D-13)', () => {
       mirror
     )
     expect(mirror.size).toBe(0)
-    expect(logInfo).toHaveBeenCalledTimes(1)
-    expect(String(jest.mocked(logInfo).mock.calls[0]?.[0])).toBe(
+    expect(logInfoSpy).toHaveBeenCalledTimes(1)
+    expect(String(logInfoSpy.mock.calls[0]?.[0])).toBe(
       'steam library mirror: snapshot error'
     )
   })

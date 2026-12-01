@@ -11,7 +11,7 @@ import {
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE
 } from 'common/types/sidecarTransport'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
-import { logWarning } from 'backend/logger'
+import * as logger from 'backend/logger'
 import { createSteamLibraryState } from '../../state'
 import type { SteamUpdateState } from '../../updateDetection'
 import {
@@ -22,13 +22,13 @@ import {
   type SteamUpdateObservation
 } from '../updateShims'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
+let logWarningSpy: jest.SpyInstance
+
+beforeEach(() => {
+  logWarningSpy = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
+})
 
 const obs = (appId = '730'): SteamUpdateObservation => ({
   appId,
@@ -114,7 +114,7 @@ describe('steamlibUpdateObserve', () => {
     fake.reply(RUST_STEAMLIB_UPDATE_OBSERVE, () => ({ rev: 1, entry: null }))
     expect(await steamlibUpdateObserve(deps, obs())).toBeNull()
     expect(mirror.updateState('730')).toBeUndefined()
-    expect(logWarning).toHaveBeenCalledWith(
+    expect(logWarningSpy).toHaveBeenCalledWith(
       expect.stringContaining(RUST_STEAMLIB_UPDATE_OBSERVE),
       expect.anything()
     )

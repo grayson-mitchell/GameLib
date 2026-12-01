@@ -26,33 +26,18 @@ import {
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
-import { readKnownFixes } from 'backend/launchrust/knownFixTwins'
-import { logWarning } from 'backend/logger'
+import * as knownFixTwins from 'backend/launchrust/knownFixTwins'
+import * as logger from 'backend/logger'
+import * as environment from 'backend/constants/environment'
 import type { KnownFixPathsDeps } from 'backend/launchrust/knownFixTwins'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import type { SteamStoresDeps } from '../library/installRoot'
 import { seedMacArchFromKnownFix } from '../macArchKnownFix'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logError: jest.fn(),
-  logWarning: jest.fn(),
-  LogPrefix: { Steam: 'Steam', Backend: 'Backend' }
-}))
-
-jest.mock('backend/launchrust/knownFixTwins', () => ({
-  readKnownFixes: jest.fn()
-}))
-
-jest.mock('backend/constants/environment', () => ({
-  isMac: true,
-  isAppleSiliconMac: true
-}))
-
 const STORE = 'store_cache/steam_metadata'
 const APP = '63000'
-const readFixes = readKnownFixes as jest.Mock
+let logWarning: jest.SpyInstance
 
 type Listener = (event: unknown, ...args: unknown[]) => void
 
@@ -107,15 +92,21 @@ function boot() {
 }
 
 afterEach(() => {
+  jest.restoreAllMocks()
   for (const dir of userDataDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
 beforeEach(() => {
-  readFixes.mockReset()
-  readFixes.mockReturnValue({ title: 'H', macArch: '32' })
-  ;(logWarning as jest.Mock).mockClear()
+  jest.replaceProperty(environment, 'isMac', true)
+  jest.replaceProperty(environment, 'isAppleSiliconMac', true)
+  jest
+    .spyOn(knownFixTwins, 'readKnownFixes')
+    .mockReturnValue({ title: 'H', macArch: '32' } as never)
+  logWarning = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
 })
 
 describe('steam_metadata: a write the owner makes is what the TS read sees (A11, 89-19 hazard)', () => {

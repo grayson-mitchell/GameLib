@@ -7,14 +7,6 @@ import {
   runningBridgedAppId
 } from '../gameSessionState'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
-
 /**
  * 66.3-13 (D-05): the per-session game maps are one boot-owned instance, not module state, so each
  * case builds its own and no reset hook exists.

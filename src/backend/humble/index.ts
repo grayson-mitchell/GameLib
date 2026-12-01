@@ -1,8 +1,8 @@
 import type { AppInfo } from 'backend/process/context'
+import type { GameInfo } from 'common/types'
 import type { SendFrontendMessage } from 'backend/host/frontendMessage'
 import type { ManagerDeps, Stores } from 'backend/services/types'
 import type { SteamUser } from 'backend/storeManagers/steam/user'
-import type { SteamGameInfo } from 'common/types/steam'
 
 import {
   createHumbleActionIdCache,
@@ -26,7 +26,7 @@ export interface HumbleServicesDeps {
   /** The boot-owned Steam session, for the library's connectivity gate (D-66.3-16). */
   steamUser: Pick<SteamUser, 'isLoggedIn'>
   /** The Steam library for the connectivity gate: the boot's library mirror (89-20, A10). */
-  steamLibraryGames: () => SteamGameInfo[]
+  steamLibraryGames: () => GameInfo[]
   /** The boot-owned sign-in outcome notes (D-66.3-13). */
   signInOutcomes: ManagerDeps['signIn']['outcomes']
   appInfo: Pick<AppInfo, 'userAgentFallback'>

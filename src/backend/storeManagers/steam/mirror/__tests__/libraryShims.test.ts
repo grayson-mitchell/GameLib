@@ -22,15 +22,15 @@ import {
   steamlibResume,
   steamlibUninstallObserve
 } from '../libraryShims'
-import { logWarning } from 'backend/logger'
+import * as logger from 'backend/logger'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
+let logWarningSpy: jest.SpyInstance
+
+beforeEach(() => {
+  logWarningSpy = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
+})
 
 const game = (
   appId: string,
@@ -148,10 +148,8 @@ describe('steamlibResume', () => {
       steamlibResume(deps, '730', { op: 'clear' })
     ).resolves.toBeNull()
     expect(mirror.size).toBe(0)
-    expect(logWarning).toHaveBeenCalledTimes(1)
-    expect(jest.mocked(logWarning).mock.calls[0]?.[0]).toContain(
-      RUST_STEAMLIB_RESUME
-    )
+    expect(logWarningSpy).toHaveBeenCalledTimes(1)
+    expect(logWarningSpy.mock.calls[0]?.[0]).toContain(RUST_STEAMLIB_RESUME)
   })
 })
 

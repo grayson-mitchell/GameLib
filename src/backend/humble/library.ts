@@ -36,7 +36,6 @@ import {
 import type { HumbleSyncFence } from './syncFence'
 import type { HumbleUser } from './user'
 import { GameInfo } from 'common/types'
-import type { SteamGameInfo } from 'common/types/steam'
 import type { Stores } from 'backend/services/types'
 import type { SteamUser } from 'backend/storeManagers/steam/user'
 import type { SteamAppIdResolver } from './steamAppIdResolver'
@@ -57,7 +56,7 @@ export interface HumbleLibraryDeps extends HumbleAdapterDeps {
    * The Steam library the connectivity gate reads (A10, Phase 89): the boot's library mirror, the read-only view of the
    * Rust owner. A reader row deleted in Phase 94 (Humble's own port).
    */
-  steamLibraryGames: () => SteamGameInfo[]
+  steamLibraryGames: () => GameInfo[]
   /**
    * Title -> Steam app id resolver; reads only its own cache plus Steam's
    * public store search, never the Steam session (quick 261114-ca6).

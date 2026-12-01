@@ -9,19 +9,19 @@ import {
   RUST_STEAMLIB_SESSION_NATIVE
 } from 'common/types/sidecarTransport'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
-import { logWarning } from 'backend/logger'
+import * as logger from 'backend/logger'
 import { at } from '../../__tests__/fixtures/indexed'
 import { createSteamLibraryState } from '../../state'
 import { createSteamGameSessionState } from '../../gameSessionState'
 import { steamlibBridgeFailed, steamlibSessionNative } from '../sessionShims'
 
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
+let logWarningSpy: jest.SpyInstance
+
+beforeEach(() => {
+  logWarningSpy = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
+})
 
 const entry = (aborted = false) => ({
   promise: Promise.resolve({ status: 'done' as const }),
@@ -101,7 +101,7 @@ describe('steamlibBridgeFailed', () => {
     fake.reply(RUST_STEAMLIB_BRIDGE_FAILED, () => ({ rev: 1, entry: null }))
     await steamlibBridgeFailed(deps, '730', 'mark')
     expect(mirror.bridgeFailedHas('730')).toBe(false)
-    expect(logWarning).toHaveBeenCalledWith(
+    expect(logWarningSpy).toHaveBeenCalledWith(
       expect.stringContaining('steamlib_bridge_failed'),
       expect.anything()
     )
@@ -236,7 +236,7 @@ describe('TokenedInFlightMap (nativeInstallsInFlight)', () => {
     map.delete('730')
     map.set('440', entry())
     await flush()
-    expect(logWarning).toHaveBeenCalledTimes(1)
+    expect(logWarningSpy).toHaveBeenCalledTimes(1)
     // The table itself is unaffected by the failure.
     expect(session.isNativeInstallInFlight('440')).toBe(true)
   })

@@ -2,29 +2,16 @@
  * The two ack-less shell frames (Phase 89-15, D-27): `steamAdoptionState` and `steamMacArchVerdict`. Each listener
  * does what the Phase 80 handler's arm did, answers nothing, and ignores a malformed frame.
  */
-import { logInfo } from 'backend/logger'
+import * as logger from 'backend/logger'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
-import { clearAndUnwatchPendingAdoption } from '../../adoptionWatch'
-import { noteAdoptionSignedIn } from '../../adoptionStatus'
-import { promptI386Recovery } from '../../library/macArch'
+import * as adoptionWatch from '../../adoptionWatch'
+import * as adoptionStatus from '../../adoptionStatus'
+import * as macArch from '../../library/macArch'
 import {
   registerSteamAdoptionStateListener,
   registerSteamMacArchVerdictListener
 } from '../oneWayFrames'
-
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
-jest.mock('../../adoptionWatch', () => ({
-  clearAndUnwatchPendingAdoption: jest.fn()
-}))
-jest.mock('../../adoptionStatus', () => ({ noteAdoptionSignedIn: jest.fn() }))
-jest.mock('../../library/macArch', () => ({ promptI386Recovery: jest.fn() }))
 
 type Listener = (event: unknown, ...args: unknown[]) => void
 
@@ -46,6 +33,28 @@ function install(
   )
   return { listeners, deps }
 }
+
+let logInfo: jest.SpyInstance
+let clearAndUnwatchPendingAdoption: jest.SpyInstance
+let noteAdoptionSignedIn: jest.SpyInstance
+let promptI386Recovery: jest.SpyInstance
+
+beforeEach(() => {
+  logInfo = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
+  clearAndUnwatchPendingAdoption = jest
+    .spyOn(adoptionWatch, 'clearAndUnwatchPendingAdoption')
+    .mockImplementation(() => undefined)
+  noteAdoptionSignedIn = jest
+    .spyOn(adoptionStatus, 'noteAdoptionSignedIn')
+    .mockImplementation(() => undefined)
+  promptI386Recovery = jest
+    .spyOn(macArch, 'promptI386Recovery')
+    .mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 describe('steamAdoptionState listener', () => {
   const channel = 'steamAdoptionState'
@@ -110,10 +119,6 @@ describe('steamAdoptionState listener', () => {
 describe('steamMacArchVerdict listener', () => {
   const channel = 'steamMacArchVerdict'
 
-  beforeEach(() => {
-    jest.mocked(promptI386Recovery).mockResolvedValue(undefined)
-  })
-
   test('registers exactly one listener, on its channel', () => {
     const { listeners } = install(registerSteamMacArchVerdictListener)
     expect([...listeners.keys()]).toEqual([channel])
@@ -126,7 +131,7 @@ describe('steamMacArchVerdict listener', () => {
     } as never)
     listeners.get(channel)?.({}, { appId: '220', verdict: '32' })
     expect(promptI386Recovery).toHaveBeenCalledWith(deps, '220')
-    const line = String(jest.mocked(logInfo).mock.calls[0]?.[0])
+    const line = String(logInfo.mock.calls[0]?.[0])
     expect(line).toContain('appId 220 is 32-bit')
     expect(line).toContain('"title":"Half-Life 2"')
   })
@@ -134,9 +139,7 @@ describe('steamMacArchVerdict listener', () => {
   test("a '32' verdict for an app the mirror lacks names the appId as its title", () => {
     const { listeners } = install(registerSteamMacArchVerdictListener)
     listeners.get(channel)?.({}, { appId: '999', verdict: '32' })
-    expect(String(jest.mocked(logInfo).mock.calls[0]?.[0])).toContain(
-      '"title":"999"'
-    )
+    expect(String(logInfo.mock.calls[0]?.[0])).toContain('"title":"999"')
     expect(promptI386Recovery).toHaveBeenCalledTimes(1)
   })
 
@@ -148,7 +151,7 @@ describe('steamMacArchVerdict listener', () => {
   })
 
   test('a failing prompt does not escape the listener', async () => {
-    jest.mocked(promptI386Recovery).mockRejectedValue(new Error('boom'))
+    promptI386Recovery.mockRejectedValue(new Error('boom'))
     const { listeners } = install(registerSteamMacArchVerdictListener)
     expect(() =>
       listeners.get(channel)?.({}, { appId: '220', verdict: '32' })
