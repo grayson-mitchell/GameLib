@@ -1831,6 +1831,219 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
     }
 }
 
+/// The TS (and this port before quick 261203-7fz) opened a `.desktop` file with `create + truncate`, which
+/// replaced whatever stood at the path and wrote through a symlink. Quick 261203-7fz refuses an existing item
+/// `is_gamelib_desktop_file` cannot prove GameLib wrote: it is named in `refused` and `failed`, left byte for
+/// byte, and the other requested file is still written. No recorded golden seeds an existing file, so this is
+/// a Rust-only case, not a twin.
+#[tokio::test]
+async fn linux_an_existing_desktop_file_gamelib_cannot_prove_it_wrote_is_refused_and_left_untouched(
+) {
+    const FOREIGN: &str =
+        "[Desktop Entry]\nName=Their Launcher\nExec=/usr/bin/foreign\nType=Application\n";
+    let heroic = format!(
+        "[Desktop Entry]\nName={OUTCOME_TITLE}\nExec=xdg-open heroic://launch?appName={OUTCOME_APP}&runner=legendary\nTerminal=false\nType=Application\nCategories=Game;\n"
+    );
+    for seed in ["a foreign launcher", "a Heroic entry", "a folder"] {
+        let (profile, ctx, ui) = linux_rig();
+        let log = Arc::new(Lines::default());
+        let ctx = ctx.with_log(log.clone());
+        let (desktop, menu) = shortcut_files(
+            Platform::Linux,
+            &profile.paths,
+            OUTCOME_TITLE,
+            OUTCOME_APP,
+            None,
+        );
+        let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
+        fs::create_dir_all(desktop.parent().expect("a parent")).expect("the Desktop folder");
+        fs::create_dir_all(menu.parent().expect("a parent")).expect("the applications folder");
+        match seed {
+            "a foreign launcher" => fs::write(&desktop, FOREIGN).expect("their entry"),
+            "a Heroic entry" => fs::write(&desktop, &heroic).expect("Heroic's entry"),
+            _ => {
+                fs::create_dir_all(&desktop).expect("a folder at the path");
+                fs::write(desktop.join("theirs.txt"), "theirs").expect("a file in it");
+            }
+        }
+        let before = snapshot(profile.root(), "Desktop");
+        assert!(!before.is_empty(), "{seed}: something is seeded");
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), true, true, false, true),
+            None,
+        )
+        .await;
+
+        let refused = desktop.to_string_lossy().into_owned();
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: untouched"
+        );
+        assert_eq!(out.refused, vec![refused.clone()], "{seed}");
+        assert_eq!(out.failed.len(), 1, "{seed}: {:?}", out.failed);
+        assert!(
+            out.failed[0].starts_with(&refused)
+                && out.failed[0].contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {:?}",
+            out.failed
+        );
+        assert_eq!(
+            out.written,
+            vec![menu.to_string_lossy().into_owned()],
+            "{seed}: the other requested file is still written"
+        );
+        assert!(
+            gamelib_shortcuts::proof::is_gamelib_desktop_file(&menu),
+            "{seed}: the applications entry is GameLib's"
+        );
+        assert_eq!(
+            ui.notices(),
+            vec![(
+                "Shortcuts".to_string(),
+                notice::ADD_FAILED.default.to_string()
+            )],
+            "{seed}"
+        );
+        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
+        // (presence, not ownership). Filed as
+        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        let lines = log.0.lock().expect("the log").clone();
+        assert!(
+            lines.contains(
+                &"shortcuts add: an existing shortcut file GameLib did not write was left in place"
+                    .to_string()
+            ),
+            "{seed}: {lines:?}"
+        );
+        let root = profile.root().to_string_lossy().into_owned();
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.contains(&root) && !l.contains(OUTCOME_TITLE)),
+            "{seed}: a log line holds a path or a title: {lines:?}"
+        );
+
+        // A store manager's add rejects with the same named refusal.
+        let args = json!({
+            "game": outcome_game(),
+            "settings": { "addDesktopShortcuts": true, "addStartMenuShortcuts": true, "addSteamShortcuts": false },
+            "notify": false
+        });
+        let rejected = gamelib_shortcuts::dispatch("shortcuts_add", &[args], &ctx)
+            .await
+            .expect_err("a store manager's refused add rejects");
+        assert!(
+            rejected.starts_with("Could not write shortcuts: ")
+                && rejected.contains("is not a GameLib shortcut and was left in place"),
+            "{seed}: {rejected}"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: still untouched"
+        );
+    }
+}
+
+/// Every `.desktop` file an older GameLib wrote is still rewritten by an add, to exactly the bytes a fresh add
+/// writes. The seeds are the TypeScript's own bytes from the recorded linux text goldens, which carry the
+/// unquoted `Exec=` form every GameLib wrote from 1 Jul 2026 until quick 261128-r51.
+#[tokio::test]
+async fn linux_an_existing_desktop_file_an_older_gamelib_wrote_is_rewritten() {
+    static STEM: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    let stem = STEM.get_or_init(|| common::stem_deltas("text"));
+    let (mut ran, mut failures) = (0usize, Vec::new());
+    for (id, raw) in &slice_cases("text") {
+        if raw["platform"].as_str() != Some("linux") {
+            continue;
+        }
+        // The same case the replay builds, and the same case with the TS's own bytes.
+        let seeded = common::with_stem_delta(id, raw, stem);
+        let expected = common::with_stem_delta(id, &with_text_delta(id, raw), stem);
+        let holds_entry = |case: &Value| {
+            case["tree"]
+                .as_object()
+                .expect("a tree")
+                .values()
+                .flat_map(|entries| entries.as_array().expect("entries"))
+                .any(|entry| {
+                    entry["path"]
+                        .as_str()
+                        .is_some_and(|p| p.ends_with(".desktop"))
+                })
+        };
+        if !holds_entry(&expected) {
+            continue;
+        }
+        let (profile, ctx, _) = linux_rig();
+        let input = &expected["input"];
+        let app_name = input["appName"].as_str().expect("appName");
+        fs::create_dir_all(profile.paths.linux_desktop()).expect("the Desktop folder");
+        fs::create_dir_all(profile.root().join(".local/share/applications")).expect("applications");
+        if input["withIcon"].as_bool().unwrap_or(false) {
+            seed_icon(&profile, app_name);
+        }
+        let mut wanted: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+        for (base, entries) in expected["tree"].as_object().expect("a tree") {
+            let theirs = seeded["tree"][base].as_array().expect("seeded entries");
+            for (entry, old) in entries.as_array().expect("entries").iter().zip(theirs) {
+                let path = profile
+                    .root()
+                    .join(base)
+                    .join(entry["path"].as_str().expect("path"));
+                fs::write(
+                    &path,
+                    profile.fill(old["utf8"].as_str().expect("the TS's bytes")),
+                )
+                .expect("seed the older entry");
+                wanted.push((
+                    path,
+                    profile
+                        .fill(entry["utf8"].as_str().expect("the fresh bytes"))
+                        .into_bytes(),
+                ));
+            }
+        }
+        let outcome = add_with_desktop(&ctx, golden_args(input, json!({}), false), None).await;
+        let mut problems = Vec::new();
+        if !outcome.failed.is_empty() || !outcome.refused.is_empty() {
+            problems.push(format!(
+                "failed {:?}, refused {:?}",
+                outcome.failed, outcome.refused
+            ));
+        }
+        if outcome.written.len() != wanted.len() {
+            problems.push(format!(
+                "written {} files, wanted {}",
+                outcome.written.len(),
+                wanted.len()
+            ));
+        }
+        for (path, bytes) in &wanted {
+            if fs::read(path).ok().as_ref() != Some(bytes) {
+                problems.push(format!(
+                    "{}: not rewritten to the fresh bytes",
+                    path.display()
+                ));
+            }
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{id}: {}", problems.join("; ")));
+        }
+        ran += 1;
+    }
+    assert!(ran >= 60, "only {ran} linux cases held an entry");
+    assert!(
+        failures.is_empty(),
+        "{} cases: {}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
 #[tokio::test]
 async fn a_dlc_writes_nothing_and_answers_from_the_disk() {
     let (profile, ctx, ui) = linux_rig();
