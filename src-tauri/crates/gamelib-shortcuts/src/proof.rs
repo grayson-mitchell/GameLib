@@ -438,6 +438,40 @@ Exec=xdg-open \"https://example.com\"
         assert!(is_gamelib_lnk(&file));
     }
 
+    /// A `.lnk` an Electron build of GameLib wrote for appName `plainapp`, runner `legendary`: the URL was
+    /// the link TARGET (`IShellLinkW::SetPath`), and Windows stores it in the ID list in UTF-16LE with a slash
+    /// added. 218 bytes, measured 2026-12-03 by running the same two COM calls (`SetPath`, `Save`).
+    const ELECTRON_ERA_LNK_HEX: [&str; 5] = [
+        "4c0000000114020000000000c00000000000004681000000000000000000000000000000000000000000000000000000",
+        "00000000000000000000000001000000000000000000000000000000880014001f6880531c87a0426910a2ea08002b30",
+        "309d7200618000000000670061006d0065006c00690062003a002f002f006c00610075006e00630068002f003f006100",
+        "700070004e0061006d0065003d0070006c00610069006e006100700070002600720075006e006e00650072003d006c00",
+        "6500670065006e00640061007200790000000000000000000000",
+    ];
+
+    #[test]
+    fn a_lnk_an_electron_build_wrote_is_ours() {
+        let hex = ELECTRON_ERA_LNK_HEX.concat();
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("a hex byte"))
+            .collect();
+        assert_eq!(bytes.len(), 218);
+        let home = FakeHome::new("gamelib-proof-");
+        let file = home.root().join("G.lnk");
+        fs::write(&file, &bytes).expect("lnk");
+        assert!(is_gamelib_lnk(&file), "the Electron-era link is GameLib's");
+        // Near misses stay unproven: Heroic's scheme, another host, and no query.
+        for (what, text) in [
+            ("a heroic link", "heroic://launch/?appName=a"),
+            ("another host", "gamelib://other/?appName=a"),
+            ("no query", "gamelib://launch/a"),
+        ] {
+            fs::write(&file, utf16le(text)).expect("lnk");
+            assert!(!is_gamelib_lnk(&file), "{what}");
+        }
+    }
+
     #[test]
     fn a_lnk_without_the_utf16le_url_is_not_ours() {
         let cases: [(&str, Vec<u8>); 4] = [
