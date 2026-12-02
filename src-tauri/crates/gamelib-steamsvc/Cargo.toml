@@ -13,7 +13,7 @@ path = "src/lib.rs"
 [dependencies]
 # Tauri-free Steam services (Phase 90, STM-02): the token source, the auth trigger and boot probe, the
 # configure and session lifecycle, sign-in and sign-out, redeem, the Refresh inputs and the Refresh, and
-# the client-setup download. No `tauri`, no `keyring`, no environment reads: the secret store, the config
+# the client-setup download. No shell framework, no OS secret-store crate, no environment reads: the secret store, the config
 # document, the emitter and the process spawner are ports the shell implements. Nothing depends on this
 # crate except the shell. It calls the 89 owner (`gamelib-steamlib`) and the CM client
 # (`gamelib-steamcm`) and never the reverse (D-17).
