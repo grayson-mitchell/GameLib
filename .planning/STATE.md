@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-09-PLAN.md
-last_updated: "2026-12-02T05:31:19.754Z"
+stopped_at: Completed 90-10-PLAN.md
+last_updated: "2026-12-02T05:51:34.359Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: b1bd5dd36cdc6f0344b35df98c9463404e2ed5ff
+state_head: 2e23d692a4c14d37c5e00a88c49b2057724f1602
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 10 of 20
+Plan: 11 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -629,6 +629,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P07 | 20 min | 3 tasks | 11 files |
 | Phase 90 P08 | 19 min | 3 tasks | 11 files |
 | Phase 90 P09 | 14min | 2 tasks | 2 files |
+| Phase 90 P10 | 19min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -1442,6 +1443,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: The configure gate guards acquire, acquire_open and ensure_connected only; lease-bound calls are not gated, and a failed configure answers client-not-ready without sending the CM call
 - [Phase 90]: SessionPolicy remembers the lease ids it handed out so release is idempotent per lease; sign_out_fence does not clear them
 - [Phase 90]: 90-09: ClientSetup keeps the TS 'Error: ' prefix on download failures byte for byte; spawn_helper must hide the win32 window (windowsHide is not on the port); an invalid appId logs Debug-formatted
+- [Phase 90]: set_if_unchanged is a compare-and-set with its own absent-sent sibling (set_if_still_absent); the compare is isDeepStrictEqual, not key-order sensitive
+- [Phase 90]: build_refresh_inputs returns Result and InputHost holds an Arc<KnownFixCtx>; apply_metadata_updates takes a Clock and refuses non-numeric appId keys
 
 ### Pending Todos
 
@@ -1803,8 +1806,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:31:12.875Z
-Stopped at: Completed 90-09-PLAN.md
+Last session: 2026-12-02T05:51:27.953Z
+Stopped at: Completed 90-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
