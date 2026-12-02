@@ -1636,6 +1636,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261129-cn5 | The hostile-archive install case reaches the ../x path check it is named for | 2026-11-29 | ff807c30f | — | .planning/quick/261129-cn5-fix-the-todo-at-planning-todos-pending-2026-11-25-overlay-in |
 | 261129-cn7 | A cache clear landing in a GOG refresh drops that pass and runs it again; overlapping refreshes share one pass | 2026-11-29 | 5a3221450 | — | .planning/quick/261129-cn7-fix-the-todo-at-planning-todos-pending-2026-11-25-version-ch |
 | 261129-cn8 | A tier-1 known fix's envVariables reaches the game's env only as a string map (Rust, TS settle, Steam bridge) | 2026-11-29 | 5d0ecd4a2 | — | .planning/quick/261129-cn8-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fix |
+| 261203-7fx | A Steam QR poll whose flow was superseded or signed out during its status read changes nothing | 2026-12-03 | a4ebbf37f | — | .planning/quick/261203-7fx-fix-the-todo-at-planning-todos-pending-2026-12-02-steam-sign |
+| 261203-7fy | The guided Steam install launches only an installer this run downloaded whole; overlapping starts share one download | 2026-12-03 | 53fbf85b1 | — | .planning/quick/261203-7fy-fix-the-todo-at-planning-todos-pending-2026-12-02-steam-guid |
+| 261203-7g0 | A failed Steam manifest or folder delete is reported as a failed uninstall, not Removed, and a retry finishes it | 2026-12-03 | ce410cec2 | — | .planning/quick/261203-7g0-fix-the-todo-at-planning-todos-pending-2026-11-28-steampoll |
+| 261203-7g1 | Two simultaneous cold starts give one primary (unix start lock); Windows reads a deep link whose sender already exited | 2026-12-03 | 7a3d4f0f3 | — | .planning/quick/261203-7g1-fix-the-todo-at-planning-todos-pending-2026-11-30-single-ins |
 
 ## Deferred Items
 
