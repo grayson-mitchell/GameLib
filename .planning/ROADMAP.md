@@ -1268,7 +1268,7 @@ Plans:
   3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase (by name, D-08; the TS that 90.1, 90.2, 94 and 95-97 still call reaches Rust through the scheduled `steam/session/` shims)
   4. Phase 90 closes on goldens and three-OS CI; no signed build checkpoint or live gate (D-03)
 
-**Plans:** 19/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
+**Plans:** 20/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
 
 Plans:
 **Wave 1**
