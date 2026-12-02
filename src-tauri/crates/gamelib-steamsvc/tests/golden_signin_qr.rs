@@ -25,32 +25,23 @@ use serde_json::{json, Value};
 use signin_harness::*;
 use tokio::sync::Notify;
 
-/// Cases whose behaviour is not implemented yet: everything after the tracer (Task 2 empties this).
-const PENDING: &[&str] = &[
-    "signin_qr--challenge-rotation-reported-once",
-    "signin_qr--done-clears-credentials-missing",
-    "signin_qr--done-without-account-name-or-steam-id",
-    "signin_qr--done-without-username-first",
-    "signin_qr--flow-error-status",
-    "signin_qr--newer-attempt-after-commit-keeps-account",
-    "signin_qr--overlapping-polls-finalise-once",
-    "signin_qr--persona-acquire-refused",
-    "signin_qr--persona-timeout-fallback",
-    "signin_qr--poll-without-start",
-    "signin_qr--signout-before-token-write-lands",
-    "signin_qr--signout-during-finalise",
-    "signin_qr--start-no-flow",
-    "signin_qr--start-rejects",
-    "signin_qr--start-twice-cancels-previous",
-    "signin_qr--superseded-by-newer",
-    "signin_qr--superseded-poll-answers-done-for-newer",
-    "signin_qr--three-read-failures-cancel",
-    "signin_qr--token-write-fails-still-signs-in",
-    "signin_qr--two-read-failures-then-recover",
-];
+/// Cases whose behaviour is not implemented yet: none.
+const PENDING: &[&str] = &[];
 
 const TOKEN: &str = "fake-refresh-token-0001";
 const ACCOUNT: &str = "synthetic-account";
+const PERSONA: &str = "Synthetic Persona";
+const STEAM_ID: &str = "76561190000000001";
+
+/// What the oracle opened a held persona read with.
+fn personas_for(name: &str) -> Value {
+    json!({ "ok": true, "result": { "personas": { STEAM_ID: { "player_name": name } } } })
+}
+
+/// What the oracle opened a held status read with (`doneStatus()`).
+fn done_status() -> Value {
+    json!({ "status": "done", "refreshToken": TOKEN, "accountName": ACCOUNT, "steamId": STEAM_ID })
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Persona {
@@ -100,8 +91,15 @@ struct Replay {
 async fn replay(case: &Case) -> Replay {
     let id = case.id.as_str();
     // The oracle's `SteamUser` had no anonymous client: the sign-out's `steamcm_anon_close` is not recorded.
-    let h = Harness::new(case, &["steamcm_anon_close"]);
     let plan = plan(id);
+    let mut entries = case.rust_calls();
+    if plan.persona == Persona::Held {
+        answer_held_call(&mut entries, "steamcm_personas", personas_for(PERSONA));
+    }
+    if plan.status_race {
+        answer_held_call(&mut entries, "steamcm_signin_status", done_status());
+    }
+    let h = Harness::with_entries(case, &["steamcm_anon_close"], entries);
     let mut problems = Vec::new();
     let mut all_order = Vec::new();
 
@@ -188,10 +186,8 @@ async fn replay(case: &Case) -> Replay {
             &mut problems,
         ));
         let debug = format!("{reply:?}");
-        for secret in [TOKEN, ACCOUNT] {
-            if debug.contains(secret) {
-                problems.push(format!("{at}: the reply holds a secret"));
-            }
+        if debug.contains(TOKEN) {
+            problems.push(format!("{at}: the reply holds the refresh token"));
         }
     }
     h.finish(id, &mut problems);

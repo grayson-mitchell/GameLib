@@ -358,9 +358,18 @@ pub struct Harness {
 impl Harness {
     /// A rig over every call `case` records. `swallow` are the channels the Rust makes that the recording lacks.
     pub fn new(case: &Case, swallow: &'static [&'static str]) -> Harness {
+        Harness::with_entries(case, swallow, case.rust_calls())
+    }
+
+    /// [`Harness::new`] over `entries` instead of the case's own recorded CM calls (see [`answer_held_call`]).
+    pub fn with_entries(
+        case: &Case,
+        swallow: &'static [&'static str],
+        entries: Vec<Value>,
+    ) -> Harness {
         let start = tokio::time::Instant::now();
         let order = Arc::new(OrderLog::default());
-        let cm = Arc::new(ScriptedCm::for_case(case));
+        let cm = Arc::new(ScriptedCm::new(entries));
         let hcm = Arc::new(HarnessCm::new(cm.clone(), order.clone(), swallow));
         let source = Arc::new(ScriptedTokenSource::for_case(case, start));
         let tokens = Arc::new(OrderedToken::new(source.clone(), order.clone()));
@@ -427,9 +436,36 @@ impl Harness {
     }
 }
 
+/// The oracle held some calls in flight with a promise it opened by hand, and the recording keeps a held call's
+/// reply as `null`: the answer the case opened it with is in the oracle's source, not in the golden. This puts
+/// that answer on the first call of `channel` the recording holds with a `null` reply.
+pub fn answer_held_call(entries: &mut [Value], channel: &str, reply: Value) {
+    let held = entries.iter_mut().find(|entry| {
+        entry["channel"].as_str() == Some(channel)
+            && entry.get("reject").is_none()
+            && entry.get("reply").is_none_or(Value::is_null)
+    });
+    match held {
+        Some(entry) => entry["reply"] = reply,
+        None => panic!("no held `{channel}` call in the recording"),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Comparison
 // ---------------------------------------------------------------------------------------------
+
+/// The TypeScript config store writes its file (holding only the `__internal__` marker) even for a delete of a key
+/// that was never there; the Rust store writes nothing. A file with only the marker reads exactly as an absent one,
+/// so the two compare equal.
+pub fn normalise_document(document: Option<&Value>) -> Option<Value> {
+    let only_marker = |value: &Value| {
+        value
+            .as_object()
+            .is_some_and(|o| o.keys().all(|k| k == "__internal__"))
+    };
+    document.filter(|value| !only_marker(value)).cloned()
+}
 
 /// The state a sign-in step records. A QR case also records `lastChallengeUrl` and `qrLastLogged`.
 pub fn state_json(view: &SignInView, qr_family: bool) -> Value {
@@ -510,7 +546,7 @@ pub fn compare_step(
         ));
     }
     let document = h.config.inner.document();
-    if document.as_ref() != step.config() {
+    if normalise_document(document.as_ref()) != normalise_document(step.config()) {
         problems.push(format!(
             "{at}: the config document was {document:?}, the recording says {:?}",
             step.config()
