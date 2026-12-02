@@ -28,6 +28,20 @@
 //! `Clear` do not commute (mark then clear is not clear then mark), so unlike the native flags it relies
 //! on being delivered in the order the TS made the calls: the TS sends them from one async function
 //! each, never concurrently for one appId.
+//!
+//! # An op that never arrives
+//!
+//! The registers make the ORDER of delivery irrelevant. They cannot recover a message that is lost: an
+//! `End` that never arrives leaves the app in flight until the `End` of a later run of that app. The
+//! only realistic loss is the transport's own 60 s timeout on a pipe frame, so the TS sender
+//! (`TokenedInFlightMap`) sends a rejected `End` once more with the token of the run it closes. `max`
+//! makes the second `End` a no-op if the first did arrive, and harmless to a newer run, whose `begun` is
+//! higher. The pin is `a_lost_end_that_is_sent_again_never_ends_a_newer_run` in `golden_session`.
+//!
+//! The owner does not time a flag out. A native download runs with no install poll behind it (the poll
+//! starts after the depot download has finished) and a token is linked to no poll run (D-29), so nothing
+//! here tells a lost `End` from a long download, and clearing a live flag would let the poll's grace
+//! window stop a poll while the download still runs.
 
 use std::collections::HashMap;
 

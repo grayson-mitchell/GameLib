@@ -1,0 +1,3 @@
+{
+	"session--native-push-rejected-last-leaves-rust-in-flight": "Quick 261203-chz (todo steam-native-in-flight-push-that-is-rejected-last-is-never-retried). The recorded MirroredInFlightMap logged a rejected push and never sent it again, so Rust kept the app in flight after the End that cleared it. The sender now sends a rejected End once more with the token of the run it closes. The oracle scripted one rejection, so the second send is delivered and the app is not in flight. The reference is the TS table's own flags after the step (flagsAfter.nativeInFlight), which the recording already holds."
+}
