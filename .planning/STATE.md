@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-06-PLAN.md
-last_updated: "2026-12-02T04:32:31.976Z"
+stopped_at: Completed 90-07-PLAN.md
+last_updated: "2026-12-02T04:54:49.602Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: aa03b5bc126feb7fd33f096715b630c1364a5874
+state_head: bdbebcb14e514a4a23c53968d433f669520638c1
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 7 of 20
+Plan: 8 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -626,6 +626,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P04 | 9 min | 3 tasks | 63 files |
 | Phase 90 P05 | 10 min | 3 tasks | 51 files |
 | Phase 90 P06 | 13min | 3 tasks | 69 files |
+| Phase 90 P07 | 20 min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -1434,6 +1435,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-04: golden floors are the recorded counts (session 28, signout 6, redeem 23); the redeem boundary is recorded as validateInbound then the handler called directly, since zod refuses every malformed payload before the handler in the sidecar
 - [Phase 90]: 90-05: sign-in goldens floors are the recorded counts (signin_qr 21, signin_credentials 26); deps are the real token store, config store, sign-in state and SteamUser, with only setTimeout faked
 - [Phase 90]: 90-06: golden/refresh floor 42 and golden/client_setup floor 23; steamfiles reads are answered from the seeded files and not recorded; the bundled bridge allowlist is a fixed two-id list; a backfill leg is set by position (after the last steamcm_refresh, before the apply)
+- [Phase 90]: 90-07: CachedToken write/clear stay total and silent as the TS recorded (failed-clear todo filed, not fixed); ProbeOutcome aliases ports::Outcome; keyring log lines live in the shell TokenSource
 
 ### Pending Todos
 
@@ -1795,8 +1797,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T04:32:24.863Z
-Stopped at: Completed 90-06-PLAN.md
+Last session: 2026-12-02T04:54:42.438Z
+Stopped at: Completed 90-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
