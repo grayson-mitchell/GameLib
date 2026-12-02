@@ -31,6 +31,12 @@
  * consumer of it (Rust writes the library entry's `mac_arch`, and GOG and Legendary read it through `recovery.ts`).
  * `steam_library` and `steam_sync` stay at 89 and are deleted by 89-20 (`DELETED_IN_PHASE_89`). 82-STATE-OWNERSHIP.md moved
  * with this file in the same commit.
+ *
+ * Amended 2026-12-02 (Phase 90 planning, D-07): `steamConfigStore` moves 90 -> 96, because it shares one file with
+ * `steamBottleConfigStore` (R2) and its TS consumers end with the bottle helper's; `steam_pending_adoption`,
+ * `steam_update_prompt_ack` and `steam_direct_launch_verdict` move 90 -> 90.2, because none has a bridge reader and their
+ * last readers are 90.2 TS (`updateLaunchPrompt.ts` is imported only by `gameLaunch.ts`). `90.2` is a roadmap decimal
+ * phase; the table parser reads it with `Number`. 82-STATE-OWNERSHIP.md moved with this file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -102,7 +108,8 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
   timestampStore: 88,
   // R2: steamConfigStore and steamBottleConfigStore are one file; the file's mirror lives to 96.
-  steamConfigStore: 90,
+  // D-07: its TS consumers end with the bottle helper's.
+  steamConfigStore: 96,
   steamBottleConfigStore: 96,
   gogConfigStore: 92,
   gogInstalledGamesStore: 92,
@@ -125,10 +132,10 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   nile_library: 92,
   steam_metadata: 97,
   steam_sync: 89,
-  steam_pending_adoption: 90,
-  steam_update_prompt_ack: 90,
+  steam_pending_adoption: 90.2,
+  steam_update_prompt_ack: 90.2,
   steam_known_fix_reports: 97,
-  steam_direct_launch_verdict: 90,
+  steam_direct_launch_verdict: 90.2,
   steam_engine_notices: 87,
   gog_api_info: 92,
   gog_achievements: 92,
