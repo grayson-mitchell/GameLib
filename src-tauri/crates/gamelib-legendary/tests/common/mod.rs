@@ -12,6 +12,7 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
     DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress,
 };
+use gamelib_engine::testing::{RecordingEmitter, RecordingUi};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -63,7 +64,16 @@ pub struct Rig {
 }
 
 pub fn launch_ctx(root: &Path, shutdown: Shutdown) -> Arc<LaunchCtx> {
-    let engine = Arc::new(
+    launch_ctx_with(root, shutdown, |engine| engine)
+}
+
+/// [`launch_ctx`] with the engine context adjusted before it is shared (a recording emitter and UI, say).
+pub fn launch_ctx_with(
+    root: &Path,
+    shutdown: Shutdown,
+    wire: impl FnOnce(EngineCtx) -> EngineCtx,
+) -> Arc<LaunchCtx> {
+    let engine = Arc::new(wire(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
@@ -79,7 +89,7 @@ pub fn launch_ctx(root: &Path, shutdown: Shutdown) -> Arc<LaunchCtx> {
         )
         .with_fetch(Arc::new(StatusPageUp))
         .with_online(true),
-    );
+    ));
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
         None,
@@ -110,6 +120,19 @@ impl Rig {
     }
 
     pub fn with_shutdown(shutdown: Shutdown) -> Rig {
+        Rig::build(shutdown, |engine| engine)
+    }
+
+    /// A rig whose engine pushes to a recording renderer emitter and a recording UI (the sidecar's frames).
+    pub fn wired(shutdown: Shutdown) -> (Rig, Arc<RecordingEmitter>, Arc<RecordingUi>) {
+        let emitter = Arc::new(RecordingEmitter::new());
+        let ui = Arc::new(RecordingUi::new());
+        let (e, u) = (emitter.clone(), ui.clone());
+        let rig = Rig::build(shutdown, move |engine| engine.with_emitter(e).with_ui(u));
+        (rig, emitter, ui)
+    }
+
+    fn build(shutdown: Shutdown, wire: impl FnOnce(EngineCtx) -> EngineCtx) -> Rig {
         let home = FakeHome::new("legendary-runner-stub-");
         let root = home.root().to_path_buf();
         // The user's alternative binary: what `getLegendaryBin` reads first.
@@ -119,7 +142,7 @@ impl Rig {
         )
         .unwrap();
         let ctx = LegendaryCtx::new(
-            launch_ctx(&root, shutdown),
+            launch_ctx_with(&root, shutdown, wire),
             LegendaryPaths::derive(&root, &root.join("tools"), None),
             Platform::Linux,
             false,
