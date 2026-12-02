@@ -3,7 +3,7 @@
 import { logInfo, LogPrefix } from 'backend/logger'
 import { withTimeout, STEAM_PICS_TIMEOUT_MS } from '../withTimeout'
 import { type RawContentServer } from './planModel'
-import type { SteamCmClient } from '../cm/SteamCmClient'
+import type { SteamCmClient } from '../session/leaseClient'
 
 /** Per-host content-server directory metadata, keyed by hostname and threaded to Rust's
  *  RustHostRef (moved from decompress.ts, 73-20). `usetokenauth === true` or `type === 'CDN'`

@@ -29,7 +29,7 @@ import {
   type DownloadSteamDepotsOpts,
   type AppCommonName
 } from './planModel'
-import type { SteamCmClient } from '../cm/SteamCmClient'
+import type { SteamCmClient } from '../session/leaseClient'
 
 export function assertNumericAppId(appId: string): void {
   if (!NUMERIC_ID.test(appId)) {

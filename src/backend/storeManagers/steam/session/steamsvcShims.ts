@@ -9,7 +9,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import type { SteamCmLicense } from '../cm/steamCmTypes'
+import type { SteamCmLicense } from './steamCmTypes'
 import type {
   AcquireAuthenticatedOpts,
   AuthSessionReason,

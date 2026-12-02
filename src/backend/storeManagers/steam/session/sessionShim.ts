@@ -2,10 +2,12 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { RUST_STEAMCM_SESSION_RELEASE } from 'common/types/sidecarTransport'
 import type { SignInProbeOutcome } from 'common/signInState'
-import type { SteamCmClient } from '../cm/SteamCmClient'
-import { createRustCmClient } from '../cm/RustCmClient'
-import { createLiveLeaseClient } from '../cm/liveLeaseClient'
-import type { SteamCmLicense } from '../cm/steamCmTypes'
+import {
+  createLiveLeaseClient,
+  createRustCmClient,
+  type SteamCmClient
+} from './leaseClient'
+import type { SteamCmLicense } from './steamCmTypes'
 import type { SteamStoresDeps } from '../library/installRoot'
 import type {
   AcquireAuthenticatedOpts,

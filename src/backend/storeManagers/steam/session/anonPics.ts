@@ -1,8 +1,5 @@
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import {
-  createRustAnonClient,
-  type RustAnonPicsClient
-} from '../cm/RustAnonClient'
+import { createRustAnonClient, type RustAnonPicsClient } from './leaseClient'
 
 /**
  * The anonymous PICS view (Phase 90, 90-16, P-01): one shared view for public PICS reads (`getProductInfo`) over the

@@ -353,6 +353,48 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/optInDlc.ts`
     ],
     deletedBy: 97
+  },
+  // 90-19 (D-08, SC3): the CM client the depot and bridge code use, relocated out of the deleted cm/ directory.
+  // Each deletedBy is the phase of the row's last caller, read at HEAD.
+  {
+    shape: 'relocated',
+    name: 'createRustCmClient',
+    file: `${SESSION_DIR}/leaseClient.ts`,
+    from: `${STEAM_DIR}/cm/RustCmClient.ts`,
+    why: 'the lease-bound SteamCmClient over one Rust CM lease; the session shim builds one per acquire, and the bridge install (97) is the last TS to hold a lease',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'createLiveLeaseClient',
+    file: `${SESSION_DIR}/leaseClient.ts`,
+    from: `${STEAM_DIR}/cm/liveLeaseClient.ts`,
+    why: 'the client getClient() hands out, over whichever lease is held at the call (79 C1/CR-01); goes with the session shim object (97)',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'unwrapSteamCm',
+    file: `${SESSION_DIR}/leaseClient.ts`,
+    from: `${STEAM_DIR}/cm/RustCmClient.ts`,
+    why: 'unwraps a {ok,result} reply into a value or a steam-user-shaped Error; the lease client and the anonymous client use it, and the golden parity test drives it',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'createRustAnonClient',
+    file: `${SESSION_DIR}/leaseClient.ts`,
+    from: `${STEAM_DIR}/cm/RustAnonClient.ts`,
+    why: 'the anonymous PICS client over steamcm_anon_product_info behind createAnonymousPicsSource; the bridge is the last reader of the anonymous view (97)',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'invokeSteamCm',
+    file: `${SESSION_DIR}/leaseClient.ts`,
+    from: `${STEAM_DIR}/cm/rustSteamCm.ts`,
+    why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store enrichment channels until 90.2 ports them',
+    deletedBy: 90.2
   }
 ]
 

@@ -3,7 +3,7 @@ import { logWarning, LogPrefix } from 'backend/logger'
 import { getFileSize } from 'backend/utils'
 import { isMac, isLinux } from 'backend/constants/environment'
 import { RUST_STEAMCM_STORE_APPDETAILS } from 'common/types/sidecarTransport'
-import { invokeSteamCm } from './cm/rustSteamCm'
+import { invokeSteamCm } from './session/leaseClient'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**

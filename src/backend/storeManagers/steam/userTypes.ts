@@ -1,4 +1,4 @@
-import type { SteamCmClient } from './cm/SteamCmClient'
+import type { SteamCmClient } from './session/leaseClient'
 
 export type AuthSessionReason =
   | 'user-refresh'

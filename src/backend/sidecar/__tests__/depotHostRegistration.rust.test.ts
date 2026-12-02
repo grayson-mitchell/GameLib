@@ -15,7 +15,7 @@ import { registerDepotHostFlows } from '../depotHostRegistration'
 import { createIpcRegistry } from '../ipcRegistry'
 import { createDepotJobRegistry } from '../../storeManagers/steam/depotRust/jobRegistry'
 import { requestCodeRefresher } from '../../storeManagers/steam/depotRust/install'
-import type { SteamCmClient } from '../../storeManagers/steam/cm/SteamCmClient'
+import type { SteamCmClient } from '../../storeManagers/steam/session/leaseClient'
 
 const ipc = createIpcRegistry()
 const depotJobs = createDepotJobRegistry({

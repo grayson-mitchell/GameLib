@@ -248,17 +248,13 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(src.slice(start, end)).not.toMatch(/SteamUser\./)
   })
 
-  it('Rule M: the Rust adapters under steam/cm/ never acquire a session themselves (79-23)', () => {
+  it('Rule M: the Rust lease client in session/leaseClient.ts never acquires a session itself (79-23, 90-19)', () => {
     // The adapters wrap a lease handed to them (SteamCmClient); only callers lease.
-    const CM_DIR = `${S}cm/`
-    const cmFiles = scannedRelPaths.filter((f) => f.startsWith(CM_DIR))
-    expect(cmFiles).toContain(`${CM_DIR}RustCmClient.ts`)
+    const CLIENT = `${S}session/leaseClient.ts`
+    expect(scannedRelPaths).toContain(CLIENT)
     const re =
       /\b(?:acquireAuthenticated|acquireAuthenticatedWithToken|acquireOpenAuthenticated|ensureConnected)\(/
-    const offenders = cmFiles
-      .filter((f) => countIn(f, re) > 0)
-      .map((f) => `${f} (M)`)
-    expect(offenders).toEqual([])
+    expect(countIn(CLIENT, re)).toBe(0)
   })
 
   it('Rule K: the steam-user CM logon log oracle lines are gone (79-39)', () => {
