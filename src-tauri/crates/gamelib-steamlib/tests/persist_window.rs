@@ -299,6 +299,40 @@ async fn a_pending_write_holds_a_registrant_until_it_lands() {
     );
 }
 
+/// The coalescer ends when the shutdown token is cancelled, and the sidecar (a source of changes) lives
+/// until the children stage of the exit. A change in between marks the store dirty and takes the
+/// `steamlib-persist` registrant with nobody left to write it: the exit would wait for the whole drain
+/// budget and still lose the bytes. So a coalesced change after the token writes itself.
+#[tokio::test]
+async fn a_coalesced_change_after_the_shutdown_token_is_written_before_its_op_returns() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let shutdown = Shutdown::new();
+    let owner = {
+        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        fx.open_with_shutdown(Handle::current(), shutdown.clone())
+    };
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    // The drain cancels the token. Nothing is pending, so it holds nothing.
+    assert!(shutdown.drain(Duration::ZERO).is_empty());
+    // Let the coalescer see the token and end.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    owner.install_set("1000", &fields(6), PersistClass::Coalesced);
+    assert!(
+        fx.file_text("steam_library")
+            .expect("file")
+            .contains("Game6"),
+        "the change is on disk when the op returns"
+    );
+    assert!(!owner.is_dirty());
+    assert_eq!(owner.persist_writes(), 1);
+    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
+    assert!(
+        shutdown.drain(Duration::ZERO).is_empty(),
+        "and the exit has nothing to wait for"
+    );
+}
+
 #[tokio::test]
 async fn a_read_only_store_is_served_from_memory_and_never_written() {
     let fx = Fixture::new(HostPlatform::Mac);
