@@ -16,37 +16,14 @@ use std::sync::{Arc, Mutex, Once};
 
 use common::*;
 use gamelib_steamsvc::ports::Clock;
-use gamelib_steamsvc::redeem::{redeem_untrusted, RedeemReply};
+use gamelib_steamsvc::redeem::{redeem, redeem_untrusted, RedeemPayload, RedeemReply};
 use gamelib_steamsvc::session::SessionPolicy;
 use gamelib_steamsvc::token::CachedToken;
 use gamelib_steamsvc::trigger::AuthTriggerState;
-use serde_json::Value;
+use serde_json::{json, Value};
 
-/// Cases whose behaviour is not implemented yet (emptied by Task 2 of 90-12).
-const PENDING: &[&str] = &[
-    "redeem--already-owned",
-    "redeem--ambiguous-no-new-package",
-    "redeem--ambiguous-no-prelist",
-    "redeem--ambiguous-verified-new-package",
-    "redeem--ambiguous-verify-lease-refused",
-    "redeem--ambiguous-verify-licences-unknown",
-    "redeem--base-game-required",
-    "redeem--duplicated-key",
-    "redeem--empty-key",
-    "redeem--invalid-key",
-    "redeem--malformed-store",
-    "redeem--non-string-key",
-    "redeem--not-connected",
-    "redeem--null-payload",
-    "redeem--on-cooldown",
-    "redeem--op-failure-without-purchase-result",
-    "redeem--other-code",
-    "redeem--region-locked",
-    "redeem--rejection-with-purchase-result",
-    "redeem--rejection-without-purchase-result",
-    "redeem--unknown",
-    "redeem--zod-only-rejections",
-];
+/// Cases whose behaviour is not implemented yet: none.
+const PENDING: &[&str] = &[];
 
 /// The synthetic key every case sends. No log line, error or `Debug` output may hold it.
 const KEY: &str = "AAAAA-BBBBB-CCCCC";
@@ -121,12 +98,52 @@ fn log_problems() -> Vec<String> {
     problems
 }
 
+/// The recorded CM calls, as the Rust sees them. One recording is translated:
+/// `redeem--rejection-with-purchase-result` is a TypeScript `Error` carrying `purchaseResultDetails` as a property
+/// (the oracle sets 53, which the recorded answer `rate-limited` confirms), a shape the golden stores only as the
+/// message. The Rust has no exceptions: the same verdict is the non-OK reply the CM sends, so the scripted CM
+/// answers that.
+fn script_of(case: &Case) -> Vec<Value> {
+    let mut calls = case.rust_calls();
+    if case.id == "redeem--rejection-with-purchase-result" {
+        for call in calls.iter_mut() {
+            if call["channel"] == "steamcm_redeem_key" && call.get("reject").is_some() {
+                call.as_object_mut()
+                    .expect("a call is an object")
+                    .remove("reject");
+                call["reply"] = json!({
+                    "ok": true,
+                    "result": { "eresult": 2, "purchaseResultDetails": 53, "packageList": {} }
+                });
+            }
+        }
+    }
+    calls
+}
+
+/// The `steamcm_redeem_key` calls a recording holds.
+fn redeem_calls(case: &Case) -> usize {
+    case.rust_calls()
+        .iter()
+        .filter(|call| call["channel"] == "steamcm_redeem_key")
+        .count()
+}
+
+/// The sidecar's `IPC_INVALID_ARGS` text for a refusal, the form the oracle recorded.
+fn rejection_text(rejection: &gamelib_steamsvc::redeem::PayloadRejection) -> String {
+    format!(
+        "[sidecarRpc] IPC_INVALID_ARGS kind=invoke channel=redeemSteamKey paths={} codes={}",
+        rejection.paths().join(","),
+        rejection.codes().join(",")
+    )
+}
+
 async fn replay(case: &Case) -> Vec<String> {
     let id = case.id.as_str();
     let start = tokio::time::Instant::now();
     let mut problems = Vec::new();
 
-    let cm = Arc::new(ScriptedCm::new(case.rust_calls()));
+    let cm = Arc::new(ScriptedCm::new(script_of(case)));
     let source = Arc::new(ScriptedTokenSource::for_case(case, start));
     let token = Arc::new(CachedToken::new(
         source.clone(),
@@ -144,7 +161,56 @@ async fn replay(case: &Case) -> Vec<String> {
     for (index, step) in case.steps().iter().enumerate() {
         let at = format!("{id} step {index} ({})", step.op());
         match step.op() {
-            "redeemSteamKey" | "redeemSteamKey.handlerOnly" => {
+            "redeemSteamKey" => {
+                // A validated call: the schema admits it, then the handler runs.
+                if step.result()["validated"] != json!(true) {
+                    problems.push(format!("{at}: the recording does not say validated"));
+                }
+                match RedeemPayload::validate(step.input()) {
+                    Ok(payload) => {
+                        let debug = format!("{payload:?}");
+                        if debug.contains(KEY) {
+                            problems
+                                .push(format!("{at}: the payload's Debug output holds the key"));
+                        }
+                        let reply = redeem(&policy, &*cm, payload).await;
+                        check_answer(&at, &reply, step.result(), &mut problems);
+                    }
+                    Err(rejection) => problems.push(format!(
+                        "{at}: the schema refused a payload the recording admitted: {}",
+                        rejection_text(&rejection)
+                    )),
+                }
+            }
+            "validateInbound" => {
+                // The schema's verdict, before any handler or acquire.
+                let verdict = &step.result()["verdict"];
+                match RedeemPayload::validate(step.input()) {
+                    Ok(_) => {
+                        if verdict["ok"] != json!(true) {
+                            problems.push(format!(
+                                "{at}: the schema admitted what the recording refused"
+                            ));
+                        }
+                    }
+                    Err(rejection) => {
+                        if verdict["ok"] != json!(false)
+                            || verdict["rejection"] != json!(rejection_text(&rejection))
+                        {
+                            problems.push(format!(
+                                "{at}: the refusal was `{}`, the recording says {verdict}",
+                                rejection_text(&rejection)
+                            ));
+                        }
+                        let debug = format!("{rejection:?}");
+                        if debug.contains(KEY) {
+                            problems
+                                .push(format!("{at}: the refusal's Debug output holds the key"));
+                        }
+                    }
+                }
+            }
+            "redeemSteamKey.handlerOnly" => {
                 let reply = redeem_untrusted(&policy, &*cm, step.input()).await;
                 check_answer(&at, &reply, step.result(), &mut problems);
             }
@@ -157,6 +223,15 @@ async fn replay(case: &Case) -> Vec<String> {
                 step.config()
             ));
         }
+    }
+    // T-90-35: an ambiguous redeem is verified, never resent. The recording holds exactly one
+    // `steamcm_redeem_key`, and `finish` below fails on any call the recording does not hold, so the Rust made
+    // exactly that one.
+    if id.starts_with("redeem--ambiguous-") && redeem_calls(case) != 1 {
+        problems.push(format!(
+            "{id}: the recording holds {} steamcm_redeem_key calls, the never-resend rule needs one",
+            redeem_calls(case)
+        ));
     }
     if let Err(left) = cm.finish() {
         problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
@@ -216,4 +291,105 @@ fn every_pending_case_is_in_the_family() {
     for pending in PENDING {
         assert!(cases.iter().any(|c| c.id == *pending), "{pending}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the goldens cannot reach
+// ---------------------------------------------------------------------------------------------
+
+/// T-90-36: whatever text a port error carries, no log line holds it (the module prints a kind word only), and
+/// the answer is `redeem-failed`, not an invalid key (WR-01).
+#[tokio::test(start_paused = true)]
+async fn a_transport_error_text_is_never_logged() {
+    captured();
+    let (cases, _) = load_family("redeem").expect("golden/redeem loads");
+    let case = cases
+        .iter()
+        .find(|c| c.id == "redeem--rejection-without-purchase-result")
+        .expect("the case exists");
+    let mut calls = case.rust_calls();
+    for call in calls.iter_mut() {
+        if call["channel"] == "steamcm_redeem_key" {
+            call["reject"] = json!(format!("boom LEAKMARK-4471 {KEY}"));
+        }
+    }
+    let start = tokio::time::Instant::now();
+    let cm = Arc::new(ScriptedCm::new(calls));
+    let source = Arc::new(ScriptedTokenSource::for_case(case, start));
+    let policy = SessionPolicy::new(
+        cm.clone(),
+        Arc::new(RecordingConfig::seeded(case.seed_config())),
+        Arc::new(CachedToken::new(source, Arc::new(PausedClock { start }))),
+        Arc::new(AuthTriggerState::new()),
+        Arc::new(RecordingSink::new()),
+    );
+    let reply = redeem_untrusted(&policy, &*cm, case.steps()[0].input()).await;
+    assert_eq!(
+        reply.to_wire(),
+        json!({ "store": "steam", "outcome": "error", "message": "redeem-failed" })
+    );
+    cm.finish().expect("the scripted calls were made");
+    for line in captured() {
+        assert!(
+            !line.contains("LEAKMARK-4471"),
+            "a log line echoes the error: {line}"
+        );
+        assert!(!line.contains(KEY), "a log line holds the key: {line}");
+    }
+}
+
+/// Every purchase result outside the four named buckets is `invalid`; the three named ones are not.
+#[test]
+fn every_purchase_result_has_the_bucket_the_typescript_gave_it() {
+    use gamelib_steamsvc::redeem::{classify_purchase_result, EPurchaseResult, RedeemOutcome};
+    use std::collections::BTreeMap;
+    let bucket = |details: i64| classify_purchase_result(details, BTreeMap::new()).outcome;
+    assert_eq!(bucket(EPurchaseResult::OK), RedeemOutcome::Success);
+    assert_eq!(
+        bucket(EPurchaseResult::ALREADY_OWNED),
+        RedeemOutcome::AlreadyOwned
+    );
+    assert_eq!(
+        bucket(EPurchaseResult::ON_COOLDOWN),
+        RedeemOutcome::RateLimited
+    );
+    for invalid in [
+        EPurchaseResult::UNKNOWN,
+        EPurchaseResult::REGION_LOCKED_KEY,
+        EPurchaseResult::INVALID_KEY,
+        EPurchaseResult::DUPLICATED_KEY,
+        EPurchaseResult::BASE_GAME_REQUIRED,
+        2,
+        84,
+        i64::MAX,
+    ] {
+        assert_eq!(bucket(invalid), RedeemOutcome::Invalid, "{invalid}");
+    }
+}
+
+/// The schema refuses what the recorded oracle refused, by path and code, without echoing a value, and admits a
+/// well-formed payload.
+#[test]
+fn the_schema_names_paths_and_codes_and_no_value() {
+    let refused = |value: Value| RedeemPayload::validate(&value).expect_err("refused");
+    let both = refused(json!({ "store": "gog", "key": 7 }));
+    assert_eq!(both.paths(), ["0.store", "0.key"]);
+    assert_eq!(both.codes(), ["invalid_value", "invalid_type"]);
+    assert_eq!(refused(json!({ "key": KEY })).paths(), ["0.store"]);
+    assert_eq!(
+        refused(json!({ "store": "steam" })).codes(),
+        ["invalid_type"]
+    );
+    assert_eq!(refused(json!([KEY])).paths(), ["0"]);
+    assert_eq!(
+        refused(json!({ "store": "steam", "key": "a".repeat(64) + "b" })).codes(),
+        ["too_big"]
+    );
+    assert!(RedeemPayload::validate(&json!({ "store": "steam", "key": "a".repeat(64) })).is_ok());
+    assert!(format!(
+        "{:?}",
+        refused(json!({ "store": "steam", "key": "", "x": KEY }))
+    )
+    .find("AAAAA")
+    .is_none());
 }

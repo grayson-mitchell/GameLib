@@ -9,7 +9,7 @@
 //! The session is [`SessionPolicy`]'s: a lease with reason `redeem`, whose licence list rides on the acquire
 //! reply (90-08) and is the pre-redeem snapshot.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use serde::Serialize;
@@ -94,6 +94,32 @@ impl RedeemReply {
     }
 }
 
+/// The longest key the schema admits (`nonEmptyString(64)`), counted in UTF-16 units as zod does.
+const MAX_KEY_LEN: usize = 64;
+
+/// Why the inbound schema refused a payload: the failing argument paths (`0`, `0.store`, `0.key`) and zod's
+/// issue codes, in step. Carries no value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PayloadRejection {
+    paths: Vec<&'static str>,
+    codes: Vec<&'static str>,
+}
+
+impl PayloadRejection {
+    fn push(&mut self, path: &'static str, code: &'static str) {
+        self.paths.push(path);
+        self.codes.push(code);
+    }
+
+    pub fn paths(&self) -> &[&'static str] {
+        &self.paths
+    }
+
+    pub fn codes(&self) -> &[&'static str] {
+        &self.codes
+    }
+}
+
 /// What the renderer sent, after the boundary check. `Debug` redacts the key.
 pub struct RedeemPayload {
     pub store: RedeemStore,
@@ -105,6 +131,41 @@ impl RedeemPayload {
         RedeemPayload {
             store: RedeemStore::Steam,
             key,
+        }
+    }
+
+    /// The inbound schema (`redeemSteamKey` in `src/common/types/ipc/steamAuth.ts`): a strict object
+    /// `{ store: 'steam', key: non-empty string of at most 64 characters }`. A refusal names the failing paths and
+    /// zod's issue codes, never a value, so a rejected key is not echoed. 90-15's Args struct sits on this.
+    pub fn validate(args0: &Value) -> Result<RedeemPayload, PayloadRejection> {
+        let Some(object) = args0.as_object() else {
+            return Err(PayloadRejection {
+                paths: vec!["0"],
+                codes: vec!["invalid_type"],
+            });
+        };
+        let mut rejection = PayloadRejection {
+            paths: Vec::new(),
+            codes: Vec::new(),
+        };
+        if object.get("store").and_then(Value::as_str) != Some("steam") {
+            rejection.push("0.store", "invalid_value");
+        }
+        let mut key = None;
+        match object.get("key") {
+            Some(Value::String(text)) if text.is_empty() => rejection.push("0.key", "too_small"),
+            Some(Value::String(text)) if text.encode_utf16().count() > MAX_KEY_LEN => {
+                rejection.push("0.key", "too_big")
+            }
+            Some(Value::String(text)) => key = Some(text),
+            _ => rejection.push("0.key", "invalid_type"),
+        }
+        if object.keys().any(|name| name != "store" && name != "key") {
+            rejection.push("0", "unrecognized_keys");
+        }
+        match key {
+            Some(key) if rejection.paths.is_empty() => Ok(RedeemPayload::new(key.clone())),
+            _ => Err(rejection),
         }
     }
 
@@ -168,34 +229,146 @@ fn package_list_of(value: &Value) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+/// What one redeem attempt came to: an answer, or an ambiguous result to verify (never to resend).
+enum Attempt {
+    Done(RedeemReply),
+    /// The request left and the socket died before a reply. Holds the pre-redeem package ids, `None` when the
+    /// licence list was unknown (nothing to verify against).
+    Ambiguous(Option<HashSet<u32>>),
+}
+
+/// The package ids of a licence list as the acquire reply carries it; `None` when it is unknown. An empty list is
+/// a known, empty snapshot (C1/WR-05).
+fn package_ids(licenses: Option<&Value>) -> Option<HashSet<u32>> {
+    let list = licenses?.as_array()?;
+    Some(
+        list.iter()
+            .filter_map(|license| license["package_id"].as_u64())
+            .filter_map(|id| u32::try_from(id).ok())
+            .collect(),
+    )
+}
+
+/// A CM failure kind safe to log: a short lowercase word, else `unknown`. The kind is the CM's own word, never a
+/// value from the request, but nothing here trusts it to be short.
+fn loggable_kind(reply: &Value) -> &str {
+    reply["kind"]
+        .as_str()
+        .filter(|kind| {
+            kind.len() <= 32 && kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+        })
+        .unwrap_or("unknown")
+}
+
 /// Redeems one key on a `redeem` lease and classifies the answer. Never errors across the boundary: every
-/// failure is a [`RedeemReply`].
+/// failure is a [`RedeemReply`]. An ambiguous result (the request left, the reply did not arrive) is verified by a
+/// licence diff on a second lease and NEVER resent (Pitfall 5, T-90-35).
 pub async fn redeem(
     policy: &SessionPolicy,
     cm: &dyn CmPort,
     payload: RedeemPayload,
 ) -> RedeemReply {
+    match redeem_once(policy, cm, payload).await {
+        Attempt::Done(reply) => reply,
+        Attempt::Ambiguous(before) => verify_ambiguous(policy, before).await,
+    }
+}
+
+async fn redeem_once(policy: &SessionPolicy, cm: &dyn CmPort, payload: RedeemPayload) -> Attempt {
     let grant = match policy.acquire(REDEEM_REASON).await {
         AcquireReply::Granted(grant) => grant,
         AcquireReply::Refused(_) => {
             log::warn!("Steam redeemKey: not connected - skipping redeemKey call");
-            return RedeemReply::error("not-connected");
+            return Attempt::Done(RedeemReply::error("not-connected"));
         }
     };
     let lease_id = grant.lease_id;
+    // The snapshot an ambiguous redeem is verified against; unknown when the lease's licence list is.
+    let before = package_ids(grant.licenses.as_ref());
     let reply = cm.redeem_key(lease_id, payload.into_key()).await;
-    let answer = match reply {
-        Ok(reply) if reply["ok"].as_bool() == Some(true) => {
-            let result = &reply["result"];
-            let details = result["purchaseResultDetails"]
-                .as_i64()
-                .unwrap_or(EPurchaseResult::UNKNOWN);
-            classify_purchase_result(details, package_list_of(&result["packageList"]))
-        }
-        _ => RedeemReply::error("redeem-failed"),
+    let attempt = match reply {
+        Ok(reply) if reply["ok"].as_bool() == Some(true) => Attempt::Done(answer_of(&reply)),
+        Ok(reply) if reply["kind"].as_str() == Some("ambiguous") => Attempt::Ambiguous(before),
+        Ok(reply) => Attempt::Done(failed(loggable_kind(&reply))),
+        // The port's own error text is a fixed category, but it is not this module's to print.
+        Err(_) => Attempt::Done(failed("transport")),
     };
     policy.release(lease_id).await;
-    answer
+    attempt
+}
+
+/// The reply of a redeem the CM answered (`ok: true`): the OK verdict, or a refusal that carries a numeric
+/// `EPurchaseResult` (the rejection `RustCmClient.redeemKey` made of a non-OK `eresult`). A refusal with no
+/// numeric verdict is a failure, never an invalid key (WR-01).
+fn answer_of(reply: &Value) -> RedeemReply {
+    let result = &reply["result"];
+    let details = result["purchaseResultDetails"].as_i64();
+    let package_list = package_list_of(&result["packageList"]);
+    if result["eresult"].as_i64() == Some(1) {
+        return classify_purchase_result(details.unwrap_or(EPurchaseResult::UNKNOWN), package_list);
+    }
+    match details {
+        Some(details) => {
+            log::warn!(
+                "Steam redeemKey rejected with purchase result: store=steam purchaseResultDetails={details}"
+            );
+            classify_purchase_result(details, package_list)
+        }
+        None => failed("eresult"),
+    }
+}
+
+/// A redeem that failed without a purchase verdict: the generic `error` outcome (connectivity copy).
+fn failed(kind: &str) -> RedeemReply {
+    log::warn!(
+        "Steam redeemKey failed without a purchase result: store=steam outcome=error kind={kind}"
+    );
+    RedeemReply::error("redeem-failed")
+}
+
+/// The redeem was sent but the socket died before a reply: it is never resent (D-02). On a second `redeem` lease
+/// a package absent from the pre-redeem snapshot means it took effect, so the answer is `success` naming those
+/// packages (`{ "<id>": "" }`); otherwise `redeem-failed`. An unknown snapshot, a refused lease and an unknown
+/// licence list each prove nothing, so each is `redeem-failed`.
+pub async fn verify_ambiguous(policy: &SessionPolicy, before: Option<HashSet<u32>>) -> RedeemReply {
+    let Some(before) = before else {
+        log::warn!(
+            "Steam redeemKey: ambiguous result and no pre-redeem licence list to verify against (key not resent): store=steam outcome=error"
+        );
+        return RedeemReply::error("redeem-failed");
+    };
+    log::warn!(
+        "Steam redeemKey: ambiguous result, verifying via licence list (key not resent): store=steam"
+    );
+    let grant = match policy.acquire(REDEEM_REASON).await {
+        AcquireReply::Granted(grant) => grant,
+        AcquireReply::Refused(_) => return RedeemReply::error("redeem-failed"),
+    };
+    let after = package_ids(grant.licenses.as_ref());
+    policy.release(grant.lease_id).await;
+    let Some(after) = after else {
+        return RedeemReply::error("redeem-failed");
+    };
+    let mut added: Vec<u32> = after.difference(&before).copied().collect();
+    if added.is_empty() {
+        return RedeemReply::error("redeem-failed");
+    }
+    added.sort_unstable();
+    log::info!(
+        "Steam redeemKey: store=steam outcome=success (verified via licence list, {} new package(s))",
+        added.len()
+    );
+    RedeemReply {
+        store: RedeemStore::Steam,
+        outcome: RedeemOutcome::Success,
+        message: None,
+        package_list: Some(
+            added
+                .into_iter()
+                .map(|id| (id.to_string(), String::new()))
+                .collect(),
+        ),
+    }
 }
 
 /// The handler: the boundary check, then [`redeem`]. A payload that fails the check answers `invalid-request`
