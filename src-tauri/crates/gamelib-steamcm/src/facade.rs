@@ -532,7 +532,7 @@ impl<B: CmBackend> Core<B> {
 
 static CORE: OnceLock<Core<SteamVentBackend>> = OnceLock::new();
 
-fn core() -> &'static Core<SteamVentBackend> {
+pub(crate) fn core() -> &'static Core<SteamVentBackend> {
     CORE.get_or_init(|| Core::new(Arc::new(SteamVentBackend)))
 }
 

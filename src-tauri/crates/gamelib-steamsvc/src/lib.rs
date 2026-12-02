@@ -1,0 +1,16 @@
+//! Tauri-free Steam services (Phase 90, STM-02).
+//!
+//! Layering (D-17): this crate sits above `gamelib-steamcm` (the CM client), `gamelib-steamlib` (the 89
+//! library owner), `gamelib-steampoll`, `gamelib-steamfiles`, `gamelib-store`, `gamelib-knownfix`,
+//! `gamelib-core` and `gamelib-proc`. It calls them and they never call it. Nothing depends on it except
+//! the shell. It has no `tauri` and no `keyring` dependency and reads no environment variable: the secret
+//! store, the config document, the emitter and the process spawner are the ports in [`ports`].
+//!
+//! Shutdown contract (D-19): the crate holds no runtime of its own and spawns nothing. Every CM call is
+//! awaited through `gamelib_steamcm::asyncapi`, which runs on the steamcm runtime, so a native handler on
+//! a tokio thread never blocks a worker. The shell's rustInvoke handlers (plain worker threads) drive a
+//! services future with `asyncapi::block_on`. Work that must finish before exit holds a
+//! `gamelib_core::shutdown::global()` registrant and fits the one exit budget.
+
+pub mod cm;
+pub mod ports;

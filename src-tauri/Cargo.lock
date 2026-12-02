@@ -1909,6 +1909,7 @@ dependencies = [
  "gamelib-steamfiles",
  "gamelib-steamlib",
  "gamelib-steampoll",
+ "gamelib-steamsvc",
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",
@@ -2058,6 +2059,26 @@ dependencies = [
  "gamelib-i18n",
  "gamelib-steamfiles",
  "gamelib-steampoll",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "gamelib-steamsvc"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gamelib-core",
+ "gamelib-knownfix",
+ "gamelib-proc",
+ "gamelib-steamcm",
+ "gamelib-steamfiles",
+ "gamelib-steamlib",
+ "gamelib-steampoll",
+ "gamelib-store",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",
