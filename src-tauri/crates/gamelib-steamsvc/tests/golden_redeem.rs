@@ -1,0 +1,219 @@
+//! Replays `golden/redeem` (90-04, recorded from the TypeScript `redeemKey` and the registered `redeemSteamKey`
+//! handler) against [`gamelib_steamsvc::redeem`] (90-12, D-11, SC1).
+//!
+//! The replay drives the Rust redeem over the scripted ports (`tests/common`): a [`SessionPolicy`] over a scripted
+//! CM that answers what the recording answered and asserts each call's channel and arguments, a scripted keyring
+//! and a real `steam_store/config` row. Per step it compares the answer the renderer would receive and the config
+//! document after it; at the end it requires every recorded CM and keyring call to have been made, in order, and no
+//! other.
+//!
+//! The key never appears in a log line, an error or a `Debug` output (T-90-36, Pitfall 7): a capturing logger is
+//! installed for this test binary and the whole capture is searched for the synthetic key after every case.
+
+mod common;
+
+use std::sync::{Arc, Mutex, Once};
+
+use common::*;
+use gamelib_steamsvc::ports::Clock;
+use gamelib_steamsvc::redeem::{redeem_untrusted, RedeemReply};
+use gamelib_steamsvc::session::SessionPolicy;
+use gamelib_steamsvc::token::CachedToken;
+use gamelib_steamsvc::trigger::AuthTriggerState;
+use serde_json::Value;
+
+/// Cases whose behaviour is not implemented yet (emptied by Task 2 of 90-12).
+const PENDING: &[&str] = &[
+    "redeem--already-owned",
+    "redeem--ambiguous-no-new-package",
+    "redeem--ambiguous-no-prelist",
+    "redeem--ambiguous-verified-new-package",
+    "redeem--ambiguous-verify-lease-refused",
+    "redeem--ambiguous-verify-licences-unknown",
+    "redeem--base-game-required",
+    "redeem--duplicated-key",
+    "redeem--empty-key",
+    "redeem--invalid-key",
+    "redeem--malformed-store",
+    "redeem--non-string-key",
+    "redeem--not-connected",
+    "redeem--null-payload",
+    "redeem--on-cooldown",
+    "redeem--op-failure-without-purchase-result",
+    "redeem--other-code",
+    "redeem--region-locked",
+    "redeem--rejection-with-purchase-result",
+    "redeem--rejection-without-purchase-result",
+    "redeem--unknown",
+    "redeem--zod-only-rejections",
+];
+
+/// The synthetic key every case sends. No log line, error or `Debug` output may hold it.
+const KEY: &str = "AAAAA-BBBBB-CCCCC";
+
+/// A secret the keyring script answers with; it must not surface either.
+const SYNTHETIC_TOKEN_MARK: &str = "fake-refresh-token";
+
+// ---------------------------------------------------------------------------------------------
+// The log capture (T-90-36)
+// ---------------------------------------------------------------------------------------------
+
+struct CaptureLogger {
+    lines: Mutex<Vec<String>>,
+}
+
+impl log::Log for CaptureLogger {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        self.lines
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(format!("{} {}", record.level(), record.args()));
+    }
+    fn flush(&self) {}
+}
+
+static LOGGER: CaptureLogger = CaptureLogger {
+    lines: Mutex::new(Vec::new()),
+};
+static INSTALL: Once = Once::new();
+
+/// Installs the capturing logger once for this binary and returns every line captured so far.
+fn captured() -> Vec<String> {
+    INSTALL.call_once(|| {
+        let _ = log::set_logger(&LOGGER);
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+    LOGGER
+        .lines
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+struct PausedClock {
+    start: tokio::time::Instant,
+}
+
+impl Clock for PausedClock {
+    fn now_ms(&self) -> u64 {
+        BASE_MS + self.start.elapsed().as_millis() as u64
+    }
+}
+
+/// T-90-36: no captured line holds the key or a token, and the capture is live (the outcome line of a replayed
+/// redeem is in it, so an empty capture cannot pass for a clean one).
+fn log_problems() -> Vec<String> {
+    let lines = captured();
+    let mut problems: Vec<String> = lines
+        .iter()
+        .filter(|line| line.contains(KEY) || line.contains(SYNTHETIC_TOKEN_MARK))
+        .map(|line| format!("a log line holds a secret: {line}"))
+        .collect();
+    if !lines
+        .iter()
+        .any(|l| l.contains("redeemKey: store=steam outcome="))
+    {
+        problems.push("the log capture saw no redeem outcome line".to_string());
+    }
+    problems
+}
+
+async fn replay(case: &Case) -> Vec<String> {
+    let id = case.id.as_str();
+    let start = tokio::time::Instant::now();
+    let mut problems = Vec::new();
+
+    let cm = Arc::new(ScriptedCm::new(case.rust_calls()));
+    let source = Arc::new(ScriptedTokenSource::for_case(case, start));
+    let token = Arc::new(CachedToken::new(
+        source.clone(),
+        Arc::new(PausedClock { start }),
+    ));
+    let config = Arc::new(RecordingConfig::seeded(case.seed_config()));
+    let policy = SessionPolicy::new(
+        cm.clone(),
+        config.clone(),
+        token,
+        Arc::new(AuthTriggerState::new()),
+        Arc::new(RecordingSink::new()),
+    );
+
+    for (index, step) in case.steps().iter().enumerate() {
+        let at = format!("{id} step {index} ({})", step.op());
+        match step.op() {
+            "redeemSteamKey" | "redeemSteamKey.handlerOnly" => {
+                let reply = redeem_untrusted(&policy, &*cm, step.input()).await;
+                check_answer(&at, &reply, step.result(), &mut problems);
+            }
+            other => problems.push(format!("{at}: an op the replay does not drive: {other}")),
+        }
+        let document = config.document();
+        if document.as_ref() != step.config() {
+            problems.push(format!(
+                "{at}: the config document was {document:?}, the recording says {:?}",
+                step.config()
+            ));
+        }
+    }
+    if let Err(left) = cm.finish() {
+        problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+    }
+    if let Err(left) = source.finish() {
+        problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+    }
+    problems
+}
+
+/// Compares the answer the renderer would receive with the recorded one, and keeps the key out of its `Debug`.
+fn check_answer(at: &str, reply: &RedeemReply, recorded: &Value, problems: &mut Vec<String>) {
+    let want = &recorded["answer"];
+    if &reply.to_wire() != want {
+        problems.push(format!(
+            "{at}: the answer was {}, the recording says {want}",
+            reply.to_wire()
+        ));
+    }
+    let debug = format!("{reply:?}");
+    if debug.contains(KEY) || debug.contains(SYNTHETIC_TOKEN_MARK) {
+        problems.push(format!("{at}: the reply's Debug output holds a secret"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn redeem_classifies_and_answers_what_the_typescript_did() {
+    // Installed before the first case so every line of every replay is captured.
+    captured();
+    let (cases, manifest) = load_family("redeem").expect("golden/redeem loads");
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        assert_eq!(case.family(), "redeem");
+        if PENDING.contains(&case.id.as_str()) {
+            continue;
+        }
+        problems.extend(replay(case).await);
+        compared += 1;
+    }
+    problems.extend(log_problems());
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(
+        compared + PENDING.len(),
+        manifest.count,
+        "every manifest case ran or is pending"
+    );
+    report(&format!(
+        "golden redeem: compared {compared} floor {}",
+        manifest.floor
+    ));
+}
+
+#[test]
+fn every_pending_case_is_in_the_family() {
+    let (cases, _) = load_family("redeem").expect("golden/redeem loads");
+    for pending in PENDING {
+        assert!(cases.iter().any(|c| c.id == *pending), "{pending}");
+    }
+}
