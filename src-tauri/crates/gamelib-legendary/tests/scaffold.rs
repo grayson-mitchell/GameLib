@@ -98,7 +98,8 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_library_init",
             "legendary_list_updateable",
             "legendary_refresh",
-            "legendary_refresh_installed"
+            "legendary_refresh_installed",
+            "legendary_repair"
         ]
     );
 }

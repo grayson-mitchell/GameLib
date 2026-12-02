@@ -1,5 +1,6 @@
 //! The per-game flows of `LegendaryGame` (games.ts) ported to Rust crate ops, one module each: `install` (and the
-//! EA and Ubisoft installers) and `update` in 91-14, the rest in 91-15 and 91-16. This module holds what they share:
+//! EA and Ubisoft installers) and `update` in 91-14, `repair`, `uninstall` (and force-uninstall), `import`,
+//! `sync_saves` and `egl_sync` in 91-15, the rest in 91-16. This module holds what they share:
 //! the game's facts as the TS `getGameInfo()` hands them out, the global settings a download reads, and the per-game
 //! log writer a legendary run is given.
 //!
@@ -7,8 +8,10 @@
 //! the op's fixed failure, or the TS thrown message where the golden pins one (`get_install_info`).
 
 pub mod install;
+pub mod repair;
 pub mod update;
 
+use gamelib_launch::runner::call_runner::ExecResult;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
 use gamelib_log::Level;
@@ -189,4 +192,47 @@ pub fn send_game_status(ctx: &LegendaryCtx, app_name: &str, status: &str) {
         "gameStatusUpdate",
         vec![json!({ "appName": app_name, "runner": "legendary", "status": status })],
     );
+}
+
+/// The `ExecResult` the TS flows answered, as the op answers it: `{ stdout, stderr }` and `error` or `abort` when
+/// set. The runner's `fullCommand` is left out (the TS result of these flows carried neither it nor a path).
+pub fn exec_value(res: &ExecResult) -> Value {
+    let mut out = Map::new();
+    out.insert("stdout".into(), Value::from(res.stdout.clone()));
+    out.insert("stderr".into(), Value::from(res.stderr.clone()));
+    if let Some(error) = &res.error {
+        out.insert("error".into(), Value::from(error.clone()));
+    }
+    if let Some(abort) = res.abort {
+        out.insert("abort".into(), Value::from(abort));
+    }
+    Value::Object(out)
+}
+
+/// `{ stdout: '', stderr: '' }`: the answer of a flow that ran nothing.
+pub fn empty_exec() -> ExecResult {
+    ExecResult {
+        stdout: String::new(),
+        stderr: String::new(),
+        full_command: String::new(),
+        error: None,
+        abort: None,
+    }
+}
+
+/// `config.getSettings().disableLogs`, for the flows that read no other setting.
+pub fn disable_logs(ctx: &LegendaryCtx) -> bool {
+    let settings = gamelib_engine::config::global_settings(&ctx.launch.engine);
+    truthy(settings.get("disableLogs"))
+}
+
+/// `text` with each of `paths` (the folder or prefix the caller named) replaced by `<path>`, for a log line: the
+/// runner's own output can name the path the caller gave it, and a `gamelib.log` line names no path (Prohibition 1).
+/// The answer to the caller keeps the original text.
+pub fn scrub(text: &str, paths: &[&str]) -> String {
+    let mut out = text.to_string();
+    for path in paths.iter().filter(|p| !p.is_empty()) {
+        out = out.replace(path, "<path>");
+    }
+    out
 }

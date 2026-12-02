@@ -36,6 +36,7 @@ const RUNNER_OPS: &[&str] = &[
     "legendary_install",
     "legendary_list_updateable",
     "legendary_refresh",
+    "legendary_repair",
     "legendary_update",
 ];
 

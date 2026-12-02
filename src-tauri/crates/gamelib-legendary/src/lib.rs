@@ -52,6 +52,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_list_updateable",
     "legendary_refresh",
     "legendary_refresh_installed",
+    "legendary_repair",
 ];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
@@ -215,6 +216,18 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             game::update::update(ctx, &host, &a.app_name)
                 .await
                 .map(|status| status.to_value())
+        }
+        // `LegendaryGame.repair()`: `legendary repair <app> -y --skip-sdl` under the app name's abort id. Arguments
+        // `[{ appName }, host]`. Answers the run's `{ stdout, stderr, error?, abort? }`; a failed run is logged. A
+        // `maxWorkers` setting the TS rejects, or a run that could not start, answers an error text.
+        "legendary_repair" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::repair::repair(ctx, &host, &a.app_name)
+                .await
+                .map(|res| game::exec_value(&res))
         }
         _ => Err(format!("unknown op: {op}")),
     }
