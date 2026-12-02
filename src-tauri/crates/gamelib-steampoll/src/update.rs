@@ -279,13 +279,17 @@ fn trim_num(n: f64) -> String {
 }
 
 /// Apply the previous step's InstallApp outcome (the body of TS `retryInstallApp` after the await).
+///
+/// Only while a request is in flight: an upgrade can replace the update watch while a request is
+/// out, and the late answer belongs to the old watch. TS got this by changing the `awaiting`
+/// object it had captured.
 fn apply_install_app_outcome(
     awaiting: &mut AwaitingUpdate,
     app_id: &str,
     outcome: &SteamInstallAppOutcome,
     effects: &mut Vec<Effect>,
 ) {
-    let Some(retry) = awaiting.install_app_retry.as_mut() else {
+    let Some(retry) = awaiting.install_app_retry.as_mut().filter(|r| r.in_flight) else {
         return;
     };
     retry.in_flight = false;

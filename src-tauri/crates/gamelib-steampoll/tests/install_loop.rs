@@ -21,6 +21,7 @@ use gamelib_steampoll::testing::{
     FakeClock, RecordingHost, RecordingSink, ScriptedRunner, StreamRecord,
 };
 use gamelib_steampoll::uninstall::{start_uninstall, stop_uninstall, StartUninstallArgs};
+use gamelib_steampoll::update::InstallAppRetry;
 use gamelib_steampoll::win_live::{CounterSample, CounterSource};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -32,6 +33,7 @@ const APP: &str = "730";
 struct Rig {
     polls: InstallPolls,
     reg: Registry,
+    clock: Arc<FakeClock>,
     host: Arc<RecordingHost>,
     sink: Arc<RecordingSink>,
     runner: Arc<ScriptedRunner>,
@@ -92,7 +94,7 @@ async fn rig_build(
         clock.clone(),
     );
     let mut monitor =
-        DownloadMonitor::with_platform(host.clone(), runner.clone(), clock, darwin_monitor);
+        DownloadMonitor::with_platform(host.clone(), runner.clone(), clock.clone(), darwin_monitor);
     if let Some(source) = win_source {
         monitor = monitor.with_windows_source(source);
     }
@@ -106,6 +108,7 @@ async fn rig_build(
     Rig {
         polls,
         reg,
+        clock,
         host,
         sink,
         runner,
@@ -499,6 +502,93 @@ async fn the_install_app_outcome_feeds_back_into_the_next_update_tick() {
         .install_app_retry
         .unwrap();
     assert!(!retry.in_flight, "tick 4 applied the outcome");
+    r.polls.stop_install(APP);
+}
+
+/// The retry the poll holds now.
+fn retry_of(r: &Rig) -> InstallAppRetry {
+    r.polls
+        .snapshot_poll(APP)
+        .unwrap()
+        .awaiting_update
+        .unwrap()
+        .install_app_retry
+        .unwrap()
+}
+
+/// An update poll with its retry armed (2 attempts) over a manifest with flags 4, three ticks in.
+/// Tick 3 asked for InstallApp, the helper is missing, and the `Unavailable` outcome is pending
+/// with the retry still in flight.
+async fn rig_with_a_pending_outcome() -> Rig {
+    let r = rig().await;
+    write_app_manifest(&r.steamapps, &manifest(APP, "4"), 1).unwrap();
+    start(&r, awaiting(true));
+    ticks(3).await;
+    let retry = retry_of(&r);
+    assert!(retry.in_flight, "request made on tick 3");
+    assert_eq!((retry.attempts, retry.request_tick), (2, 3));
+    r
+}
+
+/// Start the poll again with `options` inside the next tick. A tick reads the registry clock once,
+/// while it builds its observation: after its disk reads and before its step takes the poll lock.
+/// So the hook lands the start exactly where a retarget lands mid-tick.
+fn start_inside_the_next_tick(r: &Rig, options: PollOptions) {
+    let (polls, a) = (r.polls.clone(), args(r, APP, options));
+    r.clock.on_next_read(move || {
+        polls.start_install(a).unwrap();
+    });
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mid_tick_retarget_keeps_the_install_app_outcome_for_the_next_tick() {
+    let r = rig_with_a_pending_outcome().await;
+    start_inside_the_next_tick(&r, handoff(Some(AcfSource::Bottle)));
+    ticks(1).await;
+    let p = r.polls.snapshot_poll(APP).unwrap();
+    assert_eq!((p.source, p.ticks), (AcfSource::Bottle, 4));
+    let retry = retry_of(&r);
+    assert!(retry.in_flight, "tick 4 stopped at the retarget guard");
+    assert_eq!(retry.attempts, 2);
+    ticks(1).await;
+    let retry = retry_of(&r);
+    assert!(!retry.in_flight, "tick 5 applied the outcome");
+    assert_eq!(retry.attempts, 3);
+    ticks(1).await;
+    let retry = retry_of(&r);
+    assert!(retry.in_flight, "the retry asks again on its cadence");
+    assert_eq!(retry.request_tick, 6);
+    r.polls.stop_install(APP);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_outcome_is_not_counted_against_a_replaced_update_watch() {
+    let r = rig_with_a_pending_outcome().await;
+    start(&r, awaiting(true)); // between ticks 3 and 4: a fresh retry, nothing in flight
+    ticks(1).await;
+    let retry = retry_of(&r);
+    assert!(!retry.in_flight);
+    assert_eq!(
+        retry.attempts, 2,
+        "the old watch's answer is not this one's"
+    );
+    r.polls.stop_install(APP);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retarget_that_also_replaces_the_watch_drops_the_old_outcome() {
+    let r = rig_with_a_pending_outcome().await;
+    start_inside_the_next_tick(
+        &r,
+        PollOptions {
+            awaiting_update: awaiting(true).awaiting_update,
+            ..handoff(Some(AcfSource::Bottle))
+        },
+    );
+    ticks(2).await;
+    let retry = retry_of(&r);
+    assert!(!retry.in_flight);
+    assert_eq!(retry.attempts, 2);
     r.polls.stop_install(APP);
 }
 
