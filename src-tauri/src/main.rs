@@ -130,6 +130,7 @@ mod ipc_contract;
 mod keyring_dispatch;
 mod knownfix_dispatch;
 mod launch_dispatch;
+mod legendary_dispatch;
 mod log_dispatch;
 mod log_upload;
 mod login_window;
@@ -1960,6 +1961,10 @@ fn run_setup(
         // Phase 88.3 (88.3-12, D-08, D-10): re-adopt the games a crashed GameLib left running, once per boot, on its own named
         // thread (bounded in the crate), so setup does not wait for it.
         launch_dispatch::start_readoption();
+        // Phase 91 (91-19, D-12): the legendary context, over the launch context just installed (the TS abort registry's
+        // forward to `launch_runner_abort` ends a Rust legendary run through that shared context). Nothing here reads a
+        // file or spawns; a legendary channel before this answers not ready.
+        legendary_dispatch::install();
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2466,6 +2471,7 @@ mod tests {
         "keyring_dispatch.rs",
         "knownfix_dispatch.rs",
         "launch_dispatch.rs",
+        "legendary_dispatch.rs",
         "log_dispatch.rs",
         "log_upload.rs",
         "login_window.rs",
@@ -2536,6 +2542,7 @@ mod tests {
         include_str!("keyring_dispatch.rs"),
         include_str!("knownfix_dispatch.rs"),
         include_str!("launch_dispatch.rs"),
+        include_str!("legendary_dispatch.rs"),
         include_str!("log_dispatch.rs"),
         include_str!("log_upload.rs"),
         include_str!("login_window.rs"),

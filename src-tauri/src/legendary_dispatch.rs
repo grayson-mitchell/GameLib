@@ -1,0 +1,559 @@
+//! The shell's side of the Epic Games services (Phase 91, STO-01, D-12): the one [`LegendaryCtx`] and the two
+//! `rustInvoke` arms, `legendary_install` and `legendary_update`, over the Tauri-free `gamelib-legendary` crate.
+//!
+//! D-12 (shell half): the TS download manager reaches the Rust install and update through two sidecar-only
+//! `rustInvoke` channels (the D-12 shims, 91-20, are one typed `requestRustInvoke` call each). The renderer never
+//! reaches them, and no native channel is registered in 91 (the Epic native channels are 91.1, D-22).
+//!
+//! One `Arc<LegendaryCtx>` is built in `run_setup` right after the launch context is installed, over that same
+//! `Arc<LaunchCtx>`: a runner call shares the launch context's abort table and shutdown token, so the TS abort
+//! registry's forward to `launch_runner_abort` ends a Rust legendary run. Building it spawns nothing and waits on
+//! nothing; an op before [`install`] answers `<op>:not-ready`.
+//!
+//! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder and tools path
+//! (the launch context's engine paths, which are the ones `appPaths.ts` derives), the snap fact (`SNAP`, and under snap
+//! `XDG_CONFIG_HOME`, both read once here in [`snap_config_home`]) and, per call, the runner host (the environment a
+//! child inherits and the `PATH`, [`launch_dispatch::runner_host`]), which the sidecar must not send (T-88.1-14).
+//!
+//! T-28-04 / T-91-43: nothing here formats an argument into a log line or an error. A rejected call answers the fixed
+//! `<op>:bad-args` literal, before and after the install, and the crate decodes the object strictly again.
+
+use super::*;
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+
+use crate::ipc_contract::{LegendaryInstallArgs, LegendaryUpdateArgs};
+
+/// The one context, set once by [`install`].
+static LEGENDARY_CTX: OnceLock<Arc<LegendaryCtx>> = OnceLock::new();
+
+/// The installed context, or `None` before [`install`] (and in a unit test that built its own).
+pub(crate) fn legendary_ctx() -> Option<&'static Arc<LegendaryCtx>> {
+    LEGENDARY_CTX.get()
+}
+
+/// The platform the crate is told about (it never asks the OS itself).
+fn platform() -> Platform {
+    if cfg!(target_os = "macos") {
+        Platform::Mac
+    } else if cfg!(target_os = "windows") {
+        Platform::Windows
+    } else {
+        Platform::Linux
+    }
+}
+
+/// Where legendary's config lives under snap: `Some(<XDG_CONFIG_HOME>)` when `SNAP` is set and not empty (the TS
+/// `Boolean(env.SNAP)`) and `XDG_CONFIG_HOME` names a folder, `None` otherwise. A snap with no `XDG_CONFIG_HOME` is
+/// treated as no snap at all, so the layout and the crate's `LEGENDARY_CONFIG_PATH` rule agree (the TS threw on the
+/// missing variable). The two values are read by [`install`]; this takes them so a test drives it.
+fn snap_config_home(snap: Option<OsString>, xdg_config_home: Option<OsString>) -> Option<PathBuf> {
+    let under_snap = snap.is_some_and(|value| !value.is_empty());
+    xdg_config_home
+        .filter(|home| under_snap && !home.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Builds the context from its parts. Split from [`install`] so a unit test can build one over a fake home. Nothing
+/// here spawns, connects or waits. The paths are the launch context's engine paths: `app_folder` and
+/// `<app_folder>/tools`, as `deriveLegendaryPaths` takes them.
+pub(crate) fn build_ctx(
+    launch: Arc<LaunchCtx>,
+    platform: Platform,
+    snap_config_home: Option<PathBuf>,
+) -> LegendaryCtx {
+    let snap = snap_config_home.is_some();
+    let paths = LegendaryPaths::derive(
+        &launch.engine.paths.app_folder,
+        &launch.engine.paths.tools_path,
+        snap_config_home,
+    );
+    LegendaryCtx::new(launch, paths, platform, snap)
+}
+
+/// Builds the one context and stores it. Called from `run_setup` after the launch context is installed; without one
+/// there is nothing to build over and every legendary channel keeps answering not-ready. A second call is ignored (the
+/// first context stays).
+pub(crate) fn install() {
+    let Some(launch) = launch_dispatch::launch_ctx() else {
+        return;
+    };
+    let ctx = build_ctx(
+        Arc::clone(launch),
+        platform(),
+        snap_config_home(
+            std::env::var_os("SNAP"),
+            std::env::var_os("XDG_CONFIG_HOME"),
+        ),
+    );
+    let _ = LEGENDARY_CTX.set(Arc::new(ctx));
+}
+
+/// Runs one op over `[call, host]`. These arms run on the dispatcher's worker thread for this one request, never inside
+/// a runtime (every `rustInvoke` runs on its own spawned thread, so a long install never holds the reader or another
+/// call), so the crate's own `dispatch_sync` drives the op there. `host` is the shell's own facts, taken only once the
+/// context is there.
+fn dispatch_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    op: &'static str,
+    not_ready: &'static str,
+    call: &Value,
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    let ctx = ctx.ok_or_else(|| not_ready.to_string())?;
+    gamelib_legendary::dispatch_sync(op, &[call.clone(), host()], ctx)
+}
+
+/// The body of the `legendary_install` arm over a given context and host: the generated decode (one object with the
+/// four fields) and an arity check first, so a bad call is rejected with the same fixed literal before and after the
+/// install and never echoes the sidecar's value, then the crate over `[call, host]`, which decodes the object strictly
+/// again and holds the values to what legendary may be handed.
+pub(crate) fn rpc_legendary_install_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    LegendaryInstallArgs::from_args(args)?;
+    if args.len() != 1 {
+        return Err("legendary_install:bad-args".to_string());
+    }
+    dispatch_over(
+        ctx,
+        "legendary_install",
+        "legendary_install:not-ready",
+        &args[0],
+        host,
+    )
+}
+
+/// The body of the `legendary_update` arm over a given context and host, as [`rpc_legendary_install_over`].
+pub(crate) fn rpc_legendary_update_over(
+    ctx: Option<&Arc<LegendaryCtx>>,
+    args: &[Value],
+    host: impl FnOnce() -> Value,
+) -> Result<Value, String> {
+    LegendaryUpdateArgs::from_args(args)?;
+    if args.len() != 1 {
+        return Err("legendary_update:bad-args".to_string());
+    }
+    dispatch_over(
+        ctx,
+        "legendary_update",
+        "legendary_update:not-ready",
+        &args[0],
+        host,
+    )
+}
+
+/// The `legendary_install` `rustInvoke` arm (91-19, D-12): `legendary install` for one Epic title, run to its end and
+/// answered as `{ status: 'done' | 'error' | 'abort', error? }`. Progress reaches the renderer as `progressUpdate` and
+/// the sidecar as a `legendaryProgress` frame, written to the sidecar's stdin from this thread before the arm returns, so
+/// it arrives ahead of the reply on the one ordered pipe. The shell appends the runner host. An install runs as long as
+/// its download, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id,
+/// `launch_runner_abort`, the crate's `guarded` registrant and the shutdown token end it.
+pub(crate) fn rpc_legendary_install(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_install_over(legendary_ctx(), args, launch_dispatch::runner_host)
+}
+
+/// The `legendary_update` `rustInvoke` arm (91-19, D-12): `legendary update` for one installed Epic title, answered as
+/// `{ status: 'done' | 'error' }`. Unbounded, ended and appended to as [`rpc_legendary_install`].
+pub(crate) fn rpc_legendary_update(args: &[Value]) -> Result<Value, String> {
+    rpc_legendary_update_over(legendary_ctx(), args, launch_dispatch::runner_host)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+    use std::sync::Mutex;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+    use gamelib_launch::runner::stream::OutputSink;
+    use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
+    use gamelib_legendary::testing::{
+        golden_dir, load_transcript_named, Pipe, RunnerScriptStep, ScriptedEpicStatus,
+        ScriptedRunner,
+    };
+    use gamelib_legendary::{library, stores};
+    use gamelib_store::host::StoreHost;
+    use gamelib_store::json;
+    use gamelib_testutil::FakeHome;
+    use gamelib_wine::ctx::WineCtx;
+    use serde_json::json;
+
+    /// The title of the committed `flows--install--capture-title-plain` golden (the tracer of 91-14).
+    const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+
+    /// A launch context over a fake home, built as the 91-14 replay builds its own (a Mac host, online).
+    fn launch_over(root: &Path) -> Arc<LaunchCtx> {
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                EnginePlatform::Mac,
+                EnginePaths {
+                    app_folder: root.to_path_buf(),
+                    user_data: root.join("userData"),
+                    tools_path: root.join("tools"),
+                    user_home: root.join("home"),
+                    temp: root.join("temp"),
+                },
+                Shutdown::new(),
+            )
+            .with_online(true),
+        );
+        let knownfix = Arc::new(KnownFixCtx::new(
+            Arc::clone(&engine),
+            None,
+            "https://relay.test",
+            "1.2.3",
+        ));
+        let wine = Arc::new(WineCtx::new(Arc::clone(&engine), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Mac,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.join("userData"),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        Arc::new(LaunchCtx::new(engine, knownfix, wine, info))
+    }
+
+    /// Records the host of every call and answers through the crate's scripted runner (which ignores the host).
+    struct HostRecordingRunner {
+        inner: Arc<ScriptedRunner>,
+        hosts: Mutex<Vec<RunnerHost>>,
+    }
+
+    impl LegendaryRunner for HostRecordingRunner {
+        fn run<'a>(
+            &'a self,
+            args: RunnerCallArgs,
+            host: &'a RunnerHost,
+            sink: Arc<dyn OutputSink>,
+        ) -> SeamFuture<'a, ExecResult> {
+            self.hosts.lock().unwrap().push(host.clone());
+            self.inner.run(args, host, sink)
+        }
+    }
+
+    fn copy_tree(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
+            let target = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), &target).unwrap();
+            }
+        }
+    }
+
+    /// A context over a fake home with the tracer's seed and install info, a scripted install that replays the
+    /// committed transcript, and a runner that records the host it is handed.
+    fn scripted_ctx(home: &FakeHome) -> (Arc<LegendaryCtx>, Arc<HostRecordingRunner>) {
+        let root = home.root().to_path_buf();
+        std::fs::write(
+            root.join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let scripted = ScriptedRunner::new(
+            vec![RunnerScriptStep::for_subcommand(
+                "install",
+                "install-capture-title",
+            )],
+            Vec::new(),
+        );
+        let recording = Arc::new(HostRecordingRunner {
+            inner: scripted,
+            hosts: Mutex::new(Vec::new()),
+        });
+        let ctx = build_ctx(launch_over(&root), Platform::Mac, None)
+            .with_runner(recording.clone())
+            .with_epic_status(ScriptedEpicStatus::new(false));
+        copy_tree(
+            &golden_dir("flows").join("seed").join("game"),
+            &ctx.paths.config_dir,
+        );
+        let info_text: String = load_transcript_named("info-json-installed")
+            .chunks
+            .iter()
+            .filter(|c| c.pipe == Pipe::Stdout)
+            .map(|c| c.text.as_str())
+            .collect();
+        stores::set_install_info(&ctx, APP, json::parse(info_text.as_bytes()).unwrap())
+            .expect("the install info cache is writable");
+        library::init(&ctx);
+        (Arc::new(ctx), recording)
+    }
+
+    fn valid_install(home: &FakeHome) -> Value {
+        json!({
+            "appName": APP,
+            "path": home.root().join("home").join("Games").to_string_lossy(),
+            "platformToInstall": "Windows",
+        })
+    }
+
+    fn host() -> Value {
+        json!({ "env": { "GAMELIB_TEST": "1" }, "path": "/host/bin" })
+    }
+
+    /// A context that no op can run over: built over the fake home, scripted with nothing.
+    fn bare_ctx(home: &FakeHome) -> Arc<LegendaryCtx> {
+        Arc::new(build_ctx(launch_over(home.root()), Platform::Linux, None))
+    }
+
+    #[test]
+    fn legendary_dispatch_bad_args_answer_the_fixed_text_before_and_after_install_and_never_echo() {
+        let home = FakeHome::new("legendary-shell-badargs-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-app-name-9f3";
+        let cases: Vec<(&str, Vec<Value>)> = vec![
+            ("no argument", vec![]),
+            ("a string", vec![json!(secret)]),
+            (
+                "a missing field",
+                vec![json!({ "appName": secret, "path": "/x" })],
+            ),
+            (
+                "a mistyped field",
+                vec![json!({ "appName": secret, "path": 4, "platformToInstall": "Mac" })],
+            ),
+            (
+                "two arguments",
+                vec![
+                    json!({ "appName": secret, "path": "/x", "platformToInstall": "Mac" }),
+                    json!(secret),
+                ],
+            ),
+        ];
+        for (label, args) in &cases {
+            for ctx in [None, Some(&installed)] {
+                let err = rpc_legendary_install_over(ctx, args, host).unwrap_err();
+                assert_eq!(err, "legendary_install:bad-args", "{label}");
+                assert!(
+                    !err.contains(secret),
+                    "{label}: the answer echoed the input"
+                );
+            }
+        }
+        let update_cases: Vec<(&str, Vec<Value>)> = vec![
+            ("no argument", vec![]),
+            ("a number", vec![json!(secret.len())]),
+            (
+                "two arguments",
+                vec![json!({ "appName": secret }), json!(secret)],
+            ),
+        ];
+        for (label, args) in &update_cases {
+            for ctx in [None, Some(&installed)] {
+                let err = rpc_legendary_update_over(ctx, args, host).unwrap_err();
+                assert_eq!(err, "legendary_update:bad-args", "{label}");
+                assert!(
+                    !err.contains(secret),
+                    "{label}: the answer echoed the input"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn legendary_dispatch_a_value_the_crate_refuses_answers_the_crates_fixed_text_without_echo() {
+        let home = FakeHome::new("legendary-shell-crate-refusal-");
+        let ctx = bare_ctx(&home);
+        let secret = "-SECRET-option-looking";
+        // Well-formed for the generated decode, refused by the crate: an app name legendary would read as an option.
+        let err = rpc_legendary_install_over(
+            Some(&ctx),
+            &[json!({ "appName": secret, "path": "/x", "platformToInstall": "Mac" })],
+            host,
+        )
+        .unwrap_err();
+        assert_eq!(err, "legendary_install:bad-args");
+        let err = rpc_legendary_update_over(Some(&ctx), &[json!({ "appName": secret })], host)
+            .unwrap_err();
+        assert_eq!(err, "legendary_update:bad-args");
+        // An unknown key passes the generated decode (it checks the fields it reads) and is refused by the crate's strict
+        // decode, so it is `bad-args` once the context is there (before it, the call is not ready), and echoes nothing.
+        let err = rpc_legendary_install_over(
+            Some(&ctx),
+            &[json!({ "appName": "x", "path": "/x", "platformToInstall": "Mac", "extra": secret })],
+            host,
+        )
+        .unwrap_err();
+        assert_eq!(err, "legendary_install:bad-args");
+        let err = rpc_legendary_update_over(
+            Some(&ctx),
+            &[json!({ "appName": "x", "extra": secret })],
+            host,
+        )
+        .unwrap_err();
+        assert_eq!(err, "legendary_update:bad-args");
+    }
+
+    #[test]
+    fn legendary_dispatch_an_op_before_install_answers_not_ready() {
+        let valid_install = json!({ "appName": APP, "path": "/x", "platformToInstall": "Windows" });
+        assert_eq!(
+            rpc_legendary_install_over(None, std::slice::from_ref(&valid_install), host)
+                .unwrap_err(),
+            "legendary_install:not-ready"
+        );
+        assert_eq!(
+            rpc_legendary_update_over(None, &[json!({ "appName": APP })], host).unwrap_err(),
+            "legendary_update:not-ready"
+        );
+        // The real arms read the process-wide context, which no unit test installs.
+        assert!(legendary_ctx().is_none());
+        assert_eq!(
+            rpc_legendary_install(&[valid_install]).unwrap_err(),
+            "legendary_install:not-ready"
+        );
+        assert_eq!(
+            rpc_legendary_update(&[json!({ "appName": APP })]).unwrap_err(),
+            "legendary_update:not-ready"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_the_host_is_taken_only_once_the_context_is_there() {
+        let taken = std::cell::Cell::new(false);
+        let _ = rpc_legendary_install_over(
+            None,
+            &[json!({ "appName": APP, "path": "/x", "platformToInstall": "Windows" })],
+            || {
+                taken.set(true);
+                host()
+            },
+        );
+        assert!(
+            !taken.get(),
+            "the shell read its environment for a call that could not run"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_install_over_a_scripted_runner_answers_done_and_the_runner_saw_the_host()
+    {
+        let home = FakeHome::new("legendary-shell-install-");
+        let (ctx, recording) = scripted_ctx(&home);
+        let answer = rpc_legendary_install_over(Some(&ctx), &[valid_install(&home)], host).unwrap();
+        assert_eq!(answer, json!({ "status": "done" }));
+        let hosts = recording.hosts.lock().unwrap();
+        assert!(!hosts.is_empty(), "the install ran no legendary command");
+        for seen in hosts.iter() {
+            assert_eq!(seen.path, "/host/bin", "the shell's PATH was not appended");
+            assert_eq!(
+                seen.env.get("GAMELIB_TEST").map(String::as_str),
+                Some("1"),
+                "the shell's environment was not appended"
+            );
+        }
+        // The call that ran was the install, under the app name's abort id.
+        let calls = recording.inner.calls();
+        assert!(
+            calls.iter().any(|call| call["commandParts"]
+                .as_array()
+                .is_some_and(|parts| parts.first().is_some_and(|part| part == "install"))),
+            "no install call among {calls:?}"
+        );
+        assert!(recording.inner.misses().is_empty());
+    }
+
+    #[test]
+    fn legendary_dispatch_an_install_whose_values_the_crate_accepts_does_not_run_on_a_refused_platform(
+    ) {
+        let home = FakeHome::new("legendary-shell-platform-");
+        let (ctx, recording) = scripted_ctx(&home);
+        let mut call = valid_install(&home);
+        call["platformToInstall"] = json!("Android");
+        let err = rpc_legendary_install_over(Some(&ctx), &[call], host).unwrap_err();
+        assert_eq!(err, "legendary_install:bad-args");
+        assert!(
+            recording.hosts.lock().unwrap().is_empty(),
+            "a refused call ran a command"
+        );
+    }
+
+    #[test]
+    fn legendary_dispatch_the_paths_follow_the_engine_paths_and_the_snap_rule() {
+        let home = FakeHome::new("legendary-shell-paths-");
+        let root = home.root().to_path_buf();
+        let plain = build_ctx(launch_over(&root), Platform::Linux, None);
+        assert!(!plain.snap);
+        assert_eq!(
+            plain.paths.config_dir,
+            root.join("legendaryConfig").join("legendary")
+        );
+        assert_eq!(
+            plain.paths.redist_dir,
+            root.join("tools").join("redist").join("legendary")
+        );
+        let snap = build_ctx(launch_over(&root), Platform::Linux, Some(root.join("xdg")));
+        assert!(snap.snap);
+        assert_eq!(snap.paths.config_dir, root.join("xdg").join("legendary"));
+    }
+
+    #[test]
+    fn legendary_dispatch_snap_needs_both_variables() {
+        let os = |text: &str| Some(OsString::from(text));
+        assert_eq!(
+            snap_config_home(os("/snap/gamelib/1"), os("/home/u/snap/cfg")),
+            Some(PathBuf::from("/home/u/snap/cfg"))
+        );
+        // No SNAP, or an empty one (the TS `Boolean(env.SNAP)`), is no snap whatever XDG_CONFIG_HOME says.
+        assert_eq!(snap_config_home(None, os("/home/u/.config")), None);
+        assert_eq!(snap_config_home(os(""), os("/home/u/.config")), None);
+        // A snap with no config home cannot be laid out under it: the plain layout, so the crate sets
+        // LEGENDARY_CONFIG_PATH like everywhere else.
+        assert_eq!(snap_config_home(os("/snap/gamelib/1"), None), None);
+        assert_eq!(snap_config_home(os("/snap/gamelib/1"), os("")), None);
+    }
+
+    /// The production half of this file (the test module cut off).
+    fn production_source() -> &'static str {
+        let source = include_str!("legendary_dispatch.rs");
+        &source[..source.find("#[cfg(test)]").unwrap()]
+    }
+
+    #[test]
+    fn legendary_dispatch_install_builds_over_the_launch_context_and_logs_nothing() {
+        let source = production_source();
+        // The install is built over the launch context (the TS abort registry's forward ends the run through it) and
+        // waits for it: no launch context, no legendary one.
+        assert!(source.contains("launch_dispatch::launch_ctx()"));
+        assert!(source.contains("Arc::clone(launch)"));
+        // T-28-04: no argument is formatted into a log line or an answer, and the shell logs nothing of its own.
+        assert!(!source.contains("format!("));
+        assert!(!source.contains("shell_log"));
+        // The arms append the shell's runner host, never one the sidecar sent.
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 2);
+    }
+
+    #[test]
+    fn legendary_dispatch_each_arm_decodes_with_the_generated_args_before_it_runs() {
+        let source = production_source();
+        assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
+        assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
+    }
+}

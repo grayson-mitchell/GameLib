@@ -347,6 +347,8 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::LaunchWindowRaise => launch_dispatch::rpc_launch_window_raise(args),
         RustInvokeChannel::LaunchRunnerCall => launch_dispatch::rpc_launch_runner_call(args),
+        RustInvokeChannel::LegendaryInstall => legendary_dispatch::rpc_legendary_install(args),
+        RustInvokeChannel::LegendaryUpdate => legendary_dispatch::rpc_legendary_update(args),
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

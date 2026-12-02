@@ -88,6 +88,8 @@ import {
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_DIALOG_MESSAGE,
   RUST_DIALOG_OPEN,
@@ -283,6 +285,11 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the whole dispatch of the leader it joined (a Steam launch or a game session), which can be hours. It ends when the leader settles,
  * when the leader's flight is released because the sidecar went away (the shell answers `abandoned` to every joiner at sidecar EOF)
  * and on the shutdown token. `launch_flight_begin` and `launch_flight_end` are lookups under one lock and stay bounded.
+ *
+ * Twenty-ninth (Phase 91, 91-19): `legendary_install` and `legendary_update` run `legendary install` and `legendary update` to their end,
+ * as long as the download takes (the TS `LegendaryGame.install` and `update` they replace had no timeout either). The run is observed under
+ * the app name's abort id, which the TS abort registry forwards to `launch_runner_abort`; the crate's `guarded` registrant and the shutdown
+ * token end it, so no entry can outlive the sidecar.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -337,7 +344,9 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_WAIT
+  RUST_LAUNCH_FLIGHT_WAIT,
+  RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_UPDATE
 ]
 
 /**

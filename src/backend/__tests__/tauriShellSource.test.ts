@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 207 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 225 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -533,7 +533,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(223)
+    // Phase 91 plan 19: 223 -> 225, legendary_install and legendary_update.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(225)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1147,6 +1148,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 88.3 plan 13: the Wine window raiser (`raiseWineWindow`, the boot's `windowRaiser`). PROVEN: `launch_dispatch::tests` drives the arm's
       // not-ready, its fixed bad-args and the no-op answer off macOS; `gamelib-launch`'s `golden_window_raise.rs` replays every recorded TS case.
       'launch_window_raise',
+      // Phase 91 plan 19: the Rust Epic install and update (the D-12 shims of 91-20 are their callers). PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and the
+      // fixed bad-args (no echo), the crate's strict refusal, and a scripted install that answers `{ status: 'done' }` with the shell's runner host appended; `gamelib-legendary`'s
+      // `golden_flows_install.rs` replays every recorded TS install and update.
+      'legendary_install',
+      'legendary_update',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

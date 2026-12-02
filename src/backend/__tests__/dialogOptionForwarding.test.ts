@@ -300,7 +300,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 88.3 plan 11: launch_flight_wait is the joiner half of the one Rust single-flight table; it waits for the whole dispatch of the
     // leader it joined (a game session can be hours), and ends on the leader's settle, on the release at sidecar EOF or on the shutdown.
     // launch_flight_begin and launch_flight_end are lookups under one lock and stay bounded. Not dialog channels.
-    'RUST_LAUNCH_FLIGHT_WAIT'
+    'RUST_LAUNCH_FLIGHT_WAIT',
+    // Phase 91 plan 19: legendary_install and legendary_update run one legendary install or update to its end, as long as the download
+    // takes (the TS install and update they replace had no timeout); ended by the app name's abort id or the shutdown. Not dialog channels.
+    'RUST_LEGENDARY_INSTALL',
+    'RUST_LEGENDARY_UPDATE'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

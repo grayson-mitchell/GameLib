@@ -1688,6 +1688,22 @@ export const RUST_LAUNCH_READOPTED_ANNOUNCE =
  * launch and the common launch call it through `launchrust/raise.ts` until their bottle lifecycle moves (Phase 96).
  */
 export const RUST_LAUNCH_WINDOW_RAISE = 'launch_window_raise' as const
+/**
+ * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
+ * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
+ * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
+ * Progress reaches the renderer as `progressUpdate` and the sidecar as a `legendaryProgress` frame. An install runs as long as its
+ * download does, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id (the TS abort registry forwards to
+ * `launch_runner_abort`) and the app shutdown end it. The TS download manager reaches it through the D-12 shim (91-20); the renderer
+ * never does (rustInvoke is sidecar-only), and no native channel exists for it in 91 (91.1, D-22).
+ */
+export const RUST_LEGENDARY_INSTALL = 'legendary_install' as const
+/**
+ * Phase 91 (STO-01, 91-19, D-12): the Rust Epic update. `legendary_update` takes `[{ appName }]` and answers `{ status: 'done' | 'error' }`;
+ * the renderer is sent `gameStatusUpdate` `updating` then `done`, and progress as for `legendary_install`. Unbounded for the same reason
+ * (`UNBOUNDED_RUST_CHANNELS`); the abort id and the app shutdown end it.
+ */
+export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
 export const RUST_ENGINE_STATE_RECORD_DECISION =
   'engine_state_record_decision' as const
 export const RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE =
@@ -2150,6 +2166,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_FLIGHT_END,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_UPDATE,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

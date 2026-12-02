@@ -94,7 +94,8 @@ describe('rustInvokeArgs', () => {
     // Phase 88.3 plan 12: 222 -> 223, launch_readopted_announce.
     // Phase 88.3 plan 13: 223 -> 224, launch_window_raise.
     // Phase 88.3 plan 19: 224 -> 223, launch_script_run, which no TS caller reaches any more (the Rust funnel runs the launch scripts).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(223)
+    // Phase 91 plan 19: 223 -> 225, legendary_install and legendary_update.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(225)
   })
 
   it('parses the store-embed wire fixtures', () => {

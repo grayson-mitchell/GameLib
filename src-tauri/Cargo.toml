@@ -32,6 +32,10 @@ gamelib-wine = { path = "crates/gamelib-wine" }
 # `gamelib-engine`; none of them ever depends on it (D-04).
 gamelib-knownfix = { path = "crates/gamelib-knownfix" }
 gamelib-launch = { path = "crates/gamelib-launch" }
+# Phase 91 (STO-01): Tauri-free Epic Games services over the legendary runner, behind the legendary_* arms
+# (install and update in 91; the rest are 91.1). `gamelib-legendary` may depend on `gamelib-launch`; never the
+# reverse. The `testing` feature (a scripted runner and installer) is a dev-dependency only, so no shipped build has it.
+gamelib-legendary = { path = "crates/gamelib-legendary" }
 # Phase 94 (SVC-04, SVC-05): Tauri-free Humble Bundle and shortcut services, behind the humble_* and
 # shortcuts_* arms from the plans that follow. Neither depends on the other, on `tauri` or on `keyring`.
 # `gamelib-shortcuts` has its own `rust-version` (1.87, for `icns`), like `gamelib-depot`.
@@ -470,6 +474,8 @@ windows = "0.61"
 # Phase 82 (D-07): the shell round-trip test for the safety arm builds its tree in a FakeHome.
 [dev-dependencies]
 gamelib-testutil = { path = "crates/gamelib-testutil" }
+# Phase 91 (91-19): the legendary shell tests drive the scripted runner and the committed golden seeds.
+gamelib-legendary = { path = "crates/gamelib-legendary", features = ["testing"] }
 
 # Restriction lints denied outright: both were at 0 hits on 2026-11-07 (quick 261107-8yq).
 # Everything else is held by meta/clippyRatchet.cjs rather than denied, so the warn-only baseline

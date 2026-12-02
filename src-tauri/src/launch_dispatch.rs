@@ -953,8 +953,9 @@ fn runner_host_over(
     })
 }
 
-/// [`runner_host_over`] over this process: its environment and its `PATH` (`var_os` finds `Path` on Windows).
-fn runner_host() -> Value {
+/// [`runner_host_over`] over this process: its environment and its `PATH` (`var_os` finds `Path` on Windows). The
+/// legendary shell arms append it too (91-19), so it is `pub(crate)`.
+pub(crate) fn runner_host() -> Value {
     runner_host_over(std::env::vars_os(), std::env::var_os("PATH"))
 }
 

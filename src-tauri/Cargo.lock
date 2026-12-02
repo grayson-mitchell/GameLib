@@ -1940,6 +1940,7 @@ dependencies = [
  "gamelib-info",
  "gamelib-knownfix",
  "gamelib-launch",
+ "gamelib-legendary",
  "gamelib-log",
  "gamelib-proc",
  "gamelib-safety",

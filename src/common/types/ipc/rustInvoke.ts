@@ -179,6 +179,8 @@ import {
   RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
+  RUST_LEGENDARY_INSTALL,
+  RUST_LEGENDARY_UPDATE,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -1520,7 +1522,23 @@ export const rustInvokeArgs = {
         processNames: z.array(z.string()).optional()
       })
       .strict()
-  ])
+  ]),
+  // Phase 91 (STO-01, 91-19, D-12): the Rust Epic install, one strict object (the TS `InstallArgs` and the app name). The crate is the
+  // authority on the values and re-validates them (`deny_unknown_fields`, the platform one of `Win32`, `Windows` or `Mac`, a rooted
+  // path, an app name and SDL tags that cannot be read as an option), answering the fixed `legendary_install:bad-args`. The shell appends
+  // the runner host (the environment and `PATH`) itself (T-88.1-14). `sdlList` is capped at 256 tags.
+  [RUST_LEGENDARY_INSTALL]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        path: z.string(),
+        sdlList: z.array(z.string()).max(256).optional(),
+        platformToInstall: z.string()
+      })
+      .strict()
+  ]),
+  // Phase 91 (STO-01, 91-19, D-12): the Rust Epic update, `[{ appName }]`; the crate re-validates the app name.
+  [RUST_LEGENDARY_UPDATE]: z.tuple([z.object({ appName: z.string() }).strict()])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */
