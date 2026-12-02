@@ -275,23 +275,44 @@ impl ProcessRunner for ScriptedRunner {
     }
 }
 
+/// A one-shot callback armed by [`FakeClock::on_next_read`].
+type ReadHook = Box<dyn FnOnce() + Send>;
+
 #[derive(Default)]
-pub struct FakeClock(AtomicU64);
+pub struct FakeClock {
+    ms: AtomicU64,
+    hook: Mutex<Option<ReadHook>>,
+}
 
 impl FakeClock {
     pub fn new(ms: u64) -> Self {
-        FakeClock(AtomicU64::new(ms))
+        FakeClock {
+            ms: AtomicU64::new(ms),
+            hook: Mutex::new(None),
+        }
     }
     pub fn set(&self, ms: u64) {
-        self.0.store(ms, Ordering::Relaxed);
+        self.ms.store(ms, Ordering::Relaxed);
     }
     pub fn advance(&self, ms: u64) {
-        self.0.fetch_add(ms, Ordering::Relaxed);
+        self.ms.fetch_add(ms, Ordering::Relaxed);
+    }
+
+    /// Run `hook` once, inside the next [`Clock::now_ms`] call, before it answers. The poll machines
+    /// read the clock between observing the world and taking their state lock, so a hook armed here
+    /// lands another caller (a `stop`, a `start`, a retarget) exactly there, deterministically. The
+    /// hook runs with nothing of the clock locked and may read it itself.
+    pub fn on_next_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.hook.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(hook));
     }
 }
 
 impl Clock for FakeClock {
     fn now_ms(&self) -> u64 {
-        self.0.load(Ordering::Relaxed)
+        let hook = self.hook.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(hook) = hook {
+            hook();
+        }
+        self.ms.load(Ordering::Relaxed)
     }
 }
