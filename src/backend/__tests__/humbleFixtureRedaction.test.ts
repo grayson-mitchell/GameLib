@@ -32,7 +32,7 @@
  * whole is held to a floor, and later golden plans only raise it.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
-import { dirname, join, relative } from 'path'
+import { basename, dirname, join, relative } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import {
@@ -71,6 +71,14 @@ interface Rule {
   ok: (value: string) => boolean
   /** When present, judges the whole match instead of `ok` judging group 1. */
   judge?: (match: RegExpMatchArray) => boolean
+  /**
+   * A rule that reads a path or a string by its shape. It does not run inside a public chunk body
+   * (its route templates and code read as home paths and tokens), and a `/_next/static/` path in
+   * any other text is blanked before it runs.
+   */
+  pathShaped?: true
+  /** A rule that does not run inside a public chunk body at all. */
+  skipInChunks?: true
 }
 
 const isRedacted = (value: string): boolean => value === 'REDACTED'
@@ -127,6 +135,7 @@ const RULES: Rule[] = [
   },
   {
     name: 'gamekey in a path',
+    pathShaped: true,
     pattern:
       /\/(?:home\/library|api\/v1\/order|api\/v1\/orders)\/([^/?#\s"'\\]+)/g,
     ok: (value) => isRedacted(value)
@@ -157,11 +166,13 @@ const RULES: Rule[] = [
   },
   {
     name: 'macOS home path',
+    pathShaped: true,
     pattern: new RegExp(`${NOT_URL}/Users/${ACCOUNT}`, 'g'),
     ok: isSyntheticAccount
   },
   {
     name: 'Linux home path',
+    pathShaped: true,
     pattern: new RegExp(`${NOT_URL}/home/${ACCOUNT}`, 'g'),
     // `/home/library` is Humble's own page path, not an account's home.
     ok: (value) =>
@@ -169,6 +180,7 @@ const RULES: Rule[] = [
   },
   {
     name: 'Windows home path',
+    pathShaped: true,
     // `C:\Users\x` as raw text, or `C:\\Users\\x` as JSON-escaped text, or with forward slashes.
     pattern: new RegExp(
       `[A-Za-z]:(?:\\\\\\\\|\\\\|/)Users(?:\\\\\\\\|\\\\|/)${ACCOUNT}`,
@@ -178,8 +190,24 @@ const RULES: Rule[] = [
   },
   {
     name: 'Bearer token',
+    pathShaped: true,
     pattern: /Bearer\s+([^\s"'\\,}]+)/g,
     ok: isRedacted
+  },
+  {
+    // A revealed key lives in `redemptionData.keyFormatted` (94-10): the recorder never named it.
+    name: 'keyFormatted field',
+    pattern: field('keyFormatted'),
+    ok: (value) => isRedacted(value) || value === ''
+  },
+  {
+    // Every flight `id` of a converted capture is a pseudonym (`fake-gamekey-0001`, `fake-key-0001`)
+    // or `REDACTED`. A run of 12 or more letters and digits is a real gamekey or key id. A public
+    // chunk holds ids of its own (module and component ids), so it is not judged.
+    name: 'real-shaped id',
+    skipInChunks: true,
+    pattern: field('id'),
+    ok: (value) => isRedacted(value) || !looksLikeRealGamekey(value)
   },
   {
     // A real Cloudflare block page identifies the requester: `Your IP: <ip>` and `Cloudflare Ray
@@ -191,14 +219,24 @@ const RULES: Rule[] = [
   }
 ]
 
-/** The names of the rules `text` breaks. Never returns a value. */
+/** A `/_next/static/...` path: public build output, never an account's path or a route's key. */
+const STATIC_PATH = /\/_next\/static\/[^\s"'\\]*/g
+
+/**
+ * The names of the rules `text` breaks. Never returns a value. `chunk` marks a public
+ * `/_next/static/` chunk body: the path-shaped rules and the id rule do not run in it, and the
+ * identity rules still do.
+ */
 function findViolations(
   text: string,
-  _options: { chunk?: boolean } = {}
+  options: { chunk?: boolean } = {}
 ): string[] {
   const broken: string[] = []
+  const withoutStaticPaths = text.replace(STATIC_PATH, '')
   for (const rule of RULES) {
-    for (const match of text.matchAll(rule.pattern)) {
+    if (options.chunk && (rule.pathShaped || rule.skipInChunks)) continue
+    const subject = rule.pathShaped ? withoutStaticPaths : text
+    for (const match of subject.matchAll(rule.pattern)) {
       if (!(rule.judge ? rule.judge(match) : rule.ok(match[1] ?? ''))) {
         broken.push(rule.name)
         break
@@ -218,6 +256,31 @@ function walk(dir: string): string[] {
   return out
 }
 
+/**
+ * The body files of `dir` that are public chunks, from its `exchanges.json`: the exchange's own
+ * target says so (`/_next/static/...`), not the file's extension.
+ */
+function chunkBodies(dir: string): Set<string> {
+  const chunks = new Set<string>()
+  try {
+    const exchanges = JSON.parse(
+      readFileSync(join(dir, 'exchanges.json'), 'utf8')
+    ) as {
+      request?: { target?: string }
+      response?: { bodyFile?: string }
+    }[]
+    for (const exchange of exchanges) {
+      const bodyFile = exchange.response?.bodyFile
+      if (bodyFile && exchange.request?.target?.startsWith('/_next/static/')) {
+        chunks.add(bodyFile)
+      }
+    }
+  } catch {
+    /* no exchanges.json, or not a recording: nothing in this directory is a known chunk */
+  }
+  return chunks
+}
+
 /** Every `rel/path: rule` under `root`; a root that does not exist yields no files. */
 function scanTree(root: string): { files: number; offenders: string[] } {
   let files: string[]
@@ -227,9 +290,13 @@ function scanTree(root: string): { files: number; offenders: string[] } {
     return { files: 0, offenders: [] }
   }
   const offenders: string[] = []
+  const chunksByDir = new Map<string, Set<string>>()
   for (const file of files) {
     const rel = relative(root, file).split('\\').join('/')
-    for (const rule of findViolations(readFileSync(file, 'utf8'))) {
+    const dir = dirname(file)
+    if (!chunksByDir.has(dir)) chunksByDir.set(dir, chunkBodies(dir))
+    const chunk = chunksByDir.get(dir)?.has(basename(file)) ?? false
+    for (const rule of findViolations(readFileSync(file, 'utf8'), { chunk })) {
       offenders.push(`${rel}: ${rule}`)
     }
   }

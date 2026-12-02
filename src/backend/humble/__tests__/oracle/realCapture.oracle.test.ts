@@ -1,38 +1,51 @@
 /**
- * The one real Humble sync (94-10, D-05, Pitfall 4): recorded from the operator's own account
- * through the forward-mode wire recorder, redacted before it is written, and replayed offline.
+ * The one real Humble capture (94-10, D-05, Pitfall 4), in two parts, redacted before it is written
+ * and replayed offline.
  *
  * Synthetic fixtures cannot show what Cloudflare and Humble really return, nor which implicit
- * headers the TypeScript puts on the wire to the real host. One recorded sync closes that gap. It
- * is read-only by construction:
- *   - it calls `getSessionStatus` and `getLibraryOrders` (session-status, the library page, the
- *     chunk scan up to the `filterUserLibrary` action id, the first `CAPTURE_PAGES` pages of the
- *     server action) and nothing else;
- *   - it never imports the key-reveal function, a spy asserts the module's reveal export is never
- *     called, and every recorded request is checked not to be a POST to `/home/library/<gamekey>`;
- *   - the library fetch is cut after `CAPTURE_PAGES` pages through the adapter's own `signal`
- *     hook, so a handful of orders is read, not the whole library.
- * The TypeScript adapter has no order-detail read of its own (Humble's REST order API is gone; the
- * library page POST already carries each order's detail), so the plan's "one order detail GET" is
- * not in the capture. The only `/home/library/<gamekey>` GET the adapter issues is the page that
- * precedes a reveal, which this capture must not trigger.
+ * headers a client puts on the wire to the real host. Cloudflare answers every non-browser
+ * Next-Action POST with its block page (debug `humble-library-cloudflare-403`), so the capture is
+ * two parts:
+ *   - `recorded/real/sync/`: the GETs, recorded by the forward-mode wire recorder from the
+ *     operator's own session: `getSessionStatus`, the library page and the chunk scan up to the
+ *     `filterUserLibrary` action id. The forward driver stops before the first server-action POST;
+ *   - `recorded/real/har/`: the server-action POST pages and one order page, from one HAR the
+ *     operator exports from their own browser and converts in their own terminal
+ *     (`harImport.ts`, armed by `GAMELIB_HUMBLE_HAR_PATH`).
+ * It is read-only by construction: the forward driver sends no POST at all (asserted on the wire),
+ * it never imports the key-reveal function (a spy asserts the module's reveal export is never
+ * called), and the converter drops a POST to `/home/library/<gamekey>` if the operator pressed a
+ * reveal control.
  *
- * Modes, by the environment (the cookie never reaches a file, a log or a failure message):
- *   - armed (`GAMELIB_ORACLE_HUMBLE=forward` and `GAMELIB_HUMBLE_CAPTURE_COOKIE` set, in the
+ * Modes, by the environment (the cookie and the HAR never reach a file, a log or a failure message):
+ *   - forward (`GAMELIB_ORACLE_HUMBLE=forward` and `GAMELIB_HUMBLE_CAPTURE_COOKIE` set, in the
  *     operator's own terminal): drives the adapter against the recorder, which forwards to
- *     www.humblebundle.com, writes `recorded/real/sync/` and `recorded/real/WIRE_HEADERS.json`,
- *     and searches every written byte for the literal `GAMELIB_HUMBLE_REDACT_ACCOUNT` and
- *     `GAMELIB_HUMBLE_REDACT_EMAIL` values (a hit deletes what was written);
- *   - otherwise, when `recorded/real/sync/` is committed: replays it offline and compares each
- *     request with its recording;
+ *     www.humblebundle.com, writes `recorded/real/sync/` and `recorded/real/WIRE_HEADERS.json`
+ *     (the GET kinds, `transport: "http"`), and searches every written byte for the literal
+ *     `GAMELIB_HUMBLE_REDACT_ACCOUNT` and `GAMELIB_HUMBLE_REDACT_EMAIL` values;
+ *   - HAR (`GAMELIB_HUMBLE_HAR_PATH` set, alone): refuses a path inside the repository, converts the
+ *     HAR into `recorded/real/har/`, normalises `sync/` (drops the Node POST, reduces the
+ *     authenticated library page), rewrites `WIRE_HEADERS.json` (the POST kinds and the order page
+ *     as the webview sends them, `transport: "webview"`), writes `CAPTURE.json` (`normalized: true`),
+ *     runs the literal scan, and prints counts only;
+ *   - otherwise, when `CAPTURE.json` says `normalized`: replays `sync/` offline through the TS
+ *     adapter, checks `har/` by structure, and checks that `WIRE_HEADERS.json`'s webview entries are
+ *     what `har/` derives;
  *   - otherwise: skips, and says why.
- * The capture driver itself is held by a self-test against a local stand-in for Humble, so a
- * driver fault is found without touching the real site.
+ * The capture driver and the HAR mode are held by self-tests against a local stand-in for Humble
+ * and a synthetic HAR, so a driver fault is found without touching the real site.
  */
 import { createServer, type Server } from 'http'
 import { gzipSync } from 'zlib'
 import type { AddressInfo } from 'net'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'fs'
 import { dirname, join } from 'path'
 import * as adapterModule from '../../adapter'
 import { getLibraryOrders, getSessionStatus } from '../../adapter'
@@ -52,8 +65,20 @@ import {
 } from 'backend/testUtils/humbleOracle/wireRecorder'
 import {
   literalsFrom,
-  scanForLiterals
+  scanForLiterals,
+  type LiteralToScan
 } from 'backend/testUtils/humbleOracle/literalScan'
+import {
+  assertHarOutsideRepo,
+  convertHar,
+  deriveWebviewWireHeaders,
+  normalizeSyncCase,
+  repoRoot,
+  writeHarCase,
+  type HarCounts,
+  type HarDropped,
+  type HarExchange
+} from 'backend/testUtils/humbleOracle/harImport'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import {
   CHUNK_PATHS,
@@ -62,14 +87,20 @@ import {
   LIBRARY_PATH,
   compressAdapterGaps,
   discoveryResponses,
+  libraryFlightPage,
   libraryPageResponses,
   type FlightItem
 } from './flight'
 
 const SLICE = 'real'
 const CASE = 'sync'
-/** The library fetch stops here: five orders a page, so a handful of orders. */
-const CAPTURE_PAGES = 2
+const HAR_CASE = 'har'
+/**
+ * The library fetch stops here: before the first server-action POST. Cloudflare answers every
+ * Node POST with its block page, so the POST pages come from the operator's HAR, not from this
+ * driver.
+ */
+const CAPTURE_PAGES = 0
 
 const SESSION_PATH = '/api/auth/session-status'
 
@@ -128,6 +159,10 @@ function assertNoRevealOnTheWire(requests: readonly RecordedRequest[]): void {
   expect(reveals).toEqual([])
 }
 
+/** The forward capture sends no POST at all: Cloudflare would answer it with its block page. */
+const posts = (requests: readonly RecordedRequest[]): RecordedRequest[] =>
+  requests.filter((r) => r.method === 'POST')
+
 // ---------------------------------------------------------------------------------------------
 // WIRE_HEADERS.json: the real request shape, derived from what was recorded
 // ---------------------------------------------------------------------------------------------
@@ -144,6 +179,8 @@ const FIXED_HEADERS = [
 ] as const
 
 interface WireKind {
+  /** How the request travels: an HTTP client (the GETs) or the hidden webview (the POSTs). */
+  transport: 'http'
   method: string
   /** The target of the first request of this kind, redacted. */
   target: string
@@ -153,8 +190,6 @@ interface WireKind {
   fixedHeaders: Record<string, string>
   nextActionPresent: boolean
   cookiePresent: boolean
-  /** The multipart field names in order (a library page POST). */
-  multipartFields?: string[]
   /** What the real host answered; `null` when the forward failed. */
   responseStatus: number | null
   /** The `Content-Encoding` the real host answered with; `identity` when it sent none. */
@@ -167,11 +202,6 @@ function kindOf(request: RecordedRequest): string {
   if (request.method === 'GET' && path === LIBRARY_PATH) return 'library-page'
   if (request.method === 'GET' && path.startsWith('/_next/static/')) {
     return 'chunk'
-  }
-  if (request.method === 'POST' && path === LIBRARY_PATH) {
-    return request.target.includes('?page=')
-      ? 'library-action-next-page'
-      : 'library-action'
   }
   return `other-${request.method}-${path}`
 }
@@ -188,15 +218,13 @@ function wireKind(
     if (value !== undefined) fixedHeaders[name] = value
   }
   return {
+    transport: 'http',
     method: request.method,
     target: request.target,
     headerNames: request.headers.map(([name]) => name),
     fixedHeaders,
     nextActionPresent: lookup('Next-Action') !== undefined,
     cookiePresent: lookup('Cookie') !== undefined,
-    ...(request.multipart
-      ? { multipartFields: request.multipart.map((part) => part.name) }
-      : {}),
     responseStatus: observed?.status ?? null,
     responseCompression: observed
       ? (observed.contentEncoding ?? 'identity')
@@ -228,6 +256,133 @@ const wireHeadersFile = (): string =>
 function discardCapture(): void {
   rmSync(humbleRecordedCaseDir(SLICE, CASE), { recursive: true, force: true })
   rmSync(wireHeadersFile(), { force: true })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The HAR mode: the operator's HAR, converted and redacted in their own terminal
+// ---------------------------------------------------------------------------------------------
+
+/** `recorded/real`: the capture's two parts, WIRE_HEADERS.json and CAPTURE.json. */
+const realDir = (): string => dirname(humbleRecordedCaseDir(SLICE, CASE))
+const harDir = (): string => humbleRecordedCaseDir(SLICE, HAR_CASE)
+const captureFile = (): string => join(realDir(), 'CAPTURE.json')
+
+/** The GET kinds the forward capture pinned; the POST kinds and the order page come from `har/`. */
+const HTTP_KINDS = ['session-status', 'library-page', 'chunk'] as const
+
+type WireFile = Record<string, Record<string, unknown>>
+
+const readWireFile = (): WireFile =>
+  JSON.parse(readFileSync(wireHeadersFile(), 'utf8')) as WireFile
+
+/** The webview half removed again: a leak leaves the GET kinds only. */
+function discardHar(): void {
+  rmSync(harDir(), { recursive: true, force: true })
+  rmSync(captureFile(), { force: true })
+  if (existsSync(wireHeadersFile())) {
+    const kept: WireFile = {}
+    for (const [kind, entry] of Object.entries(readWireFile())) {
+      if (entry.transport === 'http') kept[kind] = entry
+    }
+    writeFileSync(wireHeadersFile(), `${JSON.stringify(kept, null, 2)}\n`)
+  }
+}
+
+interface HarImportResult {
+  counts: HarCounts
+  dropped: HarDropped
+  sync: { droppedPosts: number; reducedDocuments: number }
+}
+
+/**
+ * The HAR mode. The path is refused before it is read when it is inside the repository; the
+ * conversion fails, writing nothing, when the HAR lacks two library POST pages or an order page;
+ * and after everything is written the literal scan runs over all of `recorded/real`: a finding
+ * deletes `har/` and `CAPTURE.json` and fails with the file and the label, never the value.
+ * `scanLiterals` is what the scan looks for, `literals` what the converter replaces (the same
+ * values at capture time; a self-test separates them to prove the scan's deletion).
+ */
+function importHarCapture(options: {
+  harPath: string
+  literals: readonly LiteralToScan[]
+  scanLiterals?: readonly LiteralToScan[]
+}): HarImportResult {
+  assertHarOutsideRepo(options.harPath)
+  const syncDir = humbleRecordedCaseDir(SLICE, CASE)
+  if (
+    !existsSync(join(syncDir, 'exchanges.json')) ||
+    !existsSync(wireHeadersFile())
+  ) {
+    throw new Error(
+      'the forward capture (recorded/real/sync and WIRE_HEADERS.json) is missing: there is nothing to extend'
+    )
+  }
+  let har: unknown
+  try {
+    har = JSON.parse(readFileSync(options.harPath, 'utf8'))
+  } catch {
+    // The parser's own message quotes the start of the file: say only that it failed.
+    throw new Error('the HAR file could not be read as JSON')
+  }
+  const conversion = convertHar(har, { literals: options.literals })
+  const { libraryPosts, orderPages } = conversion.counts
+  if (libraryPosts < 2 || orderPages < 1) {
+    throw new Error(
+      `the HAR holds ${libraryPosts} library POST page(s) and ${orderPages} order page(s); at least 2 and 1 are needed (step to library pages 2 to 4, then reload one order's page); nothing was written`
+    )
+  }
+  assertNoRevealOnTheWire(conversion.exchanges.map((e) => e.request))
+
+  writeHarCase(harDir(), conversion)
+  const sync = normalizeSyncCase(syncDir)
+  const landed = readWireFile()
+  const wire: WireFile = {}
+  for (const kind of HTTP_KINDS) {
+    const entry = landed[kind]
+    if (entry === undefined) continue
+    const { transport: _previous, ...rest } = entry
+    wire[kind] = { transport: 'http', ...rest }
+  }
+  Object.assign(wire, deriveWebviewWireHeaders(conversion.exchanges))
+  writeFileSync(wireHeadersFile(), `${JSON.stringify(wire, null, 2)}\n`)
+  writeFileSync(
+    captureFile(),
+    `${JSON.stringify(
+      {
+        normalized: true,
+        sources: {
+          sync: 'the forward capture of the GETs (session-status, the library page, the chunk scan)',
+          har: "one HAR export from the operator's own browser (the filterUserLibrary POST pages and one order page)"
+        },
+        counts: {
+          sync: { exchanges: wireExchangeCount(syncDir), ...sync },
+          har: { exchanges: conversion.exchanges.length, ...conversion.counts },
+          dropped: conversion.dropped
+        }
+      },
+      null,
+      2
+    )}\n`
+  )
+
+  const { findings } = scanForLiterals(
+    realDir(),
+    options.scanLiterals ?? options.literals
+  )
+  if (findings.length > 0) {
+    discardHar()
+    throw new Error(
+      `the converted capture carried the operator's own identity and har/ was deleted: ${findings.join(', ')}`
+    )
+  }
+  return { counts: conversion.counts, dropped: conversion.dropped, sync }
+}
+
+/** How many exchanges a case's `exchanges.json` lists. */
+function wireExchangeCount(dir: string): number {
+  return (
+    JSON.parse(readFileSync(join(dir, 'exchanges.json'), 'utf8')) as unknown[]
+  ).length
 }
 
 interface CaptureResult {
@@ -270,7 +425,12 @@ async function capture(
     expect(reveal).not.toHaveBeenCalled()
     reveal.mockRestore()
   }
-  assertNoRevealOnTheWire(requests)
+  if (posts(requests).length > 0) {
+    discardCapture()
+    throw new Error(
+      `the forward driver sent ${posts(requests).length} POST request(s); it must send none, so nothing was kept`
+    )
+  }
   if (outcome === undefined || outcome.session !== 'authenticated') {
     discardCapture()
     throw new Error(
@@ -345,27 +505,130 @@ async function replay(
 }
 
 // ---------------------------------------------------------------------------------------------
+// The converted capture: what the replay branch checks
+// ---------------------------------------------------------------------------------------------
+
+/** True when `CAPTURE.json` says the capture was converted and normalised. */
+function isNormalized(): boolean {
+  try {
+    return (
+      (
+        JSON.parse(readFileSync(captureFile(), 'utf8')) as {
+          normalized?: unknown
+        }
+      ).normalized === true
+    )
+  } catch {
+    return false
+  }
+}
+
+const readHarExchanges = (): HarExchange[] =>
+  JSON.parse(
+    readFileSync(join(harDir(), 'exchanges.json'), 'utf8')
+  ) as HarExchange[]
+
+/** The flight rows of a body: every `<hex>:{json}` line that parses. */
+function flightRows(text: string): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = []
+  for (const line of text.split('\n')) {
+    const match = /^[0-9a-f]+:(\{[\s\S]*\})$/.exec(line)
+    if (!match?.[1]) continue
+    try {
+      rows.push(JSON.parse(match[1]) as Record<string, unknown>)
+    } catch {
+      /* not a JSON row */
+    }
+  }
+  return rows
+}
+
+/**
+ * `har/` by structure: only the three kinds, at least two library POST pages and one order page,
+ * part `0` last in every POST, no POST to an order's own page, and a flight answer with a results
+ * row whose `success` is not false for every POST.
+ */
+function assertHarStructure(): void {
+  const exchanges = readHarExchanges()
+  const kinds = exchanges.map((e) => {
+    const path = e.request.target.split('?')[0] ?? ''
+    if (e.request.method === 'POST' && path === LIBRARY_PATH) return 'post'
+    if (e.request.method === 'GET' && /^\/home\/library\/[^/]+$/.test(path)) {
+      return 'order'
+    }
+    if (
+      e.request.method === 'GET' &&
+      path.startsWith('/_next/static/') &&
+      path.endsWith('.js')
+    ) {
+      return 'chunk'
+    }
+    return `other ${e.request.method}`
+  })
+  expect(kinds.filter((k) => k.startsWith('other'))).toEqual([])
+  expect(kinds.filter((k) => k === 'post').length).toBeGreaterThanOrEqual(2)
+  expect(kinds.filter((k) => k === 'order').length).toBeGreaterThanOrEqual(1)
+  assertNoRevealOnTheWire(exchanges.map((e) => e.request))
+  exchanges.forEach((e, index) => {
+    if (kinds[index] !== 'post') return
+    expect(e.request.multipart?.slice(-1).map((part) => part.name)).toEqual([
+      '0'
+    ])
+    const text = e.response.bodyFile
+      ? readFileSync(join(harDir(), e.response.bodyFile), 'utf8')
+      : ''
+    const withResults = flightRows(text).filter((row) =>
+      Array.isArray(row.results)
+    )
+    expect(withResults.length).toBeGreaterThanOrEqual(1)
+    expect(withResults.every((row) => row.success !== false)).toBe(true)
+  })
+}
+
+/** WIRE_HEADERS.json: the GET kinds as `http`, the webview kinds as `har/` derives them. */
+function assertWireHeaders(): void {
+  const wire = readWireFile()
+  const derived = deriveWebviewWireHeaders(readHarExchanges())
+  const webview = Object.entries(wire)
+    .filter(([, entry]) => entry.transport === 'webview')
+    .map(([kind]) => kind)
+  expect(webview).toEqual(Object.keys(derived))
+  for (const [kind, entry] of Object.entries(derived)) {
+    expect(wire[kind]).toEqual(entry)
+  }
+  for (const kind of HTTP_KINDS) {
+    expect(wire[kind]?.transport).toBe('http')
+  }
+  expect(wire['library-action']?.responseStatus).toBe(200)
+}
+
+// ---------------------------------------------------------------------------------------------
 // The tests
 // ---------------------------------------------------------------------------------------------
 
 const cookie = process.env.GAMELIB_HUMBLE_CAPTURE_COOKIE ?? ''
 const armed = humbleOracleMode() === 'forward' && cookie.length > 0
+const harPath = process.env.GAMELIB_HUMBLE_HAR_PATH ?? ''
+const harArmed = harPath.length > 0
 const recorded = existsSync(
   join(humbleRecordedCaseDir(SLICE, CASE), 'exchanges.json')
 )
 
+// The replay branch needs a converted capture. A run that converts in the same command (HAR mode)
+// converts first: the tests of one file run in order.
 let skipReason: string | null = null
-if (!armed && !recorded) {
-  skipReason =
-    humbleOracleMode() === 'forward'
+if (!harArmed && !isNormalized()) {
+  skipReason = recorded
+    ? 'recorded/real/sync is present but CAPTURE.json does not say normalized: run the HAR conversion (Task 3 of 94-10: GAMELIB_HUMBLE_HAR_PATH)'
+    : humbleOracleMode() === 'forward'
       ? 'forward mode is set but GAMELIB_HUMBLE_CAPTURE_COOKIE is not: nothing is sent to Humble'
-      : 'recorded/real/sync is not committed yet and forward mode is not armed (GAMELIB_ORACLE_HUMBLE=forward with the capture cookie)'
+      : 'recorded/real is not committed yet and neither forward mode (GAMELIB_ORACLE_HUMBLE=forward with the capture cookie) nor the HAR mode (GAMELIB_HUMBLE_HAR_PATH) is armed'
   console.info(`realCapture.oracle: skipped, ${skipReason}`)
 }
 
-describe('the real Humble sync (94-10, D-05)', () => {
+describe('the real Humble capture (94-10, D-05)', () => {
   if (armed) {
-    it('records one real sync from the operator account, redacted before it is written', async () => {
+    it('records the GETs of one real sync from the operator account, redacted before they are written', async () => {
       const literals = literalsFrom(
         process.env.GAMELIB_HUMBLE_REDACT_ACCOUNT,
         process.env.GAMELIB_HUMBLE_REDACT_EMAIL
@@ -378,16 +641,55 @@ describe('the real Humble sync (94-10, D-05)', () => {
     }, 120_000)
   }
 
+  if (harArmed) {
+    it("converts the operator's HAR into recorded/real/har, redacted and pseudonymised", () => {
+      const literals = literalsFrom(
+        process.env.GAMELIB_HUMBLE_REDACT_ACCOUNT,
+        process.env.GAMELIB_HUMBLE_REDACT_EMAIL
+      )
+      const { counts, dropped, sync } = importHarCapture({
+        harPath,
+        literals
+      })
+      // Counts only: the operator reports these back.
+      console.info(
+        `realCapture.oracle: converted: ${counts.libraryPosts} POST pages, ${counts.orderPages} order pages, ${counts.chunks} chunks, ${dropped.otherHost + dropped.otherKind} dropped entries (${dropped.pseudoHeaders} pseudo-headers); sync/ lost ${sync.droppedPosts} POST and ${sync.reducedDocuments} document body reduced; literal scan over ${literals.length} value(s) found nothing. Now delete the HAR and unset the three variables.`
+      )
+      expect(counts.libraryPosts).toBeGreaterThanOrEqual(2)
+    })
+  }
+
   const replayIt = skipReason === null ? it : it.skip
+  const skipped = (name: string): string =>
+    skipReason === null ? name : `${name} (skipped: ${skipReason})`
+
   replayIt(
-    skipReason === null
-      ? 'replays the recorded real sync offline, request for request'
-      : `replays the recorded real sync offline (skipped: ${skipReason})`,
+    skipped('replays the recorded real GETs offline, request for request'),
     async () => {
       const outcome = await replay()
       expect(outcome.session).toBe('authenticated')
+      expect(outcome.library).toBe(`cut-after-${CAPTURE_PAGES}-pages`)
+      expect(readWireFile()['library-action']?.transport).toBe('webview')
     },
     30_000
+  )
+
+  replayIt(skipped('holds har/ to its structure and sync/ to its GETs'), () => {
+    assertHarStructure()
+    const sync = JSON.parse(
+      readFileSync(
+        join(humbleRecordedCaseDir(SLICE, CASE), 'exchanges.json'),
+        'utf8'
+      )
+    ) as HarExchange[]
+    expect(sync.filter((e) => e.request.method !== 'GET')).toEqual([])
+  })
+
+  replayIt(
+    skipped("pins WIRE_HEADERS.json's webview entries to what har/ derives"),
+    () => {
+      assertWireHeaders()
+    }
   )
 
   describe('the capture driver, against a local stand-in for Humble', () => {
@@ -472,7 +774,7 @@ describe('the real Humble sync (94-10, D-05)', () => {
       profile.dispose()
     })
 
-    it('captures two pages, writes the pinned shape, and replays it offline', async () => {
+    it('captures the GETs only, writes the pinned shape, and replays it offline', async () => {
       const { outcome, exchanges } = await capture(
         FAKE_COOKIE,
         () => origin,
@@ -480,14 +782,11 @@ describe('the real Humble sync (94-10, D-05)', () => {
       )
       expect(outcome).toEqual({
         session: 'authenticated',
-        library: 'cut-after-2-pages'
+        library: 'cut-after-0-pages'
       })
-      // session-status, the library page, the two chunks scanned up to the holder, two action pages.
-      expect(exchanges).toBe(6)
-      expect(hits.filter((h) => h.startsWith('POST'))).toEqual([
-        `POST ${LIBRARY_PATH}`,
-        `POST ${LIBRARY_PATH}?page=2`
-      ])
+      // session-status, the library page, the two chunks scanned up to the holder: no POST.
+      expect(exchanges).toBe(4)
+      expect(hits.filter((h) => h.startsWith('POST'))).toEqual([])
       expect(hits.some((h) => /\/home\/library\/./.test(h))).toBe(false)
 
       const wire = JSON.parse(
@@ -496,11 +795,10 @@ describe('the real Humble sync (94-10, D-05)', () => {
       expect(Object.keys(wire)).toEqual([
         'session-status',
         'library-page',
-        'chunk',
-        'library-action',
-        'library-action-next-page'
+        'chunk'
       ])
       expect(wire['session-status']).toMatchObject({
+        transport: 'http',
         method: 'GET',
         responseStatus: 200,
         responseCompression: 'gzip',
@@ -510,39 +808,15 @@ describe('the real Humble sync (94-10, D-05)', () => {
       expect(wire['session-status']?.fixedHeaders.Accept).toBe(
         'application/json'
       )
-      expect(wire['library-action']).toMatchObject({
-        method: 'POST',
-        nextActionPresent: true,
-        responseCompression: 'identity'
-      })
-      expect(wire['library-action']?.multipartFields).toEqual([
-        '_1_requestId',
-        '_1_query',
-        '_1_sort',
-        '_1_cursor',
-        '_1_page',
-        '_1_limit',
-        '_1_hideRevealed',
-        '_1_hideExpired',
-        '_1_dateExpires',
-        '0'
-      ])
-      // The recorder's own origin never reaches a recorded Origin or Referer: they name the
-      // upstream (here the stand-in; in the real capture, www.humblebundle.com).
-      expect(wire['library-action']?.fixedHeaders.Origin).toBe(origin)
-      expect(wire['library-action']?.fixedHeaders.Referer).toBe(
-        `${origin}${LIBRARY_PATH}`
-      )
-      expect(wire['library-action-next-page']?.fixedHeaders.Referer).toBe(
-        `${origin}${LIBRARY_PATH}?page=2`
-      )
+      expect(wire['library-page']?.transport).toBe('http')
+      expect(wire.chunk?.transport).toBe('http')
 
       // The recording replays offline, request for request, from the same driver.
       const again = await replay({
         upstream: () => origin,
         compressGaps: false
       })
-      expect(again.library).toBe('cut-after-2-pages')
+      expect(again.library).toBe('cut-after-0-pages')
     })
 
     it('keeps nothing when the cookie is not an authenticated session', async () => {
@@ -614,6 +888,422 @@ describe('the real Humble sync (94-10, D-05)', () => {
       )
       expect(message.length).toBeGreaterThan(0)
       expect(message).not.toContain('ThisIsTheSecretValue')
+    })
+  })
+
+  describe('the HAR import, against a synthetic HAR', () => {
+    const ACCOUNT = 'Planted Person'
+    const EMAIL = 'planted.person@mail.test'
+    const REAL_GAMEKEYS = ['AbCdEfGhIjKlMnOp1', 'QrStUvWxYzAbCdEf2']
+    const REAL_KEY_IDS = ['portalrealkeyid01', 'secondrealkeyid02']
+    const REAL_KEY_VALUE = 'AAAAA-BBBBB-CCCCC'
+    const COOKIE_VALUE = 'SECRETCOOKIEVALUE123'
+    const HOST = 'https://www.humblebundle.com'
+    const BOUNDARY = '----WebKitFormBoundaryPlanted01'
+    const literals = literalsFrom(ACCOUNT, EMAIL)
+
+    let profile: ReturnType<typeof createFakeHomeProfile>
+    let restoreRoot: () => void = () => undefined
+    let harFile = ''
+
+    const items: FlightItem[] = REAL_GAMEKEYS.map((id, i) => ({
+      id,
+      title: `Fake Bundle ${i + 1} for ${ACCOUNT}`,
+      keys: [
+        {
+          id: REAL_KEY_IDS[i] ?? 'x',
+          title: `Fake Game ${i + 1}`,
+          keyFormatted: REAL_KEY_VALUE
+        }
+      ]
+    }))
+
+    const multipartBody = (page: number, root: string): string =>
+      [
+        ['_1_requestId', String(page)],
+        ['_1_query', ''],
+        ['_1_page', String(page)],
+        ['0', root]
+      ]
+        .map(
+          ([name, value]) =>
+            `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
+        )
+        .join('')
+        .concat(`--${BOUNDARY}--\r\n`)
+
+    const post = (
+      page: number,
+      root: string,
+      options: { omitResponse?: boolean } = {}
+    ): unknown => ({
+      request: {
+        method: 'POST',
+        url: `${HOST}${LIBRARY_PATH}${page > 1 ? `?page=${page}` : ''}`,
+        headers: [
+          { name: ':authority', value: 'www.humblebundle.com' },
+          { name: 'accept', value: 'text/x-component' },
+          { name: 'next-action', value: LIBRARY_ACTION_ID },
+          { name: 'cookie', value: `_simpleauth_sess=${COOKIE_VALUE}` },
+          {
+            name: 'content-type',
+            value: `multipart/form-data; boundary=${BOUNDARY}`
+          }
+        ],
+        cookies: [{ name: '_simpleauth_sess', value: COOKIE_VALUE }],
+        postData: {
+          mimeType: `multipart/form-data; boundary=${BOUNDARY}`,
+          text: multipartBody(page, root)
+        }
+      },
+      response: {
+        status: 200,
+        headers: [{ name: 'content-type', value: 'text/x-component' }],
+        content: {
+          mimeType: 'text/x-component',
+          ...(options.omitResponse
+            ? {}
+            : {
+                text: libraryFlightPage({
+                  page,
+                  totalPages: 2,
+                  totalDocs: 2,
+                  items,
+                  requestId: String(page)
+                })
+              })
+        }
+      }
+    })
+
+    const orderPage = (): unknown => ({
+      request: {
+        method: 'GET',
+        url: `${HOST}${LIBRARY_PATH}/${REAL_GAMEKEYS[0]}`,
+        headers: [
+          {
+            name: 'referer',
+            value: `${HOST}${LIBRARY_PATH}/${REAL_GAMEKEYS[1]}`
+          }
+        ]
+      },
+      response: {
+        status: 200,
+        headers: [{ name: 'content-type', value: 'text/html' }],
+        content: {
+          mimeType: 'text/html',
+          text: `<html>Welcome ${ACCOUNT}<script src="${CHUNK_PATHS[0]}"></script></html>`
+        }
+      }
+    })
+
+    const chunk = (): unknown => ({
+      request: { method: 'GET', url: `${HOST}${CHUNK_PATHS[1]}`, headers: [] },
+      response: {
+        status: 200,
+        headers: [{ name: 'content-type', value: 'application/javascript' }],
+        content: { mimeType: 'application/javascript', text: 'nothing' }
+      }
+    })
+
+    const revealByMistake = (): unknown => ({
+      request: {
+        method: 'POST',
+        url: `${HOST}${LIBRARY_PATH}/${REAL_GAMEKEYS[0]}`,
+        headers: [{ name: 'next-action', value: 'b'.repeat(42) }],
+        postData: { mimeType: 'text/plain', text: `["${REAL_KEY_IDS[0]}"]` }
+      },
+      response: {
+        status: 200,
+        headers: [],
+        content: {
+          mimeType: 'text/x-component',
+          text: `1:{"k":"${REAL_KEY_VALUE}"}`
+        }
+      }
+    })
+
+    /** The state the landed forward capture leaves: the GETs and the Node POST's 403. */
+    function seedForwardCapture(): void {
+      const dir = humbleRecordedCaseDir(SLICE, CASE)
+      mkdirSync(dir, { recursive: true })
+      const exchange = (
+        id: number,
+        method: string,
+        target: string,
+        status: number,
+        contentType: string,
+        bodyFile: string
+      ): unknown => ({
+        id,
+        request: {
+          method,
+          target,
+          headers: [['Host', 'www.humblebundle.com']]
+        },
+        response: {
+          status,
+          headers: [['content-type', contentType]],
+          bodyFile
+        }
+      })
+      writeFileSync(
+        join(dir, 'exchanges.json'),
+        JSON.stringify([
+          exchange(
+            1,
+            'GET',
+            SESSION_PATH,
+            200,
+            'application/json',
+            'body-1.json'
+          ),
+          exchange(2, 'GET', LIBRARY_PATH, 200, 'text/html', 'body-2.html'),
+          exchange(
+            3,
+            'GET',
+            CHUNK_PATHS[0],
+            200,
+            'application/javascript',
+            'body-3.js'
+          ),
+          exchange(4, 'POST', LIBRARY_PATH, 403, 'text/html', 'body-4.html')
+        ])
+      )
+      writeFileSync(join(dir, 'body-1.json'), '{"status":"authenticated"}')
+      writeFileSync(
+        join(dir, 'body-2.html'),
+        `<html>${CHUNK_PATHS.map((c) => `<script src="${c}"></script>`).join('')}<p>${ACCOUNT}</p></html>`
+      )
+      writeFileSync(join(dir, 'body-3.js'), 'nothing')
+      writeFileSync(join(dir, 'body-4.html'), 'a block page')
+      const kind = (
+        method: string,
+        status: number
+      ): Record<string, unknown> => ({
+        method,
+        target: '/x',
+        headerNames: ['Accept'],
+        fixedHeaders: {},
+        nextActionPresent: false,
+        cookiePresent: true,
+        responseStatus: status,
+        responseCompression: 'identity'
+      })
+      writeFileSync(
+        wireHeadersFile(),
+        JSON.stringify({
+          'session-status': kind('GET', 200),
+          'library-page': kind('GET', 200),
+          chunk: kind('GET', 200),
+          'library-action': kind('POST', 403)
+        })
+      )
+    }
+
+    function writeHar(entries: unknown[]): void {
+      writeFileSync(harFile, JSON.stringify({ log: { entries } }))
+    }
+
+    const everyByte = (): string => {
+      const walk = (dir: string): string[] =>
+        readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory()
+            ? walk(join(dir, e.name))
+            : [readFileSync(join(dir, e.name), 'utf8')]
+        )
+      return walk(realDir()).join('\n')
+    }
+
+    const page1Root = JSON.stringify([{ requestId: '0', results: [] }, '$K1'])
+    const page2Root = JSON.stringify([
+      JSON.parse(
+        libraryFlightPage({
+          page: 1,
+          totalPages: 2,
+          items,
+          requestId: '1'
+        })
+          .split('\n')[1]
+          ?.slice(2) ?? '{}'
+      ),
+      '$K1'
+    ])
+
+    beforeEach(() => {
+      profile = createFakeHomeProfile({ prefix: 'gamelib-real-har-' })
+      restoreRoot = overrideFixturesRoot(join(profile.root, 'fixtures'))
+      harFile = join(profile.root, 'humble-library.har')
+      seedForwardCapture()
+    })
+    afterEach(() => {
+      restoreRoot()
+      profile.dispose()
+    })
+
+    it('converts the HAR into har/, normalises sync/, re-pins WIRE_HEADERS.json, and writes CAPTURE.json', () => {
+      writeHar([
+        post(1, page1Root),
+        post(2, page2Root),
+        orderPage(),
+        chunk(),
+        revealByMistake()
+      ])
+      const result = importHarCapture({ harPath: harFile, literals })
+      expect(result.counts).toEqual({
+        libraryPosts: 2,
+        orderPages: 1,
+        chunks: 1
+      })
+      // The reveal POST was dropped (it is no kind), and so was the pseudo-header of the first POST.
+      expect(result.dropped).toEqual({
+        otherHost: 0,
+        otherKind: 1,
+        pseudoHeaders: 2
+      })
+      expect(result.sync).toEqual({ droppedPosts: 1, reducedDocuments: 1 })
+
+      const capture = JSON.parse(readFileSync(captureFile(), 'utf8')) as {
+        normalized: boolean
+        counts: { har: { libraryPosts: number }; sync: { exchanges: number } }
+      }
+      expect(capture.normalized).toBe(true)
+      expect(capture.counts.har.libraryPosts).toBe(2)
+      expect(isNormalized()).toBe(true)
+
+      // sync/ lost its POST, har/ holds two POST pages and the order page and the chunk.
+      const sync = JSON.parse(
+        readFileSync(
+          join(humbleRecordedCaseDir(SLICE, CASE), 'exchanges.json'),
+          'utf8'
+        )
+      ) as HarExchange[]
+      expect(sync.map((e) => e.request.method)).toEqual(['GET', 'GET', 'GET'])
+      expect(
+        existsSync(join(humbleRecordedCaseDir(SLICE, CASE), 'body-4.html'))
+      ).toBe(false)
+      expect(readHarExchanges().map((e) => e.request.target)).toEqual([
+        LIBRARY_PATH,
+        `${LIBRARY_PATH}?page=2`,
+        `${LIBRARY_PATH}/REDACTED`,
+        CHUNK_PATHS[1]
+      ])
+
+      // The replay branch's own checks pass on it.
+      assertHarStructure()
+      assertWireHeaders()
+      const wire = readWireFile()
+      expect(Object.keys(wire)).toEqual([
+        'session-status',
+        'library-page',
+        'chunk',
+        'library-action',
+        'library-action-next-page',
+        'redeem-page'
+      ])
+      expect(wire['library-action']).toMatchObject({
+        transport: 'webview',
+        responseStatus: 200,
+        multipartFields: ['_1_requestId', '_1_query', '_1_page', '0'],
+        callerHeaders: {
+          accept: 'text/x-component',
+          'next-action': LIBRARY_ACTION_ID
+        }
+      })
+
+      // No planted value is in a byte of recorded/real, and the literal scan agrees.
+      const bytes = everyByte()
+      for (const planted of [
+        ACCOUNT,
+        EMAIL,
+        COOKIE_VALUE,
+        REAL_KEY_VALUE,
+        ...REAL_GAMEKEYS,
+        ...REAL_KEY_IDS
+      ]) {
+        expect(bytes).not.toContain(planted)
+      }
+      expect(scanForLiterals(realDir(), literals).findings).toEqual([])
+      expect(bytes).toContain('fake-gamekey-0001')
+    })
+
+    it('is idempotent on sync/ and replaces an earlier har/ when run again', () => {
+      writeHar([post(1, page1Root), post(2, page2Root), orderPage()])
+      importHarCapture({ harPath: harFile, literals })
+      const second = importHarCapture({ harPath: harFile, literals })
+      expect(second.sync).toEqual({ droppedPosts: 0, reducedDocuments: 0 })
+      assertHarStructure()
+      assertWireHeaders()
+    })
+
+    it('refuses a HAR path inside the repository before reading it, and writes nothing', () => {
+      expect(() =>
+        importHarCapture({
+          harPath: join(repoRoot, 'package.json'),
+          literals
+        })
+      ).toThrow(/inside the repository/)
+      expect(existsSync(harDir())).toBe(false)
+      expect(existsSync(captureFile())).toBe(false)
+    })
+
+    it('a HAR with fewer than two library POST pages or no order page writes nothing', () => {
+      writeHar([post(1, page1Root), orderPage()])
+      expect(() => importHarCapture({ harPath: harFile, literals })).toThrow(
+        /1 library POST page\(s\) and 1 order page\(s\); at least 2 and 1/
+      )
+      writeHar([post(1, page1Root), post(2, page2Root)])
+      expect(() => importHarCapture({ harPath: harFile, literals })).toThrow(
+        /2 library POST page\(s\) and 0 order page\(s\)/
+      )
+      expect(existsSync(harDir())).toBe(false)
+      expect(existsSync(captureFile())).toBe(false)
+      expect(readWireFile()['library-action']?.responseStatus).toBe(403)
+    })
+
+    it('a HAR POST with no response body fails the conversion with counts only', () => {
+      writeHar([
+        post(1, page1Root),
+        post(2, page2Root, { omitResponse: true }),
+        orderPage()
+      ])
+      expect(() => importHarCapture({ harPath: harFile, literals })).toThrow(
+        /0 library POST entries carry no request body and 1 no response body/
+      )
+      expect(existsSync(harDir())).toBe(false)
+    })
+
+    it('a HAR that is not JSON fails without quoting any of it', () => {
+      writeFileSync(harFile, `not json ${ACCOUNT}`)
+      let message = ''
+      try {
+        importHarCapture({ harPath: harFile, literals })
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error)
+      }
+      expect(message).toMatch(/could not be read as JSON/)
+      expect(message).not.toContain(ACCOUNT)
+    })
+
+    it('a literal the scan finds after conversion deletes har/ and CAPTURE.json and names the file and the label', () => {
+      writeHar([post(1, page1Root), post(2, page2Root), orderPage()])
+      // The converter does not know this value; the scan does (a title that stays by design).
+      const scanOnly: LiteralToScan[] = [
+        { label: 'account', value: 'Fake Bundle', match: 'token' }
+      ]
+      let message = ''
+      try {
+        importHarCapture({ harPath: harFile, literals, scanLiterals: scanOnly })
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error)
+      }
+      expect(message).toMatch(/was deleted: .*har\/.*: account/)
+      expect(message).not.toContain('Fake Bundle')
+      expect(existsSync(harDir())).toBe(false)
+      expect(existsSync(captureFile())).toBe(false)
+      expect(
+        Object.values(readWireFile()).every((e) => e.transport === 'http')
+      ).toBe(true)
     })
   })
 

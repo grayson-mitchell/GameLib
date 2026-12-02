@@ -227,7 +227,7 @@ export function redactText(text: string): string {
  * `JSON.stringify([keyId, keyIntegrationId, '$undefined'])`: bare ids with no field name, so every
  * string element but the `$undefined` marker is replaced.
  */
-function redactRequestBody(target: string, text: string): string {
+export function redactRequestBody(target: string, text: string): string {
   if (/\/home\/library\/[^/?#]+/.test(target)) {
     try {
       const parsed: unknown = JSON.parse(text)
@@ -249,7 +249,7 @@ function redactRequestBody(target: string, text: string): string {
 // The recorded shapes
 // ---------------------------------------------------------------------------------------------
 
-interface RecordedMultipartPart {
+export interface RecordedMultipartPart {
   name: string
   filename?: string
   /** The part's text, redacted. Omitted for a file part. */
@@ -339,7 +339,7 @@ export interface WireRecorder {
 }
 
 /** The response headers a recording keeps. A CDN edge adds others no replay needs. */
-const RESPONSE_HEADER_ALLOW_LIST = [
+export const RESPONSE_HEADER_ALLOW_LIST = [
   'content-type',
   'location',
   'set-cookie',
@@ -350,7 +350,7 @@ const TEXT_CONTENT_TYPE =
   /^(?:text\/|application\/(?:json|javascript|x-javascript|xml)|.*\+json|.*x-component)/i
 
 /** The extension of a response body file, from its content type. */
-function bodyExtension(contentType: string): string {
+export function bodyExtension(contentType: string): string {
   if (/json/i.test(contentType)) return 'json'
   if (/html/i.test(contentType)) return 'html'
   if (/javascript/i.test(contentType)) return 'js'
@@ -376,7 +376,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 }
 
 /** The fields of a multipart body, in order. A boundary-less content type yields none. */
-function parseMultipart(
+export function parseMultipart(
   body: Buffer,
   contentType: string
 ): RecordedMultipartPart[] | undefined {
@@ -568,7 +568,7 @@ function allowListed(
 }
 
 /** A response body in its recorded (redacted) form. */
-function redactedBody(contentType: string, body: Buffer): Buffer {
+export function redactedBody(contentType: string, body: Buffer): Buffer {
   if (!TEXT_CONTENT_TYPE.test(contentType)) return body
   const text = body.toString('utf8')
   if (!Buffer.from(text, 'utf8').equals(body)) return body
