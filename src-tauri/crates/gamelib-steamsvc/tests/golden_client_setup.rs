@@ -129,9 +129,12 @@ impl RecordingSpawn {
     }
 }
 
-/// `text` with every backslash a slash and the home spelled `<HOME>`, as the oracle spelled its paths.
+/// `text` with every backslash a slash and the home spelled `<HOME>`, as the oracle spelled its paths. The
+/// home gets the same slash spelling first: a Windows temp dir is `C:\Users\...`, and would otherwise never
+/// match the text, whose backslashes are already slashes.
 fn spell_home(text: &str, home: &str) -> String {
-    text.replace('\\', "/").replace(home, "<HOME>")
+    text.replace('\\', "/")
+        .replace(&home.replace('\\', "/"), "<HOME>")
 }
 
 impl SpawnPort for RecordingSpawn {
