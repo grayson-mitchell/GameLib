@@ -145,6 +145,9 @@ mod shell_state;
 mod shortcuts_dispatch;
 mod sidecar;
 mod single_instance;
+// Wired by the services assembly (90-14); until then nothing calls its constructors.
+#[allow(dead_code)]
+mod steam_secrets;
 mod steam_window;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
