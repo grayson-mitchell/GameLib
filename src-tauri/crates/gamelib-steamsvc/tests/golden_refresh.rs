@@ -878,3 +878,279 @@ fn every_named_case_is_in_the_family() {
         assert!(cases.iter().any(|c| c.id == *name), "{name}");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Grant ordering, shutdown and the answer's shape (Pitfall 2, D-19)
+// ---------------------------------------------------------------------------------------------
+
+const TRACER: &str = "refresh--granted-cm-one-native";
+const DEFERRED: &str = "refresh--deferred-no-grant-no-session";
+
+fn case_named(name: &str) -> Case {
+    let (cases, _) = load_family("refresh").expect("golden/refresh loads");
+    cases
+        .into_iter()
+        .find(|c| c.id == name)
+        .unwrap_or_else(|| panic!("{name} is recorded"))
+}
+
+/// One Refresh's worth of scripted ports over the tracer's profile, for a test that scripts its own calls.
+struct Fixture {
+    cm: Arc<ScriptedCm>,
+    owner: Arc<ScriptedOwner>,
+    source: Arc<ScriptedTokenSource>,
+    deps: RefreshDeps,
+    trigger: Arc<AuthTriggerState>,
+    emitter: Arc<RecordingEmitter>,
+    trace: CallTrace,
+    call: RefreshCall,
+    // Keeps the profile directory alive.
+    _profile: Profile,
+}
+
+/// `keyring_reads` is how many token reads the test expects (the tracer's recording holds one).
+fn fixture(entries: Vec<Value>, shutdown: Shutdown, keyring_reads: usize) -> Fixture {
+    let tracer = case_named(TRACER);
+    let step = &tracer.steps()[0];
+    let profile = Profile::new();
+    profile.write_seed(&tracer);
+    profile.write_metadata(tracer.seed_metadata());
+    let store = profile.open_metadata();
+    let config = Arc::new(RecordingConfig::seeded(tracer.seed_config()));
+    let bundled = json!(bridge_allowlist_seed_ids().expect("the bundled allowlist is valid"));
+    let home = norm(&profile.text);
+    let map = move |mut v: Value| {
+        canonical(&mut v, &home, &bundled);
+        v
+    };
+    let trace: CallTrace = Arc::new(Mutex::new(Vec::new()));
+    let cm = Arc::new(
+        ScriptedCm::new(entries.iter().filter(|e| is_cm(e)).cloned().collect())
+            .with_arg_map(map.clone())
+            .with_trace(Arc::clone(&trace)),
+    );
+    let games = last_refresh_call(&tracer.rust_calls())
+        .map(|call| json_list(&call["args"][0]["previousGames"]))
+        .unwrap_or_default();
+    let owner = Arc::new(ScriptedOwner::new(
+        entries.iter().filter(|e| !is_cm(e)).cloned().collect(),
+        games,
+        Arc::clone(&trace),
+        map,
+    ));
+    let start = tokio::time::Instant::now();
+    let keyring: Vec<Value> = tracer
+        .keyring_calls()
+        .into_iter()
+        .take(keyring_reads)
+        .collect();
+    let source = Arc::new(ScriptedTokenSource::new(keyring, start));
+    let trigger = Arc::new(AuthTriggerState::new());
+    let policy = Arc::new(SessionPolicy::new(
+        cm.clone(),
+        config.clone(),
+        Arc::new(CachedToken::new(source.clone(), Arc::new(Fixed(BASE_MS)))),
+        trigger.clone(),
+        Arc::new(RecordingSink::new()),
+    ));
+    let emitter = Arc::new(RecordingEmitter::new());
+    let deps = RefreshDeps::new(
+        policy,
+        trigger.clone(),
+        cm.clone(),
+        owner.clone(),
+        emitter.clone(),
+        store,
+        Arc::new(Fixed(BASE_MS)),
+        shutdown,
+        RefreshHost {
+            is_mac: false,
+            apple_silicon: false,
+            mac_path_enabled: false,
+            helper_path: None,
+            known_fix: profile.known_fix_ctx(),
+        },
+    );
+    let call = call_of(step.input(), &profile);
+    Fixture {
+        cm,
+        owner,
+        source,
+        deps,
+        trigger,
+        emitter,
+        trace,
+        call,
+        _profile: profile,
+    }
+}
+
+fn status_words(emitter: &RecordingEmitter) -> Vec<String> {
+    emitter
+        .emits()
+        .iter()
+        .map(|e| {
+            e["args"][0]["status"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_grant_armed_before_the_refresh_is_consumed_by_it_and_a_second_refresh_sees_none() {
+    let mut entries = case_named(TRACER).rust_calls();
+    // The second Refresh: no grant, so it asks for an open session, finds none and defers.
+    entries.extend(case_named(DEFERRED).rust_calls());
+    let f = fixture(entries, Shutdown::new(), 1);
+
+    f.trigger
+        .note_refresh_trigger(None, Some("action-icons-refresh-button"));
+    let first = refresh(&f.deps, f.call.clone())
+        .await
+        .expect("the first Refresh");
+    assert_eq!(first.exec.expect("it synced").stdout, "2 games synced");
+    // Nothing re-arms the trigger: the one-shot grant went with the first call.
+    let second = refresh(&f.deps, f.call.clone())
+        .await
+        .expect("the second Refresh");
+    assert_eq!(second.exec, None);
+
+    assert_eq!(status_words(&f.emitter), ["syncing", "idle", "idle"]);
+    let want = [
+        "steamcm_session_acquire",
+        "steamcm_licenses",
+        "steamcm_refresh",
+        "steamlib_apply_refresh",
+        "steamcm_session_release",
+        "steamcm_session_acquire_open",
+        "steamlib_reconcile",
+    ];
+    assert_eq!(*locked(&f.trace), want);
+    f.cm.finish().expect("exactly the recorded CM calls");
+    f.owner.finish().expect("exactly the recorded owner calls");
+    f.source
+        .finish()
+        .expect("one keyring read, for the granted Refresh only");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_named_non_steam_runner_arms_no_grant_so_the_refresh_defers() {
+    let f = fixture(case_named(DEFERRED).rust_calls(), Shutdown::new(), 0);
+    // A GOG dispatch with a deliberate origin: the trigger fan-out is not Steam-inclusive.
+    f.trigger
+        .note_refresh_trigger(Some("gog"), Some("action-icons-refresh-button"));
+    let outcome = refresh(&f.deps, f.call.clone()).await.expect("the Refresh");
+    assert_eq!(outcome.exec, None);
+    assert_eq!(status_words(&f.emitter), ["idle"]);
+    assert_eq!(
+        *locked(&f.trace),
+        ["steamcm_session_acquire_open", "steamlib_reconcile"]
+    );
+    f.cm.finish().expect("no logon was attempted");
+    f.owner.finish().expect("one restore-local reconcile");
+    f.source.finish().expect("the keyring was never read");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_shutdown_during_the_cm_call_ends_the_run_failed_and_releases_everything() {
+    // The tracer up to the CM call, then the release: the apply is never reached.
+    let entries: Vec<Value> = case_named(TRACER)
+        .rust_calls()
+        .into_iter()
+        .filter(|e| e["channel"] != "steamlib_apply_refresh")
+        .collect();
+    let local = Shutdown::new();
+    let f = fixture(entries, local.clone(), 1);
+    let _held = f.cm.hold("steamcm_refresh");
+    f.trigger
+        .note_refresh_trigger(None, Some("action-icons-refresh-button"));
+
+    let run = refresh(&f.deps, f.call.clone());
+    let driver = async {
+        // Let the run reach the CM call, which stays in flight.
+        for _ in 0..200 {
+            if locked(&f.trace).iter().any(|c| c == "steamcm_refresh") {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert!(locked(&f.trace).iter().any(|c| c == "steamcm_refresh"));
+        // The run holds its registrant while it waits; draining cancels the token and names what is held.
+        let held = local.drain(std::time::Duration::ZERO);
+        assert_eq!(
+            held,
+            ["steam-refresh"],
+            "the run registers for its whole length"
+        );
+    };
+    let (outcome, ()) = tokio::join!(run, driver);
+
+    let exec = outcome
+        .expect("a stopped Refresh answers")
+        .exec
+        .expect("an exec");
+    assert_eq!(exec.stderr, "shutting-down");
+    let emits = f.emitter.emits();
+    assert_eq!(
+        emits.last().expect("a last push")["args"][0],
+        json!({ "status": "failed", "reason": "owned-apps-failed" })
+    );
+    // The lease went back, and no library write happened.
+    assert_eq!(
+        locked(&f.trace).last().map(String::as_str),
+        Some("steamcm_session_release")
+    );
+    f.cm.finish().expect("the recorded calls, with the release");
+    f.owner
+        .finish()
+        .expect("no owner call was recorded or made");
+    // The registrant is gone once the run ended.
+    assert!(local.drain(std::time::Duration::ZERO).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_with_no_games_never_replaces_the_library_with_nothing() {
+    let entries: Vec<Value> = case_named(TRACER)
+        .rust_calls()
+        .into_iter()
+        .map(|mut e| {
+            if e["channel"] == "steamcm_refresh" {
+                e["reply"] = json!({ "ok": true, "result": {} });
+            }
+            e
+        })
+        .filter(|e| e["channel"] != "steamlib_apply_refresh")
+        .collect();
+    let f = fixture(entries, Shutdown::new(), 1);
+    f.trigger
+        .note_refresh_trigger(None, Some("action-icons-refresh-button"));
+    let outcome = refresh(&f.deps, f.call.clone()).await;
+    assert_eq!(
+        outcome.expect_err("a malformed reply fails the Refresh"),
+        "the Refresh reply holds no games"
+    );
+    assert_eq!(status_words(&f.emitter), ["syncing", "failed"]);
+    f.owner
+        .finish()
+        .expect("the owner was never asked to apply");
+    f.cm.finish().expect("the lease was released");
+}
+
+#[test]
+fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_and_bridge_app_ids() {
+    let ok = json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["10"] });
+    assert!(serde_json::from_value::<RefreshCall>(ok).is_ok());
+    let extra = json!({ "roots": { "steamRoot": "/s" }, "inFlight": [], "helperPath": "/bin/sh" });
+    assert!(serde_json::from_value::<RefreshCall>(extra).is_err());
+
+    let outcome = gamelib_steamsvc::refresh::RefreshOutcome {
+        exec: None,
+        bridge_app_ids: vec!["10".to_string()],
+    };
+    assert_eq!(
+        serde_json::to_value(outcome).expect("serialises"),
+        json!({ "exec": null, "bridgeAppIds": ["10"] })
+    );
+}
