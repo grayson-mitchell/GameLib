@@ -13,8 +13,9 @@
 //! newer attempt lands mid-finalise. The cases that did are listed in [`plan`]: the same call is held in the replay
 //! and opened at the step where the oracle opened it. Everything else is the recording.
 //!
-//! Four cases are replayed as documented deltas (`signin_qr/deltas.json`, the table [`DELTAS`]); the recordings
-//! stay as the TypeScript wrote them and the replay expects the steps [`replayed_case`] derives from them:
+//! Sixteen cases are replayed as documented deltas (`signin_qr/deltas.json`, the table [`DELTAS`]); the
+//! recordings stay as the TypeScript wrote them and the replay expects the steps [`replayed_case`] derives from
+//! them:
 //!
 //! - quick 261203-7fx: in `signin_qr--superseded-poll-answers-done-for-newer` the TypeScript applied the late
 //!   answer of a superseded flow to the newer attempt, and the Rust drops it. Step 2 answers `waiting` with the
@@ -31,11 +32,17 @@
 //!   document as step 0 left it. Steps 2 and 3 carry that state, and step 3 answers what the poll of
 //!   `signin_qr--flow-error-status` answers from an `error` state. The sink also hears one `NotSaved` notice (the
 //!   notices derive from the recording's rejected keyring `set`, see `expected_notices`).
+//! - quick 261203-chx: a poll answers `done` only once the sign-in has settled, with the username. The recorded
+//!   TypeScript answered `done` with no username as soon as the flow was done, before the finalise had succeeded,
+//!   so a finalise that failed was heard as `done` and then `error`. The Rust answers `waiting` with `approved`
+//!   true until the finalise has settled, and the state stays `waiting` until the username is there
+//!   ([`approved_poll_case`], applied to every case as the last step of [`replayed_case`]). Thirteen cases
+//!   differ, in the steps [`DELTAS`] names; `signin_qr--token-write-fails-still-signs-in` carries this on top of
+//!   its a4l steps.
 
 mod common;
 mod signin_harness;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -48,53 +55,102 @@ use tokio::sync::Notify;
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
 
-/// A case replayed against a documented difference from the recording (`signin_qr/deltas.json`).
-struct Delta {
-    id: &'static str,
-    /// The quick task whose reason in `deltas.json` names the difference.
-    quick: &'static str,
-    /// The steps the replay expects differently from the recording, and no others.
-    steps: &'static [usize],
-}
-
 const DELTAS: &[Delta] = &[
     Delta {
         id: "signin_qr--superseded-poll-answers-done-for-newer",
-        quick: "261203-7fx",
+        quicks: &["261203-7fx"],
         steps: &[2, 3],
     },
     Delta {
         id: "signin_qr--start-rejects",
-        quick: "261203-a4k",
+        quicks: &["261203-a4k"],
         steps: &[0, 1],
     },
     Delta {
         id: "signin_qr--start-no-flow",
-        quick: "261203-a4k",
+        quicks: &["261203-a4k"],
         steps: &[0, 1, 2, 3],
     },
     Delta {
         id: "signin_qr--token-write-fails-still-signs-in",
-        quick: "261203-a4l",
+        quicks: &["261203-a4l", "261203-chx"],
         steps: &[1, 2, 3],
     },
+    Delta {
+        id: "signin_qr--done-clears-credentials-missing",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--done-without-account-name-or-steam-id",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--done-without-username-first",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_qr--newer-attempt-after-commit-keeps-account",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--overlapping-polls-finalise-once",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--persona-acquire-refused",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--persona-timeout-fallback",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_qr--signout-before-token-write-lands",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--signout-during-finalise",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--start-poll-done",
+        quicks: &["261203-chx"],
+        steps: &[3],
+    },
+    Delta {
+        id: "signin_qr--superseded-by-newer",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_qr--two-read-failures-then-recover",
+        quicks: &["261203-chx"],
+        steps: &[7],
+    },
 ];
-
-fn delta_of(id: &str) -> Option<&'static Delta> {
-    DELTAS.iter().find(|delta| delta.id == id)
-}
 
 /// The recording whose last step is the poll the delta case's newer attempt must answer.
 const NEWER_ATTEMPT_RECORDING: &str = "signin_qr--superseded-by-newer";
 
 /// The case the replay expects for `case`: the case itself, except for a delta case (see the module doc).
 fn replayed_case(case: &Case, all: &[Case]) -> Case {
-    match case.id.as_str() {
+    let derived = match case.id.as_str() {
         "signin_qr--superseded-poll-answers-done-for-newer" => superseded_poll_case(case, all),
         "signin_qr--start-rejects" | "signin_qr--start-no-flow" => failed_start_case(case),
         "signin_qr--token-write-fails-still-signs-in" => unsaved_token_case(case, all),
         _ => case.clone(),
-    }
+    };
+    // Last, after the derivations that assert on the raw recording (quick 261203-chx).
+    approved_poll_case(&derived)
 }
 
 /// The recording whose last step is a poll answered from the `error` state, with no call made.
@@ -488,47 +544,7 @@ async fn the_token_is_written_before_the_persona_logon_that_carries_it() {
 
 #[test]
 fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
-    let text = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(GOLDEN_ROOT)
-            .join("signin_qr")
-            .join("deltas.json"),
-    )
-    .expect("signin_qr/deltas.json exists");
-    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
-    let deltas = deltas.as_object().expect("deltas.json is an object");
-    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
-    wanted.sort_unstable();
-    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
-    for delta in DELTAS {
-        let why = deltas[delta.id].as_str().unwrap_or_default();
-        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
-        assert!(
-            why.contains(delta.quick),
-            "{}: the reason names no quick {}",
-            delta.id,
-            delta.quick
-        );
-    }
-
-    // The derived case differs from the recorded one in the named steps only: not vacuous, and nothing hidden.
-    let (cases, _) = load_family("signin_qr").expect("golden/signin_qr loads");
-    for case in &cases {
-        let derived = replayed_case(case, &cases);
-        let differing: Vec<usize> = case
-            .steps()
-            .iter()
-            .zip(derived.steps().iter())
-            .enumerate()
-            .filter(|(_, (recorded, derived))| recorded.value != derived.value)
-            .map(|(index, _)| index)
-            .collect();
-        let want: &[usize] = delta_of(&case.id).map_or(&[], |delta| delta.steps);
-        assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
-        assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
-    }
+    check_documented_deltas("signin_qr", DELTAS, replayed_case);
 }
 
 #[test]

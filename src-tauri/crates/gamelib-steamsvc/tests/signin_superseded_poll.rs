@@ -230,7 +230,10 @@ async fn a_late_answer_for_a_superseded_flow_that_is_finalising_leaves_the_newer
     let write_gate = h.tokens.hold_write();
     let second = h.signin.poll_qr().await;
     settle().await;
-    assert_eq!(second.to_wire(), json!({ "status": "done" }));
+    assert_eq!(
+        second.to_wire(),
+        json!({ "status": "waiting", "approved": true })
+    );
     assert!(
         h.signin.view().session.expect("the slot").finalising,
         "poll 2 started the finalise"
@@ -454,7 +457,10 @@ async fn a_late_answer_for_a_superseded_credential_flow_that_is_finalising_leave
     let write_gate = h.tokens.hold_write();
     let second = h.signin.poll_credentials().await;
     settle().await;
-    assert_eq!(second.to_wire(), json!({ "status": "done" }));
+    assert_eq!(
+        second.to_wire(),
+        json!({ "status": "waiting", "approved": true })
+    );
     assert!(
         h.signin.view().session.expect("the slot").finalising,
         "poll 2 started the finalise"

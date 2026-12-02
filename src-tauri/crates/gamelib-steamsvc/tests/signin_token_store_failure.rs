@@ -305,7 +305,7 @@ async fn a_superseded_finalise_that_cannot_delete_what_it_wrote_says_so_after_a_
         let write_gate = h.tokens.hold_write();
         let poll = h.signin.poll_qr().await;
         settle().await;
-        if poll.to_wire() != json!({ "status": "done" }) {
+        if poll.to_wire() != json!({ "status": "waiting", "approved": true }) {
             problems.push(format!(
                 "{}: the poll answered {}",
                 row.name,
@@ -438,14 +438,20 @@ async fn a_sign_in_whose_token_write_fails_is_not_signed_in() {
                 replies.push(h.signin.poll_qr().await.to_wire());
                 settle().await;
                 replies.push(h.signin.poll_qr().await.to_wire());
-                vec![json!({ "status": "done" }), json!({ "status": "error" })]
+                vec![
+                    json!({ "status": "waiting", "approved": true }),
+                    json!({ "status": "error" }),
+                ]
             }
             Finish::CredentialPoll => {
                 h.signin.start_credentials(cred_args()).await;
                 replies.push(h.signin.poll_credentials().await.to_wire());
                 settle().await;
                 replies.push(h.signin.poll_credentials().await.to_wire());
-                vec![json!({ "status": "done" }), json!({ "status": "error" })]
+                vec![
+                    json!({ "status": "waiting", "approved": true }),
+                    json!({ "status": "error" }),
+                ]
             }
             Finish::CredentialStartSettles => {
                 replies.push(h.signin.start_credentials(cred_args()).await.to_wire());
@@ -683,7 +689,7 @@ async fn a_second_attempt_whose_write_lands_signs_in() {
     let second = h.signin.poll_qr().await.to_wire();
 
     let mut problems: Vec<String> = Vec::new();
-    if first != json!({ "status": "done" }) {
+    if first != json!({ "status": "waiting", "approved": true }) {
         problems.push(format!("the second attempt's poll answered {first}"));
     }
     if second != json!({ "status": "done", "username": PERSONA }) {

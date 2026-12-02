@@ -18,6 +18,7 @@
 //! asynchronous), which is what lets two overlapping polls both read a status before either acts on it.
 #![allow(dead_code)]
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -34,7 +35,8 @@ use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 use crate::common::{
-    outcome_to_change, Case, RecordingConfig, ScriptedCm, ScriptedTokenSource, Step, BASE_MS,
+    load_family, outcome_to_change, Case, RecordingConfig, ScriptedCm, ScriptedTokenSource, Step,
+    BASE_MS, GOLDEN_ROOT,
 };
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -606,6 +608,118 @@ pub fn compare_step(
         ));
     }
     order
+}
+
+// ---------------------------------------------------------------------------------------------
+// Documented deltas from the recordings
+// ---------------------------------------------------------------------------------------------
+
+/// A case replayed against documented differences from the recording (`<family>/deltas.json`).
+pub struct Delta {
+    pub id: &'static str,
+    /// The quick tasks whose reason in `deltas.json` names a difference of this case; the reason names each.
+    pub quicks: &'static [&'static str],
+    /// The steps the replay expects differently from the recording, and no others.
+    pub steps: &'static [usize],
+}
+
+/// The check every replay makes of its delta table: `deltas.json` names exactly the table's cases, each reason is
+/// written and names each of its quick tasks, and the case `derive` makes of a recorded one differs from it in the
+/// named steps only (not vacuous, and nothing hidden). `derive` gets the case and the family's cases.
+pub fn check_documented_deltas(
+    family: &str,
+    deltas: &[Delta],
+    derive: impl Fn(&Case, &[Case]) -> Case,
+) {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join(family)
+            .join("deltas.json"),
+    )
+    .unwrap_or_else(|e| panic!("{family}/deltas.json exists: {e}"));
+    let file: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let file = file.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = file.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = deltas.iter().map(|delta| delta.id).collect();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    for delta in deltas {
+        let why = file[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        for quick in delta.quicks {
+            assert!(
+                why.contains(quick),
+                "{}: the reason names no quick {quick}",
+                delta.id
+            );
+        }
+    }
+
+    let (cases, _) = load_family(family).unwrap_or_else(|e| panic!("golden/{family} loads: {e}"));
+    for case in &cases {
+        let derived = derive(case, &cases);
+        let differing: Vec<usize> = case
+            .steps()
+            .iter()
+            .zip(derived.steps().iter())
+            .enumerate()
+            .filter(|(_, (recorded, derived))| recorded.value != derived.value)
+            .map(|(index, _)| index)
+            .collect();
+        let want: &[usize] = deltas
+            .iter()
+            .find(|delta| delta.id == case.id)
+            .map_or(&[], |delta| delta.steps);
+        assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
+        assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
+    }
+}
+
+/// Quick 261203-chx: a poll answers `done` only once the sign-in has settled and with the username. The recorded
+/// TypeScript answered `done` with no username as soon as the flow was done, before the finalise had succeeded.
+/// Derived from the recording and never by hand: in the reply of a poll step (also each of the two replies of
+/// the concurrent pair) a `{"status":"done"}` with no username becomes `{"status":"waiting","approved":true}`,
+/// and in a step's recorded `qr` and `cred` state a `{"status":"done"}` with no username becomes
+/// `{"status":"waiting"}`, because the state moves to `done` only with the username. Nothing else moves; the
+/// `qrLastLogged` of a QR step keeps the recorded `done`.
+pub fn approved_poll_case(case: &Case) -> Case {
+    let bare_done = json!({ "status": "done" });
+    let approved = json!({ "status": "waiting", "approved": true });
+    let waiting = json!({ "status": "waiting" });
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    for step in steps.iter_mut() {
+        let op = step["op"].as_str().unwrap_or_default().to_string();
+        let Some(result) = step.get_mut("result") else {
+            continue;
+        };
+        if op.starts_with("pollQRLogin") || op.starts_with("pollCredentialLogin") {
+            if let Some(reply) = result.get_mut("reply") {
+                match reply {
+                    Value::Array(replies) => {
+                        for one in replies.iter_mut().filter(|one| **one == bare_done) {
+                            *one = approved.clone();
+                        }
+                    }
+                    one if *one == bare_done => *one = approved.clone(),
+                    _ => {}
+                }
+            }
+        }
+        if let Some(state) = result.get_mut("state") {
+            for family in ["qr", "cred"] {
+                if state[family] == bare_done {
+                    state[family] = waiting.clone();
+                }
+            }
+        }
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

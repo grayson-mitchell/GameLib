@@ -9,15 +9,21 @@
 //! The cases the oracle held a call in flight for are listed in [`plan`]: the persona read, and for
 //! `guard-submit-overlapping-poll` a guard submit still waiting when a poll lands.
 //!
-//! One case is replayed as a documented delta (quick 261203-a4k, `signin_credentials/deltas.json`, the table
-//! [`DELTAS`]): in `signin_credentials--start-error` the last start was rejected and the TypeScript left the
-//! credential state at `waiting`, while the Rust leaves it at `error`. The recording stays as the TypeScript
-//! wrote it; the replay expects step 3's state to be the one step 2 recorded (the same failed start, `error`).
+//! Seven cases are replayed as documented deltas (`signin_credentials/deltas.json`, the table [`DELTAS`]). The
+//! recordings stay as the TypeScript wrote them and the replay expects the steps [`replayed_case`] derives:
+//!
+//! - quick 261203-a4k: in `signin_credentials--start-error` the last start was rejected and the TypeScript left
+//!   the credential state at `waiting`, while the Rust leaves it at `error`. The replay expects step 3's state to
+//!   be the one step 2 recorded (the same failed start, `error`).
+//! - quick 261203-chx: a poll answers `done` only once the sign-in has settled, with the username. The recorded
+//!   TypeScript answered `done` with no username as soon as the flow was done, so a finalise that failed was heard
+//!   as `done` and then `error`. The Rust answers `waiting` with `approved` true until the finalise has settled,
+//!   and the state stays `waiting` until the username is there ([`approved_poll_case`], applied to every case as
+//!   the last step of [`replayed_case`]). Six cases differ, in the steps [`DELTAS`] names.
 
 mod common;
 mod signin_harness;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,30 +36,57 @@ use tokio::sync::Notify;
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
 
-/// A case replayed against a documented difference from the recording (`signin_credentials/deltas.json`).
-struct Delta {
-    id: &'static str,
-    /// The quick task whose reason in `deltas.json` names the difference.
-    quick: &'static str,
-    /// The steps the replay expects differently from the recording, and no others.
-    steps: &'static [usize],
-}
-
-const DELTAS: &[Delta] = &[Delta {
-    id: "signin_credentials--start-error",
-    quick: "261203-a4k",
-    steps: &[3],
-}];
-
-fn delta_of(id: &str) -> Option<&'static Delta> {
-    DELTAS.iter().find(|delta| delta.id == id)
-}
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "signin_credentials--start-error",
+        quicks: &["261203-a4k"],
+        steps: &[3],
+    },
+    Delta {
+        id: "signin_credentials--guard-required-approve-only",
+        quicks: &["261203-chx"],
+        steps: &[2],
+    },
+    Delta {
+        id: "signin_credentials--guard-submit-overlapping-poll",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_credentials--overlapping-polls-finalise-once",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+    Delta {
+        id: "signin_credentials--persona-timeout-fallback",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_credentials--poll-done-without-username-first",
+        quicks: &["261203-chx"],
+        steps: &[1, 2],
+    },
+    Delta {
+        id: "signin_credentials--signout-before-userdata",
+        quicks: &["261203-chx"],
+        steps: &[1],
+    },
+];
 
 /// The case the replay expects for `case`: the case itself, except for a delta case (see the module doc).
 fn replayed_case(case: &Case) -> Case {
-    if case.id != "signin_credentials--start-error" {
-        return case.clone();
-    }
+    let derived = if case.id == "signin_credentials--start-error" {
+        failed_start_case(case)
+    } else {
+        case.clone()
+    };
+    // Last, after the derivation that asserts on the raw recording (quick 261203-chx).
+    approved_poll_case(&derived)
+}
+
+/// A failed start leaves the credential state at `error` (quick 261203-a4k).
+fn failed_start_case(case: &Case) -> Case {
     let mut value = case.value.clone();
     let steps = value["steps"].as_array_mut().expect("the case has steps");
     assert_eq!(steps.len(), 4, "{}: the steps this delta derives", case.id);
@@ -286,47 +319,7 @@ async fn the_credential_sign_in_replays_what_the_typescript_did() {
 
 #[test]
 fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
-    let text = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(GOLDEN_ROOT)
-            .join("signin_credentials")
-            .join("deltas.json"),
-    )
-    .expect("signin_credentials/deltas.json exists");
-    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
-    let deltas = deltas.as_object().expect("deltas.json is an object");
-    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
-    wanted.sort_unstable();
-    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
-    for delta in DELTAS {
-        let why = deltas[delta.id].as_str().unwrap_or_default();
-        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
-        assert!(
-            why.contains(delta.quick),
-            "{}: the reason names no quick {}",
-            delta.id,
-            delta.quick
-        );
-    }
-
-    // The derived case differs from the recorded one in the named steps only: not vacuous, and nothing hidden.
-    let (cases, _) = load_family("signin_credentials").expect("golden/signin_credentials loads");
-    for case in &cases {
-        let derived = replayed_case(case);
-        let differing: Vec<usize> = case
-            .steps()
-            .iter()
-            .zip(derived.steps().iter())
-            .enumerate()
-            .filter(|(_, (recorded, derived))| recorded.value != derived.value)
-            .map(|(index, _)| index)
-            .collect();
-        let want: &[usize] = delta_of(&case.id).map_or(&[], |delta| delta.steps);
-        assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
-        assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
-    }
+    check_documented_deltas("signin_credentials", DELTAS, |case, _| replayed_case(case));
 }
 
 #[test]
