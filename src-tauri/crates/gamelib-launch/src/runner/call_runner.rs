@@ -295,7 +295,7 @@ fn powershell_literal(value: &str) -> String {
 /// One argument quoted by the CommandLineToArgvW rules, always wrapped in double quotes: each `"` is
 /// backslash-escaped, the backslashes before a `"` are doubled (n become 2n + 1 before the `"`), and the
 /// backslashes before the closing quote are doubled (n become 2n). This follows `toWindowsArgument`
-/// (`src/backend/storeManagers/gog/windowsElevation.ts`) and libuv's quote_cmd_arg, with one difference: both of
+/// (`src/backend/utils/powershellLiteral.ts`) and libuv's quote_cmd_arg, with one difference: both of
 /// those wrap only an argument that needs it, this always wraps. Why: a part holding no backslash and no `"` keeps
 /// the old word byte for byte (`"part"`), so every recorded golden stays as it is and the `'"<flag>"','"` opening
 /// and `"'` closing that `redact_wrapped` matches do not move.
