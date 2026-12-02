@@ -130,6 +130,7 @@ pub fn find_other_manifests_with_installdir(
     // (no separator, `..`, `:` or NUL) is joined onto `common`, and only metadata is read.
     let common = Path::new(steamapps_dir).join("common");
     let own_folder = folder_id(&common.join(&target));
+    let insensitive = cfg!(any(target_os = "macos", windows));
     for rec in &scan.records {
         if rec.file_name == own {
             continue;
@@ -138,7 +139,7 @@ pub fn find_other_manifests_with_installdir(
             continue;
         };
         if top_level_segment(raw).is_some_and(|seg| {
-            !same_installdir(&seg, &target)
+            !same_installdir(&seg, &target, insensitive)
                 && !may_be_one_folder(&own_folder, &folder_id(&common.join(&seg)))
         }) {
             continue;
@@ -178,13 +179,14 @@ fn top_level_segment(installdir: &str) -> Option<String> {
     Some(seg.to_string())
 }
 
-/// Whether two installdir names are one folder by NAME on this platform's default filesystem: on
-/// macOS and Windows case and Unicode normalization form are ignored (`gamelib-safety`'s
-/// `fold_key`, NFC then lowercase, the rule its own path checks use), elsewhere the names must be
-/// equal. The disk is asked separately (see [`may_be_one_folder`]), because the name rule cannot
-/// know which folding the volume under the library really applies.
-fn same_installdir(a: &str, b: &str) -> bool {
-    let insensitive = cfg!(any(target_os = "macos", windows));
+/// Whether two installdir names are one folder by NAME. With `insensitive` set, case and Unicode
+/// normalization form are ignored (`gamelib-safety`'s `fold_key`, NFC then lowercase, the rule its
+/// own path checks use); unset, the names must be equal. The conflict scan passes the host's rule
+/// (set on macOS and Windows, whose default volumes fold names), and the running scan always passes
+/// the folding one, because it only answers for macOS. The disk is asked separately (see
+/// [`may_be_one_folder`]), because the name rule cannot know which folding the volume under the
+/// library really applies.
+pub(crate) fn same_installdir(a: &str, b: &str, insensitive: bool) -> bool {
     a == b || fold_key(Path::new(a), insensitive) == fold_key(Path::new(b), insensitive)
 }
 

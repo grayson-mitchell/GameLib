@@ -21,6 +21,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::acf_copies::same_installdir;
+
 /// A source of executable paths for every visible process. Injected so tests need no real
 /// processes.
 pub type ExeLister = dyn Fn() -> Result<Vec<PathBuf>, String> + Send + Sync;
@@ -112,8 +114,8 @@ fn acf_app_id(record_appid: &Option<String>, file_name: &str) -> u32 {
 /// The appId of the lowest-numbered game whose folder holds one of `exe_paths`, 0 when none.
 ///
 /// A path matches by whole components (`Bastion2` never matches `Bastion`). ACFs are read only
-/// for a library that already holds a candidate process. The ACF `installdir` is compared
-/// (ASCII case-insensitive, default APFS) and never joined into a path (T-uma-05).
+/// for a library that already holds a candidate process. The ACF `installdir` is compared with
+/// case and Unicode form ignored (default APFS and HFS+) and never joined into a path (T-uma-05).
 pub fn app_id_from_exe_paths(exe_paths: &[PathBuf], libraries: &[PathBuf]) -> u32 {
     let mut best: u32 = 0;
     for library in libraries {
@@ -137,7 +139,9 @@ pub fn app_id_from_exe_paths(exe_paths: &[PathBuf], libraries: &[PathBuf]) -> u3
             let Some(installdir) = rec.record.installdir.as_deref() else {
                 continue;
             };
-            if !folders.iter().any(|f| f.eq_ignore_ascii_case(installdir)) {
+            // The folding rule is fixed, not the host's: this scan answers only for macOS, whose
+            // default volumes fold names, and its tests run on every CI host.
+            if !folders.iter().any(|f| same_installdir(f, installdir, true)) {
                 continue;
             }
             let id = acf_app_id(&rec.record.appid, &rec.file_name);

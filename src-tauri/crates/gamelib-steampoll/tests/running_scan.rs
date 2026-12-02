@@ -139,6 +139,31 @@ fn installdir_matches_case_insensitively() {
     );
 }
 
+/// HFS+ stores names decomposed and APFS keeps whichever form was written, so the folder on disk
+/// and the manifest's `installdir` can be one name in two Unicode forms, or in another non-ASCII
+/// case. They meet on every host, because the scan answers for macOS only. An accent still makes
+/// another name: the last pair reads 0.
+#[test]
+fn installdir_matches_in_another_unicode_form_or_case() {
+    let cases = [
+        // (installdir in the manifest, folder on disk, expected appid)
+        ("Caf\u{e9}", "Cafe\u{301}", 107100),
+        ("Cafe\u{301}", "Caf\u{e9}", 107100),
+        ("CAF\u{c9}", "Caf\u{e9}", 107100),
+        ("Caf\u{e9}", "Cafe", 0),
+    ];
+    for (installdir, folder, expected) in cases {
+        let lib = tempfile::tempdir().unwrap();
+        write_acf(lib.path(), "107100", installdir);
+        let exe = game_exe(lib.path(), folder, "Game.app/Contents/MacOS/Game");
+        assert_eq!(
+            app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()]),
+            expected,
+            "installdir {installdir:?}, folder {folder:?}"
+        );
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_symlinked_library_matches_an_exe_under_its_canonical_target() {
