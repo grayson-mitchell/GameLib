@@ -2,7 +2,8 @@
 //! files the TS left, for the four writers of the resume group (D-10): `markNativeInstallStarted`
 //! (`ResumeOp::MarkStarted`, written before it returns), `clearSteamResumeBreadcrumb` (`Clear`),
 //! `markSteamInstallIncomplete` (`MarkIncomplete`) and the up-front clear of
-//! `resumeInterruptedSteamInstall` (`ClearPending`, pushed and not persisted).
+//! `resumeInterruptedSteamInstall` (`ClearPending`, pushed and, since quick 261203-chy, written on the
+//! coalescing schedule: the named delta `resume--interrupted-clear-pushes-without-persist`).
 //!
 //! The `init` cases are the boot surface: they scan ACFs, query the sessions and notify, so they belong
 //! to the reconcile plan that ports `init()`. They are counted here so a new op kind is not skipped

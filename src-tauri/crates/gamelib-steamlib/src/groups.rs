@@ -252,12 +252,17 @@ pub enum ResumeOp {
     /// `markSteamInstallIncomplete`: `is_installed: false` and `steamResumePending: true`.
     MarkIncomplete,
     /// The up-front clear of `resumeInterruptedSteamInstall`: `steamResumePending: false`, pushed and
-    /// never persisted (a copied quirk, D-20, filed). A no-op when the entry is not pending.
+    /// written to the library on the coalescing schedule, so a window reload or a restart reads what the
+    /// click left (the TS pushed it and never wrote it: the delta of `golden/resume`, quick 261203-chy). A
+    /// no-op when the entry is not pending. The marker's end is this, [`ResumeOp::ClearUnbacked`], an install
+    /// op or [`ResumeOp::Clear`]; a restart surfaces a really interrupted install again, because the manifest
+    /// or the breadcrumb is evidence.
     ClearPending,
     /// The boot surface of `init()`: `install.steamResumePending: true` on an entry whose install was
     /// interrupted (a breadcrumb, or a manifest that is not fully installed). The entry is pushed every
-    /// time, even when it already says so, and never persisted (a copied quirk, D-20, filed): `is_installed`
-    /// is left alone, so an interrupted update stays installed.
+    /// time, even when it already says so, and the marker is on disk after the coalescing window (the TS
+    /// never wrote it). `is_installed` is left alone, so an interrupted update stays installed. A marker
+    /// nothing backs any more is ended by [`ResumeOp::ClearUnbacked`] at the next boot.
     Surface,
     /// The boot pass's end of a marker: `steamResumePending: false` on an entry whose marker nothing
     /// backs ([`marker_is_unbacked`]), and a no-op on any other, which is checked inside the edit under
@@ -271,10 +276,11 @@ impl ResumeOp {
     fn persist_class(&self) -> PersistClass {
         match self {
             ResumeOp::MarkStarted { .. } => PersistClass::Immediate,
-            ResumeOp::Clear | ResumeOp::MarkIncomplete | ResumeOp::ClearUnbacked => {
-                PersistClass::Coalesced
-            }
-            ResumeOp::ClearPending | ResumeOp::Surface => PersistClass::Skip,
+            ResumeOp::Clear
+            | ResumeOp::MarkIncomplete
+            | ResumeOp::ClearUnbacked
+            | ResumeOp::ClearPending
+            | ResumeOp::Surface => PersistClass::Coalesced,
         }
     }
 }
