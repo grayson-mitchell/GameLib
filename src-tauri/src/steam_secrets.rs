@@ -27,6 +27,7 @@ use super::*;
 use std::path::Path;
 
 use gamelib_steamsvc::ports::{PortFuture, TokenFailure, TokenSource};
+use gamelib_steamsvc::trigger::SteamAuthTrigger;
 
 use crate::info_secrets::{
     keyring_delete_account, keyring_read_account, keyring_write_account, open_vault,
@@ -61,6 +62,22 @@ fn failure_of(category: &str) -> TokenFailure {
     }
 }
 
+/// The label a read's log line carries for what asked: the auth trigger's own word, so the count of
+/// `issuing` lines per trigger can be checked against an observed Keychain prompt count. Anything that is not
+/// one of the seven trigger words is `unspecified`, so the free text the crate hands over never reaches a log.
+fn trigger_label(trigger: &str) -> &'static str {
+    SteamAuthTrigger::from_label(trigger).map_or("unspecified", SteamAuthTrigger::as_str)
+}
+
+/// The line announcing a real Keychain read before it is issued (the one call that can raise an approval
+/// prompt), as the TS slot store logged it.
+fn issuing_message(account: &'static str, trigger: &str) -> String {
+    format!(
+        "keyring {CHANNEL_READ} account={account} issuing (may prompt) trigger={}",
+        trigger_label(trigger)
+    )
+}
+
 /// Runs one blocking secret call on the blocking pool holding a `steam-keychain` shutdown registrant for
 /// exactly as long as the call really runs (the registrant moves into the closure). `None` once shutdown has
 /// begun, or when the call panicked.
@@ -86,11 +103,14 @@ where
 pub(crate) struct KeyringSteamTokenSource;
 
 impl TokenSource for KeyringSteamTokenSource {
-    fn read(&self, _trigger: String) -> PortFuture<'_, Result<Option<String>, TokenFailure>> {
+    fn read(&self, trigger: String) -> PortFuture<'_, Result<Option<String>, TokenFailure>> {
         Box::pin(async move {
-            offload(|| {
+            offload(move || {
                 token_account()
-                    .and_then(|account| keyring_read_account(CHANNEL_READ, account))
+                    .and_then(|account| {
+                        shell_log(&issuing_message(account, &trigger));
+                        keyring_read_account(CHANNEL_READ, account)
+                    })
                     .map_err(|category| failure_of(&category))
             })
             .await
@@ -267,6 +287,20 @@ mod tests {
             );
             assert!(!line.contains(sentinel));
         }
+    }
+
+    #[test]
+    fn the_issuing_line_names_a_trigger_word_and_never_free_text() {
+        assert_eq!(
+            issuing_message("steam-refresh-token", "boot-probe"),
+            "keyring steam_token_get account=steam-refresh-token issuing (may prompt) trigger=boot-probe"
+        );
+        for word in ["startup", "user-refresh", "login", "user-play"] {
+            assert!(issuing_message("steam-refresh-token", word).ends_with(word));
+        }
+        let leaked = issuing_message("steam-refresh-token", "fake-refresh-token-0001");
+        assert!(leaked.ends_with("trigger=unspecified"), "{leaked}");
+        assert!(!leaked.contains("fake-refresh"));
     }
 
     #[test]
