@@ -407,3 +407,99 @@ Lessons:
   `gamelib.log` as `[Shell]`; crate diagnostics and sidecar log frames reach `gamelib.log` only.
   Ask a gate for a line only from a sink that carries it.
 - A bridge that feeds a writer must not be able to be fed by the writer: guard the writer thread.
+
+## 14. Sixth worked example: the Steam services (Phase 90)
+
+`gamelib-steamsvc` is the Tauri-free home of the Steam services that sat on top of the CM client: the
+session policy, the token cache, the auth trigger, the sign-in (QR, credentials, SteamGuard) and
+sign-out, redeem, the guided Steam-client setup and the Refresh. The shell installs it in-process
+(`steamsvc_dispatch.rs`); the TypeScript `user*`, `authTrigger`, `tokenStore`, `rustSession`,
+`logonVerdict`, `anonymousClient`, `clientSetup`, `cm/` and the Refresh code are deleted by name.
+History lives in `.planning/phases/90-steam-services-and-typescript-depot-path/`. Phase 90 is the
+first third of STM-02: the install, update, uninstall and depot path is 90.1, launch and Mac Steam
+adoption is 90.2, and 90 has no live gate of its own (its live proof rides 90.2's gate). The recipe
+grew in these ways:
+
+- **Ports, not dependencies.** The crate has no `tauri` and no `keyring` dependency and reads no
+  environment variable. `ports.rs` names the seams (`CmPort`, `TokenSource`, `ConfigPort`,
+  `SignInSink`, `Emitter`, `OwnerPort`, `SpawnPort`); the shell implements the token source over the
+  Keychain (`steam_secrets.rs`), the config over the `steam_store` document, the sign-in sink over a
+  frame, and the spawner over `gamelib-proc`. The tests run scripted ports from `tests/common`.
+- **Async entry points only (P-06).** Every CM call goes through `gamelib_steamcm::asyncapi`, which
+  runs on the steamcm runtime. The synchronous facade is never called from a tokio thread; the
+  shell's rustInvoke handlers are plain worker threads and drive a services future with the
+  facade's thread-side driver.
+- **The token cache (85 SC3).** `token.rs` holds one cached read of the refresh token, a failure memo
+  and an epoch: a read in flight when the epoch moves is dropped, and a successful clear caches the
+  slot as empty. The Keychain source is the one the TypeScript slot store used, so there is no new
+  Keychain prompt, and the keyring log line still names the trigger word beside each real round trip.
+  No channel, frame, log line or `Debug` impl carries the token.
+- **The configure gate.** `configure.rs` is the in-process `steamcm_configure` gate: idempotent, the
+  first folder wins, and bounded (10 s configure, 5 s restore, on a spawned thread, so exit adds a
+  flag and nothing more). The `WrapHost` stays set before configure, as in section 12.
+- **The sign-in frame (P-10).** Rust owns the Steam sign-in epoch, so a verdict from before a
+  sign-out cannot land after it. Until Phase 94 ports the sign-in probe owner, the shell's
+  `ShellSignInSink` sends the labels-only `steamSignInChanged` frame and the sidecar's listener
+  (`session/signInFrames.ts`, `deletedBy` 94) applies it. The frame carries nothing to re-decide.
+- **Refresh is one op (P-02, P-04).** `steamsvc_refresh` runs the whole Steam Refresh in Rust: the
+  token read, the logon, owned apps, PICS enrichment, the allowlist (by `include_str!`), the Mac
+  32-bit known fixes (from `gamelib-knownfix`) and the apply. The facts only TypeScript holds (the
+  bottle and bridge roots, the in-flight install set) are passed in by the shim. A trigger-arming
+  op (`steamsvc_note_refresh_trigger`) is awaited before the cross-store fan-out, so a Refresh the
+  other stores' TypeScript managers start still reaches Rust in order. The metadata apply uses
+  `Store::set_if_unchanged` (P-05), so a TypeScript write between the read and the apply skips the
+  apply instead of being overwritten; the residual window has a todo.
+- **A scheduled TypeScript shim layer (P-01).** TypeScript that 90.1, 90.2 and Phases 94 to 98 still
+  call reaches Rust through `src/backend/storeManagers/steam/session/` (`steamsvcShims.ts`,
+  `sessionShim.ts`, `authTriggerShim.ts`, `refreshShim.ts`, `leaseClient.ts`, `signInFrames.ts` and the
+  type files). Each shim is exactly one returned `requestRustInvoke` call, takes or returns no token,
+  and is a row in `steamServicesShimSchedule.test.ts` with a `deletedBy` set to the phase of its last
+  TypeScript caller (90.1 to 98). The dependency-injection slot names `steamUser`, `anonymousClient`
+  and `steamSession.authTrigger` were kept and retyped, because many call sites use them and
+  renaming them is expensive to undo. A new survivor needs a schedule row or the gate fails.
+- **Timeouts (P-08).** A native invoke has no shell timeout, so `steamsvc_session_acquire` and
+  `steamsvc_refresh` use the long rustInvoke ceiling (10 minutes); the Keychain read and the CM
+  logon are bounded in Rust.
+- **The retired channels (P-11).** The twenty `steamcm_*` channels that carried a token or a session
+  policy decision, plus `steamlib_apply_refresh`, are unregistered: the constants, the zod entries,
+  the generated contract, the router arms and the handlers are gone (226 channels). The eight kept
+  `steamcm_*` channels (the lease release and the lease-bound and anonymous reads that the scheduled shims still call) and
+  the seven `steamsvc_*` channels remain. The crate ops stay, for the CLI and the in-process callers.
+  `ipc_contract.rs` names no refresh token, and a test says so.
+- **Goldens recorded from the TypeScript.** Ten families (`token`, `trigger`, `probe`, `session`,
+  `signin_qr`, `signin_credentials`, `signout`, `redeem`, `refresh`, `client_setup`) under
+  `tests/fixtures/golden`, each with a `MANIFEST.json` count and floor. The TypeScript oracles are
+  retired (compare mode only) and `steamServicesPortComplete.test.ts` pins the deletion. The crate
+  doc maps each 90.2 live-gate item to the families and cases to check first.
+- **The deletion gate.** `steamServicesPortComplete.test.ts` asserts every SC3 path is gone, the
+  forbidden symbols and the retired channel constants are absent from non-test source, the crate,
+  the golden manifests and the shim files are kept, the walk is at or above its floor, and a planted
+  empty walk fails. `pnpm find-deadcode` and `backend-di-ceilings` stay green.
+
+Planning decisions (recorded here so 90.1, 90.2 and the later phases read them):
+
+| ID   | Decision                                                                                                                                                                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P-01 | SC3 holds by name; survivors in `steam/session/` are scheduled in `steamServicesShimSchedule.test.ts`; the DI slot names are kept and retyped.                                                                                                               |
+| P-02 | Refresh is one rustInvoke op behind the `refreshLibrary` manager shim (`deletedBy` 98) plus the awaited trigger arm; the cross-store fan-out is TypeScript until 98. Sign-off: user-approved 2026-12-02 as D-24 (90-CONTEXT); the wording stands as planned. |
+| P-03 | The bridge launch-target backfill runs after the Refresh apply, on an open-session lease, fail-soft (todo filed in 90-13).                                                                                                                                   |
+| P-04 | Refresh inputs: the allowlist by `include_str!`, the Mac 32-bit fixes via `gamelib-knownfix`; the bottle and bridge roots and in-flight set are passed by the shim.                                                                                          |
+| P-05 | `Store::set_if_unchanged` guards the metadata apply; the residual window is a todo.                                                                                                                                                                          |
+| P-06 | `gamelib_steamcm::asyncapi` for every CM call; never the sync facade on a tokio thread.                                                                                                                                                                      |
+| P-07 | `clientSetup` is ported; `setupDownloads.ts` stays for `provisionBottle.ts` and leaves in 96 (90.1's planner takes it off 90.1's list).                                                                                                                      |
+| P-08 | Native invokes have no shell timeout; `steamsvc_session_acquire` and `steamsvc_refresh` use the long rustInvoke timeout.                                                                                                                                     |
+| P-09 | Humble reads `isLoggedIn` from the shim (Phase 94's lane).                                                                                                                                                                                                   |
+| P-10 | Rust owns the Steam sign-in epoch; the `steamSignInChanged` frame carries it to the TypeScript probe; the listener's `deletedBy` is 94.                                                                                                                      |
+| P-11 | The 21 retired rustInvoke channels (twenty `steamcm_*` and `steamlib_apply_refresh`); the kept ones are scheduled.                                                                                                                                           |
+| P-12 | The D-07 reassignment table (90-03): the 89 survivor rows re-scheduled to the phase of each last TypeScript caller, the store mirrors, the 82 ownership table.                                                                                               |
+| P-13 | The no-live-run window from 90-15 to 90-18: sign-in was native while the sidecar still ran its own session policy; closed in code by 90-18, first live proof in 90.2's gate.                                                                                 |
+
+Lessons:
+
+- Re-schedule a survivor's `deletedBy` to the phase of its last caller at the time you read it, not
+  the phase that created it. A census that pins an older number (the 89 `steamLibPortComplete` D-30
+  rows) goes red the moment a later plan moves one.
+- A type-only relocation is a `member: true` relocated schedule row; a channel retired from the
+  transport keeps its crate op, and the parity test names the kept and the retired ops separately.
+- Prove a token channel is gone from the generated contract, not from the TypeScript that no longer
+  calls it.

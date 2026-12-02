@@ -18,13 +18,13 @@
 //!
 //! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
 //! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
-//! fire-and-forget flow cancels run through [`spawn_detached`]: the call is issued in the caller's turn, the rest
+//! fire-and-forget flow cancels run through `spawn_detached`: the call is issued in the caller's turn, the rest
 //! continues on the runtime holding a `gamelib_core::shutdown::global()` registrant for exactly as long as it is
 //! in flight, and it stops on the shutdown token. The 1 s settle wait holds one for its loop and stops on the
 //! token. No task outlives the sign-in it belongs to.
 //!
 //! Secret hygiene (T-28-04, T-90-31): the password, a guard code and the refresh token are in no `Debug` output
-//! ([`CredentialArgs`], [`GuardArgs`] and [`DoneInfo`] redact them) and no log line; a log line names the flow
+//! ([`CredentialArgs`], [`GuardArgs`] and `DoneInfo` redact them) and no log line; a log line names the flow
 //! state, a fixed reason and a count only.
 
 use std::sync::{Arc, Mutex, MutexGuard};
