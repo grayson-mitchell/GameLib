@@ -23,6 +23,9 @@ gamelib-steampoll = { path = "../gamelib-steampoll" }
 gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 gamelib-store = { path = "../gamelib-store" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
+# `js_date_string` (the `__timestamp` text) and `filesize` (the `installSize` text): the one implementation of each,
+# already linked through gamelib-steamlib.
+gamelib-info = { path = "../gamelib-info" }
 gamelib-core = { path = "../gamelib-core" }
 gamelib-proc = { path = "../gamelib-proc" }
 # The steamcm features minus `net`: this crate opens no socket of its own.
@@ -37,6 +40,8 @@ futures-util = "0.3"
 log = "0.4"
 
 [dev-dependencies]
+# The known-fix reader takes a `KnownFixCtx`, which holds an `EngineCtx`; the refresh-inputs replay builds one.
+gamelib-engine = { path = "../gamelib-engine" }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util", "macros", "rt-multi-thread"] }
 
