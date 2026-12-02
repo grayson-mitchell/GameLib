@@ -10700,6 +10700,36 @@ describe('SteamGame.uninstall() — quick 261106-s3n: delete in GameLib (ON)', (
     expectOneFailedNotice('Dota 2')
   })
 
+  it('quick 261203-7g0: fallback with a copy whose delete failed returns failed, notices once, keeps the record and polls nothing', async () => {
+    ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue({
+      route: 'fallback',
+      why: 'signed-out'
+    })
+    removeCopySpy.mockResolvedValue({
+      status: 'refused',
+      source: 'native',
+      reason: 'manifest remove failed',
+      deleteFailed: true
+    })
+
+    const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
+      {} as any
+    )
+
+    expect(pollOnceSpy).not.toHaveBeenCalled()
+    expect(result.failed).toBe(true)
+    expect(result.refused).toBeUndefined()
+    expect(result.stderr).toContain('Failed to remove native install')
+    expect(result.stderr).toContain('manifest remove failed')
+    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
+      'gameStatusUpdate',
+      done
+    )
+    expect(adoption().clearPendingAdoption).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+    expectOneFailedNotice('Dota 2')
+  })
+
   it.each([
     [{ route: 'refused-running' }, 'running'],
     [{ route: 'steam-error', code: 2 }, 'error 2'],

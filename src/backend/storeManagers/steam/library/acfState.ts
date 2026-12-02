@@ -236,6 +236,8 @@ export type RemoveCopyResult =
       reason: string
       /** Set when gamelib-safety refused (Phase 82, D-16); absent for Phase 80's own refusals. */
       safety?: { reason: RemovalReason; otherKey?: string }
+      /** quick 261203-7g0: set when a delete errored, so files may already be gone; absent for a guard refusal. */
+      deleteFailed?: true
     }
 
 /**
@@ -387,7 +389,8 @@ async function removeCopyViaRust(
     return {
       status: 'refused',
       source,
-      reason: typeof res.reason === 'string' ? res.reason : 'refused'
+      reason: typeof res.reason === 'string' ? res.reason : 'refused',
+      ...(res.deleteFailed === true ? { deleteFailed: true as const } : {})
     }
   }
   logInfo(

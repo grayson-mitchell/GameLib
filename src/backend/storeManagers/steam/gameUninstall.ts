@@ -558,6 +558,13 @@ async function removeNativeInstallDirectly(
       await pollUninstallOnce(steamGame.deps, steamGame.appId, 'native')
       return { stdout: '', stderr: '' }
     }
+    // quick 261203-7g0: a delete errored, so this is `failed`, not `refused` (which means nothing
+    // changed). The manifest is still there, so a retry finishes; settings and the record are kept.
+    if (result.deleteFailed) {
+      failure = `Failed to remove native install: ${result.reason} for appId ${steamGame.appId}`
+      logWarning(`SteamGame: ${failure}`, LogPrefix.Steam)
+      return await failUninstall(steamGame, failure)
+    }
     failure = `Refused to uninstall: ${result.reason} for appId ${steamGame.appId}`
     logWarning(`SteamGame: ${failure}`, LogPrefix.Steam)
     // Phase 82 (D-13/D-16): gamelib-safety's refusal gets the generic notice, which also settles the tile.

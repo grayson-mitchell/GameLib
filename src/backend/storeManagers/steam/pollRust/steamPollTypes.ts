@@ -86,7 +86,13 @@ export type RemoveCopyResult =
       bridgeBottle: string | null
     }
   | { status: 'absent'; source: AcfSource }
-  | { status: 'refused'; source: AcfSource; [field: string]: unknown }
+  | {
+      status: 'refused'
+      source: AcfSource
+      // Rust sends it on every refusal; true means a delete errored, so files may already be gone.
+      deleteFailed: boolean
+      [field: string]: unknown
+    }
 
 /** `steampoll_status` result. */
 export interface PollStatus {
