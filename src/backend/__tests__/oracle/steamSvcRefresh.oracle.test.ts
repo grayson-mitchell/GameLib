@@ -82,7 +82,7 @@ const MODE = steamSvcGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const REFRESH_FLOOR = 1
+export const REFRESH_FLOOR = 42
 
 const TOKEN = 'fake-refresh-token-0001'
 const STEAM_ID = '76561190000000001'
@@ -293,12 +293,12 @@ function parseAcf(text: string) {
 
 /**
  * The two `steamfiles_*` reads the installed maps make, answered from the seeded files. Returns
- * `undefined` for any other channel. `failScan` makes the scan reject (an unreadable library).
+ * `undefined` for any other channel. `failScan.remaining` scans reject (an unreadable library).
  */
 function steamFilesReply(
   channel: string,
   args: unknown[],
-  failScan: { value: boolean }
+  failScan: { remaining: number }
 ): unknown {
   const arg = args[0] as Record<string, unknown>
   if (channel === 'steamfiles_read_library_folders') {
@@ -313,7 +313,10 @@ function steamFilesReply(
     return { exists: true, parsed: true, readError: null, paths }
   }
   if (channel === 'steamfiles_scan_acfs') {
-    if (failScan.value) throw new Error('rustInvoke timed out')
+    if (failScan.remaining > 0) {
+      failScan.remaining--
+      throw new Error('rustInvoke timed out')
+    }
     const records: unknown[] = []
     const missingDirs: string[] = []
     for (const dir of arg.steamappsDirs as string[]) {
@@ -351,7 +354,7 @@ interface Ctx {
   nextRev(): number
   /** Seeds one library entry through the mirror, before the case runs. */
   metadata: ManagerDeps['stores']['steam']['steamMetadataStore']
-  failScan: { value: boolean }
+  failScan: { remaining: number }
   /** One `refresh(deps)` call, recorded as one step. */
   refresh(
     note?: string,
@@ -416,6 +419,107 @@ function ownerScripts(c: Ctx, opts: { needsReconcile?: string[] } = {}): void {
   }))
 }
 
+/** A credential logon refusal as the Rust session reports it. */
+const logonRejected = (kind: string, eresult?: number) => ({
+  ok: false,
+  refusal: 'logon-rejected',
+  logonFailure: { kind, ...(eresult === undefined ? {} : { eresult }) }
+})
+
+const BOTTLES_REL = 'Library/Application Support/CrossOver/Bottles'
+const bottleSteamappsRel = (bottle: string): string =>
+  `${BOTTLES_REL}/${bottle}/drive_c/Program Files (x86)/Steam/steamapps`
+const BOTTLE_CONF = '[Bottle]\n"WineArch" = "win64"\n'
+
+/** The Phase 17 bottle with one installed app. */
+const bottleFiles = (id: string): Record<string, string> => ({
+  [`${BOTTLES_REL}/GameLibSteam/cxbottle.conf`]: BOTTLE_CONF,
+  [`${bottleSteamappsRel('GameLibSteam')}/appmanifest_${id}.acf`]: acf(id)
+})
+
+/** One ready per-game bridge bottle with its app's ACF. */
+const bridgeFiles = (id: string): Record<string, string> => ({
+  [`${BOTTLES_REL}/GameLibSteamBridge-${id}/cxbottle.conf`]: BOTTLE_CONF,
+  [`${bottleSteamappsRel(`GameLibSteamBridge-${id}`)}/appmanifest_${id}.acf`]:
+    acf(id)
+})
+
+const NOT_A_FALLBACK_ENV = { GAMELIB_STEAM_MAC_PATH: 'off' }
+
+/** The signed-in CM Refresh body: session, owner, one refresh reply, one recorded step. */
+async function cmRefresh(
+  c: Ctx,
+  reply: unknown,
+  opts: { needsReconcile?: string[]; note?: string } = {}
+): Promise<GoldenStep> {
+  sessionScripts(c)
+  ownerScripts(c, opts)
+  c.script('steamcm_refresh', [reply])
+  const step = await c.refresh(opts.note)
+  c.assertDrained()
+  return step
+}
+
+/** Replaces `acquireAuthenticated` on the case's user with `lease` (a stub for a path no real lease reaches). */
+function stubLease(c: Ctx, client: unknown): void {
+  const real = c.deps.steamUser
+  const stub = new Proxy(real, {
+    get(target, prop) {
+      if (prop === 'acquireAuthenticated') {
+        return () =>
+          Promise.resolve({
+            ok: true,
+            client,
+            release: () => c.p.recordOutcome('release')
+          })
+      }
+      const value = Reflect.get(target, prop) as unknown
+      return typeof value === 'function'
+        ? (value as (...a: unknown[]) => unknown).bind(target)
+        : value
+    }
+  })
+  ;(c.deps as { steamUser: unknown }).steamUser = stub
+}
+
+const MAC_FALLBACK_REASONS = [
+  'not-macos',
+  'helper-missing',
+  'helper-failed',
+  'timeout',
+  'not-logged-on',
+  'account-mismatch',
+  'ambiguous-slot',
+  'parse',
+  'pics-failed'
+] as const
+
+/** A Mac Steam source that falls back to CM, then the CM Refresh that succeeds. */
+function macFallbackCase(
+  id: string,
+  first: unknown,
+  opts: { failScan?: number } = {}
+): RefreshCase {
+  return {
+    id,
+    tag: 'mac-steam-managed',
+    platform: 'darwin',
+    config: SIGNED_IN,
+    metadata: { '10': meta() },
+    library: [game('10')],
+    acfs: { '10': acf('10') },
+    grant: REFRESH_BUTTON,
+    async run(c) {
+      c.failScan.remaining = opts.failScan ?? 0
+      sessionScripts(c)
+      ownerScripts(c)
+      c.script('steamcm_refresh', [first, refreshOk([game('10'), game('20')])])
+      await c.refresh()
+      c.assertDrained()
+    }
+  }
+}
+
 function refreshCases(): RefreshCase[] {
   return [
     // The tracer: one granted CM Refresh over a fake profile with one native ACF.
@@ -428,15 +532,561 @@ function refreshCases(): RefreshCase[] {
       acfs: { '10': acf('10') },
       grant: REFRESH_BUTTON,
       async run(c) {
-        sessionScripts(c)
-        ownerScripts(c)
-        c.script('steamcm_refresh', [
+        await cmRefresh(
+          c,
           refreshOk([game('10'), game('20')], {
             '10': meta({ is_windows_native: true, metacritic_score: 88 })
+          })
+        )
+      }
+    },
+    // -- no logon: the deferral and the open session -------------------------------------------
+    {
+      id: 'refresh--deferred-no-grant-no-session',
+      tag: 'crash-boot-reconcile',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: null,
+      async run(c) {
+        ownerScripts(c)
+        c.script('steamcm_session_acquire_open', [{ ok: false }])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--open-session-reused',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: null,
+      async run(c) {
+        ownerScripts(c)
+        c.script('steamcm_session_acquire_open', [acquireOk(5)])
+        c.script('steamcm_licenses', [licensesOk([10])])
+        c.script('steamcm_session_release', [{ ok: true }])
+        c.script('steamcm_refresh', [refreshOk([game('10')])])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    // -- the grants ----------------------------------------------------------------------------
+    {
+      id: 'refresh--store-exit-acquires-user-refresh',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: 'steam-store-exit',
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10')]))
+      }
+    },
+    {
+      id: 'refresh--login-grant',
+      tag: 'sign-in',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: 'steam-login',
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10')]))
+      }
+    },
+    // -- refusals and failures -----------------------------------------------------------------
+    {
+      id: 'refresh--refused-client-not-ready',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [
+          new Rejects('rustInvoke timed out')
+        ])
+        ownerScripts(c)
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--refused-logon-rejected',
+      tag: 'sign-in',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [logonRejected('AccessDenied', 15)])
+        ownerScripts(c)
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--no-steamid',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        ownerScripts(c)
+        // No real lease has no SteamID: the held client is a stub.
+        stubLease(c, { steamID: null, licenses: [] })
+        await c.refresh()
+      }
+    },
+    {
+      id: 'refresh--not-a-rust-lease',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        ownerScripts(c)
+        // A client with a SteamID and no Rust lease id.
+        stubLease(c, {
+          steamID: { toString: () => STEAM_ID, getSteamID64: () => STEAM_ID },
+          licenses: []
+        })
+        await c.refresh()
+      }
+    },
+    {
+      id: 'refresh--owned-apps-failed',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        await cmRefresh(c, { ok: false, kind: 'ownedFailed' })
+      }
+    },
+    {
+      id: 'refresh--transport-failure',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        await cmRefresh(c, new Rejects('rustInvoke timed out'))
+      }
+    },
+    {
+      id: 'refresh--apply-throws-sync-failed',
+      tag: 'none',
+      config: SIGNED_IN,
+      metadata: { '10': meta() },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        sessionScripts(c)
+        ownerScripts(c)
+        c.p.scriptRust('steamlib_apply_refresh', () => {
+          throw new Error('steamlib apply refused')
+        })
+        c.script('steamcm_refresh', [
+          refreshOk([game('10')], {
+            '10': meta({ metacritic_score: 70 })
           })
         ])
         await c.refresh()
         c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--inputs-read-fails-sync-failed',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        c.failScan.remaining = Infinity
+        sessionScripts(c)
+        ownerScripts(c)
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    // -- what a Refresh applies ----------------------------------------------------------------
+    {
+      id: 'refresh--needs-reconcile-after-refresh',
+      tag: 'none',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10'), game('20'), game('30')]), {
+          needsReconcile: ['20', '30']
+        })
+      }
+    },
+    {
+      id: 'refresh--metadata-unchanged-applied',
+      tag: 'none',
+      config: SIGNED_IN,
+      metadata: { '10': meta({ is_windows_native: true }) },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        await cmRefresh(
+          c,
+          refreshOk([game('10')], {
+            '10': meta({ is_windows_native: true, metacritic_score: 91 })
+          })
+        )
+      }
+    },
+    {
+      id: 'refresh--metadata-changed-by-ts-before-apply-skipped',
+      tag: 'update-badge',
+      config: SIGNED_IN,
+      metadata: { '10': meta({ is_windows_native: true }) },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        sessionScripts(c)
+        ownerScripts(c)
+        // A TS writer (lazy enrichment, per-game capture) lands while the Rust op runs.
+        c.script('steamcm_refresh', [
+          () => {
+            c.metadata.set(
+              '10',
+              meta({ is_windows_native: true, mac_arch: '64' })
+            )
+            return refreshOk([game('10'), game('20')], {
+              '10': meta({ is_windows_native: true, metacritic_score: 91 }),
+              '20': meta({ metacritic_score: 60 })
+            })
+          }
+        ])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--metadata-rewritten-equal-still-applied',
+      tag: 'update-badge',
+      config: SIGNED_IN,
+      metadata: {
+        '10': meta({
+          is_windows_native: true,
+          extra: { reqs: [], genres: ['A'] }
+        })
+      },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        sessionScripts(c)
+        ownerScripts(c)
+        // The same value written again as a new object: the compare is deep, so it is not stale.
+        c.script('steamcm_refresh', [
+          () => {
+            c.metadata.set(
+              '10',
+              meta({
+                is_windows_native: true,
+                extra: { reqs: [], genres: ['A'] }
+              })
+            )
+            return refreshOk([game('10')], {
+              '10': meta({ is_windows_native: true, metacritic_score: 91 })
+            })
+          }
+        ])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--metadata-new-appid-applied',
+      tag: 'none',
+      config: SIGNED_IN,
+      metadata: { '10': meta() },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        await cmRefresh(
+          c,
+          refreshOk([game('10'), game('20')], {
+            '20': meta({ metacritic_score: 77 })
+          })
+        )
+      }
+    },
+    {
+      id: 'refresh--metadata-new-appid-written-by-ts-skipped',
+      tag: 'update-badge',
+      config: SIGNED_IN,
+      metadata: { '10': meta() },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        sessionScripts(c)
+        ownerScripts(c)
+        c.script('steamcm_refresh', [
+          () => {
+            c.metadata.set('20', meta({ is_mac_native: true }))
+            return refreshOk([game('10'), game('20')], {
+              '20': meta({ metacritic_score: 77 })
+            })
+          }
+        ])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    // -- the Mac Steam source ------------------------------------------------------------------
+    {
+      id: 'refresh--mac-steam-source-ok',
+      tag: 'mac-steam-managed',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      metadata: { '10': meta() },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        ownerScripts(c)
+        c.script('steamcm_refresh', [
+          refreshOk(
+            [game('10'), game('20')],
+            { '20': meta({ metacritic_score: 50 }) },
+            'macSteam'
+          )
+        ])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    ...MAC_FALLBACK_REASONS.map((reason) =>
+      macFallbackCase(`refresh--mac-steam-fallback-${reason}`, {
+        ok: false,
+        kind: 'macFallback',
+        reason
+      })
+    ),
+    macFallbackCase('refresh--mac-steam-fallback-without-reason', {
+      ok: false,
+      kind: 'macFallback'
+    }),
+    macFallbackCase('refresh--mac-steam-fallback-other-kind', {
+      ok: false,
+      kind: 'ownedFailed'
+    }),
+    macFallbackCase(
+      'refresh--mac-steam-fallback-transport',
+      new Rejects('rustInvoke timed out')
+    ),
+    {
+      ...macFallbackCase('refresh--mac-steam-fallback-inputs-read', {
+        ok: false,
+        kind: 'unused'
+      }),
+      // The first inputs read fails, so the macSteam call is never made; the CM path reads them again.
+      async run(c) {
+        c.failScan.remaining = 1
+        sessionScripts(c)
+        ownerScripts(c)
+        c.script('steamcm_refresh', [refreshOk([game('10'), game('20')])])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--mac-steam-no-persisted-steamid',
+      tag: 'mac-steam-managed',
+      platform: 'darwin',
+      // Signed in without a stored SteamID64: no Mac Steam attempt, straight to CM.
+      config: { isLoggedIn: true },
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10')]))
+      }
+    },
+    {
+      id: 'refresh--mac-steam-path-off',
+      tag: 'mac-steam-managed',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      env: NOT_A_FALLBACK_ENV,
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10')]))
+      }
+    },
+    {
+      id: 'refresh--mac-steam-no-grant-never-attempted',
+      tag: 'mac-steam-managed',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: null,
+      async run(c) {
+        ownerScripts(c)
+        c.script('steamcm_session_acquire_open', [{ ok: false }])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--mac-apply-failure-not-a-fallback',
+      tag: 'mac-steam-managed',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        ownerScripts(c)
+        c.p.scriptRust('steamlib_apply_refresh', () => {
+          throw new Error('steamlib apply refused')
+        })
+        c.script('steamcm_refresh', [refreshOk([game('10')], {}, 'macSteam')])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    // -- the install maps and the backfill -----------------------------------------------------
+    {
+      id: 'refresh--bridge-bottle-backfill',
+      tag: 'none',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      metadata: { '10': meta() },
+      library: [game('10')],
+      acfs: {},
+      files: bridgeFiles('10'),
+      grant: REFRESH_BUTTON,
+      env: NOT_A_FALLBACK_ENV,
+      async run(c) {
+        sessionScripts(c)
+        ownerScripts(c)
+        c.script('steamcm_product_info', [
+          {
+            ok: true,
+            result: {
+              apps: {
+                10: {
+                  appinfo: {
+                    config: {
+                      installdir: 'SyntheticGame10',
+                      launch: {
+                        0: {
+                          executable: 'game.exe',
+                          type: 'default',
+                          config: { oslist: 'windows' }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              packages: {},
+              unknownApps: [],
+              unknownPackages: []
+            }
+          }
+        ])
+        // The backfill writes app 10's metadata before the apply, so the Refresh's own update for 10 is stale.
+        c.script('steamcm_refresh', [
+          refreshOk([game('10'), game('20')], {
+            '10': meta({ metacritic_score: 99 })
+          })
+        ])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--bridge-bottle-backfill-fails-soft',
+      tag: 'none',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      metadata: { '10': meta() },
+      library: [game('10')],
+      files: bridgeFiles('10'),
+      grant: REFRESH_BUTTON,
+      env: NOT_A_FALLBACK_ENV,
+      async run(c) {
+        sessionScripts(c)
+        ownerScripts(c)
+        c.script('steamcm_product_info', [new Rejects('rustInvoke timed out')])
+        c.script('steamcm_refresh', [refreshOk([game('10')])])
+        await c.refresh()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'refresh--bottle-installed-map',
+      tag: 'none',
+      platform: 'darwin',
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      files: bottleFiles('20'),
+      grant: REFRESH_BUTTON,
+      env: NOT_A_FALLBACK_ENV,
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10'), game('20')]))
+      }
+    },
+    {
+      id: 'refresh--known-fix-mac32',
+      tag: 'none',
+      platform: 'darwin',
+      appleSilicon: true,
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10') },
+      files: {
+        'fixes/local/20-steam.json': '{"macArch":"32"}\n',
+        'fixes/local/30-steam.json': '{"launchArgs":["-windowed"]}\n'
+      },
+      grant: REFRESH_BUTTON,
+      env: NOT_A_FALLBACK_ENV,
+      async run(c) {
+        await cmRefresh(c, refreshOk([game('10'), game('20'), game('30')]))
+      }
+    },
+    {
+      id: 'refresh--install-in-flight',
+      tag: REFRESH_DURING_INSTALL,
+      config: SIGNED_IN,
+      library: [game('10')],
+      acfs: { '10': acf('10', { stateFlags: 1026, size: 524288 }) },
+      grant: REFRESH_BUTTON,
+      async run(c) {
+        // A native install of app 10 is running (its ACF is the 1026 handoff): the reconcile carries it.
+        c.deps.steamSession.gameSession.nativeInstallsInFlight.set('10', {
+          promise: new Promise(() => undefined),
+          aborted: false
+        })
+        await cmRefresh(c, refreshOk([game('10'), game('20')]), {
+          needsReconcile: ['10']
+        })
       }
     }
   ]
@@ -555,7 +1205,7 @@ async function runCase(c: RefreshCase): Promise<GoldenCase> {
           sendFrontendMessage: emit,
           rustInvoke: { requestRustInvoke: p.requestRustInvoke }
         })
-        const failScan = { value: false }
+        const failScan = { remaining: 0 }
         const requestRustInvoke = ((channel: string, args: unknown[]) => {
           const reply = steamFilesReply(channel, args, failScan)
           return reply === undefined
@@ -629,13 +1279,15 @@ async function runCase(c: RefreshCase): Promise<GoldenCase> {
                 ? JSON.parse(readFileSync(metadataFile(p.userData), 'utf8'))
                 : null
             })
-            // P-03: what runs between the refresh op and the apply is the backfill.
-            const from = step.rust.findIndex(
-              (r) => r.channel === 'steamcm_refresh'
-            )
+            // P-03: the backfill runs on the lease the Refresh holds, after its (last) `steamcm_refresh`
+            // and before the apply; a Mac Steam attempt that fell back to CM is not one.
             const to = step.rust.findIndex(
               (r) => r.channel === 'steamlib_apply_refresh'
             )
+            const from = step.rust
+              .slice(0, to < 0 ? 0 : to)
+              .map((r) => r.channel)
+              .lastIndexOf('steamcm_refresh')
             if (from >= 0 && to > from) {
               for (const r of step.rust.slice(from + 1, to)) {
                 r.leg = 'backfill'
@@ -685,11 +1337,13 @@ async function runCase(c: RefreshCase): Promise<GoldenCase> {
 describe('steam services oracle: refresh', () => {
   const cases = refreshCases()
   const retired = retiredCases(FAMILY, [], MODE)
+  const produced = new Map<string, GoldenCase>()
 
   it.each(
     cases.filter((c) => !retired.has(c.id)).map((c) => [c.id, c] as const)
   )('%s', async (_id, c) => {
     const golden = await runCase(c)
+    produced.set(c.id, golden)
     writeOrCompareGolden(FAMILY, c.id, golden, MODE)
   })
 
@@ -701,5 +1355,94 @@ describe('steam services oracle: refresh', () => {
 
   it('fails the floor guard on an empty case list', () => {
     expectEmptyCasesToFail(FAMILY, REFRESH_FLOOR)
+  })
+
+  describe('what the plan pins, asserted on the recorded cases', () => {
+    const only = (id: string): GoldenStep => {
+      const golden = produced.get(id)
+      if (!golden) throw new Error(`${id} was not recorded`)
+      expect(golden.steps).toHaveLength(1)
+      return golden.steps[0] as GoldenStep
+    }
+    const callsOn = (step: GoldenStep, channel: string) =>
+      step.rust.filter((r) => r.channel === channel)
+    const metadataOf = (step: GoldenStep): Record<string, unknown> =>
+      (step.result as { metadata: Record<string, unknown> }).metadata
+
+    it('the tracer emits syncing then idle and hands the op the native install and the allowlist', () => {
+      const step = only('refresh--granted-cm-one-native')
+      expect(
+        step.emits.map((e) => (e.args[0] as { status: string }).status)
+      ).toEqual(['syncing', 'idle'])
+      const args = callsOn(step, 'steamcm_refresh')[0]?.args[0] as {
+        installState: { native: Record<string, unknown> }
+        bridgeAllowlist: string[]
+      }
+      expect(Object.keys(args.installState.native)).toEqual(['10'])
+      expect(args.bridgeAllowlist).toEqual(SEED_IDS)
+    })
+
+    it('the metadata a TS writer changed before the apply is the one left behind (P-05)', () => {
+      const step = only('refresh--metadata-changed-by-ts-before-apply-skipped')
+      const ten = metadataOf(step)['10'] as Record<string, unknown>
+      expect(ten.mac_arch).toBe('64')
+      expect(ten.metacritic_score).toBeUndefined()
+      // An app the TS never touched is still applied.
+      expect(
+        (metadataOf(step)['20'] as Record<string, unknown>).metacritic_score
+      ).toBe(60)
+    })
+
+    it('an unchanged and a deep-equal rewritten entry are applied', () => {
+      for (const id of [
+        'refresh--metadata-unchanged-applied',
+        'refresh--metadata-rewritten-equal-still-applied'
+      ]) {
+        expect(
+          (metadataOf(only(id))['10'] as Record<string, unknown>)
+            .metacritic_score
+        ).toBe(91)
+      }
+    })
+
+    it('only the bridge backfill case holds a backfill leg, and only on a product info read', () => {
+      for (const [id, golden] of produced) {
+        const legs = golden.steps.flatMap((s) =>
+          s.rust.filter((r) => r.leg === 'backfill')
+        )
+        if (id.startsWith('refresh--bridge-bottle-backfill')) {
+          expect(legs.length).toBeGreaterThan(0)
+          expect(legs.every((r) => r.channel === 'steamcm_product_info')).toBe(
+            true
+          )
+        } else {
+          expect(legs).toEqual([])
+        }
+      }
+    })
+
+    it('the backfill runs before the apply', () => {
+      const channels = only('refresh--bridge-bottle-backfill').rust.map(
+        (r) => r.channel
+      )
+      expect(channels.indexOf('steamcm_product_info')).toBeGreaterThan(
+        channels.indexOf('steamcm_refresh')
+      )
+      expect(channels.indexOf('steamcm_product_info')).toBeLessThan(
+        channels.indexOf('steamlib_apply_refresh')
+      )
+    })
+
+    it('every case names a gate tag a person can read', () => {
+      const tags = new Set([...produced.values()].map((g) => g.tag))
+      for (const tag of [
+        'refresh-during-install',
+        'update-badge',
+        'crash-boot-reconcile',
+        'mac-steam-managed'
+      ]) {
+        expect(tags.has(tag as GateTag)).toBe(true)
+      }
+    })
   })
 })

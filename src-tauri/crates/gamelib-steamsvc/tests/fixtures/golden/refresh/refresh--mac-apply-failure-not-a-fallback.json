@@ -1,0 +1,193 @@
+{
+  "family": "refresh",
+  "case": "refresh--mac-apply-failure-not-a-fallback",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_10.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"10\"\n\t\"name\"\t\t\"Synthetic Game 10\"\n\t\"installdir\"\t\t\"SyntheticGame10\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"SizeOnDisk\"\t\t\"1048576\"\n\t\"buildid\"\t\t\"1001\"\n}\n",
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "refresh",
+      "input": {
+        "nativeSteamRoot": "<HOME>/Library/Application Support/Steam",
+        "bottleSteamappsRoot": null,
+        "readyBridgeBottles": [],
+        "bridgeSteamappsRoots": {},
+        "nativeInstallsInFlight": [],
+        "libraryAppIds": [
+          "10"
+        ]
+      },
+      "result": {
+        "exec": {
+          "rejected": "steamlib apply refused"
+        },
+        "metadata": null
+      },
+      "rust": [
+        {
+          "channel": "steamcm_refresh",
+          "args": [
+            {
+              "source": {
+                "kind": "macSteam",
+                "helperPath": "<HOME>/bin/steam-bridge-helper",
+                "steamId": "76561190000000001"
+              },
+              "metadata": {},
+              "previousGames": [
+                {
+                  "app_name": "10",
+                  "title": "Synthetic Game 10",
+                  "art_cover": "https://cdn.example/cover.jpg",
+                  "art_square": "https://cdn.example/square.jpg",
+                  "install": {},
+                  "is_installed": false,
+                  "canRunOffline": true,
+                  "runner": "steam"
+                }
+              ],
+              "installState": {
+                "native": {
+                  "10": {
+                    "installPath": "<HOME>/Library/Application Support/Steam/steamapps/common/SyntheticGame10",
+                    "installSize": "1 MiB",
+                    "buildid": "1001"
+                  }
+                },
+                "incomplete": []
+              },
+              "bridgeAllowlist": [
+                "220",
+                "730"
+              ],
+              "knownFixMac32": [],
+              "isMac": true
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": {
+              "games": [
+                {
+                  "app_name": "10",
+                  "title": "Synthetic Game 10",
+                  "art_cover": "https://cdn.example/cover.jpg",
+                  "art_square": "https://cdn.example/square.jpg",
+                  "install": {},
+                  "is_installed": false,
+                  "canRunOffline": true,
+                  "runner": "steam"
+                }
+              ],
+              "metadataUpdates": {},
+              "ownedCount": 1,
+              "demoCount": 0,
+              "demosFailed": false,
+              "capture": {
+                "platforms": {
+                  "scoped": 0,
+                  "captured": 0,
+                  "skipped": 0,
+                  "failed": false
+                },
+                "metacritic": {
+                  "scoped": 0,
+                  "captured": 0,
+                  "skipped": 0,
+                  "failed": false
+                },
+                "anonCount": 0,
+                "heldCount": 0
+              },
+              "enrich": {
+                "attempted": 0,
+                "enriched": 0,
+                "delisted": 0,
+                "failed": 0,
+                "rateLimited": false,
+                "budgetHit": false,
+                "notReached": []
+              },
+              "source": "macSteam"
+            }
+          }
+        },
+        {
+          "channel": "steamlib_apply_refresh",
+          "args": [
+            {
+              "entries": [
+                {
+                  "app_name": "10",
+                  "title": "Synthetic Game 10",
+                  "art_cover": "https://cdn.example/cover.jpg",
+                  "art_square": "https://cdn.example/square.jpg",
+                  "install": {},
+                  "is_installed": false,
+                  "canRunOffline": true,
+                  "runner": "steam"
+                }
+              ],
+              "syncedAtMs": 1795953600000
+            }
+          ],
+          "leg": "main",
+          "reject": "steamlib apply refused"
+        }
+      ],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamSyncStatus",
+          "args": [
+            {
+              "status": "syncing"
+            }
+          ]
+        },
+        {
+          "channel": "steamSyncStatus",
+          "args": [
+            {
+              "status": "failed",
+              "reason": "sync-failed"
+            }
+          ]
+        }
+      ],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}
