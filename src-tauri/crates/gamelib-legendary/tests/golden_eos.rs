@@ -1,0 +1,908 @@
+//! The Rust replay of `golden/eos` (91-10 recorded 53 cases from the real `eos_overlay.ts` over the scripted legendary
+//! runner and its abort hook, on macOS, Windows and Linux, D-13, D-06).
+//!
+//! A case names an optional seed, `golden/eos/seed/<seed>/`, a synthetic legendary config tree, files to write into the
+//! profile (`input.setupFiles`), the per-game settings of the capture title (`input.gameSettings`) and the runner's script.
+//! The replay copies the seed under a disposable profile and builds a context over it for the platform the case names,
+//! with a `ScriptedRunner` (wrapped so each run's answer and the overlay's download size are observed), a scripted
+//! per-game settings seam, a recording renderer emitter, a recording sidecar UI and a recording log sink. It runs the
+//! one call the golden lists through `dispatch_sync` and compares what the TS recorded: the result, every runner call
+//! (argv, env, abort id, log message prefix, whether it observes), the abort flag and error of each run, the ids
+//! aborted, the renderer's messages, the progress frames, the log lines, the library state and the overlay's size.
+//!
+//! `golden/eos/deltas.json` names the differences:
+//! - `eos-bus-events-are-sidecar-frames`: as in `golden/flows`, each backend bus `progressUpdate-<app>` is one
+//!   `legendaryProgress` frame to the sidecar, and the bus `gameStatusUpdate` is not sent;
+//! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a game with no `wineVersion`) the op answers
+//!   `<op>:failed`;
+//! - `eos-prefix-from-the-settings-seam`: the Linux prefix lookup reads the settings through the context's
+//!   `GameSettingsSource` (D-07), not `getGame(app).getSettings()`.
+//!
+//! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use gamelib_core::clock::SystemClock;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::testing::{RecordingEmitter, RecordingUi, UiEvent};
+use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+use gamelib_info::http::ReqwestHttp;
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_legendary::ctx::{
+    GameWineSettings, LegendaryCtx, LegendaryPaths, Platform, ProgressStates,
+};
+use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::runner::{LegendaryRunner, SeamFuture};
+use gamelib_legendary::testing::{
+    golden_cases, golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation,
+    Pipe as TranscriptPipe, RunnerScriptStep, ScriptedGameSettings, ScriptedRunner, Transcript,
+};
+use gamelib_log::{Level, Prefix, TargetBatch};
+use gamelib_store::host::StoreHost;
+use gamelib_testutil::FakeHome;
+use gamelib_wine::ctx::WineCtx;
+use serde_json::{json, Value};
+
+const SLICE: &str = "eos";
+/// The cases the committed `MANIFEST.json` counts (the TS oracle holds the same constant).
+const EOS_FLOOR: usize = 53;
+/// The capture title whose Wine prefix a per-game case asks about.
+const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+/// `eosOverlayAppName`: the abort id of every overlay run.
+const OVERLAY: &str = "98bc04bc842e4906993fd6d6644ffb8d";
+const TRACER: &str = "eos--install--macos-fresh";
+
+// ---------------------------------------------------------------------------------------------------------
+// The rig
+// ---------------------------------------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Recorder {
+    lines: Mutex<Vec<(Level, Prefix, String)>>,
+}
+
+impl LaunchLogSink for Recorder {
+    fn stamp(&self) -> (u64, i32) {
+        (0, 0)
+    }
+    fn submit(&self, _batches: Vec<TargetBatch>) {}
+    fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+        self.lines
+            .lock()
+            .unwrap()
+            .push((level, prefix, msg.to_string()));
+    }
+}
+
+/// The scripted runner, watched: each run's abort flag and error text, the overlay's download size and the number of
+/// ids aborted when each run began, and the file a stand-in legendary leaves once a `status` run ends.
+struct Observing {
+    inner: Arc<ScriptedRunner>,
+    progress: ProgressStates,
+    results: Mutex<Vec<(bool, Option<String>)>>,
+    sizes_at_run: Mutex<Vec<Option<f64>>>,
+    aborts_at_run: Mutex<Vec<usize>>,
+    /// Written when a `status` run ends: the real legendary writes `overlay_version.json` for a signed-in account.
+    writes_after_status: Vec<(PathBuf, String)>,
+}
+
+impl LegendaryRunner for Observing {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            let size = self
+                .progress
+                .lock()
+                .unwrap()
+                .get(OVERLAY)
+                .and_then(|state| state.current_download_size());
+            self.sizes_at_run.lock().unwrap().push(size);
+            self.aborts_at_run
+                .lock()
+                .unwrap()
+                .push(self.inner.aborted_ids().len());
+            let is_status = args.command_parts.first().map(String::as_str) == Some("status");
+            let result = self.inner.run(args, host, sink).await;
+            self.results
+                .lock()
+                .unwrap()
+                .push((result.abort == Some(true), result.error.clone()));
+            if is_status {
+                for (path, text) in &self.writes_after_status {
+                    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    std::fs::write(path, text).unwrap();
+                }
+            }
+            result
+        })
+    }
+
+    fn abort_run(&self, launch: &LaunchCtx, abort_id: &str) -> bool {
+        self.inner.abort_run(launch, abort_id)
+    }
+}
+
+fn launch_ctx(
+    root: &Path,
+    platform: &str,
+    recorder: Arc<Recorder>,
+    emitter: Arc<RecordingEmitter>,
+    ui: Arc<RecordingUi>,
+) -> Arc<LaunchCtx> {
+    let (engine_platform, info_platform) = match platform {
+        "windows" => (EnginePlatform::Windows, InfoPlatform::Windows),
+        "linux" => (EnginePlatform::Linux, InfoPlatform::Linux),
+        _ => (EnginePlatform::Mac, InfoPlatform::Mac),
+    };
+    let engine = Arc::new(
+        EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            engine_platform,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.join("userData"),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_online(true)
+        .with_emitter(emitter)
+        .with_ui(ui),
+    );
+    let knownfix = Arc::new(KnownFixCtx::new(
+        engine.clone(),
+        None,
+        "https://relay.test",
+        "1.2.3",
+    ));
+    let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+    let info = Arc::new(InfoCtx::new(
+        Arc::new(StoreHost::new()),
+        Arc::new(SystemClock),
+        info_platform,
+        InfoPaths {
+            app_folder: root.to_path_buf(),
+            user_data: root.join("userData"),
+            temp: root.join("temp"),
+            public_dir: None,
+        },
+        "0.0.0".to_string(),
+        Shutdown::new(),
+        Arc::new(ReqwestHttp::new()),
+    ));
+    Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(recorder))
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+struct Rig {
+    _home: FakeHome,
+    root: PathBuf,
+    ctx: LegendaryCtx,
+    recorder: Arc<Recorder>,
+    scripted: Arc<ScriptedRunner>,
+    observing: Arc<Observing>,
+    emitter: Arc<RecordingEmitter>,
+    ui: Arc<RecordingUi>,
+}
+
+impl Rig {
+    /// A golden placeholder as a real path text. The default install location is the one the context derives.
+    fn expand(&self, text: &str) -> String {
+        text.replace(
+            "<TOOLS>/eos_overlay",
+            &self.ctx.paths.default_eos_overlay_dir.to_string_lossy(),
+        )
+        .replace("<HOME>", &self.root.join("home").to_string_lossy())
+        .replace("<TOOLS>", &self.root.join("tools").to_string_lossy())
+        .replace("<CONFIG>", &self.ctx.paths.config_dir.to_string_lossy())
+    }
+
+    /// [`Rig::expand`] over every string of a JSON value.
+    fn expand_value(&self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(self.expand(text)),
+            Value::Array(items) => {
+                Value::Array(items.iter().map(|i| self.expand_value(i)).collect())
+            }
+            Value::Object(fields) => Value::Object(
+                fields
+                    .iter()
+                    .map(|(k, v)| (k.clone(), self.expand_value(v)))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// A golden placeholder inside the text of a JSON file: a path with a backslash must stay valid JSON.
+    fn expand_in_json_text(&self, text: &str) -> String {
+        let escaped = |real: String| {
+            let quoted = serde_json::to_string(&real).unwrap();
+            quoted[1..quoted.len() - 1].to_string()
+        };
+        text.replace(
+            "<TOOLS>/eos_overlay",
+            &escaped(
+                self.ctx
+                    .paths
+                    .default_eos_overlay_dir
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+        )
+        .replace(
+            "<HOME>",
+            &escaped(self.root.join("home").to_string_lossy().into_owned()),
+        )
+        .replace(
+            "<TOOLS>",
+            &escaped(self.root.join("tools").to_string_lossy().into_owned()),
+        )
+        .replace(
+            "<CONFIG>",
+            &escaped(self.ctx.paths.config_dir.to_string_lossy().into_owned()),
+        )
+    }
+}
+
+fn exit_of(value: &Value) -> Value {
+    json!({ "code": value["code"], "signal": value["signal"] })
+}
+
+/// How a step of the golden's script answers: `status` by subcommand, the two install runs by their exact argv (so the
+/// probe and the `-y` run cannot be swapped), the other overlay actions by subcommand.
+fn step_of(step: &Value, default_path: &str) -> RunnerScriptStep {
+    let desc = step["step"].as_str().expect("a step's description");
+    let mut out = if desc.starts_with("status") {
+        RunnerScriptStep::for_subcommand("status", "x")
+    } else if desc.starts_with("eos-overlay install --path <default>, no -y") {
+        RunnerScriptStep::new(&["eos-overlay", "install", "--path", default_path], "x")
+    } else if desc.starts_with("eos-overlay install -y --path <default>") {
+        RunnerScriptStep::new(
+            &["eos-overlay", "install", "-y", "--path", default_path],
+            "x",
+        )
+    } else {
+        RunnerScriptStep::for_subcommand("eos-overlay", "x")
+    };
+    out = match &step["transcript"] {
+        Value::String(name) => {
+            out.transcript = name.clone();
+            out
+        }
+        Value::Object(inline) => {
+            let chunks = inline["chunks"]
+                .as_array()
+                .expect("an inline transcript's chunks")
+                .iter()
+                .map(|c| Chunk {
+                    pipe: match c["pipe"].as_str() {
+                        Some("stdout") => TranscriptPipe::Stdout,
+                        _ => TranscriptPipe::Stderr,
+                    },
+                    text: c["text"].as_str().unwrap_or("").to_string(),
+                })
+                .collect();
+            out.with_inline(Transcript {
+                case_id: inline["caseId"].as_str().unwrap_or("inline").to_string(),
+                chunks,
+                meta: json!({ "source": inline["source"], "exit": exit_of(&inline["exit"]) }),
+            })
+        }
+        other => panic!("a transcript of {other}"),
+    };
+    out.fragmented(match step["fragment"].as_str() {
+        Some("whole") => Fragmentation::Whole,
+        Some("line") => Fragmentation::Line,
+        Some("split-mid-line") => Fragmentation::SplitMidLine,
+        _ => Fragmentation::Recorded,
+    })
+}
+
+/// A rig over the case's seed, files and settings. `hold_install` holds the `-y` install run after its first piece,
+/// so a cancel from the renderer lands while that run is delivering.
+fn build_rig(top: &Value, hold_install: bool) -> Rig {
+    let input = &top["input"];
+    let platform = top["platform"].as_str().expect("a platform");
+    let home = FakeHome::new("legendary-eos-");
+    let root = home.root().to_path_buf();
+    std::fs::write(
+        root.join("config.json"),
+        json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+            .to_string(),
+    )
+    .unwrap();
+
+    let recorder = Arc::new(Recorder::default());
+    let emitter = Arc::new(RecordingEmitter::new());
+    let ui = Arc::new(RecordingUi::new());
+    let paths = LegendaryPaths::derive(&root, &root.join("tools"), None);
+    let default_path = paths.default_eos_overlay_dir.to_string_lossy().into_owned();
+    let script: Vec<RunnerScriptStep> = input["runnerScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|step| {
+            let step = step_of(step, &default_path);
+            if hold_install
+                && step
+                    .argv
+                    .as_ref()
+                    .is_some_and(|a| a.contains(&"-y".to_string()))
+            {
+                step.held_after_first_piece()
+            } else {
+                step
+            }
+        })
+        .collect();
+    let scripted = ScriptedRunner::new(
+        script,
+        vec![(
+            paths.config_dir.to_string_lossy().into_owned(),
+            "<CONFIG>".to_string(),
+        )],
+    );
+
+    let launch = launch_ctx(
+        &root,
+        platform,
+        recorder.clone(),
+        emitter.clone(),
+        ui.clone(),
+    );
+    let mut writes = Vec::new();
+    for (path, text) in top
+        .get("legendaryWrites")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        writes.push((
+            PathBuf::from(path.replace("<CONFIG>", &paths.config_dir.to_string_lossy())),
+            text.as_str().expect("a written text").to_string(),
+        ));
+    }
+    let base = LegendaryCtx::new(
+        launch,
+        paths,
+        match platform {
+            "windows" => Platform::Windows,
+            "linux" => Platform::Linux,
+            _ => Platform::Mac,
+        },
+        false,
+    );
+    let observing = Arc::new(Observing {
+        inner: scripted.clone(),
+        progress: base.progress().clone(),
+        results: Mutex::new(Vec::new()),
+        sizes_at_run: Mutex::new(Vec::new()),
+        aborts_at_run: Mutex::new(Vec::new()),
+        writes_after_status: writes,
+    });
+    let mut ctx = base.with_runner(observing.clone());
+
+    let mut rig = Rig {
+        _home: home,
+        root,
+        ctx: ctx.clone(),
+        recorder,
+        scripted,
+        observing,
+        emitter,
+        ui,
+    };
+
+    // The per-game settings of the capture title, through the seam (D-07).
+    let mut settings = ScriptedGameSettings::new();
+    if let Some(game) = input["gameSettings"].as_object() {
+        let wine_prefix = game
+            .get("winePrefix")
+            .and_then(Value::as_str)
+            .map(|p| rig.expand(p));
+        let proton = game
+            .get("wineVersion")
+            .and_then(Value::as_object)
+            .map(|v| v.get("type").and_then(Value::as_str) == Some("proton"));
+        settings = settings.with(
+            APP,
+            GameWineSettings {
+                wine_prefix,
+                proton,
+            },
+        );
+    }
+    ctx = ctx.with_game_settings(Arc::new(settings));
+    rig.ctx = ctx;
+
+    if let Some(seed) = top["seed"].as_str() {
+        let seed_dir = golden_dir(SLICE).join("seed").join(seed);
+        assert!(seed_dir.is_dir(), "no seed {seed}");
+        copy_tree(&seed_dir, &rig.ctx.paths.config_dir);
+    }
+    for (path, text) in input["setupFiles"].as_object().into_iter().flatten() {
+        let target = PathBuf::from(rig.expand(path));
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(
+            &target,
+            rig.expand_in_json_text(text.as_str().expect("a file's text")),
+        )
+        .unwrap();
+    }
+    gamelib_legendary::library::init(&rig.ctx);
+    rig
+}
+
+fn host() -> Value {
+    json!({ "env": {}, "path": "" })
+}
+
+fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
+    if condition {
+        Ok(())
+    } else {
+        Err(what())
+    }
+}
+
+fn level_name(level: Level) -> &'static str {
+    match level {
+        Level::Debug => "debug",
+        Level::Info => "info",
+        Level::Warning => "warning",
+        Level::Error => "error",
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The call a case makes
+// ---------------------------------------------------------------------------------------------------------
+
+/// The op and arguments of the golden's call label (`install()`).
+fn parse_label(label: &str) -> Result<(&'static str, Vec<Value>), String> {
+    match label {
+        "install()" => Ok(("legendary_eos_install", vec![host()])),
+        other => Err(format!("a call this replay does not know: {other}")),
+    }
+}
+
+/// One golden case against the Rust ops.
+fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
+    check(golden["case"] == id, || {
+        "the case field is not its id".to_string()
+    })?;
+    const KNOWN_KEYS: [&str; 18] = [
+        "case",
+        "op",
+        "seed",
+        "platform",
+        "input",
+        "meta",
+        "calls",
+        "runnerCalls",
+        "rustInvocations",
+        "storeWrites",
+        "frontend",
+        "bus",
+        "logs",
+        "state",
+        "runnerResults",
+        "abortCalls",
+        "overlayGame",
+        "legendaryWrites",
+    ];
+    for key in golden
+        .as_object()
+        .ok_or("the case is not an object")?
+        .keys()
+    {
+        check(KNOWN_KEYS.contains(&key.as_str()), || {
+            format!("the golden has a facet this replay does not compare: {key}")
+        })?;
+    }
+    check(
+        golden["rustInvocations"] == json!([]) && golden["storeWrites"] == json!([]),
+        || "the golden records a rust invocation or a store write".to_string(),
+    )?;
+
+    let calls = golden["calls"].as_array().ok_or("no calls")?;
+    check(calls.len() == 1, || {
+        format!("{} calls, the replay runs one", calls.len())
+    })?;
+    let label = calls[0]["call"].as_str().ok_or("a call's label")?;
+    let (op, args) = parse_label(label)?;
+
+    // A cancel from the renderer during the `-y` run: the golden's second run was ended and two ids were aborted.
+    let cancelled_mid_install = op == "legendary_eos_install"
+        && golden["abortCalls"]
+            .as_array()
+            .is_some_and(|a| a.len() == 2)
+        && golden["runnerResults"][1]["abort"] == true;
+    let rig = build_rig(golden, cancelled_mid_install);
+
+    let outcome = if cancelled_mid_install {
+        // Waits for the `-y` run to be held mid-delivery, then cancels it as the renderer does.
+        std::thread::scope(|scope| {
+            let canceller = scope.spawn(|| {
+                let started = std::time::Instant::now();
+                while rig.scripted.held_runs() == 0 {
+                    assert!(
+                        started.elapsed() < std::time::Duration::from_secs(20),
+                        "the install run was never held"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                rig.scripted.abort(OVERLAY);
+            });
+            let outcome = dispatch_sync(op, &args, &rig.ctx);
+            canceller.join().unwrap();
+            outcome
+        })
+    } else {
+        dispatch_sync(op, &args, &rig.ctx)
+    };
+
+    // The result. A TS exception is `<op>:failed` (`eos-thrown-is-failed`).
+    let want = match calls[0].get("threw") {
+        Some(_) => Err(format!("{op}:failed")),
+        None => Ok(rig.expand_value(calls[0].get("result").unwrap_or(&Value::Null))),
+    };
+    check(outcome == want, || {
+        format!("{label}: Rust answered {outcome:?}, golden {want:?}")
+    })?;
+
+    // Every call the runner saw, in order, in the shape the TS recorded; and every scripted step used.
+    check(rig.scripted.misses().is_empty(), || {
+        format!("unscripted runner calls: {:?}", rig.scripted.misses())
+    })?;
+    check(rig.scripted.unconsumed().is_empty(), || {
+        format!("unconsumed script steps: {:?}", rig.scripted.unconsumed())
+    })?;
+    // The env keeps its `<CONFIG>` placeholder (the scripted runner records it so); only the argv names real paths.
+    let mut want_calls = golden["runnerCalls"].clone();
+    for call in want_calls.as_array_mut().into_iter().flatten() {
+        call["commandParts"] = rig.expand_value(&call["commandParts"]);
+    }
+    let got_calls = Value::Array(rig.scripted.calls());
+    check(got_calls == want_calls, || {
+        format!("runner calls differ.\nRust:   {got_calls}\ngolden: {want_calls}")
+    })?;
+
+    // What each run answered (the abort flag and the error text the flows read) and the ids aborted.
+    let got_results = Value::Array(
+        rig.observing
+            .results
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(abort, error)| json!({ "abort": abort, "error": error }))
+            .collect(),
+    );
+    check(got_results == golden["runnerResults"], || {
+        format!(
+            "run results differ.\nRust:   {got_results}\ngolden: {}",
+            golden["runnerResults"]
+        )
+    })?;
+    let want_aborts = golden.get("abortCalls").cloned().unwrap_or(json!([]));
+    let got_aborts = json!(rig.scripted.aborted_ids());
+    check(got_aborts == want_aborts, || {
+        format!("aborted ids differ.\nRust:   {got_aborts}\ngolden: {want_aborts}")
+    })?;
+
+    // What the renderer was sent.
+    let want_frontend = golden["frontend"].as_array().ok_or("no frontend")?.clone();
+    let got_frontend: Vec<Value> = rig
+        .emitter
+        .pushed()
+        .into_iter()
+        .map(|(channel, args)| {
+            assert_eq!(args.len(), 1, "a message carries one payload");
+            json!({ "channel": channel, "payload": args[0] })
+        })
+        .collect();
+    check(got_frontend == want_frontend, || {
+        format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
+    })?;
+
+    // The bus emits `progressUpdate-<app>` are the `legendaryProgress` frames, one to one; the bus
+    // `gameStatusUpdate` entries repeat the renderer's and are not sent (`eos-bus-events-are-sidecar-frames`).
+    let bus = golden["bus"].as_array().ok_or("no bus")?;
+    let bus_statuses: Vec<&Value> = bus
+        .iter()
+        .filter(|m| m["channel"] == "gameStatusUpdate")
+        .map(|m| &m["payload"])
+        .collect();
+    let frontend_statuses: Vec<&Value> = want_frontend
+        .iter()
+        .filter(|m| m["channel"] == "gameStatusUpdate")
+        .map(|m| &m["payload"])
+        .collect();
+    check(bus_statuses == frontend_statuses, || {
+        "the golden's bus gameStatusUpdate entries differ from the renderer's".to_string()
+    })?;
+    let want_frames: Vec<UiEvent> = bus
+        .iter()
+        .filter(|m| {
+            m["channel"]
+                .as_str()
+                .is_some_and(|c| c.starts_with("progressUpdate-"))
+        })
+        .map(|m| UiEvent::SendToSidecar {
+            channel: "legendaryProgress".to_string(),
+            args: vec![m["payload"].clone()],
+        })
+        .collect();
+    let got_frames = rig.ui.events();
+    check(got_frames == want_frames, || {
+        format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
+    })?;
+    let progress_updates = got_frontend
+        .iter()
+        .filter(|m| m["channel"] == "progressUpdate")
+        .count();
+    check(progress_updates == got_frames.len(), || {
+        format!(
+            "{progress_updates} progressUpdate messages but {} frames",
+            got_frames.len()
+        )
+    })?;
+
+    // The log lines, in order; none names a path (Prohibition 1).
+    let want_logs = golden["logs"].as_array().ok_or("no logs")?;
+    let got_logs = rig.recorder.lines.lock().unwrap().clone();
+    check(want_logs.len() == got_logs.len(), || {
+        format!(
+            "{} log lines, golden has {}: {got_logs:?}",
+            got_logs.len(),
+            want_logs.len()
+        )
+    })?;
+    let root_text = rig.root.to_string_lossy().into_owned();
+    for (want, (level, prefix, text)) in want_logs.iter().zip(&got_logs) {
+        let want_text = want["text"].as_str().ok_or("a log's text")?;
+        check(
+            want["level"] == level_name(*level)
+                && want["prefix"].as_str().unwrap_or("") == prefix.as_str()
+                && text == want_text,
+            || format!("log {text:?} at {level:?} ({prefix:?}), golden {want_text:?}"),
+        )?;
+        check(!text.contains(&root_text), || {
+            format!("a log line names a path: {text:?}")
+        })?;
+    }
+
+    // The library state (the overlay has no game info of its own).
+    let got_state = state_snapshot(&rig.ctx).to_value();
+    check(got_state == golden["state"], || {
+        format!(
+            "state differs.\nRust:   {got_state}\ngolden: {}",
+            golden["state"]
+        )
+    })?;
+
+    // The size the install set on the overlay's progress state, and what the `-y` run left there.
+    if let Some(game) = golden.get("overlayGame") {
+        let sizes = rig.observing.sizes_at_run.lock().unwrap().clone();
+        check(sizes.len() == 2 && sizes[0].is_none(), || {
+            format!("the overlay's size before the probe or the run count: {sizes:?}")
+        })?;
+        let set: Vec<f64> = sizes[1].into_iter().collect();
+        let want_set: Vec<f64> = game["setCurrentDownloadSizeCalls"]
+            .as_array()
+            .ok_or("setCurrentDownloadSizeCalls")?
+            .iter()
+            .map(|n| n.as_f64().ok_or("a size"))
+            .collect::<Result<_, _>>()?;
+        check(set == want_set, || {
+            format!("the size set on the overlay was {set:?}, golden {want_set:?}")
+        })?;
+        if let Some(want_final) = game.get("currentDownloadSize") {
+            let got_final = rig
+                .ctx
+                .progress()
+                .lock()
+                .unwrap()
+                .get(OVERLAY)
+                .and_then(|state| state.current_download_size());
+            check(got_final == want_final.as_f64(), || {
+                format!("the overlay's size after the run is {got_final:?}, golden {want_final}")
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn install_cases() -> Vec<(String, Value)> {
+    golden_cases(SLICE)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("eos--install--"))
+        .collect()
+}
+
+#[test]
+fn the_tracer_install_runs_the_probe_aborted_from_its_sink_then_the_install() {
+    let (id, golden) = golden_cases(SLICE)
+        .into_iter()
+        .find(|(name, _)| name == TRACER)
+        .expect("the tracer case is committed");
+    replay_case(&id, &golden).unwrap_or_else(|e| panic!("{id}: {e}"));
+
+    // Exactly one abort, with the overlay's app name, and it landed before the `-y` run began.
+    let top = &golden;
+    let rig = build_rig(top, false);
+    let (op, args) = parse_label("install()").unwrap();
+    dispatch_sync(op, &args, &rig.ctx).unwrap();
+    assert_eq!(rig.scripted.aborted_ids(), vec![OVERLAY.to_string()]);
+    assert_eq!(*rig.observing.aborts_at_run.lock().unwrap(), vec![0, 1]);
+    let calls = rig.scripted.calls();
+    assert_eq!(calls.len(), 2);
+    assert!(!calls[0]["commandParts"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("-y")));
+    assert!(calls[1]["commandParts"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("-y")));
+    // The probe is the only run that was ended from a sink; the install ran to its end.
+    let results = rig.observing.results.lock().unwrap().clone();
+    assert_eq!(results, vec![(true, None), (false, None)]);
+}
+
+#[test]
+fn every_install_case_replays() {
+    let cases = install_cases();
+    assert!(
+        cases.len() >= 7,
+        "{} install cases, the oracle recorded 7",
+        cases.len()
+    );
+    for (id, golden) in &cases {
+        replay_case(id, golden).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+}
+
+#[test]
+fn the_floor_equals_the_manifest() {
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(floor, EOS_FLOOR, "MANIFEST floor");
+    assert_eq!(count, EOS_FLOOR, "MANIFEST count");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The comparison can fail (82 D-05)
+// ---------------------------------------------------------------------------------------------------------
+
+/// `golden` with the value at `path` (object keys and array indices) replaced, or added when the last key is absent.
+fn planted(golden: &Value, path: &[&str], with: Value) -> Value {
+    let mut edited = golden.clone();
+    let (last, parents) = path.split_last().expect("a path");
+    let mut at = &mut edited;
+    for step in parents {
+        at = match step.parse::<usize>() {
+            Ok(index) => at.get_mut(index),
+            Err(_) => at.get_mut(*step),
+        }
+        .unwrap_or_else(|| panic!("no {step} in the golden at {path:?}"));
+    }
+    match last.parse::<usize>() {
+        Ok(index) => *at.get_mut(index).expect("an index of the golden") = with,
+        Err(_) => {
+            at.as_object_mut()
+                .expect("an object of the golden")
+                .insert((*last).to_string(), with);
+        }
+    }
+    edited
+}
+
+fn golden_named(id: &str) -> Value {
+    golden_cases(SLICE)
+        .into_iter()
+        .find(|(name, _)| name == id)
+        .unwrap_or_else(|| panic!("no case {id}"))
+        .1
+}
+
+#[test]
+fn a_planted_mismatch_in_any_part_of_the_install_tracer_fails_the_replay() {
+    let golden = golden_named(TRACER);
+    assert_eq!(replay_case(TRACER, &golden), Ok(()));
+    let edits: Vec<(&str, Vec<&str>, Value)> = vec![
+        ("the answer", vec!["calls", "0", "result"], json!("oops")),
+        (
+            "the probe's argv",
+            vec!["runnerCalls", "0", "commandParts", "1"],
+            json!("update"),
+        ),
+        (
+            "the install's argv (-y)",
+            vec!["runnerCalls", "1", "commandParts", "2"],
+            json!("--path"),
+        ),
+        (
+            "the probe's abort id",
+            vec!["runnerCalls", "0", "abortId"],
+            json!("other"),
+        ),
+        (
+            "a log message prefix",
+            vec!["runnerCalls", "1", "logMessagePrefix"],
+            json!("Installing"),
+        ),
+        (
+            "whether the probe observes",
+            vec!["runnerCalls", "0", "observes"],
+            json!(false),
+        ),
+        (
+            "the probe's abort flag",
+            vec!["runnerResults", "0", "abort"],
+            json!(false),
+        ),
+        (
+            "the ids aborted",
+            vec!["abortCalls"],
+            json!([OVERLAY, OVERLAY]),
+        ),
+        (
+            "the first status message",
+            vec!["frontend", "0", "payload", "status"],
+            json!("updating"),
+        ),
+        (
+            "a progress payload",
+            vec!["frontend", "1", "payload", "progress", "percent"],
+            json!(4.04),
+        ),
+        (
+            "a bus payload (the frame)",
+            vec!["bus", "1", "payload", "progress", "eta"],
+            json!("00:00:12"),
+        ),
+        ("a log line", vec!["logs", "2", "text"], json!("Progress")),
+        (
+            "the size set on the overlay",
+            vec!["overlayGame", "setCurrentDownloadSizeCalls", "0"],
+            json!(247),
+        ),
+        (
+            "the size the run left",
+            vec!["overlayGame", "currentDownloadSize"],
+            json!(258998272),
+        ),
+        ("the library state", vec!["state", "allGames"], json!(["x"])),
+    ];
+    for (what, path, with) in edits {
+        let edited = planted(&golden, &path, with);
+        assert!(
+            replay_case(TRACER, &edited).is_err(),
+            "a planted mismatch in {what} was not seen"
+        );
+    }
+}

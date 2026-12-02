@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::process::Pipe as CorePipe;
+use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_store::json::{Json, Obj};
 use serde_json::{json, Value};
 
-use crate::ctx::{LegendaryCtx, ThirdPartyInstaller};
+use crate::ctx::{GameSettingsSource, GameWineSettings, LegendaryCtx, ThirdPartyInstaller};
 use crate::runner::{EpicStatus, LegendaryRunner, SeamFuture};
 
 /// The committed fixtures: `tests/fixtures` of this crate.
@@ -578,6 +579,15 @@ fn trimmed(pipe: Pipe, pieces: &[Chunk]) -> String {
 }
 
 impl LegendaryRunner for ScriptedRunner {
+    /// An abort from an output handler ends the run that is delivering under `abort_id`: delivery stops at the next
+    /// piece and the run answers `abort: true`, as the TS harness's abort hook does. `false` when no run is live under
+    /// the id (the abort is still noted).
+    fn abort_run(&self, _launch: &LaunchCtx, abort_id: &str) -> bool {
+        let live = locked(&self.live).contains_key(abort_id);
+        self.abort(abort_id);
+        live
+    }
+
     fn run<'a>(
         &'a self,
         args: RunnerCallArgs,
@@ -813,6 +823,30 @@ impl ThirdPartyInstaller for ScriptedInstaller {
             }
         };
         Box::pin(async move { answer })
+    }
+}
+
+/// The per-game settings seam answered by a script: `app name -> the wine facts`. An app with no entry is unavailable.
+#[derive(Default)]
+pub struct ScriptedGameSettings {
+    entries: Mutex<HashMap<String, GameWineSettings>>,
+}
+
+impl ScriptedGameSettings {
+    pub fn new() -> ScriptedGameSettings {
+        ScriptedGameSettings::default()
+    }
+
+    /// Answers `settings` for `app_name`.
+    pub fn with(self, app_name: &str, settings: GameWineSettings) -> ScriptedGameSettings {
+        locked(&self.entries).insert(app_name.to_string(), settings);
+        self
+    }
+}
+
+impl GameSettingsSource for ScriptedGameSettings {
+    fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings> {
+        locked(&self.entries).get(app_name).cloned()
     }
 }
 

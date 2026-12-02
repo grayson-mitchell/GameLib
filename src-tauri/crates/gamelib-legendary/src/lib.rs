@@ -13,6 +13,7 @@
 pub mod command;
 pub mod ctx;
 pub mod disk;
+pub mod eos;
 pub mod game;
 pub mod library;
 pub mod parse;
@@ -45,6 +46,7 @@ pub const OPS: &[&str] = &["legendary_install", "legendary_update"];
 pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_change_install_path",
     "legendary_egl_sync",
+    "legendary_eos_install",
     "legendary_force_uninstall",
     "legendary_game_info",
     "legendary_games_list",
@@ -341,6 +343,17 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             game::move_install::move_install(ctx, &host, &a.app_name, &a.new_install_path)
                 .await
                 .map(|status| status.to_value())
+        }
+        // `eos_overlay.install()`: the overlay's size probe (ended from its output handler) then the `-y` install of
+        // `<toolsPath>/eos_overlay` through the install progress sink; the renderer is sent `gameStatusUpdate`
+        // `installing` (`updating` when installed) then `done`. Arguments `[host]`. Answers the install run's error
+        // text, or `null`.
+        "legendary_eos_install" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            eos::install(ctx, &host)
+                .await
+                .map(|error| error.map_or(Value::Null, Value::String))
+                .map_err(|e| e.text(op))
         }
         _ => Err(format!("unknown op: {op}")),
     }

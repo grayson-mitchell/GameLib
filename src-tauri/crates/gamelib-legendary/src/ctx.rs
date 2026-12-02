@@ -172,6 +172,35 @@ impl ThirdPartyInstaller for LaunchInstaller {
     }
 }
 
+/// What the EOS overlay's Wine prefix lookup reads from one game's settings (`getGame(app).getSettings()`:
+/// `winePrefix` and `wineVersion.type`). The settings merge is the shell's (91.1, D-24); the crate asks through
+/// [`GameSettingsSource`] and holds no settings reader of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GameWineSettings {
+    /// `winePrefix`, when the game has one (a setting that is not a string is none).
+    pub wine_prefix: Option<String>,
+    /// Whether `wineVersion.type === 'proton'` (a proton prefix is the `pfx` folder under `winePrefix`). `None` when
+    /// the game has no `wineVersion` at all: the TS reads `.type` of `undefined` there and throws.
+    pub proton: Option<bool>,
+}
+
+/// The per-game settings a Linux prefix lookup needs, without Tauri (D-07). The default, [`NoGameSettings`], answers
+/// unavailable, which the Linux path reports as the fixed `<op>:settings-unavailable`; the shell fills the seam over
+/// the 91.1 settings merge with no architectural change.
+pub trait GameSettingsSource: Send + Sync {
+    /// The wine facts of `app_name`'s settings, `None` when the settings cannot be read here.
+    fn wine_settings(&self, app_name: &str) -> Option<GameWineSettings>;
+}
+
+/// The default settings seam: no settings are available.
+pub struct NoGameSettings;
+
+impl GameSettingsSource for NoGameSettings {
+    fn wine_settings(&self, _app_name: &str) -> Option<GameWineSettings> {
+        None
+    }
+}
+
 /// The parser state of each title's install or update progress, by app name: the TS game instance holds it, so it
 /// outlives a run (the quirks 91-07 filed: a run that stopped part way leaves its pending fields for the next).
 pub type ProgressStates = Arc<Mutex<HashMap<String, ProgressState>>>;
@@ -202,6 +231,8 @@ pub struct LegendaryCtx {
     mover: Arc<dyn MoveSpawner>,
     /// The per-title progress parser state, shared by every clone of this context.
     progress: ProgressStates,
+    /// The per-game settings the Linux EOS prefix lookup asks: [`NoGameSettings`] until the shell fills it (D-24).
+    game_settings: Arc<dyn GameSettingsSource>,
 }
 
 impl LegendaryCtx {
@@ -228,6 +259,7 @@ impl LegendaryCtx {
             installer,
             mover,
             progress: Arc::new(Mutex::new(HashMap::new())),
+            game_settings: Arc::new(NoGameSettings),
         }
     }
 
@@ -249,6 +281,17 @@ impl LegendaryCtx {
     /// The install mover's seam.
     pub fn mover(&self) -> &dyn MoveSpawner {
         self.mover.as_ref()
+    }
+
+    /// The per-game settings seam (the Linux EOS prefix lookup).
+    pub fn game_settings(&self) -> &dyn GameSettingsSource {
+        self.game_settings.as_ref()
+    }
+
+    /// Fills the per-game settings seam (the shell, over the 91.1 settings merge; a scripted source in a test).
+    pub fn with_game_settings(mut self, settings: Arc<dyn GameSettingsSource>) -> LegendaryCtx {
+        self.game_settings = settings;
+        self
     }
 
     /// The progress parser states, by app name.

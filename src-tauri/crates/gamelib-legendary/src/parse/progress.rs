@@ -231,6 +231,13 @@ impl ProgressState {
         self.current_download_size
     }
 
+    /// `setCurrentDownloadSize(size)`: the EOS overlay's install sets the size its probe printed (in bytes) before the
+    /// install run, and the run's own `Download size:` line then overwrites it with a MiB figure (D-20 candidate 3 of
+    /// 91-10, kept as the TS has it).
+    pub fn set_current_download_size(&mut self, size: f64) {
+        self.current_download_size = Some(size);
+    }
+
     /// What the parser still holds after the last chunk (`tmpProgress`).
     pub fn pending(&self) -> &Pending {
         &self.pending

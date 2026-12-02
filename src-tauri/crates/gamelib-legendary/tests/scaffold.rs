@@ -92,6 +92,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         [
             "legendary_change_install_path",
             "legendary_egl_sync",
+            "legendary_eos_install",
             "legendary_force_uninstall",
             "legendary_game_info",
             "legendary_games_list",

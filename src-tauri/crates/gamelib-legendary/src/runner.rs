@@ -24,8 +24,8 @@ use gamelib_launch::builders::wrappers::ShlexError;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::epic::{epic_service_offline, EpicService};
 use gamelib_launch::runner::call_runner::{
-    call_runner, join_path, EnvList, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps,
-    SpawnClassArg,
+    call_runner, join_path, run_abort, EnvList, ExecResult, RunnerCallArgs, RunnerHost,
+    RunnerProps, SpawnClassArg,
 };
 use gamelib_launch::runner::redact::reduce_in_text;
 use gamelib_launch::runner::stream::{LogHandOff, OutputSink};
@@ -46,6 +46,13 @@ pub trait LegendaryRunner: Send + Sync {
         host: &'a RunnerHost,
         sink: Arc<dyn OutputSink>,
     ) -> SeamFuture<'a, ExecResult>;
+
+    /// Ends the run registered under `abort_id` (the TS `aborts.call(id)` an output handler makes on the run it is
+    /// watching): the run answers `{ abort: true }`. The production answer is the launch crate's `run_abort` over the
+    /// shared abort table; a scripted runner ends the run it is delivering. `false` when nothing is registered.
+    fn abort_run(&self, launch: &LaunchCtx, abort_id: &str) -> bool {
+        run_abort(launch, abort_id)
+    }
 }
 
 /// The production runner: `call_runner` over the shell's `LaunchCtx`.
