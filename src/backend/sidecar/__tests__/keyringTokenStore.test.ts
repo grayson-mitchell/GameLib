@@ -1,5 +1,5 @@
 /**
- * Unit tests for `SidecarKeyringTokenStore` (Phase 28 Plan 04 — Task 1).
+ * Unit tests for `SidecarKeyringSlotStore` (Phase 28 Plan 04 — Task 1).
  *
  * Covers REQ-28-06/D-06 (honest-unavailable → clean signed-out, never persist plaintext) and
  * the by-construction half of REQ-28-02/D-04 (this module physically cannot reach
@@ -44,13 +44,16 @@ jest.mock('backend/logger', () => ({
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 const requestRustInvoke = jest.fn()
 import {
-  SidecarKeyringTokenStore,
   SidecarKeyringSlotStore,
-  KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+  KEYRING_SLOT_STEAMGRID_API_KEY,
   KEYRING_SLOT_HUMBLE_SESSION,
   KEYRING_SLOT_HUMBLE_CSRF
 } from '../keyringTokenStore'
-import { readTokenOutcome } from 'backend/storeManagers/steam/tokenStore'
+import { readTokenOutcome } from '../tokenStoreTypes'
+
+/** The slot the store under test addresses. The Steam slot store is gone (90-19: the refresh token is Rust's, T-90-49);
+ * these tests are about the generic slot store, so any allowlisted non-Humble slot stands in for it. */
+const STAND_IN_SLOT = KEYRING_SLOT_STEAMGRID_API_KEY
 
 type ProgrammedOutcome =
   | { type: 'resolve'; value: unknown }
@@ -104,7 +107,7 @@ function deferFirstCall(target: string): {
   }
 }
 
-describe('SidecarKeyringTokenStore', () => {
+describe('SidecarKeyringSlotStore', () => {
   beforeEach(() => {
     program = {}
     callLog = []
@@ -128,15 +131,15 @@ describe('SidecarKeyringTokenStore', () => {
   })
 
   // Behavior 1: getToken() resolves 'abc' when the fake responder returns 'abc'. Slot-aware
-  // (34.4.1 gap cycle plan 11, D-GAP-01): the Steam store must send its slot name as args[0],
+  // (34.4.1 gap cycle plan 11, D-GAP-01): the the store must send its slot name as args[0],
   // not an empty args array -- proven by exact-args assertion, not just the resolved value.
   it('getToken() resolves the stored token when keyring_get returns a string', async () => {
     programChannel('keyring_get', { type: 'resolve', value: 'abc' })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.getToken()).resolves.toBe('abc')
     expect(callLog).toStrictEqual([
-      { channel: 'keyring_get', args: [KEYRING_SLOT_STEAM_REFRESH_TOKEN] }
+      { channel: 'keyring_get', args: [STAND_IN_SLOT] }
     ])
   })
 
@@ -144,7 +147,7 @@ describe('SidecarKeyringTokenStore', () => {
   // and this healthy first-run case must NOT be logged as an error/warning (Pitfall 1).
   it('getToken() resolves "" without logging when keyring_get reports no entry (null)', async () => {
     programChannel('keyring_get', { type: 'resolve', value: null })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.getToken()).resolves.toBe('')
     expect(mockLogWarning).not.toHaveBeenCalled()
@@ -157,7 +160,7 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'reject',
       error: new Error('keyring:unavailable:PlatformFailure')
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.getToken()).resolves.toBe('')
     // Two lines: the pre-existing "getToken() ... failed" warning, plus the memo-bookkeeping
@@ -172,14 +175,14 @@ describe('SidecarKeyringTokenStore', () => {
   // Rust side established: `[secret, slot]`).
   it('setToken() sends exactly one keyring_set request with the secret first and the slot second', async () => {
     programChannel('keyring_set', { type: 'resolve', value: true })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.setToken('abc')
 
     expect(callLog).toStrictEqual([
       {
         channel: 'keyring_set',
-        args: ['abc', KEYRING_SLOT_STEAM_REFRESH_TOKEN]
+        args: ['abc', STAND_IN_SLOT]
       }
     ])
   })
@@ -191,13 +194,13 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'reject',
       error: new Error('keyring:unavailable:NoStorageAccess')
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.setToken('abc')).resolves.toBeUndefined()
     expect(callLog).toStrictEqual([
       {
         channel: 'keyring_set',
-        args: ['abc', KEYRING_SLOT_STEAM_REFRESH_TOKEN]
+        args: ['abc', STAND_IN_SLOT]
       }
     ])
     expect(mockLogWarning).toHaveBeenCalledTimes(1)
@@ -206,7 +209,7 @@ describe('SidecarKeyringTokenStore', () => {
   // Behavior 6a: isAvailable() resolves true on keyring_available -> true.
   it('isAvailable() resolves true when keyring_available reports true', async () => {
     programChannel('keyring_available', { type: 'resolve', value: true })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.isAvailable()).resolves.toBe(true)
   })
@@ -218,7 +221,7 @@ describe('SidecarKeyringTokenStore', () => {
   // warning; the name is now precise about which sink it means.)
   it('isAvailable() resolves false when keyring_available reports false, without logging a warning', async () => {
     programChannel('keyring_available', { type: 'resolve', value: false })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.isAvailable()).resolves.toBe(false)
     expect(mockLogWarning).not.toHaveBeenCalled()
@@ -230,7 +233,7 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'reject',
       error: new Error('keyring:unavailable:PlatformFailure')
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.isAvailable()).resolves.toBe(false)
     expect(mockLogWarning).toHaveBeenCalledTimes(1)
@@ -242,11 +245,11 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'reject',
       error: new Error('keyring:unavailable:PlatformFailure')
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.clearToken()).resolves.toBeUndefined()
     expect(callLog).toStrictEqual([
-      { channel: 'keyring_delete', args: [KEYRING_SLOT_STEAM_REFRESH_TOKEN] }
+      { channel: 'keyring_delete', args: [STAND_IN_SLOT] }
     ])
     expect(mockLogWarning).toHaveBeenCalledTimes(1)
   })
@@ -258,7 +261,7 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'reject',
       error: new Error('rustInvoke timed out after 60000ms: keyring_get')
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.getToken()).resolves.toBe('')
     // Two lines: the pre-existing "getToken() ... failed" warning, plus the memo-bookkeeping
@@ -285,11 +288,11 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'reject',
       error: new Error('keyring:unavailable:PlatformFailure')
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.getToken()
     expect(callLog).toStrictEqual([
-      { channel: 'keyring_get', args: [KEYRING_SLOT_STEAM_REFRESH_TOKEN] }
+      { channel: 'keyring_get', args: [STAND_IN_SLOT] }
     ])
 
     callLog = []
@@ -297,14 +300,14 @@ describe('SidecarKeyringTokenStore', () => {
     expect(callLog).toStrictEqual([
       {
         channel: 'keyring_set',
-        args: ['abc', KEYRING_SLOT_STEAM_REFRESH_TOKEN]
+        args: ['abc', STAND_IN_SLOT]
       }
     ])
 
     callLog = []
     await store.clearToken()
     expect(callLog).toStrictEqual([
-      { channel: 'keyring_delete', args: [KEYRING_SLOT_STEAM_REFRESH_TOKEN] }
+      { channel: 'keyring_delete', args: [STAND_IN_SLOT] }
     ])
   })
 
@@ -316,7 +319,7 @@ describe('SidecarKeyringTokenStore', () => {
       error: new Error('keyring:unavailable:PlatformFailure')
     })
     programChannel('keyring_get', { type: 'resolve', value: null })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.setToken('abc')
     await expect(store.getToken()).resolves.toBe('')
@@ -328,7 +331,7 @@ describe('SidecarKeyringTokenStore', () => {
   // NEVER the Steam slot name, on all four operations -- the whole point of the allowlist is
   // that a Humble write cannot be mistaken for (or silently fall back to) the Steam entry.
 
-  it('a humble-session slot store sends the humble-session slot, never steam-refresh-token, on all four operations', async () => {
+  it('a humble-session slot store sends the humble-session slot, never the stand-in slot, on all four operations', async () => {
     programChannel('keyring_available', { type: 'resolve', value: true })
     programChannel('keyring_get', { type: 'resolve', value: 'humble-cookie' })
     programChannel('keyring_set', { type: 'resolve', value: true })
@@ -353,11 +356,11 @@ describe('SidecarKeyringTokenStore', () => {
       { channel: 'keyring_delete', args: [KEYRING_SLOT_HUMBLE_SESSION] }
     ])
     for (const call of callLog) {
-      expect(call.args).not.toContain(KEYRING_SLOT_STEAM_REFRESH_TOKEN)
+      expect(call.args).not.toContain(STAND_IN_SLOT)
     }
   })
 
-  it('a humble-session slot store implements TokenStore totality identically to the Steam store', async () => {
+  it('a humble-session slot store implements TokenStore totality identically to the stand-in store', async () => {
     programChannel('keyring_get', {
       type: 'reject',
       error: new Error('keyring:unavailable:PlatformFailure')
@@ -380,7 +383,7 @@ describe('SidecarKeyringTokenStore', () => {
     // would otherwise make the distinctness assertions below vacuously true (toEqual/
     // not.toEqual do not distinguish "both undefined" from "both a real, matching string").
     for (const slot of [
-      KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+      STAND_IN_SLOT,
       KEYRING_SLOT_HUMBLE_SESSION,
       KEYRING_SLOT_HUMBLE_CSRF
     ]) {
@@ -388,12 +391,8 @@ describe('SidecarKeyringTokenStore', () => {
       expect(slot.length).toBeGreaterThan(0)
     }
     expect(KEYRING_SLOT_HUMBLE_SESSION).not.toEqual(KEYRING_SLOT_HUMBLE_CSRF)
-    expect(KEYRING_SLOT_HUMBLE_SESSION).not.toEqual(
-      KEYRING_SLOT_STEAM_REFRESH_TOKEN
-    )
-    expect(KEYRING_SLOT_HUMBLE_CSRF).not.toEqual(
-      KEYRING_SLOT_STEAM_REFRESH_TOKEN
-    )
+    expect(KEYRING_SLOT_HUMBLE_SESSION).not.toEqual(STAND_IN_SLOT)
+    expect(KEYRING_SLOT_HUMBLE_CSRF).not.toEqual(STAND_IN_SLOT)
   })
 
   it('a humble-csrf slot store sends the humble-csrf slot on setToken, distinct from humble-session', async () => {
@@ -421,12 +420,6 @@ describe('SidecarKeyringTokenStore', () => {
     expect(src).not.toMatch(
       /configStore|TOKEN_STORE_KEY|TOKEN_PREFIX|writeFileSync/
     )
-  })
-
-  // Existing export name survives (D-04): bootstrap.ts must be able to keep calling
-  // `new SidecarKeyringTokenStore(requestRustInvoke)` with no args, unedited.
-  it('SidecarKeyringTokenStore keeps its no-argument construction', () => {
-    expect(() => new SidecarKeyringTokenStore(requestRustInvoke)).not.toThrow()
   })
 
   // ---- Read caching + in-flight dedupe (34.4.1 gap cycle 2 plan 26, F-9's read-count half --
@@ -547,7 +540,7 @@ describe('SidecarKeyringTokenStore', () => {
         error: new Error('keyring:timeout')
       })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1044,7 +1037,7 @@ describe('SidecarKeyringTokenStore', () => {
       type: 'resolve',
       value: 'super-secret-token'
     })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.getToken()).resolves.toBe('super-secret-token')
 
@@ -1052,9 +1045,7 @@ describe('SidecarKeyringTokenStore', () => {
     expect(
       infoLines.some(
         (l) =>
-          l.includes(
-            `SidecarKeyringSlotStore(${KEYRING_SLOT_STEAM_REFRESH_TOKEN}).getToken()`
-          ) &&
+          l.includes(`SidecarKeyringSlotStore(${STAND_IN_SLOT}).getToken()`) &&
           l.includes('keyring_get ok') &&
           l.includes('present=true')
       )
@@ -1071,7 +1062,7 @@ describe('SidecarKeyringTokenStore', () => {
 
   it('the healthy no-entry case still logs a successful read, with present=false', async () => {
     programChannel('keyring_get', { type: 'resolve', value: null })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await expect(store.getToken()).resolves.toBe('')
 
@@ -1091,7 +1082,7 @@ describe('SidecarKeyringTokenStore', () => {
   // session could not distinguish the two, and the warm-cache case reads as a win.
   it('a cache hit issues no second keyring_get and says so, so a warm cache cannot be misread as a prompt fix', async () => {
     programChannel('keyring_get', { type: 'resolve', value: 'abc' })
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.getToken()
     const afterFirst = callLog.filter((c) => c.channel === 'keyring_get').length
@@ -1195,7 +1186,7 @@ describe('SidecarKeyringTokenStore', () => {
         error: new Error('keyring:timeout')
       })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1213,7 +1204,7 @@ describe('SidecarKeyringTokenStore', () => {
         error: new Error('keyring:unavailable:Platform secure storage failure')
       })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1228,7 +1219,7 @@ describe('SidecarKeyringTokenStore', () => {
     it('resolves { status: "absent" } when keyring_get resolves null (the healthy first-run case)', async () => {
       programChannel('keyring_get', { type: 'resolve', value: null })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1242,7 +1233,7 @@ describe('SidecarKeyringTokenStore', () => {
     it('resolves { status: "present", token } when keyring_get resolves a non-empty string', async () => {
       programChannel('keyring_get', { type: 'resolve', value: 'abc' })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1297,14 +1288,14 @@ describe('SidecarKeyringTokenStore', () => {
         error: new Error('keyring:timeout')
       })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
       await readTokenOutcome(store)
 
       expect(callLog).toStrictEqual([
-        { channel: 'keyring_get', args: [KEYRING_SLOT_STEAM_REFRESH_TOKEN] }
+        { channel: 'keyring_get', args: [STAND_IN_SLOT] }
       ])
     })
 
@@ -1314,7 +1305,7 @@ describe('SidecarKeyringTokenStore', () => {
     it('getToken() still resolves "" for both absent and unreadable outcomes', async () => {
       programChannel('keyring_get', { type: 'resolve', value: null })
       const absentStore = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
       await expect(absentStore.getToken()).resolves.toBe('')
@@ -1342,7 +1333,7 @@ describe('SidecarKeyringTokenStore', () => {
     it('a fresh readToken("user-install") issues exactly ONE requestRustInvoke and logs the issue line with trigger=user-install', async () => {
       programChannel('keyring_get', { type: 'resolve', value: 'abc' })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1363,7 +1354,7 @@ describe('SidecarKeyringTokenStore', () => {
     it('the success line still contains the exact pre-existing substrings, with trigger= and elapsed= appended after them, never reordered', async () => {
       programChannel('keyring_get', { type: 'resolve', value: 'abc' })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1388,7 +1379,7 @@ describe('SidecarKeyringTokenStore', () => {
     it('a second readToken() after a SUCCESS (cache hit) issues no additional requestRustInvoke -- call count stays 1', async () => {
       programChannel('keyring_get', { type: 'resolve', value: 'abc' })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1410,7 +1401,7 @@ describe('SidecarKeyringTokenStore', () => {
         }
       )
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 
@@ -1439,7 +1430,7 @@ describe('SidecarKeyringTokenStore', () => {
           error: new Error('keyring:timeout')
         })
         const store = new SidecarKeyringSlotStore(
-          KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+          STAND_IN_SLOT,
           requestRustInvoke
         )
 
@@ -1492,7 +1483,7 @@ describe('SidecarKeyringTokenStore', () => {
         value: DISTINCTIVE_TOKEN
       })
       const store = new SidecarKeyringSlotStore(
-        KEYRING_SLOT_STEAM_REFRESH_TOKEN,
+        STAND_IN_SLOT,
         requestRustInvoke
       )
 

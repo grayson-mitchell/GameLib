@@ -14,7 +14,7 @@ import type {
   AcquireAuthenticatedOpts,
   AuthSessionReason,
   AuthSessionRefusal
-} from '../userTypes'
+} from './sessionTypes'
 
 /**
  * The typed async shims over Rust's Steam services (`gamelib-steamsvc`, Phase 90, P-01, D-07). The Steam session policy

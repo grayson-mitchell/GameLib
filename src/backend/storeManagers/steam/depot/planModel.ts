@@ -3,7 +3,7 @@
 // download pipeline in 73-20; the Rust crate owns both now.
 
 import type { GlobalConfigSlice } from 'backend/config'
-import { type AuthSessionReason } from '../userTypes'
+import { type AuthSessionReason } from '../session/sessionTypes'
 import type { SteamUserSlice } from 'backend/services/types'
 import type { DepotRuntime } from '../steamInstallRuntime'
 

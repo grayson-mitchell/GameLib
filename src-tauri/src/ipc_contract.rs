@@ -91,34 +91,14 @@ pub(crate) enum RustInvokeChannel {
     SteamfilesScanAcfs,
     SteamfilesShortcutsApply,
     SteamfilesShortcutsRead,
-    SteamcmAnonClose,
     SteamcmAnonProductInfo,
-    SteamcmConfigure,
     SteamcmContentServers,
     SteamcmDepotKey,
-    SteamcmLicenses,
-    SteamcmMacOwnedApps,
     SteamcmManifestRequestCode,
-    SteamcmOwnedApps,
-    SteamcmPersonas,
     SteamcmProductInfo,
-    SteamcmRedeemKey,
-    SteamcmRefresh,
-    SteamcmSessionAcquire,
-    SteamcmSessionAcquireOpen,
-    SteamcmSessionEnsureConnected,
-    SteamcmSessionLogout,
     SteamcmSessionRelease,
-    SteamcmSessionShutdown,
-    SteamcmSessionStatus,
-    SteamcmSigninCancel,
-    SteamcmSigninCredentialsStart,
-    SteamcmSigninGuardSubmit,
-    SteamcmSigninQrStart,
-    SteamcmSigninStatus,
     SteamcmStoreAppdetails,
     SteamcmStoreEnrich,
-    SteamcmWrapRestoreIfOwed,
     SteamApiPinResolve,
     SteampollAcfEnumerateCopies,
     SteampollAcfFindOtherManifests,
@@ -150,7 +130,6 @@ pub(crate) enum RustInvokeChannel {
     SteampollUninstallStop,
     SteamlibInstallSet,
     SteamlibApplyEnrichment,
-    SteamlibApplyRefresh,
     SteamlibBridgeFailed,
     SteamlibBridgeInstalled,
     SteamlibBridgeUninstalled,
@@ -342,34 +321,14 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamfilesScanAcfs,
         RustInvokeChannel::SteamfilesShortcutsApply,
         RustInvokeChannel::SteamfilesShortcutsRead,
-        RustInvokeChannel::SteamcmAnonClose,
         RustInvokeChannel::SteamcmAnonProductInfo,
-        RustInvokeChannel::SteamcmConfigure,
         RustInvokeChannel::SteamcmContentServers,
         RustInvokeChannel::SteamcmDepotKey,
-        RustInvokeChannel::SteamcmLicenses,
-        RustInvokeChannel::SteamcmMacOwnedApps,
         RustInvokeChannel::SteamcmManifestRequestCode,
-        RustInvokeChannel::SteamcmOwnedApps,
-        RustInvokeChannel::SteamcmPersonas,
         RustInvokeChannel::SteamcmProductInfo,
-        RustInvokeChannel::SteamcmRedeemKey,
-        RustInvokeChannel::SteamcmRefresh,
-        RustInvokeChannel::SteamcmSessionAcquire,
-        RustInvokeChannel::SteamcmSessionAcquireOpen,
-        RustInvokeChannel::SteamcmSessionEnsureConnected,
-        RustInvokeChannel::SteamcmSessionLogout,
         RustInvokeChannel::SteamcmSessionRelease,
-        RustInvokeChannel::SteamcmSessionShutdown,
-        RustInvokeChannel::SteamcmSessionStatus,
-        RustInvokeChannel::SteamcmSigninCancel,
-        RustInvokeChannel::SteamcmSigninCredentialsStart,
-        RustInvokeChannel::SteamcmSigninGuardSubmit,
-        RustInvokeChannel::SteamcmSigninQrStart,
-        RustInvokeChannel::SteamcmSigninStatus,
         RustInvokeChannel::SteamcmStoreAppdetails,
         RustInvokeChannel::SteamcmStoreEnrich,
-        RustInvokeChannel::SteamcmWrapRestoreIfOwed,
         RustInvokeChannel::SteamApiPinResolve,
         RustInvokeChannel::SteampollAcfEnumerateCopies,
         RustInvokeChannel::SteampollAcfFindOtherManifests,
@@ -401,7 +360,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteampollUninstallStop,
         RustInvokeChannel::SteamlibInstallSet,
         RustInvokeChannel::SteamlibApplyEnrichment,
-        RustInvokeChannel::SteamlibApplyRefresh,
         RustInvokeChannel::SteamlibBridgeFailed,
         RustInvokeChannel::SteamlibBridgeInstalled,
         RustInvokeChannel::SteamlibBridgeUninstalled,
@@ -593,34 +551,14 @@ impl RustInvokeChannel {
             "steamfiles_scan_acfs" => Some(RustInvokeChannel::SteamfilesScanAcfs),
             "steamfiles_shortcuts_apply" => Some(RustInvokeChannel::SteamfilesShortcutsApply),
             "steamfiles_shortcuts_read" => Some(RustInvokeChannel::SteamfilesShortcutsRead),
-            "steamcm_anon_close" => Some(RustInvokeChannel::SteamcmAnonClose),
             "steamcm_anon_product_info" => Some(RustInvokeChannel::SteamcmAnonProductInfo),
-            "steamcm_configure" => Some(RustInvokeChannel::SteamcmConfigure),
             "steamcm_content_servers" => Some(RustInvokeChannel::SteamcmContentServers),
             "steamcm_depot_key" => Some(RustInvokeChannel::SteamcmDepotKey),
-            "steamcm_licenses" => Some(RustInvokeChannel::SteamcmLicenses),
-            "steamcm_mac_owned_apps" => Some(RustInvokeChannel::SteamcmMacOwnedApps),
             "steamcm_manifest_request_code" => Some(RustInvokeChannel::SteamcmManifestRequestCode),
-            "steamcm_owned_apps" => Some(RustInvokeChannel::SteamcmOwnedApps),
-            "steamcm_personas" => Some(RustInvokeChannel::SteamcmPersonas),
             "steamcm_product_info" => Some(RustInvokeChannel::SteamcmProductInfo),
-            "steamcm_redeem_key" => Some(RustInvokeChannel::SteamcmRedeemKey),
-            "steamcm_refresh" => Some(RustInvokeChannel::SteamcmRefresh),
-            "steamcm_session_acquire" => Some(RustInvokeChannel::SteamcmSessionAcquire),
-            "steamcm_session_acquire_open" => Some(RustInvokeChannel::SteamcmSessionAcquireOpen),
-            "steamcm_session_ensure_connected" => Some(RustInvokeChannel::SteamcmSessionEnsureConnected),
-            "steamcm_session_logout" => Some(RustInvokeChannel::SteamcmSessionLogout),
             "steamcm_session_release" => Some(RustInvokeChannel::SteamcmSessionRelease),
-            "steamcm_session_shutdown" => Some(RustInvokeChannel::SteamcmSessionShutdown),
-            "steamcm_session_status" => Some(RustInvokeChannel::SteamcmSessionStatus),
-            "steamcm_signin_cancel" => Some(RustInvokeChannel::SteamcmSigninCancel),
-            "steamcm_signin_credentials_start" => Some(RustInvokeChannel::SteamcmSigninCredentialsStart),
-            "steamcm_signin_guard_submit" => Some(RustInvokeChannel::SteamcmSigninGuardSubmit),
-            "steamcm_signin_qr_start" => Some(RustInvokeChannel::SteamcmSigninQrStart),
-            "steamcm_signin_status" => Some(RustInvokeChannel::SteamcmSigninStatus),
             "steamcm_store_appdetails" => Some(RustInvokeChannel::SteamcmStoreAppdetails),
             "steamcm_store_enrich" => Some(RustInvokeChannel::SteamcmStoreEnrich),
-            "steamcm_wrap_restore_if_owed" => Some(RustInvokeChannel::SteamcmWrapRestoreIfOwed),
             "steam_api_pin_resolve" => Some(RustInvokeChannel::SteamApiPinResolve),
             "steampoll_acf_enumerate_copies" => Some(RustInvokeChannel::SteampollAcfEnumerateCopies),
             "steampoll_acf_find_other_manifests" => Some(RustInvokeChannel::SteampollAcfFindOtherManifests),
@@ -652,7 +590,6 @@ impl RustInvokeChannel {
             "steampoll_uninstall_stop" => Some(RustInvokeChannel::SteampollUninstallStop),
             "steamlib_install_set" => Some(RustInvokeChannel::SteamlibInstallSet),
             "steamlib_apply_enrichment" => Some(RustInvokeChannel::SteamlibApplyEnrichment),
-            "steamlib_apply_refresh" => Some(RustInvokeChannel::SteamlibApplyRefresh),
             "steamlib_bridge_failed" => Some(RustInvokeChannel::SteamlibBridgeFailed),
             "steamlib_bridge_installed" => Some(RustInvokeChannel::SteamlibBridgeInstalled),
             "steamlib_bridge_uninstalled" => Some(RustInvokeChannel::SteamlibBridgeUninstalled),
@@ -846,34 +783,14 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamfilesScanAcfs => "steamfiles_scan_acfs",
             RustInvokeChannel::SteamfilesShortcutsApply => "steamfiles_shortcuts_apply",
             RustInvokeChannel::SteamfilesShortcutsRead => "steamfiles_shortcuts_read",
-            RustInvokeChannel::SteamcmAnonClose => "steamcm_anon_close",
             RustInvokeChannel::SteamcmAnonProductInfo => "steamcm_anon_product_info",
-            RustInvokeChannel::SteamcmConfigure => "steamcm_configure",
             RustInvokeChannel::SteamcmContentServers => "steamcm_content_servers",
             RustInvokeChannel::SteamcmDepotKey => "steamcm_depot_key",
-            RustInvokeChannel::SteamcmLicenses => "steamcm_licenses",
-            RustInvokeChannel::SteamcmMacOwnedApps => "steamcm_mac_owned_apps",
             RustInvokeChannel::SteamcmManifestRequestCode => "steamcm_manifest_request_code",
-            RustInvokeChannel::SteamcmOwnedApps => "steamcm_owned_apps",
-            RustInvokeChannel::SteamcmPersonas => "steamcm_personas",
             RustInvokeChannel::SteamcmProductInfo => "steamcm_product_info",
-            RustInvokeChannel::SteamcmRedeemKey => "steamcm_redeem_key",
-            RustInvokeChannel::SteamcmRefresh => "steamcm_refresh",
-            RustInvokeChannel::SteamcmSessionAcquire => "steamcm_session_acquire",
-            RustInvokeChannel::SteamcmSessionAcquireOpen => "steamcm_session_acquire_open",
-            RustInvokeChannel::SteamcmSessionEnsureConnected => "steamcm_session_ensure_connected",
-            RustInvokeChannel::SteamcmSessionLogout => "steamcm_session_logout",
             RustInvokeChannel::SteamcmSessionRelease => "steamcm_session_release",
-            RustInvokeChannel::SteamcmSessionShutdown => "steamcm_session_shutdown",
-            RustInvokeChannel::SteamcmSessionStatus => "steamcm_session_status",
-            RustInvokeChannel::SteamcmSigninCancel => "steamcm_signin_cancel",
-            RustInvokeChannel::SteamcmSigninCredentialsStart => "steamcm_signin_credentials_start",
-            RustInvokeChannel::SteamcmSigninGuardSubmit => "steamcm_signin_guard_submit",
-            RustInvokeChannel::SteamcmSigninQrStart => "steamcm_signin_qr_start",
-            RustInvokeChannel::SteamcmSigninStatus => "steamcm_signin_status",
             RustInvokeChannel::SteamcmStoreAppdetails => "steamcm_store_appdetails",
             RustInvokeChannel::SteamcmStoreEnrich => "steamcm_store_enrich",
-            RustInvokeChannel::SteamcmWrapRestoreIfOwed => "steamcm_wrap_restore_if_owed",
             RustInvokeChannel::SteamApiPinResolve => "steam_api_pin_resolve",
             RustInvokeChannel::SteampollAcfEnumerateCopies => "steampoll_acf_enumerate_copies",
             RustInvokeChannel::SteampollAcfFindOtherManifests => "steampoll_acf_find_other_manifests",
@@ -905,7 +822,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteampollUninstallStop => "steampoll_uninstall_stop",
             RustInvokeChannel::SteamlibInstallSet => "steamlib_install_set",
             RustInvokeChannel::SteamlibApplyEnrichment => "steamlib_apply_enrichment",
-            RustInvokeChannel::SteamlibApplyRefresh => "steamlib_apply_refresh",
             RustInvokeChannel::SteamlibBridgeFailed => "steamlib_bridge_failed",
             RustInvokeChannel::SteamlibBridgeInstalled => "steamlib_bridge_installed",
             RustInvokeChannel::SteamlibBridgeUninstalled => "steamlib_bridge_uninstalled",
@@ -2405,18 +2321,6 @@ impl SteamfilesShortcutsReadArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmAnonCloseArgs {
-    pub(crate) reason: String,
-}
-
-impl SteamcmAnonCloseArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_anon_close:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_anon_close:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamcmAnonProductInfoArgs {
     pub(crate) apps: Vec<f64>,
     pub(crate) packages: Vec<f64>,
@@ -2428,19 +2332,6 @@ impl SteamcmAnonProductInfoArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamcm_anon_product_info:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamcm_anon_product_info:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmConfigureArgs {
-    #[serde(rename = "appFolder")]
-    pub(crate) app_folder: String,
-}
-
-impl SteamcmConfigureArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_configure:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_configure:bad-args".to_string())
     }
 }
 
@@ -2478,34 +2369,6 @@ impl SteamcmDepotKeyArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmLicensesArgs {
-    #[serde(rename = "leaseId")]
-    pub(crate) lease_id: f64,
-}
-
-impl SteamcmLicensesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_licenses:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_licenses:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmMacOwnedAppsArgs {
-    #[serde(rename = "helperPath")]
-    pub(crate) helper_path: String,
-    #[serde(rename = "steamId")]
-    pub(crate) steam_id: String,
-}
-
-impl SteamcmMacOwnedAppsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_mac_owned_apps:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_mac_owned_apps:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamcmManifestRequestCodeArgs {
     #[serde(rename = "leaseId")]
     pub(crate) lease_id: f64,
@@ -2526,44 +2389,6 @@ impl SteamcmManifestRequestCodeArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmOwnedAppsArgs {
-    #[serde(rename = "leaseId")]
-    pub(crate) lease_id: f64,
-    #[serde(rename = "steamId")]
-    pub(crate) steam_id: String,
-    #[serde(rename = "includeAppinfo")]
-    pub(crate) include_appinfo: bool,
-    #[serde(rename = "includePlayedFreeGames")]
-    pub(crate) include_played_free_games: bool,
-    #[serde(rename = "includeFreeSub")]
-    pub(crate) include_free_sub: bool,
-    #[serde(rename = "skipUnvettedApps")]
-    pub(crate) skip_unvetted_apps: bool,
-}
-
-impl SteamcmOwnedAppsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_owned_apps:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_owned_apps:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmPersonasArgs {
-    #[serde(rename = "leaseId")]
-    pub(crate) lease_id: f64,
-    #[serde(rename = "steamIds")]
-    pub(crate) steam_ids: Vec<String>,
-}
-
-impl SteamcmPersonasArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_personas:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_personas:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamcmProductInfoArgs {
     #[serde(rename = "leaseId")]
     pub(crate) lease_id: f64,
@@ -2580,129 +2405,6 @@ impl SteamcmProductInfoArgs {
     }
 }
 
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteamcmRedeemKeyArgs {
-    #[serde(rename = "leaseId")]
-    pub(crate) lease_id: f64,
-    pub(crate) key: String,
-}
-
-impl std::fmt::Debug for SteamcmRedeemKeyArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteamcmRedeemKeyArgs")
-            .field("lease_id", &self.lease_id)
-            .field("key", &"<redacted>")
-            .finish()
-    }
-}
-
-impl SteamcmRedeemKeyArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_redeem_key:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_redeem_key:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmRefreshArgs {
-    pub(crate) source: SteamcmRefreshArgsSource,
-    pub(crate) metadata: Value,
-    #[serde(rename = "previousGames")]
-    pub(crate) previous_games: Value,
-    #[serde(rename = "installState")]
-    pub(crate) install_state: Value,
-    #[serde(rename = "bridgeAllowlist")]
-    pub(crate) bridge_allowlist: Vec<String>,
-    #[serde(rename = "knownFixMac32")]
-    pub(crate) known_fix_mac32: Vec<String>,
-    #[serde(rename = "isMac")]
-    pub(crate) is_mac: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamcmRefreshArgsSourceKind {
-    #[serde(rename = "cm")]
-    Cm,
-    #[serde(rename = "macSteam")]
-    MacSteam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmRefreshArgsSource {
-    pub(crate) kind: SteamcmRefreshArgsSourceKind,
-    #[serde(rename = "leaseId")]
-    #[serde(default)]
-    pub(crate) lease_id: Option<f64>,
-    #[serde(rename = "helperPath")]
-    #[serde(default)]
-    pub(crate) helper_path: Option<String>,
-    #[serde(rename = "steamId")]
-    pub(crate) steam_id: String,
-}
-
-impl SteamcmRefreshArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_refresh:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_refresh:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteamcmSessionAcquireArgs {
-    #[serde(rename = "refreshToken")]
-    pub(crate) refresh_token: String,
-    pub(crate) reason: String,
-    #[serde(rename = "logonId")]
-    pub(crate) logon_id: f64,
-}
-
-impl std::fmt::Debug for SteamcmSessionAcquireArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteamcmSessionAcquireArgs")
-            .field("refresh_token", &"<redacted>")
-            .field("reason", &self.reason)
-            .field("logon_id", &self.logon_id)
-            .finish()
-    }
-}
-
-impl SteamcmSessionAcquireArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_session_acquire:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_session_acquire:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmSessionAcquireOpenArgs {
-    pub(crate) reason: String,
-}
-
-impl SteamcmSessionAcquireOpenArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_session_acquire_open:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_session_acquire_open:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamcmSessionEnsureConnectedArgs;
-
-impl SteamcmSessionEnsureConnectedArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamcmSessionLogoutArgs;
-
-impl SteamcmSessionLogoutArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamcmSessionReleaseArgs {
     #[serde(rename = "leaseId")]
@@ -2713,109 +2415,6 @@ impl SteamcmSessionReleaseArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamcm_session_release:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamcm_session_release:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmSessionShutdownArgs {
-    #[serde(rename = "boundMs")]
-    pub(crate) bound_ms: f64,
-}
-
-impl SteamcmSessionShutdownArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_session_shutdown:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_session_shutdown:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamcmSessionStatusArgs;
-
-impl SteamcmSessionStatusArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmSigninCancelArgs {
-    #[serde(rename = "flowId")]
-    pub(crate) flow_id: String,
-}
-
-impl SteamcmSigninCancelArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_signin_cancel:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_signin_cancel:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteamcmSigninCredentialsStartArgs {
-    #[serde(rename = "accountName")]
-    pub(crate) account_name: String,
-    pub(crate) password: String,
-}
-
-impl std::fmt::Debug for SteamcmSigninCredentialsStartArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteamcmSigninCredentialsStartArgs")
-            .field("account_name", &"<redacted>")
-            .field("password", &"<redacted>")
-            .finish()
-    }
-}
-
-impl SteamcmSigninCredentialsStartArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_signin_credentials_start:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_signin_credentials_start:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteamcmSigninGuardSubmitArgs {
-    #[serde(rename = "flowId")]
-    pub(crate) flow_id: String,
-    pub(crate) code: String,
-}
-
-impl std::fmt::Debug for SteamcmSigninGuardSubmitArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteamcmSigninGuardSubmitArgs")
-            .field("flow_id", &self.flow_id)
-            .field("code", &"<redacted>")
-            .finish()
-    }
-}
-
-impl SteamcmSigninGuardSubmitArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_signin_guard_submit:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_signin_guard_submit:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamcmSigninQrStartArgs;
-
-impl SteamcmSigninQrStartArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmSigninStatusArgs {
-    #[serde(rename = "flowId")]
-    pub(crate) flow_id: String,
-}
-
-impl SteamcmSigninStatusArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_signin_status:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_signin_status:bad-args".to_string())
     }
 }
 
@@ -2846,26 +2445,6 @@ impl SteamcmStoreEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamcm_store_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamcm_store_enrich:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamcmWrapRestoreIfOwedArgs {
-    pub(crate) trigger: SteamcmWrapRestoreIfOwedArgsTrigger,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamcmWrapRestoreIfOwedArgsTrigger {
-    #[serde(rename = "boot")]
-    Boot,
-    #[serde(rename = "shutdown")]
-    Shutdown,
-}
-
-impl SteamcmWrapRestoreIfOwedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamcm_wrap_restore_if_owed:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamcm_wrap_restore_if_owed:bad-args".to_string())
     }
 }
 
@@ -3430,20 +3009,6 @@ impl SteamlibApplyEnrichmentArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlib_apply_enrichment:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlib_apply_enrichment:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibApplyRefreshArgs {
-    pub(crate) entries: Vec<Value>,
-    #[serde(rename = "syncedAtMs")]
-    pub(crate) synced_at_ms: i64,
-}
-
-impl SteamlibApplyRefreshArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_apply_refresh:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_apply_refresh:bad-args".to_string())
     }
 }
 

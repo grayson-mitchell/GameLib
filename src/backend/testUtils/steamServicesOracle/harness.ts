@@ -63,7 +63,7 @@ export const PINNED_NOW_MS = Date.UTC(2026, 10, 29, 12, 0, 0)
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** Where every Phase 90 golden family lives. */
-export const GOLDEN_ROOT = join(
+const GOLDEN_ROOT = join(
   REPO_ROOT,
   'src-tauri',
   'crates',
@@ -193,7 +193,7 @@ export interface RecordedOutcome {
 }
 
 /** A scripted reply: a value, or a function of the request args (it may throw or return a promise). */
-export type RustScript = unknown
+type RustScript = unknown
 
 type OraclePlatform = 'darwin' | 'linux' | 'win32'
 
@@ -495,20 +495,6 @@ export interface GoldenStep {
   outcomes: RecordedOutcome[]
   config: unknown
   atMs: number
-}
-
-/** The case file shape (see the header). */
-export interface GoldenCase {
-  family: string
-  case: string
-  tag: GateTag
-  platform: OraclePlatform
-  seed: {
-    config: unknown
-    metadata: unknown
-    files: Record<string, string>
-  }
-  steps: GoldenStep[]
 }
 
 /**

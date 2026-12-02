@@ -69,7 +69,7 @@ describe('boot steamcm wiring (90-17)', () => {
       /RUST_STEAMCM_WRAP_RESTORE_IF_OWED|restoreOwedMacSteamOnlineAtBoot/
     )
     expect(src).not.toMatch(
-      /createTokenStoreSlot|clearOrphanedElectronToken|SidecarKeyringTokenStore/
+      /createTokenStoreSlot|clearOrphanedElectronToken|SidecarKeyringTokenStore|DevVaultTokenStore/
     )
   })
 

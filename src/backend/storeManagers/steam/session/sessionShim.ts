@@ -15,7 +15,7 @@ import type {
   AuthSessionRefusal,
   AuthenticatedLease,
   OpenAuthenticatedLease
-} from '../userTypes'
+} from './sessionTypes'
 import {
   steamsvcProbeCredential,
   steamsvcSessionAcquire,

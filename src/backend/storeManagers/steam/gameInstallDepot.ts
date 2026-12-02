@@ -17,7 +17,7 @@ import {
   readSteamAdoption,
   recordAndWatchPendingAdoption
 } from './adoptionWatch'
-import type { AuthSessionRefusal } from './userTypes'
+import type { AuthSessionRefusal } from './session/sessionTypes'
 import { downloadSteamDepots } from './depot'
 import { steamsvcEnsureClientReady } from './session/steamsvcShims'
 import { readClientReady } from './clientReadyReply'

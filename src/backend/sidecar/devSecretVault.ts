@@ -6,7 +6,7 @@
  * purpose.** That module's `SidecarKeyringSlotStore` states: "No env-var, in-memory, or
  * plaintext fallback exists here (D-08/REQ-28-07) — a Keychain failure is a failure, full stop;
  * there is no dev escape hatch." THIS module IS that escape hatch, deliberately and narrowly:
- * it stores the Steam refresh token and both Humble secrets in PLAINTEXT on local disk, purely
+ * it stores both Humble secrets in PLAINTEXT on local disk, purely
  * to remove macOS Keychain approval prompts as a CONFOUNDER from live gate runs — none of the
  * five blocking gate items (the three OAuth login flows, `addToSteam`, `runWineCommand`) touch
  * the keyring at all, so a Keychain dialog mid-gate is pure noise that has already cost real
@@ -31,7 +31,7 @@
  *       and silently stop failing closed).
  *
  * **Stated cost, tracked not implied.** Any run that uses this vault leaves the real macOS
- * Keychain read/write path for `steam-refresh-token`/`humble-session`/`humble-csrf` UNPROVEN —
+ * Keychain read/write path for `humble-session`/`humble-csrf` UNPROVEN —
  * see ledger row `U-34.5-01` in `34.5-UNTESTED-ITEMS.md`. That row states plainly that a
  * `dev-vault` run proves NOTHING about the Keychain path and stays OPEN regardless of that run's
  * outcome — this module's install banner exists partly so a live `gamelib.log` carries the same
@@ -55,7 +55,6 @@ import { join } from 'path'
 import { logError, logWarning, LogPrefix } from 'backend/logger'
 import type { AppPaths } from 'backend/process/context'
 import { isPackagedSidecar } from './isPackagedSidecar'
-import type { TokenStore } from 'backend/storeManagers/steam/tokenStore'
 import type {
   HumbleSecretStore,
   HumbleSecretKey
@@ -77,10 +76,8 @@ const VAULT_FILE_NAME = 'gamelib-dev-secret-vault.json'
  * string, mirroring `HumbleSecretKey`'s own closed-union reasoning one layer up — nothing else
  * may ever appear in a `[dev-secret-vault]` log line. The SteamGridDB key slot left this set in
  * Phase 86 Plan 15 and the ITAD key slot in Plan 17 (D-19, D-26): Rust owns both keys now
- * (`info_secrets.rs`'s `DevVaultSecretSource`), so the TS vault keeps only the Steam and Humble slots. */
-type VaultSlot = 'steam-refresh-token' | 'sessionCookie' | 'csrfToken'
-
-const STEAM_SLOT: VaultSlot = 'steam-refresh-token'
+ * (`info_secrets.rs`'s `DevVaultSecretSource`), so the TS vault keeps only the Humble slots. */
+type VaultSlot = 'sessionCookie' | 'csrfToken'
 
 /** The write direction logged alongside a slot identifier (guardrail (b)/T-fz5-02). A closed
  * two-member set, never a free string — mirrors `VaultSlot`'s own closed-union discipline one
@@ -134,7 +131,7 @@ function readVaultFile(path: string): VaultFileShape {
       : {}
   } catch {
     // Missing file, unreadable, or corrupt JSON — treated as "nothing stored yet", the same
-    // honest-empty semantics `TokenStore`/`HumbleSecretStore` already document for their real
+    // honest-empty semantics `HumbleSecretStore` already documents for their real
     // implementations. Never thrown from here — a read must always resolve to a value.
     return {}
   }
@@ -178,31 +175,10 @@ function writeSlot(
 /** Clears one slot. Still logged through the write line (guardrail (b)), now carrying the
  * `wipe` direction rather than collapsing into the same line a store would emit — it mutates the
  * on-disk vault exactly as `writeSlot` does, just to the empty string, which is indistinguishable
- * from "never stored" on the next `readSlot` (matches `TokenStore.getToken()`'s own documented
+ * from "never stored" on the next `readSlot` (matches `HumbleSecretStore.getSecret()`'s own documented
  * "''" == "none stored OR unavailable" semantics). */
 function clearSlot(path: string, slot: VaultSlot): void {
   writeSlot(path, slot, '', 'wipe')
-}
-
-/** The Steam `TokenStore` half of the vault, bound to the fixed `steam-refresh-token` slot. */
-class DevVaultTokenStore implements TokenStore {
-  constructor(private readonly path: string) {}
-
-  async isAvailable(): Promise<boolean> {
-    return true
-  }
-
-  async getToken(): Promise<string> {
-    return readSlot(this.path, STEAM_SLOT)
-  }
-
-  async setToken(token: string): Promise<void> {
-    writeSlot(this.path, STEAM_SLOT, token, 'store')
-  }
-
-  async clearToken(): Promise<void> {
-    clearSlot(this.path, STEAM_SLOT)
-  }
 }
 
 /** The Humble `HumbleSecretStore` half of the vault, addressing both `sessionCookie` and
@@ -229,16 +205,17 @@ class DevVaultHumbleSecretStore implements HumbleSecretStore {
   }
 }
 
-/** The two stores the vault stands in for, built by `createDevSecretVault()` (D-66.3-01: the
- * boot selects and injects them; nothing is swapped into a module-level registry here). */
+/** The store the vault stands in for, built by `createDevSecretVault()` (D-66.3-01: the
+ * boot selects and injects it; nothing is swapped into a module-level registry here). The Steam
+ * refresh token is Rust's (`gamelib-steamsvc`, T-90-49): it reads the vault's `steam-refresh-token`
+ * slot itself (`steam_secrets.rs`'s `DevVaultSteamTokenSource`), so TS holds no Steam half. */
 export interface DevSecretVault {
-  tokenStore: TokenStore
   humbleSecretStore: HumbleSecretStore
 }
 
 /**
- * Builds the dev-only plaintext secret vault as the Steam `TokenStore` and the Humble
- * `HumbleSecretStore`, if and only if every guardrail passes:
+ * Builds the dev-only plaintext secret vault as the Humble `HumbleSecretStore`, if and only if
+ * every guardrail passes:
  *
  *   1. `process.env.GAMELIB_DEV_SECRET_VAULT === '1'` (exact match — guardrail (a)). Anything
  *      else, including unset/`'0'`/`'false'`, returns `null` and builds nothing.
@@ -300,8 +277,5 @@ export function createDevSecretVault(
     LogPrefix.Backend
   )
 
-  return {
-    tokenStore: new DevVaultTokenStore(path),
-    humbleSecretStore: new DevVaultHumbleSecretStore(path)
-  }
+  return { humbleSecretStore: new DevVaultHumbleSecretStore(path) }
 }

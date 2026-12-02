@@ -20,10 +20,7 @@ import {
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
-  RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_REDEEM_KEY
+  RUST_STEAMCM_PRODUCT_INFO
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RawContentServer } from '../depot/planModel'
@@ -34,15 +31,11 @@ import type {
   SteamCmOpFailure,
   SteamCmOpResult,
   SteamCmProductInfo,
-  SteamCmResultFor,
-  SteamCmUserOwnedApps
+  SteamCmResultFor
 } from './steamCmTypes'
 
 /** What `getProductInfo` resolves with (the former steam-user shape). */
 type ProductInfoResult = SteamCmProductInfo
-
-/** A SteamID object or its 64-bit decimal string, as steam-user accepts. */
-type SteamIdLike = { getSteamID64(): string } | string
 
 export interface SteamCmClient {
   steamID: { getSteamID64(): string; toString(): string } | null
@@ -68,26 +61,6 @@ export interface SteamCmClient {
     manifestId: string,
     branch: string
   ): Promise<{ requestCode: unknown }>
-  /**
-   * No production caller: Refresh reads the owned set through `steamsvc_refresh`. Kept as the TS
-   * face of `steamcm_owned_apps`, which the golden parity test drives. The Rust op has no app
-   * filter, so the options carry none: steam-user's `filterAppids` was dropped rather than
-   * silently ignored (79-REVIEW C1/IN-01).
-   */
-  getUserOwnedApps(
-    steamID: SteamIdLike,
-    options?: {
-      includePlayedFreeGames?: boolean
-      includeFreeSub?: boolean
-    }
-  ): Promise<SteamCmUserOwnedApps>
-  getPersonas(
-    steamids: SteamIdLike[]
-  ): Promise<{ personas: Record<string, { player_name?: string }> }>
-  redeemKey(key: string): Promise<{
-    purchaseResultDetails: number
-    packageList: Record<string, string>
-  }>
 }
 
 /**
@@ -109,15 +82,13 @@ export interface RustCmLease {
   leaseId: number
   /** The account's 64-bit SteamID as a decimal string. */
   steamId: string
-  /** null when steamcm_licenses failed: unknown, never "owns nothing" (C1/WR-05). */
+  /** null when the acquire reply carried no readable licence list: unknown, never "owns nothing" (C1/WR-05). */
   licenses: SteamCmLicense[] | null
 }
 
 type SteamCmError = Error & {
   eresult?: number
   steamcmKind: SteamCmOpFailure['kind']
-  purchaseResultDetails?: number
-  packageList?: Record<string, string>
 }
 
 function toSteamCmError(
@@ -133,16 +104,12 @@ function toSteamCmError(
 }
 
 /** Unwraps `{ok:true,result}`; a failure rejects with {@link toSteamCmError}. */
-export function unwrapSteamCm<T>(
+function unwrapSteamCm<T>(
   channel: RustSteamCmClientChannel,
   r: SteamCmOpResult<T>
 ): T {
   if (!r.ok) throw toSteamCmError(channel, r)
   return r.result
-}
-
-function steamIdString(id: SteamIdLike): string {
-  return typeof id === 'string' ? id : id.getSteamID64()
 }
 
 function toCallback<T>(
@@ -215,52 +182,6 @@ export function createRustCmClient(
         branch
       })
       return unwrapSteamCm(RUST_STEAMCM_MANIFEST_REQUEST_CODE, r)
-    },
-
-    async getUserOwnedApps(id, opts) {
-      const r = await invokeSteamCm(deps, RUST_STEAMCM_OWNED_APPS, {
-        leaseId,
-        steamId: steamIdString(id),
-        includeAppinfo: true,
-        includePlayedFreeGames: opts?.includePlayedFreeGames ?? false,
-        includeFreeSub: opts?.includeFreeSub ?? false,
-        skipUnvettedApps: true
-      })
-      return unwrapSteamCm(
-        RUST_STEAMCM_OWNED_APPS,
-        r
-      ) as unknown as SteamCmUserOwnedApps
-    },
-
-    async getPersonas(ids) {
-      const r = await invokeSteamCm(deps, RUST_STEAMCM_PERSONAS, {
-        leaseId,
-        steamIds: ids.map(steamIdString)
-      })
-      return unwrapSteamCm(RUST_STEAMCM_PERSONAS, r)
-    },
-
-    async redeemKey(key) {
-      const r = await invokeSteamCm(deps, RUST_STEAMCM_REDEEM_KEY, {
-        leaseId,
-        key
-      })
-      const res = unwrapSteamCm(RUST_STEAMCM_REDEEM_KEY, r)
-      if (res.eresult !== 1) {
-        // steam-user rejects a non-OK reply with the purchase verdict on the error.
-        const err = toSteamCmError(RUST_STEAMCM_REDEEM_KEY, {
-          ok: false,
-          kind: 'eresult',
-          eresult: res.eresult
-        })
-        err.purchaseResultDetails = res.purchaseResultDetails
-        err.packageList = res.packageList
-        throw err
-      }
-      return {
-        purchaseResultDetails: res.purchaseResultDetails,
-        packageList: res.packageList
-      }
     }
   }
   return client
@@ -303,10 +224,7 @@ export function createLiveLeaseClient(
       if (!c) return callback(noLease(), [])
       c.getContentServers(appId, callback)
     },
-    getManifestRequestCode: async (...a) => pick().getManifestRequestCode(...a),
-    getUserOwnedApps: async (...a) => pick().getUserOwnedApps(...a),
-    getPersonas: async (...a) => pick().getPersonas(...a),
-    redeemKey: async (...a) => pick().redeemKey(...a)
+    getManifestRequestCode: async (...a) => pick().getManifestRequestCode(...a)
   }
 }
 

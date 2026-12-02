@@ -17,7 +17,7 @@
  * Tauri (F-1). This module is the seam that lets a future implementation
  * (plan 13's OS-keyring-backed store) replace the storage mechanism WITHOUT
  * `user.ts` needing further edits, mirroring
- * `storeManagers/steam/tokenStore.ts`'s `TokenStore` shape exactly, widened
+ * `sidecar/tokenStoreTypes.ts`'s `TokenStore` shape exactly, widened
  * by a secret key.
  *
  * **The Electron implementation is gone (66.3-17).** It was the verbatim pre-seam
@@ -42,7 +42,7 @@ Store-shaped, not value-transform-shaped, is load-bearing: plan 13's
  * loop that does not exist in the Electron main process.
  */
 
-import type { TokenReadOutcome } from 'backend/storeManagers/steam/tokenStore'
+import type { TokenReadOutcome } from 'backend/sidecar/tokenStoreTypes'
 
 /** The two secrets `user.ts` persists today. A closed union, not a free
  * string -- the TS-side counterpart of Rust's keyring slot allowlist

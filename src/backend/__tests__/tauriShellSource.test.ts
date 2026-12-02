@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 207 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 226 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -537,7 +537,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, 89-18, D-26).
     // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
     // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(247)
+    // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
+    // token (P-11).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(226)
     expect(router).not.toContain('_ =>')
   })
 
@@ -835,34 +837,14 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 79 -- the gamelib-steamcm pass-through arms, declared late (they were never added to
       // this list). PROVEN: `steamCmChannelParity.test.ts`.
 
-      'steamcm_anon_close',
       'steamcm_anon_product_info',
-      'steamcm_configure',
       'steamcm_content_servers',
       'steamcm_depot_key',
-      'steamcm_licenses',
-      'steamcm_mac_owned_apps',
       'steamcm_manifest_request_code',
-      'steamcm_owned_apps',
-      'steamcm_personas',
       'steamcm_product_info',
-      'steamcm_redeem_key',
-      'steamcm_refresh',
-      'steamcm_session_acquire',
-      'steamcm_session_acquire_open',
-      'steamcm_session_ensure_connected',
-      'steamcm_session_logout',
       'steamcm_session_release',
-      'steamcm_session_shutdown',
-      'steamcm_session_status',
-      'steamcm_signin_cancel',
-      'steamcm_signin_credentials_start',
-      'steamcm_signin_guard_submit',
-      'steamcm_signin_qr_start',
-      'steamcm_signin_status',
       'steamcm_store_appdetails',
       'steamcm_store_enrich',
-      'steamcm_wrap_restore_if_owed',
 
       // Phase 80 plan 18 -- 24 pass-through arms into the Tauri-free `gamelib-steampoll` crate.
       // PROVEN: `steamPollChannelParity.test.ts` pins arms == crate OPS == RUST_STEAMPOLL_CHANNELS.
@@ -903,7 +885,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // here: a live rustInvoke round trip (no TS caller until 89-16).
       'steamlib_install_set',
       'steamlib_apply_enrichment',
-      'steamlib_apply_refresh',
       'steamlib_bridge_failed',
       'steamlib_bridge_installed',
       'steamlib_bridge_uninstalled',

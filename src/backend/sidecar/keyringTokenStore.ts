@@ -3,7 +3,7 @@ import type {
   TokenStore,
   TokenReadOutcome,
   TokenUnreadableReason
-} from 'backend/storeManagers/steam/tokenStore'
+} from './tokenStoreTypes'
 import type { RequestRustInvoke } from '../host'
 import {
   RUST_KEYRING_GET,
@@ -23,7 +23,6 @@ import {
  * session cookie and the csrf snapshot, today two separate keys in Humble's own config store)
  * — packing both into one slot would make a partial write corrupt both.
  */
-export const KEYRING_SLOT_STEAM_REFRESH_TOKEN = 'steam-refresh-token'
 export const KEYRING_SLOT_HUMBLE_SESSION = 'humble-session'
 export const KEYRING_SLOT_HUMBLE_CSRF = 'humble-csrf'
 export const KEYRING_SLOT_STEAMGRID_API_KEY = 'steamgrid-api-key'
@@ -97,7 +96,7 @@ function classifyKeyringFailure(error: unknown): TokenUnreadableReason {
  * This module implements D-06 (honest-unavailable → clean signed-out) and D-04 (it
  * structurally cannot corrupt Electron's session): it MUST NOT import the shared Electron
  * config store or the Steam token's storage-key/prefix constants (see
- * `backend/storeManagers/steam/tokenStore.ts` and `./stores`) under any circumstance.
+ * `./tokenStoreTypes.ts` and `./stores`) under any circumstance.
  * That absence is REQ-28-02's by-construction enforcement, grep-gated at the phase level by
  * plan 28-05 and asserted structurally by this module's own test file
  * (`keyringTokenStore.test.ts`).
@@ -314,7 +313,7 @@ export class SidecarKeyringSlotStore implements TokenStore {
    * needs the lossy `''`-means-none-or-unavailable string (D-06 semantics, unchanged). A thin
    * adapter over `readToken()`: `present` -> the token, `absent`/`unreadable` -> `''`. A NEW
    * caller that can act on the present/absent/unreadable distinction must call `readToken()`
-   * directly instead (quick-260814-r2d) — see `tokenStore.ts`'s `TokenReadOutcome`.
+   * directly instead (quick-260814-r2d) — see `tokenStoreTypes.ts`'s `TokenReadOutcome`.
    */
   async getToken(): Promise<string> {
     // Zero-arg by contract (D-04 -- Humble and every existing caller keep
@@ -547,29 +546,6 @@ export class SidecarKeyringSlotStore implements TokenStore {
     // Bumped last -- any fetch that captured the epoch before this call now sees a mismatch and
     // withholds its write (T-34.5-G6-14, quick-260820-fyl).
     this.cacheEpoch += 1
-  }
-}
-
-/**
- * `SidecarKeyringTokenStore` — the Tauri sidecar's Steam `TokenStore` implementation (Phase 28
- * Plan 04). Preserved verbatim as its own exported class with its original no-argument
- * construction (`bootstrap.ts` calls `new SidecarKeyringTokenStore()` unedited), now implemented
- * as a thin binding of `SidecarKeyringSlotStore` to the `steam-refresh-token` slot.
- *
- * **Phase 30 D-03 — the two-token divergence is ACCEPTED.** Signing in under Tauri does
- * NOT sign you in under Electron: the sidecar stores its refresh token in a keyring-native
- * macOS Keychain entry (this class, via its Rust invoke bridge), while the Electron build
- * stores Chromium OSCrypt ciphertext in its own shared configuration store (see
- * `backend/storeManagers/steam/tokenStore.ts`'s `ElectronTokenStore`). This is the correct, by-construction
- * consequence of Phase 28 D-01 (the sidecar's `TokenStore` implementation is Keychain-
- * native, not OSCrypt-compatible) — it is not a bug, and convergence would require
- * hand-rolling OSCrypt in the sidecar, which Phase 28 D-01 already rejected. See
- * `.planning/phases/27-tauri-shell-walking-skeleton/SEAM.md`'s "Accepted Constraints"
- * section (entry added by Phase 30 Plan 04) for the cross-referenced record.
- */
-export class SidecarKeyringTokenStore extends SidecarKeyringSlotStore {
-  constructor(requestRustInvoke: RequestRustInvoke) {
-    super(KEYRING_SLOT_STEAM_REFRESH_TOKEN, requestRustInvoke)
   }
 }
 

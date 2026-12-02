@@ -194,13 +194,13 @@ describe('devSecretVault', () => {
 
   // ── Guardrail (b): loud, value-free logging + successful install ──────────────────────────
 
-  it("'1' in a dev build: builds both stores once, logs INSTALLED + PLAINTEXT", () => {
+  it("'1' in a dev build: builds the Humble store once, logs INSTALLED + PLAINTEXT", () => {
     process.env[ENV_VAR] = '1'
     mockIsPackagedSidecar.mockReturnValue(false)
 
     const vault = createDevSecretVault({ temp: vaultDir })
     if (!vault) throw new Error('expected the dev vault to be built')
-    expect(vault.tokenStore).toBeDefined()
+    expect('tokenStore' in vault).toBe(false)
     expect(vault.humbleSecretStore).toBeDefined()
     expect('itadKeyStore' in vault).toBe(false)
 
@@ -235,12 +235,11 @@ describe('devSecretVault', () => {
     // literally contain a substring like "refresh-token" would make the leak-scan below fail on
     // an innocent coincidence rather than a real leak.
     const secretValue = 'xQ7mK2vL9wZ3nR8pJ5tY'
-    const tokenStore = vault.tokenStore
-    await tokenStore.setToken(secretValue)
-    const readBack = await tokenStore.getToken()
+    const humbleStore = vault.humbleSecretStore
+    await humbleStore.setSecret('sessionCookie', secretValue)
+    const readBack = await humbleStore.getSecret('sessionCookie')
     expect(readBack).toBe(secretValue)
 
-    const humbleStore = vault.humbleSecretStore
     const csrfSecret = 'bN4hW9cT6yU2gM8sV1Lq'
     await humbleStore.setSecret('csrfToken', csrfSecret)
     const csrfReadBack = await humbleStore.getSecret('csrfToken')
@@ -273,18 +272,16 @@ describe('devSecretVault', () => {
     const vault = createDevSecretVault({ temp: vaultDir })
     if (!vault) throw new Error('expected the dev vault to be built')
 
-    const tokenStore = vault.tokenStore
-    await tokenStore.getToken()
+    await vault.humbleSecretStore.getSecret('sessionCookie')
 
     expect(
       mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] read key=steam-refresh-token'
+        ([message]) => message === '[dev-secret-vault] read key=sessionCookie'
       )
     ).toBe(true)
   })
 
-  it('a store and a wipe of the Steam slot emit distinct, strictly-pinned direction lines, and the wipe leaves the slot present-and-empty on disk at mode 0600', async () => {
+  it('a store and a wipe of a Humble slot emit distinct, strictly-pinned direction lines, and the wipe leaves the slot present-and-empty on disk at mode 0600', async () => {
     process.env[ENV_VAR] = '1'
     mockIsPackagedSidecar.mockReturnValue(false)
     const vault = createDevSecretVault({ temp: vaultDir })
@@ -293,27 +290,25 @@ describe('devSecretVault', () => {
     // Deliberately random, no natural-language overlap with this module's own log vocabulary —
     // see the sibling round-trip test above for why that matters.
     const secretValue = 'hT3kN7cQ1wE9mX5jR2vY'
-    const tokenStore = vault.tokenStore
-    await tokenStore.setToken(secretValue)
-    await tokenStore.clearToken()
+    const humbleStore = vault.humbleSecretStore
+    await humbleStore.setSecret('sessionCookie', secretValue)
+    await humbleStore.clearSecrets()
 
     expect(
       mockLogWarning.mock.calls.some(
         ([message]) =>
-          message ===
-          '[dev-secret-vault] write key=steam-refresh-token op=store'
+          message === '[dev-secret-vault] write key=sessionCookie op=store'
       )
     ).toBe(true)
     expect(
       mockLogWarning.mock.calls.some(
         ([message]) =>
-          message === '[dev-secret-vault] write key=steam-refresh-token op=wipe'
+          message === '[dev-secret-vault] write key=sessionCookie op=wipe'
       )
     ).toBe(true)
     expect(
       mockLogWarning.mock.calls.some(
-        ([message]) =>
-          message === '[dev-secret-vault] write key=steam-refresh-token'
+        ([message]) => message === '[dev-secret-vault] write key=sessionCookie'
       )
     ).toBe(false)
 
@@ -321,7 +316,7 @@ describe('devSecretVault', () => {
     const onDisk: Record<string, unknown> = JSON.parse(
       readFileSync(vaultPath, 'utf-8')
     )
-    expect(onDisk['steam-refresh-token']).toBe('')
+    expect(onDisk['sessionCookie']).toBe('')
     const mode = statSync(vaultPath).mode & 0o777
     expect(mode).toBe(0o600)
   })
@@ -445,12 +440,6 @@ describe('devSecretVault', () => {
     it('vault enabled: installs the vault store, not the keyring stores, has no Humble migration to fire, and emits the dev-vault receipt line', () => {
       const { freshVault, freshHumbleStore } = freshRegistry()
       const fakeVault = {
-        tokenStore: {
-          isAvailable: async () => true,
-          getToken: async () => '',
-          setToken: async () => undefined,
-          clearToken: async () => undefined
-        },
         humbleSecretStore: {
           isAvailable: async () => true,
           getSecret: async () => '',

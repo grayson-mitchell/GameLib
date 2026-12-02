@@ -193,27 +193,14 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 75 plan 19 (D-03): the no-download finalize walks the whole install tree to
     // measure SizeOnDisk, which scales with the game, not a clock. Also not a dialog channel.
     'RUST_DEPOT_FINALIZE',
-    // Phase 79 plan 15: the Rust CM session ops bound themselves (COMMAND_DEADLINE 120 s,
-    // LOGON_BOUND 35 s, wrap 5 s + 15 s spacing); the generic 60 s cap would cut a reconnect
-    // short. Not dialog channels either.
-    'RUST_STEAMCM_SESSION_ACQUIRE',
-    'RUST_STEAMCM_SESSION_ENSURE_CONNECTED',
-    'RUST_STEAMCM_SESSION_SHUTDOWN',
-    'RUST_STEAMCM_LICENSES',
-    'RUST_STEAMCM_MAC_OWNED_APPS',
+    // Phase 79 plan 15: the Rust CM lease-bound reads bound themselves (COMMAND_DEADLINE 120 s); the
+    // generic 60 s cap would cut a reconnect short. Not dialog channels either. (The session, sign-in and
+    // wrap ops left the list in Phase 90, P-11: they are `steamsvc_*` or the shell's own.)
     'RUST_STEAMCM_PRODUCT_INFO',
     'RUST_STEAMCM_DEPOT_KEY',
     'RUST_STEAMCM_MANIFEST_REQUEST_CODE',
     'RUST_STEAMCM_CONTENT_SERVERS',
-    'RUST_STEAMCM_OWNED_APPS',
-    'RUST_STEAMCM_PERSONAS',
-    'RUST_STEAMCM_REDEEM_KEY',
-    'RUST_STEAMCM_REFRESH',
     'RUST_STEAMCM_ANON_PRODUCT_INFO',
-    'RUST_STEAMCM_SIGNIN_QR_START',
-    'RUST_STEAMCM_SIGNIN_CREDENTIALS_START',
-    'RUST_STEAMCM_SIGNIN_GUARD_SUBMIT',
-    'RUST_STEAMCM_WRAP_RESTORE_IF_OWED',
     // Phase 82 WR-03: safety_remove_tree runs a guarded recursive delete whose duration scales
     // with the install tree, not a clock; a 60 s cut-off would report failed while Rust keeps
     // deleting (rustInvokeChannel.test.ts proves the channel is unbounded). The read-only

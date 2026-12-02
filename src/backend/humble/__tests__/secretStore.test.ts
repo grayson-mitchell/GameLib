@@ -18,8 +18,14 @@ const stripped = stripSourceComments(
 )
 
 describe('secretStore', () => {
-  it('source contains no reference to backend/sidecar', () => {
-    expect(stripped).not.toMatch(/backend\/sidecar/)
+  it('source contains no reference to backend/sidecar, except the type-only secret-store contract', () => {
+    // 90-19: `TokenReadOutcome` lives in `sidecar/tokenStoreTypes.ts` (types and one pure helper, nothing at import),
+    // so that one type-only import is the only sidecar reference this module may hold; the sidecar transport
+    // (`sidecarRpc`) and every store implementation stay out of it.
+    expect(stripped).not.toMatch(/backend\/sidecar(?!\/tokenStoreTypes['"])/)
+    expect(stripped).toMatch(
+      /import type \{ TokenReadOutcome \} from 'backend\/sidecar\/tokenStoreTypes'/
+    )
   })
 
   it('source contains no reference to encryptionDegraded — the flag stays in user.ts', () => {

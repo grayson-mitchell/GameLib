@@ -891,9 +891,6 @@ export const RUST_STEAMLIB_INSTALL_SET = 'steamlib_install_set' as const
 export const RUST_STEAMLIB_APPLY_ENRICHMENT =
   'steamlib_apply_enrichment' as const
 
-/** Rust-side channel name: `steamlib_apply_refresh`. Applies one Refresh result (at most 20000 entries) as one op and one frame. Args `{ entries, syncedAtMs }`; answers `{ rev, upserts, removed, needsReconcile }`. */
-export const RUST_STEAMLIB_APPLY_REFRESH = 'steamlib_apply_refresh' as const
-
 /** Rust-side channel name: `steamlib_bridge_failed`. Marks or clears an appId in the bridge-failed set. Args `{ appId, op: 'mark' | 'clear' }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
 export const RUST_STEAMLIB_BRIDGE_FAILED = 'steamlib_bridge_failed' as const
 
@@ -974,45 +971,24 @@ export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
 
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
- * dispatch `gamelib-steamcm-cli` uses). Each takes ONE object arg mirroring the crate's
+ * dispatch `gamelib-steamcm-cli` uses). Phase 90 (P-11) retired every channel that carried session policy or a
+ * token (acquire, ensure-connected, status, logout, shutdown, the licences, personas, redeem, owned-apps,
+ * Refresh, configure and wrap-restore ops, the anonymous close and the sign-in flow): those are `steamsvc_*`
+ * or the shell's own, and the crate ops stay for the CLI and the in-process callers. What is left is a lease
+ * release and the lease-bound and anonymous reads the depot and metadata TS makes. Each takes ONE object arg mirroring the crate's
  * `deny_unknown_fields` arg struct; ids that exceed 2^53 (steamId, manifestId) travel as decimal
  * strings. Bad args reject `<op>:bad-args`.
  */
-export const RUST_STEAMCM_ANON_CLOSE = 'steamcm_anon_close' as const
 export const RUST_STEAMCM_ANON_PRODUCT_INFO =
   'steamcm_anon_product_info' as const
-export const RUST_STEAMCM_CONFIGURE = 'steamcm_configure' as const
 export const RUST_STEAMCM_CONTENT_SERVERS = 'steamcm_content_servers' as const
 export const RUST_STEAMCM_DEPOT_KEY = 'steamcm_depot_key' as const
-export const RUST_STEAMCM_LICENSES = 'steamcm_licenses' as const
-export const RUST_STEAMCM_MAC_OWNED_APPS = 'steamcm_mac_owned_apps' as const
 export const RUST_STEAMCM_MANIFEST_REQUEST_CODE =
   'steamcm_manifest_request_code' as const
-export const RUST_STEAMCM_OWNED_APPS = 'steamcm_owned_apps' as const
-export const RUST_STEAMCM_PERSONAS = 'steamcm_personas' as const
 export const RUST_STEAMCM_PRODUCT_INFO = 'steamcm_product_info' as const
-export const RUST_STEAMCM_REDEEM_KEY = 'steamcm_redeem_key' as const
-export const RUST_STEAMCM_REFRESH = 'steamcm_refresh' as const
-export const RUST_STEAMCM_SESSION_ACQUIRE = 'steamcm_session_acquire' as const
-export const RUST_STEAMCM_SESSION_ACQUIRE_OPEN =
-  'steamcm_session_acquire_open' as const
-export const RUST_STEAMCM_SESSION_ENSURE_CONNECTED =
-  'steamcm_session_ensure_connected' as const
-export const RUST_STEAMCM_SESSION_LOGOUT = 'steamcm_session_logout' as const
 export const RUST_STEAMCM_SESSION_RELEASE = 'steamcm_session_release' as const
-export const RUST_STEAMCM_SESSION_SHUTDOWN = 'steamcm_session_shutdown' as const
-export const RUST_STEAMCM_SESSION_STATUS = 'steamcm_session_status' as const
-export const RUST_STEAMCM_SIGNIN_CANCEL = 'steamcm_signin_cancel' as const
-export const RUST_STEAMCM_SIGNIN_CREDENTIALS_START =
-  'steamcm_signin_credentials_start' as const
-export const RUST_STEAMCM_SIGNIN_GUARD_SUBMIT =
-  'steamcm_signin_guard_submit' as const
-export const RUST_STEAMCM_SIGNIN_QR_START = 'steamcm_signin_qr_start' as const
-export const RUST_STEAMCM_SIGNIN_STATUS = 'steamcm_signin_status' as const
 export const RUST_STEAMCM_STORE_APPDETAILS = 'steamcm_store_appdetails' as const
 export const RUST_STEAMCM_STORE_ENRICH = 'steamcm_store_enrich' as const
-export const RUST_STEAMCM_WRAP_RESTORE_IF_OWED =
-  'steamcm_wrap_restore_if_owed' as const
 
 /**
  * Phase 86 (SVC-01): the Rust leaf information services, pass-throughs to the Tauri-free
@@ -2103,34 +2079,14 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMFILES_SCAN_ACFS,
   RUST_STEAMFILES_SHORTCUTS_APPLY,
   RUST_STEAMFILES_SHORTCUTS_READ,
-  RUST_STEAMCM_ANON_CLOSE,
   RUST_STEAMCM_ANON_PRODUCT_INFO,
-  RUST_STEAMCM_CONFIGURE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
   RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
-  RUST_STEAMCM_SESSION_ACQUIRE,
-  RUST_STEAMCM_SESSION_ACQUIRE_OPEN,
-  RUST_STEAMCM_SESSION_ENSURE_CONNECTED,
-  RUST_STEAMCM_SESSION_LOGOUT,
   RUST_STEAMCM_SESSION_RELEASE,
-  RUST_STEAMCM_SESSION_SHUTDOWN,
-  RUST_STEAMCM_SESSION_STATUS,
-  RUST_STEAMCM_SIGNIN_CANCEL,
-  RUST_STEAMCM_SIGNIN_CREDENTIALS_START,
-  RUST_STEAMCM_SIGNIN_GUARD_SUBMIT,
-  RUST_STEAMCM_SIGNIN_QR_START,
-  RUST_STEAMCM_SIGNIN_STATUS,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED,
   RUST_STEAM_API_PIN_RESOLVE,
   RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
   RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
@@ -2162,7 +2118,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMPOLL_UNINSTALL_STOP,
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_APPLY_REFRESH,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
@@ -2366,7 +2321,6 @@ export type RustSteamPollChannel = (typeof RUST_STEAMPOLL_CHANNELS)[number]
 /** Phase 89: the Steam library owner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_APPLY_REFRESH,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
@@ -2397,38 +2351,16 @@ export const RUST_STEAMSVC_CHANNELS = [
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN
 ] as const
 
-export type RustSteamSvcChannel = (typeof RUST_STEAMSVC_CHANNELS)[number]
-
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [
-  RUST_STEAMCM_ANON_CLOSE,
   RUST_STEAMCM_ANON_PRODUCT_INFO,
-  RUST_STEAMCM_CONFIGURE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
   RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
-  RUST_STEAMCM_SESSION_ACQUIRE,
-  RUST_STEAMCM_SESSION_ACQUIRE_OPEN,
-  RUST_STEAMCM_SESSION_ENSURE_CONNECTED,
-  RUST_STEAMCM_SESSION_LOGOUT,
   RUST_STEAMCM_SESSION_RELEASE,
-  RUST_STEAMCM_SESSION_SHUTDOWN,
-  RUST_STEAMCM_SESSION_STATUS,
-  RUST_STEAMCM_SIGNIN_CANCEL,
-  RUST_STEAMCM_SIGNIN_CREDENTIALS_START,
-  RUST_STEAMCM_SIGNIN_GUARD_SUBMIT,
-  RUST_STEAMCM_SIGNIN_QR_START,
-  RUST_STEAMCM_SIGNIN_STATUS,
   RUST_STEAMCM_STORE_APPDETAILS,
-  RUST_STEAMCM_STORE_ENRICH,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED
+  RUST_STEAMCM_STORE_ENRICH
 ] as const
 
 /** Phase 86: the Rust leaf information channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

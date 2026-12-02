@@ -2,20 +2,16 @@
  * Types only; no work at import.
  *
  * Mirrors the `gamelib-steamcm` op arg structs and result shapes (serde camelCase, 64-bit values as
- * decimal strings) for the signed-in and anonymous channels the TS adapters call.
+ * decimal strings) for the lease-bound and anonymous channels the TS adapters call. Phase 90 (P-11, 90-19)
+ * retired the channels that carried session policy or a token (the licences, personas, redeem, owned-apps
+ * and Refresh ops among them): those are `steamsvc_*`, and the crate ops stay for the CLI.
  */
 import type {
   RUST_STEAMCM_ANON_PRODUCT_INFO,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
   RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH
 } from 'common/types/sidecarTransport'
@@ -24,19 +20,13 @@ import type { SteamGameInfo } from 'common/types/steam'
 import type { SteamMetadataCacheEntry } from '../stores'
 import type { RawContentServer } from '../depot/planModel'
 
-/** The channels a lease-bound or anonymous CM client calls (session/sign-in ops are not here). */
+/** The channels a lease-bound or anonymous CM client calls (session, sign-in and token ops are not here). */
 export type RustSteamCmClientChannel =
   | typeof RUST_STEAMCM_ANON_PRODUCT_INFO
   | typeof RUST_STEAMCM_CONTENT_SERVERS
   | typeof RUST_STEAMCM_DEPOT_KEY
-  | typeof RUST_STEAMCM_LICENSES
-  | typeof RUST_STEAMCM_MAC_OWNED_APPS
   | typeof RUST_STEAMCM_MANIFEST_REQUEST_CODE
-  | typeof RUST_STEAMCM_OWNED_APPS
-  | typeof RUST_STEAMCM_PERSONAS
   | typeof RUST_STEAMCM_PRODUCT_INFO
-  | typeof RUST_STEAMCM_REDEEM_KEY
-  | typeof RUST_STEAMCM_REFRESH
   | typeof RUST_STEAMCM_STORE_APPDETAILS
   | typeof RUST_STEAMCM_STORE_ENRICH
 
@@ -50,34 +40,15 @@ type SteamCmFailureKind =
   | 'ambiguous'
   | 'shuttingDown'
   | 'unsupported'
-  | 'ownedFailed'
   | 'badAppId'
   | 'http'
   | 'tooLarge'
   | 'parse'
-  | 'fallback'
-  | 'macFallback'
-
-type MacOwnedFallbackReason =
-  | 'not-macos'
-  | 'helper-missing'
-  | 'helper-failed'
-  | 'timeout'
-  | 'not-logged-on'
-  | 'account-mismatch'
-  | 'ambiguous-slot'
-  | 'parse'
-  | 'pics-failed'
 
 export type SteamCmOpFailure = {
   ok: false
   kind: SteamCmFailureKind
   eresult?: number
-  /**
-   * Set when `kind` is `fallback` (`steamcm_mac_owned_apps`) or `macFallback` (`steamcm_refresh`
-   * with the macSteam source): why to use the CM path.
-   */
-  reason?: MacOwnedFallbackReason
 }
 
 /** `{ok:true,result}` or `{ok:false,kind,eresult?}`, the envelope every signed-in op returns. */
@@ -99,11 +70,6 @@ export interface SteamCmProductInfo {
   unknownPackages: number[]
 }
 
-/** The `getUserOwnedApps` result shape (the former steam-user type): owned-app records. */
-export interface SteamCmUserOwnedApps {
-  apps: Array<Record<string, unknown> & { appid: number }>
-}
-
 interface SteamCmProductInfoResult {
   apps?: Record<number, { appinfo?: unknown; missingToken?: boolean }>
   packages?: Record<number, unknown>
@@ -114,34 +80,6 @@ interface SteamCmProductInfoResult {
 interface SteamCmDepotKeyResult {
   eresult: number
   keyHex: string
-}
-
-interface SteamCmRedeemResult {
-  eresult: number
-  purchaseResultDetails: number
-  packageList: Record<string, string>
-}
-
-interface SteamCmOwnedAppsResult {
-  app_count: number
-  apps: Array<{
-    appid: number
-    name: string
-    playtime_forever: number
-    img_icon_url?: string
-    rtime_last_played?: number
-  }>
-}
-
-/** `steamcm_mac_owned_apps` result: games only, plus demos from Steam's own set. */
-interface MacOwnedAppsResult {
-  owned: SteamCmOwnedAppsResult
-  demos: Array<{ appid: number; name: string; playtime_forever: number }>
-  subscribedCount: number
-}
-
-interface SteamCmPersonasResult {
-  personas: Record<string, { player_name?: string } & Record<string, unknown>>
 }
 
 /** `steamcm_store_enrich` result; `entry`/`game` are absent for `noData`. */
@@ -167,15 +105,8 @@ interface SteamCmResultMap {
   steamcm_anon_product_info: SteamCmProductInfoResult
   steamcm_content_servers: RawContentServer[]
   steamcm_depot_key: SteamCmDepotKeyResult
-  steamcm_licenses: SteamCmLicense[]
-  steamcm_mac_owned_apps: MacOwnedAppsResult
   steamcm_manifest_request_code: { requestCode: string }
-  steamcm_owned_apps: SteamCmOwnedAppsResult
-  steamcm_personas: SteamCmPersonasResult
   steamcm_product_info: SteamCmProductInfoResult
-  steamcm_redeem_key: SteamCmRedeemResult
-  // The Refresh is `gamelib-steamsvc`'s (`steamsvc_refresh`, 90-18): nothing in TS reads a `steamcm_refresh` result.
-  steamcm_refresh: unknown
   steamcm_store_appdetails: StoreDetails
   steamcm_store_enrich: StoreEnrichResult
 }

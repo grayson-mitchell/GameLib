@@ -35,15 +35,24 @@ function snakeToPascal(s: string): string {
 
 const OPS = extractOps(dispatchRs)
 
+/**
+ * The crate op the shell no longer routes (90-19, P-11): the Refresh is applied in-process by `gamelib-steamsvc`, so
+ * TypeScript has no channel to hand Rust a Refresh result. The crate keeps the op for that in-process caller.
+ */
+const RETIRED_OPS = ['steamlib_apply_refresh']
+const ROUTED_OPS = OPS.filter((op) => !RETIRED_OPS.includes(op))
+
 describe('steamlib channel parity (plan 89-12)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing const', () => {
     // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim).
     expect(OPS).toHaveLength(17)
+    expect(RETIRED_OPS).toEqual(['steamlib_apply_refresh'])
     expect(() => extractOps('nothing here')).toThrow('OPS not found')
   })
 
-  it('RUST_STEAMLIB_CHANNELS equals the crate OPS', () => {
-    expect([...RUST_STEAMLIB_CHANNELS].sort()).toEqual([...OPS].sort())
+  it('RUST_STEAMLIB_CHANNELS equals the crate OPS minus the retired op', () => {
+    expect([...RUST_STEAMLIB_CHANNELS].sort()).toEqual([...ROUTED_OPS].sort())
+    for (const op of RETIRED_OPS) expect(OPS).toContain(op)
   })
 
   it('every steamlib channel is on the rustInvoke allowlist', () => {
@@ -56,8 +65,12 @@ describe('steamlib channel parity (plan 89-12)', () => {
 describe('steamlib shell arms', () => {
   const shell = readTauriShellProductionSource()
 
-  it('every op has exactly one router arm and one rpc handler, into the steamlib dispatch', () => {
-    for (const op of OPS) {
+  it('every routed op has exactly one router arm and one rpc handler, into the steamlib dispatch; a retired op has neither', () => {
+    for (const op of RETIRED_OPS) {
+      expect(shell).not.toContain(`RustInvokeChannel::${snakeToPascal(op)}`)
+      expect(shell).not.toContain(`fn rpc_${op}(`)
+    }
+    for (const op of ROUTED_OPS) {
       const variant = `RustInvokeChannel::${snakeToPascal(op)}`
       const arm = new RegExp(
         `${variant}\\s*=>\\s*(\\{\\s*)?rpc_${op}\\(args\\)`,

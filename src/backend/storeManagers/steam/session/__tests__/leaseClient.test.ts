@@ -3,12 +3,7 @@
  * `cm/__tests__/steamcmGolden.test.ts` with the same assertions and the same fixtures
  * (`src-tauri/crates/gamelib-steamcm/tests/fixtures`).
  */
-import {
-  createRustAnonClient,
-  createRustCmClient,
-  invokeSteamCm,
-  unwrapSteamCm
-} from '../leaseClient'
+import { createRustAnonClient, createRustCmClient } from '../leaseClient'
 import * as logger from 'backend/logger'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -112,70 +107,15 @@ describe('createRustCmClient', () => {
     expect(c.licenses).toEqual([{ package_id: 5 }])
   })
 
-  it('redeemKey rejects on eresult != 1 carrying the purchase verdict', async () => {
-    const c = createRustCmClient(deps, lease)
-    requestRustInvoke.mockResolvedValueOnce(golden('redeem:duplicate'))
-    const err = await c.redeemKey('KEY').catch((e) => e)
-    expect(err.eresult).toBe(9)
-    expect(err.purchaseResultDetails).toBe(9)
-    expect(err.packageList).toEqual({})
-    expect(err.message).not.toContain('KEY')
-
-    requestRustInvoke.mockResolvedValueOnce(golden('redeem:ok'))
-    await expect(c.redeemKey('KEY')).resolves.toEqual({
-      purchaseResultDetails: 0,
-      packageList: golden('redeem:ok').result.packageList
-    })
-  })
-
-  it('getPersonas and getUserOwnedApps map steam ids and options', async () => {
-    const c = createRustCmClient(deps, lease)
-    requestRustInvoke.mockResolvedValueOnce(golden('personas:one'))
-    await expect(c.getPersonas([c.steamID as never])).resolves.toEqual(
-      golden('personas:one').result
-    )
-    requestRustInvoke.mockResolvedValueOnce(golden('personas:one'))
-    await c.getPersonas([c.steamID as never])
-    expect(requestRustInvoke).toHaveBeenLastCalledWith('steamcm_personas', [
-      { leaseId: 7, steamIds: ['76561198000000001'] }
-    ])
-    requestRustInvoke.mockResolvedValueOnce(golden('owned_apps:two'))
-    await expect(
-      c.getUserOwnedApps('76561198000000001', {
-        includePlayedFreeGames: true
-      })
-    ).resolves.toEqual(golden('owned_apps:two').result)
-    expect(requestRustInvoke).toHaveBeenLastCalledWith('steamcm_owned_apps', [
-      {
-        leaseId: 7,
-        steamId: '76561198000000001',
-        includeAppinfo: true,
-        includePlayedFreeGames: true,
-        includeFreeSub: false,
-        skipUnvettedApps: true
-      }
-    ])
-  })
-
-  it('getUserOwnedApps offers no app filter the Rust op would drop (C1/IN-01)', async () => {
-    const c = createRustCmClient(deps, lease)
-    requestRustInvoke.mockResolvedValueOnce(golden('owned_apps:two'))
-    // A type-level pin, checked by `tsc`: the Rust op has no filter, so the interface must not
-    // advertise one. If `filterAppids` comes back, this directive is unused and tsc fails.
-    // @ts-expect-error filterAppids is not an option of the Rust-backed op.
-    await c.getUserOwnedApps('76561198000000001', { filterAppids: [10] })
-    expect(requestRustInvoke).toHaveBeenLastCalledWith('steamcm_owned_apps', [
-      expect.not.objectContaining({ filterAppids: expect.anything() })
-    ])
-  })
-
   it('logs the channel only', async () => {
-    requestRustInvoke.mockResolvedValue(
-      ok({ eresult: 1, purchaseResultDetails: 0, packageList: {} })
+    requestRustInvoke.mockResolvedValue(ok({ eresult: 1, keyHex: 'abcd' }))
+    await new Promise<void>((res, rej) =>
+      createRustCmClient(deps, lease).getDepotDecryptionKey(1, 2, (e) =>
+        e ? rej(e) : res()
+      )
     )
-    await createRustCmClient(deps, lease).redeemKey('SECRET-KEY')
     const calls = (logger.logDebug as jest.Mock).mock.calls
-    expect(calls).toEqual([['[steamcm] rust steamcm_redeem_key', 'Steam']])
+    expect(calls).toEqual([['[steamcm] rust steamcm_depot_key', 'Steam']])
   })
 })
 
@@ -281,15 +221,6 @@ async function observe(
         )
         return r.apps?.[c.appId]
       }
-      case 'licenses':
-        return unwrapSteamCm(
-          'steamcm_licenses',
-          await invokeSteamCm(goldenDeps, 'steamcm_licenses', { leaseId: 1 })
-        )
-      case 'owned_apps':
-        return await client.getUserOwnedApps(c.steamId, {
-          includePlayedFreeGames: true
-        })
       case 'depot_key': {
         const key = await new Promise<Buffer>((res, rej) =>
           client.getDepotDecryptionKey(c.appId, c.depotId, (e, k) =>
@@ -309,32 +240,38 @@ async function observe(
         return await new Promise((res, rej) =>
           client.getContentServers(c.appId, (e, s) => (e ? rej(e) : res(s)))
         )
-      case 'redeem':
-        return await client.redeemKey('SYNTH-KEY')
-      case 'personas':
-        return await client.getPersonas(c.steamIds)
       default:
         throw new Error(`unknown case kind ${c.kind}`)
     }
   } catch (e) {
-    const err = e as {
-      eresult?: number
-      purchaseResultDetails?: number
-      packageList?: unknown
-    }
-    return {
-      error: {
-        eresult: err.eresult,
-        ...(err.purchaseResultDetails !== undefined && {
-          purchaseResultDetails: err.purchaseResultDetails,
-          packageList: err.packageList
-        })
-      }
-    }
+    const err = e as { eresult?: number }
+    return { error: { eresult: err.eresult } }
   }
 }
 
+/**
+ * The case kinds whose channel (and TS face) 90-19 retired (P-11): the licences, owned-apps, redeem and personas ops are
+ * `steamsvc_*` or the crate's own, so no TS adapter maps them. Their goldens and fixtures stay: the crate's golden test
+ * replays them. `EXERCISED_FLOOR` is the count of cases this file still drives; never lower it.
+ */
+const RETIRED_KINDS = ['licenses', 'owned_apps', 'redeem', 'personas']
+const EXERCISED_FLOOR = 7
+const exercised = Object.keys(invocations).filter(
+  (n) => !RETIRED_KINDS.includes(String(invocations[n]?.kind))
+)
+
 describe('steamcm Tier 1 goldens (Rust results replayed through RustCmClient)', () => {
+  it('still drives at least the pinned number of cases, and retires only the named kinds', () => {
+    expect(exercised.length).toBeGreaterThanOrEqual(EXERCISED_FLOOR)
+    const retired = Object.keys(invocations).filter(
+      (n) => !exercised.includes(n)
+    )
+    expect(retired.length).toBeGreaterThan(0)
+    for (const n of retired) {
+      expect(RETIRED_KINDS).toContain(String(invocations[n]?.kind))
+    }
+  })
+
   it('rust-results.json covers every invocation (anti-vacuity)', () => {
     const names = Object.keys(invocations)
     expect(names.length).toBeGreaterThanOrEqual(13)
@@ -355,7 +292,7 @@ describe('steamcm Tier 1 goldens (Rust results replayed through RustCmClient)', 
     }
   })
 
-  it.each(Object.keys(invocations))('%s equals steam-user', async (name) => {
+  it.each(exercised)('%s equals steam-user', async (name) => {
     const o = overrideFor(name)
     const got = strip(
       await observe(invocations[name] ?? {}, results[name]),

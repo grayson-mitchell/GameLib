@@ -374,14 +374,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'relocated',
-    name: 'unwrapSteamCm',
-    file: `${SESSION_DIR}/leaseClient.ts`,
-    from: `${STEAM_DIR}/cm/RustCmClient.ts`,
-    why: 'unwraps a {ok,result} reply into a value or a steam-user-shaped Error; the lease client and the anonymous client use it, and the golden parity test drives it',
-    deletedBy: 97
-  },
-  {
-    shape: 'relocated',
     name: 'createRustAnonClient',
     file: `${SESSION_DIR}/leaseClient.ts`,
     from: `${STEAM_DIR}/cm/RustAnonClient.ts`,
@@ -395,6 +387,90 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/cm/rustSteamCm.ts`,
     why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store enrichment channels until 90.2 ports them',
     deletedBy: 90.2
+  },
+  // 90-19 (D-08, SC3): types the deleted userTypes.ts, cm/steamCmTypes.ts and tokenStore.ts still supplied. A type is not an
+  // export value, so each row is a member row (the word must appear in the file). Each deletedBy is the phase of the row's
+  // last caller, read at HEAD.
+  {
+    shape: 'relocated',
+    name: 'SteamCmOpResult',
+    file: `${SESSION_DIR}/steamCmTypes.ts`,
+    from: `${STEAM_DIR}/cm/steamCmTypes.ts`,
+    member: true,
+    why: 'the wire envelope and result types of the lease-bound and anonymous CM channels; the lease client and the depot and metadata TS that read them (the bridge, 97, is last)',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'AuthSessionReason',
+    file: `${SESSION_DIR}/sessionTypes.ts`,
+    from: `${STEAM_DIR}/userTypes.ts`,
+    member: true,
+    why: 'the reason a lease is acquired for; the session shim and the depot plan model name it until the bridge install (97) ports',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'AuthSessionRefusal',
+    file: `${SESSION_DIR}/sessionTypes.ts`,
+    from: `${STEAM_DIR}/userTypes.ts`,
+    member: true,
+    why: 'why an acquire was refused; the session shim and gameInstallDepot.ts (90.1) name it, the bridge install (97) is last',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'AcquireAuthenticatedOpts',
+    file: `${SESSION_DIR}/sessionTypes.ts`,
+    from: `${STEAM_DIR}/userTypes.ts`,
+    member: true,
+    why: 'the options of an acquire; the session shim and the shims type their parameters with it',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'AuthenticatedLease',
+    file: `${SESSION_DIR}/sessionTypes.ts`,
+    from: `${STEAM_DIR}/userTypes.ts`,
+    member: true,
+    why: 'the result of an acquire; the depot and bridge install files read it until the bridge install (97) ports',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'OpenAuthenticatedLease',
+    file: `${SESSION_DIR}/sessionTypes.ts`,
+    from: `${STEAM_DIR}/userTypes.ts`,
+    member: true,
+    why: 'the result of an acquire on an already-open session; the launch-path and DLC files read it until the bridge (97) ports',
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'TokenStore',
+    file: 'src/backend/sidecar/tokenStoreTypes.ts',
+    from: `${STEAM_DIR}/tokenStore.ts`,
+    member: true,
+    why: 'the secret-store contract the keyring slot store and the Humble secret stores are typed against; deleted with the Humble stores when Phase 94 ports them',
+    deletedBy: 94
+  },
+  {
+    shape: 'relocated',
+    name: 'TokenReadOutcome',
+    file: 'src/backend/sidecar/tokenStoreTypes.ts',
+    from: `${STEAM_DIR}/tokenStore.ts`,
+    member: true,
+    why: 'the present, absent or unreadable outcome of a secret read, named by humble/secretStore.ts and sidecar/humbleSecretStore.ts until Phase 94',
+    deletedBy: 94
+  },
+  {
+    shape: 'relocated',
+    name: 'readTokenOutcome',
+    file: 'src/backend/sidecar/tokenStoreTypes.ts',
+    from: `${STEAM_DIR}/tokenStore.ts`,
+    member: true,
+    why: 'the one helper over a store with or without readToken; the keyring slot store tests drive it, and it goes with the Humble stores (94)',
+    deletedBy: 94
   }
 ]
 

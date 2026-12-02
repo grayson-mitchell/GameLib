@@ -1,6 +1,9 @@
 /**
- * Phase 79 (CF-01): the gamelib-steamcm OPS (minus the CLI-only ops), the RUST_STEAMCM_* channel
- * constants and the shell match arms must not drift. Static reads only, no spawn.
+ * Phase 79 (CF-01), amended by Phase 90 (P-11, 90-19): the gamelib-steamcm OPS (minus the CLI-only ops), the
+ * RUST_STEAMCM_* channel constants and the shell match arms must not drift. The crate still has all 28 ops (the CLI and
+ * the in-process callers use them); only the eight lease-release, lease-bound read and store ops are rustInvoke channels.
+ * Every other op is retired from the transport: no constant, no schema and no shell arm, so no channel lets TypeScript
+ * carry a Steam refresh token or a session decision. Static reads only, no spawn.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,34 +40,53 @@ function snakeToPascal(s: string): string {
     .join('')
 }
 
-describe('steamcm channel parity (CF-01)', () => {
+/** The ops that stay rustInvoke channels: a lease release and the lease-bound and anonymous reads (90-19). */
+const KEPT_OPS = [
+  'steamcm_anon_product_info',
+  'steamcm_content_servers',
+  'steamcm_depot_key',
+  'steamcm_manifest_request_code',
+  'steamcm_product_info',
+  'steamcm_session_release',
+  'steamcm_store_appdetails',
+  'steamcm_store_enrich'
+]
+const RETIRED_OPS = OPS.filter((op) => !KEPT_OPS.includes(op))
+
+describe('steamcm channel parity (CF-01, P-11)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing name', () => {
     expect(CLI_ONLY).toEqual(['steamcm_capture_anon_pics'])
     expect(OPS).toHaveLength(28)
+    expect(RETIRED_OPS).toHaveLength(20)
     expect(() => extractConst(libRs, 'NO_SUCH_CONST')).toThrow('not found')
   })
 
-  it('RUST_STEAMCM_CHANNELS equals the crate OPS minus CLI_ONLY_OPS', () => {
-    expect([...RUST_STEAMCM_CHANNELS].sort()).toEqual([...OPS].sort())
-    expect(RUST_STEAMCM_CHANNELS).toHaveLength(28)
+  it('RUST_STEAMCM_CHANNELS is exactly the eight kept ops, all of them crate ops', () => {
+    expect([...RUST_STEAMCM_CHANNELS].sort()).toEqual([...KEPT_OPS].sort())
+    expect(RUST_STEAMCM_CHANNELS).toHaveLength(8)
+    for (const c of RUST_STEAMCM_CHANNELS) expect(OPS).toContain(c)
   })
 
-  it('every steamcm channel is on the rustInvoke allowlist', () => {
+  it('every steamcm channel is on the rustInvoke allowlist, and no retired op is', () => {
     for (const c of RUST_STEAMCM_CHANNELS) {
       expect(RUST_INVOKE_CHANNELS as readonly string[]).toContain(c)
+    }
+    for (const op of RETIRED_OPS) {
+      expect(RUST_INVOKE_CHANNELS as readonly string[]).not.toContain(op)
     }
   })
 })
 
 describe('steamcm shell arms', () => {
-  it('every op has exactly one shell arm', () => {
+  it('every kept op has exactly one shell arm and no retired op has one', () => {
     const shellSource = readTauriShellProductionSource()
-    for (const op of OPS) {
-      const arm = new RegExp(
-        `^ {8}RustInvokeChannel::${snakeToPascal(op)} =>`,
-        'gm'
-      )
-      expect(shellSource.match(arm) ?? []).toHaveLength(1)
+    const armFor = (op: string): RegExp =>
+      new RegExp(`^ {8}RustInvokeChannel::${snakeToPascal(op)} =>`, 'gm')
+    for (const op of KEPT_OPS) {
+      expect(shellSource.match(armFor(op)) ?? []).toHaveLength(1)
+    }
+    for (const op of RETIRED_OPS) {
+      expect(shellSource.match(armFor(op)) ?? []).toHaveLength(0)
     }
   })
 })

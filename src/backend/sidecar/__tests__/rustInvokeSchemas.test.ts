@@ -29,7 +29,6 @@ import {
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_APPLY_REFRESH,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
@@ -127,7 +126,9 @@ describe('rustInvokeArgs', () => {
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, read through the sink).
     // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
     // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(247)
+    // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
+    // token (P-11).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(226)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -534,14 +535,6 @@ describe('rustInvokeArgs', () => {
       [RUST_STEAMLIB_APPLY_ENRICHMENT]: {
         ok: [{ ...app, game }],
         bad: [[{ ...app, game: { ...game, bogus: 1 } }], [{ ...app }]]
-      },
-      [RUST_STEAMLIB_APPLY_REFRESH]: {
-        ok: [{ entries: [game], syncedAtMs: 1 }],
-        bad: [
-          [{ entries: [{ ...game, bogus: 1 }], syncedAtMs: 1 }],
-          [{ entries: [game], syncedAtMs: -1 }],
-          [{ entries: [game], syncedAtMs: 1, extra: 1 }]
-        ]
       },
       [RUST_STEAMLIB_BRIDGE_FAILED]: {
         ok: [{ ...app, op: 'mark' }],

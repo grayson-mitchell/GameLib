@@ -32,11 +32,6 @@ pub(crate) fn rpc_steamlib_apply_enrichment(args: &[Value]) -> Result<Value, Str
     gamelib_steamlib::dispatch::dispatch("steamlib_apply_enrichment", args)
 }
 
-pub(crate) fn rpc_steamlib_apply_refresh(args: &[Value]) -> Result<Value, String> {
-    SteamlibApplyRefreshArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_apply_refresh", args)
-}
-
 pub(crate) fn rpc_steamlib_bridge_failed(args: &[Value]) -> Result<Value, String> {
     SteamlibBridgeFailedArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_failed", args)

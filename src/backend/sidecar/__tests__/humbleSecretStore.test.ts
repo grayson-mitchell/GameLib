@@ -60,10 +60,13 @@ const requestRustInvoke = jest.fn()
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import {
-  KEYRING_SLOT_STEAM_REFRESH_TOKEN,
   KEYRING_SLOT_HUMBLE_SESSION,
   KEYRING_SLOT_HUMBLE_CSRF
 } from '../keyringTokenStore'
+
+/** The Steam slot's wire name (Rust's `keyring_account()` allowlist). The TS Steam slot store and its constant are gone
+ * (90-19, T-90-49); the Humble store must still never address it. */
+const STEAM_SLOT_NAME = 'steam-refresh-token'
 import {
   SidecarHumbleSecretStore,
   createSidecarHumbleSecretStore,
@@ -128,7 +131,7 @@ describe('SidecarHumbleSecretStore', () => {
       }
     ])
     for (const call of callLog) {
-      expect(call.args).not.toContain(KEYRING_SLOT_STEAM_REFRESH_TOKEN)
+      expect(call.args).not.toContain(STEAM_SLOT_NAME)
     }
   })
 

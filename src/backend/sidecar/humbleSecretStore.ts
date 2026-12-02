@@ -9,8 +9,7 @@
  * This module is the sidecar's own implementation: it binds `sessionCookie` to the
  * `humble-session` keyring slot and `csrfToken` to the `humble-csrf` slot, both allowlisted by
  * plan 11 (`keyringTokenStore.ts`), and is built by `createSidecarHumbleSecretStore()` and handed to the boot
- * — the same convention `bootstrap.ts` already uses for Steam's
- * `SidecarKeyringTokenStore`.
+ * — the same convention `bootstrap.ts` uses for its other secret stores.
  *
  * Totality discipline mirrored EXACTLY from `SidecarKeyringSlotStore` (plan 11): every method
  * is total (never rejects/throws to its caller), a `null` `keyring_get` result is the healthy
@@ -46,7 +45,7 @@ import {
   KEYRING_SLOT_HUMBLE_CSRF
 } from './keyringTokenStore'
 import type { HumbleSecretStore, HumbleSecretKey } from '../humble/secretStore'
-import type { TokenReadOutcome } from '../storeManagers/steam/tokenStore'
+import type { TokenReadOutcome } from './tokenStoreTypes'
 
 export class SidecarHumbleSecretStore implements HumbleSecretStore {
   /** One `SidecarKeyringSlotStore` per secret, owned by THIS instance (D-05, C-WR-2: the former

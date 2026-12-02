@@ -63,7 +63,6 @@ import {
   RUST_STEAMPOLL_UNINSTALL_STOP,
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_APPLY_REFRESH,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
@@ -105,34 +104,14 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
-  RUST_STEAMCM_ANON_CLOSE,
   RUST_STEAMCM_ANON_PRODUCT_INFO,
-  RUST_STEAMCM_CONFIGURE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
-  RUST_STEAMCM_LICENSES,
-  RUST_STEAMCM_MAC_OWNED_APPS,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
-  RUST_STEAMCM_OWNED_APPS,
-  RUST_STEAMCM_PERSONAS,
   RUST_STEAMCM_PRODUCT_INFO,
-  RUST_STEAMCM_REDEEM_KEY,
-  RUST_STEAMCM_REFRESH,
-  RUST_STEAMCM_SESSION_ACQUIRE,
-  RUST_STEAMCM_SESSION_ACQUIRE_OPEN,
-  RUST_STEAMCM_SESSION_ENSURE_CONNECTED,
-  RUST_STEAMCM_SESSION_LOGOUT,
   RUST_STEAMCM_SESSION_RELEASE,
-  RUST_STEAMCM_SESSION_SHUTDOWN,
-  RUST_STEAMCM_SESSION_STATUS,
-  RUST_STEAMCM_SIGNIN_CANCEL,
-  RUST_STEAMCM_SIGNIN_CREDENTIALS_START,
-  RUST_STEAMCM_SIGNIN_GUARD_SUBMIT,
-  RUST_STEAMCM_SIGNIN_QR_START,
-  RUST_STEAMCM_SIGNIN_STATUS,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED,
   RUST_STEAM_API_PIN_RESOLVE,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DISCOVER_CROSSOVER,
@@ -455,8 +434,6 @@ const empty = z.tuple([])
 const humbleActionPair = z
   .object({ name: z.string(), value: z.string() })
   .strict()
-const reasonArg = z.tuple([z.object({ reason: z.string() }).strict()])
-const flowArg = z.tuple([z.object({ flowId: z.string() }).strict()])
 
 /**
  * A `WineInstallation` (or `null`) as `wine_valid` takes it, opaque to the generated Rust decode
@@ -825,16 +802,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMLIB_APPLY_ENRICHMENT]: z.tuple([
     z.object({ appId: steamlibAppId, game: steamlibGame }).strict()
   ]),
-  [RUST_STEAMLIB_APPLY_REFRESH]: z.tuple([
-    z
-      .object({
-        entries: z
-          .array(steamlibGame)
-          .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000'),
-        syncedAtMs: steamlibCount
-      })
-      .strict()
-  ]),
   [RUST_STEAMLIB_BRIDGE_FAILED]: z.tuple([
     z.object({ appId: steamlibAppId, op: z.enum(['mark', 'clear']) }).strict()
   ]),
@@ -1007,7 +974,6 @@ export const rustInvokeArgs = {
   [RUST_DEPOT_JOB_RUN]: depotValueArg,
   [RUST_DEPOT_MANIFEST_SUMMARY]: depotValueArg,
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
-  [RUST_STEAMCM_ANON_CLOSE]: reasonArg,
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
     z
       .object({
@@ -1017,9 +983,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMCM_CONFIGURE]: z.tuple([
-    z.object({ appFolder: z.string() }).strict()
-  ]),
   [RUST_STEAMCM_CONTENT_SERVERS]: z.tuple([
     z.object({ leaseId: z.number(), appId: z.number().nullish() }).strict()
   ]),
@@ -1027,12 +990,6 @@ export const rustInvokeArgs = {
     z
       .object({ leaseId: z.number(), appId: z.number(), depotId: z.number() })
       .strict()
-  ]),
-  [RUST_STEAMCM_LICENSES]: z.tuple([
-    z.object({ leaseId: z.number() }).strict()
-  ]),
-  [RUST_STEAMCM_MAC_OWNED_APPS]: z.tuple([
-    z.object({ helperPath: z.string(), steamId: z.string() }).strict()
   ]),
   [RUST_STEAMCM_MANIFEST_REQUEST_CODE]: z.tuple([
     z
@@ -1045,21 +1002,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMCM_OWNED_APPS]: z.tuple([
-    z
-      .object({
-        leaseId: z.number(),
-        steamId: z.string(),
-        includeAppinfo: z.boolean(),
-        includePlayedFreeGames: z.boolean(),
-        includeFreeSub: z.boolean(),
-        skipUnvettedApps: z.boolean()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_PERSONAS]: z.tuple([
-    z.object({ leaseId: z.number(), steamIds: z.array(z.string()) }).strict()
-  ]),
   [RUST_STEAMCM_PRODUCT_INFO]: z.tuple([
     z
       .object({
@@ -1070,75 +1012,9 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMCM_REDEEM_KEY]: z.tuple([
-    z
-      .object({
-        leaseId: z.number(),
-        key: z.string().meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_REFRESH]: z.tuple([
-    z
-      .object({
-        // The contract generator has no anyOf, so the tagged union is one object here; the
-        // crate's RefreshSource (deny_unknown_fields) enforces which fields go with which kind.
-        source: z
-          .object({
-            kind: z.enum(['cm', 'macSteam']),
-            leaseId: z.number().optional(),
-            helperPath: z.string().optional(),
-            steamId: z.string()
-          })
-          .strict(),
-        // The Rust side does the strict typing of these.
-        metadata: opaque('metadata'),
-        previousGames: opaque('previousGames'),
-        installState: opaque('installState'),
-        bridgeAllowlist: z.array(z.string()),
-        knownFixMac32: z.array(z.string()),
-        isMac: z.boolean()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SESSION_ACQUIRE]: z.tuple([
-    z
-      .object({
-        refreshToken: z.string().meta({ 'x-secret': true }),
-        reason: z.string(),
-        logonId: z.number()
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SESSION_ACQUIRE_OPEN]: reasonArg,
-  [RUST_STEAMCM_SESSION_ENSURE_CONNECTED]: empty,
-  [RUST_STEAMCM_SESSION_LOGOUT]: empty,
   [RUST_STEAMCM_SESSION_RELEASE]: z.tuple([
     z.object({ leaseId: z.number() }).strict()
   ]),
-  [RUST_STEAMCM_SESSION_SHUTDOWN]: z.tuple([
-    z.object({ boundMs: z.number() }).strict()
-  ]),
-  [RUST_STEAMCM_SESSION_STATUS]: empty,
-  [RUST_STEAMCM_SIGNIN_CANCEL]: flowArg,
-  [RUST_STEAMCM_SIGNIN_CREDENTIALS_START]: z.tuple([
-    z
-      .object({
-        accountName: z.string().meta({ 'x-secret': true }),
-        password: z.string().meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SIGNIN_GUARD_SUBMIT]: z.tuple([
-    z
-      .object({
-        flowId: z.string(),
-        code: z.string().meta({ 'x-secret': true })
-      })
-      .strict()
-  ]),
-  [RUST_STEAMCM_SIGNIN_QR_START]: empty,
-  [RUST_STEAMCM_SIGNIN_STATUS]: flowArg,
   [RUST_STEAMCM_STORE_APPDETAILS]: z.tuple([
     z.object({ appId: z.string() }).strict()
   ]),
@@ -1151,9 +1027,6 @@ export const rustInvokeArgs = {
         knownFixMac32: z.boolean()
       })
       .strict()
-  ]),
-  [RUST_STEAMCM_WRAP_RESTORE_IF_OWED]: z.tuple([
-    z.object({ trigger: z.enum(['boot', 'shutdown']) }).strict()
   ]),
   // ---- Phase 86 (SVC-01): recent games, served by the `gamelib-info` crate. The generator takes no
   // length keywords, so the crate itself bounds appName (1 to 1024 UTF-16 units) in `recent::add`

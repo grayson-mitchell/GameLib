@@ -1,5 +1,5 @@
 // Humble domain constants (Phase 10 scaffold).
-// Mirrors src/backend/storeManagers/steam/constants.ts's TOKEN_STORE_KEY/TOKEN_PREFIX shape.
+// The Steam counterpart (TOKEN_STORE_KEY) is deleted: the Steam refresh token is Rust's (90-19, T-90-49).
 
 export const HUMBLE_TOKEN_STORE_KEY = 'sessionCookie'
 export const HUMBLE_TOKEN_PREFIX = 'humble:v1:'

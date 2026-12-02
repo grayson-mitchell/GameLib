@@ -493,6 +493,39 @@ fn open_store(host: &StoreHost, user_data: &Path, key: &str) -> Option<Arc<Store
     host.open_row(row, path).ok()
 }
 
+/// T-79-104, T-90-59: the Mac Steam source of the in-process Refresh spawns this helper, so only the shell's own
+/// bundled `steam-bridge-helper` may reach it. The path must be absolute, must not climb, must be named
+/// `steam-bridge-helper`, and must resolve to the same file as `bundled`. With no bundled helper known, nothing
+/// passes. No `steamsvc_*` channel carries a helper path (TypeScript cannot name one): the shell builds the Refresh
+/// host's path itself, from the bundle, and this is the check that path passes.
+fn helper_path_ok(helper_path: &str, bundled: Option<&Path>) -> bool {
+    let p = Path::new(helper_path);
+    let climbs = p
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir));
+    if !p.is_absolute()
+        || climbs
+        || p.file_name().and_then(|n| n.to_str()) != Some("steam-bridge-helper")
+    {
+        return false;
+    }
+    let Some(bundled) = bundled else {
+        return false;
+    };
+    match (std::fs::canonicalize(p), std::fs::canonicalize(bundled)) {
+        (Ok(got), Ok(want)) => got == want,
+        _ => false,
+    }
+}
+
+/// The helper path the Refresh host holds: the bundled helper when it passes [`helper_path_ok`], else `None`, which
+/// the Refresh reads as "no Mac Steam source" and answers from the CM path.
+fn guarded_helper_path(bundled: Option<PathBuf>) -> Option<String> {
+    let bundled = bundled?;
+    let path = bundled.to_str()?;
+    helper_path_ok(path, Some(&bundled)).then(|| path.to_string())
+}
+
 /// The configure folder, the stores and the facts [`install_steamsvc`] builds the services from.
 fn build_services(
     app: &AppHandle,
@@ -521,8 +554,7 @@ fn build_services(
             is_mac: cfg!(target_os = "macos"),
             apple_silicon: is_apple_silicon(),
             mac_path_enabled: std::env::var("GAMELIB_STEAM_MAC_PATH").as_deref() != Ok("off"),
-            helper_path: bundled_bridge_helper_path(app)
-                .map(|path| path.to_string_lossy().into_owned()),
+            helper_path: guarded_helper_path(bundled_bridge_helper_path(app)),
             known_fix,
         },
         client: ClientConfig {
@@ -2440,5 +2472,71 @@ mod tests {
         assert!(svc.config.get("isLoggedIn").is_none());
         assert!(svc.config.get("userData").is_none());
         services::reset_for_test();
+    }
+
+    #[test]
+    fn the_refresh_host_refuses_any_helper_but_the_bundled_one() {
+        let root = std::env::temp_dir().join(format!("gamelib-t9059-{}", std::process::id()));
+        let bundled_dir = root.join("app/public/bin/arm64/darwin");
+        let planted_dir = root.join("planted");
+        std::fs::create_dir_all(&bundled_dir).unwrap();
+        std::fs::create_dir_all(&planted_dir).unwrap();
+        let bundled = bundled_dir.join("steam-bridge-helper");
+        let planted = planted_dir.join("steam-bridge-helper");
+        std::fs::write(&bundled, b"").unwrap();
+        std::fs::write(&planted, b"").unwrap();
+
+        // The bundled helper reaches the host, as the same string.
+        assert_eq!(
+            guarded_helper_path(Some(bundled.clone())),
+            Some(bundled.to_string_lossy().into_owned())
+        );
+        // No bundled helper known, or one that is not on disk: no Mac Steam source.
+        assert_eq!(guarded_helper_path(None), None);
+        assert_eq!(
+            guarded_helper_path(Some(bundled_dir.join("steam-bridge-helper-missing"))),
+            None
+        );
+        // Anything else the shell could be handed is refused by the check itself.
+        let ok = |p: &str, b: Option<&Path>| helper_path_ok(p, b);
+        for path in [
+            "steam-bridge-helper",
+            "/bin/sh",
+            "/tmp/steam-bridge-helper/../sh",
+            "/tmp/../steam-bridge-helper",
+            "/tmp/not-steam-bridge-helper",
+            "/tmp/x/steam-bridge-helper",
+            "",
+        ] {
+            assert!(!ok(path, Some(&bundled)), "{path}");
+        }
+        assert!(
+            !ok(planted.to_str().unwrap(), Some(&bundled)),
+            "a planted copy under the helper's name passed"
+        );
+        assert!(
+            !ok(bundled.to_str().unwrap(), None),
+            "no bundled helper known, yet a path passed"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// T-90-59: a `steamsvc_refresh` call cannot name a helper: its args carry no such field, so the one path the
+    /// Refresh host spawns is the shell's own.
+    #[test]
+    fn the_refresh_args_carry_no_helper_path() {
+        let contract = include_str!("ipc_contract.rs");
+        let start = contract
+            .find("pub(crate) struct SteamsvcRefreshArgsRootsBridgeBottlesItem")
+            .expect("the refresh args are in the contract");
+        let end = contract[start..]
+            .find("impl SteamsvcRefreshArgs {")
+            .expect("the refresh args impl follows");
+        let region = &contract[start..start + end];
+        assert!(
+            region.contains("bridge_root_by_app"),
+            "the region is the refresh args"
+        );
+        assert!(!region.contains("helper"), "{region}");
     }
 }

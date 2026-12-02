@@ -10,12 +10,11 @@
  * refresh token was wiped and `config.json` was left as `{}`. This suite must
  * never write to the real store again, under any code path, for any reason.
  *
- * Covers REQ-28-02/REQ-28-04/D-04: the sidecar's `SidecarKeyringTokenStore` — and the
- * `TokenStore` seam that selects it in a sidecar build — must never write, mutate, or delete
+ * Covers REQ-28-02/REQ-28-04/D-04: the sidecar's `SidecarKeyringSlotStore` must never write, mutate, or delete
  * anything in the shared Electron `configStore`. This suite drives the REAL (unmocked)
  * `configStore` from `../../storeManagers/steam/stores` — the exact module instance
  * `user.ts`/`tokenStore.ts` read/write in production — while faking `requestRustInvoke` (no
- * real Rust process exists in Jest) so every one of `SidecarKeyringTokenStore`'s four
+ * real Rust process exists in Jest) so every one of `SidecarKeyringSlotStore`'s four
  * operations, success and failure, actually runs.
  *
  * **Load-bearing real-config-directory convention** (mirrors `skeletonFlows.test.ts`'s module
@@ -88,8 +87,14 @@ jest.mock('backend/logger', () => ({
 
 // ── Imports (after mocks) — configStore is the REAL, unmocked module ───────
 const requestRustInvoke = jest.fn()
-import { SidecarKeyringTokenStore } from '../keyringTokenStore'
-import { createTokenStoreSlot } from '../../storeManagers/steam/tokenStore'
+import {
+  KEYRING_SLOT_STEAMGRID_API_KEY,
+  SidecarKeyringSlotStore
+} from '../keyringTokenStore'
+
+/** The slot the store under test addresses. The Steam slot store is gone (90-19, the token is Rust's); the proof is
+ * about the slot store class, so any allowlisted slot stands in. */
+const STAND_IN_SLOT = KEYRING_SLOT_STEAMGRID_API_KEY
 // The userData dir a boot derives for the contained HOME, used here ONLY to compute the real
 // store file's path for a read-only byte comparison. Never used to write.
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
@@ -365,13 +370,8 @@ describe('steam token surface binding gate helper', () => {
     expect(findSteamTokenSurfaceViolations(src, 'synthetic')).not.toEqual([])
   })
 
-  it('does NOT trip on the real D-04 seam import of createTokenStoreSlot (g)', () => {
-    const src = `import { createTokenStoreSlot } from '../storeManagers/steam/tokenStore'\n`
-    expect(findSteamTokenSurfaceViolations(src, 'synthetic')).toEqual([])
-  })
-
   it('does NOT trip on a real type-only TokenStore import (h)', () => {
-    const src = `import type { TokenStore } from 'backend/storeManagers/steam/tokenStore'\n`
+    const src = `import type { TokenStore } from 'backend/sidecar/tokenStoreTypes'\n`
     expect(findSteamTokenSurfaceViolations(src, 'synthetic')).toEqual([])
   })
 
@@ -390,7 +390,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
   it('setToken() leaves configStore.refreshToken byte-identical (===)', async () => {
     programAllResolve()
     const before = currentRefreshToken()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.setToken('sidecar-only-token')
 
@@ -400,7 +400,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
   it('getToken() leaves configStore.refreshToken byte-identical (===)', async () => {
     programAllResolve()
     const before = currentRefreshToken()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     const result = await store.getToken()
 
@@ -411,7 +411,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
   it('clearToken() leaves configStore.refreshToken byte-identical (===)', async () => {
     programAllResolve()
     const before = currentRefreshToken()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.clearToken()
 
@@ -421,7 +421,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
   it('isAvailable() leaves configStore.refreshToken byte-identical (===)', async () => {
     programAllResolve()
     const before = currentRefreshToken()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.isAvailable()
 
@@ -431,7 +431,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
   it('all four operations in sequence leave configStore.refreshToken byte-identical (===)', async () => {
     programAllResolve()
     const before = currentRefreshToken()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.setToken('sidecar-only-token')
     await store.getToken()
@@ -444,7 +444,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
   it('every failure path (all four keyring channels rejecting) writes nothing to configStore', async () => {
     programAllReject('keyring:unavailable:PlatformFailure')
     const before = currentRefreshToken()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
 
     await store.setToken('should-never-persist')
     await store.getToken()
@@ -458,7 +458,7 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
     const beforeFull = fullSnapshot()
 
     programAllResolve()
-    const store = new SidecarKeyringTokenStore(requestRustInvoke)
+    const store = new SidecarKeyringSlotStore(STAND_IN_SLOT, requestRustInvoke)
     await store.setToken('sidecar-only-token')
     await store.getToken()
     await store.isAvailable()
@@ -470,23 +470,6 @@ describe('Electron-untouched byte-comparison proof (D-04, REQ-28-02/REQ-28-04)',
     await store.isAvailable()
     await store.clearToken()
 
-    expect(fullSnapshot()).toBe(beforeFull)
-  })
-
-  it('the TokenStore seam (createTokenStoreSlot configure/current), not just the class directly, leaves configStore byte-identical', async () => {
-    programAllResolve()
-    const before = currentRefreshToken()
-    const beforeFull = fullSnapshot()
-
-    const slot = createTokenStoreSlot({ log: () => undefined })
-    slot.configure(new SidecarKeyringTokenStore(requestRustInvoke))
-    // This is the exact call path user.ts's getCredentials()/finishAuth() use in
-    // production — proving the SEAM is safe, not merely the class in isolation.
-    await slot.current().setToken('sidecar-only-token')
-    await slot.current().getToken()
-    await slot.current().clearToken()
-
-    expect(currentRefreshToken()).toBe(before)
     expect(fullSnapshot()).toBe(beforeFull)
   })
 
