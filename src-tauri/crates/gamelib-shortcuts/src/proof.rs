@@ -28,6 +28,10 @@ const LEGACY_DESKTOP_EXEC_PREFIX: &str = "Exec=xdg-open gamelib://launch?";
 const DESKTOP_HEADER: &str = "[Desktop Entry]";
 /// What a GameLib `.lnk` carries as its arguments, which a shell link stores as UTF-16LE.
 const LNK_URL_PREFIX: &str = "gamelib://launch?appName=";
+/// What an Electron build's `.lnk` carries. Electron's `shell.writeShortcutLink` set the URL as the link's
+/// TARGET (`IShellLinkW::SetPath`), and Windows stores such a target in the link's ID list with a slash
+/// added after the host, as UTF-16LE.
+const LNK_ELECTRON_URL_PREFIX: &str = "gamelib://launch/?appName=";
 /// A generated script, plist, `.desktop` or `.lnk` is a few hundred bytes to a few KiB; anything past
 /// this is not ours (and is never read past it).
 const MAX_PROOF_BYTES: u64 = 64 * 1024;
@@ -112,16 +116,28 @@ pub fn is_gamelib_desktop_file(path: &Path) -> bool {
 }
 
 /// A Windows shortcut GameLib created: a regular file (never a symlink) whose bytes contain the UTF-16LE
-/// `gamelib://launch?appName=` its arguments carry. A file that cannot be read is unknown and not ours.
+/// `gamelib://launch?appName=` its arguments carry, or the UTF-16LE `gamelib://launch/?appName=` an
+/// Electron build's link carries. A file that cannot be read is unknown and not ours.
+///
+/// Which version wrote which form: the Tauri builds write `explorer.exe` with the URL as its argument
+/// (`gamelib://launch?appName=`, first unquoted, then quoted); the Electron builds called
+/// `shell.writeShortcutLink` with the URL as the link target, and Windows stores a URL target with a slash
+/// added (`gamelib://launch/?appName=`). Both are GameLib's, so an add rewrites either. A link holding a
+/// `heroic://` URL stays unproven: Heroic and the pre-rebrand `gamelib-v0.1` wrote the same bytes, nothing
+/// can tell them apart and `heroic://` no longer opens GameLib, the way `steam::proves_app_name` already
+/// rules for a Steam entry. `remove` uses this proof too, so it now also deletes an Electron-era GameLib
+/// `.lnk`, which it refused before.
 pub fn is_gamelib_lnk(path: &Path) -> bool {
-    let needle: Vec<u8> = LNK_URL_PREFIX
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
+    let needles: Vec<Vec<u8>> = [LNK_URL_PREFIX, LNK_ELECTRON_URL_PREFIX]
+        .iter()
+        .map(|prefix| prefix.encode_utf16().flat_map(u16::to_le_bytes).collect())
         .collect();
     read_regular_bytes(path).is_some_and(|bytes| {
-        bytes
-            .windows(needle.len())
-            .any(|window| window == needle.as_slice())
+        needles.iter().any(|needle| {
+            bytes
+                .windows(needle.len())
+                .any(|window| window == needle.as_slice())
+        })
     })
 }
 

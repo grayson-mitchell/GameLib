@@ -27,10 +27,12 @@
 //! existing Applications bundle GameLib cannot prove it wrote is refused and left untouched, and one it can
 //! prove is replaced to exactly the recorded fresh-add golden. No recorded golden seeds an Applications bundle
 //! before an add, and 94-24 deleted the oracle, so the delta is recorded in prose here and in `mac.rs`, not in a
-//! `deltas.json` whose keys are recorded case ids. The Linux refuse and rewrite cases of quick 261203-7fz are
-//! recorded the same way, in prose (here and in `linux.rs`): an existing `.desktop` file GameLib cannot prove it
-//! wrote is refused and left untouched, and every `.desktop` file an older GameLib wrote (the 65 recorded
-//! linux cases that hold an entry, seeded with the TypeScript's own bytes) is rewritten to the fresh-add bytes.
+//! `deltas.json` whose keys are recorded case ids. The Linux and Windows refuse and rewrite cases of quick
+//! 261203-7fz are recorded the same way, in prose (here, in `linux.rs` and in `windows/lnk.rs`): an existing
+//! `.desktop` file or `.lnk` GameLib cannot prove it wrote is refused and left untouched (and no PowerShell is
+//! started for a refused `.lnk`); every `.desktop` file an older GameLib wrote (the 65 recorded linux cases that
+//! hold an entry, seeded with the TypeScript's own bytes) and every `.lnk` form it wrote (quoted argument,
+//! unquoted argument, Electron target) is rewritten to the fresh-add bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

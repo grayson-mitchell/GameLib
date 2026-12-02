@@ -22,9 +22,11 @@
 //! `~/Applications` bundle is replaced only when GameLib provably wrote it, and anything else there is left
 //! alone and reported in `refused` (quick 261128-t0m, see [`crate::mac::write_mac_app`]). And
 //! the macOS bundle is not written at all when the shell executable it would launch is unknown (the TS threw
-//! and wrote nothing). The Linux `.desktop` writer refuses the same way (quick 261203-7fz, see
-//! [`crate::linux::write_desktop_file`]): an existing file is rewritten only when GameLib provably wrote it,
-//! and anything else, a symlink included, is left alone and reported in `refused`.
+//! and wrote nothing). The Linux and Windows writers refuse the same way (quick 261203-7fz, see
+//! [`crate::linux::write_desktop_file`] and [`crate::windows::lnk::write_windows_shortcut`]): an existing
+//! `.desktop` file or `.lnk` is rewritten only when GameLib provably wrote it, an older GameLib's own file
+//! included, and anything else, a symlink included, is left alone and reported in `refused`. The TS replaced
+//! whatever stood there.
 //!
 //! The Add-to-Steam step of the TS (`addNonSteamGame`, gated on [`steam_registration_wanted`]) is started
 //! first and not awaited, as the TS did: [`start_steam_add`] spawns it holding a `shortcuts-steam` shutdown
@@ -365,7 +367,7 @@ async fn add_windows(
         match &files.desktop {
             Some(desktop) => match write(desktop.clone()).await {
                 (file, Ok(())) => attempts.wrote(&file),
-                (file, Err(error)) => attempts.failure(&file, error),
+                (file, Err(refusal)) => attempts.write_refused(ctx, &file, refusal),
             },
             // No registry Desktop and no guess (quick 261111-aq4): record the Desktop .lnk as not written so
             // the caller reports it. The Start Menu .lnk below is still attempted.
@@ -377,7 +379,7 @@ async fn add_windows(
     if settings.add_start_menu_shortcuts || from_menu {
         match write(files.menu.clone()).await {
             (file, Ok(())) => attempts.wrote(&file),
-            (file, Err(error)) => attempts.failure(&file, error),
+            (file, Err(refusal)) => attempts.write_refused(ctx, &file, refusal),
         }
     }
 }
