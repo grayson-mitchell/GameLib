@@ -177,6 +177,14 @@ impl Rig {
     }
 }
 
+/// The two CM calls of the connection check, both answering connected.
+fn connected_calls() -> Vec<Value> {
+    vec![
+        json!({ "channel": "steamcm_session_status", "args": [], "leg": "main", "reply": { "connected": true } }),
+        json!({ "channel": "steamcm_session_ensure_connected", "args": [], "leg": "main", "reply": { "connected": true } }),
+    ]
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_absent_token_sends_one_expired_verdict_and_writes_nothing_itself() {
     let r = rig(signed_in_seed(), None, Vec::new());
@@ -222,6 +230,26 @@ async fn a_verdict_that_a_sign_in_or_a_sign_out_overtook_is_not_sent() {
         );
         r.finish(&at);
     }
+
+    // The connection check: the move lands while either CM call is in flight. Its seed holds the flag, so a
+    // delete by the policy would show in the document too.
+    for channel in ["steamcm_session_status", "steamcm_session_ensure_connected"] {
+        for how in [Overtaken::SignIn, Overtaken::SignOut] {
+            let at = format!("{how:?} during {channel}");
+            let mut seed = signed_in_seed();
+            seed["credentialsMissing"] = json!(true);
+            let r = rig(seed, Some(TOKEN), connected_calls());
+            r.cm.before_reply(channel, overtake(&r.policy, how));
+            assert!(r.policy.ensure_connected().await, "{at}");
+            assert_eq!(
+                r.sink.changes(),
+                Vec::new(),
+                "{at}: a stale verdict was sent"
+            );
+            assert_eq!(r.token.reads(), 0, "{at}");
+            r.finish(&at);
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -255,4 +283,18 @@ async fn an_acquire_that_starts_while_a_sign_out_runs_reads_no_token_and_judges_
         vec![SignInChange::Verdict(Outcome::Expired)]
     );
     r.finish("after the next sign-in");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_session_sends_one_healthy_verdict_and_deletes_nothing_itself() {
+    let mut seed = signed_in_seed();
+    seed["credentialsMissing"] = json!(true);
+    let r = rig(seed, Some(TOKEN), connected_calls());
+    assert!(r.policy.ensure_connected().await);
+    assert_eq!(
+        r.sink.changes(),
+        vec![SignInChange::Verdict(Outcome::Healthy)]
+    );
+    assert_eq!(r.token.reads(), 0, "an open session reads no token");
+    r.finish("an open session");
 }

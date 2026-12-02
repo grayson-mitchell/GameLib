@@ -33,6 +33,12 @@
 //!   told nobody. The Rust sends one `expired` verdict and the owner (the `OwnerSink` below stands in for it)
 //!   sets the flag, so the step's outcomes become those of step 0 of `session--logon-rejected-credential`, the
 //!   same account and the same verdict from a refused credential. The document after the step is the recorded one.
+//! - `session--ensure-connected-open`, step 0: the TypeScript deleted the flag itself and told nobody. The Rust
+//!   sends one `healthy` verdict and the owner clears the flag. The outcomes are those of step 0 of
+//!   `session--ensure-connected-closed-acquires` (the same `ensureConnected`, ended connected, whose one outcome
+//!   is an `applySignInVerdict` with `healthy`), with the result word `cleared`, the owner's word for a healthy
+//!   verdict over a set flag (`verdict.ts`): the donor's seed holds no flag, so its word was `unchanged`. No
+//!   recording holds `cleared`, so this one label is named and not borrowed.
 
 mod common;
 
@@ -63,11 +69,18 @@ struct Delta {
     steps: &'static [usize],
 }
 
-const DELTAS: &[Delta] = &[Delta {
-    id: "session--token-absent-sets-credentials-missing",
-    quick: "261203-chw",
-    steps: &[0],
-}];
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "session--ensure-connected-open",
+        quick: "261203-chw",
+        steps: &[0],
+    },
+    Delta {
+        id: "session--token-absent-sets-credentials-missing",
+        quick: "261203-chw",
+        steps: &[0],
+    },
+];
 
 fn delta_of(id: &str) -> Option<&'static Delta> {
     DELTAS.iter().find(|delta| delta.id == id)
@@ -111,6 +124,53 @@ fn replayed_case(case: &Case, all: &[Case]) -> Case {
                 case.id
             );
             steps[0]["outcomes"] = Value::Array(donor_outcomes);
+        }
+        "session--ensure-connected-open" => {
+            let donor = case_named(all, "session--ensure-connected-closed-acquires");
+            let donor_steps = donor.steps();
+            let donor_step = &donor_steps[0];
+            assert_eq!(donor_step.op(), "ensureConnected");
+            let donor_outcomes = donor_step.outcomes();
+            assert_eq!(
+                donor_outcomes.len(),
+                1,
+                "{}: the borrowed outcomes",
+                donor.id
+            );
+            assert_eq!(donor_outcomes[0]["call"], "applySignInVerdict");
+            assert_eq!(donor_outcomes[0]["args"][1], "healthy");
+            assert_eq!(donor_outcomes[0]["args"][3], "unchanged");
+            assert!(
+                case.seed_config()
+                    .is_some_and(|seed| seed.get("credentialsMissing").is_some()),
+                "{}: the seed holds the flag",
+                case.id
+            );
+            assert!(
+                donor
+                    .seed_config()
+                    .is_some_and(|seed| seed.get("credentialsMissing").is_none()),
+                "{}: the donor's seed holds no flag, which is why its verdict was `unchanged`",
+                donor.id
+            );
+            let steps = value["steps"].as_array_mut().expect("the case has steps");
+            assert_eq!(steps.len(), 1, "{}: the steps this delta derives", case.id);
+            assert_eq!(
+                steps[0]["outcomes"],
+                json!([]),
+                "{}: the recorded outcomes are empty",
+                case.id
+            );
+            assert_eq!(
+                steps[0]["config"], donor_step.value["config"],
+                "{}: both recordings left the same document",
+                case.id
+            );
+            // Over a set flag the owner's word for a healthy verdict is `cleared` (verdict.ts). No recording
+            // holds that word, so this one label is named here and not borrowed.
+            let mut outcomes = donor_outcomes;
+            outcomes[0]["args"][3] = json!("cleared");
+            steps[0]["outcomes"] = Value::Array(outcomes);
         }
         _ => return case.clone(),
     }
