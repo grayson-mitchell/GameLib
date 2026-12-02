@@ -194,21 +194,24 @@ impl<T: gamelib_core::emitter::FrontendEmitter + ?Sized> Emitter for T {
 /// The 89 Steam library owner, as the services use it. `Owner` implements it below; a test fake
 /// implements it too, so no service needs a store and a runtime to be tested.
 pub trait OwnerPort: Send + Sync + 'static {
-    /// Applies one Refresh result.
-    fn apply_refresh(&self, input: RefreshInput) -> RefreshReply;
+    /// Applies one Refresh result. An `Err` is the owner refusing the write (the Refresh reports
+    /// `sync-failed` and the shim rethrows); the production owner never refuses.
+    fn apply_refresh(&self, input: RefreshInput) -> Result<RefreshReply, String>;
     /// One reconcile pass.
     fn reconcile(&self, input: ReconcileInput) -> PortFuture<'_, ReconcileReply>;
     /// The last Refresh time, if one is recorded.
     fn synced_at(&self) -> Option<u64>;
     /// Every appId the library holds, in order.
     fn game_ids(&self) -> Vec<String>;
+    /// Every entry the library holds, in order: the Refresh's `previousGames`.
+    fn games(&self) -> Vec<Json>;
     /// The `steam_metadata` entry for `app_id`, when the store is readable and holds one.
     fn metadata_store(&self, app_id: &str) -> Option<Json>;
 }
 
 impl OwnerPort for Owner {
-    fn apply_refresh(&self, input: RefreshInput) -> RefreshReply {
-        Owner::apply_refresh(self, input)
+    fn apply_refresh(&self, input: RefreshInput) -> Result<RefreshReply, String> {
+        Ok(Owner::apply_refresh(self, input))
     }
     fn reconcile(&self, input: ReconcileInput) -> PortFuture<'_, ReconcileReply> {
         Box::pin(Owner::reconcile(self, input))
@@ -222,6 +225,9 @@ impl OwnerPort for Owner {
             .iter()
             .filter_map(|g| gamelib_steamlib::entry::app_id_of(g).map(str::to_string))
             .collect()
+    }
+    fn games(&self) -> Vec<Json> {
+        Owner::snapshot(self).games
     }
     fn metadata_store(&self, app_id: &str) -> Option<Json> {
         Owner::metadata_entry(self, app_id)

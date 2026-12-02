@@ -278,7 +278,22 @@ pub struct ScriptedCm {
     problems: Mutex<Vec<String>>,
     /// Channels whose next call is held after it is recorded, until the notify is fired (see [`ScriptedCm::hold`]).
     holds: Mutex<HashMap<&'static str, Arc<tokio::sync::Notify>>>,
+    /// Applied to every argument before it is compared (see [`ScriptedCm::with_arg_map`]).
+    arg_map: Option<ArgMap>,
+    /// One-shot callbacks run when a call on the channel arrives (see [`ScriptedCm::before_reply`]).
+    hooks: Mutex<HashMap<&'static str, Hook>>,
+    /// Every channel called, in order, into a trace the replay shares with its other scripted ports.
+    trace: Option<CallTrace>,
 }
+
+/// A one-shot callback run when a call arrives.
+pub type Hook = Box<dyn FnOnce() + Send>;
+
+/// A rewrite applied to a call's arguments before they are compared with the recording.
+pub type ArgMap = Box<dyn Fn(Value) -> Value + Send + Sync>;
+
+/// The channels the scripted ports were called on, across ports, in order.
+pub type CallTrace = Arc<Mutex<Vec<String>>>;
 
 impl ScriptedCm {
     pub fn new(entries: Vec<Value>) -> ScriptedCm {
@@ -286,7 +301,32 @@ impl ScriptedCm {
             queue: Mutex::new(entries.into()),
             problems: Mutex::new(Vec::new()),
             holds: Mutex::new(HashMap::new()),
+            arg_map: None,
+            hooks: Mutex::new(HashMap::new()),
+            trace: None,
         }
+    }
+
+    /// Rewrites every argument the Rust sends before it is compared, so a recording that spells the profile
+    /// `<HOME>` can be compared with the paths a temp directory gives.
+    pub fn with_arg_map(
+        mut self,
+        map: impl Fn(Value) -> Value + Send + Sync + 'static,
+    ) -> ScriptedCm {
+        self.arg_map = Some(Box::new(map));
+        self
+    }
+
+    /// Records every call's channel into `trace`.
+    pub fn with_trace(mut self, trace: CallTrace) -> ScriptedCm {
+        self.trace = Some(trace);
+        self
+    }
+
+    /// Runs `hook` once, when the next call on `channel` arrives (after it is recorded, before it answers): the
+    /// place a test makes the write another process made while the call was in flight.
+    pub fn before_reply(&self, channel: &'static str, hook: impl FnOnce() + Send + 'static) {
+        locked(&self.hooks).insert(channel, Box::new(hook));
     }
 
     /// Holds the next call on `channel`: it is checked and recorded when issued, but its answer is not
@@ -309,6 +349,13 @@ impl ScriptedCm {
     }
 
     fn take(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
+        if let Some(trace) = &self.trace {
+            locked(trace).push(channel.to_string());
+        }
+        let args = match &self.arg_map {
+            Some(map) => args.into_iter().map(map).collect(),
+            None => args,
+        };
         let next = locked(&self.queue).pop_front();
         let Some(next) = next else {
             locked(&self.problems).push(format!(
@@ -338,6 +385,10 @@ impl ScriptedCm {
     ) -> PortFuture<'_, Result<Value, String>> {
         Box::pin(async move {
             let reply = self.take(channel, args);
+            let hook = locked(&self.hooks).remove(channel);
+            if let Some(hook) = hook {
+                hook();
+            }
             let held = locked(&self.holds).remove(channel);
             if let Some(notify) = held {
                 notify.notified().await;

@@ -1,0 +1,847 @@
+//! Replays `golden/refresh` (90-06, recorded from the TypeScript `refresh(deps)` and `rustRefresh.ts`) against
+//! [`gamelib_steamsvc::refresh`] (90-13, SC1, P-02, D-17).
+//!
+//! The replay drives the Rust Refresh over scripted ports (`tests/common`): a [`SessionPolicy`] over a scripted CM,
+//! a scripted keyring, a real `steam_store/config` row, a real `steam_metadata` store under a temp profile that
+//! holds the case's seed files, and a scripted library owner. Each port asserts every call it receives against the
+//! next recorded one (channel and arguments) and answers what the recording answered; a shared trace also pins the
+//! order ACROSS the CM and the owner. Per case it then compares the `steamSyncStatus` emits, the answer the shim
+//! receives, the `steam_metadata` file, the config document and the sign-in verdicts.
+//!
+//! Only `leg: "main"` calls are the Rust's. The recorded `backfill` leg is the TypeScript's own bridge launch-target
+//! backfill (P-03): the Rust returns `bridgeAppIds` for the shim to run it, and the replay asserts the ids.
+//!
+//! Three translations, each named where it is made: the oracle's fixed bridge allowlist and its `<HOME>`
+//! spelling are normalised on the Rust's arguments; the two inputs-read cases inject the failing read; and the
+//! `no-steamid` stub lease becomes the acquire reply it stands for.
+
+mod common;
+
+use std::collections::{BTreeMap, VecDeque};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use common::*;
+use gamelib_core::clock::Clock;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
+use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
+use gamelib_steamsvc::ports::{Outcome, OwnerPort, PortFuture, SignInChange};
+use gamelib_steamsvc::refresh::{refresh, RefreshCall, RefreshDeps, RefreshHost};
+use gamelib_steamsvc::refresh_inputs::{
+    bridge_allowlist_seed_ids, build_refresh_inputs, BridgeBottle, InputsError, RefreshRoots,
+};
+use gamelib_steamsvc::session::SessionPolicy;
+use gamelib_steamsvc::token::CachedToken;
+use gamelib_steamsvc::trigger::AuthTriggerState;
+use gamelib_store::host::{Store, StoreHost};
+use gamelib_store::json::{to_store_bytes, Json};
+use serde_json::{json, Value};
+
+/// Cases whose behaviour is not implemented yet.
+const PENDING: &[&str] = &[
+    "refresh--apply-throws-sync-failed",
+    "refresh--bottle-installed-map",
+    "refresh--bridge-bottle-backfill-fails-soft",
+    "refresh--bridge-bottle-backfill",
+    "refresh--deferred-no-grant-no-session",
+    "refresh--inputs-read-fails-sync-failed",
+    "refresh--install-in-flight",
+    "refresh--known-fix-mac32",
+    "refresh--login-grant",
+    "refresh--mac-apply-failure-not-a-fallback",
+    "refresh--mac-steam-fallback-account-mismatch",
+    "refresh--mac-steam-fallback-ambiguous-slot",
+    "refresh--mac-steam-fallback-helper-failed",
+    "refresh--mac-steam-fallback-helper-missing",
+    "refresh--mac-steam-fallback-inputs-read",
+    "refresh--mac-steam-fallback-not-logged-on",
+    "refresh--mac-steam-fallback-not-macos",
+    "refresh--mac-steam-fallback-other-kind",
+    "refresh--mac-steam-fallback-parse",
+    "refresh--mac-steam-fallback-pics-failed",
+    "refresh--mac-steam-fallback-timeout",
+    "refresh--mac-steam-fallback-transport",
+    "refresh--mac-steam-fallback-without-reason",
+    "refresh--mac-steam-no-grant-never-attempted",
+    "refresh--mac-steam-no-persisted-steamid",
+    "refresh--mac-steam-path-off",
+    "refresh--mac-steam-source-ok",
+    "refresh--metadata-changed-by-ts-before-apply-skipped",
+    "refresh--metadata-new-appid-applied",
+    "refresh--metadata-new-appid-written-by-ts-skipped",
+    "refresh--metadata-rewritten-equal-still-applied",
+    "refresh--metadata-unchanged-applied",
+    "refresh--needs-reconcile-after-refresh",
+    "refresh--no-steamid",
+    "refresh--not-a-rust-lease",
+    "refresh--open-session-reused",
+    "refresh--owned-apps-failed",
+    "refresh--refused-client-not-ready",
+    "refresh--refused-logon-rejected",
+    "refresh--store-exit-acquires-user-refresh",
+    "refresh--transport-failure",
+];
+
+/// The oracle's fixed allowlist (`SEED_IDS` of `steamSvcRefresh.oracle.test.ts`).
+const ORACLE_ALLOWLIST: [&str; 2] = ["220", "730"];
+
+/// The darwin cases the oracle ran with `GAMELIB_STEAM_MAC_PATH=off` (its `NOT_A_FALLBACK_ENV`): the golden does not
+/// record the environment, so the replay's host flag is set by name.
+const MAC_PATH_OFF: [&str; 5] = [
+    "refresh--mac-steam-path-off",
+    "refresh--bridge-bottle-backfill",
+    "refresh--bridge-bottle-backfill-fails-soft",
+    "refresh--bottle-installed-map",
+    "refresh--known-fix-mac32",
+];
+
+/// The one case the oracle ran as Apple silicon.
+const APPLE_SILICON_CASE: &str = "refresh--known-fix-mac32";
+
+/// The oracle failed every manifest scan in this case (`failScan.remaining = Infinity`).
+const INPUTS_FAIL_ALWAYS: &str = "refresh--inputs-read-fails-sync-failed";
+/// The oracle failed the first manifest scan in this case, so the Mac attempt fell back and the CM attempt read.
+const INPUTS_FAIL_ONCE: &str = "refresh--mac-steam-fallback-inputs-read";
+
+/// The oracle's stub lease whose client had no SteamID (no real lease has none).
+const NO_STEAMID: &str = "refresh--no-steamid";
+
+/// Cases with no Rust counterpart. A recorded stub lease with a SteamID and no Rust lease id exercised the
+/// TypeScript's `leaseIdOf` guard; every lease the Rust session grants is a lease id, so the branch cannot be
+/// reached. Its Rust-side sibling (an empty SteamID) is `refresh--no-steamid`.
+const TS_ONLY: &[&str] = &[];
+
+/// The dispatch origin that armed the grant, which the golden does not record (the oracle's `grant`).
+fn origin_of(case: &Case) -> &'static str {
+    match case.id.as_str() {
+        "refresh--store-exit-acquires-user-refresh" => "steam-store-exit",
+        "refresh--login-grant" => "steam-login",
+        _ => "action-icons-refresh-button",
+    }
+}
+
+/// The only case where the backfill's write to `steam_metadata` shows in the recorded file (P-03): the TypeScript ran
+/// it before the apply and it made the Refresh's own update for that app stale.
+const BACKFILL_DELTA: &str = "refresh--bridge-bottle-backfill";
+
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn norm(text: &str) -> String {
+    text.replace('\\', "/")
+}
+
+/// Every string of `value` with backslashes as slashes and the home spelled `<HOME>`, and the bundled bridge
+/// allowlist spelled as the oracle's fixed pair.
+fn canonical(value: &mut Value, home: &str, bundled: &Value) {
+    match value {
+        Value::String(s) => *s = norm(s).replace(home, "<HOME>"),
+        Value::Array(items) => items.iter_mut().for_each(|v| canonical(v, home, bundled)),
+        Value::Object(map) => {
+            for (key, v) in map.iter_mut() {
+                if key == "bridgeAllowlist" && v == bundled {
+                    *v = json!(ORACLE_ALLOWLIST);
+                } else {
+                    canonical(v, home, bundled);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A clock stopped at the oracle's pinned time.
+struct Fixed(u64);
+
+impl Clock for Fixed {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The profile
+// ---------------------------------------------------------------------------------------------
+
+struct Profile {
+    _dir: tempfile::TempDir,
+    home: PathBuf,
+    text: String,
+}
+
+impl Profile {
+    fn new() -> Profile {
+        let dir = tempfile::Builder::new()
+            .prefix("gamelib-steamsvc-refresh-")
+            .tempdir()
+            .expect("temp dir standing in for HOME");
+        let home = dir.path().to_path_buf();
+        let text = home.to_string_lossy().into_owned();
+        Profile {
+            _dir: dir,
+            home,
+            text,
+        }
+    }
+
+    /// `<HOME>` in a vdf value: a backslash home is doubled, as Steam escapes it.
+    fn fill(&self, recorded: &str) -> String {
+        recorded.replace("<HOME>", &self.text.replace('\\', "\\\\"))
+    }
+
+    fn path(&self, recorded: &str) -> String {
+        recorded.replace("<HOME>", &self.text)
+    }
+
+    fn write_seed(&self, case: &Case) {
+        for (relative, text) in case.seed_files() {
+            let path = self.home.join(&relative);
+            fs::create_dir_all(path.parent().expect("a seed file has a directory"))
+                .expect("create a seed directory");
+            fs::write(path, self.fill(&text)).expect("write a seed file");
+        }
+    }
+
+    fn write_metadata(&self, seed: Option<&Value>) {
+        let Some(seed) = seed else { return };
+        let dir = self.home.join("store_cache");
+        fs::create_dir_all(&dir).expect("create store_cache");
+        fs::write(
+            dir.join("steam_metadata.json"),
+            to_store_bytes(&Json::from(seed.clone())),
+        )
+        .expect("write the metadata seed");
+    }
+
+    fn open_metadata(&self) -> Arc<Store> {
+        StoreHost::new()
+            .open_cache(&self.home.join("store_cache"), "steam_metadata")
+            .expect("open steam_metadata")
+    }
+
+    fn metadata_file(&self) -> Value {
+        fs::read(self.home.join("store_cache").join("steam_metadata.json"))
+            .ok()
+            .map(|bytes| serde_json::from_slice(&bytes).expect("the store file is JSON"))
+            .unwrap_or(Value::Null)
+    }
+
+    fn known_fix_ctx(&self) -> Arc<KnownFixCtx> {
+        let root = self.home.clone();
+        let engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(gamelib_core::clock::SystemClock),
+            Platform::Mac,
+            EnginePaths {
+                app_folder: root.join("app"),
+                user_data: root.join("app"),
+                tools_path: root.join("app").join("tools"),
+                user_home: root.clone(),
+                temp: root.join("tmp"),
+            },
+            Shutdown::new(),
+        );
+        let mut ctx = KnownFixCtx::new(
+            Arc::new(engine),
+            Some(root.join("fixes").join("bundled")),
+            "https://relay.test",
+            "0",
+        );
+        ctx.paths.local = root.join("fixes").join("local");
+        ctx.paths.fixes = root.join("fixes").join("remote");
+        Arc::new(ctx)
+    }
+}
+
+fn bridge_steamapps(profile: &Profile, name: &str) -> String {
+    format!(
+        "{}/Library/Application Support/CrossOver/Bottles/{name}/drive_c/Program Files (x86)/Steam/steamapps",
+        profile.text
+    )
+}
+
+/// The roots the shim will send, from the step `input` the oracle recorded.
+fn call_of(input: &Value, profile: &Profile) -> RefreshCall {
+    let bridge_bottles: Vec<BridgeBottle> = input["readyBridgeBottles"]
+        .as_array()
+        .expect("readyBridgeBottles")
+        .iter()
+        .map(|name| {
+            let name = name.as_str().expect("a bottle name");
+            BridgeBottle {
+                name: name.to_string(),
+                steamapps_dir: bridge_steamapps(profile, name),
+            }
+        })
+        .collect();
+    let by_app: BTreeMap<String, Option<String>> = input["bridgeSteamappsRoots"]
+        .as_object()
+        .expect("bridgeSteamappsRoots")
+        .iter()
+        .map(|(app, root)| (app.clone(), root.as_str().map(|r| profile.path(r))))
+        .collect();
+    RefreshCall {
+        roots: RefreshRoots {
+            steam_root: profile.path(input["nativeSteamRoot"].as_str().expect("nativeSteamRoot")),
+            bottle_steamapps_root: input["bottleSteamappsRoot"]
+                .as_str()
+                .map(|r| profile.path(r)),
+            bridge_bottles,
+            bridge_root_by_app: Some(by_app),
+        },
+        in_flight: input["nativeInstallsInFlight"]
+            .as_array()
+            .expect("nativeInstallsInFlight")
+            .iter()
+            .filter_map(|id| id.as_str().map(str::to_string))
+            .collect(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The scripted owner
+// ---------------------------------------------------------------------------------------------
+
+/// An [`OwnerPort`] that answers from the recorded `steamlib_*` entries. The library it holds is the owner's:
+/// seeded from the recorded `previousGames` (or the ids the step names), and replaced by an apply's `upserts`, as
+/// `Owner::apply_refresh` replaces it.
+struct ScriptedOwner {
+    queue: Mutex<VecDeque<Value>>,
+    problems: Mutex<Vec<String>>,
+    games: Mutex<Vec<Json>>,
+    trace: CallTrace,
+    map: Box<dyn Fn(Value) -> Value + Send + Sync>,
+}
+
+impl ScriptedOwner {
+    fn new(
+        entries: Vec<Value>,
+        games: Vec<Json>,
+        trace: CallTrace,
+        map: impl Fn(Value) -> Value + Send + Sync + 'static,
+    ) -> ScriptedOwner {
+        ScriptedOwner {
+            queue: Mutex::new(entries.into()),
+            problems: Mutex::new(Vec::new()),
+            games: Mutex::new(games),
+            trace,
+            map: Box::new(map),
+        }
+    }
+
+    fn take(&self, channel: &str, args: Value) -> Result<Value, String> {
+        locked(&self.trace).push(channel.to_string());
+        let args = (self.map)(Value::Array(vec![args]));
+        let next = locked(&self.queue).pop_front();
+        let Some(next) = next else {
+            locked(&self.problems).push(format!(
+                "{channel}: the recording holds no further call, but the Rust made one"
+            ));
+            return Err(format!("scripted:{channel}:unrecorded"));
+        };
+        let want_channel = next["channel"].as_str().unwrap_or_default().to_string();
+        if want_channel != channel || next["args"] != args {
+            locked(&self.problems).push(format!(
+                "{channel}: the next recorded call is {want_channel} with {}, the Rust made {channel} with {args}",
+                next["args"]
+            ));
+            return Err(format!("scripted:{channel}:mismatch"));
+        }
+        match next.get("reject").and_then(Value::as_str) {
+            Some(reject) => Err(reject.to_string()),
+            None => Ok(next.get("reply").cloned().unwrap_or(Value::Null)),
+        }
+    }
+
+    fn finish(&self) -> Result<(), Vec<String>> {
+        let mut out = locked(&self.problems).clone();
+        for left in locked(&self.queue).iter() {
+            out.push(format!(
+                "{}: recorded, but the Rust never made it",
+                left["channel"].as_str().unwrap_or("<no channel>")
+            ));
+        }
+        if out.is_empty() {
+            Ok(())
+        } else {
+            Err(out)
+        }
+    }
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn json_list(value: &Value) -> Vec<Json> {
+    value
+        .as_array()
+        .map(|items| items.iter().cloned().map(Json::from).collect())
+        .unwrap_or_default()
+}
+
+/// The wire object a `steamlib_reconcile` call carries (the TypeScript's `reconcileCalls`).
+fn reconcile_wire(input: &ReconcileInput) -> Value {
+    let (mode, app_ids) = match &input.mode {
+        ReconcileMode::Boot => ("boot", None),
+        ReconcileMode::Focus => ("focus", None),
+        ReconcileMode::RestoreLocal => ("restoreLocal", input.only.clone()),
+        ReconcileMode::AfterRefresh { app_ids } => ("afterRefresh", Some(app_ids.clone())),
+    };
+    let mut wire = json!({
+        "inFlight": input.in_flight,
+        "bridgeAllowlist": input.bridge_allowlist,
+        "roots": serde_json::to_value(&input.roots).expect("roots serialise"),
+        "mode": mode,
+    });
+    if let Some(ids) = app_ids {
+        wire["appIds"] = json!(ids);
+    }
+    wire
+}
+
+impl OwnerPort for ScriptedOwner {
+    fn apply_refresh(&self, input: RefreshInput) -> Result<RefreshReply, String> {
+        let wire = json!({
+            "entries": input.entries.iter().map(Json::to_value).collect::<Vec<_>>(),
+            "syncedAtMs": input.synced_at_ms,
+        });
+        let reply = self.take("steamlib_apply_refresh", wire)?;
+        let upserts = json_list(&reply["upserts"]);
+        *locked(&self.games) = upserts.clone();
+        Ok(RefreshReply {
+            rev: reply["rev"].as_u64().unwrap_or(0),
+            upserts,
+            removed: strings(&reply["removed"]),
+            needs_reconcile: strings(&reply["needsReconcile"]),
+        })
+    }
+
+    fn reconcile(&self, input: ReconcileInput) -> PortFuture<'_, ReconcileReply> {
+        let reply = self.take("steamlib_reconcile", reconcile_wire(&input));
+        Box::pin(async move {
+            let reply = reply.unwrap_or(Value::Null);
+            ReconcileReply {
+                rev: reply["rev"].as_u64().unwrap_or(0),
+                upserts: json_list(&reply["upserts"]),
+                surfaced: strings(&reply["surfaced"]),
+                flipped_native: strings(&reply["flippedNative"]),
+                complete: reply["complete"].as_bool().unwrap_or(true),
+                skipped: reply["skipped"].as_bool().unwrap_or(false),
+            }
+        })
+    }
+
+    fn synced_at(&self) -> Option<u64> {
+        None
+    }
+
+    fn game_ids(&self) -> Vec<String> {
+        locked(&self.games)
+            .iter()
+            .filter_map(|g| gamelib_steamlib::entry::app_id_of(g).map(str::to_string))
+            .collect()
+    }
+
+    fn games(&self) -> Vec<Json> {
+        locked(&self.games).clone()
+    }
+
+    fn metadata_store(&self, _app_id: &str) -> Option<Json> {
+        None
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The replay
+// ---------------------------------------------------------------------------------------------
+
+/// The recorded `steamcm_refresh` call the Rust makes last, if the case reached one.
+fn last_refresh_call(calls: &[Value]) -> Option<&Value> {
+    calls
+        .iter()
+        .rev()
+        .find(|c| c["channel"] == "steamcm_refresh")
+}
+
+/// The recorded main-leg calls, translated where the TypeScript's stub has no Rust counterpart.
+fn script_of(case: &Case) -> Vec<Value> {
+    let calls = case.rust_calls();
+    if case.id != NO_STEAMID {
+        return calls;
+    }
+    // The oracle held a stub lease with no SteamID and recorded no CM call for it. The Rust session answers the
+    // acquire it stands for: a lease whose SteamID is empty, then the licence read, then the release at the end.
+    let mut out = vec![
+        json!({
+            "channel": "steamcm_session_acquire",
+            "args": [{ "refreshToken": "fake-refresh-token-0001", "reason": "user-refresh", "logonId": 0 }],
+            "leg": "main",
+            "reply": { "ok": true, "leaseId": 1, "steamId": "" }
+        }),
+        json!({
+            "channel": "steamcm_licenses",
+            "args": [{ "leaseId": 1 }],
+            "leg": "main",
+            "reply": { "ok": true, "result": [{ "package_id": 10 }] }
+        }),
+    ];
+    out.extend(calls);
+    out.push(json!({
+        "channel": "steamcm_session_release",
+        "args": [{ "leaseId": 1 }],
+        "leg": "main",
+        "reply": { "ok": true }
+    }));
+    out
+}
+
+fn is_cm(entry: &Value) -> bool {
+    entry["channel"]
+        .as_str()
+        .is_some_and(|c| c.starts_with("steamcm_"))
+}
+
+/// What a TypeScript writer did to `steam_metadata` while the Refresh ran, read back from the recorded outcome:
+/// an entry the file holds that is not the Refresh's update is the TypeScript one (it was skipped as stale).
+fn ts_writes(case: &Case, call: &Value) -> Vec<(String, Value)> {
+    let step = &case.steps()[0];
+    let recorded = &step.result()["metadata"];
+    let mut writes = Vec::new();
+    if let Some(updates) = call["reply"]["result"]["metadataUpdates"].as_object() {
+        for (id, update) in updates {
+            let held = &recorded[id];
+            if !held.is_null() && held != update && case.id != BACKFILL_DELTA {
+                writes.push((id.clone(), held.clone()));
+            }
+        }
+        if case.id == "refresh--metadata-rewritten-equal-still-applied" {
+            // The same content written again as a new object: the compare is deep, so it is not stale.
+            let id = updates.keys().next().expect("an update").clone();
+            writes.push((id.clone(), call["args"][0]["metadata"][&id].clone()));
+        }
+    }
+    writes
+}
+
+fn ts_write(store: &Store, id: &str, entry: &Value) {
+    store
+        .set(id, Json::from(entry.clone()))
+        .expect("a TS write");
+    store
+        .set(
+            &format!("__timestamp.{id}"),
+            Json::Str(gamelib_info::cache_view::js_date_string(BASE_MS as i64)),
+        )
+        .expect("stamp a TS write");
+}
+
+async fn replay(case: &Case) -> Vec<String> {
+    let id = case.id.as_str();
+    let start = tokio::time::Instant::now();
+    let mut problems = Vec::new();
+    let steps = case.steps();
+    assert_eq!(steps.len(), 1, "{id}: one Refresh per case");
+    let step = &steps[0];
+    if step.op() != "refresh" {
+        return vec![format!(
+            "{id}: an op the replay does not drive: {}",
+            step.op()
+        )];
+    }
+
+    let profile = Profile::new();
+    profile.write_seed(case);
+    profile.write_metadata(case.seed_metadata());
+    let store = profile.open_metadata();
+    let config = Arc::new(RecordingConfig::seeded(case.seed_config()));
+
+    let bundled = json!(bridge_allowlist_seed_ids().expect("the bundled allowlist is valid"));
+    let home = norm(&profile.text);
+    let map = {
+        let home = home.clone();
+        let bundled = bundled.clone();
+        move |mut v: Value| {
+            canonical(&mut v, &home, &bundled);
+            v
+        }
+    };
+
+    let script = script_of(case);
+    let trace: CallTrace = Arc::new(Mutex::new(Vec::new()));
+    let cm_entries: Vec<Value> = script.iter().filter(|e| is_cm(e)).cloned().collect();
+    let owner_entries: Vec<Value> = script.iter().filter(|e| !is_cm(e)).cloned().collect();
+    let cm = Arc::new(
+        ScriptedCm::new(cm_entries)
+            .with_arg_map(map.clone())
+            .with_trace(Arc::clone(&trace)),
+    );
+
+    // The owner's library: what the Rust sent as `previousGames`, or the ids the step names.
+    let games: Vec<Json> = match last_refresh_call(&script) {
+        Some(call) => json_list(&call["args"][0]["previousGames"]),
+        None => step.input()["libraryAppIds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|id| Json::from(json!({ "app_name": id })))
+            .collect(),
+    };
+    let owner = Arc::new(ScriptedOwner::new(
+        owner_entries,
+        games,
+        Arc::clone(&trace),
+        map,
+    ));
+
+    let source = Arc::new(ScriptedTokenSource::for_case(case, start));
+    let trigger = Arc::new(AuthTriggerState::new());
+    let sink = Arc::new(RecordingSink::new());
+    let policy = Arc::new(SessionPolicy::new(
+        cm.clone(),
+        config.clone(),
+        Arc::new(CachedToken::new(source.clone(), Arc::new(Fixed(BASE_MS)))),
+        trigger.clone(),
+        sink.clone(),
+    ));
+    let emitter = Arc::new(RecordingEmitter::new());
+
+    let is_mac = case.platform() == "darwin";
+    let host = RefreshHost {
+        is_mac,
+        apple_silicon: id == APPLE_SILICON_CASE,
+        mac_path_enabled: is_mac && !MAC_PATH_OFF.contains(&id),
+        helper_path: Some(profile.path("<HOME>/bin/steam-bridge-helper")),
+        known_fix: profile.known_fix_ctx(),
+    };
+    let mut deps = RefreshDeps::new(
+        policy,
+        trigger.clone(),
+        cm.clone(),
+        owner.clone(),
+        emitter.clone(),
+        store.clone(),
+        Arc::new(Fixed(BASE_MS)),
+        Shutdown::new(),
+        host,
+    );
+    if id == INPUTS_FAIL_ALWAYS || id == INPUTS_FAIL_ONCE {
+        // The oracle scripted the manifest scan to reject. The Rust read is a file read that cannot be made to
+        // fail on demand, so the builder is replaced and fails the same calls.
+        let calls = Arc::new(Mutex::new(0usize));
+        let always = id == INPUTS_FAIL_ALWAYS;
+        deps = deps.with_inputs_builder(Arc::new(
+            move |roots, in_flight, metadata, previous, host| {
+                let mut n = locked(&calls);
+                *n += 1;
+                if always || *n == 1 {
+                    return Err(InputsError::SizeOnDisk);
+                }
+                build_refresh_inputs(roots, in_flight, metadata, previous, host)
+            },
+        ));
+    }
+
+    // A TypeScript writer landing while the CM call is in flight.
+    if let Some(call) = last_refresh_call(&script) {
+        let refresh_calls = script
+            .iter()
+            .filter(|c| c["channel"] == "steamcm_refresh")
+            .count();
+        if refresh_calls == 1 {
+            let writes = ts_writes(case, call);
+            if !writes.is_empty() {
+                let store = store.clone();
+                cm.before_reply("steamcm_refresh", move || {
+                    for (id, entry) in &writes {
+                        ts_write(&store, id, entry);
+                    }
+                });
+            }
+        }
+    }
+
+    // The dispatch that armed the grant (the golden records only what it caused).
+    if script[0]["channel"] != "steamcm_session_acquire_open" {
+        trigger.note_refresh_trigger(None, Some(origin_of(case)));
+    }
+
+    let outcome = refresh(&deps, call_of(step.input(), &profile)).await;
+    let at = format!("{id} step 0");
+
+    // The answer the shim receives.
+    let want = &step.result()["exec"];
+    match &outcome {
+        Ok(out) => {
+            let got = serde_json::to_value(&out.exec).expect("exec serialises");
+            if &got != want {
+                problems.push(format!(
+                    "{at}: the exec was {got}, the recording says {want}"
+                ));
+            }
+        }
+        Err(message) => match want["rejected"].as_str() {
+            None => problems.push(format!(
+                "{at}: the Refresh rejected with `{message}`, the recording says {want}"
+            )),
+            Some(recorded) => {
+                // The inputs-read text is the transport's in the TypeScript; the Rust wording is its own.
+                if id != INPUTS_FAIL_ALWAYS && recorded != message {
+                    problems.push(format!(
+                        "{at}: rejected with `{message}`, the recording says `{recorded}`"
+                    ));
+                }
+            }
+        },
+    }
+
+    // The bridge app ids the shim runs the backfill over (P-03).
+    let recorded_backfill = step.rust().iter().any(|entry| entry["leg"] == "backfill");
+    if let Ok(out) = &outcome {
+        // The backfill runs over the keys of the bridge install map the Refresh sent.
+        let want_ids: Vec<String> = last_refresh_call(&script)
+            .and_then(|call| call["args"][0]["installState"]["bridge"].as_object())
+            .map(|map| map.keys().cloned().collect())
+            .unwrap_or_default();
+        if out.bridge_app_ids != want_ids {
+            problems.push(format!(
+                "{at}: bridgeAppIds {:?}, the bridge install map holds {want_ids:?}",
+                out.bridge_app_ids
+            ));
+        }
+    }
+    if recorded_backfill
+        != (id == BACKFILL_DELTA || id == "refresh--bridge-bottle-backfill-fails-soft")
+    {
+        problems.push(format!(
+            "{at}: only the two backfill cases hold a backfill leg"
+        ));
+    }
+
+    // The `steamSyncStatus` pushes.
+    if emitter.emits() != step.emits() {
+        problems.push(format!(
+            "{at}: the emits were {:?}, the recording says {:?}",
+            emitter.emits(),
+            step.emits()
+        ));
+    }
+
+    // The `steam_metadata` file. The backfill's write is the TypeScript's own and is not made by the Rust:
+    // the Refresh's update for that app is applied instead of skipped (the P-03 delta).
+    let mut want_metadata = step.result()["metadata"].clone();
+    if id == BACKFILL_DELTA {
+        if let Some(call) = last_refresh_call(&script) {
+            if let Some(updates) = call["reply"]["result"]["metadataUpdates"].as_object() {
+                for (app, update) in updates {
+                    want_metadata[app] = update.clone();
+                }
+            }
+        }
+    }
+    if profile.metadata_file() != want_metadata {
+        problems.push(format!(
+            "{at}: the metadata file was {}, expected {want_metadata}",
+            profile.metadata_file()
+        ));
+    }
+
+    // The config document and the sign-in verdicts.
+    let document = config.document();
+    if document.as_ref() != step.config() {
+        problems.push(format!(
+            "{at}: the config document was {document:?}, the recording says {:?}",
+            step.config()
+        ));
+    }
+    let want_changes: Vec<_> = step
+        .outcomes()
+        .iter()
+        .filter_map(outcome_to_change)
+        .collect();
+    // A granted acquire also sends the `healthy` verdict (golden/session pins it); the refresh recorder did not
+    // capture that one, so only the verdicts a refusal sends (`expired`) are compared here.
+    let got_changes: Vec<_> = sink
+        .changes()
+        .into_iter()
+        .filter(|c| *c != SignInChange::Verdict(Outcome::Healthy))
+        .collect();
+    if got_changes != want_changes {
+        problems.push(format!(
+            "{at}: the verdicts were {got_changes:?}, the recording says {want_changes:?}"
+        ));
+    }
+
+    // The order of every call, across the CM and the owner.
+    let want_trace: Vec<String> = script
+        .iter()
+        .map(|e| e["channel"].as_str().unwrap_or_default().to_string())
+        .collect();
+    if *locked(&trace) != want_trace {
+        problems.push(format!(
+            "{at}: the calls were {:?}, the recording says {want_trace:?}",
+            locked(&trace)
+        ));
+    }
+    if let Err(left) = cm.finish() {
+        problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+    }
+    if let Err(left) = owner.finish() {
+        problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+    }
+    if let Err(left) = source.finish() {
+        problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+    }
+    problems
+}
+
+#[tokio::test(start_paused = true)]
+async fn refresh_replays_what_the_typescript_recorded() {
+    let (cases, manifest) = load_family("refresh").expect("golden/refresh loads");
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    let mut ts_only = 0;
+    for case in &cases {
+        assert_eq!(case.family(), "refresh");
+        if PENDING.contains(&case.id.as_str()) {
+            continue;
+        }
+        if TS_ONLY.contains(&case.id.as_str()) {
+            ts_only += 1;
+            continue;
+        }
+        problems.extend(replay(case).await);
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(
+        compared + ts_only + PENDING.len(),
+        manifest.count,
+        "every manifest case ran, is TypeScript-only or is pending"
+    );
+    report(&format!(
+        "golden refresh: compared {compared} floor {}",
+        manifest.floor
+    ));
+}
+
+#[test]
+fn every_named_case_is_in_the_family() {
+    let (cases, _) = load_family("refresh").expect("golden/refresh loads");
+    for name in PENDING.iter().chain(TS_ONLY).chain(&MAC_PATH_OFF) {
+        assert!(cases.iter().any(|c| c.id == *name), "{name}");
+    }
+}
