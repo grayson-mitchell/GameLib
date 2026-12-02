@@ -39,5 +39,7 @@ Out-of-scope discoveries logged by executors (scope boundary: not fixed where fo
 - `meta/__tests__/rustTestWorkflow.test.ts` ("anti-vacuity: the predicates reject mutated workflows > rejects a workflow whose step is conditional")
   fails in `jest meta`. It reads the `.github` Rust workflows, which 90-17 does not touch (no `.github` or `src-tauri` change). Owner: whoever next
   edits the Rust test workflow gate.
+  **Correction (phase close):** this was not pre-existing. Phase 90's own 90-02 (`85a122496`) added `gamelib-steamsvc` to the multi-crate step name in
+  `rust-test.yml`, leaving the test's literal stale. Fixed at phase close by adding `gamelib-steamsvc, ` to both literals.
 - Known leftovers for 90-19 to remove by name: `SidecarKeyringTokenStore` (`sidecar/keyringTokenStore.ts`) and the dev vault's Steam `tokenStore`
   member (`sidecar/devSecretVault.ts`) have no production reader after the `secret-stores` edit (only tests build them).
