@@ -296,8 +296,11 @@ impl Throttle {
     }
 }
 
-/// Moves a finished `.part` file onto its final name, or removes it. A server that announced a length and sent a
-/// different number of bytes left a truncated installer, which must never be launched (the 90-09 todo).
+/// Moves a finished `.part` file onto its final name, or removes it. A second check behind hyper's own, which
+/// already answers an error for a body shorter than its `Content-Length` and for a chunked body with no end
+/// chunk: a length that was announced and not met is refused here too, so a truncated installer is never
+/// launched. An unannounced length is accepted because a body cut short by the connection is already an error in
+/// [`fetch_into`] (rustls answers `UnexpectedEof` for a TLS stream closed without `close_notify`).
 fn finish_download(
     part: &Path,
     dest: &Path,
@@ -381,7 +384,17 @@ async fn download_to(
     if !url.starts_with("https://") {
         return Err("refused: the installer URL is not https".to_string());
     }
-    let shutdown = global();
+    download_whole(url, dest, progress, global()).await
+}
+
+/// The part of [`download_to`] behind its https check, with the shutdown handed in so a test can reach it over
+/// a plain loopback connection and never touches the process-wide one.
+async fn download_whole(
+    url: &str,
+    dest: &Path,
+    progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    shutdown: &gamelib_core::shutdown::Shutdown,
+) -> Result<(), String> {
     if shutdown.token().is_cancelled() {
         return Err("download cancelled".to_string());
     }
@@ -2011,6 +2024,168 @@ mod tests {
             Err("download incomplete".to_string())
         );
         assert!(!dest.exists() && !part.exists());
+    }
+
+    /// A one-connection loopback stand-in for the installer's server: reads the request up to the blank line,
+    /// writes `reply` as it is, then closes the connection, or keeps it open until the returned sender is dropped
+    /// (`hold`), which is a server that has gone quiet in the middle of a body.
+    fn serve_installer(reply: Vec<u8>, hold: bool) -> (String, std::sync::mpsc::Sender<()>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!(
+            "http://{}/SteamSetup.exe",
+            listener.local_addr().expect("addr")
+        );
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut seen: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+                match stream.read(&mut buf) {
+                    Ok(n) if n > 0 => seen.extend_from_slice(&buf[..n]),
+                    _ => return,
+                }
+            }
+            let _ = stream.write_all(&reply);
+            let _ = stream.flush();
+            if hold {
+                // Ends when the test drops its sender.
+                let _ = released.recv();
+            }
+        });
+        (url, release)
+    }
+
+    fn with_content_length(announced: usize, body: &str) -> Vec<u8> {
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {announced}\r\nConnection: close\r\n\r\n{body}")
+            .into_bytes()
+    }
+
+    fn chunked(chunks: &[&str], end_chunk: bool) -> Vec<u8> {
+        let mut reply =
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+                .to_string();
+        for chunk in chunks {
+            reply.push_str(&format!("{:x}\r\n{chunk}\r\n", chunk.len()));
+        }
+        if end_chunk {
+            reply.push_str("0\r\n\r\n");
+        }
+        reply.into_bytes()
+    }
+
+    #[test]
+    fn a_body_cut_short_never_reaches_the_final_name_and_a_whole_one_replaces_an_older_file() {
+        gamelib_steamcm::install_crypto_provider();
+        let whole = "the whole installer";
+        // (what the server sends, whether the download is accepted)
+        let replies: [(&str, Vec<u8>, bool); 4] = [
+            (
+                "Content-Length 10, 4 bytes sent, connection closed",
+                with_content_length(10, "abcd"),
+                false,
+            ),
+            (
+                "chunked body whose end chunk never comes",
+                chunked(&["abcd", "efgh"], false),
+                false,
+            ),
+            (
+                "whole body with a Content-Length",
+                with_content_length(whole.len(), whole),
+                true,
+            ),
+            (
+                "whole chunked body",
+                chunked(&["the whole ", "installer"], true),
+                true,
+            ),
+        ];
+        for (what, reply, accepted) in replies {
+            let home = FakeHome::new("gamelib-steamsvc-shell-");
+            let dest = home.root().join("SteamSetup.exe");
+            std::fs::write(&dest, b"older bytes").expect("seed an older file");
+            let (url, _release) = serve_installer(reply, false);
+            let progress = |_: u64, _: Option<u64>| {};
+            let answer = tauri::async_runtime::block_on(download_whole(
+                &url,
+                &dest,
+                &progress,
+                &gamelib_core::shutdown::Shutdown::new(),
+            ));
+            assert_eq!(answer.is_ok(), accepted, "{what}: {answer:?}");
+            assert!(!part_path(&dest).exists(), "{what}: no .part is left");
+            let expected: &[u8] = if accepted {
+                whole.as_bytes()
+            } else {
+                b"older bytes"
+            };
+            assert_eq!(
+                std::fs::read(&dest).expect("final name"),
+                expected,
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_download_that_dies_mid_body_leaves_the_final_name_alone_and_the_next_one_finishes() {
+        gamelib_steamcm::install_crypto_provider();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let dest = home.root().join("SteamSetup.exe");
+        let part = part_path(&dest);
+
+        // The server sends 4 of 10 bytes and goes quiet; the future is dropped, as when the app dies.
+        let (url, release) = serve_installer(with_content_length(10, "abcd"), true);
+        let task = {
+            let dest = dest.clone();
+            tauri::async_runtime::spawn(async move {
+                let progress = |_: u64, _: Option<u64>| {};
+                download_whole(
+                    &url,
+                    &dest,
+                    &progress,
+                    &gamelib_core::shutdown::Shutdown::new(),
+                )
+                .await
+            })
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while std::fs::read(&part).ok().as_deref() != Some(b"abcd".as_slice()) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the 4 bytes never reached the .part"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        task.abort();
+        let (ended, ends) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tauri::async_runtime::block_on(task);
+            let _ = ended.send(());
+        });
+        ends.recv_timeout(Duration::from_secs(10))
+            .expect("the abandoned download ended");
+        drop(release);
+        assert!(!dest.exists(), "nothing at the final name");
+        assert_eq!(std::fs::read(&part).expect("the left-over .part"), b"abcd");
+
+        // The next download clears the left-over `.part` and finishes whole.
+        let whole = "the whole installer";
+        let (url, _release) = serve_installer(with_content_length(whole.len(), whole), false);
+        let progress = |_: u64, _: Option<u64>| {};
+        let answer = tauri::async_runtime::block_on(download_whole(
+            &url,
+            &dest,
+            &progress,
+            &gamelib_core::shutdown::Shutdown::new(),
+        ));
+        assert_eq!(answer, Ok(()));
+        assert_eq!(std::fs::read(&dest).expect("final name"), whole.as_bytes());
+        assert!(!part.exists(), "the .part was replaced and renamed");
     }
 
     #[test]
