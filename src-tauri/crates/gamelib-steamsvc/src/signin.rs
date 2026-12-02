@@ -1,2 +1,1292 @@
 //! Sign-in (QR, credentials, SteamGuard) and sign-out, over [`crate::ports::CmPort`], the token source and
-//! [`crate::ports::SignInSink`]. Filled by 90-11.
+//! [`crate::ports::SignInSink`] (Phase 90, STM-02, D-10): a port of `userSignIn.ts`, `userSignInState.ts` and
+//! `SteamUser.logout`, replayed against `tests/fixtures/golden/{signin_qr,signin_credentials,signout}`.
+//!
+//! The flows themselves are the CM client's (a Web API sign-in flow id the CM answers status for). What lives
+//! here is the state machine around them: the one live flow slot, the QR and credential session states the
+//! renderer polls, the finalise that turns a `done` flow into a signed-in account, and the sign-out. The renderer
+//! payloads ([`QrReply`], [`CredentialReply`], [`GuardReply`]) are the TypeScript's, unchanged (D-15).
+//!
+//! The finalise (Pitfall 4) is where a port loses behaviour silently, so each fence is a replayed golden case:
+//!
+//! - the refresh token is written BEFORE the persona logon (79 D-06), so a failed logon never loses it;
+//! - it is memoised on the slot, so overlapping polls finalise once;
+//! - it captures the sign-out count and the slot identity: a superseded or signed-out finalise clears the token
+//!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out;
+//! - the sign-in is committed by `isLoggedIn`, `credentialsMissing` deleted, the epoch bump
+//!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`].
+//!
+//! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
+//! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
+//! fire-and-forget flow cancels run through [`spawn_detached`]: the call is issued in the caller's turn, the rest
+//! continues on the runtime holding a `gamelib_core::shutdown::global()` registrant for exactly as long as it is
+//! in flight, and it stops on the shutdown token. The 1 s settle wait holds one for its loop and stops on the
+//! token. No task outlives the sign-in it belongs to.
+//!
+//! Secret hygiene (T-28-04, T-90-31): the password, a guard code and the refresh token are in no `Debug` output
+//! ([`CredentialArgs`], [`GuardArgs`] and [`DoneInfo`] redact them) and no log line; a log line names the flow
+//! state, a fixed reason and a count only.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::Context;
+use std::time::Duration;
+
+use futures_util::future::{BoxFuture, FutureExt, Shared};
+use gamelib_core::shutdown;
+use gamelib_store::json::{Json, Obj};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink};
+use crate::session::{AcquireReply, SessionPolicy};
+use crate::token::CachedToken;
+use crate::trigger::AuthTriggerState;
+
+/// Poll cadence while a flow is waited on; the flow's own deadline (120 s / 180 s) ends it.
+pub const RUST_WAIT_INTERVAL_MS: u64 = 1000;
+/// Safety cap on wait iterations, above the longest flow deadline (180 s).
+pub const RUST_WAIT_MAX_ITERATIONS: u32 = 200;
+/// A rejected status read is not a failed sign-in: it reads as `waiting` until this many fail in a row.
+pub const STATUS_READ_FAILURE_LIMIT: u32 = 3;
+/// EResults that mean "that code was wrong" and leave the flow waiting for another one (65 email, 88
+/// authenticator).
+pub const WRONG_GUARD_CODE_ERESULTS: [i64; 2] = [65, 88];
+/// The persona read of the sign-in is bounded at this.
+pub const SIGN_IN_PERSONA_TIMEOUT_MS: u64 = 5000;
+/// The username when neither the flow nor the persona read named one.
+pub const FALLBACK_USERNAME: &str = "Steam User";
+
+const REGISTRANT_FINALISE: &str = "steam-signin-finalise";
+const REGISTRANT_CANCEL: &str = "steam-signin-cancel";
+const REGISTRANT_ANON_CLOSE: &str = "steam-signin-anon-close";
+const REGISTRANT_WAIT: &str = "steam-signin-wait";
+
+// ---------------------------------------------------------------------------------------------
+// Renderer payloads
+// ---------------------------------------------------------------------------------------------
+
+/// The `status` word of a renderer reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplyStatus {
+    Done,
+    Waiting,
+    Error,
+    GuardRequired,
+}
+
+impl ReplyStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReplyStatus::Done => "done",
+            ReplyStatus::Waiting => "waiting",
+            ReplyStatus::Error => "error",
+            ReplyStatus::GuardRequired => "guard_required",
+        }
+    }
+}
+
+impl From<SessionStatus> for ReplyStatus {
+    fn from(status: SessionStatus) -> ReplyStatus {
+        match status {
+            SessionStatus::Waiting => ReplyStatus::Waiting,
+            SessionStatus::Done => ReplyStatus::Done,
+            SessionStatus::Error => ReplyStatus::Error,
+        }
+    }
+}
+
+/// What `startQRLogin` and `pollQRLogin` answer: `{ status, username?, challengeUrl? }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QrReply {
+    pub status: ReplyStatus,
+    pub username: Option<String>,
+    pub challenge_url: Option<String>,
+}
+
+impl QrReply {
+    fn bare(status: ReplyStatus) -> QrReply {
+        QrReply {
+            status,
+            username: None,
+            challenge_url: None,
+        }
+    }
+
+    /// The wire object; an absent field is omitted, as `undefined` is in the TypeScript's JSON.
+    pub fn to_wire(&self) -> Value {
+        let mut out = json!({ "status": self.status.as_str() });
+        if let Some(username) = &self.username {
+            out["username"] = json!(username);
+        }
+        if let Some(url) = &self.challenge_url {
+            out["challengeUrl"] = json!(url);
+        }
+        out
+    }
+}
+
+impl Serialize for QrReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_wire().serialize(serializer)
+    }
+}
+
+/// The kind of code a SteamGuard prompt asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuardCodeType {
+    Email,
+    Device,
+}
+
+impl GuardCodeType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GuardCodeType::Email => "email",
+            GuardCodeType::Device => "device",
+        }
+    }
+}
+
+/// What `startCredentialLogin` and `pollCredentialLogin` answer: `{ status, username?, canApprove?, codeType? }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CredentialReply {
+    pub status: ReplyStatus,
+    pub username: Option<String>,
+    pub can_approve: Option<bool>,
+    pub code_type: Option<GuardCodeType>,
+}
+
+impl CredentialReply {
+    fn bare(status: ReplyStatus) -> CredentialReply {
+        CredentialReply {
+            status,
+            username: None,
+            can_approve: None,
+            code_type: None,
+        }
+    }
+
+    pub fn to_wire(&self) -> Value {
+        let mut out = json!({ "status": self.status.as_str() });
+        if let Some(username) = &self.username {
+            out["username"] = json!(username);
+        }
+        if let Some(can_approve) = self.can_approve {
+            out["canApprove"] = json!(can_approve);
+        }
+        if let Some(code_type) = self.code_type {
+            out["codeType"] = json!(code_type.as_str());
+        }
+        out
+    }
+}
+
+impl Serialize for CredentialReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_wire().serialize(serializer)
+    }
+}
+
+/// Why a guard submit failed, so the window can tell a retry from a restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuardFailure {
+    /// Steam rejected the code (EResult 65 email, 88 authenticator); another may be submitted.
+    WrongCode,
+    /// The submit itself did not complete; the flow was not changed, so another submit may work.
+    Failed,
+    /// There is no live flow to submit to any more; the sign-in has to start again.
+    Expired,
+}
+
+impl GuardFailure {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GuardFailure::WrongCode => "wrongCode",
+            GuardFailure::Failed => "failed",
+            GuardFailure::Expired => "expired",
+        }
+    }
+}
+
+/// What `submitSteamGuardCode` answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuardReply {
+    Done { username: Option<String> },
+    Error { reason: GuardFailure },
+}
+
+impl GuardReply {
+    pub fn to_wire(&self) -> Value {
+        match self {
+            GuardReply::Done { username } => {
+                let mut out = json!({ "status": "done" });
+                if let Some(username) = username {
+                    out["username"] = json!(username);
+                }
+                out
+            }
+            GuardReply::Error { reason } => json!({ "status": "error", "reason": reason.as_str() }),
+        }
+    }
+}
+
+impl Serialize for GuardReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_wire().serialize(serializer)
+    }
+}
+
+/// The renderer's credential sign-in arguments. The password is a secret: `Debug` never prints it.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialArgs {
+    pub account_name: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for CredentialArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CredentialArgs { account_name: .., password: .. }")
+    }
+}
+
+/// The renderer's guard-code argument. The code is a secret: `Debug` never prints it.
+#[derive(Clone, Deserialize)]
+pub struct GuardArgs {
+    pub code: String,
+}
+
+impl std::fmt::Debug for GuardArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GuardArgs { code: .. }")
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------
+
+/// The status of a QR or credential session as the renderer polls it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionStatus {
+    Waiting,
+    Done,
+    Error,
+}
+
+impl SessionStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionStatus::Waiting => "waiting",
+            SessionStatus::Done => "done",
+            SessionStatus::Error => "error",
+        }
+    }
+}
+
+/// A QR or credential session state: a status and, once the finalise settled, the username.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionState {
+    pub status: SessionStatus,
+    pub username: Option<String>,
+}
+
+impl SessionState {
+    pub fn new(status: SessionStatus) -> SessionState {
+        SessionState {
+            status,
+            username: None,
+        }
+    }
+
+    pub fn done(username: impl Into<String>) -> SessionState {
+        SessionState {
+            status: SessionStatus::Done,
+            username: Some(username.into()),
+        }
+    }
+
+    /// `{ status, username? }`, the shape the goldens record.
+    pub fn to_wire(&self) -> Value {
+        let mut out = json!({ "status": self.status.as_str() });
+        if let Some(username) = &self.username {
+            out["username"] = json!(username);
+        }
+        out
+    }
+}
+
+/// Why a finalise gave no username.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FinalizeError {
+    /// A sign-out or a newer attempt landed while this one was finalising.
+    Superseded,
+    /// A poll read `finalizing` with no finalise behind it.
+    Missing,
+}
+
+impl FinalizeError {
+    /// The TS error's `name`, for the log line.
+    fn name(self) -> &'static str {
+        match self {
+            FinalizeError::Superseded => "SignInSupersededError",
+            FinalizeError::Missing => "Error",
+        }
+    }
+}
+
+type Finalize = Shared<BoxFuture<'static, Result<String, FinalizeError>>>;
+
+struct SlotInner {
+    last_challenge_url: Option<String>,
+    /// Consecutive failed status reads; one success resets it.
+    read_failures: u32,
+    /// The memoised finalise: set once, by the first poll that read `done`.
+    finalize: Option<Finalize>,
+}
+
+/// The live flow. Identity is the `Arc` (the TS compares the slot object), so a poll that held a slot across
+/// an await can tell whether it is still the live one.
+struct Slot {
+    flow_id: String,
+    inner: Mutex<SlotInner>,
+}
+
+impl Slot {
+    fn new(flow_id: String, last_challenge_url: Option<String>) -> Arc<Slot> {
+        Arc::new(Slot {
+            flow_id,
+            inner: Mutex::new(SlotInner {
+                last_challenge_url,
+                read_failures: 0,
+                finalize: None,
+            }),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, SlotInner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+struct State {
+    session: Option<Arc<Slot>>,
+    qr: SessionState,
+    /// The last status `poll_qr` LOGGED, so the poll loop logs only a change.
+    qr_last_logged: Option<SessionStatus>,
+    cred: SessionState,
+    sign_out_count: u64,
+}
+
+impl State {
+    fn initial() -> State {
+        State {
+            session: None,
+            qr: SessionState::new(SessionStatus::Waiting),
+            qr_last_logged: None,
+            cred: SessionState::new(SessionStatus::Waiting),
+            sign_out_count: 0,
+        }
+    }
+}
+
+/// The live flow as a view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlotView {
+    pub flow_id: String,
+    pub last_challenge_url: Option<String>,
+    pub read_failures: u32,
+    pub finalising: bool,
+}
+
+/// The sign-in state after a step: what the goldens record as `result.state`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInView {
+    pub session: Option<SlotView>,
+    pub qr: SessionState,
+    pub qr_last_logged: Option<SessionStatus>,
+    pub cred: SessionState,
+    pub sign_out_count: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Family {
+    Qr,
+    Cred,
+}
+
+// ---------------------------------------------------------------------------------------------
+// The flow status the CM answers
+// ---------------------------------------------------------------------------------------------
+
+/// A `done` flow's result. The refresh token is a secret: `Debug` never prints it.
+#[derive(Clone)]
+struct DoneInfo {
+    refresh_token: String,
+    account_name: Option<String>,
+    steam_id: Option<String>,
+}
+
+impl std::fmt::Debug for DoneInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DoneInfo { .. }")
+    }
+}
+
+#[derive(Debug, Clone)]
+enum FlowStatus {
+    Waiting {
+        challenge_url: Option<String>,
+    },
+    Done(DoneInfo),
+    Error {
+        reason: Option<String>,
+        eresult: Option<i64>,
+    },
+    /// `guardRequired`, or a word this port does not know: both read as waiting, as in the TS.
+    Other,
+}
+
+fn non_empty(value: &Value) -> Option<String> {
+    value.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+impl FlowStatus {
+    fn parse(reply: &Value) -> FlowStatus {
+        match reply["status"].as_str() {
+            Some("waiting") => FlowStatus::Waiting {
+                challenge_url: non_empty(&reply["challengeUrl"]),
+            },
+            Some("done") => match non_empty(&reply["refreshToken"]) {
+                Some(refresh_token) => FlowStatus::Done(DoneInfo {
+                    refresh_token,
+                    account_name: non_empty(&reply["accountName"]),
+                    steam_id: non_empty(&reply["steamId"]),
+                }),
+                // A done flow with no token cannot be finalised.
+                None => FlowStatus::Error {
+                    reason: Some("malformedDone".to_string()),
+                    eresult: None,
+                },
+            },
+            Some("error") => FlowStatus::Error {
+                reason: reply["reason"].as_str().map(str::to_string),
+                eresult: reply["eresult"].as_i64(),
+            },
+            _ => FlowStatus::Other,
+        }
+    }
+}
+
+/// What a status read came to: the status, or "another poll is already finalising".
+enum FlowRead {
+    Status(FlowStatus),
+    /// Another poll already read `done` and is finalising: the flow is dropped on the CM side by now, so an
+    /// overlapping poll would read `unknownFlow` and fail a sign-in that just succeeded.
+    Finalizing,
+}
+
+fn log_flow_error(what: &str, reason: Option<&str>, eresult: Option<i64>) {
+    log::error!(
+        "{what}: {} EResult={}",
+        reason.unwrap_or("error"),
+        eresult.map_or_else(|| "unknown".to_string(), |n| n.to_string())
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Detached work
+// ---------------------------------------------------------------------------------------------
+
+/// Runs `work` as a fire-and-forget task that holds a shutdown registrant while in flight and stops on the
+/// shutdown token. It is polled once in the caller's turn, so the call it makes first (a CM channel) is issued
+/// when the TypeScript issued it, and only what is left after its first suspension runs on the runtime.
+/// Without a runtime nothing is started (the work is dropped with a warning).
+fn spawn_detached(name: &'static str, work: BoxFuture<'static, ()>) {
+    if tokio::runtime::Handle::try_current().is_err() {
+        log::warn!("Steam sign-in: no runtime for background work ({name})");
+        return;
+    }
+    let registrant = shutdown::global().register(name);
+    let token = shutdown::global().token();
+    let mut task: BoxFuture<'static, ()> = Box::pin(async move {
+        let _registrant = registrant;
+        tokio::select! {
+            () = token.cancelled() => {}
+            () = work => {}
+        }
+    });
+    let waker = futures_util::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    // A task that suspends is polled again by the runtime with its own waker straight away.
+    if task.as_mut().poll(&mut cx).is_pending() {
+        tokio::spawn(task);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// SignIn
+// ---------------------------------------------------------------------------------------------
+
+/// The sign-in state machine of one boot. Share one instance (an `Arc`) between the QR, credential, guard and
+/// sign-out channels.
+pub struct SignIn {
+    policy: Arc<SessionPolicy>,
+    token: Arc<CachedToken>,
+    trigger: Arc<AuthTriggerState>,
+    config: Arc<dyn ConfigPort>,
+    sink: Arc<dyn SignInSink>,
+    cm: Arc<dyn CmPort>,
+    state: Mutex<State>,
+}
+
+impl SignIn {
+    pub fn new(
+        policy: Arc<SessionPolicy>,
+        token: Arc<CachedToken>,
+        trigger: Arc<AuthTriggerState>,
+        config: Arc<dyn ConfigPort>,
+        sink: Arc<dyn SignInSink>,
+        cm: Arc<dyn CmPort>,
+    ) -> Arc<SignIn> {
+        Arc::new(SignIn {
+            policy,
+            token,
+            trigger,
+            config,
+            sink,
+            cm,
+            state: Mutex::new(State::initial()),
+        })
+    }
+
+    fn st(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn is_current(&self, slot: &Arc<Slot>) -> bool {
+        self.st()
+            .session
+            .as_ref()
+            .is_some_and(|live| Arc::ptr_eq(live, slot))
+    }
+
+    fn sign_out_count(&self) -> u64 {
+        self.st().sign_out_count
+    }
+
+    fn set_session_state(&self, family: Family, next: SessionState) {
+        let mut st = self.st();
+        match family {
+            Family::Qr => st.qr = next,
+            Family::Cred => st.cred = next,
+        }
+    }
+
+    fn config_set(&self, key: &str, value: Json) {
+        if self.config.set(key, value).is_err() {
+            log::warn!("Steam sign-in: {key} could not be stored");
+        }
+    }
+
+    fn config_delete(&self, key: &str) {
+        if self.config.delete(key).is_err() {
+            log::warn!("Steam sign-in: {key} could not be cleared");
+        }
+    }
+
+    /// The state the goldens record after a step.
+    pub fn view(&self) -> SignInView {
+        let st = self.st();
+        SignInView {
+            session: st.session.as_ref().map(|slot| {
+                let inner = slot.lock();
+                SlotView {
+                    flow_id: slot.flow_id.clone(),
+                    last_challenge_url: inner.last_challenge_url.clone(),
+                    read_failures: inner.read_failures,
+                    finalising: inner.finalize.is_some(),
+                }
+            }),
+            qr: st.qr.clone(),
+            qr_last_logged: st.qr_last_logged,
+            cred: st.cred.clone(),
+            sign_out_count: st.sign_out_count,
+        }
+    }
+
+    /// Puts every field a sign-out resets into a chosen state, with a live flow slot named `flow_id`. A test
+    /// seam (the sign-out goldens start from a dirtied state); nothing in production calls it.
+    #[doc(hidden)]
+    pub fn seed_state(
+        &self,
+        flow_id: &str,
+        qr: SessionState,
+        qr_last_logged: Option<SessionStatus>,
+        cred: SessionState,
+    ) {
+        let mut st = self.st();
+        st.session = Some(Slot::new(flow_id.to_string(), None));
+        st.qr = qr;
+        st.qr_last_logged = qr_last_logged;
+        st.cred = cred;
+    }
+
+    /// Fire and forget: the cancel is issued now and its answer is never read.
+    fn cancel_flow(&self, flow_id: String) {
+        let cm = Arc::clone(&self.cm);
+        spawn_detached(
+            REGISTRANT_CANCEL,
+            Box::pin(async move {
+                let _ = cm.signin_cancel(flow_id).await;
+            }),
+        );
+    }
+
+    /// `dropPreviousForRust`.
+    fn drop_previous(&self) {
+        let previous = self.st().session.take();
+        if let Some(slot) = previous {
+            self.cancel_flow(slot.flow_id.clone());
+        }
+    }
+
+    /// `readFlowStatus`.
+    async fn read_flow_status(&self, slot: &Arc<Slot>) -> FlowRead {
+        if slot.lock().finalize.is_some() {
+            return FlowRead::Finalizing;
+        }
+        match self.cm.signin_status(slot.flow_id.clone()).await {
+            Ok(reply) => {
+                let status = FlowStatus::parse(&reply);
+                let mut inner = slot.lock();
+                inner.read_failures = 0;
+                if !matches!(status, FlowStatus::Done(_)) && inner.finalize.is_some() {
+                    return FlowRead::Finalizing;
+                }
+                FlowRead::Status(status)
+            }
+            Err(_) => {
+                let failures = {
+                    let mut inner = slot.lock();
+                    if inner.finalize.is_some() {
+                        return FlowRead::Finalizing;
+                    }
+                    inner.read_failures += 1;
+                    inner.read_failures
+                };
+                log::warn!(
+                    "Steam sign-in status read failed {failures}/{STATUS_READ_FAILURE_LIMIT}"
+                );
+                if failures < STATUS_READ_FAILURE_LIMIT {
+                    return FlowRead::Status(FlowStatus::Waiting {
+                        challenge_url: None,
+                    });
+                }
+                // Giving up: cancel the flow so an approval that lands now is not left holding a token.
+                self.cancel_flow(slot.flow_id.clone());
+                FlowRead::Status(FlowStatus::Error {
+                    reason: Some("statusReadFailed".to_string()),
+                    eresult: None,
+                })
+            }
+        }
+    }
+
+    // -- the finalise ---------------------------------------------------------------------------
+
+    /// `finalizeRustSignIn`: the memoised done-handling. The memo is stored on the slot at once; the work runs
+    /// when a caller (the background owner, a settle wait) polls it.
+    fn finalize(self: &Arc<Self>, slot: &Arc<Slot>, done: Option<DoneInfo>) -> Finalize {
+        let sign_outs = self.sign_out_count();
+        let mut inner = slot.lock();
+        if let Some(memo) = &inner.finalize {
+            return memo.clone();
+        }
+        let Some(done) = done else {
+            return futures_util::future::ready(Err(FinalizeError::Missing))
+                .boxed()
+                .shared();
+        };
+        let this = Arc::clone(self);
+        let live = Arc::clone(slot);
+        let memo = async move { this.run_finalize(live, done, sign_outs).await }
+            .boxed()
+            .shared();
+        inner.finalize = Some(memo.clone());
+        memo
+    }
+
+    async fn run_finalize(
+        self: Arc<Self>,
+        slot: Arc<Slot>,
+        done: DoneInfo,
+        sign_outs: u64,
+    ) -> Result<String, FinalizeError> {
+        if !self.is_current(&slot) {
+            return Err(FinalizeError::Superseded);
+        }
+        self.token.write(&done.refresh_token).await;
+        if !self.is_current(&slot) {
+            // The sign-out's own clear may have run before this write landed.
+            self.token.clear().await;
+            return Err(FinalizeError::Superseded);
+        }
+        // Committed: only a sign-out undoes it from here, a newer attempt does not.
+        self.config_set("isLoggedIn", Json::Bool(true));
+        self.config_delete("credentialsMissing");
+        self.policy.note_signed_in();
+        self.sink.changed(SignInChange::SignedIn);
+        let name = self.resolve_profile(&done, sign_outs).await;
+        if self.sign_out_count() != sign_outs {
+            return Err(FinalizeError::Superseded);
+        }
+        log::info!("Steam auth complete (rust sign-in)");
+        Ok(name)
+    }
+
+    /// `resolveProfile`: the lease, the persona name bounded at 5 s, the `userData` write (only while not
+    /// signed out).
+    async fn resolve_profile(&self, done: &DoneInfo, sign_outs: u64) -> String {
+        let mut persona = done
+            .account_name
+            .clone()
+            .unwrap_or_else(|| FALLBACK_USERNAME.to_string());
+        let mut steam_id = done.steam_id.clone().unwrap_or_default();
+        if let AcquireReply::Granted(grant) = self
+            .policy
+            .acquire_with_token("login", done.refresh_token.clone())
+            .await
+        {
+            if let Ok(numeric) = grant.steam_id.parse::<u64>() {
+                if steam_id.is_empty() {
+                    steam_id = grant.steam_id.clone();
+                }
+                let read = tokio::time::timeout(
+                    Duration::from_millis(SIGN_IN_PERSONA_TIMEOUT_MS),
+                    self.cm.personas(grant.lease_id, vec![numeric]),
+                )
+                .await;
+                match read {
+                    Ok(Ok(reply)) if reply["ok"].as_bool() == Some(true) => {
+                        if let Some(name) = reply["result"]["personas"][grant.steam_id.as_str()]
+                            ["player_name"]
+                            .as_str()
+                        {
+                            persona = name.to_string();
+                        }
+                    }
+                    _ => {
+                        log::warn!("Steam sign-in: getPersonas failed, using the fallback username")
+                    }
+                }
+            }
+            self.policy.release(grant.lease_id).await;
+        }
+        if self.sign_out_count() == sign_outs {
+            let mut user_data = Obj::new();
+            user_data.insert_js("username", Json::Str(persona.clone()));
+            user_data.insert_js("steamId", Json::Str(steam_id));
+            self.config_set("userData", Json::Obj(user_data));
+        }
+        persona
+    }
+
+    /// `finalizeInBackground`: a poll starts the finalise and answers at once. The first caller to start it
+    /// records the outcome when it settles; a slot that is no longer the live one records nothing.
+    fn finalize_in_background(
+        self: &Arc<Self>,
+        slot: &Arc<Slot>,
+        done: Option<DoneInfo>,
+        family: Family,
+        what: &'static str,
+    ) {
+        let owner = slot.lock().finalize.is_none();
+        let memo = self.finalize(slot, done);
+        if !owner {
+            return;
+        }
+        let this = Arc::clone(self);
+        let live = Arc::clone(slot);
+        spawn_detached(
+            REGISTRANT_FINALISE,
+            Box::pin(async move {
+                match memo.await {
+                    Ok(username) => {
+                        if this.is_current(&live) {
+                            this.set_session_state(family, SessionState::done(username));
+                        }
+                    }
+                    Err(err) => {
+                        log::error!("{what} finalization failed ({})", err.name());
+                        if this.is_current(&live) {
+                            this.set_session_state(family, SessionState::new(SessionStatus::Error));
+                        }
+                    }
+                }
+            }),
+        );
+    }
+
+    /// `rustWaitSettle`: waits (1 s reads) until the flow is done or errored, finalising on done. Holds a
+    /// registrant for the wait and stops on the shutdown token.
+    async fn wait_settle(self: &Arc<Self>, slot: &Arc<Slot>) -> SessionState {
+        let _registrant = shutdown::global().register(REGISTRANT_WAIT);
+        let token = shutdown::global().token();
+        tokio::select! {
+            settled = self.wait_settle_loop(slot) => settled,
+            () = token.cancelled() => {
+                self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                SessionState::new(SessionStatus::Error)
+            }
+        }
+    }
+
+    async fn wait_settle_loop(self: &Arc<Self>, slot: &Arc<Slot>) -> SessionState {
+        for _ in 0..RUST_WAIT_MAX_ITERATIONS {
+            if !self.is_current(slot) {
+                return SessionState::new(SessionStatus::Error);
+            }
+            match self.read_flow_status(slot).await {
+                read @ (FlowRead::Finalizing | FlowRead::Status(FlowStatus::Done(_))) => {
+                    let done = match read {
+                        FlowRead::Status(FlowStatus::Done(info)) => Some(info),
+                        _ => None,
+                    };
+                    return match self.finalize(slot, done).await {
+                        Ok(username) => {
+                            if self.is_current(slot) {
+                                self.set_session_state(
+                                    Family::Cred,
+                                    SessionState::done(username.clone()),
+                                );
+                            }
+                            SessionState::done(username)
+                        }
+                        Err(err) => {
+                            log::error!(
+                                "Steam credential auth finalization failed ({})",
+                                err.name()
+                            );
+                            if self.is_current(slot) {
+                                self.set_session_state(
+                                    Family::Cred,
+                                    SessionState::new(SessionStatus::Error),
+                                );
+                            }
+                            SessionState::new(SessionStatus::Error)
+                        }
+                    };
+                }
+                FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
+                    log_flow_error("Steam credential session error", reason.as_deref(), eresult);
+                    self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                    return SessionState::new(SessionStatus::Error);
+                }
+                FlowRead::Status(_) => {}
+            }
+            tokio::time::sleep(Duration::from_millis(RUST_WAIT_INTERVAL_MS)).await;
+        }
+        self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+        SessionState::new(SessionStatus::Error)
+    }
+
+    // -- QR -------------------------------------------------------------------------------------
+
+    /// `startQRLogin`.
+    pub async fn start_qr(self: &Arc<Self>) -> QrReply {
+        log::info!("Steam QR login: attempt starting");
+        self.drop_previous();
+        {
+            let mut st = self.st();
+            st.qr = SessionState::new(SessionStatus::Waiting);
+            st.qr_last_logged = None;
+        }
+        let reply = match self.cm.signin_qr_start().await {
+            Ok(reply) => reply,
+            Err(_) => {
+                log::error!("Steam startQRLogin failed");
+                return QrReply::bare(ReplyStatus::Error);
+            }
+        };
+        let (Some(flow_id), Some(challenge_url)) = (
+            non_empty(&reply["flowId"]),
+            non_empty(&reply["challengeUrl"]),
+        ) else {
+            log::error!("Steam QR login: Rust returned no flow");
+            return QrReply::bare(ReplyStatus::Error);
+        };
+        self.st().session = Some(Slot::new(flow_id, Some(challenge_url.clone())));
+        QrReply {
+            status: ReplyStatus::Done,
+            username: None,
+            challenge_url: Some(challenge_url),
+        }
+    }
+
+    /// `pollQRLogin`. A poll that reads `done` answers at once, with no username: the finalise runs in the
+    /// background and a later poll reads the username from the session state.
+    pub async fn poll_qr(self: &Arc<Self>) -> QrReply {
+        let (slot, known) = {
+            let st = self.st();
+            (st.session.clone(), st.qr.clone())
+        };
+        let from_state = |state: &SessionState| match state.status {
+            SessionStatus::Done => QrReply {
+                status: ReplyStatus::Done,
+                username: state.username.clone(),
+                challenge_url: None,
+            },
+            other => QrReply::bare(other.into()),
+        };
+        let Some(slot) = slot else {
+            return from_state(&known);
+        };
+        if known.status != SessionStatus::Waiting {
+            return from_state(&known);
+        }
+        let read = self.read_flow_status(&slot).await;
+        let done_branch: Option<Option<DoneInfo>> = match &read {
+            FlowRead::Finalizing => Some(None),
+            FlowRead::Status(FlowStatus::Done(info)) => Some(Some(info.clone())),
+            FlowRead::Status(_) => None,
+        };
+        let out = if let Some(done) = done_branch {
+            // An overlapping poll may already have moved the state on (and the finalise may have settled).
+            let start = {
+                let mut st = self.st();
+                if st.qr.status == SessionStatus::Waiting {
+                    st.qr = SessionState::new(SessionStatus::Done);
+                    true
+                } else {
+                    false
+                }
+            };
+            if start {
+                self.finalize_in_background(&slot, done, Family::Qr, "Steam QR auth");
+            }
+            let now = self.st().qr.clone();
+            from_state(&now)
+        } else if let FlowRead::Status(FlowStatus::Error { reason, eresult }) = &read {
+            log_flow_error("Steam QR session error", reason.as_deref(), *eresult);
+            self.set_session_state(Family::Qr, SessionState::new(SessionStatus::Error));
+            QrReply::bare(ReplyStatus::Error)
+        } else {
+            let mut out = QrReply::bare(ReplyStatus::Waiting);
+            if let FlowRead::Status(FlowStatus::Waiting {
+                challenge_url: Some(url),
+            }) = &read
+            {
+                let mut inner = slot.lock();
+                if inner.last_challenge_url.as_deref() != Some(url.as_str()) {
+                    inner.last_challenge_url = Some(url.clone());
+                    out.challenge_url = Some(url.clone());
+                }
+            }
+            out
+        };
+        let out_status = match out.status {
+            ReplyStatus::Done => SessionStatus::Done,
+            ReplyStatus::Error => SessionStatus::Error,
+            _ => SessionStatus::Waiting,
+        };
+        let mut st = self.st();
+        if st.qr_last_logged != Some(out_status) {
+            log::info!(
+                "Steam QR poll: status {} -> {}",
+                st.qr_last_logged.map_or("none", SessionStatus::as_str),
+                out_status.as_str()
+            );
+            st.qr_last_logged = Some(out_status);
+        }
+        drop(st);
+        out
+    }
+
+    // -- credentials ----------------------------------------------------------------------------
+
+    /// `startCredentialLogin`. `guard_required` answers at once; a flow that is waiting and not approvable is
+    /// waited on (up to 200 reads, 1 s apart) and answers `done` or `error`.
+    pub async fn start_credentials(self: &Arc<Self>, args: CredentialArgs) -> CredentialReply {
+        self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Waiting));
+        self.drop_previous();
+        let reply = match self
+            .cm
+            .signin_credentials_start(args.account_name, args.password)
+            .await
+        {
+            Ok(reply) => reply,
+            Err(_) => {
+                // The credential state is left at `waiting` (recorded; a D-18 todo).
+                log::error!("Steam startCredentialLogin failed");
+                return CredentialReply::bare(ReplyStatus::Error);
+            }
+        };
+        let status = reply["status"].as_str();
+        let Some(flow_id) = non_empty(&reply["flowId"])
+            .filter(|_| matches!(status, Some("guardRequired" | "waiting")))
+        else {
+            log_flow_error(
+                "Steam credential login failed",
+                reply["reason"].as_str(),
+                reply["eresult"].as_i64(),
+            );
+            self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+            return CredentialReply::bare(ReplyStatus::Error);
+        };
+        let slot = Slot::new(flow_id, None);
+        self.st().session = Some(Arc::clone(&slot));
+        let can_approve = reply["canApprove"].as_bool() == Some(true);
+        if status == Some("guardRequired") {
+            log::info!("Steam Guard required for credential login");
+            let code_type = match reply["guardType"].as_str() {
+                Some("email") => Some(GuardCodeType::Email),
+                Some("device") => Some(GuardCodeType::Device),
+                _ => None,
+            };
+            return CredentialReply {
+                status: ReplyStatus::GuardRequired,
+                username: None,
+                can_approve: Some(can_approve),
+                code_type,
+            };
+        }
+        if can_approve {
+            // Approve-only account: the window's credential poll completes the flow when the user approves.
+            log::info!("Steam sign-in awaiting mobile approval");
+            return CredentialReply {
+                status: ReplyStatus::GuardRequired,
+                username: None,
+                can_approve: Some(true),
+                code_type: None,
+            };
+        }
+        let settled = self.wait_settle(&slot).await;
+        CredentialReply {
+            status: settled.status.into(),
+            username: settled.username,
+            can_approve: None,
+            code_type: None,
+        }
+    }
+
+    /// `pollCredentialLogin`.
+    pub async fn poll_credentials(self: &Arc<Self>) -> CredentialReply {
+        let (slot, known) = {
+            let st = self.st();
+            (st.session.clone(), st.cred.clone())
+        };
+        let from_state = |state: &SessionState| CredentialReply {
+            status: state.status.into(),
+            username: state.username.clone(),
+            can_approve: None,
+            code_type: None,
+        };
+        let Some(slot) = slot else {
+            return from_state(&known);
+        };
+        if known.status != SessionStatus::Waiting {
+            return from_state(&known);
+        }
+        match self.read_flow_status(&slot).await {
+            read @ (FlowRead::Finalizing | FlowRead::Status(FlowStatus::Done(_))) => {
+                let done = match read {
+                    FlowRead::Status(FlowStatus::Done(info)) => Some(info),
+                    _ => None,
+                };
+                let start = {
+                    let mut st = self.st();
+                    if st.cred.status == SessionStatus::Waiting {
+                        st.cred = SessionState::new(SessionStatus::Done);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if start {
+                    self.finalize_in_background(&slot, done, Family::Cred, "Steam credential auth");
+                }
+                let now = self.st().cred.clone();
+                from_state(&now)
+            }
+            FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
+                log_flow_error("Steam credential session error", reason.as_deref(), eresult);
+                self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                CredentialReply::bare(ReplyStatus::Error)
+            }
+            FlowRead::Status(_) => CredentialReply::bare(ReplyStatus::Waiting),
+        }
+    }
+
+    /// `submitSteamGuardCode`.
+    pub async fn submit_guard(self: &Arc<Self>, args: GuardArgs) -> GuardReply {
+        let slot = self.st().session.clone();
+        let Some(slot) = slot else {
+            log::warn!("submitSteamGuardCode called but no active session");
+            return GuardReply::Error {
+                reason: GuardFailure::Expired,
+            };
+        };
+        // 5-character email codes may arrive lowercase.
+        let normalized = args.code.trim().to_uppercase();
+        let reply = match self
+            .cm
+            .signin_guard_submit(slot.flow_id.clone(), normalized)
+            .await
+        {
+            Ok(reply) => reply,
+            Err(_) => {
+                log::error!("Steam guard code submission failed");
+                return GuardReply::Error {
+                    reason: GuardFailure::Failed,
+                };
+            }
+        };
+        if reply["ok"].as_bool() == Some(false) {
+            let kind = reply["kind"].as_str();
+            let eresult = reply["eresult"].as_i64();
+            log::error!(
+                "Steam guard code submission failed: {} EResult={}",
+                kind.unwrap_or("error"),
+                eresult.map_or_else(|| "unknown".to_string(), |n| n.to_string())
+            );
+            let reason = if kind == Some("unknownFlow") {
+                GuardFailure::Expired
+            } else if kind == Some("eresult")
+                && eresult.is_some_and(|n| WRONG_GUARD_CODE_ERESULTS.contains(&n))
+            {
+                GuardFailure::WrongCode
+            } else {
+                GuardFailure::Failed
+            };
+            return GuardReply::Error { reason };
+        }
+        let settled = self.wait_settle(&slot).await;
+        // A settle error means the flow ended (denied, timed out, superseded or finalisation failed).
+        match settled.status {
+            SessionStatus::Done => GuardReply::Done {
+                username: settled.username,
+            },
+            _ => GuardReply::Error {
+                reason: GuardFailure::Expired,
+            },
+        }
+    }
+
+    // -- sign-out -------------------------------------------------------------------------------
+
+    /// `SteamUser.logout` (its Rust half): the fence first, before any await, then the recorded order. The
+    /// anonymous close is issued, not awaited, so the trigger reset below it stays ahead of every await (a
+    /// Refresh racing a slow logout cannot consume a stale grant).
+    pub async fn sign_out(self: &Arc<Self>) {
+        // A logon already in flight must not open a session for the account being signed out; moves the epoch.
+        self.policy.sign_out_fence();
+        // The one anonymous-session close.
+        let cm = Arc::clone(&self.cm);
+        spawn_detached(
+            REGISTRANT_ANON_CLOSE,
+            Box::pin(async move {
+                if cm.anon_close("logout".to_string()).await.is_err() {
+                    log::warn!("Steam: the anonymous session close failed");
+                }
+            }),
+        );
+        // The sign-in slot reset: every field back to its initial value, the live flow cancelled.
+        let dropped = {
+            let mut st = self.st();
+            st.sign_out_count += 1;
+            let dropped = st.session.take();
+            st.qr = SessionState::new(SessionStatus::Waiting);
+            st.qr_last_logged = None;
+            // The credential state resets to `error`, not `waiting` (recorded; a D-18 todo).
+            st.cred = SessionState::new(SessionStatus::Error);
+            dropped
+        };
+        if let Some(slot) = dropped {
+            self.cancel_flow(slot.flow_id.clone());
+        }
+        self.trigger.reset();
+        if self.cm.session_logout().await.is_err() {
+            log::warn!("Steam: the Rust CM logout failed");
+        }
+        // The token through the cache (invalidated first), then the session keys.
+        self.token.clear().await;
+        self.config_delete("isLoggedIn");
+        self.config_delete("userData");
+        // A signed-out session has no credential to be missing.
+        self.config_delete("credentialsMissing");
+        self.sink.changed(SignInChange::SignedOut);
+        log::info!("Logging user out from Steam");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credential_and_guard_args_never_print_their_secrets() {
+        let args = CredentialArgs {
+            account_name: "synthetic-account".to_string(),
+            password: "fake-password-0001".to_string(),
+        };
+        let guard = GuardArgs {
+            code: "KQM4F".to_string(),
+        };
+        let text = format!("{args:?} {guard:?}");
+        for secret in ["fake-password-0001", "KQM4F", "synthetic-account"] {
+            assert!(!text.contains(secret), "{text}");
+        }
+        let done = DoneInfo {
+            refresh_token: "fake-refresh-token-0001".to_string(),
+            account_name: Some("synthetic-account".to_string()),
+            steam_id: None,
+        };
+        let text = format!("{done:?} {:?}", FlowStatus::Done(done.clone()));
+        assert!(!text.contains("fake-refresh-token"), "{text}");
+        assert!(!text.contains("synthetic-account"), "{text}");
+    }
+
+    #[test]
+    fn a_reply_omits_an_absent_field_as_the_typescript_json_does() {
+        assert_eq!(
+            QrReply::bare(ReplyStatus::Waiting).to_wire(),
+            json!({ "status": "waiting" })
+        );
+        assert_eq!(
+            CredentialReply {
+                status: ReplyStatus::GuardRequired,
+                username: None,
+                can_approve: Some(false),
+                code_type: Some(GuardCodeType::Email),
+            }
+            .to_wire(),
+            json!({ "status": "guard_required", "canApprove": false, "codeType": "email" })
+        );
+        assert_eq!(
+            GuardReply::Error {
+                reason: GuardFailure::WrongCode
+            }
+            .to_wire(),
+            json!({ "status": "error", "reason": "wrongCode" })
+        );
+    }
+
+    #[test]
+    fn a_done_status_without_a_token_is_an_error_and_an_unknown_word_reads_as_waiting() {
+        assert!(matches!(
+            FlowStatus::parse(&json!({ "status": "done" })),
+            FlowStatus::Error { .. }
+        ));
+        assert!(matches!(
+            FlowStatus::parse(&json!({ "status": "guardRequired" })),
+            FlowStatus::Other
+        ));
+        assert!(matches!(
+            FlowStatus::parse(&json!({ "status": "waiting", "challengeUrl": "" })),
+            FlowStatus::Waiting {
+                challenge_url: None
+            }
+        ));
+    }
+}

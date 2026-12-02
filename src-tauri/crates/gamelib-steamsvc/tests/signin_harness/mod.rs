@@ -1,0 +1,575 @@
+//! The pieces the three sign-in replays share (`golden_signin_qr`, `golden_signin_credentials`,
+//! `golden_signout`): the ports that keep ONE merged call order the way the TypeScript oracle did, the sign-in
+//! probe owner's half, and the step comparison.
+//!
+//! The oracle records, per step, `result.order`: every Rust channel, keyring call, config write and outcome call
+//! in one list. The ports here append to the same kind of list as the Rust calls them, so "the token is written
+//! BEFORE the persona logon" is compared as a recorded order and not assumed. Four entries of that list are
+//! markers of the TypeScript's own internals with no port behind them in Rust (`resetSignInState`,
+//! `resetSteamAuthTrigger`, `generationBump`, `leasesDropped`) and are dropped from the recorded side; the
+//! sign-out test asserts the ones that matter by effect instead.
+//!
+//! Two things the TypeScript harness did not wire are answered here, not by the recording: the sign-in
+//! oracles' `SteamUser` had no anonymous client (so `steamcm_anon_close` is not in their lists), and the sign-out
+//! oracle's sign-in state had no flow-cancel hook (so `steamcm_signin_cancel` is not in its list). The Rust
+//! sign-out issues both in production; a [`HarnessCm`] swallows the channel the recording lacks and keeps a count.
+//!
+//! Every CM answer is delivered one scheduler turn after the call is recorded (a real CM call is
+//! asynchronous), which is what lets two overlapping polls both read a status before either acts on it.
+#![allow(dead_code)]
+
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use gamelib_steamcm::session::RestoreTrigger;
+use gamelib_steamsvc::ports::{
+    Clock, CmPort, ConfigPort, Outcome, PortFuture, SignInChange, SignInSink, TokenFailure,
+    TokenSource,
+};
+use gamelib_steamsvc::session::SessionPolicy;
+use gamelib_steamsvc::signin::{SignIn, SignInView};
+use gamelib_steamsvc::token::CachedToken;
+use gamelib_steamsvc::trigger::AuthTriggerState;
+use gamelib_store::json::Json;
+use serde_json::{json, Value};
+
+use crate::common::{
+    outcome_to_change, Case, RecordingConfig, ScriptedCm, ScriptedTokenSource, Step, BASE_MS,
+};
+
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Entries of the recorded order that have no Rust port behind them.
+pub const TS_MARKERS: &[&str] = &[
+    "resetSignInState",
+    "resetSteamAuthTrigger",
+    "generationBump",
+    "leasesDropped",
+];
+
+/// Lets every spawned task and every parked call run to its next real wait (a gate, a timer).
+pub async fn settle() {
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+}
+
+pub struct PausedClock {
+    pub start: tokio::time::Instant,
+}
+
+impl Clock for PausedClock {
+    fn now_ms(&self) -> u64 {
+        BASE_MS + self.start.elapsed().as_millis() as u64
+    }
+}
+
+/// The merged order of calls one step made.
+#[derive(Default)]
+pub struct OrderLog {
+    entries: Mutex<Vec<String>>,
+}
+
+impl OrderLog {
+    pub fn push(&self, entry: impl Into<String>) {
+        locked(&self.entries).push(entry.into());
+    }
+    pub fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *locked(&self.entries))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ports
+// ---------------------------------------------------------------------------------------------
+
+/// The scripted CM, with calls logged in order, answers delivered a turn late, and the channels the recording
+/// lacks swallowed.
+pub struct HarnessCm {
+    inner: Arc<ScriptedCm>,
+    order: Arc<OrderLog>,
+    swallow: &'static [&'static str],
+    swallowed: Mutex<Vec<String>>,
+}
+
+type CmReply<'a> = PortFuture<'a, Result<Value, String>>;
+
+impl HarnessCm {
+    pub fn new(
+        inner: Arc<ScriptedCm>,
+        order: Arc<OrderLog>,
+        swallow: &'static [&'static str],
+    ) -> HarnessCm {
+        HarnessCm {
+            inner,
+            order,
+            swallow,
+            swallowed: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The swallowed channels, in the order they were called.
+    pub fn swallowed(&self) -> Vec<String> {
+        locked(&self.swallowed).clone()
+    }
+
+    fn wrap<'a, F>(&'a self, channel: &'static str, call: F) -> CmReply<'a>
+    where
+        F: FnOnce(&'a ScriptedCm) -> CmReply<'a> + Send + 'a,
+    {
+        Box::pin(async move {
+            if self.swallow.contains(&channel) {
+                locked(&self.swallowed).push(channel.to_string());
+                return Ok(json!({ "ok": true }));
+            }
+            self.order.push(channel);
+            let reply = call(&self.inner).await;
+            tokio::task::yield_now().await;
+            reply
+        })
+    }
+}
+
+impl CmPort for HarnessCm {
+    fn configure(&self, app_folder: String) -> CmReply<'_> {
+        self.wrap("steamcm_configure", move |cm| cm.configure(app_folder))
+    }
+    fn session_acquire(&self, refresh_token: String, reason: String, logon_id: u32) -> CmReply<'_> {
+        self.wrap("steamcm_session_acquire", move |cm| {
+            cm.session_acquire(refresh_token, reason, logon_id)
+        })
+    }
+    fn session_acquire_open(&self, reason: String) -> CmReply<'_> {
+        self.wrap("steamcm_session_acquire_open", move |cm| {
+            cm.session_acquire_open(reason)
+        })
+    }
+    fn session_release(&self, lease_id: u32) -> CmReply<'_> {
+        self.wrap("steamcm_session_release", move |cm| {
+            cm.session_release(lease_id)
+        })
+    }
+    fn session_ensure_connected(&self) -> CmReply<'_> {
+        self.wrap("steamcm_session_ensure_connected", move |cm| {
+            cm.session_ensure_connected()
+        })
+    }
+    fn session_logout(&self) -> CmReply<'_> {
+        self.wrap("steamcm_session_logout", move |cm| cm.session_logout())
+    }
+    fn session_status(&self) -> CmReply<'_> {
+        self.wrap("steamcm_session_status", move |cm| cm.session_status())
+    }
+    fn licenses(&self, lease_id: u32) -> CmReply<'_> {
+        self.wrap("steamcm_licenses", move |cm| cm.licenses(lease_id))
+    }
+    fn personas(&self, lease_id: u32, steam_ids: Vec<u64>) -> CmReply<'_> {
+        self.wrap("steamcm_personas", move |cm| {
+            cm.personas(lease_id, steam_ids)
+        })
+    }
+    fn redeem_key(&self, lease_id: u32, key: String) -> CmReply<'_> {
+        self.wrap("steamcm_redeem_key", move |cm| cm.redeem_key(lease_id, key))
+    }
+    fn anon_close(&self, reason: String) -> CmReply<'_> {
+        self.wrap("steamcm_anon_close", move |cm| cm.anon_close(reason))
+    }
+    fn signin_qr_start(&self) -> CmReply<'_> {
+        self.wrap("steamcm_signin_qr_start", move |cm| cm.signin_qr_start())
+    }
+    fn signin_credentials_start(&self, account_name: String, password: String) -> CmReply<'_> {
+        self.wrap("steamcm_signin_credentials_start", move |cm| {
+            cm.signin_credentials_start(account_name, password)
+        })
+    }
+    fn signin_guard_submit(&self, flow_id: String, code: String) -> CmReply<'_> {
+        self.wrap("steamcm_signin_guard_submit", move |cm| {
+            cm.signin_guard_submit(flow_id, code)
+        })
+    }
+    fn signin_status(&self, flow_id: String) -> CmReply<'_> {
+        self.wrap("steamcm_signin_status", move |cm| cm.signin_status(flow_id))
+    }
+    fn signin_cancel(&self, flow_id: String) -> CmReply<'_> {
+        self.wrap("steamcm_signin_cancel", move |cm| cm.signin_cancel(flow_id))
+    }
+    fn wrap_restore_if_owed(&self, trigger: RestoreTrigger) -> CmReply<'_> {
+        self.wrap("steamcm_wrap_restore_if_owed", move |cm| {
+            cm.wrap_restore_if_owed(trigger)
+        })
+    }
+    fn refresh(&self, args: Value) -> CmReply<'_> {
+        self.wrap("steamcm_refresh", move |cm| cm.refresh(args))
+    }
+    fn shutdown_all(&self, bound: Duration) -> CmReply<'_> {
+        self.wrap("steamcm_session_shutdown", move |cm| cm.shutdown_all(bound))
+    }
+}
+
+/// The scripted keyring, logging each call under the TypeScript's channel name, and able to hold the next
+/// write's answer (a token write in flight while a sign-out or a newer attempt lands).
+pub struct OrderedToken {
+    inner: Arc<ScriptedTokenSource>,
+    order: Arc<OrderLog>,
+    hold_write: Mutex<Option<Arc<tokio::sync::Notify>>>,
+}
+
+impl OrderedToken {
+    pub fn new(inner: Arc<ScriptedTokenSource>, order: Arc<OrderLog>) -> OrderedToken {
+        OrderedToken {
+            inner,
+            order,
+            hold_write: Mutex::new(None),
+        }
+    }
+
+    /// Holds the next write's answer until the returned notify fires. The call itself is checked and recorded
+    /// when it is made.
+    pub fn hold_write(&self) -> Arc<tokio::sync::Notify> {
+        let notify = Arc::new(tokio::sync::Notify::new());
+        *locked(&self.hold_write) = Some(Arc::clone(&notify));
+        notify
+    }
+}
+
+impl TokenSource for OrderedToken {
+    fn read(&self, trigger: String) -> PortFuture<'_, Result<Option<String>, TokenFailure>> {
+        Box::pin(async move {
+            self.order.push("keyring_get");
+            self.inner.read(trigger).await
+        })
+    }
+    fn write(&self, token: String) -> PortFuture<'_, Result<(), TokenFailure>> {
+        Box::pin(async move {
+            self.order.push("keyring_set");
+            let held = locked(&self.hold_write).take();
+            let result = self.inner.write(token).await;
+            if let Some(notify) = held {
+                notify.notified().await;
+            }
+            result
+        })
+    }
+    fn clear(&self) -> PortFuture<'_, Result<(), TokenFailure>> {
+        Box::pin(async move {
+            self.order.push("keyring_delete");
+            self.inner.clear().await
+        })
+    }
+}
+
+/// The real `steam_store/config` row, logging every write under the TypeScript's names.
+pub struct OrderedConfig {
+    pub inner: Arc<RecordingConfig>,
+    order: Arc<OrderLog>,
+}
+
+impl ConfigPort for OrderedConfig {
+    fn get(&self, key: &str) -> Option<Json> {
+        self.inner.get(key)
+    }
+    fn set(&self, key: &str, value: Json) -> Result<(), String> {
+        self.order.push(format!("config.set:{key}"));
+        self.inner.set(key, value)
+    }
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.order.push(format!("config.delete:{key}"));
+        self.inner.delete(key)
+    }
+}
+
+/// The sign-in probe owner, as the TypeScript's `signIn.outcomes` and `applySignInVerdict` are: it logs
+/// `noteSignInSucceeded` and `noteSignedOut`, applies a verdict to the config document (`expired` latches
+/// `credentialsMissing`, `healthy` clears it) and keeps the changes the TypeScript's outcomes recorded: the two
+/// notes, and a verdict only when it moved the flag (`record` is called only then).
+pub struct OwnerSink {
+    config: Arc<OrderedConfig>,
+    order: Arc<OrderLog>,
+    effective: Mutex<Vec<SignInChange>>,
+    all: Mutex<Vec<SignInChange>>,
+}
+
+impl OwnerSink {
+    /// The changes the recording's `outcomes` stand for.
+    pub fn effective(&self) -> Vec<SignInChange> {
+        locked(&self.effective).clone()
+    }
+    /// Every change, including a verdict that moved nothing.
+    pub fn all(&self) -> Vec<SignInChange> {
+        locked(&self.all).clone()
+    }
+}
+
+impl SignInSink for OwnerSink {
+    fn changed(&self, change: SignInChange) {
+        locked(&self.all).push(change);
+        match change {
+            SignInChange::SignedIn => {
+                self.order.push("noteSignInSucceeded");
+                locked(&self.effective).push(change);
+            }
+            SignInChange::SignedOut => {
+                self.order.push("noteSignedOut");
+                locked(&self.effective).push(change);
+            }
+            SignInChange::Verdict(outcome) => {
+                let latched = self.config.get("credentialsMissing").is_some();
+                let moved = match (outcome, latched) {
+                    (Outcome::Unknown, _) => false,
+                    (Outcome::Expired, true) | (Outcome::Healthy, false) => false,
+                    (Outcome::Expired, false) => {
+                        let _ = self.config.set("credentialsMissing", Json::Bool(true));
+                        true
+                    }
+                    (Outcome::Healthy, true) => {
+                        let _ = self.config.delete("credentialsMissing");
+                        true
+                    }
+                };
+                if moved {
+                    locked(&self.effective).push(change);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The rig
+// ---------------------------------------------------------------------------------------------
+
+pub struct Harness {
+    pub cm: Arc<ScriptedCm>,
+    pub hcm: Arc<HarnessCm>,
+    pub source: Arc<ScriptedTokenSource>,
+    pub tokens: Arc<OrderedToken>,
+    pub config: Arc<OrderedConfig>,
+    pub sink: Arc<OwnerSink>,
+    pub trigger: Arc<AuthTriggerState>,
+    pub cached: Arc<CachedToken>,
+    pub policy: Arc<SessionPolicy>,
+    pub signin: Arc<SignIn>,
+    pub order: Arc<OrderLog>,
+    pub start: tokio::time::Instant,
+}
+
+impl Harness {
+    /// A rig over every call `case` records. `swallow` are the channels the Rust makes that the recording lacks.
+    pub fn new(case: &Case, swallow: &'static [&'static str]) -> Harness {
+        let start = tokio::time::Instant::now();
+        let order = Arc::new(OrderLog::default());
+        let cm = Arc::new(ScriptedCm::for_case(case));
+        let hcm = Arc::new(HarnessCm::new(cm.clone(), order.clone(), swallow));
+        let source = Arc::new(ScriptedTokenSource::for_case(case, start));
+        let tokens = Arc::new(OrderedToken::new(source.clone(), order.clone()));
+        let cached = Arc::new(CachedToken::new(
+            tokens.clone(),
+            Arc::new(PausedClock { start }),
+        ));
+        let raw = Arc::new(RecordingConfig::seeded(case.seed_config()));
+        let config = Arc::new(OrderedConfig {
+            inner: raw,
+            order: order.clone(),
+        });
+        let sink = Arc::new(OwnerSink {
+            config: config.clone(),
+            order: order.clone(),
+            effective: Mutex::new(Vec::new()),
+            all: Mutex::new(Vec::new()),
+        });
+        let trigger = Arc::new(AuthTriggerState::new());
+        let policy = Arc::new(SessionPolicy::new(
+            hcm.clone(),
+            config.clone(),
+            cached.clone(),
+            trigger.clone(),
+            sink.clone(),
+        ));
+        let signin = SignIn::new(
+            policy.clone(),
+            cached.clone(),
+            trigger.clone(),
+            config.clone(),
+            sink.clone(),
+            hcm.clone(),
+        );
+        Harness {
+            cm,
+            hcm,
+            source,
+            tokens,
+            config,
+            sink,
+            trigger,
+            cached,
+            policy,
+            signin,
+            order,
+            start,
+        }
+    }
+
+    /// The elapsed paused time, as a recorded `atMs`.
+    pub fn at_ms(&self) -> u64 {
+        self.start.elapsed().as_millis() as u64
+    }
+
+    /// The end of a case: every recorded CM and keyring call was made, in order, and nothing else was.
+    pub fn finish(&self, id: &str, problems: &mut Vec<String>) {
+        if let Err(left) = self.cm.finish() {
+            problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+        }
+        if let Err(left) = self.source.finish() {
+            problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comparison
+// ---------------------------------------------------------------------------------------------
+
+/// The state a sign-in step records. A QR case also records `lastChallengeUrl` and `qrLastLogged`.
+pub fn state_json(view: &SignInView, qr_family: bool) -> Value {
+    let session = view.session.as_ref().map(|slot| {
+        let mut out = json!({
+            "flowId": slot.flow_id,
+            "readFailures": slot.read_failures,
+            "finalising": slot.finalising,
+        });
+        if qr_family {
+            out["lastChallengeUrl"] = json!(slot.last_challenge_url);
+        }
+        out
+    });
+    let mut out = json!({
+        "session": session,
+        "qr": view.qr.to_wire(),
+        "cred": view.cred.to_wire(),
+        "signOutCount": view.sign_out_count,
+    });
+    if qr_family {
+        out["qrLastLogged"] = json!(view.qr_last_logged.map(|s| s.as_str()));
+    }
+    out
+}
+
+/// The recorded order without the TypeScript's own markers.
+pub fn expected_order(step: &Step) -> Vec<String> {
+    step.result()["order"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .filter(|entry| !TS_MARKERS.contains(entry))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The sign-in changes a step's recorded outcomes stand for.
+pub fn expected_changes(step: &Step) -> Vec<SignInChange> {
+    step.outcomes()
+        .iter()
+        .filter_map(outcome_to_change)
+        .collect()
+}
+
+/// Compares one finished sign-in step against its recording: the reply, the merged call order, the sign-in
+/// state, the config document, the sign-in changes and the time. Returns the Rust order the step made.
+pub fn compare_step(
+    h: &Harness,
+    at: &str,
+    step: &Step,
+    reply: &Value,
+    changes_before: usize,
+    qr_family: bool,
+    problems: &mut Vec<String>,
+) -> Vec<String> {
+    let want_reply = &step.result()["reply"];
+    if reply != want_reply {
+        problems.push(format!(
+            "{at}: the reply was {reply}, the recording says {want_reply}"
+        ));
+    }
+    let order = h.order.take();
+    let want_order = expected_order(step);
+    if order != want_order {
+        problems.push(format!(
+            "{at}: the call order was {order:?}, the recording says {want_order:?}"
+        ));
+    }
+    let state = state_json(&h.signin.view(), qr_family);
+    let want_state = &step.result()["state"];
+    if &state != want_state {
+        problems.push(format!(
+            "{at}: the sign-in state was {state}, the recording says {want_state}"
+        ));
+    }
+    let document = h.config.inner.document();
+    if document.as_ref() != step.config() {
+        problems.push(format!(
+            "{at}: the config document was {document:?}, the recording says {:?}",
+            step.config()
+        ));
+    }
+    let got = h.sink.effective()[changes_before..].to_vec();
+    let want = expected_changes(step);
+    if got != want {
+        problems.push(format!(
+            "{at}: the sign-in changes were {got:?}, the recording says {want:?}"
+        ));
+    }
+    if h.at_ms() != step.at_ms() {
+        problems.push(format!(
+            "{at}: the step ended at {} ms, the recording says {} ms",
+            h.at_ms(),
+            step.at_ms()
+        ));
+    }
+    order
+}
+
+// ---------------------------------------------------------------------------------------------
+// Log capture (T-90-31)
+// ---------------------------------------------------------------------------------------------
+
+struct Capture;
+
+static LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+impl log::Log for Capture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        locked(&LINES).push(format!("{}", record.args()));
+    }
+    fn flush(&self) {}
+}
+
+/// Installs a logger that keeps every line this process logs. Idempotent.
+pub fn capture_logs() {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        let _ = log::set_logger(&Capture);
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+}
+
+/// Every line captured so far that holds `secret`.
+pub fn lines_holding(secret: &str) -> Vec<String> {
+    locked(&LINES)
+        .iter()
+        .filter(|line| line.contains(secret))
+        .cloned()
+        .collect()
+}
+
+/// How many lines are captured.
+pub fn captured_count() -> usize {
+    locked(&LINES).len()
+}
