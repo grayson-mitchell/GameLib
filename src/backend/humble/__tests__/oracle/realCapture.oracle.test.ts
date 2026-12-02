@@ -14,7 +14,7 @@
  *     (`harImport.ts`, armed by `GAMELIB_HUMBLE_HAR_PATH`).
  * It is read-only by construction: the forward driver sends no POST at all (asserted on the wire),
  * it never imports the key-reveal function (a spy asserts the module's reveal export is never
- * called), and the converter drops a POST to `/home/library/<gamekey>` if the operator pressed a
+ * called), and the converter drops a POST to an order page (`/home/library/content/<id>`) if the operator pressed a
  * reveal control.
  *
  * Modes, by the environment (the cookie and the HAR never reach a file, a log or a failure message):

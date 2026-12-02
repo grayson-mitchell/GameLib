@@ -10,7 +10,10 @@
  * What it keeps, and only this: an https://www.humblebundle.com entry of one of three kinds
  *   - a POST to `/home/library` (optionally `?page=N`) carrying `next-action` (a `filterUserLibrary`
  *     page, answered with React Flight rows);
- *   - a GET of `/home/library/<segment>` with no `_rsc` query (an order's own page);
+ *   - a GET of an order's own page with no `_rsc` query: Humble's real address is
+ *     `/home/library/content/<id>` (observed in the operator's HAR 2026-12-03), and
+ *     `/home/library/<segment>` is accepted too (the synthetic cases and the TS adapter use it). A
+ *     POST to an order page (a server action) is never recorded;
  *   - a GET under `/_next/static/` ending `.js` (a chunk).
  * Everything else (other hosts, images, analytics, RSC navigation fetches, the redeem POST, the
  * library document itself) is dropped and counted.
@@ -25,7 +28,7 @@
  * or `fake-key-NNNN` (any other `id`: a key's id), through one map per conversion so a result row
  * and the next request's part `0` (the previous page's row, echoed back) agree; every string under
  * `redemptionData`, and `keyFormatted` and `gameKey` wherever they occur, is `REDACTED`; every
- * `/home/library/<segment>` in text is `/home/library/REDACTED`; and an authenticated document body
+ * `/home/library/<path>` in text, whatever its depth, is `/home/library/REDACTED`; and an authenticated document body
  * is reduced to the `/_next/static/...js` paths the action-id discovery reads.
  *
  * `assertHarOutsideRepo` refuses a HAR path inside the repository before the file is read: the raw
@@ -183,7 +186,11 @@ function literalPatterns(literals: readonly LiteralToScan[]): RegExp[] {
   })
 }
 
-const HOME_LIBRARY_SEGMENT = /(\/home\/library\/)([^/?#\s"'\\]+)/g
+/** Everything after `/home/library/` up to `?`, `#`, whitespace or a quote: `content/<id>` is two segments. */
+const HOME_LIBRARY_SEGMENT = /(\/home\/library\/)([^?#\s"'\\]+)/g
+
+/** An order's own page: `/home/library/content/<id>` (observed) or `/home/library/<segment>`. */
+const ORDER_PAGE_PATH = /^\/home\/library\/(?:content\/)?[^/]+$/
 
 interface Scrubber {
   /** Only the operator's literals. */
@@ -357,7 +364,7 @@ function kindOf(
   }
   if (
     method === 'GET' &&
-    /^\/home\/library\/[^/]+$/.test(path) &&
+    ORDER_PAGE_PATH.test(path) &&
     !url.searchParams.has('_rsc')
   ) {
     return 'order-page'
@@ -650,7 +657,7 @@ function webviewKindOf(request: RecordedRequest): string | undefined {
       ? 'library-action-next-page'
       : 'library-action'
   }
-  if (request.method === 'GET' && /^\/home\/library\/[^/]+$/.test(path)) {
+  if (request.method === 'GET' && ORDER_PAGE_PATH.test(path)) {
     return 'redeem-page'
   }
   return undefined

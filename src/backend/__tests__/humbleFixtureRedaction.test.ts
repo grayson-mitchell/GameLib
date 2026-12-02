@@ -8,7 +8,9 @@
  * it, and the check on any fixture written some other way (a captured session, a hand-made case).
  * It walks the crate's `tests/fixtures` tree and fails on:
  *   - a cookie, CSRF or authorization value that is not `REDACTED`;
- *   - a gamekey in a `/home/library/<gamekey>` path or a `gamekey` field that has a real gamekey's
+ *   - a gamekey in a `/home/library/<gamekey>` path (Humble's real order address, observed in the
+ *     operator's HAR 2026-12-03, is `/home/library/content/<id>`; only `/home/library/REDACTED` passes,
+ *     whatever the depth) or a `gamekey` field that has a real gamekey's
  *     shape (a run of 12 or more letters and digits; the synthetic fixtures' ids carry a hyphen);
  *   - a key value field (`redeemed_key_val`, `redeemed_key_value`, `key`, ...) holding a string
  *     that is not `REDACTED`;
@@ -137,7 +139,7 @@ const RULES: Rule[] = [
     name: 'gamekey in a path',
     pathShaped: true,
     pattern:
-      /\/(?:home\/library|api\/v1\/order|api\/v1\/orders)\/([^/?#\s"'\\]+)/g,
+      /\/(?:home\/library|api\/v1\/order|api\/v1\/orders)\/([^?#\s"'\\]+)/g,
     ok: (value) => isRedacted(value)
   },
   {

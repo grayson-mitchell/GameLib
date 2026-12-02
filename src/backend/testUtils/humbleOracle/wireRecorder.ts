@@ -156,13 +156,15 @@ export function redactHeaderValue(name: string, value: string): string {
 }
 
 /**
- * A request target or URL with its secrets removed: the gamekey path segment of an order
- * (`/home/library/<gamekey>`, `/api/v1/order/<gamekey>`) and the value of a query parameter that
- * names a secret.
+ * A request target or URL with its secrets removed: the path of an order after `/home/library/` or
+ * `/api/v1/order(s)/` (every segment up to `?`, `#` or whitespace, so Humble's real order page
+ * address `/home/library/content/<id>`, observed in the operator's HAR 2026-12-03, and the older
+ * `/home/library/<gamekey>` both become `/home/library/REDACTED`) and the value of a query
+ * parameter that names a secret.
  */
 export function redactTarget(target: string): string {
   let out = target.replace(
-    /(\/(?:home\/library|api\/v1\/order|api\/v1\/orders)\/)([^/?#\s]+)/g,
+    /(\/(?:home\/library|api\/v1\/order|api\/v1\/orders)\/)([^?#\s]+)/g,
     `$1${REDACTED}`
   )
   out = out.replace(
@@ -223,7 +225,8 @@ export function redactText(text: string): string {
 }
 
 /**
- * A text body for the request to `target`. The reveal POST to `/home/library/<gamekey>` carries
+ * A text body for the request to `target`. The reveal POST to an order page (the real address is
+ * `/home/library/content/<id>`; `/home/library/<gamekey>` is the older assumption) carries
  * `JSON.stringify([keyId, keyIntegrationId, '$undefined'])`: bare ids with no field name, so every
  * string element but the `$undefined` marker is replaced.
  */
