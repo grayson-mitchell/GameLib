@@ -476,12 +476,19 @@ impl SessionPolicy {
         })
     }
 
-    /// `ensureConnected`: true when the CM session is open (or was opened). An open session repairs a stale
-    /// `credentialsMissing`; a closed one is opened through the policy path and the lease let go at once.
+    /// `ensureConnected`: true when the CM session is open (or was opened). An open session sends a `healthy`
+    /// verdict, and the owner clears a stale `credentialsMissing`: the policy deletes nothing itself. Every call
+    /// sends its verdict, as `acquire` does on every grant; a verdict that changes nothing is the owner's to drop
+    /// (it records and publishes nothing for it). A closed session is opened through the policy path, which sends
+    /// its own verdict, so one call never sends two, and the lease is let go at once. Nothing in production calls
+    /// this method today; only tests do.
     pub async fn ensure_connected(&self) -> bool {
         if self.is_shutting_down() {
             return false;
         }
+        // Captured before the configure gate and the first CM call: a sign-in or a sign-out that lands while
+        // either is in flight makes this verdict stale.
+        let epoch_at_start = locked(&self.state).epoch;
         if !self.admitted("steamcm_session_status").await {
             return false;
         }
@@ -489,9 +496,7 @@ impl SessionPolicy {
             Ok(status) if status["connected"].as_bool() == Some(true) => {
                 match self.cm.session_ensure_connected().await {
                     Ok(reply) if reply["connected"].as_bool() == Some(true) => {
-                        if self.config.delete("credentialsMissing").is_err() {
-                            log::warn!("Steam: credentialsMissing could not be cleared");
-                        }
+                        self.report_verdict(Outcome::Healthy, epoch_at_start);
                         return true;
                     }
                     Ok(_) => {}
