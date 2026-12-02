@@ -20,7 +20,11 @@
 //!   the newer attempt done or errored (quick 261203-7fx for QR, 261203-a4k for credentials; a documented delta
 //!   from the recorded TypeScript). The same holds for every write that follows a settle wait or a finalise
 //!   ([`SignIn::record_if_live`]), and a new attempt resets its state and drops the old flow's slot in ONE hold of
-//!   the state lock ([`SignIn::begin_attempt`]), because between the two the old flow is still the live one.
+//!   the state lock ([`SignIn::begin_attempt`]), because between the two the old flow is still the live one;
+//! - a failed start (QR or credentials, in every shape that answers `error`) leaves its state at `error`, unless
+//!   a newer start or a sign-out has taken over ([`SignIn::fail_attempt`]), so a poll after it answers `error`
+//!   and the next start begins from `waiting` (quick 261203-a4k; a documented delta from the recorded
+//!   TypeScript, which left the state at `waiting`).
 //!
 //! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
 //! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
@@ -383,6 +387,9 @@ struct State {
     qr_last_logged: Option<SessionStatus>,
     cred: SessionState,
     sign_out_count: u64,
+    /// The number of the newest sign-in attempt; every start and every sign-out moves it, so a start that is
+    /// answered late can tell whether it is still the newest. It is not part of [`SignInView`].
+    attempt: u64,
 }
 
 impl State {
@@ -393,6 +400,7 @@ impl State {
             qr_last_logged: None,
             cred: SessionState::new(SessionStatus::Waiting),
             sign_out_count: 0,
+            attempt: 0,
         }
     }
 
@@ -586,11 +594,19 @@ impl SignIn {
         self.st().sign_out_count
     }
 
-    fn set_session_state(&self, family: Family, next: SessionState) {
+    /// Sets the family's state to `error` for a start that failed, only while `attempt` (the number
+    /// [`SignIn::begin_attempt`] gave it) is still the newest: a newer start or a sign-out has moved the number
+    /// and owns the state now. It is a number and not the slot check of [`SignIn::record_if_live`] because a
+    /// start has no slot yet, and the newer start may have none yet either. One hold of the state lock.
+    fn fail_attempt(&self, attempt: u64, family: Family) {
         let mut st = self.st();
+        if st.attempt != attempt {
+            return;
+        }
+        let failed = SessionState::new(SessionStatus::Error);
         match family {
-            Family::Qr => st.qr = next,
-            Family::Cred => st.cred = next,
+            Family::Qr => st.qr = failed,
+            Family::Cred => st.cred = failed,
         }
     }
 
@@ -673,10 +689,11 @@ impl SignIn {
     /// out and the state reset to `waiting` (for QR also the last-logged status) in ONE hold of the state lock.
     /// Between a reset and a drop the old flow would still be the live one, so a late answer of it could pass
     /// [`SignIn::record_if_live`] and land on the state that was just reset. The old flow is cancelled after the
-    /// lock is released.
-    fn begin_attempt(&self, family: Family) {
-        let previous = {
+    /// lock is released. Moves the attempt number and answers the new one.
+    fn begin_attempt(&self, family: Family) -> u64 {
+        let (previous, attempt) = {
             let mut st = self.st();
+            st.attempt += 1;
             let previous = st.session.take();
             match family {
                 Family::Qr => {
@@ -685,11 +702,12 @@ impl SignIn {
                 }
                 Family::Cred => st.cred = SessionState::new(SessionStatus::Waiting),
             }
-            previous
+            (previous, st.attempt)
         };
         if let Some(slot) = previous {
             self.cancel_flow(slot.flow_id.clone());
         }
+        attempt
     }
 
     /// `readFlowStatus`.
@@ -947,11 +965,12 @@ impl SignIn {
     /// `startQRLogin`.
     pub async fn start_qr(self: &Arc<Self>) -> QrReply {
         log::info!("Steam QR login: attempt starting");
-        self.begin_attempt(Family::Qr);
+        let attempt = self.begin_attempt(Family::Qr);
         let reply = match self.cm.signin_qr_start().await {
             Ok(reply) => reply,
             Err(_) => {
                 log::error!("Steam startQRLogin failed");
+                self.fail_attempt(attempt, Family::Qr);
                 return QrReply::bare(ReplyStatus::Error);
             }
         };
@@ -960,6 +979,7 @@ impl SignIn {
             non_empty(&reply["challengeUrl"]),
         ) else {
             log::error!("Steam QR login: Rust returned no flow");
+            self.fail_attempt(attempt, Family::Qr);
             return QrReply::bare(ReplyStatus::Error);
         };
         self.st().session = Some(Slot::new(flow_id, Some(challenge_url.clone())));
@@ -1065,7 +1085,7 @@ impl SignIn {
     /// `startCredentialLogin`. `guard_required` answers at once; a flow that is waiting and not approvable is
     /// waited on (up to 200 reads, 1 s apart) and answers `done` or `error`.
     pub async fn start_credentials(self: &Arc<Self>, args: CredentialArgs) -> CredentialReply {
-        self.begin_attempt(Family::Cred);
+        let attempt = self.begin_attempt(Family::Cred);
         let reply = match self
             .cm
             .signin_credentials_start(args.account_name, args.password)
@@ -1073,8 +1093,8 @@ impl SignIn {
         {
             Ok(reply) => reply,
             Err(_) => {
-                // The credential state is left at `waiting` (recorded; a D-18 todo).
                 log::error!("Steam startCredentialLogin failed");
+                self.fail_attempt(attempt, Family::Cred);
                 return CredentialReply::bare(ReplyStatus::Error);
             }
         };
@@ -1087,7 +1107,7 @@ impl SignIn {
                 reply["reason"].as_str(),
                 reply["eresult"].as_i64(),
             );
-            self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+            self.fail_attempt(attempt, Family::Cred);
             return CredentialReply::bare(ReplyStatus::Error);
         };
         let slot = Slot::new(flow_id, None);
@@ -1262,6 +1282,7 @@ impl SignIn {
         let dropped = {
             let mut st = self.st();
             st.sign_out_count += 1;
+            st.attempt += 1;
             let dropped = st.session.take();
             st.qr = SessionState::new(SessionStatus::Waiting);
             st.qr_last_logged = None;
