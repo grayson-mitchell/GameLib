@@ -576,7 +576,7 @@
     {
       "number": "88.3",
       "name": "Launch funnel, re-adoption and the live gate",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "89",
@@ -586,7 +586,7 @@
     {
       "number": "90",
       "name": "Steam services and TypeScript depot path",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "90.1",
@@ -661,8 +661,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 90)",
-    "reason": "Phase 90 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 37 of 51 · 88% · executing"
   },
-  "updated_at": "2026-11-29T08:55:55.851Z"
+  "updated_at": "2026-12-02T03:25:16.193Z"
 }
