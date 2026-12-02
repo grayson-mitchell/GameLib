@@ -261,7 +261,9 @@ pub trait SpawnPort: Send + Sync + 'static {
         argv: &'a [String],
     ) -> PortFuture<'a, Result<HelperExit, String>>;
     /// Downloads `url` to `dest`, calling `progress(received, total)` as bytes arrive (`total` is `None`
-    /// when the server sent no length).
+    /// when the server sent no length). `Ok` means `dest` holds the whole file; on `Err`, or when the call is
+    /// abandoned, `dest` is not touched. `ClientSetup::fetch_payload` relies on it before it launches the
+    /// file, and the shell's port keeps it (a `.part` file, renamed only when whole).
     fn download<'a>(
         &'a self,
         url: &'a str,

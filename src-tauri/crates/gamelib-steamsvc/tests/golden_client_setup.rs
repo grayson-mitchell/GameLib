@@ -14,12 +14,19 @@
 //! `spawnAsync` options (`{windowsHide: true}` on win32) have no counterpart on the port: they are the shell
 //! implementation's to honour (90-14), so the third argument is not compared.
 //!
+//! Two cases are replayed as documented deltas (quick 261203-7fy, `client_setup/deltas.json`): the
+//! `already-downloaded` ones. The TypeScript launched any file found at the payload path; the Rust launches
+//! only an installer the running process downloaded, so it downloads again first. Those two seed the file as
+//! the recording did, but their steps are taken from the recording of the twin case that seeds none
+//! ([`DELTA_TWINS`]), never authored by hand. No recorded case file is edited.
+//!
 //! The recorded download ticks are the oracle's `[bytes, speed, percent]`. The port reports
 //! `(received, total)`, so each case scripts the pair whose computed percent is the recorded one (a negative
 //! or NaN percent has no `(u64, Option<u64>)` form; it is a missing or zero total).
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -103,6 +110,34 @@ fn script_for(id: &str) -> Option<Script> {
         ),
         _ => return None,
     })
+}
+
+/// Cases replayed against a documented difference from the recording (`client_setup/deltas.json`), each
+/// with the case that records what the Rust does instead: the same start with no file at the payload path.
+const DELTA_TWINS: &[(&str, &str)] = &[
+    (
+        "client_setup--guided-darwin-already-downloaded",
+        "client_setup--guided-darwin",
+    ),
+    (
+        "client_setup--guided-win32-already-downloaded",
+        "client_setup--guided-win32",
+    ),
+];
+
+/// The case the replay runs: the case itself, except for a delta case, which keeps its own seed and takes
+/// the steps of its twin's recording.
+fn replayed_case(case: &Case, all: &[Case]) -> Case {
+    let Some((_, twin)) = DELTA_TWINS.iter().find(|(id, _)| *id == case.id) else {
+        return case.clone();
+    };
+    let twin = all
+        .iter()
+        .find(|c| c.id == *twin)
+        .expect("the recording the delta case borrows its steps from");
+    let mut derived = case.clone();
+    derived.value["steps"] = twin.value["steps"].clone();
+    derived
 }
 
 /// A [`SpawnPort`] that records every call and executes none.
@@ -331,7 +366,7 @@ async fn client_setup_answers_and_launches_what_the_typescript_did() {
         {
             problems.push(format!("{}: a guided case with no script", case.id));
         }
-        problems.extend(replay(case).await);
+        problems.extend(replay(&replayed_case(case, &cases)).await);
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -374,4 +409,69 @@ fn every_url_a_case_records_is_https_and_only_open_or_powershell_spawn() {
         }
     }
     assert!(urls > 0, "the family records at least one URL");
+}
+
+#[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join("client_setup")
+            .join("deltas.json"),
+    )
+    .expect("client_setup/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let documented: BTreeSet<&str> = deltas.keys().map(String::as_str).collect();
+
+    let treated: BTreeSet<&str> = DELTA_TWINS.iter().map(|(id, _)| *id).collect();
+    assert_eq!(documented, treated, "deltas.json names the replay's deltas");
+
+    // A delta is exactly a case that seeds a file under `redist`: the Rust no longer trusts such a file, so
+    // every one of them would otherwise replay against a recording that launched it as it was.
+    let (cases, _) = load_family("client_setup").expect("golden/client_setup loads");
+    let seeds_a_payload: BTreeSet<&str> = cases
+        .iter()
+        .filter(|c| {
+            c.seed_files()
+                .keys()
+                .any(|path| path.starts_with("steam_store/redist/"))
+        })
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        documented, seeds_a_payload,
+        "every case that seeds a payload is a documented delta, and only those"
+    );
+
+    for (key, why) in deltas {
+        let why = why.as_str().unwrap_or_default();
+        assert!(why.len() > 150, "{key}: the reason is too short to be one");
+        assert!(
+            why.contains("261203-7fy"),
+            "{key}: the reason names no quick"
+        );
+        assert!(
+            !why.contains("/Users/"),
+            "{key}: the reason names a real path"
+        );
+    }
+
+    // The derived case keeps the delta case's seed and runs the same operations; only what it expects
+    // differs, and it differs from the recording (not vacuous).
+    for case in cases.iter().filter(|c| documented.contains(c.id.as_str())) {
+        let derived = replayed_case(case, &cases);
+        assert_eq!(derived.seed_files(), case.seed_files(), "{}", case.id);
+        let (own, taken) = (case.steps(), derived.steps());
+        assert_eq!(own.len(), taken.len(), "{}: the step counts", case.id);
+        for (own, taken) in own.iter().zip(&taken) {
+            assert_eq!(own.op(), taken.op(), "{}", case.id);
+            assert_eq!(own.input(), taken.input(), "{}", case.id);
+        }
+        assert_ne!(
+            case.value["steps"], derived.value["steps"],
+            "{}: the delta changes what is expected",
+            case.id
+        );
+    }
 }

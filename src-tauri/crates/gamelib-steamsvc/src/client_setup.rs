@@ -12,7 +12,9 @@
 //!   `needs-install` with the TS error text, emits nothing and probes nothing (T-21-05).
 //! - [`ClientSetup::start_guided_client_install`]: linux links out to the Steam download page; darwin
 //!   downloads the official dmg and `open`s it; win32 downloads `SteamSetup.exe` and runs it through
-//!   PowerShell `Start-Process -Verb RunAs`, non-silently (D-10).
+//!   PowerShell `Start-Process -Verb RunAs`, non-silently (D-10). It launches only an installer this
+//!   process downloaded whole (quick 261203-7fy): a file that merely sits at the payload path may be what
+//!   a killed or older GameLib left half written, so it is downloaded again first.
 //!
 //! The installer download reports `steamSetupDownloadProgress` `{kind:'steam-client', state, bytes,
 //! percent}` and nothing else: the URL and the destination path are never emitted. Every launch goes
@@ -174,6 +176,11 @@ pub struct ClientSetup {
     spawn: Arc<dyn SpawnPort>,
     emitter: Arc<dyn Emitter>,
     exists: ExistsProbe,
+    /// The size of the installer this process downloaded whole, `None` until then. It is memory and not a
+    /// marker file on purpose: a file found at the payload path may be what a killed or older GameLib
+    /// left, and only a download this process finished is known to be whole. The lock is held for the
+    /// whole download, so two starts never write the payload at once.
+    downloaded: tokio::sync::Mutex<Option<u64>>,
 }
 
 impl ClientSetup {
@@ -193,6 +200,7 @@ impl ClientSetup {
             spawn,
             emitter,
             exists: Arc::new(|path: &Path| path.exists()),
+            downloaded: tokio::sync::Mutex::new(None),
         }
     }
 
@@ -306,6 +314,28 @@ impl ClientSetup {
         }
     }
 
+    /// Makes sure `dest` holds an installer this process downloaded whole. The one that was finished here
+    /// is kept while the file still has the size it had then (the installer may still be running on
+    /// Windows, where a running exe cannot be replaced); anything else at `dest` is downloaded again. The
+    /// lock is held to the end, so an overlapping start waits and then finds the finished file.
+    async fn fetch_payload(&self, url: &str, dest: &Path) -> Result<(), String> {
+        let mut finished = self.downloaded.lock().await;
+        if let Some(size) = *finished {
+            if std::fs::metadata(dest).is_ok_and(|m| m.is_file() && m.len() == size) {
+                return Ok(());
+            }
+        }
+        // From here until the download is done nothing is remembered, so an abandoned call leaves none.
+        *finished = None;
+        self.download_payload(url, dest).await?;
+        // `None` when the port left no file (nothing to compare with next time: download again).
+        *finished = std::fs::metadata(dest)
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| m.len());
+        Ok(())
+    }
+
     /// On the user's consent, downloads the official native Steam installer and starts it non-silently.
     /// On win32 and macOS this answers for the launcher, never for the installer's lifetime.
     pub async fn start_guided_client_install(&self) -> GuidedReply {
@@ -330,11 +360,11 @@ impl ClientSetup {
         let dest_dir = self.support_dir.join("redist");
         let dest = dest_dir.join(if mac { "steam.dmg" } else { "SteamSetup.exe" });
 
-        // A payload already on disk from an earlier attempt is launched as it is (recorded TS behaviour).
+        // Only an installer this process downloaded whole is launched; a file already at the path from an
+        // earlier run or version is downloaded again first (quick 261203-7fy; the TS launched any file).
         let fetched = match std::fs::create_dir_all(&dest_dir) {
             Err(error) => Err(error.to_string()),
-            Ok(()) if !(self.exists)(&dest) => self.download_payload(url, &dest).await,
-            Ok(()) => Ok(()),
+            Ok(()) => self.fetch_payload(url, &dest).await,
         };
         if let Err(error) = fetched {
             log::error!(
@@ -446,7 +476,9 @@ fn powershell_argv(installer: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::ports::{HelperExit, PortFuture};
+    use std::collections::VecDeque;
     use std::sync::atomic::AtomicUsize;
+    use std::sync::Mutex;
 
     #[test]
     fn a_powershell_literal_doubles_all_five_quote_characters() {
@@ -621,5 +653,249 @@ mod tests {
         }
         assert_eq!(probed.load(Ordering::SeqCst), 0);
         assert_eq!(emitter.0.load(Ordering::SeqCst), 0);
+    }
+
+    // 261203-7fy: only an installer this process downloaded whole is launched.
+
+    /// One scripted download of [`FilePort`].
+    #[derive(Clone, Copy)]
+    enum Dl {
+        /// Writes the whole file at once.
+        Whole(&'static [u8]),
+        /// Writes the first half, yields, then writes the rest: a download that is in flight for a while.
+        Yielding(&'static [u8]),
+        /// Fails and leaves `dest` as it was.
+        Fails,
+    }
+
+    /// A port that really writes the payload and, when launched, reads what it would have launched.
+    struct FilePort {
+        payload: PathBuf,
+        downloads: Mutex<VecDeque<Dl>>,
+        exits: Mutex<VecDeque<i32>>,
+        started: AtomicUsize,
+        in_flight: AtomicUsize,
+        most_in_flight: AtomicUsize,
+        /// The payload's bytes at each launcher call (`None`: no file there).
+        launched: Mutex<Vec<Option<Vec<u8>>>>,
+        order: Mutex<Vec<&'static str>>,
+    }
+
+    impl FilePort {
+        fn new(payload: PathBuf, downloads: Vec<Dl>, exits: Vec<i32>) -> Arc<FilePort> {
+            Arc::new(FilePort {
+                payload,
+                downloads: Mutex::new(downloads.into()),
+                exits: Mutex::new(exits.into()),
+                started: AtomicUsize::new(0),
+                in_flight: AtomicUsize::new(0),
+                most_in_flight: AtomicUsize::new(0),
+                launched: Mutex::new(Vec::new()),
+                order: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn downloads(&self) -> usize {
+            self.started.load(Ordering::SeqCst)
+        }
+
+        fn launches(&self) -> Vec<Option<Vec<u8>>> {
+            self.launched.lock().unwrap().clone()
+        }
+
+        fn order(&self) -> Vec<&'static str> {
+            self.order.lock().unwrap().clone()
+        }
+    }
+
+    impl SpawnPort for FilePort {
+        fn open_url(&self, _url: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn spawn_helper<'a>(
+            &'a self,
+            _program: &'a str,
+            _argv: &'a [String],
+        ) -> PortFuture<'a, Result<HelperExit, String>> {
+            self.order.lock().unwrap().push("launch");
+            self.launched
+                .lock()
+                .unwrap()
+                .push(std::fs::read(&self.payload).ok());
+            let code = self.exits.lock().unwrap().pop_front().unwrap_or(0);
+            Box::pin(async move { Ok(HelperExit { code: Some(code) }) })
+        }
+        fn download<'a>(
+            &'a self,
+            _url: &'a str,
+            dest: &'a Path,
+            _progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
+        ) -> PortFuture<'a, Result<(), String>> {
+            self.started.fetch_add(1, Ordering::SeqCst);
+            self.order.lock().unwrap().push("download");
+            let step = self
+                .downloads
+                .lock()
+                .unwrap()
+                .pop_front()
+                .expect("a download the test did not script");
+            Box::pin(async move {
+                let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                self.most_in_flight.fetch_max(now, Ordering::SeqCst);
+                let answer = match step {
+                    Dl::Whole(bytes) => std::fs::write(dest, bytes).map_err(|e| e.to_string()),
+                    Dl::Yielding(bytes) => {
+                        let written = std::fs::write(dest, &bytes[..bytes.len() / 2]);
+                        tokio::task::yield_now().await;
+                        written
+                            .and_then(|()| std::fs::write(dest, bytes))
+                            .map_err(|e| e.to_string())
+                    }
+                    Dl::Fails => Err("boom".to_string()),
+                };
+                self.in_flight.fetch_sub(1, Ordering::SeqCst);
+                answer
+            })
+        }
+    }
+
+    const WHOLE: &[u8] = b"a whole installer, every byte of it";
+    const CUT: &[u8] = b"a cut inst";
+
+    fn payload_of(platform: ClientPlatform, home: &Path) -> PathBuf {
+        let name = if platform == ClientPlatform::Darwin {
+            "steam.dmg"
+        } else {
+            "SteamSetup.exe"
+        };
+        home.join("steam_store").join("redist").join(name)
+    }
+
+    fn seed(path: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    fn guided_setup(platform: ClientPlatform, home: &Path, port: &Arc<FilePort>) -> ClientSetup {
+        ClientSetup::new(
+            platform,
+            home.to_path_buf(),
+            home.join("steam_store"),
+            Arc::new(|| None),
+            port.clone(),
+            Arc::new(CountingEmitter::default()),
+        )
+    }
+
+    const GUIDED_PLATFORMS: [ClientPlatform; 2] = [ClientPlatform::Darwin, ClientPlatform::Win32];
+
+    #[tokio::test]
+    async fn a_truncated_file_already_at_the_path_is_downloaded_again_before_the_launch() {
+        for platform in GUIDED_PLATFORMS {
+            let home = tempfile::tempdir().unwrap();
+            let payload = payload_of(platform, home.path());
+            seed(&payload, CUT);
+            let port = FilePort::new(payload.clone(), vec![Dl::Whole(WHOLE)], vec![0]);
+            let reply = guided_setup(platform, home.path(), &port)
+                .start_guided_client_install()
+                .await;
+            assert_eq!(reply, GuidedReply::of("started"), "{platform:?}");
+            assert_eq!(port.order(), ["download", "launch"], "{platform:?}");
+            assert_eq!(port.launches(), [Some(WHOLE.to_vec())], "{platform:?}");
+            assert_eq!(std::fs::read(&payload).unwrap(), WHOLE, "{platform:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_download_launches_nothing_whatever_is_at_the_path() {
+        for platform in GUIDED_PLATFORMS {
+            let home = tempfile::tempdir().unwrap();
+            let payload = payload_of(platform, home.path());
+            seed(&payload, CUT);
+            let port = FilePort::new(payload.clone(), vec![Dl::Fails, Dl::Whole(WHOLE)], vec![0]);
+            let setup = guided_setup(platform, home.path(), &port);
+
+            let reply = setup.start_guided_client_install().await;
+            assert_eq!(
+                reply,
+                GuidedReply::failed("Failed to download the Steam installer: Error: boom"),
+                "{platform:?}"
+            );
+            assert!(port.launches().is_empty(), "{platform:?}: nothing launched");
+
+            // The next start downloads again, and only then launches.
+            let reply = setup.start_guided_client_install().await;
+            assert_eq!(reply, GuidedReply::of("started"), "{platform:?}");
+            assert_eq!(port.order(), ["download", "download", "launch"]);
+            assert_eq!(port.launches(), [Some(WHOLE.to_vec())], "{platform:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_second_start_launches_what_this_run_downloaded_unless_the_file_changed() {
+        for platform in GUIDED_PLATFORMS {
+            let home = tempfile::tempdir().unwrap();
+            let payload = payload_of(platform, home.path());
+            // The first launch is declined (a refused UAC prompt), the rest succeed.
+            let port = FilePort::new(
+                payload.clone(),
+                vec![Dl::Whole(WHOLE), Dl::Whole(WHOLE), Dl::Whole(WHOLE)],
+                vec![1, 0, 0, 0],
+            );
+            let setup = guided_setup(platform, home.path(), &port);
+
+            assert_eq!(setup.start_guided_client_install().await.status, "error");
+            assert_eq!(
+                setup.start_guided_client_install().await,
+                GuidedReply::of("started"),
+                "{platform:?}"
+            );
+            assert_eq!(port.downloads(), 1, "{platform:?}: no second download");
+            assert_eq!(port.launches().len(), 2, "{platform:?}");
+
+            // The file was cut after it was finished: it is downloaded again.
+            std::fs::write(&payload, CUT).unwrap();
+            setup.start_guided_client_install().await;
+            assert_eq!(port.downloads(), 2, "{platform:?}: a cut file");
+            assert_eq!(port.launches()[2], Some(WHOLE.to_vec()), "{platform:?}");
+
+            // The file was removed: it is downloaded again.
+            std::fs::remove_file(&payload).unwrap();
+            setup.start_guided_client_install().await;
+            assert_eq!(port.downloads(), 3, "{platform:?}: a removed file");
+            assert_eq!(port.launches()[3], Some(WHOLE.to_vec()), "{platform:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn two_overlapping_starts_share_one_download() {
+        for platform in GUIDED_PLATFORMS {
+            let home = tempfile::tempdir().unwrap();
+            let payload = payload_of(platform, home.path());
+            let port = FilePort::new(
+                payload,
+                vec![Dl::Yielding(WHOLE), Dl::Yielding(WHOLE)],
+                vec![0, 0],
+            );
+            let setup = guided_setup(platform, home.path(), &port);
+
+            let (first, second) = tokio::join!(
+                setup.start_guided_client_install(),
+                setup.start_guided_client_install()
+            );
+            assert_eq!(first, GuidedReply::of("started"), "{platform:?}");
+            assert_eq!(second, GuidedReply::of("started"), "{platform:?}");
+            assert_eq!(port.downloads(), 1, "{platform:?}: one download");
+            assert_eq!(
+                port.most_in_flight.load(Ordering::SeqCst),
+                1,
+                "{platform:?}: never two at once"
+            );
+            assert_eq!(
+                port.launches(),
+                [Some(WHOLE.to_vec()), Some(WHOLE.to_vec())],
+                "{platform:?}: both launches see the whole file"
+            );
+        }
     }
 }
