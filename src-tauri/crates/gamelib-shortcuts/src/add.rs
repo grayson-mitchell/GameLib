@@ -22,7 +22,9 @@
 //! `~/Applications` bundle is replaced only when GameLib provably wrote it, and anything else there is left
 //! alone and reported in `refused` (quick 261128-t0m, see [`crate::mac::write_mac_app`]). And
 //! the macOS bundle is not written at all when the shell executable it would launch is unknown (the TS threw
-//! and wrote nothing).
+//! and wrote nothing). The Linux `.desktop` writer refuses the same way (quick 261203-7fz, see
+//! [`crate::linux::write_desktop_file`]): an existing file is rewritten only when GameLib provably wrote it,
+//! and anything else, a symlink included, is left alone and reported in `refused`.
 //!
 //! The Add-to-Steam step of the TS (`addNonSteamGame`, gated on [`steam_registration_wanted`]) is started
 //! first and not awaited, as the TS did: [`start_steam_add`] spawns it holding a `shortcuts-steam` shutdown
@@ -45,6 +47,7 @@ use crate::linux::{write_desktop_file, DESKTOP_COPY_MODE};
 use crate::mac::{link_desktop, write_mac_app, DesktopRefused, MacAppRefused};
 use crate::notice;
 use crate::paths::shortcut_files;
+use crate::proof::WriteRefused;
 use crate::windows::icon::{resolve_windows_shortcut_icon, IconGame};
 use crate::windows::lnk::{write_windows_shortcut, ShortcutDetails};
 
@@ -109,6 +112,18 @@ impl Attempts {
 
     fn failure(&mut self, file: &Path, error: impl std::fmt::Display) {
         self.failed.push(format!("{}: {error}", file.display()));
+    }
+
+    /// A Linux or Windows file writer refused (quick 261203-7fz). An item GameLib cannot prove it wrote is also
+    /// `refused`, with one fixed-words log line (no path, no title: T-28-04); every refusal is a failure.
+    fn write_refused(&mut self, ctx: &ShortcutsCtx, file: &Path, refusal: WriteRefused) {
+        if matches!(refusal, WriteRefused::Unproven(_)) {
+            ctx.note(
+                "shortcuts add: an existing shortcut file GameLib did not write was left in place",
+            );
+            self.refused.push(file.to_path_buf());
+        }
+        self.failure(file, refusal);
     }
 }
 
@@ -269,7 +284,7 @@ async fn add_linux(
         mode,
     ) {
         Ok(()) => attempts.wrote(file),
-        Err(error) => attempts.failure(file, error),
+        Err(refusal) => attempts.write_refused(ctx, file, refusal),
     };
     if let (true, Some(desktop)) = (settings.add_desktop_shortcuts || from_menu, &files.desktop) {
         // 777 = -rwxrwxrwx

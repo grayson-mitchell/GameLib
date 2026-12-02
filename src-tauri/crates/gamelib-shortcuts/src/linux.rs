@@ -16,7 +16,19 @@
 //!   escapes, where the TypeScript wrote them raw and a newline started a new key.
 //!
 //! `proof.rs` proves both `Exec=` forms GameLib's, the quoted one written here and the legacy unquoted
-//! one already on users' disks, so `remove` deletes either.
+//! one already on users' disks, so `remove` deletes either and an add rewrites either.
+//!
+//! Quick 261203-7fz changes what an add may overwrite. The TypeScript, and this port before that quick,
+//! opened the file with `create + truncate`: whatever stood at the path was replaced, and a symlink was
+//! written through. Now an existing item is rewritten only when `is_gamelib_desktop_file` proves GameLib
+//! wrote it, which includes another game's GameLib entry of the same sanitized name, because the proof does
+//! not tell games apart. Anything else is refused ([`WriteRefused::Unproven`]) and left in place: another
+//! launcher's entry, a folder, a symlink (dangling or not), and an entry holding a `heroic://` URL, which
+//! Heroic and the pre-rebrand `gamelib-v0.1` wrote with the same bytes. No recorded golden seeds an
+//! existing file and the oracle is gone (94-24), so there is no `deltas.json` entry; the delta is recorded
+//! here in prose, as quick 261128-t0m did for macOS, and the op-level cases are in
+//! `tests/golden_add.rs`. Closes
+//! `.planning/todos/completed/2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write.md`.
 //!
 //! One behaviour of the TypeScript is reproduced on purpose and recorded in the 94-14 summary: the
 //! parent folder is not created. A missing Desktop or applications folder is a failed write, as in the
@@ -27,6 +39,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::launch_url::launch_url;
+use crate::proof::{is_gamelib_desktop_file, judge_write_target, WriteRefused, WriteTarget};
 
 /// The Desktop copy's mode (`writeFile(..., { mode: 0o777 })`). The umask applies, as it does to
 /// Node's `mode` option, and only when the file is created.
@@ -85,6 +98,11 @@ pub fn desktop_entry(title: &str, app_name: &str, runner: &str, icon: Option<&Pa
 
 /// Writes the `.desktop` file at `path`. `mode` is the creation mode (`Some(DESKTOP_COPY_MODE)` for
 /// the Desktop copy, `None` for the default); it is ignored off Unix.
+///
+/// What stands at `path` is judged first ([`judge_write_target`] with [`is_gamelib_desktop_file`]): a path
+/// that is absent is created, with `create_new` so a file or link that appears after the check is neither
+/// overwritten nor followed; a file GameLib provably wrote is rewritten; anything else (another launcher's
+/// entry, a folder, a link) is [`WriteRefused::Unproven`] and nothing is opened.
 pub fn write_desktop_file(
     path: &Path,
     title: &str,
@@ -92,10 +110,15 @@ pub fn write_desktop_file(
     runner: &str,
     icon: Option<&Path>,
     mode: Option<u32>,
-) -> Result<(), String> {
+) -> Result<(), WriteRefused> {
+    let target = judge_write_target(path, is_gamelib_desktop_file)?;
     let text = desktop_entry(title, app_name, runner, icon);
     let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true);
+    match target {
+        WriteTarget::Absent => options.create_new(true),
+        WriteTarget::Ours => options.create(true).truncate(true),
+    };
     #[cfg(unix)]
     if let Some(mode) = mode {
         use std::os::unix::fs::OpenOptionsExt;
@@ -103,8 +126,14 @@ pub fn write_desktop_file(
     }
     #[cfg(not(unix))]
     let _ = mode;
-    let mut file = options.open(path).map_err(|e| e.to_string())?;
-    file.write_all(text.as_bytes()).map_err(|e| e.to_string())
+    let failed = |e: std::io::Error| WriteRefused::Failed(e.to_string());
+    let mut file = options.open(path).map_err(failed)?;
+    file.write_all(text.as_bytes()).map_err(|e| {
+        // A half-written entry cannot be proven, so a leftover would make every later add refuse it.
+        drop(file);
+        let _ = fs::remove_file(path);
+        failed(e)
+    })
 }
 
 #[cfg(test)]
@@ -169,6 +198,62 @@ mod tests {
         let path = home.root().join("no-such-dir").join("T.desktop");
         assert!(write_desktop_file(&path, "T", "a", "r", None, None).is_err());
         assert!(!home.root().join("no-such-dir").exists());
+    }
+
+    #[test]
+    fn an_unproven_item_is_refused_and_left_untouched() {
+        let home = FakeHome::new("gamelib-linux-");
+        let path = home.root().join("T.desktop");
+        let theirs = "[Desktop Entry]\nName=Theirs\nExec=/usr/bin/foreign\n";
+        fs::write(&path, theirs).expect("their entry");
+        assert_eq!(
+            write_desktop_file(&path, "T", "a", "r", None, None),
+            Err(WriteRefused::Unproven(path.clone()))
+        );
+        assert_eq!(fs::read_to_string(&path).expect("read"), theirs);
+    }
+
+    #[test]
+    fn a_link_at_the_path_is_refused_and_never_written_through() {
+        let home = FakeHome::new("gamelib-linux-");
+        let ci = std::env::var_os("CI").is_some();
+        let link_to = |target: &Path, link: &Path| {
+            #[cfg(unix)]
+            let made = std::os::unix::fs::symlink(target, link);
+            #[cfg(windows)]
+            let made = std::os::windows::fs::symlink_file(target, link);
+            gamelib_testutil::require_link(made, "a .desktop symlink", ci)
+        };
+        // A link to a real GameLib entry elsewhere: the real file is not rewritten through the link.
+        let real = home.root().join("real.desktop");
+        write_desktop_file(&real, "Real", "a", "r", None, None).expect("a real entry");
+        let real_bytes = fs::read(&real).expect("real bytes");
+        let live = home.root().join("live.desktop");
+        if link_to(&real, &live) {
+            assert_eq!(
+                write_desktop_file(&live, "T", "a", "r", None, None),
+                Err(WriteRefused::Unproven(live.clone()))
+            );
+            assert!(fs::symlink_metadata(&live)
+                .expect("the link")
+                .file_type()
+                .is_symlink());
+            assert_eq!(fs::read(&real).expect("real bytes"), real_bytes);
+        }
+        // A dangling link: nothing is created at its target.
+        let gone = home.root().join("gone.desktop");
+        let dangling = home.root().join("dangling.desktop");
+        if link_to(&gone, &dangling) {
+            assert_eq!(
+                write_desktop_file(&dangling, "T", "a", "r", None, None),
+                Err(WriteRefused::Unproven(dangling.clone()))
+            );
+            assert!(fs::symlink_metadata(&dangling)
+                .expect("the link")
+                .file_type()
+                .is_symlink());
+            assert!(!gone.exists(), "the dangling target was created");
+        }
     }
 
     #[test]
