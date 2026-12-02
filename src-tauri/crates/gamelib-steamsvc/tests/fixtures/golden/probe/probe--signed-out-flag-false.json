@@ -1,0 +1,44 @@
+{
+  "family": "probe",
+  "case": "probe--signed-out-flag-false",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": false,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "probeCredentialPresence",
+      "input": {
+        "op": "probeCredentialPresence"
+      },
+      "result": {
+        "outcome": "unknown",
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": false,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

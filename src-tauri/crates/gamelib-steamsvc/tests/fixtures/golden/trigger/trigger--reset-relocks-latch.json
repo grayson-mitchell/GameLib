@@ -1,0 +1,48 @@
+{
+  "family": "trigger",
+  "case": "trigger--reset-relocks-latch",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "login"
+      },
+      "result": {
+        "returned": true,
+        "label": "login",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "reset",
+      "input": {
+        "op": "reset"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

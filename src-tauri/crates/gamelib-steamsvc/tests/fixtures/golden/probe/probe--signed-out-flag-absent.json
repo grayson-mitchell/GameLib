@@ -1,0 +1,30 @@
+{
+  "family": "probe",
+  "case": "probe--signed-out-flag-absent",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "probeCredentialPresence",
+      "input": {
+        "op": "probeCredentialPresence"
+      },
+      "result": {
+        "outcome": "unknown",
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "family": "trigger",
+  "case": "trigger--runner-other-named-never-arm",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "nile",
+        "origin": "action-icons-refresh-button"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "sideload",
+        "origin": "action-icons-refresh-button"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "humble",
+        "origin": "action-icons-refresh-button"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "consume",
+      "input": {
+        "op": "consume"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

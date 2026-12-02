@@ -1,0 +1,49 @@
+{
+  "family": "trigger",
+  "case": "trigger--second-deliberate-note-returns-false",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "user-refresh"
+      },
+      "result": {
+        "returned": true,
+        "label": "user-refresh",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "login"
+      },
+      "result": {
+        "returned": false,
+        "label": "login",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

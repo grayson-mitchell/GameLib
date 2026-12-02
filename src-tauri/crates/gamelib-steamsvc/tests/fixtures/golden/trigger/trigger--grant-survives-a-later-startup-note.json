@@ -1,0 +1,68 @@
+{
+  "family": "trigger",
+  "case": "trigger--grant-survives-a-later-startup-note",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": "action-icons-refresh-button"
+      },
+      "result": {
+        "returned": null,
+        "label": "user-refresh",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": "mount"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "consume",
+      "input": {
+        "op": "consume"
+      },
+      "result": {
+        "returned": "user-refresh",
+        "label": "startup",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

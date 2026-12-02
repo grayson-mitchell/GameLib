@@ -1,0 +1,66 @@
+{
+  "family": "trigger",
+  "case": "trigger--boot-probe-unlocks-and-stays-unlocked",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "boot-probe"
+      },
+      "result": {
+        "returned": true,
+        "label": "boot-probe",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteSteamAuthTrigger",
+      "input": {
+        "op": "noteSteamAuthTrigger",
+        "trigger": "startup"
+      },
+      "result": {
+        "returned": false,
+        "label": "startup",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "consume",
+      "input": {
+        "op": "consume"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

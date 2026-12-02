@@ -1,0 +1,51 @@
+{
+  "family": "probe",
+  "case": "probe--signed-in-absent-is-expired",
+  "tag": "crash-boot-reconcile",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "probeCredentialPresence",
+      "input": {
+        "op": "probeCredentialPresence"
+      },
+      "result": {
+        "outcome": "expired",
+        "label": "boot-probe",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "family": "probe",
+  "case": "probe--signed-in-thrown-read-is-unknown",
+  "tag": "crash-boot-reconcile",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "probeCredentialPresence",
+      "input": {
+        "op": "probeCredentialPresence"
+      },
+      "result": {
+        "outcome": "unknown",
+        "label": "boot-probe",
+        "unlocked": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

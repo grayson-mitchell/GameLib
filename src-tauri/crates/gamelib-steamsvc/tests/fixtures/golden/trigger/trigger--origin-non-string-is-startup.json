@@ -1,0 +1,127 @@
+{
+  "family": "trigger",
+  "case": "trigger--origin-non-string-is-startup",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": 42
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": null
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": {}
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": [
+          "action-icons-refresh-button"
+        ]
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "noteRefreshTrigger",
+      "input": {
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": true
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "consume",
+      "input": {
+        "op": "consume"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup",
+        "unlocked": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}
