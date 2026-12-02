@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-04-PLAN.md
-last_updated: "2026-12-02T04:06:44.222Z"
+stopped_at: Completed 90-05-PLAN.md
+last_updated: "2026-12-02T04:17:35.256Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: aad8688c90f6fe2a750391cecb33d3315d77a498
+state_head: 34528233687b1bfd97f42ad1178b30df46ace6d2
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 5 of 20
+Plan: 6 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -624,6 +624,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P02 | 21min | 3 tasks | 25 files |
 | Phase 90 P03 | 5min | 3 tasks | 4 files |
 | Phase 90 P04 | 9 min | 3 tasks | 63 files |
+| Phase 90 P05 | 10 min | 3 tasks | 51 files |
 
 ## Accumulated Context
 
@@ -1430,6 +1431,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: D-07: nativeInstallsInFlight and steamlibSessionNative are scheduled 95 (bridge verify/update join the in-flight map), not the planned 90.1 / 90.2
 - [Phase 90]: D-07: startInstallPolling stays 90.2 (the file also serves games.ts and gamedetails/dispatch.ts); the export's own importers are all 90.1
 - [Phase 90]: 90-04: golden floors are the recorded counts (session 28, signout 6, redeem 23); the redeem boundary is recorded as validateInbound then the handler called directly, since zod refuses every malformed payload before the handler in the sidecar
+- [Phase 90]: 90-05: sign-in goldens floors are the recorded counts (signin_qr 21, signin_credentials 26); deps are the real token store, config store, sign-in state and SteamUser, with only setTimeout faked
 
 ### Pending Todos
 
@@ -1791,8 +1793,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T04:06:37.163Z
-Stopped at: Completed 90-04-PLAN.md
+Last session: 2026-12-02T04:17:28.488Z
+Stopped at: Completed 90-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
