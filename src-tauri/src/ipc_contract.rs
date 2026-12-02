@@ -166,6 +166,12 @@ pub(crate) enum RustInvokeChannel {
     SteamlibUpdateObserve,
     SteamlibUpdateSetEstimate,
     SteamsvcProbeCredential,
+    SteamsvcSessionAcquire,
+    SteamsvcSessionAcquireOpen,
+    SteamsvcEnsureClientReady,
+    SteamsvcNoteAuthTrigger,
+    SteamsvcNoteRefreshTrigger,
+    SteamsvcRefresh,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -411,6 +417,12 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibUpdateObserve,
         RustInvokeChannel::SteamlibUpdateSetEstimate,
         RustInvokeChannel::SteamsvcProbeCredential,
+        RustInvokeChannel::SteamsvcSessionAcquire,
+        RustInvokeChannel::SteamsvcSessionAcquireOpen,
+        RustInvokeChannel::SteamsvcEnsureClientReady,
+        RustInvokeChannel::SteamsvcNoteAuthTrigger,
+        RustInvokeChannel::SteamsvcNoteRefreshTrigger,
+        RustInvokeChannel::SteamsvcRefresh,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -656,6 +668,12 @@ impl RustInvokeChannel {
             "steamlib_update_observe" => Some(RustInvokeChannel::SteamlibUpdateObserve),
             "steamlib_update_set_estimate" => Some(RustInvokeChannel::SteamlibUpdateSetEstimate),
             "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
+            "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
+            "steamsvc_session_acquire_open" => Some(RustInvokeChannel::SteamsvcSessionAcquireOpen),
+            "steamsvc_ensure_client_ready" => Some(RustInvokeChannel::SteamsvcEnsureClientReady),
+            "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
+            "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
+            "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -903,6 +921,12 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibUpdateObserve => "steamlib_update_observe",
             RustInvokeChannel::SteamlibUpdateSetEstimate => "steamlib_update_set_estimate",
             RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
+            RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
+            RustInvokeChannel::SteamsvcSessionAcquireOpen => "steamsvc_session_acquire_open",
+            RustInvokeChannel::SteamsvcEnsureClientReady => "steamsvc_ensure_client_ready",
+            RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
+            RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
+            RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -3864,6 +3888,163 @@ pub(crate) struct SteamsvcProbeCredentialArgs;
 impl SteamsvcProbeCredentialArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcSessionAcquireArgs {
+    pub(crate) reason: SteamsvcSessionAcquireArgsReason,
+    #[serde(rename = "appName")]
+    #[serde(default)]
+    pub(crate) app_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamsvcSessionAcquireArgsReason {
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "login")]
+    Login,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "prescreen")]
+    Prescreen,
+    #[serde(rename = "redeem")]
+    Redeem,
+    #[serde(rename = "shared-redist")]
+    SharedRedist,
+    #[serde(rename = "plan-retry")]
+    PlanRetry,
+    #[serde(rename = "original-restore")]
+    OriginalRestore,
+}
+
+impl SteamsvcSessionAcquireArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamsvc_session_acquire:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_session_acquire:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcSessionAcquireOpenArgs {
+    pub(crate) reason: SteamsvcSessionAcquireOpenArgsReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamsvcSessionAcquireOpenArgsReason {
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "login")]
+    Login,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "prescreen")]
+    Prescreen,
+    #[serde(rename = "redeem")]
+    Redeem,
+    #[serde(rename = "shared-redist")]
+    SharedRedist,
+    #[serde(rename = "plan-retry")]
+    PlanRetry,
+    #[serde(rename = "original-restore")]
+    OriginalRestore,
+}
+
+impl SteamsvcSessionAcquireOpenArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamsvc_session_acquire_open:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_session_acquire_open:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SteamsvcEnsureClientReadyArgs {
+    pub(crate) app_id: String,
+}
+
+impl SteamsvcEnsureClientReadyArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_id = serde_json::from_value(args.first().ok_or_else(|| "steamsvc_ensure_client_ready:bad-args".to_string())?.clone()).map_err(|_| "steamsvc_ensure_client_ready:bad-args".to_string())?;
+        Ok(Self { app_id })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcNoteAuthTriggerArgs {
+    pub(crate) trigger: SteamsvcNoteAuthTriggerArgsTrigger,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamsvcNoteAuthTriggerArgsTrigger {
+    #[serde(rename = "startup")]
+    Startup,
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "game-page")]
+    GamePage,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "user-play")]
+    UserPlay,
+    #[serde(rename = "login")]
+    Login,
+}
+
+impl SteamsvcNoteAuthTriggerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamsvc_note_auth_trigger:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_note_auth_trigger:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcNoteRefreshTriggerArgs {
+    pub(crate) runner: Option<String>,
+    pub(crate) origin: Option<String>,
+}
+
+impl SteamsvcNoteRefreshTriggerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamsvc_note_refresh_trigger:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_note_refresh_trigger:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcRefreshArgs {
+    pub(crate) roots: SteamsvcRefreshArgsRoots,
+    #[serde(rename = "inFlight")]
+    #[serde(default)]
+    pub(crate) in_flight: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcRefreshArgsRootsBridgeBottlesItem {
+    pub(crate) name: String,
+    #[serde(rename = "steamappsDir")]
+    pub(crate) steamapps_dir: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcRefreshArgsRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeBottles")]
+    #[serde(default)]
+    pub(crate) bridge_bottles: Option<Vec<SteamsvcRefreshArgsRootsBridgeBottlesItem>>,
+    #[serde(rename = "bridgeRootByApp")]
+    #[serde(default)]
+    pub(crate) bridge_root_by_app: Option<Value>,
+}
+
+impl SteamsvcRefreshArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamsvc_refresh:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamsvc_refresh:bad-args".to_string())
     }
 }
 

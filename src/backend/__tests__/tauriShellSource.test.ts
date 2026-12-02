@@ -536,8 +536,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 89 plan 12: 223 -> 240, the seventeen steamlib_* channels (the sixteen of the plan and steamlib_update_needs_pics).
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, 89-18, D-26).
     // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
-    // Phase 90 plan 14: 240 -> 241, steamsvc_probe_credential.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(241)
+    // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(247)
     expect(router).not.toContain('_ =>')
   })
 
@@ -921,6 +921,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',
+      'steamsvc_session_acquire',
+      'steamsvc_session_acquire_open',
+      'steamsvc_ensure_client_ready',
+      'steamsvc_note_auth_trigger',
+      'steamsvc_note_refresh_trigger',
+      'steamsvc_refresh',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

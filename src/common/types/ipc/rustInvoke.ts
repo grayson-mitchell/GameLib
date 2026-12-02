@@ -78,7 +78,13 @@ import {
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+  RUST_STEAMSVC_ENSURE_CLIENT_READY,
+  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
+  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -314,6 +320,19 @@ const steamlibAppIds = z
   .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000 appIds')
 const steamlibAppArg = z.tuple([z.object({ appId: steamlibAppId }).strict()])
 const steamlibCount = z.number().int().min(0)
+// Phase 90 (90-14): the Steam services channels. A reason is one of the eight `AuthSessionReason` words; text is bounded.
+const steamsvcReason = z.enum([
+  'user-refresh',
+  'login',
+  'user-install',
+  'prescreen',
+  'redeem',
+  'shared-redist',
+  'plan-retry',
+  'original-restore'
+])
+const steamsvcText = (max: number) =>
+  z.string().refine((v) => v.length <= max, `at most ${max} characters`)
 // One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
 // an opaque value in the generated Args: the owner truncates every string and strips what the schema
 // does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
@@ -918,6 +937,69 @@ export const rustInvokeArgs = {
   ]),
   // ---- Steam services (Phase 90). No channel takes or returns a refresh token (T-90-42).
   [RUST_STEAMSVC_PROBE_CREDENTIAL]: empty,
+  [RUST_STEAMSVC_SESSION_ACQUIRE]: z.tuple([
+    z
+      .object({
+        reason: steamsvcReason,
+        appName: steamsvcText(256).optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMSVC_SESSION_ACQUIRE_OPEN]: z.tuple([
+    z.object({ reason: steamsvcReason }).strict()
+  ]),
+  [RUST_STEAMSVC_ENSURE_CLIENT_READY]: z.tuple([
+    steamsvcText(64).meta({ title: 'appId' })
+  ]),
+  // `boot-probe` is not in the enum on purpose: only the probe op notes it (T-49-16, T-90-41).
+  [RUST_STEAMSVC_NOTE_AUTH_TRIGGER]: z.tuple([
+    z
+      .object({
+        trigger: z.enum([
+          'startup',
+          'user-refresh',
+          'game-page',
+          'user-install',
+          'user-play',
+          'login'
+        ])
+      })
+      .strict()
+  ]),
+  [RUST_STEAMSVC_NOTE_REFRESH_TRIGGER]: z.tuple([
+    z
+      .object({
+        runner: steamsvcText(64).nullable(),
+        origin: steamsvcText(64).nullable()
+      })
+      .strict()
+  ]),
+  // The roots are the shim's (P-04); the crate's `RefreshCall` (deny_unknown_fields) re-validates the shape.
+  [RUST_STEAMSVC_REFRESH]: z.tuple([
+    z
+      .object({
+        roots: z
+          .object({
+            steamRoot: steamlibText(65536),
+            bottleSteamappsRoot: steamlibText(65536).nullish(),
+            bridgeBottles: z
+              .array(
+                z
+                  .object({
+                    name: steamsvcText(256),
+                    steamappsDir: steamlibText(65536)
+                  })
+                  .strict()
+              )
+              .refine((v) => v.length <= 256, 'at most 256 bridge bottles')
+              .optional(),
+            bridgeRootByApp: opaque('bridgeRootByApp').optional()
+          })
+          .strict(),
+        inFlight: steamlibAppIds.optional()
+      })
+      .strict()
+  ]),
   // ---- Steam depot jobs (Phase 73). The job body is validated in-crate (deny_unknown_fields),
   // so the envelope only names the identifying strings and the rest is an opaque Value.
   [RUST_DEPOT_FINALIZE]: depotValueArg,

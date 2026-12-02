@@ -47,7 +47,13 @@ import {
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_STEAMSVC_CHANNELS,
+  RUST_STEAMSVC_ENSURE_CLIENT_READY,
+  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
+  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_WINDOWS_SHELL_FOLDER_READ
 } from 'common/types/sidecarTransport'
 
@@ -120,8 +126,8 @@ describe('rustInvokeArgs', () => {
     // steamlib_update_needs_pics, which 89-10 added for 89-19's batched PICS shim).
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, read through the sink).
     // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
-    // Phase 90 plan 14: 240 -> 241, steamsvc_probe_credential.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(241)
+    // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(247)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -710,6 +716,131 @@ describe('rustInvokeArgs', () => {
     it('lists its channels in RUST_INVOKE_CHANNELS', () => {
       for (const channel of RUST_STEAMSVC_CHANNELS) {
         expect(RUST_INVOKE_CHANNELS).toContain(channel)
+      }
+    })
+
+    it('has exactly seven channels, none of which takes a token', () => {
+      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(7)
+      for (const channel of RUST_STEAMSVC_CHANNELS) {
+        const schema = JSON.stringify(
+          z.toJSONSchema(rustInvokeArgs[channel], { io: 'input' })
+        )
+        expect(schema).not.toMatch(/refresh_?token/i)
+      }
+    })
+
+    it('steamsvc_session_acquire takes a reason and an optional app name', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_SESSION_ACQUIRE]
+      expect(schema.safeParse([{ reason: 'user-install' }]).success).toBe(true)
+      expect(
+        schema.safeParse([{ reason: 'login', appName: 'Half-Life' }]).success
+      ).toBe(true)
+      for (const bad of [
+        [],
+        [{}],
+        [{ reason: 'boot-probe' }],
+        [{ reason: 'login', extra: 1 }],
+        [{ reason: 'login', refreshToken: 'x' }],
+        [{ reason: 'login', appName: 'a'.repeat(257) }]
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+
+    it('steamsvc_session_acquire_open takes a reason only', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_SESSION_ACQUIRE_OPEN]
+      expect(schema.safeParse([{ reason: 'prescreen' }]).success).toBe(true)
+      for (const bad of [
+        [],
+        [{ reason: 'prescreen', appName: 'x' }],
+        [{ reason: 'nope' }]
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+
+    it('steamsvc_ensure_client_ready takes one bounded appId', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_ENSURE_CLIENT_READY]
+      expect(schema.safeParse(['730']).success).toBe(true)
+      for (const bad of [[], [730], ['9'.repeat(65)], ['1', '2']]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+
+    it('steamsvc_note_auth_trigger refuses boot-probe, which only the probe op notes', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_NOTE_AUTH_TRIGGER]
+      for (const trigger of [
+        'startup',
+        'user-refresh',
+        'game-page',
+        'user-install',
+        'user-play',
+        'login'
+      ]) {
+        expect(schema.safeParse([{ trigger }]).success).toBe(true)
+      }
+      for (const bad of [
+        [{ trigger: 'boot-probe' }],
+        [{ trigger: 'login', extra: 1 }],
+        [{}],
+        []
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+
+    it('steamsvc_note_refresh_trigger takes two bounded nullable strings', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_NOTE_REFRESH_TRIGGER]
+      expect(
+        schema.safeParse([{ runner: null, origin: 'steam-login' }]).success
+      ).toBe(true)
+      expect(
+        schema.safeParse([{ runner: 'steam', origin: null }]).success
+      ).toBe(true)
+      for (const bad of [
+        [{ runner: 'steam' }],
+        [{ runner: 'steam', origin: 'x'.repeat(65) }],
+        [{ runner: 'steam', origin: null, extra: 1 }]
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+
+    it('steamsvc_refresh takes the roots and the in-flight installs, bounded', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_REFRESH]
+      const roots = { steamRoot: '/steam' }
+      expect(schema.safeParse([{ roots }]).success).toBe(true)
+      expect(
+        schema.safeParse([
+          {
+            roots: {
+              ...roots,
+              bottleSteamappsRoot: null,
+              bridgeBottles: [{ name: 'b', steamappsDir: '/b/steamapps' }],
+              bridgeRootByApp: { '10': '/b/steamapps', '20': null }
+            },
+            inFlight: ['10', '20']
+          }
+        ]).success
+      ).toBe(true)
+      for (const bad of [
+        [],
+        [{}],
+        [{ roots: {} }],
+        [{ roots: { ...roots, extra: 1 } }],
+        [{ roots, inFlight: ['1a'] }],
+        [{ roots, extra: 1 }],
+        [{ roots: { steamRoot: 'x'.repeat(65537) } }],
+        [
+          {
+            roots: {
+              ...roots,
+              bridgeBottles: Array(257).fill({ name: 'b', steamappsDir: '/b' })
+            }
+          }
+        ]
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
       }
     })
 

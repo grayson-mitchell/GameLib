@@ -26,8 +26,9 @@ use gamelib_steamsvc::cm::SteamCmPort;
 use gamelib_steamsvc::ports::{
     ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange, SignInSink, SpawnPort,
 };
-use gamelib_steamsvc::refresh::RefreshHost;
+use gamelib_steamsvc::refresh::{RefreshCall, RefreshHost};
 use gamelib_steamsvc::services::{self, ClientConfig, Services, ServicesConfig};
+use gamelib_steamsvc::trigger::SteamAuthTrigger;
 use gamelib_store::host::{Store, StoreHost};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
@@ -378,6 +379,190 @@ fn installed() -> Result<Arc<Services>, String> {
     services::current().ok_or_else(|| "steamsvc:not-ready".to_string())
 }
 
+/// The eight `AuthSessionReason` words (`userTypes.ts`).
+const REASONS: [&str; 8] = [
+    "user-refresh",
+    "login",
+    "user-install",
+    "prescreen",
+    "redeem",
+    "shared-redist",
+    "plan-retry",
+    "original-restore",
+];
+/// The longest app name, runner, origin or appId text the wire accepts.
+const APP_NAME_MAX: usize = 256;
+const SHORT_TEXT_MAX: usize = 64;
+/// The longest path, the most bottles and the most appIds one Refresh call carries.
+const PATH_MAX: usize = 65_536;
+const BOTTLES_MAX: usize = 256;
+const IN_FLIGHT_MAX: usize = 20_000;
+
+/// One acquire's arguments as the strict decode reads them. The generated Args check the shape; this is the
+/// crate-side re-validation `steamlib_dispatch` relies on too (an unknown field is refused here, the generated
+/// structs do not deny one).
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReasonArgs {
+    reason: String,
+    #[serde(rename = "appName", default)]
+    app_name: Option<String>,
+}
+
+fn decode_reason(channel: &str, args: &[Value], allow_app_name: bool) -> Result<String, String> {
+    let bad = || format!("{channel}:bad-args");
+    let first = args.first().ok_or_else(bad)?;
+    let parsed: ReasonArgs = serde_json::from_value(first.clone()).map_err(|_| bad())?;
+    let name_ok = match &parsed.app_name {
+        None => true,
+        Some(name) => allow_app_name && name.len() <= APP_NAME_MAX,
+    };
+    if !name_ok || !REASONS.contains(&parsed.reason.as_str()) {
+        return Err(bad());
+    }
+    Ok(parsed.reason)
+}
+
+/// `steamsvc_session_acquire`: leases an authenticated CM session. The token never crosses (T-90-42).
+pub(crate) fn rpc_steamsvc_session_acquire(args: &[Value]) -> Result<Value, String> {
+    SteamsvcSessionAcquireArgs::from_args(args)?;
+    let reason = decode_reason("steamsvc_session_acquire", args, true)?;
+    let svc = installed()?;
+    let reply = asyncapi::block_on(svc.session_acquire(&reason))?;
+    shell_eprintln!(
+        "[shell] steamsvc_session_acquire: {}",
+        reply["refusal"].as_str().unwrap_or("granted")
+    );
+    Ok(reply)
+}
+
+/// `steamsvc_session_acquire_open`: leases a session that is already open, never opening one.
+pub(crate) fn rpc_steamsvc_session_acquire_open(args: &[Value]) -> Result<Value, String> {
+    SteamsvcSessionAcquireOpenArgs::from_args(args)?;
+    let reason = decode_reason("steamsvc_session_acquire_open", args, false)?;
+    let svc = installed()?;
+    let reply = asyncapi::block_on(svc.session_acquire_open(&reason))?;
+    shell_eprintln!(
+        "[shell] steamsvc_session_acquire_open: {}",
+        if reply["ok"] == Value::Bool(true) {
+            "granted"
+        } else {
+            "none"
+        }
+    );
+    Ok(reply)
+}
+
+/// `steamsvc_ensure_client_ready`: whether the native Steam client is ready for the app.
+pub(crate) fn rpc_steamsvc_ensure_client_ready(args: &[Value]) -> Result<Value, String> {
+    let a = SteamsvcEnsureClientReadyArgs::from_args(args)?;
+    if a.app_id.len() > SHORT_TEXT_MAX || args.len() != 1 {
+        return Err("steamsvc_ensure_client_ready:bad-args".to_string());
+    }
+    let svc = installed()?;
+    let reply = svc.ensure_client_ready(&a.app_id);
+    shell_eprintln!("[shell] steamsvc_ensure_client_ready: {}", reply.status);
+    Ok(reply.to_wire())
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TriggerArgs {
+    trigger: String,
+}
+
+/// The trigger a `steamsvc_note_auth_trigger` call names: one of the six deliberate or startup words, never
+/// `boot-probe` (T-90-41, T-49-16: only the probe op notes it, so a sidecar caller cannot unlock the gate with it).
+fn decode_trigger(args: &[Value]) -> Result<SteamAuthTrigger, String> {
+    let bad = || "steamsvc_note_auth_trigger:bad-args".to_string();
+    let first = args.first().ok_or_else(bad)?;
+    let parsed: TriggerArgs = serde_json::from_value(first.clone()).map_err(|_| bad())?;
+    match SteamAuthTrigger::from_label(&parsed.trigger) {
+        Some(SteamAuthTrigger::BootProbe) | None => Err(bad()),
+        Some(trigger) => Ok(trigger),
+    }
+}
+
+/// `steamsvc_note_auth_trigger`: notes a deliberate Steam trigger.
+pub(crate) fn rpc_steamsvc_note_auth_trigger(args: &[Value]) -> Result<Value, String> {
+    SteamsvcNoteAuthTriggerArgs::from_args(args)?;
+    let trigger = decode_trigger(args)?;
+    installed()?.note_auth_trigger(trigger);
+    shell_eprintln!("[shell] steamsvc_note_auth_trigger: noted");
+    Ok(serde_json::json!({}))
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefreshTriggerArgs {
+    runner: Option<String>,
+    origin: Option<String>,
+}
+
+fn decode_refresh_trigger(args: &[Value]) -> Result<RefreshTriggerArgs, String> {
+    let bad = || "steamsvc_note_refresh_trigger:bad-args".to_string();
+    let first = args.first().ok_or_else(bad)?;
+    let parsed: RefreshTriggerArgs = serde_json::from_value(first.clone()).map_err(|_| bad())?;
+    let fits = |text: &Option<String>| text.as_ref().map_or(true, |t| t.len() <= SHORT_TEXT_MAX);
+    if fits(&parsed.runner) && fits(&parsed.origin) {
+        Ok(parsed)
+    } else {
+        Err(bad())
+    }
+}
+
+/// `steamsvc_note_refresh_trigger`: notes the trigger a `refreshLibrary` dispatch implies and arms its one-shot
+/// grant, through the crate's origin allowlist (an origin outside it is `startup`, T-49-16, T-90-41).
+pub(crate) fn rpc_steamsvc_note_refresh_trigger(args: &[Value]) -> Result<Value, String> {
+    SteamsvcNoteRefreshTriggerArgs::from_args(args)?;
+    let parsed = decode_refresh_trigger(args)?;
+    installed()?.note_refresh_trigger(parsed.runner.as_deref(), parsed.origin.as_deref());
+    shell_eprintln!("[shell] steamsvc_note_refresh_trigger: noted");
+    Ok(serde_json::json!({}))
+}
+
+/// The Refresh call the sidecar sent, decoded strictly (`RefreshCall` denies unknown fields) and bounded: a path of
+/// at most 64 KiB, at most 256 bottles and 20 000 numeric appIds of at most ten digits.
+fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
+    let bad = || "steamsvc_refresh:bad-args".to_string();
+    let first = args.first().ok_or_else(bad)?;
+    let call: RefreshCall = serde_json::from_value(first.clone()).map_err(|_| bad())?;
+    let path_ok = |p: &str| p.len() <= PATH_MAX;
+    let roots = &call.roots;
+    let ok = path_ok(&roots.steam_root)
+        && roots.bottle_steamapps_root.as_deref().map_or(true, path_ok)
+        && roots.bridge_bottles.len() <= BOTTLES_MAX
+        && roots
+            .bridge_bottles
+            .iter()
+            .all(|b| b.name.len() <= APP_NAME_MAX && path_ok(&b.steamapps_dir))
+        && call.in_flight.len() <= IN_FLIGHT_MAX
+        && call
+            .in_flight
+            .iter()
+            .all(|id| (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()));
+    if ok {
+        Ok(call)
+    } else {
+        Err(bad())
+    }
+}
+
+/// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec, bridgeAppIds}`; an `Err` is the
+/// apply failing, which the shim rethrows as the TypeScript did.
+pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
+    SteamsvcRefreshArgs::from_args(args)?;
+    let call = decode_refresh(args)?;
+    let svc = installed()?;
+    let outcome = asyncapi::block_on(svc.refresh(call))?;
+    shell_eprintln!(
+        "[shell] steamsvc_refresh: {}",
+        if outcome.is_ok() { "done" } else { "failed" }
+    );
+    let outcome = outcome?;
+    serde_json::to_value(outcome).map_err(|_| "steamsvc_refresh:encode-failed".to_string())
+}
+
 /// `steamsvc_probe_credential`: the Steam boot sign-in probe. Answers `"unknown"`, `"healthy"` or `"expired"`.
 pub(crate) fn rpc_steamsvc_probe_credential(args: &[Value]) -> Result<Value, String> {
     SteamsvcProbeCredentialArgs::from_args(args)?;
@@ -451,6 +636,43 @@ mod tests {
         }
     }
 
+    /// An owner that holds nothing and refuses every write, so a test never reaches the process-wide owner another
+    /// test may have installed.
+    pub(super) struct NoOwner;
+
+    impl OwnerPort for NoOwner {
+        fn apply_refresh(&self, _input: RefreshInput) -> Result<RefreshReply, String> {
+            Err("no owner".to_string())
+        }
+        fn reconcile(&self, _input: ReconcileInput) -> PortFuture<'_, ReconcileReply> {
+            Box::pin(async {
+                ReconcileReply {
+                    rev: 0,
+                    upserts: Vec::new(),
+                    surfaced: Vec::new(),
+                    flipped_native: Vec::new(),
+                    complete: false,
+                    skipped: true,
+                }
+            })
+        }
+        fn synced_at(&self) -> Option<u64> {
+            None
+        }
+        fn game_ids(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn games(&self) -> Vec<Json> {
+            Vec::new()
+        }
+        fn metadata_store(&self, _app_id: &str) -> Option<Json> {
+            None
+        }
+        fn verify_flipped_native(&self, _app_ids: Vec<String>) -> PortFuture<'_, ()> {
+            Box::pin(async {})
+        }
+    }
+
     pub(super) struct NoEmit;
 
     impl gamelib_core::emitter::FrontendEmitter for NoEmit {
@@ -518,7 +740,7 @@ mod tests {
             clock: Arc::new(SystemClock),
             sink: Arc::new(ShellSignInSink),
             emitter: Arc::new(NoEmit),
-            owner: Arc::new(ShellOwnerPort),
+            owner: Arc::new(NoOwner),
             spawn: Arc::new(NoSpawn),
             app_folder: user_data.to_string_lossy().into_owned(),
             metadata,
@@ -630,6 +852,219 @@ mod tests {
             ["20".to_string(), "7".to_string()].into()
         );
         assert!(active_install_ids(&json!({})).is_empty());
+    }
+
+    fn one(value: Value) -> Vec<Value> {
+        vec![value]
+    }
+
+    #[test]
+    fn an_acquire_takes_a_reason_and_an_optional_app_name_and_nothing_else() {
+        let ok = one(json!({ "reason": "user-install" }));
+        assert_eq!(
+            decode_reason("steamsvc_session_acquire", &ok, true),
+            Ok("user-install".to_string())
+        );
+        let named = one(json!({ "reason": "login", "appName": "Half-Life" }));
+        assert!(decode_reason("steamsvc_session_acquire", &named, true).is_ok());
+        for bad in [
+            json!({}),
+            json!({ "reason": "boot-probe" }),
+            json!({ "reason": "login", "extra": 1 }),
+            json!({ "reason": "login", "refreshToken": "x" }),
+            json!({ "reason": "login", "appName": "a".repeat(257) }),
+            json!({ "reason": 7 }),
+        ] {
+            assert_eq!(
+                decode_reason("steamsvc_session_acquire", &one(bad.clone()), true),
+                Err("steamsvc_session_acquire:bad-args".to_string()),
+                "{bad}"
+            );
+        }
+        // acquire_open takes no app name.
+        assert!(decode_reason("steamsvc_session_acquire_open", &named, false).is_err());
+        assert!(decode_reason("steamsvc_session_acquire_open", &ok, false).is_ok());
+        assert!(decode_reason("steamsvc_session_acquire", &[], true).is_err());
+    }
+
+    #[test]
+    fn noting_a_trigger_never_admits_boot_probe() {
+        for word in [
+            "startup",
+            "user-refresh",
+            "game-page",
+            "user-install",
+            "user-play",
+            "login",
+        ] {
+            assert_eq!(
+                decode_trigger(&one(json!({ "trigger": word }))).map(SteamAuthTrigger::as_str),
+                Ok(word)
+            );
+        }
+        for bad in [
+            json!({ "trigger": "boot-probe" }),
+            json!({ "trigger": "Login" }),
+            json!({ "trigger": "login", "extra": true }),
+            json!({}),
+        ] {
+            assert!(decode_trigger(&one(bad.clone())).is_err(), "{bad}");
+        }
+        // The generated Args alone already refuse `boot-probe`: it is not in the enum.
+        assert!(
+            SteamsvcNoteAuthTriggerArgs::from_args(&one(json!({ "trigger": "boot-probe" })))
+                .is_err()
+        );
+        assert!(
+            SteamsvcNoteAuthTriggerArgs::from_args(&one(json!({ "trigger": "login" }))).is_ok()
+        );
+    }
+
+    #[test]
+    fn a_refresh_trigger_note_takes_two_bounded_nullable_strings() {
+        let ok = one(json!({ "runner": null, "origin": "steam-login" }));
+        assert!(decode_refresh_trigger(&ok).is_ok());
+        for bad in [
+            json!({ "runner": "steam", "origin": "x".repeat(65) }),
+            json!({ "runner": "steam", "origin": null, "extra": 1 }),
+            json!({ "runner": 3, "origin": null }),
+        ] {
+            assert!(decode_refresh_trigger(&one(bad.clone())).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_refresh_call_is_strict_and_bounded() {
+        let minimal = one(json!({ "roots": { "steamRoot": "/steam" } }));
+        let call = decode_refresh(&minimal).expect("the minimal call");
+        assert!(call.in_flight.is_empty());
+        let full = one(json!({
+            "roots": {
+                "steamRoot": "/steam",
+                "bottleSteamappsRoot": null,
+                "bridgeBottles": [{ "name": "b", "steamappsDir": "/b/steamapps" }],
+                "bridgeRootByApp": { "10": "/b/steamapps", "20": null }
+            },
+            "inFlight": ["10", "20"]
+        }));
+        assert!(decode_refresh(&full).is_ok());
+        for bad in [
+            json!({ "roots": { "steamRoot": "/steam", "extra": 1 } }),
+            json!({ "roots": { "steamRoot": "/steam" }, "extra": 1 }),
+            json!({ "roots": { "steamRoot": "x".repeat(65_537) } }),
+            json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["1a"] }),
+            json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["12345678901"] }),
+            json!({ "roots": { "steamRoot": "/s" }, "inFlight": [""] }),
+            json!({ "roots": {} }),
+            json!({ "roots": { "steamRoot": "/s", "refreshToken": "t" } }),
+        ] {
+            assert_eq!(
+                decode_refresh(&one(bad.clone())).map(|_| ()),
+                Err("steamsvc_refresh:bad-args".to_string()),
+                "{bad}"
+            );
+        }
+        assert!(decode_refresh(&[]).is_err());
+    }
+
+    #[test]
+    fn the_session_handlers_answer_the_wire_shapes_over_a_signed_out_profile() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        services::install_for_test(fake_services(&home, None));
+        let acquire = std::thread::spawn(|| {
+            rpc_steamsvc_session_acquire(&one(json!({ "reason": "user-install" })))
+        })
+        .join()
+        .expect("handler thread");
+        assert_eq!(
+            acquire,
+            Ok(json!({ "ok": false, "refusal": "not-signed-in" }))
+        );
+        let open = std::thread::spawn(|| {
+            rpc_steamsvc_session_acquire_open(&one(json!({ "reason": "prescreen" })))
+        })
+        .join()
+        .expect("handler thread");
+        assert_eq!(open, Ok(json!({ "ok": false })));
+        // No refresh token is in any answer.
+        assert!(!acquire.unwrap().to_string().contains("oken"));
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn the_client_ready_handler_answers_needs_install_for_a_profile_with_no_steam() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        services::install_for_test(fake_services(&home, None));
+        let reply = rpc_steamsvc_ensure_client_ready(&one(json!("730"))).expect("a reply");
+        assert_eq!(reply["status"], json!("needs-install"));
+        assert_eq!(reply["ready"], json!(false));
+        assert!(rpc_steamsvc_ensure_client_ready(&one(json!("9".repeat(65)))).is_err());
+        assert!(rpc_steamsvc_ensure_client_ready(&one(json!(730))).is_err());
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn the_note_handlers_reach_the_shared_trigger() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let svc = fake_services(&home, None);
+        services::install_for_test(Arc::clone(&svc));
+        assert_eq!(
+            rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "user-play" }))),
+            Ok(json!({}))
+        );
+        assert!(svc.trigger.is_unlocked());
+        svc.trigger.reset();
+        assert!(!svc.trigger.is_unlocked());
+        // A Steam-inclusive dispatch from a deliberate origin arms the one-shot grant; a named non-Steam runner does not.
+        assert_eq!(
+            rpc_steamsvc_note_refresh_trigger(&one(
+                json!({ "runner": "gog", "origin": "action-icons-refresh-button" })
+            )),
+            Ok(json!({}))
+        );
+        assert!(svc.trigger.consume_grant().is_none());
+        assert_eq!(
+            rpc_steamsvc_note_refresh_trigger(&one(
+                json!({ "runner": null, "origin": "action-icons-refresh-button" })
+            )),
+            Ok(json!({}))
+        );
+        assert!(svc.trigger.consume_grant().is_some());
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn a_signed_out_refresh_answers_the_wire_shape_with_no_exec() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        services::install_for_test(fake_services(&home, None));
+        let root = home.root().join("steam").to_string_lossy().into_owned();
+        let args = one(json!({ "roots": { "steamRoot": root }, "inFlight": [] }));
+        let answer = std::thread::spawn(move || rpc_steamsvc_refresh(&args))
+            .join()
+            .expect("handler thread");
+        let reply = answer.expect("a refusal is an answer, not an error");
+        assert!(reply["exec"].is_null(), "{reply}");
+        assert_eq!(reply["bridgeAppIds"], json!([]));
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn every_handler_is_not_ready_before_the_install() {
+        let _turn = slot_turn();
+        for answer in [
+            rpc_steamsvc_session_acquire(&one(json!({ "reason": "login" }))),
+            rpc_steamsvc_session_acquire_open(&one(json!({ "reason": "login" }))),
+            rpc_steamsvc_ensure_client_ready(&one(json!("730"))),
+            rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "login" }))),
+            rpc_steamsvc_note_refresh_trigger(&one(json!({ "runner": null, "origin": null }))),
+            rpc_steamsvc_refresh(&one(json!({ "roots": { "steamRoot": "/s" } }))),
+        ] {
+            assert_eq!(answer, Err("steamsvc:not-ready".to_string()));
+        }
     }
 
     #[test]

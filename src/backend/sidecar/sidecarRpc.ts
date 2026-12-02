@@ -94,6 +94,8 @@ import {
   RUST_DIALOG_OPEN,
   RUST_DIALOG_SAVE,
   RUST_INVOKE_CHANNELS,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
   UNPORTED_CHANNEL_MARKER,
   IPC_INVALID_ARGS,
   formatIpcInvalidArgsError,
@@ -361,7 +363,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV
+  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
+  // Phase 90 (P-08): an acquire opens a CM logon (and may wait on a Keychain prompt, itself bounded in Rust) and a Refresh
+  // runs the whole library sync; both outlast the generic cap, and neither is unbounded.
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_REFRESH
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */

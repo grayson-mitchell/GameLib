@@ -950,6 +950,28 @@ export const RUST_STEAMLIB_UPDATE_SET_ESTIMATE =
 export const RUST_STEAMSVC_PROBE_CREDENTIAL =
   'steamsvc_probe_credential' as const
 
+/** Rust-side channel name: `steamsvc_session_acquire`. Leases an authenticated CM session (the stored token never crosses). Args `{ reason, appName? }`; answers `{ ok: true, leaseId, steamId, licenses }` or `{ ok: false, refusal }`. */
+export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
+
+/** Rust-side channel name: `steamsvc_session_acquire_open`. Leases a session that is already open, never opening one. Args `{ reason }`; answers the acquire's success shape or `{ ok: false }`. */
+export const RUST_STEAMSVC_SESSION_ACQUIRE_OPEN =
+  'steamsvc_session_acquire_open' as const
+
+/** Rust-side channel name: `steamsvc_ensure_client_ready`. Whether the native Steam client is installed and running for an app. Args `[appId]`; answers `{ status, ready, error? }`. */
+export const RUST_STEAMSVC_ENSURE_CLIENT_READY =
+  'steamsvc_ensure_client_ready' as const
+
+/** Rust-side channel name: `steamsvc_note_auth_trigger`. Notes a deliberate Steam trigger (never `boot-probe`, which only the probe op notes). Args `{ trigger }`; answers `{}`. */
+export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
+  'steamsvc_note_auth_trigger' as const
+
+/** Rust-side channel name: `steamsvc_note_refresh_trigger`. Notes the trigger a `refreshLibrary` dispatch implies and arms its one-shot logon grant. Args `{ runner, origin }`; answers `{}`. */
+export const RUST_STEAMSVC_NOTE_REFRESH_TRIGGER =
+  'steamsvc_note_refresh_trigger' as const
+
+/** Rust-side channel name: `steamsvc_refresh`. One whole Steam Refresh in Rust. Args `{ roots, inFlight }`; answers `{ exec, bridgeAppIds }`. */
+export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
+
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Each takes ONE object arg mirroring the crate's
@@ -2156,6 +2178,12 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMSVC_ENSURE_CLIENT_READY,
+  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
+  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
+  RUST_STEAMSVC_REFRESH,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2359,7 +2387,15 @@ export const RUST_STEAMLIB_CHANNELS = [
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 
 /** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_STEAMSVC_CHANNELS = [RUST_STEAMSVC_PROBE_CREDENTIAL] as const
+export const RUST_STEAMSVC_CHANNELS = [
+  RUST_STEAMSVC_ENSURE_CLIENT_READY,
+  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
+  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
+  RUST_STEAMSVC_PROBE_CREDENTIAL,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN
+] as const
 
 export type RustSteamSvcChannel = (typeof RUST_STEAMSVC_CHANNELS)[number]
 
