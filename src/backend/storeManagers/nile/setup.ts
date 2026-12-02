@@ -19,6 +19,7 @@ import {
   launchSettingsFor,
   runLaunchEngineStep
 } from 'backend/launchEngineStep'
+import { postInstallPowerShellArgs } from './windowsPostInstall'
 
 type NileSetupDeps = StatusUpdateDeps &
   RustInvokeDeps &
@@ -182,15 +183,11 @@ async function runNileSetup(
     const exeArguments = action.Args ?? []
 
     if (isWindows) {
-      const command = [
-        '-NoProfile',
-        'Start-Process',
-        '-FilePath',
-        action.Command
-      ]
-      if (exeArguments.length) {
-        command.push('-ArgumentList', ...exeArguments)
-      }
+      const command = postInstallPowerShellArgs(
+        action.Command,
+        exeArguments,
+        basePath
+      )
       logInfo(['Setup: Executing', command.join(' ')], LogPrefix.Nile)
       await deps.spawnAsync('powershell', command, {
         cwd: basePath
