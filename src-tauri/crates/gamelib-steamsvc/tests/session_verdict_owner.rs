@@ -185,6 +185,16 @@ fn connected_calls() -> Vec<Value> {
     ]
 }
 
+/// The acquire the policy makes with the stored token, and the CM's answer to it.
+fn acquire_call(reply: Value) -> Value {
+    json!({
+        "channel": "steamcm_session_acquire",
+        "args": [{ "refreshToken": TOKEN, "reason": "user-install", "logonId": 0 }],
+        "leg": "main",
+        "reply": reply
+    })
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_absent_token_sends_one_expired_verdict_and_writes_nothing_itself() {
     let r = rig(signed_in_seed(), None, Vec::new());
@@ -297,4 +307,41 @@ async fn an_open_session_sends_one_healthy_verdict_and_deletes_nothing_itself() 
     );
     assert_eq!(r.token.reads(), 0, "an open session reads no token");
     r.finish("an open session");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_logon_without_a_detail_is_remembered_as_unknown_and_judged_as_nothing() {
+    let refused = json!({ "ok": false, "refusal": "logon-rejected" });
+    let rows: Vec<(&str, Value)> = vec![
+        ("no logonFailure member", refused),
+        (
+            "a null logonFailure",
+            json!({ "ok": false, "refusal": "logon-rejected", "logonFailure": null }),
+        ),
+        (
+            "a text instead of an object",
+            json!({ "ok": false, "refusal": "logon-rejected", "logonFailure": "AccessDenied" }),
+        ),
+        // The control: an empty object is a detail with no kind, remembered as unknown already.
+        (
+            "an empty object",
+            json!({ "ok": false, "refusal": "logon-rejected", "logonFailure": {} }),
+        ),
+    ];
+    for (at, reply) in rows {
+        let r = rig(signed_in_seed(), Some(TOKEN), vec![acquire_call(reply)]);
+        assert_eq!(
+            r.policy.acquire("user-install").await,
+            AcquireReply::Refused(AcquireRefusal::LogonRejected),
+            "{at}"
+        );
+        let failure = r.policy.logon_failure();
+        assert_eq!(
+            failure.as_ref().map(|f| (f.message.as_str(), f.eresult)),
+            Some(("unknown", None)),
+            "{at}: the kept failure"
+        );
+        assert_eq!(r.sink.changes(), Vec::new(), "{at}: a verdict was sent");
+        r.finish(at);
+    }
 }

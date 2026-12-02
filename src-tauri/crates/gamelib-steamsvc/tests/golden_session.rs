@@ -33,6 +33,9 @@
 //!   told nobody. The Rust sends one `expired` verdict and the owner (the `OwnerSink` below stands in for it)
 //!   sets the flag, so the step's outcomes become those of step 0 of `session--logon-rejected-credential`, the
 //!   same account and the same verdict from a refused credential. The document after the step is the recorded one.
+//! - `session--logon-rejected-without-detail`, step 1: the TypeScript remembered nothing for a refusal with no
+//!   detail, so `getLogonFailure` answered `null`. The Rust remembers `{message: unknown}` with no eresult, and
+//!   still sends no verdict (step 0 does not change: the reply is the same).
 //! - `session--ensure-connected-open`, step 0: the TypeScript deleted the flag itself and told nobody. The Rust
 //!   sends one `healthy` verdict and the owner clears the flag. The outcomes are those of step 0 of
 //!   `session--ensure-connected-closed-acquires` (the same `ensureConnected`, ended connected, whose one outcome
@@ -74,6 +77,11 @@ const DELTAS: &[Delta] = &[
         id: "session--ensure-connected-open",
         quick: "261203-chw",
         steps: &[0],
+    },
+    Delta {
+        id: "session--logon-rejected-without-detail",
+        quick: "261203-chw",
+        steps: &[1],
     },
     Delta {
         id: "session--token-absent-sets-credentials-missing",
@@ -171,6 +179,20 @@ fn replayed_case(case: &Case, all: &[Case]) -> Case {
             let mut outcomes = donor_outcomes;
             outcomes[0]["args"][3] = json!("cleared");
             steps[0]["outcomes"] = Value::Array(outcomes);
+        }
+        "session--logon-rejected-without-detail" => {
+            let steps = value["steps"].as_array_mut().expect("the case has steps");
+            assert_eq!(steps.len(), 2, "{}: the steps this delta derives", case.id);
+            assert_eq!(steps[1]["op"], "getLogonFailure");
+            assert_eq!(
+                steps[1]["result"],
+                json!({ "failure": null }),
+                "{}: step 1 recorded a null failure",
+                case.id
+            );
+            // The refusal carried no detail, so the failure is the word `unknown` with no eresult: the word
+            // `note_logon_rejected` already uses for a detail with no kind. No recording holds this object.
+            steps[1]["result"] = json!({ "failure": { "message": "unknown" } });
         }
         _ => return case.clone(),
     }
