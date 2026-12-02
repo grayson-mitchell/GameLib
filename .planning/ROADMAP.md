@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 20/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 20/22 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1; 91-21 and 91-22 close the 91-VERIFICATION gaps)
 
 Plans:
 **Wave 1**
@@ -1311,6 +1311,12 @@ Plans:
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [x] 91-18-PLAN.md — extra info, game overrides and SDL over the engine Fetch; full local suite
+
+**Gap closure, wave 1** *(91-VERIFICATION.md gaps_found)*
+- [ ] 91-21-PLAN.md — knip ratchet green (capture tool as a knip entry, unused exports dropped, baseline unchanged); debt-marker comments reworded; robocopy bytes/ETA todo
+
+**Gap closure, wave 2** *(blocked on 91-21)*
+- [ ] 91-22-PLAN.md — launch-options item and STO-01 traceability handed to 91.1 (todo + ROADMAP line); 91-VALIDATION.md brought to the executed state
 
 ### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
 
