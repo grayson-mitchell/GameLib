@@ -145,9 +145,7 @@ import { createStoreRegistry } from 'backend/stores/storeRegistry'
 // freshRegistry() (run before each case, ahead of any mock configuration), and
 // boot() then boots without a second reset.
 let pollCredentialLogin: typeof import('../../storeManagers/steam/userSignIn').pollCredentialLogin
-let pollQRLogin: typeof import('../../storeManagers/steam/userSignIn').pollQRLogin
 let startCredentialLogin: typeof import('../../storeManagers/steam/userSignIn').startCredentialLogin
-let startQRLogin: typeof import('../../storeManagers/steam/userSignIn').startQRLogin
 let submitSteamGuardCode: typeof import('../../storeManagers/steam/userSignIn').submitSteamGuardCode
 let redeemKey: typeof import('../../storeManagers/steam/userRedeem').redeemKey
 let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
@@ -174,9 +172,7 @@ function freshRegistry(): void {
   require('../bootstrap')
   ;({
     pollCredentialLogin,
-    pollQRLogin,
     startCredentialLogin,
-    startQRLogin,
     submitSteamGuardCode
   } = require('../../storeManagers/steam/userSignIn'))
   ;({ redeemKey } = require('../../storeManagers/steam/userRedeem'))
@@ -249,44 +245,8 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
     ).toHaveBeenCalledTimes(1)
   })
 
-  // Test 2: steamStartQR resolves the declared shape and delegates to
-  // SteamUser.startQRLogin exactly once.
-  it('Test 2: steamStartQR invoke resolves the declared shape and delegates to SteamUser.startQRLogin exactly once', async () => {
-    jest.mocked(startQRLogin).mockResolvedValue({
-      status: 'done',
-      challengeUrl: 'https://s.team/q/1/999001'
-    })
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'start-1', 'steamStartQR', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'start-1')
-    expect(response).toMatchObject({
-      id: 'start-1',
-      ok: true,
-      result: { status: 'done', challengeUrl: 'https://s.team/q/1/999001' }
-    })
-    expect(jest.mocked(startQRLogin)).toHaveBeenCalledTimes(1)
-  })
-
-  // Test 3: steamPollQR resolves the declared shape and delegates to
-  // SteamUser.pollQRLogin.
-  it('Test 3: steamPollQR invoke resolves the declared shape and delegates to SteamUser.pollQRLogin', async () => {
-    jest.mocked(pollQRLogin).mockResolvedValue({ status: 'waiting' })
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'poll-1', 'steamPollQR', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'poll-1')
-    expect(response).toMatchObject({
-      id: 'poll-1',
-      ok: true,
-      result: { status: 'waiting' }
-    })
-    expect(jest.mocked(pollQRLogin)).toHaveBeenCalledTimes(1)
-  })
+  // Tests 2 and 3 (90-15): `steamStartQR` and `steamPollQR` are native `steamsvc` channels; the shell answers them
+  // (`cargo test --bin gamelib-shell steamsvc_dispatch`), so the sidecar no longer registers either.
 
   // Test 4 (token seam + Phase 28 D-04 regression, extended to this channel
   // set): with a mocked poll that reports success, the refresh token —
@@ -295,10 +255,6 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
   // rustInvoke wire protocol (never a direct configStore write). That no
   // store snapshot surfaces a refreshToken is the shell's (store_native).
   it('Test 4 (token seam): a successful QR poll writes the token through the TokenStore seam via rustInvoke, and it never surfaces in a store snapshot', async () => {
-    jest
-      .mocked(pollQRLogin)
-      .mockResolvedValue({ status: 'done', username: 'gsd-tester' })
-
     const { input, frames, services } = boot()
 
     // Simulates exactly what SteamUser's real 'authenticated' handler does on
@@ -334,15 +290,6 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
     steamConfigStore.set('userData', {
       username: 'gsd-tester',
       steamId: 'STEAMID_TEST'
-    })
-
-    writeInvoke(input, 'poll-done-1', 'steamPollQR', [])
-    await flush()
-    const pollResponse = frames.find((frame) => frame.id === 'poll-done-1')
-    expect(pollResponse).toMatchObject({
-      id: 'poll-done-1',
-      ok: true,
-      result: { status: 'done', username: 'gsd-tester' }
     })
 
     // Phase 28 D-04: the eager snapshot never surfaces a refreshToken. Since 85-16 the snapshot is

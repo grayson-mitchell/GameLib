@@ -6960,13 +6960,9 @@
     {
       "channel": "steamPollQR",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }"
     },
     {
       "channel": "steamRemoveAllCopies",
@@ -7022,13 +7018,9 @@
     {
       "channel": "steamStartQR",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'done' | 'error', challengeUrl?: string }"
     },
     {
       "channel": "steamSubmitGuard",

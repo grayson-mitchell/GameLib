@@ -248,6 +248,20 @@ export interface NativeAsync {
   // the Humble stores through the StoreHost. Each takes no argument.
   humbleGetGiftedAt: () => Promise<Record<string, number>>
   humbleGetOwnershipOverrides: () => Promise<Record<string, number>>
+  // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
+  // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
+  // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`
+  // only when Steam rotated the challenge), `done` (with the username once the sign-in settled) or `error`.
+  steamStartQR: () => Promise<{
+    status: 'done' | 'error'
+    challengeUrl?: string
+  }>
+  steamPollQR: () => Promise<{
+    status: 'done' | 'waiting' | 'error'
+    username?: string
+    /** Set only when Steam rotated the QR challenge: the window redraws the code from it. */
+    challengeUrl?: string
+  }>
 }
 
 export interface NativeSync {

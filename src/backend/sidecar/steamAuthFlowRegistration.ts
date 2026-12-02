@@ -117,9 +117,7 @@ import {
 } from '../services/managerDeps'
 import {
   pollCredentialLogin,
-  pollQRLogin,
   startCredentialLogin,
-  startQRLogin,
   submitSteamGuardCode
 } from '../storeManagers/steam/userSignIn'
 import { redeemKey } from '../storeManagers/steam/userRedeem'
@@ -153,14 +151,6 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   const managerDeps = () => managerDepsFromServices(deps)
   deps.ipc.handle('checkSteamInstalled', async () => {
     return deps.steamUser.isSteamClientInstalled()
-  })
-
-  deps.ipc.handle('steamStartQR', async () => {
-    return startQRLogin(managerDeps())
-  })
-
-  deps.ipc.handle('steamPollQR', async () => {
-    return pollQRLogin(managerDeps())
   })
 
   // Source: main.ts:899 — credential/SteamGuard/TOTP login trio (REQ-34.4-01).

@@ -897,6 +897,45 @@ pub(crate) fn rpc_steamsvc_probe_credential(args: &[Value]) -> Result<Value, Str
     Ok(Value::String(outcome.as_str().to_string()))
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The renderer's own channels (Phase 90, 90-15, SC1, D-06): native invokes of the `steamsvc` slice. The handlers are
+// futures the shell awaits on the async runtime (never `block_on`, P-06); there is no sidecar fallback, so a call
+// before [`install_steamsvc`] answers `steamsvc:not-ready`. Each answers the payload its golden recorded (D-15), and
+// logs its channel and an outcome word only (T-28-04, T-90-46).
+// ---------------------------------------------------------------------------------------------------------------
+
+/// A channel that takes no argument: anything else is refused with the invalid-args marker, before the services
+/// are read, so a bad call is rejected the same way whether or not they are installed.
+fn no_args(channel: &str, args: &[Value]) -> Result<(), String> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid_args(channel, &["(args)"], &["too_big"]))
+    }
+}
+
+/// The native `steamStartQR` handler: starts a QR sign-in and answers `{status, challengeUrl?}`.
+pub(crate) fn steam_start_qr(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("steamStartQR", &args)?;
+        let svc = installed()?;
+        let reply = svc.sign_in.start_qr().await;
+        shell_eprintln!("[shell] steamStartQR: {}", reply.status.as_str());
+        Ok(reply.to_wire())
+    })
+}
+
+/// The native `steamPollQR` handler: the window's poll of the live QR flow, `{status, username?, challengeUrl?}`.
+pub(crate) fn steam_poll_qr(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("steamPollQR", &args)?;
+        let svc = installed()?;
+        let reply = svc.sign_in.poll_qr().await;
+        shell_eprintln!("[shell] steamPollQR: {}", reply.status.as_str());
+        Ok(reply.to_wire())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -921,6 +960,8 @@ mod tests {
     pub(super) struct StubCm {
         pub(super) hang_configure: bool,
         pub(super) hang_restore: bool,
+        /// A QR flow exists: the start answers a flow id and a challenge, and the status read answers waiting.
+        pub(super) qr_flow: bool,
     }
 
     macro_rules! refuse {
@@ -943,7 +984,6 @@ mod tests {
             anon_close(r: String),
             signin_credentials_start(a: String, p: String),
             signin_guard_submit(f: String, c: String),
-            signin_status(f: String),
             signin_cancel(f: String),
             refresh(a: Value),
             shutdown_all(b: std::time::Duration),
@@ -979,7 +1019,31 @@ mod tests {
             Box::pin(async { Err("stub".to_string()) })
         }
         fn signin_qr_start(&self) -> PortFuture<'_, Result<Value, String>> {
-            Box::pin(async { Err("stub".to_string()) })
+            let flow = self.qr_flow;
+            Box::pin(async move {
+                if flow {
+                    Ok(json!({
+                        "ok": true,
+                        "flowId": "flow-qr-a",
+                        "challengeUrl": "https://s.team/q/1/synthetic-a"
+                    }))
+                } else {
+                    Err("stub".to_string())
+                }
+            })
+        }
+        fn signin_status(&self, _flow_id: String) -> PortFuture<'_, Result<Value, String>> {
+            let flow = self.qr_flow;
+            Box::pin(async move {
+                if flow {
+                    Ok(json!({
+                        "status": "waiting",
+                        "challengeUrl": "https://s.team/q/1/synthetic-a"
+                    }))
+                } else {
+                    Err("stub".to_string())
+                }
+            })
         }
     }
 
@@ -1706,5 +1770,102 @@ mod tests {
             sign_in_label(SignInChange::Verdict(Outcome::Expired)),
             "verdict"
         );
+    }
+
+    // -- the renderer's native channels (90-15) ---------------------------------------------------------------
+
+    /// A host that does nothing: the steamsvc handlers never reach the native host.
+    struct NoHost;
+    impl crate::native_router::NativeHost for NoHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+    }
+
+    fn router_ctx() -> Arc<NativeCtx> {
+        Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None))
+    }
+
+    /// Runs a native handler to completion on the async runtime, as `sidecar_invoke` awaits it.
+    fn call(handler: InvokeHandler, args: Vec<Value>) -> Result<Value, String> {
+        tauri::async_runtime::block_on(handler(router_ctx(), args))
+    }
+
+    /// The `invalid_args` tail of a refusal: its `code` and `channel`.
+    fn refusal(err: &str) -> Value {
+        let rest = err
+            .strip_prefix(crate::ipc_contract::IPC_INVALID_ARGS_MARKER)
+            .unwrap_or_else(|| panic!("no INVALID_ARGS marker in {err}"));
+        serde_json::from_str(rest.trim()).expect("the tail is JSON")
+    }
+
+    #[test]
+    fn a_qr_call_before_install_is_not_ready_and_never_a_fallback() {
+        let _turn = slot_turn();
+        assert_eq!(
+            call(steam_start_qr, vec![]),
+            Err("steamsvc:not-ready".to_string())
+        );
+        assert_eq!(
+            call(steam_poll_qr, vec![]),
+            Err("steamsvc:not-ready".to_string())
+        );
+    }
+
+    #[test]
+    fn a_qr_call_with_an_argument_is_refused_before_the_services_are_read() {
+        let _turn = slot_turn();
+        for (handler, channel) in [
+            (steam_start_qr as InvokeHandler, "steamStartQR"),
+            (steam_poll_qr as InvokeHandler, "steamPollQR"),
+        ] {
+            for args in [vec![json!(1)], vec![json!("x")]] {
+                let err = call(handler, args).expect_err("an argument is refused");
+                let tail = refusal(&err);
+                assert_eq!(tail["code"], crate::ipc_contract::IPC_INVALID_ARGS);
+                assert_eq!(tail["channel"], channel);
+            }
+        }
+    }
+
+    #[test]
+    fn a_qr_start_answers_the_payload_the_golden_recorded() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-qr-");
+        services::install_for_test(fake_services_with(
+            &home,
+            None,
+            StubCm {
+                qr_flow: true,
+                ..StubCm::default()
+            },
+        ));
+        // golden/signin_qr--start-poll-done: the start is done with the challenge, the next poll is waiting
+        // (an unchanged challenge is not repeated).
+        assert_eq!(
+            call(steam_start_qr, vec![]),
+            Ok(json!({ "status": "done", "challengeUrl": "https://s.team/q/1/synthetic-a" }))
+        );
+        assert_eq!(
+            call(steam_poll_qr, vec![]),
+            Ok(json!({ "status": "waiting" }))
+        );
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn a_qr_start_with_no_flow_answers_error_and_a_poll_without_a_start_waits() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-qr-");
+        services::install_for_test(fake_services(&home, None));
+        // golden/signin_qr--poll-without-start and --start-no-flow.
+        assert_eq!(
+            call(steam_poll_qr, vec![]),
+            Ok(json!({ "status": "waiting" }))
+        );
+        assert_eq!(
+            call(steam_start_qr, vec![]),
+            Ok(json!({ "status": "error" }))
+        );
+        services::reset_for_test();
     }
 }

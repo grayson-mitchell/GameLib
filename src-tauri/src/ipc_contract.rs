@@ -1313,6 +1313,8 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "searchStores",
     "sidecar:store-fetch",
     "sidecar:store-set-checked",
+    "steamPollQR",
+    "steamStartQR",
     "steamgriddb.getGrids",
     "steamgriddb.getHeroes",
     "steamgriddb.hasApiKey",

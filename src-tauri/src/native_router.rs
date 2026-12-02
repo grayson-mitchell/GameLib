@@ -26,6 +26,7 @@ use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
+use crate::steamsvc_dispatch;
 use crate::store_native;
 use crate::wine_dispatch;
 use gamelib_core::emitter::FrontendEmitter;
@@ -381,6 +382,12 @@ pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const HUMBLE_SLICE: &str = "humble";
 
+/// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
+/// `nativeChannels.json` (Phase 90, 90-15): the handlers drive the installed `gamelib-steamsvc` services on the
+/// async runtime (never `block_on`, P-06). It holds invoke channels only until the `logoutSteam` send joins it.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
+
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
     match (job.channel, job.payload) {
@@ -580,6 +587,10 @@ impl NativeRouter {
             "humbleGetOwnershipOverrides",
             humble_dispatch::get_ownership_overrides,
         );
+        // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
+        // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
+        invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
+        invoke.insert("steamPollQR", steamsvc_dispatch::steam_poll_qr);
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -1088,6 +1099,27 @@ mod tests {
             );
         }
         assert!(!router.queues.contains_key(HUMBLE_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_steamsvc_channels_are_registered_in_the_steamsvc_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steamsvc: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMSVC_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert!(steamsvc.contains(&"steamStartQR"), "{steamsvc:?}");
+        assert!(steamsvc.contains(&"steamPollQR"), "{steamsvc:?}");
+        for name in steamsvc {
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+        }
     }
 
     #[test]

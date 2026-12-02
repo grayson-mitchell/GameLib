@@ -2128,6 +2128,22 @@
       "returns": "{ [machineName]: number }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
+    },
+    "steamStartQR": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'done' | 'error', challengeUrl?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "steamPollQR": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
     }
   }
 }

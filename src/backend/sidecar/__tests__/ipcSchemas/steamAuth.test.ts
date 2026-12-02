@@ -23,8 +23,6 @@ const syncTable: FixtureTable<typeof steamAuthSyncArgs> = {
 }
 
 const asyncTable: FixtureTable<typeof steamAuthAsyncArgs> = {
-  steamStartQR: { valid: [[]], invalid: [['extra']] },
-  steamPollQR: { valid: [[]], invalid: [[1]] },
   steamPollCredential: { valid: [[]], invalid: [[{}]] },
   steamStartCredentials: {
     valid: [[{ username: 'gabe', password: 'hunter2' }]],

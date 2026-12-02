@@ -51,9 +51,10 @@ export const steamAuthSyncArgs = {
   logoutSteam: noArgs
 }
 
+// Phase 90 (90-15): `steamStartQR` and `steamPollQR` are native `steamsvc` channels (nativeChannels.json, typed in
+// native.ts); the Rust shell answers them from the Steam services, so neither has a zod schema or a sidecar
+// handler here.
 export const steamAuthAsyncArgs = {
-  steamStartQR: noArgs,
-  steamPollQR: noArgs,
   steamPollCredential: noArgs,
   // Credentials are bounded only; their values never reach a log or a wire error (D-10).
   steamStartCredentials: z.tuple([
@@ -108,16 +109,6 @@ export const steamAuthAsyncArgs = {
 }
 
 interface SteamAuthAsyncReturns {
-  steamStartQR: Promise<{
-    status: 'done' | 'error'
-    challengeUrl?: string
-  }>
-  steamPollQR: Promise<{
-    status: 'done' | 'waiting' | 'error'
-    username?: string
-    /** Set only when Steam rotated the QR challenge: the window redraws the code from it. */
-    challengeUrl?: string
-  }>
   steamPollCredential: Promise<{
     status: 'done' | 'waiting' | 'error'
     username?: string
