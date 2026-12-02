@@ -249,7 +249,8 @@ fn remove_unknown_state_is_refused() {
         res,
         RemoveCopyResult::Refused {
             source: AcfSource::Bridge,
-            reason: "install state unknown".into()
+            reason: "install state unknown".into(),
+            delete_failed: false
         }
     );
 }
@@ -277,7 +278,8 @@ fn remove_downloading_is_refused_and_untouched() {
         res,
         RemoveCopyResult::Refused {
             source: AcfSource::Native,
-            reason: "install in progress".into()
+            reason: "install in progress".into(),
+            delete_failed: false
         }
     );
     assert!(d.join("game.bin").exists());
@@ -337,6 +339,183 @@ fn remove_shared_installdir_is_manifest_only_and_dir_untouched() {
     assert!(d.join("game.bin").exists());
     assert!(!sa.join("appmanifest_63000.acf").exists());
     assert!(sa.join("appmanifest_228980.acf").exists());
+}
+
+// remove_copy when a delete errors (quick 261203-7g0)
+
+/// Makes deleting a file fail until the guard drops. The guard is declared after the `TempDir` in
+/// each test, so it drops first and the cleanup can delete everything.
+#[cfg(windows)]
+struct DeleteBlock {
+    _held: fs::File,
+}
+
+/// A read-only attribute would not do on Windows: std deletes a read-only file there. A handle that
+/// shares read and write but not delete is what makes `remove_file` fail (os error 32), as in
+/// `gamelib-store/src/atomic.rs`.
+#[cfg(windows)]
+fn block_delete(file: &Path) -> Option<DeleteBlock> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_SHARE_WRITE: u32 = 2;
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(file)
+        .unwrap();
+    Some(DeleteBlock { _held: held })
+}
+
+#[cfg(not(windows))]
+struct DeleteBlock {
+    dir: std::path::PathBuf,
+    original: fs::Permissions,
+}
+
+#[cfg(not(windows))]
+impl Drop for DeleteBlock {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.dir, self.original.clone());
+    }
+}
+
+/// Makes the file's parent directory read-only, so unlinking the file fails. Root ignores the mode,
+/// so a probe write that works means the block proves nothing: `None`, and the test skips.
+#[cfg(not(windows))]
+fn block_delete(file: &Path) -> Option<DeleteBlock> {
+    let dir: std::path::PathBuf = file.parent().unwrap().to_path_buf();
+    let original = fs::metadata(&dir).unwrap().permissions();
+    let mut readonly = original.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&dir, readonly).unwrap();
+    let block = DeleteBlock { dir, original };
+    let probe = block.dir.join(".gamelib-delete-block-probe");
+    if fs::write(&probe, b"x").is_ok() {
+        let _ = fs::remove_file(&probe);
+        return None;
+    }
+    Some(block)
+}
+
+fn skip_block() {
+    eprintln!("skipped: a read-only directory does not stop deletes for this user (root)");
+}
+
+#[test]
+fn remove_with_an_undeletable_manifest_is_refused_and_a_retry_finishes() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    let d = game_dir(&sa, "Hoard");
+    let manifest_path = sa.join("appmanifest_63000.acf");
+    let Some(block) = block_delete(&manifest_path) else {
+        return skip_block();
+    };
+
+    let res = remove_copy(&r, "63000", AcfSource::Native);
+    assert_eq!(
+        res,
+        RemoveCopyResult::Refused {
+            source: AcfSource::Native,
+            reason: "manifest remove failed".into(),
+            delete_failed: true
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(&res).unwrap(),
+        serde_json::json!({
+            "status": "refused",
+            "source": "native",
+            "reason": "manifest remove failed",
+            "deleteFailed": true
+        })
+    );
+    assert!(manifest_path.exists(), "the manifest is what a retry needs");
+    assert!(!d.exists(), "the game folder went first");
+    assert_eq!(enumerate_copies(&r, "63000").len(), 1);
+
+    drop(block);
+    assert_eq!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Removed {
+            source: AcfSource::Native,
+            manifest_only: false,
+            bridge_bottle: None
+        }
+    );
+    assert!(!manifest_path.exists());
+}
+
+#[test]
+fn remove_shared_installdir_with_an_undeletable_manifest_is_refused_and_a_retry_finishes() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    put(&sa, &manifest("228980", "Hoard", "4"));
+    let d = game_dir(&sa, "Hoard");
+    let manifest_path = sa.join("appmanifest_63000.acf");
+    let Some(block) = block_delete(&manifest_path) else {
+        return skip_block();
+    };
+
+    assert_eq!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Refused {
+            source: AcfSource::Native,
+            reason: "manifest remove failed".into(),
+            delete_failed: true
+        }
+    );
+    assert!(manifest_path.exists());
+    assert!(sa.join("appmanifest_228980.acf").exists());
+    assert!(d.join("game.bin").exists());
+
+    drop(block);
+    assert_eq!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Removed {
+            source: AcfSource::Native,
+            manifest_only: true,
+            bridge_bottle: None
+        }
+    );
+    assert!(!manifest_path.exists());
+    assert!(sa.join("appmanifest_228980.acf").exists());
+    assert!(d.join("game.bin").exists());
+}
+
+#[test]
+fn remove_with_an_undeletable_game_file_is_refused_and_keeps_the_manifest() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    let d = game_dir(&sa, "Hoard");
+    fs::write(d.join("other.bin"), b"y").unwrap();
+    let manifest_path = sa.join("appmanifest_63000.acf");
+    let Some(block) = block_delete(&d.join("game.bin")) else {
+        return skip_block();
+    };
+
+    assert_eq!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Refused {
+            source: AcfSource::Native,
+            reason: "remove failed".into(),
+            delete_failed: true
+        }
+    );
+    assert!(manifest_path.exists());
+
+    drop(block);
+    assert!(matches!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Removed {
+            manifest_only: false,
+            ..
+        }
+    ));
+    assert!(!d.exists());
+    assert!(!manifest_path.exists());
 }
 
 #[test]

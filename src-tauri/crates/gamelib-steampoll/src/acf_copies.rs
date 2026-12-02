@@ -10,7 +10,9 @@
 //! Known deltas from the TS, all in the refusing direction: a symlinked install root or common dir
 //! is refused (TS removed the link only), and an `installdir` that is absolute, drive-prefixed or
 //! has a `.`/`..` segment is refused. The library root is the steamapps dir the manifest was read
-//! from, never one recovered from the installdir-derived install path (80-REVIEW A/CR-01).
+//! from, never one recovered from the installdir-derived install path (80-REVIEW A/CR-01). A
+//! delete error is a `Refused` with `delete_failed` where the TS threw, and its caller treats the
+//! two alike.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -205,9 +207,13 @@ pub enum RemoveCopyResult {
     Absent {
         source: AcfSource,
     },
+    #[serde(rename_all = "camelCase")]
     Refused {
         source: AcfSource,
         reason: String,
+        /// True when a delete was attempted and errored, so files may already be gone. False
+        /// for every guard refusal, which touches nothing.
+        delete_failed: bool,
     },
 }
 
@@ -215,6 +221,16 @@ fn refused(source: AcfSource, reason: &str) -> RemoveCopyResult {
     RemoveCopyResult::Refused {
         source,
         reason: reason.to_string(),
+        delete_failed: false,
+    }
+}
+
+/// A refusal after a delete errored: files may already be gone (see `delete_failed`).
+fn delete_failed(source: AcfSource, reason: &str) -> RemoveCopyResult {
+    RemoveCopyResult::Refused {
+        source,
+        reason: reason.to_string(),
+        delete_failed: true,
     }
 }
 
@@ -321,8 +337,31 @@ pub fn guard_install_root(steamapps_dir: &Path, install_root: &Path) -> Result<(
     }
 }
 
+/// Logs a manifest delete error (appId, source and the OS error text; no path, T-80-14) and builds
+/// the refusal.
+fn manifest_remove_failed(app_id: &str, source: AcfSource, e: &std::io::Error) -> RemoveCopyResult {
+    eprintln!(
+        "gamelib-steampoll: remove_copy appId {app_id} source {}: manifest remove failed ({e})",
+        source_name(source)
+    );
+    delete_failed(source, "manifest remove failed")
+}
+
+/// Deletes the manifest file. A manifest that is already gone counts as removed: it was read a
+/// moment earlier in the same call, so "gone now" means Steam or a second removal deleted it
+/// first, which is the state a removal wants. This is the TS `rmSync(path, { force: true })` rule,
+/// and the game folder delete beside it treats `NotFound` the same way.
+fn remove_manifest(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
 /// Deletes ONE root's install copy for `app_id` (acfState.ts `removeSteamInstallCopy`), branch for
-/// branch. Never panics; every refusal leaves the disk untouched.
+/// branch. Never panics. A refusal with `delete_failed` false leaves the disk untouched. With it
+/// true, a delete errored and files may already be gone: the game folder is deleted first and the
+/// manifest last, so the manifest is still there and a second call finishes the job.
 pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> RemoveCopyResult {
     let src = source_name(source);
     if !is_numeric_app_id(app_id) {
@@ -392,7 +431,9 @@ pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> Remove
             "gamelib-steampoll: remove_copy appId {app_id} source {src}: installdir shared with {}; manifest only",
             conflicting.join(",")
         );
-        let _ = std::fs::remove_file(&manifest_path);
+        if let Err(e) = remove_manifest(&manifest_path) {
+            return manifest_remove_failed(app_id, source, &e);
+        }
         return RemoveCopyResult::Removed {
             source,
             manifest_only: true,
@@ -408,10 +449,12 @@ pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> Remove
                 "gamelib-steampoll: remove_copy appId {app_id} source {src}: remove failed ({:?})",
                 e.kind()
             );
-            return refused(source, "remove failed");
+            return delete_failed(source, "remove failed");
         }
     }
-    let _ = std::fs::remove_file(&manifest_path);
+    if let Err(e) = remove_manifest(&manifest_path) {
+        return manifest_remove_failed(app_id, source, &e);
+    }
     eprintln!("gamelib-steampoll: remove_copy removed appId {app_id} source {src}");
 
     RemoveCopyResult::Removed {
@@ -419,5 +462,22 @@ pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> Remove
         manifest_only: false,
         bridge_bottle: (source == AcfSource::Bridge)
             .then(|| format!("{BRIDGE_BOTTLE_PREFIX}{app_id}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::remove_manifest;
+
+    /// In-module because `remove_copy` reads the manifest first, so no public call can reach
+    /// "already gone" without a race.
+    #[test]
+    fn a_manifest_that_is_already_gone_counts_as_removed() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("appmanifest_63000.acf");
+        std::fs::write(&path, b"x").unwrap();
+        remove_manifest(&path).unwrap();
+        assert!(!path.exists());
+        remove_manifest(&path).unwrap();
     }
 }
