@@ -1,0 +1,373 @@
+//! Replays `golden/client_setup` (90-06, recorded from the TypeScript `ensureSteamClientReady` and
+//! `startGuidedClientInstall`) against [`ClientSetup`] (90-09).
+//!
+//! D-21: the case's own platform is injected, so darwin, linux and win32 replay on every CI leg, and nothing
+//! executes: the [`SpawnPort`] here records every call and runs none, and the download writes no file. The
+//! install probe of darwin and linux is answered by the case and recorded (the host's own
+//! `/Applications/Steam.app` never decides a replay), exactly as the oracle answered its `existsSync` spy;
+//! every other path, the win32 `steam.exe`, the `libraryfolders.vdf` and an already-downloaded payload, is a
+//! real seeded file under a temp directory standing in for `<HOME>`.
+//!
+//! What a case compares, per step: the reply, the `steamClientSetupRequired` and
+//! `steamSetupDownloadProgress` emits, and the outcomes the oracle recorded in order (`existsSync` probe,
+//! `downloadFile` `{url, dest}`, `spawnAsync` `[program, argv]`, `openExternal` `[url]`). The recorded
+//! `spawnAsync` options (`{windowsHide: true}` on win32) have no counterpart on the port: they are the shell
+//! implementation's to honour (90-14), so the third argument is not compared.
+//!
+//! The recorded download ticks are the oracle's `[bytes, speed, percent]`. The port reports
+//! `(received, total)`, so each case scripts the pair whose computed percent is the recorded one (a negative
+//! or NaN percent has no `(u64, Option<u64>)` form; it is a missing or zero total).
+
+mod common;
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use common::*;
+use gamelib_steamsvc::client_setup::{install_paths, ClientPlatform, ClientSetup};
+use gamelib_steamsvc::ports::{HelperExit, PortFuture, SpawnPort};
+use serde_json::{json, Value};
+
+/// What the scripted download does: the `(received, total)` ticks, then optionally a failure.
+struct DownloadScript {
+    ticks: Vec<(u64, Option<u64>)>,
+    fails: Option<&'static str>,
+}
+
+/// What the scripted launcher answers.
+enum SpawnScript {
+    Exit(i32),
+    Throws(&'static str),
+}
+
+struct Script {
+    download: DownloadScript,
+    spawn: SpawnScript,
+    open_fails: Option<&'static str>,
+}
+
+/// The oracle's `TICKS` (25, 50, 100 percent of a 4 MiB payload).
+fn standard_ticks() -> Vec<(u64, Option<u64>)> {
+    vec![
+        (1_048_576, Some(4_194_304)),
+        (2_097_152, Some(4_194_304)),
+        (4_194_304, Some(4_194_304)),
+    ]
+}
+
+/// The scripts of the oracle's guided cases, by case id.
+fn script_for(id: &str) -> Option<Script> {
+    let script = |ticks, fails, spawn, open_fails| Script {
+        download: DownloadScript { ticks, fails },
+        spawn,
+        open_fails,
+    };
+    let ok = SpawnScript::Exit(0);
+    Some(match id {
+        "client_setup--guided-darwin"
+        | "client_setup--guided-win32"
+        | "client_setup--guided-darwin-already-downloaded"
+        | "client_setup--guided-win32-already-downloaded" => {
+            script(standard_ticks(), None, ok, None)
+        }
+        "client_setup--guided-linux-link-out" => script(vec![], None, ok, None),
+        "client_setup--guided-linux-link-out-fails" => {
+            script(vec![], None, ok, Some("no handler for https"))
+        }
+        "client_setup--guided-download-fails" => {
+            script(vec![(1_048_576, Some(4_194_304))], Some("boom"), ok, None)
+        }
+        "client_setup--guided-darwin-download-fails" => {
+            script(vec![], Some("Failed to get headers"), ok, None)
+        }
+        "client_setup--guided-spawn-fails" | "client_setup--guided-darwin-spawn-fails" => {
+            script(standard_ticks(), None, SpawnScript::Exit(1), None)
+        }
+        "client_setup--guided-win32-spawn-throws" => script(
+            standard_ticks(),
+            None,
+            SpawnScript::Throws("spawn powershell ENOENT"),
+            None,
+        ),
+        // 12.66 percent rounds to 13, 140.06 clamps to 100, no total and a zero total are 0.
+        "client_setup--guided-win32-progress-clamped" => script(
+            vec![
+                (1000, Some(7900)),
+                (2000, Some(1428)),
+                (3000, None),
+                (4000, Some(0)),
+            ],
+            None,
+            ok,
+            None,
+        ),
+        _ => return None,
+    })
+}
+
+/// A [`SpawnPort`] that records every call and executes none.
+struct RecordingSpawn {
+    script: Script,
+    home: String,
+    calls: Mutex<Vec<Value>>,
+}
+
+impl RecordingSpawn {
+    fn record(&self, call: &str, args: Vec<Value>) {
+        self.calls
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(json!({ "call": call, "args": args }));
+    }
+
+    fn drain(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.calls.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    fn spell(&self, text: &str) -> String {
+        spell_home(text, &self.home)
+    }
+}
+
+/// `text` with every backslash a slash and the home spelled `<HOME>`, as the oracle spelled its paths.
+fn spell_home(text: &str, home: &str) -> String {
+    text.replace('\\', "/").replace(home, "<HOME>")
+}
+
+impl SpawnPort for RecordingSpawn {
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        self.record("openExternal", vec![json!(url)]);
+        match self.script.open_fails {
+            Some(message) => Err(message.to_string()),
+            None => Ok(()),
+        }
+    }
+
+    fn spawn_helper<'a>(
+        &'a self,
+        program: &'a str,
+        argv: &'a [String],
+    ) -> PortFuture<'a, Result<HelperExit, String>> {
+        let spelled: Vec<String> = argv.iter().map(|a| self.spell(a)).collect();
+        self.record("spawnAsync", vec![json!(program), json!(spelled)]);
+        let answer = match &self.script.spawn {
+            SpawnScript::Exit(code) => Ok(HelperExit { code: Some(*code) }),
+            SpawnScript::Throws(message) => Err(message.to_string()),
+        };
+        Box::pin(async move { answer })
+    }
+
+    fn download<'a>(
+        &'a self,
+        url: &'a str,
+        dest: &'a Path,
+        progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
+    ) -> PortFuture<'a, Result<(), String>> {
+        self.record(
+            "downloadFile",
+            vec![json!({ "url": url, "dest": self.spell(&dest.to_string_lossy()) })],
+        );
+        for (received, total) in &self.script.download.ticks {
+            progress(*received, *total);
+        }
+        let answer = match self.script.download.fails {
+            Some(message) => Err(message.to_string()),
+            None => Ok(()),
+        };
+        Box::pin(async move { answer })
+    }
+}
+
+/// Whether the oracle's case answered the darwin and linux install probe true.
+fn installed_for(id: &str) -> bool {
+    id.starts_with("client_setup--ready-") || id.starts_with("client_setup--needs-launch-")
+}
+
+/// The golden outcomes of a step, with a `spawnAsync`'s options dropped (see the module note).
+fn recorded_outcomes(step: &Step) -> Vec<Value> {
+    step.outcomes()
+        .into_iter()
+        .map(|mut outcome| {
+            if outcome["call"] == "spawnAsync" {
+                if let Some(args) = outcome["args"].as_array_mut() {
+                    args.truncate(2);
+                }
+            }
+            outcome
+        })
+        .collect()
+}
+
+async fn replay(case: &Case) -> Vec<String> {
+    let id = case.id.as_str();
+    let mut problems = Vec::new();
+    let Some(platform) = ClientPlatform::from_word(case.platform()) else {
+        return vec![format!("{id}: a platform the oracle never recorded")];
+    };
+
+    let dir = tempfile::Builder::new()
+        .prefix("gamelib-steamsvc-client-setup-")
+        .tempdir()
+        .expect("temp dir standing in for HOME");
+    let home = dir.path().to_path_buf();
+    let home_text = home.to_string_lossy().into_owned();
+    write_seed_files(&home, &case.seed_files());
+
+    let steam_path: Option<String> = case
+        .seed_config()
+        .and_then(|c| c["defaultSteamPath"].as_str())
+        .map(|p| p.replace("<HOME>", &home_text));
+
+    let script = script_for(id).unwrap_or(Script {
+        download: DownloadScript {
+            ticks: vec![],
+            fails: None,
+        },
+        spawn: SpawnScript::Exit(0),
+        open_fails: None,
+    });
+    let spawn = Arc::new(RecordingSpawn {
+        script,
+        home: home_text.clone(),
+        calls: Mutex::new(Vec::new()),
+    });
+    let emitter = Arc::new(RecordingEmitter::new());
+
+    // The install probe: the fixed paths of darwin and linux are answered by the case and recorded, every
+    // other path is the real (seeded) file system.
+    let probe_paths = install_paths(platform, &home);
+    let probed: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let installed = installed_for(id);
+    let exists = {
+        let probed = probed.clone();
+        let home_text = home_text.clone();
+        Arc::new(move |path: &Path| {
+            if probe_paths.iter().any(|p| p == path) {
+                probed
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(spell_home(&path.to_string_lossy(), &home_text));
+                return installed;
+            }
+            path.exists()
+        })
+    };
+
+    let setup = ClientSetup::new(
+        platform,
+        home.clone(),
+        home.join("steam_store"),
+        Arc::new(move || steam_path.clone()),
+        spawn.clone(),
+        emitter.clone(),
+    )
+    .with_exists_probe(exists);
+
+    let mut emitted_before = 0;
+    for (index, step) in case.steps().iter().enumerate() {
+        let result = match step.op() {
+            "ensureSteamClientReady" => {
+                let app_id = step.input()["appId"].as_str().unwrap_or_default();
+                setup.ensure_steam_client_ready(app_id).to_wire()
+            }
+            other => {
+                problems.push(format!(
+                    "{id} step {index}: an op the oracle never recorded: {other}"
+                ));
+                continue;
+            }
+        };
+        if &result != step.result() {
+            problems.push(format!(
+                "{id} step {index}: the reply was {result}, the recording says {}",
+                step.result()
+            ));
+        }
+
+        let all_emits = emitter.emits();
+        let emits = all_emits[emitted_before..].to_vec();
+        emitted_before = all_emits.len();
+        if emits != step.emits() {
+            problems.push(format!(
+                "{id} step {index}: the emits were {emits:?}, the recording says {:?}",
+                step.emits()
+            ));
+        }
+
+        // The probe calls and the port calls, in the order the oracle recorded them: probes first (the
+        // readiness steps make no port call, the guided steps make no probe call).
+        let mut outcomes: Vec<Value> = std::mem::take(&mut *probed.lock().unwrap())
+            .into_iter()
+            .map(|path| json!({ "call": "existsSync", "args": [path] }))
+            .collect();
+        outcomes.extend(spawn.drain());
+        let recorded = recorded_outcomes(step);
+        if outcomes != recorded {
+            problems.push(format!(
+                "{id} step {index}: the outcomes were {outcomes:?}, the recording says {recorded:?}"
+            ));
+        }
+    }
+
+    problems
+}
+
+#[tokio::test]
+async fn client_setup_answers_and_launches_what_the_typescript_did() {
+    let (cases, manifest) = load_family("client_setup").expect("golden/client_setup loads");
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        assert_eq!(case.family(), "client_setup");
+        // Task 1 replays the readiness cases; the guided ones arrive with Task 2.
+        if case
+            .steps()
+            .iter()
+            .any(|s| s.op() == "startGuidedClientInstall")
+        {
+            continue;
+        }
+        problems.extend(replay(case).await);
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(compared > 0 && compared < manifest.count);
+    report(&format!(
+        "golden client_setup readiness: compared {compared} floor {}",
+        manifest.floor
+    ));
+}
+
+#[test]
+fn every_url_a_case_records_is_https_and_only_open_or_powershell_spawn() {
+    let (cases, _) = load_family("client_setup").expect("golden/client_setup loads");
+    let mut urls = 0;
+    for case in &cases {
+        for step in case.steps() {
+            for outcome in step.outcomes() {
+                match outcome["call"].as_str().unwrap_or_default() {
+                    "downloadFile" => {
+                        urls += 1;
+                        assert!(outcome["args"][0]["url"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .starts_with("https://"));
+                    }
+                    "openExternal" => {
+                        urls += 1;
+                        assert!(outcome["args"][0]
+                            .as_str()
+                            .unwrap_or_default()
+                            .starts_with("https://"));
+                    }
+                    "spawnAsync" => {
+                        let program = outcome["args"][0].as_str().unwrap_or_default();
+                        assert!(["open", "powershell"].contains(&program), "{program}");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(urls > 0, "the family records at least one URL");
+}
