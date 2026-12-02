@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 12/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 13/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
 **Wave 1**
@@ -1293,7 +1293,7 @@ Plans:
 - [x] 91-12-PLAN.md — Rust disk readers and in-memory library
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 91-13-PLAN.md — the runner seam over call_runner; refresh, install info, update check
+- [x] 91-13-PLAN.md — the runner seam over call_runner; refresh, install info, update check
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 91-14-PLAN.md — Rust install and update with progress, retries, third-party installers, cancel and shutdown
