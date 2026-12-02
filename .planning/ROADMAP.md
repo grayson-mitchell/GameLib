@@ -1268,13 +1268,13 @@ Plans:
   3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase
   4. Phase 90 closes on goldens and three-OS CI; no signed build checkpoint or live gate (D-03)
 
-**Plans:** 2/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
+**Plans:** 3/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
 
 Plans:
 **Wave 1**
 - [x] 90-01-PLAN.md — steamServicesOracle harness; golden/token, golden/trigger, golden/probe from the TS
 - [x] 90-02-PLAN.md — gamelib-steamsvc crate skeleton, steamcm async facade, ports, test loader, CI wiring
-- [ ] 90-03-PLAN.md — D-07 re-schedule: 89 survivor rows, store mirrors (steamConfigStore 96), 82 table, empty steamsvc schedule
+- [x] 90-03-PLAN.md — D-07 re-schedule: 89 survivor rows, store mirrors (steamConfigStore 96), 82 table, empty steamsvc schedule
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 90-04-PLAN.md — goldens: session policy, sign-out order, redeem
