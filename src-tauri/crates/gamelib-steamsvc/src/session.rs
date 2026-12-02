@@ -12,11 +12,18 @@
 //! the shim (90-16) that wraps this policy; a lease is just a number here. [`SessionPolicy`] still remembers which
 //! lease ids it handed out and has not seen released, so a double release is one CM call.
 //!
-//! State (all in-process, none persisted): shutting-down, the sign-out generation, the last logon failure and the
-//! Rust sign-in epoch. The epoch is the fence of P-10: it is captured when a logon starts, bumped by
-//! [`SessionPolicy::note_signed_in`] and [`SessionPolicy::sign_out_fence`], and a verdict the logon produces is
-//! sent as a [`SignInChange::Verdict`] only when the epoch is still the one it started under. A verdict leaves as
-//! a one-way change to the [`SignInSink`], never a call into TypeScript (D-04).
+//! State (all in-process, none persisted): shutting-down, the sign-out generation, the last logon failure, the
+//! Rust sign-in epoch and the signed-out marker. The epoch is the fence of P-10: it is captured when an acquire
+//! starts (not only when a logon does), bumped by [`SessionPolicy::note_signed_in`] and
+//! [`SessionPolicy::sign_out_fence`], and a verdict the acquire produces is sent as a [`SignInChange::Verdict`]
+//! only when the epoch is still the one it started under. The marker says a sign-out began and no sign-in has
+//! completed since: a stored-token acquire that starts meanwhile is refused as `not-signed-in`. A verdict leaves
+//! as a one-way change to the [`SignInSink`], never a call into TypeScript (D-04).
+//!
+//! The policy SENDS verdicts and writes no config key. The sign-in probe owner (`applySignInVerdict`) alone sets
+//! and clears `credentialsMissing`, records and publishes. A write by the policy beside its own verdict would
+//! break the path: the owner compares the verdict with the flag, a flag that is already set answers `unchanged`,
+//! and `unchanged` publishes nothing.
 //!
 //! Secret hygiene (T-28-04): the refresh token is read, handed to [`CmPort::session_acquire`] and dropped. It is
 //! in no reply, no `Debug` output and no log line; a log line names the reason and the refusal only.
@@ -29,7 +36,6 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::shutdown;
-use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 use crate::configure::ConfigureGate;
@@ -178,6 +184,11 @@ struct PolicyState {
     generation: u64,
     /// The Rust sign-in epoch (P-10): moves on sign-in success and on sign-out.
     epoch: u64,
+    /// A sign-out began and no sign-in has completed since: set by [`SessionPolicy::sign_out_fence`], cleared by
+    /// [`SessionPolicy::note_signed_in`], each under the lock that bumps the epoch. `isLoggedIn` is not enough:
+    /// the sign-out deletes it only after the token is gone, so an acquire that starts in between sees
+    /// `isLoggedIn`, reads an empty slot and has a current epoch. This marker refuses that acquire.
+    signed_out: bool,
     /// The last acquire refusal's logon failure; cleared by the next acquire and by sign-out.
     logon_failure: Option<LogonFailure>,
     /// Lease ids handed out and not yet released.
@@ -282,8 +293,14 @@ impl SessionPolicy {
         }
         // Captured BEFORE the token read: a sign-out during that await bumps the generation, and the fence
         // below must see it (WR-01). Capturing after the read let that sign-out through with the old token.
+        // The signed-out marker is checked in the same lock, for a stored-token acquire only: a check before
+        // this lock would let a fence in between hand the acquire a fresh epoch. A token passed in by the caller
+        // (the sign-in's own persona logon) is not the old account's.
         let (epoch_at_start, generation) = {
             let st = locked(&self.state);
+            if token_override.is_none() && st.signed_out {
+                return AcquireReply::Refused(AcquireRefusal::NotSignedIn);
+            }
             (st.epoch, st.generation)
         };
         let token = match token_override {
@@ -299,9 +316,8 @@ impl SessionPolicy {
                 }
                 TokenOutcome::Absent => {
                     log::warn!("Steam: logged in but no stored refresh token - cannot reconnect");
-                    if let Err(kind) = self.config.set("credentialsMissing", Json::Bool(true)) {
-                        log::warn!("Steam: credentialsMissing could not be stored ({kind})");
-                    }
+                    // A verdict for the owner, who sets the flag; no write here (see the module doc).
+                    self.report_verdict(Outcome::Expired, epoch_at_start);
                     return AcquireReply::Refused(AcquireRefusal::TokenAbsent);
                 }
             },
@@ -497,20 +513,24 @@ impl SessionPolicy {
 
     /// `SteamUser.sessionGeneration++` plus the rest of what a sign-out fences: bumps the generation (a logon
     /// already in flight, or still reading its token, keeps no lease and never logs on, T-90-21, WR-01), moves the sign-in epoch (a verdict from before the sign-out
-    /// is stale, P-10) and forgets the last logon failure. Sign-out (90-11) calls it FIRST, before any await.
+    /// is stale, P-10), marks the account signed out until the next sign-in (a stored-token acquire that starts
+    /// during the sign-out is refused, whatever `isLoggedIn` still says) and forgets the last logon failure. Sign-out (90-11) calls it FIRST, before any await.
     /// Leases already handed out stay releasable: the TS `logout` dropped its table, not the Rust session's
     /// leases, and a later release still reached the CM.
     pub fn sign_out_fence(&self) {
         let mut st = locked(&self.state);
         st.generation += 1;
         st.epoch += 1;
+        st.signed_out = true;
         st.logon_failure = None;
     }
 
     /// `noteSignInSucceeded`'s epoch bump: a verdict from a logon that began before the sign-in is stale
-    /// (T-49-10). Sign-in (90-11) calls it on success.
+    /// (T-49-10), and it ends the signed-out marker. Sign-in (90-11) calls it on success.
     pub fn note_signed_in(&self) {
-        locked(&self.state).epoch += 1;
+        let mut st = locked(&self.state);
+        st.epoch += 1;
+        st.signed_out = false;
     }
 
     /// `getPersistedSteamId64`: `userData.steamId` when it is a string of decimal digits (a SteamID64), else
