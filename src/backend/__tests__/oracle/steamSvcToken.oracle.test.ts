@@ -40,7 +40,7 @@ const MODE = steamSvcGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const TOKEN_FLOOR = 1
+export const TOKEN_FLOOR = 27
 
 const TOKEN = 'fake-refresh-token-0001'
 const SLOT = 'steam-refresh-token'
@@ -55,6 +55,8 @@ type KeyringScript =
   | { reject: string }
   /** The reply is held until the case releases it, so a read stays in flight. */
   | { deferred: string | null }
+  /** Held the same way, then rejected with this message on release. */
+  | { deferredReject: string }
 
 type TokenOp = (
   | { op: 'read'; context?: string }
@@ -62,8 +64,12 @@ type TokenOp = (
   | { op: 'write'; token: string }
   | { op: 'clear' }
   | { op: 'invalidate' }
-  /** Starts a read, invalidates the cache while its `keyring_get` is in flight, then releases it. */
-  | { op: 'readInvalidateRelease' }
+  /**
+   * Starts a read, invalidates the cache while its `keyring_get` is in flight, then releases it.
+   * With `readAgain`, a second read is issued after the invalidation and before the release: it
+   * must not join the superseded fetch, and its result is recorded beside the first's.
+   */
+  | { op: 'readInvalidateRelease'; readAgain?: boolean }
 ) & {
   /** Moves the pinned clock forward this many ms before the op runs. */
   afterMs?: number
@@ -96,9 +102,115 @@ const read = (afterMs?: number): TokenOp => ({
 // ---------------------------------------------------------------------------------------------
 
 function tokenCases(): TokenCase[] {
+  const TIMEOUT = 'keyring:timeout'
+  const UNAVAILABLE = 'keyring:unavailable:Platform secure storage failure'
+  const fail = (reject: string): KeyringScript => ({ reject })
+  const ok: KeyringScript = { reply: TOKEN }
+  const none: KeyringScript = { reply: null }
   return [
     // The tracer: one read of a stored token through the real slot store: one keyring_get.
-    caseOf('present-read', [read()], { get: [{ reply: TOKEN }] })
+    caseOf('present-read', [read()], { get: [ok] }),
+
+    // The three outcomes of one read, and how a failure is classified.
+    caseOf('absent-read', [read()], { get: [none] }),
+    caseOf('unreadable-timeout', [read()], { get: [fail(TIMEOUT)] }),
+    caseOf('unreadable-unavailable', [read()], { get: [fail(UNAVAILABLE)] }),
+    caseOf('rustinvoke-timeout-is-timeout', [read()], {
+      get: [fail('rustInvoke timed out after 60000ms')]
+    }),
+    caseOf('unknown-slot-is-unavailable', [read()], {
+      get: [fail('keyring:unknown-slot')]
+    }),
+
+    // Pitfall 3: N concurrent readers are one keyring read (one Keychain prompt at most).
+    caseOf('concurrent-readers-one-read', [{ op: 'readConcurrent', n: 5 }], {
+      get: [ok]
+    }),
+    caseOf(
+      'concurrent-readers-failure-one-read',
+      [{ op: 'readConcurrent', n: 3 }],
+      { get: [fail(TIMEOUT)] }
+    ),
+
+    // A success, present or absent, is cached for the life of the process.
+    caseOf('success-cached', [read(), read(10 * 60 * 1000)], { get: [ok] }),
+    caseOf('absent-cached', [read(), read(10 * 60 * 1000)], { get: [none] }),
+
+    // The 120 s failure memo: inside the window no get, at or after it one get.
+    caseOf('failure-memo-inside-window', [read(), read(119_000)], {
+      get: [fail(TIMEOUT)]
+    }),
+    caseOf('failure-memo-one-ms-before-expiry', [read(), read(119_999)], {
+      get: [fail(TIMEOUT)]
+    }),
+    caseOf('failure-memo-exact-boundary', [read(), read(120_000)], {
+      get: [fail(TIMEOUT), ok]
+    }),
+    caseOf('failure-memo-expired', [read(), read(120_001)], {
+      get: [fail(TIMEOUT), ok]
+    }),
+    // A memo hit answers with the class of the failure that armed it.
+    caseOf('failure-memo-keeps-unavailable-reason', [read(), read(1000)], {
+      get: [fail(UNAVAILABLE)]
+    }),
+    // A success after the window caches and clears the memo.
+    caseOf(
+      'failure-then-recovery-cached',
+      [read(), read(120_001), read(60_000)],
+      { get: [fail(TIMEOUT), ok] }
+    ),
+
+    // Epoch invalidation: a read in flight when the cache is invalidated never repopulates it.
+    caseOf(
+      'epoch-invalidation-drops-inflight',
+      [{ op: 'readInvalidateRelease' }, read()],
+      { get: [{ deferred: TOKEN }, ok] }
+    ),
+    caseOf(
+      'epoch-invalidation-inflight-failure-arms-no-memo',
+      [{ op: 'readInvalidateRelease' }, read()],
+      { get: [{ deferredReject: TIMEOUT }, ok] }
+    ),
+    caseOf(
+      'epoch-invalidation-new-read-does-not-join',
+      [{ op: 'readInvalidateRelease', readAgain: true }, read()],
+      { get: [{ deferred: TOKEN }, ok] }
+    ),
+
+    // Write and clear invalidate before the keyring call; success repopulates the cache.
+    caseOf('write-then-read', [{ op: 'write', token: TOKEN }, read()], {
+      get: []
+    }),
+    caseOf('clear-then-read', [{ op: 'clear' }, read()], { get: [] }),
+    caseOf(
+      'write-clears-failure-memo',
+      [read(), { op: 'write', token: TOKEN }, read()],
+      { get: [fail(TIMEOUT)] }
+    ),
+    caseOf('clear-clears-failure-memo', [read(), { op: 'clear' }, read()], {
+      get: [fail(TIMEOUT)]
+    }),
+    caseOf(
+      'invalidate-drops-success-cache',
+      [read(), { op: 'invalidate' }, read()],
+      { get: [ok, ok] }
+    ),
+    caseOf(
+      'invalidate-drops-failure-memo',
+      [read(), { op: 'invalidate' }, read()],
+      { get: [fail(TIMEOUT), ok] }
+    ),
+    // A failed write or delete leaves the cache invalidated, never guessed.
+    caseOf(
+      'failed-write-leaves-invalidated',
+      [read(), { op: 'write', token: TOKEN }, read()],
+      { get: [ok, ok], set: [fail(UNAVAILABLE)] }
+    ),
+    caseOf(
+      'failed-clear-leaves-invalidated',
+      [read(), { op: 'clear' }, read()],
+      { get: [ok, ok], delete: [fail(UNAVAILABLE)] }
+    )
   ]
 }
 
@@ -114,7 +226,7 @@ async function runCase(c: TokenCase): Promise<GoldenCase> {
       keyring_set: [...(c.set ?? [])],
       keyring_delete: [...(c.delete ?? [])]
     }
-    const held: Array<(value: string | null) => void> = []
+    const held: Array<() => void> = []
     const faults: string[] = []
 
     const script = (channel: keyof typeof queues, defaultVoid: boolean) => {
@@ -127,8 +239,15 @@ async function runCase(c: TokenCase): Promise<GoldenCase> {
         }
         if ('reject' in next) throw new Error(next.reject)
         if ('deferred' in next) {
+          const value = next.deferred
           return new Promise<string | null>((resolve) => {
-            held.push(resolve)
+            held.push(() => resolve(value))
+          })
+        }
+        if ('deferredReject' in next) {
+          const message = next.deferredReject
+          return new Promise<string | null>((_resolve, reject) => {
+            held.push(() => reject(new Error(message)))
           })
         }
         return next.reply
@@ -163,11 +282,13 @@ async function runCase(c: TokenCase): Promise<GoldenCase> {
         case 'readInvalidateRelease': {
           const pending: Promise<TokenReadOutcome> = readTokenOutcome(store)
           // The slot store issues its keyring_get synchronously, so the reply is already held.
-          store.invalidateCache()
           const release = held.shift()
           if (!release) faults.push(`${c.id}: no keyring_get reply was held`)
-          release?.(TOKEN)
-          result = await pending
+          store.invalidateCache()
+          const again = op.readAgain ? readTokenOutcome(store) : undefined
+          release?.()
+          const first = await pending
+          result = again ? { first, second: await again } : first
           break
         }
       }

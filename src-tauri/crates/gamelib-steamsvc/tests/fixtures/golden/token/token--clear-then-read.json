@@ -1,0 +1,48 @@
+{
+  "family": "token",
+  "case": "token--clear-then-read",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "clear",
+      "input": {
+        "op": "clear"
+      },
+      "result": null,
+      "rust": [],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "absent"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

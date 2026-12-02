@@ -1,0 +1,74 @@
+{
+  "family": "token",
+  "case": "token--write-clears-failure-memo",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "unreadable",
+        "reason": "timeout"
+      },
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reject": "keyring:timeout"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "write",
+      "input": {
+        "op": "write",
+        "token": "fake-refresh-token-0001"
+      },
+      "result": null,
+      "rust": [],
+      "keyring": [
+        {
+          "op": "set",
+          "slot": "steam-refresh-token",
+          "value": "fake-refresh-token-0001",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "present",
+        "token": "fake-refresh-token-0001"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

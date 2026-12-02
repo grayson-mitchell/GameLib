@@ -1,0 +1,55 @@
+{
+  "family": "token",
+  "case": "token--concurrent-readers-one-read",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "readConcurrent",
+      "input": {
+        "op": "readConcurrent",
+        "n": 5
+      },
+      "result": [
+        {
+          "status": "present",
+          "token": "fake-refresh-token-0001"
+        },
+        {
+          "status": "present",
+          "token": "fake-refresh-token-0001"
+        },
+        {
+          "status": "present",
+          "token": "fake-refresh-token-0001"
+        },
+        {
+          "status": "present",
+          "token": "fake-refresh-token-0001"
+        },
+        {
+          "status": "present",
+          "token": "fake-refresh-token-0001"
+        }
+      ],
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

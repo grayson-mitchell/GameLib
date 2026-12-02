@@ -1,0 +1,79 @@
+{
+  "family": "token",
+  "case": "token--failed-clear-leaves-invalidated",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "present",
+        "token": "fake-refresh-token-0001"
+      },
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "clear",
+      "input": {
+        "op": "clear"
+      },
+      "result": null,
+      "rust": [],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reject": "keyring:unavailable:Platform secure storage failure"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "read",
+      "input": {
+        "op": "read"
+      },
+      "result": {
+        "status": "present",
+        "token": "fake-refresh-token-0001"
+      },
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

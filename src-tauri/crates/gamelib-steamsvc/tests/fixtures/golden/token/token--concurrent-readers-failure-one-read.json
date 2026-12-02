@@ -1,0 +1,47 @@
+{
+  "family": "token",
+  "case": "token--concurrent-readers-failure-one-read",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "readConcurrent",
+      "input": {
+        "op": "readConcurrent",
+        "n": 3
+      },
+      "result": [
+        {
+          "status": "unreadable",
+          "reason": "timeout"
+        },
+        {
+          "status": "unreadable",
+          "reason": "timeout"
+        },
+        {
+          "status": "unreadable",
+          "reason": "timeout"
+        }
+      ],
+      "rust": [],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reject": "keyring:timeout"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}
