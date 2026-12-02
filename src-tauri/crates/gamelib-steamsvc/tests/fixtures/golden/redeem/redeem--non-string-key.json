@@ -1,0 +1,87 @@
+{
+  "family": "redeem",
+  "case": "redeem--non-string-key",
+  "tag": "redeem-errors",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "validateInbound",
+      "input": {
+        "store": "steam",
+        "key": 12345
+      },
+      "result": {
+        "verdict": {
+          "ok": false,
+          "rejection": "[sidecarRpc] IPC_INVALID_ARGS kind=invoke channel=redeemSteamKey paths=0.key codes=invalid_type"
+        },
+        "keyFreeLogs": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "redeemSteamKey.handlerOnly",
+      "input": {
+        "store": "steam",
+        "key": 12345
+      },
+      "result": {
+        "answer": {
+          "store": "steam",
+          "outcome": "error",
+          "message": "invalid-request"
+        },
+        "keyFreeLogs": true
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}
