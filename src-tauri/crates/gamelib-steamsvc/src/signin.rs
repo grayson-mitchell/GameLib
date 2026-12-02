@@ -14,7 +14,10 @@
 //! - it captures the sign-out count and the slot identity: a superseded or signed-out finalise clears the token
 //!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out;
 //! - the sign-in is committed by `isLoggedIn`, `credentialsMissing` deleted, the epoch bump
-//!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`].
+//!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`];
+//! - a QR poll whose flow stopped being the live one during its status read (a newer start, a sign-out) is
+//!   dropped and answers from the state, so a late answer for an attempt that is over cannot mark the newer
+//!   attempt done or errored (quick 261203-7fx; a documented delta from the recorded TypeScript).
 //!
 //! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
 //! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
@@ -389,6 +392,13 @@ impl State {
             sign_out_count: 0,
         }
     }
+
+    /// Whether `slot` is the live flow, by `Arc` identity: the one definition of "still the live flow".
+    fn is_live(&self, slot: &Arc<Slot>) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|live| Arc::ptr_eq(live, slot))
+    }
 }
 
 /// The live flow as a view.
@@ -566,10 +576,7 @@ impl SignIn {
     }
 
     fn is_current(&self, slot: &Arc<Slot>) -> bool {
-        self.st()
-            .session
-            .as_ref()
-            .is_some_and(|live| Arc::ptr_eq(live, slot))
+        self.st().is_live(slot)
     }
 
     fn sign_out_count(&self) -> u64 {
@@ -926,7 +933,8 @@ impl SignIn {
     }
 
     /// `pollQRLogin`. A poll that reads `done` answers at once, with no username: the finalise runs in the
-    /// background and a later poll reads the username from the session state.
+    /// background and a later poll reads the username from the session state. A poll whose flow is no longer the
+    /// live one when its status read lands changes nothing and answers from the state (see the check below).
     pub async fn poll_qr(self: &Arc<Self>) -> QrReply {
         let (slot, known) = {
             let st = self.st();
@@ -947,6 +955,22 @@ impl SignIn {
             return from_state(&known);
         }
         let read = self.read_flow_status(&slot).await;
+        // The slot can stop being the live one during that await: a newer start (a click, or the window's own
+        // 110 s refresh) or a sign-out drops it, resets `qr` to `waiting` and cancels the flow, and the CM then
+        // answers `cancelled` for it. Whatever the late read brought belongs to an attempt that is over, so it
+        // is dropped and the poll answers from the state. The check and every write it guards are ONE hold of
+        // the state lock: a start on another thread cannot land between them.
+        let mut st = self.st();
+        if !st.is_live(&slot) {
+            let now = st.qr.clone();
+            drop(st);
+            log::info!(
+                "Steam QR poll: the answer of a QR attempt that is no longer live was dropped"
+            );
+            return from_state(&now);
+        }
+        // The finalise is started after the lock is released: it takes the same non-reentrant lock.
+        let mut finalise: Option<Option<DoneInfo>> = None;
         let done_branch: Option<Option<DoneInfo>> = match &read {
             FlowRead::Finalizing => Some(None),
             FlowRead::Status(FlowStatus::Done(info)) => Some(Some(info.clone())),
@@ -954,23 +978,14 @@ impl SignIn {
         };
         let out = if let Some(done) = done_branch {
             // An overlapping poll may already have moved the state on (and the finalise may have settled).
-            let start = {
-                let mut st = self.st();
-                if st.qr.status == SessionStatus::Waiting {
-                    st.qr = SessionState::new(SessionStatus::Done);
-                    true
-                } else {
-                    false
-                }
-            };
-            if start {
-                self.finalize_in_background(&slot, done, Family::Qr, "Steam QR auth");
+            if st.qr.status == SessionStatus::Waiting {
+                st.qr = SessionState::new(SessionStatus::Done);
+                finalise = Some(done);
             }
-            let now = self.st().qr.clone();
-            from_state(&now)
+            from_state(&st.qr)
         } else if let FlowRead::Status(FlowStatus::Error { reason, eresult }) = &read {
             log_flow_error("Steam QR session error", reason.as_deref(), *eresult);
-            self.set_session_state(Family::Qr, SessionState::new(SessionStatus::Error));
+            st.qr = SessionState::new(SessionStatus::Error);
             QrReply::bare(ReplyStatus::Error)
         } else {
             let mut out = QrReply::bare(ReplyStatus::Waiting);
@@ -978,6 +993,7 @@ impl SignIn {
                 challenge_url: Some(url),
             }) = &read
             {
+                // The slot inside the state lock: the order `view` already uses.
                 let mut inner = slot.lock();
                 if inner.last_challenge_url.as_deref() != Some(url.as_str()) {
                     inner.last_challenge_url = Some(url.clone());
@@ -991,7 +1007,6 @@ impl SignIn {
             ReplyStatus::Error => SessionStatus::Error,
             _ => SessionStatus::Waiting,
         };
-        let mut st = self.st();
         if st.qr_last_logged != Some(out_status) {
             log::info!(
                 "Steam QR poll: status {} -> {}",
@@ -1001,6 +1016,9 @@ impl SignIn {
             st.qr_last_logged = Some(out_status);
         }
         drop(st);
+        if let Some(done) = finalise {
+            self.finalize_in_background(&slot, done, Family::Qr, "Steam QR auth");
+        }
         out
     }
 
