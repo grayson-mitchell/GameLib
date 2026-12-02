@@ -270,6 +270,7 @@ async fn replay(case: &Case) -> Vec<String> {
                 let app_id = step.input()["appId"].as_str().unwrap_or_default();
                 setup.ensure_steam_client_ready(app_id).to_wire()
             }
+            "startGuidedClientInstall" => setup.start_guided_client_install().await.to_wire(),
             other => {
                 problems.push(format!(
                     "{id} step {index}: an op the oracle never recorded: {other}"
@@ -319,21 +320,21 @@ async fn client_setup_answers_and_launches_what_the_typescript_did() {
     let mut compared = 0;
     for case in &cases {
         assert_eq!(case.family(), "client_setup");
-        // Task 1 replays the readiness cases; the guided ones arrive with Task 2.
         if case
             .steps()
             .iter()
             .any(|s| s.op() == "startGuidedClientInstall")
+            && script_for(&case.id).is_none()
         {
-            continue;
+            problems.push(format!("{}: a guided case with no script", case.id));
         }
         problems.extend(replay(case).await);
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert!(compared > 0 && compared < manifest.count);
+    assert_eq!(compared, manifest.count, "every manifest case ran");
     report(&format!(
-        "golden client_setup readiness: compared {compared} floor {}",
+        "golden client_setup: compared {compared} floor {}",
         manifest.floor
     ));
 }
