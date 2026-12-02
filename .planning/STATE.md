@@ -1646,6 +1646,11 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261203-a4m | A Steam uninstall keeps a folder that another manifest holds under a different spelling, and never deletes steamapps/common itself | 2026-12-03 | 47123f79e | — | .planning/quick/261203-a4m-fix-the-two-uninstall-guard-todos-at-planning-todos-pending |
 | 261203-a4n | A stopped Steam running poll writes no state and sends no frame, and a mid-tick retarget no longer loses the InstallApp outcome | 2026-12-03 | 8cf6e5062 | — | .planning/quick/261203-a4n-fix-the-two-poll-loop-todos-at-planning-todos-pending-2026-1 |
 | 261203-a4o | Amazon post-install commands reach PowerShell quoted, so actions with two or more arguments start and none run as script | 2026-12-03 | 3f40aab08 | — | .planning/quick/261203-a4o-fix-the-todo-at-planning-todos-pending-2026-11-29-nile-setup |
+| 261203-chw | Steam session: a missing token or a recovered session reaches the sign-in owner as a verdict, and a refusal without detail is recorded | 2026-12-03 | 35fe9886a | — | .planning/quick/261203-chw-fix-the-three-session-policy-todos-at-planning-todos-pending |
+| 261203-chx | Steam sign-in: a poll answers done only once the sign-in is finished, the token write is bounded, and failed starts cancel their flow | 2026-12-03 | 567f9ef32 | — | .planning/quick/261203-chx-fix-the-three-sign-in-state-todos-at-planning-todos-pending |
+| 261203-chz | Steam installs: a rejected native in-flight End is sent once more, so the app does not stay in flight | 2026-12-03 | 63b19f40e | — | .planning/quick/261203-chz-fix-the-todo-at-planning-todos-pending-2026-11-29-steam-nati |
+| 261203-ci0 | Steam uninstall keeps a folder that a manifest with no appid names, and the macOS running scan matches other Unicode spellings | 2026-12-03 | f25cdf9e6 | — | .planning/quick/261203-ci0-fix-the-two-installdir-compare-todos-at-planning-todos-pendi |
+| 261203-chy | Steam library: resume markers and enriched details are written to disk, and boot clears a resume marker nothing backs | 2026-12-03 | 103571be0 | — | .planning/quick/261203-chy-fix-the-three-push-without-persist-todos-at-planning-todos-p |
 
 ## Deferred Items
 
