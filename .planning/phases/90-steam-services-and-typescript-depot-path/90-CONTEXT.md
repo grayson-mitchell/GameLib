@@ -262,6 +262,15 @@ releases, the protonfixes import tool and the dead imagecache branch.
 
 </deferred>
 
+<plan_review_decisions>
+
+## Plan-review decisions (2026-12-02, user-approved)
+
+- **D-23 (SC3, planner P-01):** the named TS files are deleted by name (D-08). TS that 90.1, 90.2 or Phases 94-97 still call reaches Rust through a scheduled shim layer in `src/backend/storeManagers/steam/session/`, one schedule row per survivor, `deletedBy` set to its last caller's phase (90.1 to 98).
+- **D-24 (SC1, planner P-02):** Refresh runs entirely in Rust as one rustInvoke op (`steamsvc_refresh`), reached through the `refreshLibrary` manager shim scheduled for deletion in Phase 98, plus a trigger-arming op awaited before the cross-store fan-out. The other stores' managers stay TS until 91-94, so a Steam-only native renderer channel is not used (D-15).
+
+</plan_review_decisions>
+
 ---
 
 *Phase: 90-steam-services-and-typescript-depot-path*

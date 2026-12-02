@@ -439,7 +439,9 @@ const WRONG_GUARD_CODE_ERESULTS: readonly number[] = [65, 88]
 | A8 | Native channels carrying a long op (a 150 s Refresh does not apply, as Refresh stays on rustInvoke) have an adequate renderer timeout for QR/credential polls | Open Questions | Sign-in polls are short; only the guard-submit wait and `startCredentialLogin` settle (up to the Rust flow's 120 s/180 s deadline) are long |
 | A9 | No new third-party crate or npm package is needed | Standard Stack | A plan that adds one must go through the legitimacy checkpoint |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+> Resolved at planning: Q1 by user approval (90-CONTEXT D-24); Q2-Q4, Q6, Q7 by the planner's decisions P-04, P-05, P-06, P-08, P-09; Q5 (setupDownloads.ts owner) deferred to 90.1/96 (P-07).
 
 1. **Does the user accept "Refresh runs in Rust, reached through the `refreshLibrary` fan-out shim" as meeting SC1 for Refresh?** (A2)
    - What we know: `refreshLibrary` is cross-store, TS-registered, runs the Humble tail, and Epic/GOG/Amazon/Humble managers are TS until 91-94.
