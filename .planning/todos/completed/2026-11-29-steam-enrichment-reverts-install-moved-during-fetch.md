@@ -30,3 +30,13 @@ live entry.
 
 Blocked on Phase 90: it ports `enrichOnce` onto `apply_enrichment`, which closes the TS bug. Until then the TS path still
 has it. Recheck when `enrichOnce` stops calling `library.set`.
+
+## Resolution (2026-12-03)
+
+Already fixed by `155ca8d11` (89-17), before Phase 90. `enrichOnce` no longer calls `library.set` or pushes: it hands the
+game to `steamlibApplyEnrichment`, and `Owner::apply_enrichment` merges only the owner_meta keys into the entry the owner
+holds now. `is_installed` and `install` are not owner_meta keys, so an install, uninstall or install start that landed
+during the fetch is kept.
+
+Checked 2026-12-03: `golden_refresh_apply` (3 passed, replays `enrichment--install-moved-during-fetch`), `field_groups`
+(5 passed) and `gameMetadata.rust.test.ts` (13 passed). Not checked in the running app.
