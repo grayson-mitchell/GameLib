@@ -21,6 +21,7 @@ import {
   overrideFixturesRoot,
   humbleRecordedCaseDir,
   redactHeaderValue,
+  redactRequestBody,
   redactTarget,
   redactText,
   startWireRecorder,
@@ -472,6 +473,34 @@ describe('the Humble wire recorder: self-tests on a temporary fixtures root', ()
         '/x?gamekey=REDACTED&page=2'
       )
       expect(redactTarget('/home/library?page=2')).toBe('/home/library?page=2')
+    })
+
+    it('a planted real order address, /home/library/content/<id>, keeps no id in a target, a referer or a query', () => {
+      expect(redactTarget('/home/library/content/AbCdEfGhIjKlMnOp')).toBe(
+        '/home/library/REDACTED'
+      )
+      expect(redactTarget('/home/library/content/AbCdEfGhIjKlMnOp?x=1')).toBe(
+        '/home/library/REDACTED?x=1'
+      )
+      expect(
+        redactHeaderValue(
+          'Referer',
+          'https://www.humblebundle.com/home/library/content/AbCdEfGhIjKlMnOp'
+        )
+      ).toBe('https://www.humblebundle.com/home/library/REDACTED')
+      expect(redactTarget('/api/v1/order/AbCdEfGhIjKlMnOp/extra')).toBe(
+        '/api/v1/order/REDACTED'
+      )
+      expect(redactTarget('/home/library')).toBe('/home/library')
+    })
+
+    it('a planted reveal body to the real order address is reduced like one to /home/library/<gamekey>', () => {
+      expect(
+        redactRequestBody(
+          '/home/library/content/AbCdEfGhIjKlMnOp',
+          JSON.stringify(['realKeyId1234', 'steam', '$undefined'])
+        )
+      ).toBe(JSON.stringify(['REDACTED', 'REDACTED', '$undefined']))
     })
 
     it('rewrites key values, emails and account names in JSON, plain or escaped inside a string', () => {

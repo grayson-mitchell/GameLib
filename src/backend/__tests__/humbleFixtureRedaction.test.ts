@@ -438,6 +438,25 @@ describe('Phase 94 Humble fixture redaction scan', () => {
       ).toEqual(['gamekey field'])
     })
 
+    it('a planted real order address, /home/library/content/<id>, fails in a target and in a flight body, the redacted form passes', () => {
+      expect(
+        findViolations('"/home/library/content/AbCdEfGhIjKlMnOp"')
+      ).toEqual(['gamekey in a path'])
+      expect(
+        findViolations('1:{"p":"/home/library/content/AbCdEfGhIjKlMnOp"}')
+      ).toEqual(['gamekey in a path'])
+      // A first segment redacted but the id left behind is still a leak.
+      expect(
+        findViolations('"/home/library/REDACTED/AbCdEfGhIjKlMnOp"')
+      ).toEqual(['gamekey in a path'])
+      expect(findViolations('"/home/library/content/REDACTED"')).toEqual([
+        'gamekey in a path'
+      ])
+      expect(findViolations('"/home/library/REDACTED"')).toEqual([])
+      expect(findViolations('"/home/library/REDACTED?x=1"')).toEqual([])
+      expect(findViolations('"/home/library"')).toEqual([])
+    })
+
     it('a planted key value fails, REDACTED, empty and non-strings do not', () => {
       expect(
         findViolations('{"redeemed_key_val": "AAAAA-BBBBB-CCCCC"}')

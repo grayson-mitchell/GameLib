@@ -549,6 +549,126 @@ describe('the HAR converter, against a synthetic HAR', () => {
   })
 })
 
+describe('the real order page address, /home/library/content/<id> (observed in the operator HAR 2026-12-03)', () => {
+  const REAL_ID = 'AbCdEfGhIjKlMnOpQr'
+  const REAL_ID_2 = 'StUvWxYzAbCdEfGhIj'
+
+  function realAddressHar(): unknown {
+    const orderUrl = `${HOST}/home/library/content/${REAL_ID}`
+    return {
+      log: {
+        version: '1.2',
+        creator: { name: 'planted', version: '0' },
+        entries: [
+          entry({
+            method: 'GET',
+            url: orderUrl,
+            headers: [
+              { name: 'accept', value: 'text/html' },
+              {
+                name: 'referer',
+                value: `${HOST}/home/library/content/${REAL_ID_2}`
+              }
+            ],
+            responseHeaders: [{ name: 'content-type', value: 'text/html' }],
+            content: {
+              mimeType: 'text/html',
+              size: 10,
+              text: `<script src="/_next/static/chunks/aaa.js"></script><a href="/home/library/content/${REAL_ID}">order</a>`
+            }
+          }),
+          entry({
+            method: 'GET',
+            url: `${orderUrl}?_rsc=1abcd`,
+            content: { mimeType: 'text/x-component', size: 4, text: '0:{}' }
+          }),
+          ...[1, 2, 3].map((n) =>
+            entry({
+              method: 'POST',
+              url: orderUrl,
+              headers: [{ name: 'next-action', value: `${n}`.repeat(42) }],
+              postData: {
+                mimeType: 'text/plain;charset=UTF-8',
+                text: JSON.stringify([KEY_ID_1, 'steam', '$undefined'])
+              },
+              content: {
+                mimeType: 'text/x-component',
+                size: 4,
+                text: `1:{"keyFormatted":"${KEY_FORMATTED}"}`
+              }
+            })
+          )
+        ]
+      }
+    }
+  }
+
+  it('a planted order page at the real address is classified as the order page, its _rsc fetch and its POSTs are dropped', () => {
+    const conversion = convertHar(realAddressHar(), { literals })
+    expect(
+      conversion.exchanges.map((e) => `${e.request.method} ${e.request.target}`)
+    ).toEqual(['GET /home/library/REDACTED'])
+    expect(conversion.counts).toEqual({
+      libraryPosts: 0,
+      orderPages: 1,
+      chunks: 0
+    })
+    // The RSC fetch and the three server-action POSTs: counted among the dropped, never recorded.
+    expect(conversion.dropped.otherKind).toBe(4)
+    const written = everyWrittenByte(conversion)
+    expect(written).not.toContain(REAL_ID)
+    expect(written).not.toContain(REAL_ID_2)
+    expect(written).not.toContain(KEY_FORMATTED)
+    expect(written).not.toContain(KEY_ID_1)
+    // The order page's headers and body are redacted by the same path rule.
+    const [exchange] = conversion.exchanges
+    expect(JSON.stringify(exchange?.request.headers)).toContain(
+      '/home/library/REDACTED'
+    )
+  })
+
+  it('a planted real order address in text is redacted to /home/library/REDACTED, whatever its depth', () => {
+    const har = {
+      log: {
+        entries: [
+          entry({
+            method: 'GET',
+            url: `${HOST}/home/library/content/${REAL_ID}`,
+            content: {
+              mimeType: 'text/html',
+              size: 10,
+              text:
+                `<script src="/_next/static/chunks/aaa.js"></script>` +
+                `<a href="/home/library/content/${REAL_ID}">x</a>`
+            }
+          }),
+          entry({
+            method: 'POST',
+            url: `${HOST}/home/library`,
+            headers: [{ name: 'next-action', value: 'a'.repeat(42) }],
+            postData: {
+              mimeType: 'text/plain;charset=UTF-8',
+              text: '[]'
+            },
+            content: {
+              mimeType: 'text/x-component',
+              size: 10,
+              text: `1:{"path":"/home/library/content/${REAL_ID}","other":"/home/library/${REAL_ID_2}"}\n`
+            }
+          })
+        ]
+      }
+    }
+    const conversion = convertHar(har, { literals })
+    const written = everyWrittenByte(conversion)
+    expect(written).not.toContain(REAL_ID)
+    expect(written).not.toContain(REAL_ID_2)
+    expect(written).toContain('/home/library/REDACTED')
+    expect(written).not.toContain('/home/library/REDACTED/')
+    expect(written).not.toContain('content/')
+  })
+})
+
 describe('normalizeSyncCase', () => {
   const sync = (profileRoot: string): string => {
     const dir = join(profileRoot, 'sync')
