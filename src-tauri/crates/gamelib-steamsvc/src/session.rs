@@ -86,7 +86,6 @@ impl AcquireRefusal {
 
     /// The refusal the CM facade reported. A word this policy does not know is `client-not-ready`, the word the
     /// TS gave a refusal with no field.
-    #[allow(dead_code)] // read by the rejected-logon branch (the next task)
     fn from_wire(word: &str) -> AcquireRefusal {
         match word {
             "shutting-down" => AcquireRefusal::ShuttingDown,
@@ -116,7 +115,6 @@ impl LogonFailure {
         }
     }
 
-    #[allow(dead_code)] // read by the rejected-logon branch (the next task)
     fn is_credential_refusal(&self) -> bool {
         is_credential_refusal(&self.message, self.eresult)
     }
@@ -300,7 +298,13 @@ impl SessionPolicy {
             }
         };
         if reply["ok"].as_bool() != Some(true) {
-            return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
+            let refusal = reply["refusal"]
+                .as_str()
+                .map_or(AcquireRefusal::ClientNotReady, AcquireRefusal::from_wire);
+            if refusal == AcquireRefusal::LogonRejected {
+                self.note_logon_rejected(&reply["logonFailure"], epoch_at_start);
+            }
+            return AcquireReply::Refused(refusal);
         }
         let (Some(lease_id), Some(steam_id)) = (
             reply["leaseId"]
@@ -336,6 +340,32 @@ impl SessionPolicy {
         })
     }
 
+    /// A refused logon that carries the CM's own account of why: remember it (`getLogonFailure`) and, when the CM
+    /// refused the CREDENTIAL itself, send the `expired` verdict under the epoch fence. A refusal with no detail
+    /// records nothing and judges nothing (golden `session--logon-rejected-without-detail`, recorded as it is).
+    fn note_logon_rejected(&self, detail: &Value, epoch_at_start: u64) {
+        let Some(detail) = detail.as_object() else {
+            return;
+        };
+        let failure = LogonFailure {
+            message: detail
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string(),
+            eresult: detail.get("eresult").and_then(Value::as_i64),
+        };
+        log::warn!(
+            "Steam: the CM rejected the stored-credential logon ({})",
+            failure.message
+        );
+        let credential = failure.is_credential_refusal();
+        locked(&self.state).logon_failure = Some(failure);
+        if credential {
+            self.report_verdict(Outcome::Expired, epoch_at_start);
+        }
+    }
+
     /// `buildClient`'s licence read. The outer `None` is a rejected call (the caller drops the lease); the
     /// inner `None` is a list the CM could not read, which stays unknown (C1/WR-05).
     async fn read_licenses(&self, lease_id: u32) -> Option<Option<Value>> {
@@ -360,6 +390,96 @@ impl SessionPolicy {
         if current == epoch_at_start {
             self.sink.changed(SignInChange::Verdict(outcome));
         }
+    }
+
+    /// `acquireOpen`: a lease on a session that is ALREADY open, or `None`. Never reads the token and never logs
+    /// on: launch-path callers reuse an install's session but can never open one.
+    pub async fn acquire_open(&self, reason: &str) -> Option<LeaseGrant> {
+        if self.is_shutting_down() {
+            return None;
+        }
+        let reply = self
+            .cm
+            .session_acquire_open(reason.to_string())
+            .await
+            .ok()?;
+        if reply["ok"].as_bool() != Some(true) {
+            return None;
+        }
+        let lease_id = reply["leaseId"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())?;
+        let steam_id = reply["steamId"].as_str()?.to_string();
+        locked(&self.state).held.insert(lease_id);
+        let Some(licenses) = self.read_licenses(lease_id).await else {
+            self.release(lease_id).await;
+            return None;
+        };
+        log::info!("[Steam] CM session reused mode=authenticated reason={reason}");
+        Some(LeaseGrant {
+            lease_id,
+            steam_id,
+            licenses,
+        })
+    }
+
+    /// `ensureConnected`: true when the CM session is open (or was opened). An open session repairs a stale
+    /// `credentialsMissing`; a closed one is opened through the policy path and the lease let go at once.
+    pub async fn ensure_connected(&self) -> bool {
+        if self.is_shutting_down() {
+            return false;
+        }
+        match self.cm.session_status().await {
+            Ok(status) if status["connected"].as_bool() == Some(true) => {
+                match self.cm.session_ensure_connected().await {
+                    Ok(reply) if reply["connected"].as_bool() == Some(true) => {
+                        if self.config.delete("credentialsMissing").is_err() {
+                            log::warn!("Steam: credentialsMissing could not be cleared");
+                        }
+                        return true;
+                    }
+                    Ok(_) => {}
+                    Err(_) => log::warn!("Steam: the Rust CM session check failed"),
+                }
+            }
+            Ok(_) => {}
+            Err(_) => log::warn!("Steam: the Rust CM session check failed"),
+        }
+        // Not connected: open the session through the policy path, then let the lease go.
+        match self.acquire("user-refresh").await {
+            AcquireReply::Granted(grant) => {
+                self.release(grant.lease_id).await;
+                true
+            }
+            AcquireReply::Refused(_) => false,
+        }
+    }
+
+    /// `SteamUser.sessionGeneration++` plus the rest of what a sign-out fences: bumps the generation (a logon
+    /// already in flight keeps no lease, T-90-21), moves the sign-in epoch (a verdict from before the sign-out
+    /// is stale, P-10) and forgets the last logon failure. Sign-out (90-11) calls it FIRST, before any await.
+    /// Leases already handed out stay releasable: the TS `logout` dropped its table, not the Rust session's
+    /// leases, and a later release still reached the CM.
+    pub fn sign_out_fence(&self) {
+        let mut st = locked(&self.state);
+        st.generation += 1;
+        st.epoch += 1;
+        st.logon_failure = None;
+    }
+
+    /// `noteSignInSucceeded`'s epoch bump: a verdict from a logon that began before the sign-in is stale
+    /// (T-49-10). Sign-in (90-11) calls it on success.
+    pub fn note_signed_in(&self) {
+        locked(&self.state).epoch += 1;
+    }
+
+    /// `getPersistedSteamId64`: `userData.steamId` when it is a string of decimal digits (a SteamID64), else
+    /// `None`. A number, an empty string and a name are all `None`.
+    pub fn persisted_steam_id64(&self) -> Option<String> {
+        let user_data = self.config.get("userData")?;
+        let steam_id = user_data.get("steamId")?.as_str()?;
+        (!steam_id.is_empty() && steam_id.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| steam_id.to_string())
     }
 
     /// `release(leaseId)`, idempotent: a lease this policy does not hold (never handed out, or already released)

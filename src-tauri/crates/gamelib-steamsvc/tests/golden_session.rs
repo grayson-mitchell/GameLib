@@ -26,48 +26,27 @@
 
 mod common;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::*;
-use gamelib_steamsvc::ports::{Clock, SignInChange};
+use gamelib_steamsvc::ports::{Clock, CmPort, ConfigPort, Outcome, SignInChange, SignInSink};
 use gamelib_steamsvc::session::{AcquireReply, LeaseGrant, SessionPolicy};
 use gamelib_steamsvc::token::CachedToken;
 use gamelib_steamsvc::trigger::AuthTriggerState;
 use serde_json::{json, Value};
 
-/// Cases whose behaviour is not implemented yet. Task 2 empties it.
-const PENDING: &[&str] = &[
-    "session--acquire-open-none",
-    "session--acquire-open-reuse",
-    "session--acquire-refused-without-refusal-field",
-    "session--acquire-rejects-client-not-ready",
-    "session--ensure-connected-closed-acquires",
-    "session--ensure-connected-closed-refused",
-    "session--ensure-connected-open",
-    "session--ensure-connected-status-rejects-acquires",
-    "session--licences-rejects-client-not-ready",
-    "session--licences-unreadable",
-    "session--logon-rejected-credential",
-    "session--logon-rejected-credential-by-name",
-    "session--logon-rejected-eresult-26",
-    "session--logon-rejected-eresult-27",
-    "session--logon-rejected-eresult-5",
-    "session--logon-rejected-eresult-63",
-    "session--logon-rejected-not-credential",
-    "session--logon-rejected-without-detail",
-    "session--no-lease-unknown",
-    "session--not-signed-in",
-    "session--shutdown-during-logon",
-    "session--shutting-down",
-    "session--signout-during-logon",
-    "session--token-absent-sets-credentials-missing",
-    "session--token-unreadable-timeout",
-    "session--two-leases-latest-wins",
-    "session--with-token-override",
-];
+/// Cases whose behaviour is not implemented yet: none.
+const PENDING: &[&str] = &[];
 
 /// The channels the lease client (the shim's) calls, not the policy.
 const SHIM_CHANNELS: &[&str] = &["steamcm_product_info"];
+
+/// Lets the other half of a `join!` run: enough yields for an acquire to reach its held logon.
+async fn settle() {
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+}
 
 struct PausedClock {
     start: tokio::time::Instant,
@@ -90,6 +69,60 @@ fn shape_lease(reply: &AcquireReply) -> Value {
     }
 }
 
+/// The sign-in probe owner, as `applySignInVerdict` is on the TypeScript side: it keeps every change and applies
+/// a verdict to the config document (`expired` latches `credentialsMissing`, `healthy` clears it, `unknown`
+/// writes nothing), so the document a step leaves is comparable to the recorded one. The policy only SENDS the
+/// verdict; this is the owner's half (the shell's, 90-14). The result label of each verdict is kept to compare
+/// with the recorded `applySignInVerdict` result.
+struct OwnerSink {
+    config: Arc<RecordingConfig>,
+    changes: Mutex<Vec<SignInChange>>,
+    results: Mutex<Vec<&'static str>>,
+}
+
+impl OwnerSink {
+    fn changes(&self) -> Vec<SignInChange> {
+        self.changes.lock().unwrap().clone()
+    }
+    fn results(&self) -> Vec<&'static str> {
+        self.results.lock().unwrap().clone()
+    }
+}
+
+impl SignInSink for OwnerSink {
+    fn changed(&self, change: SignInChange) {
+        self.changes.lock().unwrap().push(change);
+        let SignInChange::Verdict(outcome) = change else {
+            return;
+        };
+        let set = self.config.get("credentialsMissing").is_some();
+        let result = match (outcome, set) {
+            (Outcome::Unknown, _) => "unchanged",
+            (Outcome::Expired, true) | (Outcome::Healthy, false) => "unchanged",
+            (Outcome::Expired, false) => {
+                let _ = self
+                    .config
+                    .set("credentialsMissing", gamelib_store::json::Json::Bool(true));
+                "latched"
+            }
+            (Outcome::Healthy, true) => {
+                let _ = self.config.delete("credentialsMissing");
+                "cleared"
+            }
+        };
+        self.results.lock().unwrap().push(result);
+    }
+}
+
+/// The result labels of a step's recorded `applySignInVerdict` outcomes.
+fn expected_results(step: &Step) -> Vec<String> {
+    step.outcomes()
+        .iter()
+        .filter(|entry| entry["call"].as_str() == Some("applySignInVerdict"))
+        .map(|entry| entry["args"][3].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
 /// The sign-in changes a step's recorded outcomes stand for.
 fn expected_changes(step: &Step) -> Vec<SignInChange> {
     step.outcomes()
@@ -103,6 +136,10 @@ fn expected_changes(step: &Step) -> Vec<SignInChange> {
         .filter_map(outcome_to_change)
         .collect()
 }
+
+/// The token the oracle's `acquireAuthenticatedWithToken` case passes (a synthetic one; the recorded CM call
+/// carries it as `refreshToken`, so the scripted CM checks it).
+const OVERRIDE_TOKEN: &str = "fake-refresh-token-0002";
 
 /// A secret no reply, Debug line or log may hold: the synthetic token the keyring script answers with.
 const SYNTHETIC_TOKEN_MARK: &str = "fake-refresh-token";
@@ -124,9 +161,19 @@ async fn replay(case: &Case) -> Vec<String> {
         Arc::new(PausedClock { start }),
     ));
     let config = Arc::new(RecordingConfig::seeded(case.seed_config()));
-    let sink = Arc::new(RecordingSink::new());
+    let sink = Arc::new(OwnerSink {
+        config: config.clone(),
+        changes: Mutex::new(Vec::new()),
+        results: Mutex::new(Vec::new()),
+    });
     let trigger = Arc::new(AuthTriggerState::new());
-    let policy = SessionPolicy::new(cm.clone(), config.clone(), token, trigger, sink.clone());
+    let policy = SessionPolicy::new(
+        cm.clone(),
+        config.clone(),
+        token.clone(),
+        trigger.clone(),
+        sink.clone(),
+    );
 
     // The leases the scenario was granted and has not released, oldest first: the shim's lease table.
     let mut granted: Vec<LeaseGrant> = Vec::new();
@@ -134,6 +181,7 @@ async fn replay(case: &Case) -> Vec<String> {
     for (index, step) in case.steps().iter().enumerate() {
         let at = format!("{id} step {index} ({})", step.op());
         let changes_before = sink.changes().len();
+        let results_before = sink.results().len();
         let input = step.input();
         let reason = input["reason"]
             .as_str()
@@ -141,8 +189,41 @@ async fn replay(case: &Case) -> Vec<String> {
             .to_string();
 
         let result = match step.op() {
-            "acquireAuthenticated" => {
-                let reply = policy.acquire(&reason).await;
+            "acquireAuthenticated" | "acquireAuthenticatedWithToken" => {
+                let reply = if input["signOutWhileLogonPending"] == json!(true) {
+                    // The logon is held in flight while the sign-out (90-11's part, stood in for here in the
+                    // order golden/signout records) runs, then it finishes.
+                    let finish = cm.hold("steamcm_session_acquire");
+                    let acquire = policy.acquire(&reason);
+                    let sign_out = async {
+                        settle().await;
+                        policy.sign_out_fence();
+                        trigger.reset();
+                        let _ = cm.session_logout().await;
+                        token.clear().await;
+                        for key in ["isLoggedIn", "userData", "credentialsMissing"] {
+                            let _ = config.delete(key);
+                        }
+                        sink.changed(SignInChange::SignedOut);
+                        finish.notify_one();
+                    };
+                    tokio::join!(acquire, sign_out).0
+                } else if input["shutdownWhileLogonPending"] == json!(true) {
+                    let finish = cm.hold("steamcm_session_acquire");
+                    let acquire = policy.acquire(&reason);
+                    let shut_down = async {
+                        settle().await;
+                        policy.mark_shutting_down();
+                        finish.notify_one();
+                    };
+                    tokio::join!(acquire, shut_down).0
+                } else if step.op() == "acquireAuthenticatedWithToken" {
+                    policy
+                        .acquire_with_token(&reason, OVERRIDE_TOKEN.to_string())
+                        .await
+                } else {
+                    policy.acquire(&reason).await
+                };
                 let debug = format!("{reply:?}");
                 if debug.contains(SYNTHETIC_TOKEN_MARK) {
                     problems.push(format!("{at}: the reply's Debug output holds a token"));
@@ -152,6 +233,23 @@ async fn replay(case: &Case) -> Vec<String> {
                 }
                 shape_lease(&reply)
             }
+            "releaseForShutdown" => {
+                policy.mark_shutting_down();
+                json!({ "done": true })
+            }
+            "acquireOpenAuthenticated" => match policy.acquire_open(&reason).await {
+                None => json!({ "lease": null }),
+                Some(grant) => {
+                    let shape = json!({
+                        "lease": true,
+                        "steamId": grant.steam_id,
+                        "licenses": grant.licenses.clone().unwrap_or(Value::Null),
+                    });
+                    granted.push(grant);
+                    shape
+                }
+            },
+            "ensureConnected" => json!({ "connected": policy.ensure_connected().await }),
             "getLogonFailure" => {
                 json!({ "failure": policy.logon_failure().map(|f| f.to_wire()) })
             }
@@ -213,6 +311,13 @@ async fn replay(case: &Case) -> Vec<String> {
                 "{at}: the sign-in changes were {got:?}, the recording says {want:?}"
             ));
         }
+        let got_results = sink.results()[results_before..].to_vec();
+        if got_results != expected_results(step) {
+            problems.push(format!(
+                "{at}: the owner judged the verdicts {got_results:?}, the recording says {:?}",
+                expected_results(step)
+            ));
+        }
         let document = config.document();
         if document.as_ref() != step.config() {
             problems.push(format!(
@@ -261,4 +366,221 @@ fn every_pending_case_is_in_the_family() {
     for pending in PENDING {
         assert!(cases.iter().any(|c| c.id == *pending), "{pending}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The fences the goldens cannot reach: the Rust epoch (P-10), idempotent release, the persisted id
+// ---------------------------------------------------------------------------------------------
+
+const SEED: fn() -> Value = || {
+    json!({
+        "isLoggedIn": true,
+        "__internal__": { "gamelib": { "schemaVersion": 1 } },
+        "userData": { "username": "synthetic-user", "steamId": "76561190000000001" }
+    })
+};
+
+struct Rig {
+    policy: Arc<SessionPolicy>,
+    cm: Arc<ScriptedCm>,
+    source: Arc<ScriptedTokenSource>,
+    sink: Arc<RecordingSink>,
+}
+
+/// A policy over a scripted CM (`calls` are the recorded entries it must see) and a keyring that holds one
+/// token, read once.
+fn rig(calls: Vec<Value>, keyring_reads: usize) -> Rig {
+    let start = tokio::time::Instant::now();
+    let cm = Arc::new(ScriptedCm::new(calls));
+    let reads = (0..keyring_reads)
+        .map(|_| {
+            json!({ "op": "get", "slot": "steam-refresh-token", "atMs": 0, "reply": "fake-refresh-token-0009" })
+        })
+        .collect();
+    let source = Arc::new(ScriptedTokenSource::new(reads, start));
+    let token = Arc::new(CachedToken::new(
+        source.clone(),
+        Arc::new(PausedClock { start }),
+    ));
+    let config = Arc::new(RecordingConfig::seeded(Some(&SEED())));
+    let sink = Arc::new(RecordingSink::new());
+    let policy = Arc::new(SessionPolicy::new(
+        cm.clone(),
+        config,
+        token,
+        Arc::new(AuthTriggerState::new()),
+        sink.clone(),
+    ));
+    Rig {
+        policy,
+        cm,
+        source,
+        sink,
+    }
+}
+
+fn acquire_call(reply: Value) -> Value {
+    json!({
+        "channel": "steamcm_session_acquire",
+        "args": [{ "refreshToken": "fake-refresh-token-0009", "reason": "user-install", "logonId": 0 }],
+        "leg": "main",
+        "reply": reply
+    })
+}
+
+fn licences_call(lease: u32) -> Value {
+    json!({
+        "channel": "steamcm_licenses",
+        "args": [{ "leaseId": lease }],
+        "leg": "main",
+        "reply": { "ok": true, "result": [] }
+    })
+}
+
+fn release_call(lease: u32) -> Value {
+    json!({
+        "channel": "steamcm_session_release",
+        "args": [{ "leaseId": lease }],
+        "leg": "main",
+        "reply": { "ok": true }
+    })
+}
+
+fn rejected(kind: &str, eresult: i64) -> Value {
+    json!({ "ok": false, "refusal": "logon-rejected", "logonFailure": { "kind": kind, "eresult": eresult } })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_credential_verdict_is_sent_once_and_only_under_the_epoch_it_started_in() {
+    // Not stale: exactly one Verdict(Expired), and the failure is kept.
+    let fresh = rig(vec![acquire_call(rejected("AccessDenied", 15))], 1);
+    let reply = fresh.policy.acquire("user-install").await;
+    assert_eq!(
+        reply.to_wire(),
+        json!({ "ok": false, "refusal": "logon-rejected" })
+    );
+    assert_eq!(
+        fresh.sink.changes(),
+        vec![SignInChange::Verdict(Outcome::Expired)]
+    );
+    fresh.cm.finish().expect("the recorded calls were made");
+    fresh.source.finish().expect("one keyring read");
+
+    // A sign-in that completes while the logon is in flight moves the epoch: the verdict is stale and is not
+    // sent, but the refusal and the failure are still reported.
+    let stale = rig(vec![acquire_call(rejected("AccessDenied", 15))], 1);
+    let finish = stale.cm.hold("steamcm_session_acquire");
+    let acquire = stale.policy.acquire("user-install");
+    let sign_in = async {
+        settle().await;
+        stale.policy.note_signed_in();
+        finish.notify_one();
+    };
+    let (reply, ()) = tokio::join!(acquire, sign_in);
+    assert_eq!(
+        reply.to_wire(),
+        json!({ "ok": false, "refusal": "logon-rejected" })
+    );
+    assert!(
+        stale.sink.changes().is_empty(),
+        "a stale verdict is dropped"
+    );
+    assert!(stale.policy.logon_failure().is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_healthy_verdict_is_fenced_by_the_same_epoch() {
+    let stale = rig(
+        vec![
+            acquire_call(json!({ "ok": true, "leaseId": 1, "steamId": "76561190000000001" })),
+            licences_call(1),
+        ],
+        1,
+    );
+    let finish = stale.cm.hold("steamcm_session_acquire");
+    let acquire = stale.policy.acquire("user-install");
+    let sign_in = async {
+        settle().await;
+        stale.policy.note_signed_in();
+        finish.notify_one();
+    };
+    let (reply, ()) = tokio::join!(acquire, sign_in);
+    // A sign-in is not a sign-out: the lease is kept, the verdict is dropped.
+    assert!(reply.is_ok());
+    assert!(stale.sink.changes().is_empty());
+    assert_eq!(stale.policy.held_count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_release_is_idempotent_and_an_unknown_lease_makes_no_cm_call() {
+    let r = rig(
+        vec![
+            acquire_call(json!({ "ok": true, "leaseId": 4, "steamId": "76561190000000001" })),
+            licences_call(4),
+            release_call(4),
+        ],
+        1,
+    );
+    let reply = r.policy.acquire("user-install").await;
+    assert!(reply.is_ok());
+    assert_eq!(r.policy.held_count(), 1);
+    assert!(r.policy.release(4).await);
+    assert!(!r.policy.release(4).await, "the second release is a no-op");
+    assert!(
+        !r.policy.release(99).await,
+        "a lease never handed out is a no-op"
+    );
+    assert_eq!(r.policy.held_count(), 0);
+    r.cm.finish().expect("exactly one release reached the CM");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persisted_steam_id_is_a_numeric_string_or_nothing() {
+    for (user_data, want) in [
+        (
+            json!({ "steamId": "76561190000000001" }),
+            Some("76561190000000001"),
+        ),
+        (json!({ "steamId": "7656119x" }), None),
+        (json!({ "steamId": "" }), None),
+        (json!({ "steamId": 76561190000000001u64 }), None),
+        (json!({ "username": "no-id" }), None),
+    ] {
+        let start = tokio::time::Instant::now();
+        let seed = json!({ "isLoggedIn": true, "__internal__": { "gamelib": { "schemaVersion": 1 } }, "userData": user_data });
+        let policy = SessionPolicy::new(
+            Arc::new(ScriptedCm::new(Vec::new())),
+            Arc::new(RecordingConfig::seeded(Some(&seed))),
+            Arc::new(CachedToken::new(
+                Arc::new(ScriptedTokenSource::new(Vec::new(), start)),
+                Arc::new(PausedClock { start }),
+            )),
+            Arc::new(AuthTriggerState::new()),
+            Arc::new(RecordingSink::new()),
+        );
+        assert_eq!(policy.persisted_steam_id64().as_deref(), want, "{seed}");
+    }
+    // No userData at all.
+    let start = tokio::time::Instant::now();
+    let seed = json!({ "isLoggedIn": true, "__internal__": { "gamelib": { "schemaVersion": 1 } } });
+    let policy = SessionPolicy::new(
+        Arc::new(ScriptedCm::new(Vec::new())),
+        Arc::new(RecordingConfig::seeded(Some(&seed))),
+        Arc::new(CachedToken::new(
+            Arc::new(ScriptedTokenSource::new(Vec::new(), start)),
+            Arc::new(PausedClock { start }),
+        )),
+        Arc::new(AuthTriggerState::new()),
+        Arc::new(RecordingSink::new()),
+    );
+    assert_eq!(policy.persisted_steam_id64(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_out_forgets_the_logon_failure() {
+    let r = rig(vec![acquire_call(rejected("RateLimitExceeded", 84))], 1);
+    let _ = r.policy.acquire("user-install").await;
+    assert!(r.policy.logon_failure().is_some());
+    r.policy.sign_out_fence();
+    assert!(r.policy.logon_failure().is_none());
 }
