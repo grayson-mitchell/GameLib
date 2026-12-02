@@ -1059,7 +1059,9 @@ pub(crate) fn steam_start_qr(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFu
     })
 }
 
-/// The native `steamPollQR` handler: the window's poll of the live QR flow, `{status, username?, challengeUrl?}`.
+/// The native `steamPollQR` handler: the window's poll of the live QR flow, `{status, username?, challengeUrl?,
+/// approved?}`. `done` comes once, with the username, when the sign-in is committed; while its finalise runs the
+/// answer is `waiting` with `approved: true` (quick 261203-chx).
 pub(crate) fn steam_poll_qr(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         no_args("steamPollQR", &args)?;
@@ -1179,7 +1181,9 @@ fn decode_redeem(args: &[Value]) -> Result<RedeemPayload, String> {
         .map_err(|rejection| invalid_args(CHANNEL, rejection.paths(), rejection.codes()))
 }
 
-/// The native `steamPollCredential` handler: the window's poll of the credential flow.
+/// The native `steamPollCredential` handler: the window's poll of the credential flow, `{status, username?,
+/// approved?}`. `done` comes once, with the username, when the sign-in is committed; while its finalise runs the
+/// answer is `waiting` with `approved: true` (quick 261203-chx).
 pub(crate) fn steam_poll_credential(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         no_args("steamPollCredential", &args)?;

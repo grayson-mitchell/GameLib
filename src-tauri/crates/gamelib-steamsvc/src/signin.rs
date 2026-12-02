@@ -5,7 +5,8 @@
 //! The flows themselves are the CM client's (a Web API sign-in flow id the CM answers status for). What lives
 //! here is the state machine around them: the one live flow slot, the QR and credential session states the
 //! renderer polls, the finalise that turns a `done` flow into a signed-in account, and the sign-out. The renderer
-//! payloads ([`QrReply`], [`CredentialReply`], [`GuardReply`]) are the TypeScript's, unchanged (D-15).
+//! payloads ([`QrReply`], [`CredentialReply`], [`GuardReply`]) are the TypeScript's, unchanged (D-15), with one
+//! optional field added to the two poll replies: `approved` (quick 261203-chx, see the fence below).
 //!
 //! The finalise (Pitfall 4) is where a port loses behaviour silently, so each fence is a replayed golden case:
 //!
@@ -33,10 +34,18 @@
 //! - a failed start (QR or credentials, in every shape that answers `error`) leaves its state at `error`, unless
 //!   a newer start or a sign-out has taken over ([`SignIn::fail_attempt`]), so a poll after it answers `error`
 //!   and the next start begins from `waiting` (quick 261203-a4k; a documented delta from the recorded
-//!   TypeScript, which left the state at `waiting`).
+//!   TypeScript, which left the state at `waiting`);
+//! - a poll answers `done` only once the sign-in is committed and its finalise has settled, and always with the
+//!   username (quick 261203-chx; a documented delta from the recorded TypeScript, which answered `done` with no
+//!   username as soon as the flow was done, so a finalise that failed was heard as `done` and then `error`).
+//!   Until then it answers `waiting` with `approved: true`, and the session state stays `waiting`: only
+//!   [`SignIn::record_if_live`], after the finalise, moves it to `done` (with the username) or `error`. The window
+//!   needs the approval to be told: it stops its 110 s QR refresh (a newer start would supersede the sign-in that is
+//!   finishing) and shows that the sign-in is being completed.
 //!
-//! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
-//! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
+//! Background work (D-19): a poll that reads `done` answers at once (`waiting` with `approved`) and finalises in
+//! the background, as the TS did (the window polls on a 2 s interval that does not wait for the previous call). The
+//! background finalise and the
 //! fire-and-forget flow cancels run through `spawn_detached`: the call is issued in the caller's turn, the rest
 //! continues on the runtime holding a `gamelib_core::shutdown::global()` registrant for exactly as long as it is
 //! in flight, and it stops on the shutdown token. The 1 s settle wait holds one for its loop and stops on the
@@ -115,12 +124,15 @@ impl From<SessionStatus> for ReplyStatus {
     }
 }
 
-/// What `startQRLogin` and `pollQRLogin` answer: `{ status, username?, challengeUrl? }`.
+/// What `startQRLogin` and `pollQRLogin` answer: `{ status, username?, challengeUrl?, approved? }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QrReply {
     pub status: ReplyStatus,
     pub username: Option<String>,
     pub challenge_url: Option<String>,
+    /// Steam has accepted the sign-in and GameLib is finishing it; only ever set with `waiting`. The window keeps
+    /// polling: `done` follows with the username, or `error` (quick 261203-chx).
+    pub approved: bool,
 }
 
 impl QrReply {
@@ -129,10 +141,12 @@ impl QrReply {
             status,
             username: None,
             challenge_url: None,
+            approved: false,
         }
     }
 
-    /// The wire object; an absent field is omitted, as `undefined` is in the TypeScript's JSON.
+    /// The wire object; an absent field is omitted, as `undefined` is in the TypeScript's JSON. `approved` is
+    /// written only when it is set, so every other reply keeps its bytes.
     pub fn to_wire(&self) -> Value {
         let mut out = json!({ "status": self.status.as_str() });
         if let Some(username) = &self.username {
@@ -140,6 +154,9 @@ impl QrReply {
         }
         if let Some(url) = &self.challenge_url {
             out["challengeUrl"] = json!(url);
+        }
+        if self.approved {
+            out["approved"] = json!(true);
         }
         out
     }
@@ -167,13 +184,17 @@ impl GuardCodeType {
     }
 }
 
-/// What `startCredentialLogin` and `pollCredentialLogin` answer: `{ status, username?, canApprove?, codeType? }`.
+/// What `startCredentialLogin` and `pollCredentialLogin` answer: `{ status, username?, canApprove?, codeType?,
+/// approved? }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialReply {
     pub status: ReplyStatus,
     pub username: Option<String>,
     pub can_approve: Option<bool>,
     pub code_type: Option<GuardCodeType>,
+    /// Steam has accepted the sign-in and GameLib is finishing it; only ever set with `waiting`. The window keeps
+    /// polling: `done` follows with the username, or `error` (quick 261203-chx).
+    pub approved: bool,
 }
 
 impl CredentialReply {
@@ -183,6 +204,7 @@ impl CredentialReply {
             username: None,
             can_approve: None,
             code_type: None,
+            approved: false,
         }
     }
 
@@ -196,6 +218,9 @@ impl CredentialReply {
         }
         if let Some(code_type) = self.code_type {
             out["codeType"] = json!(code_type.as_str());
+        }
+        if self.approved {
+            out["approved"] = json!(true);
         }
         out
     }
@@ -304,7 +329,9 @@ impl SessionStatus {
     }
 }
 
-/// A QR or credential session state: a status and, once the finalise settled, the username.
+/// A QR or credential session state: a status and, once the finalise settled, the username. `done` is written only
+/// together with the username and only after the finalise (quick 261203-chx): while the finalise runs the state
+/// is still `waiting`, and a poll says `waiting` with `approved`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionState {
     pub status: SessionStatus,
@@ -395,7 +422,9 @@ impl Slot {
 struct State {
     session: Option<Arc<Slot>>,
     qr: SessionState,
-    /// The last status `poll_qr` LOGGED, so the poll loop logs only a change.
+    /// The last status `poll_qr` LOGGED, so the poll loop logs only a change. It records the flow's own word, as
+    /// the recordings do: a poll that answered `waiting` with `approved` logs `done` (the flow is done), and the
+    /// finalise's own log line says how it ended (quick 261203-chx).
     qr_last_logged: Option<SessionStatus>,
     cred: SessionState,
     sign_out_count: u64,
@@ -768,16 +797,20 @@ impl SignIn {
 
     /// `finalizeRustSignIn`: the memoised done-handling. The memo is stored on the slot at once; the work runs
     /// when a caller (the background owner, a settle wait) polls it.
-    fn finalize(self: &Arc<Self>, slot: &Arc<Slot>, done: Option<DoneInfo>) -> Finalize {
+    /// Also answers whether there was no finalise on the slot before this call, read in the same hold of the slot
+    /// lock that stores the memo: the first caller starts the background work, and nothing else keeps two polls
+    /// from both starting it now that a poll no longer flips the state (quick 261203-chx).
+    fn finalize(self: &Arc<Self>, slot: &Arc<Slot>, done: Option<DoneInfo>) -> (Finalize, bool) {
         let sign_outs = self.sign_out_count();
         let mut inner = slot.lock();
         if let Some(memo) = &inner.finalize {
-            return memo.clone();
+            return (memo.clone(), false);
         }
         let Some(done) = done else {
-            return futures_util::future::ready(Err(FinalizeError::Missing))
+            let missing = futures_util::future::ready(Err(FinalizeError::Missing))
                 .boxed()
                 .shared();
+            return (missing, true);
         };
         let this = Arc::clone(self);
         let live = Arc::clone(slot);
@@ -785,7 +818,7 @@ impl SignIn {
             .boxed()
             .shared();
         inner.finalize = Some(memo.clone());
-        memo
+        (memo, true)
     }
 
     async fn run_finalize(
@@ -899,8 +932,7 @@ impl SignIn {
         family: Family,
         what: &'static str,
     ) {
-        let owner = slot.lock().finalize.is_none();
-        let memo = self.finalize(slot, done);
+        let (memo, owner) = self.finalize(slot, done);
         if !owner {
             return;
         }
@@ -949,7 +981,8 @@ impl SignIn {
                         FlowRead::Status(FlowStatus::Done(info)) => Some(info),
                         _ => None,
                     };
-                    return match self.finalize(slot, done).await {
+                    let (memo, _) = self.finalize(slot, done);
+                    return match memo.await {
                         Ok(username) => {
                             self.record_if_live(
                                 slot,
@@ -1026,12 +1059,14 @@ impl SignIn {
             status: ReplyStatus::Done,
             username: None,
             challenge_url: Some(challenge_url),
+            approved: false,
         }
     }
 
-    /// `pollQRLogin`. A poll that reads `done` answers at once, with no username: the finalise runs in the
-    /// background and a later poll reads the username from the session state. A poll whose flow is no longer the
-    /// live one when its status read lands changes nothing and answers from the state (see the check below).
+    /// `pollQRLogin`. A poll that reads `done` answers at once, `waiting` with `approved`: the finalise runs in the
+    /// background, the state stays `waiting` while it runs, and a later poll reads `done` with the username from
+    /// the session state once it has settled (quick 261203-chx). A poll whose flow is no longer the live one when
+    /// its status read lands changes nothing and answers from the state (see the check below).
     pub async fn poll_qr(self: &Arc<Self>) -> QrReply {
         let (slot, known) = {
             let st = self.st();
@@ -1042,6 +1077,7 @@ impl SignIn {
                 status: ReplyStatus::Done,
                 username: state.username.clone(),
                 challenge_url: None,
+                approved: false,
             },
             other => QrReply::bare(other.into()),
         };
@@ -1074,12 +1110,18 @@ impl SignIn {
             FlowRead::Status(_) => None,
         };
         let out = if let Some(done) = done_branch {
-            // An overlapping poll may already have moved the state on (and the finalise may have settled).
             if st.qr.status == SessionStatus::Waiting {
-                st.qr = SessionState::new(SessionStatus::Done);
+                // The state is left `waiting`: it moves to `done`, with the username, only after the finalise. The
+                // finalise is started by the first poll to get here (see `finalize`).
                 finalise = Some(done);
+                QrReply {
+                    approved: true,
+                    ..QrReply::bare(ReplyStatus::Waiting)
+                }
+            } else {
+                // An overlapping poll's finalise has settled: answer what it recorded.
+                from_state(&st.qr)
             }
-            from_state(&st.qr)
         } else if let FlowRead::Status(FlowStatus::Error { reason, eresult }) = &read {
             log_flow_error("Steam QR session error", reason.as_deref(), *eresult);
             st.qr = SessionState::new(SessionStatus::Error);
@@ -1099,9 +1141,11 @@ impl SignIn {
             }
             out
         };
+        // The flow's own word: an approved poll logs `done`, as the recordings do.
         let out_status = match out.status {
             ReplyStatus::Done => SessionStatus::Done,
             ReplyStatus::Error => SessionStatus::Error,
+            _ if out.approved => SessionStatus::Done,
             _ => SessionStatus::Waiting,
         };
         if st.qr_last_logged != Some(out_status) {
@@ -1164,6 +1208,7 @@ impl SignIn {
                 username: None,
                 can_approve: Some(can_approve),
                 code_type,
+                approved: false,
             };
         }
         if can_approve {
@@ -1174,6 +1219,7 @@ impl SignIn {
                 username: None,
                 can_approve: Some(true),
                 code_type: None,
+                approved: false,
             };
         }
         let settled = self.wait_settle(&slot).await;
@@ -1182,11 +1228,13 @@ impl SignIn {
             username: settled.username,
             can_approve: None,
             code_type: None,
+            approved: false,
         }
     }
 
     /// `pollCredentialLogin`. Like [`SignIn::poll_qr`], a poll whose flow is no longer the live one when its
-    /// status read lands changes nothing and answers from the state (quick 261203-a4k).
+    /// status read lands changes nothing and answers from the state (quick 261203-a4k), and a poll that reads
+    /// `done` answers `waiting` with `approved` until the finalise has settled (quick 261203-chx).
     pub async fn poll_credentials(self: &Arc<Self>) -> CredentialReply {
         let (slot, known) = {
             let st = self.st();
@@ -1197,6 +1245,7 @@ impl SignIn {
             username: state.username.clone(),
             can_approve: None,
             code_type: None,
+            approved: false,
         };
         let Some(slot) = slot else {
             return from_state(&known);
@@ -1225,10 +1274,15 @@ impl SignIn {
                     _ => None,
                 };
                 if st.cred.status == SessionStatus::Waiting {
-                    st.cred = SessionState::new(SessionStatus::Done);
+                    // The state is left `waiting` until the finalise has settled (see `poll_qr`).
                     finalise = Some(done);
+                    CredentialReply {
+                        approved: true,
+                        ..CredentialReply::bare(ReplyStatus::Waiting)
+                    }
+                } else {
+                    from_state(&st.cred)
                 }
-                from_state(&st.cred)
             }
             FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
                 log_flow_error("Steam credential session error", reason.as_deref(), eresult);
@@ -1412,6 +1466,7 @@ mod tests {
                 username: None,
                 can_approve: Some(false),
                 code_type: Some(GuardCodeType::Email),
+                approved: false,
             }
             .to_wire(),
             json!({ "status": "guard_required", "canApprove": false, "codeType": "email" })

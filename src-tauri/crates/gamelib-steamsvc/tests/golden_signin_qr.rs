@@ -527,7 +527,7 @@ async fn the_token_is_written_before_the_persona_logon_that_carries_it() {
         .iter()
         .find(|c| c.id == "signin_qr--start-poll-done")
         .expect("the tracer case");
-    let run = replay(case).await;
+    let run = replay(&replayed_case(case, &cases)).await;
     assert!(run.problems.is_empty(), "{}", run.problems.join("\n"));
     let set = run
         .order

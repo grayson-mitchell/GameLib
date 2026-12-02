@@ -6914,14 +6914,14 @@
       "kind": "invoke",
       "owner": "native",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string }"
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, approved?: true }"
     },
     {
       "channel": "steamPollQR",
       "kind": "invoke",
       "owner": "native",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }"
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string, approved?: true }"
     },
     {
       "channel": "steamRemoveAllCopies",

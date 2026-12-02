@@ -2141,7 +2141,7 @@
       "kind": "invoke",
       "slice": "steamsvc",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }",
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string, approved?: true }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
     },
@@ -2149,7 +2149,7 @@
       "kind": "invoke",
       "slice": "steamsvc",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string }",
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, approved?: true }",
       "valid": [[]],
       "invalid": [[{}], ["x"]]
     },

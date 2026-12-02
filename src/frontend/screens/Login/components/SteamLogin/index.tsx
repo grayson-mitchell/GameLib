@@ -185,13 +185,16 @@ export default function SteamLogin({ dismiss }: Props) {
       // Stopped while this tick was in flight (sign-in finished on another
       // tick, guard submit, tab change, dialog closed): drop the result.
       if (gen !== credPollGenRef.current) return
-      if (poll.status === 'done' && poll.username) {
+      if (poll.status === 'done') {
+        // `done` means signed in, with the account's username.
         clearCredPollInterval()
         setStep('credentials-confirmed')
         await steamLogin({ status: 'done', username: poll.username })
         finishSignIn()
-      } else if (poll.status === 'done') {
-        // Authenticated but CM connect still in flight — keep polling for username.
+      } else if (poll.status === 'waiting' && poll.approved) {
+        // Steam accepted the sign-in and the app is finishing it (storing the token, the first
+        // logon). Show that and keep polling: `done` follows with the username, or `error`. The
+        // flow is over on Steam's side, so a code typed now would go nowhere.
         setStep('credentials-confirmed')
       } else if (poll.status === 'error') {
         // The flow is over (phone denied, timed out, status reads failing,
@@ -260,23 +263,21 @@ export default function SteamLogin({ dismiss }: Props) {
       if (gen !== qrPollGenRef.current) return
       // Steam rotates the QR challenge (~22 s): redraw so the user never scans a dead code.
       setChallengeUrl((current) => nextQrChallengeUrl(current, poll))
-      if (poll.status === 'done' && poll.username) {
-        // Username is populated — background CM connect has resolved.
-        // Finalize login and dismiss the overlay.
+      if (poll.status === 'done') {
+        // `done` means signed in, with the account's username. Finalize login and dismiss the
+        // overlay.
         clearPollInterval()
         clearQrRefreshTimer()
         setStep('qr-confirmed')
         await steamLogin({ status: 'done', username: poll.username })
         finishSignIn()
-      } else if (poll.status === 'done') {
-        // QR approved but username not yet populated — the background CM
-        // connect (connectingPromise) is still in-flight. Show the
-        // confirming UI state and keep polling. The connect always
-        // resolves within 15 s (worst case: 'Steam User' fallback),
-        // so a later poll will carry a username and finalize. Cannot re-hang.
-        // The flow is approved: the 110 s auto-refresh must not restart it
-        // now, or the window would poll the new flow and never see this
-        // sign-in's username.
+      } else if (poll.status === 'waiting' && poll.approved) {
+        // QR approved: the app is finishing the sign-in (storing the token, the first logon).
+        // Show the confirming UI state and keep polling: `done` follows with the username, or
+        // `error`, which starts a fresh code below.
+        // The flow is approved: the 110 s auto-refresh must not restart it now, or the window
+        // would poll the new flow and never see this sign-in's username (a newer start also
+        // supersedes the sign-in that is finishing).
         clearQrRefreshTimer()
         setStep('qr-confirmed')
       } else if (poll.status === 'error') {
