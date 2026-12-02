@@ -1268,7 +1268,7 @@ Plans:
   3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase
   4. Phase 90 closes on goldens and three-OS CI; no signed build checkpoint or live gate (D-03)
 
-**Plans:** 14/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
+**Plans:** 15/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
 
 Plans:
 **Wave 1**
@@ -1296,7 +1296,7 @@ Plans:
 - [x] 90-14-PLAN.md — shell installs the services: boot jobs in-process, steamsvc rustInvoke channels, sign-in frame, exit
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 90-15-PLAN.md — twelve Steam channels native; sidecar registrations and zod entries deleted; sign-in frame listener
+- [x] 90-15-PLAN.md — twelve Steam channels native; sidecar registrations and zod entries deleted; sign-in frame listener
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 90-16-PLAN.md — scheduled TS shim layer under steam/session/

@@ -20,3 +20,16 @@ Out-of-scope discoveries logged by executors (scope boundary: not fixed where fo
   90-15: 90-14 adds the shell-only `steamSignInChanged` send channel to `sidecarInternal.ts` (its schema and caller, as its plan requires),
   and the sidecar listener that registers it (`registerSteamSignInChangedListener`) is 90-15's. No frame is sent before a TS caller reaches a
   `steamsvc_*` channel, so nothing misbehaves; 90-15's verify runs this test and turns it green.
+  RESOLVED by 90-15 (`7432f0088`): the listener exists and the test is green.
+
+## Found by 90-15
+
+- `pnpm find-deadcode` (knip ratchet) reports three findings in files 90-15 did not touch: `GOLDEN_ROOT` and `RustScript` exported from
+  `src/backend/testUtils/steamServicesOracle/harness.ts` (no importer), and `RustSteamSvcChannel` in `src/common/types/sidecarTransport.ts`
+  (added by 90-14, no importer yet). Each is a later plan's consumer or a harness export to tag `@public` or delete; none was introduced by
+  a 90-15 change (no 90-15 edit removed an importer of any of them).
+- Unrelated `jest src/backend` failures on this machine, none touching a file 90-15 changed: `valveClient.test.ts` ("rejects a symlink
+  entry"), `iconGeometry.oracle.test.ts` (darwin `sips` probes), `humble/__tests__/oracle/realCapture.oracle.test.ts` (the untracked Humble
+  `recorded/real` capture, same cause as `humbleFixtureRedaction`), plus the two already listed above.
+- `steamSvcRedeem.oracle.test.ts` no longer carries its TypeScript runner (the handler and `validateInbound` entry it drove are gone);
+  to re-record the redeem goldens, restore the runner from the 90-04 commit.

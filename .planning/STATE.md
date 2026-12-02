@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-14-PLAN.md
-last_updated: "2026-12-02T08:47:38.144Z"
+stopped_at: Completed 90-15-PLAN.md
+last_updated: "2026-12-02T09:15:27.628Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: b9d7c2f7d1be6b3ace923f66d4d4f2b0574462c4
+state_head: 7432f008810db35ba7fe7f7f35375c14047e10dc
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 15 of 20
+Plan: 16 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -634,6 +634,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P12 | 13min | 2 tasks | 4 files |
 | Phase 90 P13 | 100 min | 3 tasks | 9 files |
 | Phase 90 P14 | 32 min | 3 tasks | 16 files |
+| Phase 90 P15 | 25min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -1456,6 +1457,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-13: RefreshDeps carries a Shutdown handle (the shell passes global().clone()); a Refresh reply with no games fails closed; a cancelled shutdown ends the run failed with no reconcile; OwnerPort::verify_flipped_native has no default and 90-14 must wrap the bare Owner
 - [Phase 90]: 90-14: ShellSignInSink sends the labels-only steamSignInChanged frame; the TS probe owner (listener in 90-15) latches and publishes, the Rust epoch has already fenced stale verdicts
 - [Phase 90]: 90-14: steamsvc_session_acquire and steamsvc_refresh get the finite 10-minute long rustInvoke ceiling (the steamcm pair is unbounded today, so the plan's as-today premise was wrong)
+- [Phase 90]: 90-15: the fire-and-forget sign-out lives in the crate (SignIn::sign_out_until_shutdown, registrant plus shutdown-token select) because the shell has no direct tokio dependency; logoutSteam is a send on the steamsvc slice, absent from the invoke map (G-30-01)
+- [Phase 90]: 90-15: native steamsvc channel decodes are hand-written, strict and bounded in steamsvc_dispatch.rs because nativeChannels.json emits no Args structs; a refusal names a zod path and code, never a value, and the password, guard code and key are in no Debug output
+- [Phase 90]: 90-15: steamSignInChanged is applied by registerSteamSignInChangedListener (deletedBy 94) with the epoch captured at receipt, record and publish only on latched or cleared; the P-13 no-live-run window opens here and closes at 90-18
+- [Phase 90]: 90-15: getSteamUserInfo answers null for a signed-out profile and the last native send removes the empty SteamAuthSync part (steamAuthSyncArgs) so the domain census and the index intersection agree
 
 ### Pending Todos
 
@@ -1818,8 +1823,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T08:47:31.123Z
-Stopped at: Completed 90-14-PLAN.md
+Last session: 2026-12-02T09:15:20.109Z
+Stopped at: Completed 90-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
