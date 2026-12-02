@@ -146,7 +146,8 @@ async fn run_step(rig: &Rig, step: &Step) -> Result<Value, String> {
         }
         "write" => {
             let token = input["token"].as_str().ok_or("write without a token")?;
-            rig.cached.write(token).await;
+            // The recording has no return value for a write; `token_source.rs` asserts what it answers.
+            let _ = rig.cached.write(token).await;
             Ok(Value::Null)
         }
         "clear" => {

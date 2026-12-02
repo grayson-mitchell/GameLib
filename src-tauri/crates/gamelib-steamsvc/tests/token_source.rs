@@ -287,7 +287,11 @@ async fn a_read_whose_first_caller_was_cancelled_is_driven_by_the_next_reader() 
 #[tokio::test]
 async fn write_then_read_makes_no_source_read() {
     let rig = rig(vec![]);
-    rig.cached.write(OTHER).await;
+    assert_eq!(
+        rig.cached.write(OTHER).await,
+        Ok(()),
+        "the source confirmed it"
+    );
     assert_eq!(rig.source.writes.load(Ordering::SeqCst), 1);
     assert_eq!(
         rig.cached.read("test").await,
@@ -300,7 +304,7 @@ async fn write_then_read_makes_no_source_read() {
 async fn a_write_drops_the_failure_memo() {
     let rig = rig(vec![Err(TokenFailure::Timeout)]);
     let _ = rig.cached.read("test").await;
-    rig.cached.write(TOKEN).await;
+    assert_eq!(rig.cached.write(TOKEN).await, Ok(()));
     assert_eq!(rig.cached.read("test").await, present());
     assert_eq!(rig.source.reads(), 1);
 }
@@ -310,7 +314,11 @@ async fn a_failed_write_leaves_the_slot_invalidated_not_guessed() {
     let rig = rig(vec![]);
     let _ = rig.cached.read("test").await;
     *locked(&rig.source.write_result) = Err(TokenFailure::Unavailable);
-    rig.cached.write(OTHER).await;
+    assert_eq!(
+        rig.cached.write(OTHER).await,
+        Err(TokenFailure::Unavailable),
+        "the source's own failure reaches the caller"
+    );
     assert_eq!(rig.cached.read("test").await, present());
     assert_eq!(rig.source.reads(), 2, "the cache was dropped, not replaced");
 }
@@ -360,7 +368,7 @@ async fn a_write_invalidates_before_the_source_call_not_after() {
     assert_eq!(rig.cached.read("test").await, present());
     assert_eq!(rig.source.reads(), 2, "the stale cache was already gone");
     let _ = release.send(());
-    write.await.unwrap();
+    assert_eq!(write.await.unwrap(), Ok(()));
 }
 
 #[tokio::test]

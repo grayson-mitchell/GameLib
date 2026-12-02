@@ -449,14 +449,15 @@ impl Harness {
 }
 
 /// The token-store notices a case's recording stands for, derived from its keyring entries: a rejected `delete` is
-/// one `NotRemoved`, and a case with no rejected delete has none (quick 261203-a4l). The three golden replays
-/// assert the sink heard exactly these at the end of each case.
+/// one `NotRemoved`, a rejected `set` is one `NotSaved`, and a case with neither has none (quick 261203-a4l). The
+/// three golden replays assert the sink heard exactly these at the end of each case.
 pub fn expected_notices(case: &Case) -> Vec<TokenNotice> {
     case.keyring_calls()
         .iter()
         .filter(|entry| entry.get("reject").is_some())
         .filter_map(|entry| match entry["op"].as_str() {
             Some("delete") => Some(TokenNotice::NotRemoved),
+            Some("set") => Some(TokenNotice::NotSaved),
             _ => None,
         })
         .collect()
