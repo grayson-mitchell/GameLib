@@ -209,6 +209,102 @@ fn other_manifests_ignores_non_manifest_files() {
     );
 }
 
+/// A manifest as raw text, for the shapes `write_app_manifest` refuses. `appid_line` is the whole
+/// line (or empty), so a missing key and an empty value are both writable.
+fn put_raw_manifest(sa: &Path, file_name: &str, appid_line: &str, installdir: &str) {
+    fs::create_dir_all(sa).unwrap();
+    fs::write(
+        sa.join(file_name),
+        format!(
+            "\"AppState\"\n{{\n{appid_line}\t\"installdir\"\t\t\"{installdir}\"\n\t\"StateFlags\"\t\t\"4\"\n}}\n"
+        ),
+    )
+    .unwrap();
+}
+
+/// Todo 2026-12-03-steam-conflict-scan-skips-a-sibling-manifest-with-no-appid: a sibling that names
+/// the folder but not an app may be anything, so it is the unknown conflict (once, however many),
+/// and an uninstall keeps the folder.
+#[test]
+fn sibling_without_an_appid_in_the_same_folder_is_an_unknown_conflict() {
+    for appid_line in ["", "\t\"appid\"\t\t\"\"\n"] {
+        let tmp = TempDir::new().unwrap();
+        let (r, sa) = native(&tmp);
+        put(&sa, &manifest("63000", "Hoard", "4"));
+        put_raw_manifest(&sa, "appmanifest_11.acf", appid_line, "Hoard");
+        put_raw_manifest(&sa, "appmanifest_12.acf", appid_line, "Hoard");
+        let d = game_dir(&sa, "Hoard");
+        assert_eq!(
+            find_other_manifests_with_installdir(&sa.to_string_lossy(), "Hoard", "63000"),
+            vec![UNKNOWN_CONFLICT.to_string()],
+            "appid line {appid_line:?}"
+        );
+        assert_eq!(
+            remove_copy(&r, "63000", AcfSource::Native),
+            RemoveCopyResult::Removed {
+                source: AcfSource::Native,
+                manifest_only: true,
+                bridge_bottle: None
+            },
+            "appid line {appid_line:?}"
+        );
+        assert!(d.join("game.bin").exists(), "appid line {appid_line:?}");
+        assert!(!sa.join("appmanifest_63000.acf").exists());
+        assert!(sa.join("appmanifest_11.acf").exists());
+        assert!(sa.join("appmanifest_12.acf").exists());
+    }
+}
+
+/// The control: a sibling without an appid that names another folder says nothing about this one.
+#[test]
+fn sibling_without_an_appid_in_another_folder_is_not_a_conflict() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    put_raw_manifest(&sa, "appmanifest_11.acf", "", "Hoard2");
+    let d = game_dir(&sa, "Hoard");
+    assert!(
+        find_other_manifests_with_installdir(&sa.to_string_lossy(), "Hoard", "63000").is_empty()
+    );
+    assert_eq!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Removed {
+            source: AcfSource::Native,
+            manifest_only: false,
+            bridge_bottle: None
+        }
+    );
+    assert!(!d.exists());
+}
+
+/// A second file that carries the app's own id describes the app being removed, so its folder is
+/// the right one to delete: skipped on purpose, and pinned here.
+#[test]
+fn second_manifest_with_the_apps_own_id_is_not_a_conflict() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    put_raw_manifest(
+        &sa,
+        "appmanifest_63000 - Copy.acf",
+        "\t\"appid\"\t\t\"63000\"\n",
+        "Hoard",
+    );
+    let d = game_dir(&sa, "Hoard");
+    assert!(
+        find_other_manifests_with_installdir(&sa.to_string_lossy(), "Hoard", "63000").is_empty()
+    );
+    assert_eq!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Removed {
+            source: AcfSource::Native,
+            manifest_only: false,
+            bridge_bottle: None
+        }
+    );
+    assert!(!d.exists());
+}
+
 // scanDownloadingAppIds
 
 #[test]

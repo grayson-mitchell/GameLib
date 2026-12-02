@@ -14,7 +14,8 @@
 //! delete error is a `Refused` with `delete_failed` where the TS threw, and its caller treats the
 //! two alike. The conflict scan also counts two spellings of one folder (case and Unicode form on
 //! macOS and Windows, and any two names the disk resolves to one directory) and a sibling folder
-//! it could not look up, where the TS compared names exactly; it still over-reports rather than
+//! it could not look up, and a sibling that names the folder but carries no appid, where the TS
+//! compared names exactly and dropped that sibling; it still over-reports rather than
 //! under-reports.
 
 use std::path::{Component, Path, PathBuf};
@@ -98,6 +99,12 @@ pub fn enumerate_copies(roots: &PollRoots, app_id: &str) -> Vec<SteamInstallCopy
 /// (`NotFound`, which on Windows also covers a dangling junction or a missing drive) is no
 /// conflict; any other lookup failure is one. Over-reporting only downgrades the removal to
 /// manifest-only, the safe direction.
+///
+/// A sibling in this folder that does not say which app it is (no `appid`, or an empty one) counts
+/// as the unknown conflict, listed once however many there are. Two things are skipped on purpose:
+/// a second file that carries the app's own id (it describes the app being removed, so its folder
+/// is the right one to delete), and a manifest with no `installdir` key (it names no folder, so it
+/// is no evidence about this one).
 pub fn find_other_manifests_with_installdir(
     steamapps_dir: &str,
     installdir_segment: &str,
@@ -136,9 +143,15 @@ pub fn find_other_manifests_with_installdir(
         }) {
             continue;
         }
-        let appid = rec.record.appid.clone().unwrap_or_default();
-        if !appid.is_empty() && appid != self_app_id {
-            conflicting.push(appid);
+        // A sibling that names this folder but does not say which app it is may be any app, so it
+        // is the unknown conflict. The own-id test comes first: a second file that carries this
+        // app's own id describes the app being removed and is no conflict.
+        let appid = match rec.record.appid.as_deref() {
+            Some(id) if !id.is_empty() => id,
+            _ => UNKNOWN_CONFLICT,
+        };
+        if appid != self_app_id && !conflicting.iter().any(|c| c == appid) {
+            conflicting.push(appid.to_string());
         }
     }
     conflicting
