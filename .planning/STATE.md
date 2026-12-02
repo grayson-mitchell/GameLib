@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-12-PLAN.md
-last_updated: "2026-12-02T06:29:48.004Z"
+stopped_at: Completed 90-13-PLAN.md
+last_updated: "2026-12-02T08:12:02.502Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: de751fd1d43fc0e1640c6007231bc2826d2399ea
+state_head: d673e865f424b9aefa757347214ce453fa8440bd
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 13 of 20
+Plan: 14 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -632,6 +632,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P10 | 19min | 3 tasks | 7 files |
 | Phase 90 P11 | 21min | 3 tasks | 12 files |
 | Phase 90 P12 | 13min | 2 tasks | 4 files |
+| Phase 90 P13 | 100 min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1451,6 +1452,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-11: the config comparison treats a file holding only __internal__ as an absent one (the TS store writes the file on a no-op delete, the Rust store does not)
 - [Phase 90]: 90-12: RedeemPayload has no serde Deserialize (serde errors quote the offending value, a key leak); the boundary is hand-written validate and from_untrusted naming paths and codes only
 - [Phase 90]: 90-12: an ambiguous redeem is released then verified by a licence diff on a second lease, never resent; port error text is never logged
+- [Phase 90]: 90-13: RefreshDeps carries a Shutdown handle (the shell passes global().clone()); a Refresh reply with no games fails closed; a cancelled shutdown ends the run failed with no reconcile; OwnerPort::verify_flipped_native has no default and 90-14 must wrap the bare Owner
 
 ### Pending Todos
 
@@ -1812,8 +1814,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T06:29:41.298Z
-Stopped at: Completed 90-12-PLAN.md
+Last session: 2026-12-02T08:11:55.303Z
+Stopped at: Completed 90-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
