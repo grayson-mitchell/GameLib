@@ -1,0 +1,382 @@
+//! The install mover on a real temp tree (91-16, D-30): the one destructive file operation GameLib itself performs in
+//! this port, proved against real files, a real symlink and, when it is installed, the system `rsync`.
+//!
+//! Every test builds its tree under a `FakeHome` (a fresh 0700 profile, never the operator's) and moves it with the
+//! production [`LaunchMover`], the spawn-async port (`gamelib-proc` Helper children) and `gamelib-safety`. What it
+//! proves:
+//!
+//! - a move leaves the files at the destination and the old folder gone, and a symlink that pointed outside the
+//!   install keeps its target (the delete never follows a link);
+//! - the safety delete unlinks a symlink inside the old folder and leaves what it pointed at, a directory included;
+//! - a request naming a path outside its trust root, one that is, or holds, the destination, or one that nests
+//!   another install is refused and nothing is deleted;
+//! - a delete the safety check refuses leaves the old folder and the move is still done, with one fixed warning.
+//!
+//! When `rsync` is absent the move runs the `mv -f` branch and that is asserted instead; a rsync-only test prints
+//! why it is skipped. A child is the system's `rsync` or `mv`, so the file is unix only.
+#![cfg(unix)]
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use common::Rig;
+use gamelib_engine::ctx::Platform;
+use gamelib_engine::testing::RecordingLog;
+use gamelib_launch::move_install::{
+    move_on_unix, removal_request, Known, LaunchMover, MoveInput, MoveOutcome, MoveSink,
+    MoveSpawner, Outcome, Reason, RemovalGuard, Tri,
+};
+use gamelib_log::{Level, Prefix};
+use gamelib_proc::SpecProcRunner;
+use gamelib_testutil::{make_dir_link, require_link, LinkKind};
+use serde_json::Value;
+
+#[derive(Default)]
+struct Recorded {
+    logs: Mutex<Vec<(Level, Prefix, String)>>,
+    progress: Mutex<Vec<Value>>,
+}
+
+impl MoveSink for Recorded {
+    fn log(&self, level: Level, prefix: Prefix, text: &str) {
+        self.logs
+            .lock()
+            .unwrap()
+            .push((level, prefix, text.to_string()));
+    }
+    fn progress(&self, payload: Value) {
+        self.progress.lock().unwrap().push(payload);
+    }
+}
+
+fn mover(rig: &Rig) -> LaunchMover {
+    LaunchMover::new(Arc::new(rig.launch_ctx(
+        Platform::Linux,
+        Arc::new(SpecProcRunner),
+        Arc::new(RecordingLog::new()),
+    )))
+}
+
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    common::runtime().block_on(f)
+}
+
+/// Whether the system has an `rsync` (a short synchronous probe, as the spawn convention allows).
+fn has_rsync() -> bool {
+    std::process::Command::new("rsync")
+        .arg("--version")
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
+}
+
+/// An install: files, a nested folder, and a symlink to a file that lives outside it.
+struct Tree {
+    old: PathBuf,
+    new_base: PathBuf,
+    outside_file: PathBuf,
+}
+
+fn build_tree(rig: &Rig) -> Tree {
+    let root = rig.root();
+    let old = root.join("Games").join("Oracle");
+    fs::create_dir_all(old.join("data").join("nested")).unwrap();
+    fs::write(old.join("Game.sh"), "#!/bin/sh\n").unwrap();
+    fs::write(old.join("data").join("pak0.bin"), vec![7u8; 4096]).unwrap();
+    fs::write(old.join("data").join("nested").join("deep.txt"), "deep\n").unwrap();
+    let outside = root.join("Elsewhere");
+    fs::create_dir_all(&outside).unwrap();
+    let outside_file = outside.join("secret.txt");
+    fs::write(&outside_file, "not part of the install\n").unwrap();
+    std::os::unix::fs::symlink(&outside_file, old.join("outside-link")).unwrap();
+    let new_base = root.join("Moved");
+    fs::create_dir_all(&new_base).unwrap();
+    Tree {
+        old,
+        new_base,
+        outside_file,
+    }
+}
+
+fn guard(rig: &Rig, others: Vec<Known>) -> RemovalGuard {
+    RemovalGuard {
+        self_key: "legendary:oracle".to_string(),
+        known_installs: Some(others),
+        protected_roots: vec![rig.root().to_string_lossy().into_owned()],
+        trust_root: None,
+    }
+}
+
+fn input<'a>(tree: &'a Tree, guard: &'a RemovalGuard) -> MoveInput<'a> {
+    MoveInput {
+        app_name: "oracle",
+        runner: "legendary",
+        title: "Oracle",
+        install_path: tree.old.to_str(),
+        new_install_path: tree.new_base.to_str().unwrap(),
+        guard,
+    }
+}
+
+fn warnings(sink: &Recorded) -> Vec<String> {
+    sink.logs
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(level, _, _)| *level == Level::Warning)
+        .map(|(_, _, text)| text.clone())
+        .collect()
+}
+
+/// A real move: the files land at the destination, the old folder is gone, and the symlink's target is untouched.
+#[test]
+fn a_real_move_leaves_the_files_at_the_destination_and_the_old_folder_gone() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    // A sibling install the delete must not touch, and the known list says so.
+    let other = rig.root().join("Games").join("Other");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("keep.txt"), "another game\n").unwrap();
+    let guard = guard(
+        &rig,
+        vec![Known {
+            key: "legendary:other".into(),
+            path: other.to_string_lossy().into_owned(),
+        }],
+    );
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded.clone();
+    let mover = mover(&rig);
+
+    let got = block_on(move_on_unix(&mover, &sink, &input(&tree, &guard))).unwrap();
+
+    let destination = tree.new_base.join("Oracle");
+    assert_eq!(
+        got,
+        MoveOutcome::Done {
+            install_path: destination.to_string_lossy().into_owned()
+        }
+    );
+    // The destination holds the install.
+    assert_eq!(
+        fs::read(destination.join("data").join("pak0.bin")).unwrap(),
+        vec![7u8; 4096]
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("data").join("nested").join("deep.txt")).unwrap(),
+        "deep\n"
+    );
+    assert!(destination.join("Game.sh").is_file());
+    // The old folder is gone.
+    assert!(!tree.old.exists(), "the old install folder is still there");
+    // What the symlink pointed at survives, and so does the other game.
+    assert_eq!(
+        fs::read_to_string(&tree.outside_file).unwrap(),
+        "not part of the install\n"
+    );
+    assert!(other.join("keep.txt").is_file());
+    // The folder the user chose is still there, and nothing above it was touched.
+    assert!(tree.new_base.is_dir());
+    assert!(rig.root().join("Games").is_dir());
+    assert!(warnings(&recorded).is_empty(), "{:?}", warnings(&recorded));
+    if has_rsync() {
+        // rsync reported its progress as it went.
+        assert!(!recorded.progress.lock().unwrap().is_empty());
+    } else {
+        eprintln!("rsync is absent: the mv -f branch ran and was asserted instead");
+    }
+}
+
+/// The safety delete over a folder that still holds a symlink (to a directory and to a file): the links are unlinked
+/// and what they point at is left (D-15).
+#[test]
+fn the_safety_delete_unlinks_a_symlink_inside_the_old_folder_and_never_follows_it() {
+    let rig = Rig::new();
+    let old = rig.root().join("Games").join("Oracle");
+    fs::create_dir_all(old.join("data")).unwrap();
+    fs::write(old.join("data").join("pak0.bin"), "x").unwrap();
+    let outside_dir = rig.root().join("OutsideDir");
+    fs::create_dir_all(&outside_dir).unwrap();
+    fs::write(outside_dir.join("precious.txt"), "precious\n").unwrap();
+    let dir_link = old.join("dir-link");
+    if !require_link(
+        make_dir_link(&outside_dir, &dir_link, LinkKind::Symlink),
+        "a symlink to a directory",
+        std::env::var_os("CI").is_some(),
+    ) {
+        return;
+    }
+    let outside_file = rig.root().join("outside.txt");
+    fs::write(&outside_file, "outside\n").unwrap();
+    std::os::unix::fs::symlink(&outside_file, old.join("file-link")).unwrap();
+
+    let guard = guard(&rig, Vec::new());
+    let request = removal_request(
+        &guard,
+        "oracle",
+        old.to_str().unwrap(),
+        rig.root().join("Moved").join("Oracle").to_str().unwrap(),
+        rig.root().join("Moved").to_str().unwrap(),
+    );
+    let mover = mover(&rig);
+    let check = block_on(mover.check_removal(&request));
+    assert_eq!(check.overall, Tri::Yes, "{check:?}");
+    let removed = block_on(mover.remove_tree(&request));
+    assert_eq!(removed.outcome, Outcome::Removed, "{removed:?}");
+
+    assert!(!old.exists(), "the old folder is still there");
+    assert_eq!(
+        fs::read_to_string(outside_dir.join("precious.txt")).unwrap(),
+        "precious\n",
+        "the delete followed a directory link"
+    );
+    assert_eq!(fs::read_to_string(&outside_file).unwrap(), "outside\n");
+}
+
+/// A target the guard must refuse: nothing is deleted, whatever the reason.
+fn refuses(rig: &Rig, guard: &RemovalGuard, target: &Path, want: Reason) {
+    let request = removal_request(
+        guard,
+        "oracle",
+        target.to_str().unwrap(),
+        rig.root().join("Moved").join("Oracle").to_str().unwrap(),
+        rig.root().join("Moved").to_str().unwrap(),
+    );
+    let mover = mover(rig);
+    let check = block_on(mover.check_removal(&request));
+    assert_eq!(check.overall, Tri::No, "{check:?}");
+    assert_eq!(check.items[0].reason, want, "{check:?}");
+    let removed = block_on(mover.remove_tree(&request));
+    assert_eq!(removed.outcome, Outcome::Refused, "{removed:?}");
+    assert!(target.exists(), "a refused delete removed {target:?}");
+}
+
+/// A request naming a path outside the old install's trust root, a path that is the destination or holds it, one that
+/// nests another install and the home folder itself are each refused with their reason, and nothing is deleted.
+#[test]
+fn a_request_outside_its_trust_root_or_over_something_protected_is_refused() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+
+    // Outside the trust root the caller names.
+    let mut rooted = guard(&rig, Vec::new());
+    rooted.trust_root = Some(rig.root().join("Games").to_string_lossy().into_owned());
+    refuses(
+        &rig,
+        &rooted,
+        tree.outside_file.parent().unwrap(),
+        Reason::OutsideTrustRoot,
+    );
+    refuses(
+        &rig,
+        &rooted,
+        &rig.root().join("Games"),
+        Reason::IsTrustRoot,
+    );
+
+    // The home folder (a protected root) and the folder the user chose (its destination's parent).
+    let plain = guard(&rig, Vec::new());
+    refuses(&rig, &plain, rig.root(), Reason::IsProtectedRoot);
+    refuses(&rig, &plain, &tree.new_base, Reason::IsProtectedRoot);
+
+    // An install that nests another install.
+    let nested = guard(
+        &rig,
+        vec![Known {
+            key: "legendary:inner".into(),
+            path: tree.old.join("data").to_string_lossy().into_owned(),
+        }],
+    );
+    refuses(&rig, &nested, &tree.old, Reason::NestedKnownInstall);
+
+    // A path that is not absolute, and a list of installs that could not be read.
+    let relative = removal_request(&plain, "oracle", "Games/Oracle", "/x/Oracle", "/x");
+    let mover = mover(&rig);
+    let check = block_on(mover.check_removal(&relative));
+    assert_eq!(check.overall, Tri::No, "{check:?}");
+    let mut unreadable = guard(&rig, Vec::new());
+    unreadable.known_installs = None;
+    let request = removal_request(
+        &unreadable,
+        "oracle",
+        tree.old.to_str().unwrap(),
+        "/x/Oracle",
+        "/x",
+    );
+    let check = block_on(mover.check_removal(&request));
+    assert_eq!(check.overall, Tri::Unknown, "{check:?}");
+    let removed = block_on(mover.remove_tree(&request));
+    assert_eq!(removed.outcome, Outcome::Refused, "{removed:?}");
+    assert!(tree.old.join("Game.sh").is_file());
+}
+
+/// A move whose delete the guard refuses is still done (the files are at the destination), the old folder stays, and
+/// the log carries the one fixed warning with the reason category.
+#[test]
+fn a_refused_delete_after_a_real_move_leaves_the_old_folder_with_one_warning() {
+    if !has_rsync() {
+        eprintln!(
+            "SKIPPED: rsync is absent, and a refused delete only happens after an rsync move"
+        );
+        return;
+    }
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    // Another install is recorded inside this one: the delete would take its files too.
+    let guard = guard(
+        &rig,
+        vec![Known {
+            key: "legendary:inner".into(),
+            path: tree.old.join("data").to_string_lossy().into_owned(),
+        }],
+    );
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded.clone();
+    let mover = mover(&rig);
+
+    let got = block_on(move_on_unix(&mover, &sink, &input(&tree, &guard))).unwrap();
+
+    let destination = tree.new_base.join("Oracle");
+    assert_eq!(
+        got,
+        MoveOutcome::Done {
+            install_path: destination.to_string_lossy().into_owned()
+        }
+    );
+    assert!(destination.join("Game.sh").is_file());
+    // `--remove-source-files` took the files; the folder skeleton is what the refused delete left.
+    assert!(tree.old.is_dir(), "the refused delete removed the folder");
+    assert_eq!(
+        warnings(&recorded),
+        ["Left the old install folder in place: nested-known-install"]
+    );
+    // What the symlink pointed at survives.
+    assert!(tree.outside_file.is_file());
+}
+
+/// With a move that failed the old folder is never asked about: a chosen "folder" that is a regular file makes rsync
+/// (and `mv`) fail.
+#[test]
+fn a_move_that_failed_keeps_the_old_folder() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    fs::remove_dir_all(&tree.new_base).unwrap();
+    fs::write(&tree.new_base, "a file, not a folder\n").unwrap();
+    let guard = guard(&rig, Vec::new());
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded.clone();
+    let mover = mover(&rig);
+
+    let got = block_on(move_on_unix(&mover, &sink, &input(&tree, &guard))).unwrap();
+
+    assert!(
+        matches!(got, MoveOutcome::Error { .. }),
+        "a move into a path that is a file was {got:?}"
+    );
+    assert!(tree.old.join("Game.sh").is_file());
+    assert!(tree.old.join("data").join("pak0.bin").is_file());
+    assert!(tree.outside_file.is_file());
+}
