@@ -14,8 +14,12 @@
  * Shapes:
  * - shim: one returned typed `requestRustInvoke(RUST_STEAMSVC_*)` call (the 86 shape rule).
  * - listener: a `register*` helper that installs a shell-frame listener; some other non-test file must call it.
- * - survivor: TS that stays only because a later phase's TS calls it: an export, or a member of an exported interface
- *   (`member: true`), whose file and name must exist, with `why` and the `usedBy` files that name it, exactly.
+ * - survivor: TS that stays only because a later phase's TS calls it: an export, or a name that is not an export value
+ *   (`member: true`: a member of an exported interface, or the interface itself), whose file and name must exist, with
+ *   `why` and the `usedBy` files that name it. An export is named by exactly its `usedBy`. A member is checked only for
+ *   naming: its word is shared with every other class (`getClient`, `isLoggedIn`), so each `usedBy` file must name it
+ *   but others may. A survivor no file calls yet carries `wiredIn` (the plan that wires it) instead of `usedBy`, and no
+ *   other file may name it until that plan lands and drops `wiredIn`.
  * - relocated: a type or helper moved out of a file SC3 deletes by name (`from`), so its importers keep compiling
  *   until they port.
  *
@@ -51,7 +55,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 const BACKEND_FILES_FLOOR = 400
-const SESSION_DIR = 'src/backend/storeManagers/steam/session'
+const STEAM_DIR = 'src/backend/storeManagers/steam'
+const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [SESSION_DIR] as const
 const CHANNEL_PREFIXES = ['RUST_STEAMSVC_'] as const
@@ -74,8 +79,10 @@ interface ScheduleRow {
   member?: boolean
   /** Why it survives, for a survivor or a relocated row. */
   why?: string
-  /** Survivors: the repo-relative non-test files (other than `file`) that name this export, exactly. */
+  /** Survivors: the repo-relative non-test files (other than `file`) that name this export, exactly (a member: each names it). */
   usedBy?: readonly string[]
+  /** Survivors no file calls yet: the plan that wires it. `usedBy` stays empty, and no file names it, until that plan drops this. */
+  wiredIn?: string
   /** Relocated: the repo-relative file SC3 deletes that the type or helper moved out of. */
   from?: string
   /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
@@ -93,6 +100,70 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/signInFrames.ts`,
     why: 'the sign-in-probe-state row flips at 94 (82 table, A7): the Rust sign-in changes reach the TS probe state through one ordered frame until its owner ports',
     deletedBy: 94
+  },
+  // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
+  {
+    shape: 'shim',
+    name: 'steamsvcSessionAcquire',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_SESSION_ACQUIRE',
+    why: 'one lease acquire; the token never crosses (T-90-49). Last caller is the bridge install (gameInstallBridge.ts, 95); the 90.1 depot and install files and library/refresh.ts (90-18) leave first',
+    usedBy: [`${SESSION_DIR}/sessionShim.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'createSteamSessionShim',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    why: 'builds the SteamSessionShim that ManagerDeps.steamUser holds once 90-17 retypes it; the bridge (95 to 97) is the last TS to hold a lease, and the shim object goes with the last of them',
+    wiredIn: '90-17',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'SteamSessionShim',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'the interface the sidecar boot and every later-phase Steam TS types the session as (the slot name steamUser is kept, the class is gone); deleted with its factory',
+    wiredIn: '90-17',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'acquireAuthenticated',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the 90.1 depot and install files and the bridge install (gameInstallBridge.ts, 95), which is last',
+    usedBy: [
+      `${STEAM_DIR}/depot/plan.ts`,
+      `${STEAM_DIR}/depot/sharedRedist.ts`,
+      `${STEAM_DIR}/depotRust/install.ts`,
+      `${STEAM_DIR}/depotRust/secondary.ts`,
+      `${STEAM_DIR}/depotRust/updateEstimate.ts`,
+      `${STEAM_DIR}/depotRust/verify.ts`,
+      `${STEAM_DIR}/gameInstall.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/gameInstallDepot.ts`
+    ],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'getClient',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'the live client over the latest held lease (79 C1/CR-01); its one surviving caller is the depot plan (depot/plan.ts, 90.1)',
+    usedBy: [`${STEAM_DIR}/depot/plan.ts`],
+    deletedBy: 90.1
+  },
+  {
+    shape: 'survivor',
+    name: 'getLogonFailure',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'the credential refusal the last acquire ended with; its only caller is library/refresh.ts, deleted in 90-18 (the Refresh is Rust), so this goes with it in Phase 90',
+    usedBy: [`${STEAM_DIR}/library/refresh.ts`],
+    deletedBy: 90
   }
 ]
 
@@ -126,6 +197,8 @@ function scheduledKeys(schedule: readonly ScheduleRow[]): string[] {
   const keys = new Set<string>()
   for (const row of schedule) {
     if (row.shape === 'survivor' && !inShimDir(row.file)) continue
+    // A member is not an export value, so discovery cannot find it: existenceProblems checks it instead.
+    if (row.member) continue
     keys.add(key(row.file, row.name))
     for (const w of row.wiring ?? []) keys.add(key(row.file, w))
     for (const c of row.companions ?? []) keys.add(key(row.file, c))
@@ -249,7 +322,10 @@ function listenerProblems(
     : [`${label}: no other file calls ${row.name}(`]
 }
 
-/** Why a survivor row is not complete: it says why, names its users, and the users name it exactly. */
+/**
+ * Why a survivor row is not complete: it says why and names its users, and the users name it (an export exactly, a
+ * member each). A `wiredIn` survivor has no users yet: its `usedBy` is empty and no other file may name it.
+ */
 function survivorProblems(
   files: readonly StrippedFile[],
   row: ScheduleRow
@@ -258,9 +334,27 @@ function survivorProblems(
   const problems: string[] = []
   if ((row.why ?? '').length === 0) problems.push(`${label}: no why`)
   const usedBy = [...(row.usedBy ?? [])].sort()
-  if (usedBy.length === 0) problems.push(`${label}: no usedBy`)
   const actual = namedBy(files, row)
-  if (usedBy.join('\n') !== actual.join('\n')) {
+  if (row.wiredIn !== undefined) {
+    if (usedBy.length > 0) {
+      problems.push(
+        `${label}: wiredIn '${row.wiredIn}' but usedBy is not empty`
+      )
+    }
+    if (actual.length > 0) {
+      problems.push(
+        `${label}: wiredIn '${row.wiredIn}' but named by [${actual.join(', ')}]`
+      )
+    }
+    return problems
+  }
+  if (usedBy.length === 0) problems.push(`${label}: no usedBy`)
+  if (row.member) {
+    const silent = usedBy.filter((f) => !actual.includes(f))
+    if (silent.length > 0) {
+      problems.push(`${label}: usedBy [${silent.join(', ')}] do not name it`)
+    }
+  } else if (usedBy.join('\n') !== actual.join('\n')) {
     problems.push(
       `${label}: usedBy [${usedBy.join(', ')}] but named by [${actual.join(', ')}]`
     )
@@ -586,6 +680,48 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
         survivorProblems(files, { ...ok, usedBy: ['src/backend/b.ts'] })
       ).toHaveLength(1)
       expect(survivorProblems(files, { ...ok, usedBy: [] }).length).toBe(2)
+    })
+
+    it('a member survivor needs each usedBy file to name it, and a wiredIn survivor must be named by no file', () => {
+      const files = [
+        planted('src/backend/a.ts', 'steamUser.getClient()'),
+        planted('src/backend/b.ts', 'const g = 1'),
+        planted('src/backend/c.ts', 'other.getClient()')
+      ]
+      const member = row({
+        name: 'getClient',
+        member: true,
+        why: 'shares its word with every other class',
+        usedBy: ['src/backend/a.ts']
+      })
+      // c.ts names it too, which a member allows: only a usedBy file that does not name it fails.
+      expect(survivorProblems(files, member)).toEqual([])
+      expect(
+        survivorProblems(files, { ...member, usedBy: ['src/backend/b.ts'] })
+      ).toHaveLength(1)
+      expect(survivorProblems(files, { ...member, usedBy: [] })).toHaveLength(1)
+
+      const pending = row({
+        name: 'createShim',
+        why: 'wired by the boot step',
+        wiredIn: '90-17'
+      })
+      expect(
+        survivorProblems([planted('src/backend/b.ts', 'const g = 1')], pending)
+      ).toEqual([])
+      // Once a file names it the row must drop wiredIn and say who uses it, and a usedBy beside wiredIn is refused.
+      expect(
+        survivorProblems([planted('src/backend/a.ts', 'createShim()')], pending)
+      ).toHaveLength(1)
+      expect(
+        survivorProblems([], { ...pending, usedBy: ['src/backend/a.ts'] })
+      ).toHaveLength(1)
+    })
+
+    it('a member survivor inside the session directory is not a discoverable key', () => {
+      expect(scheduledKeys([row({ name: 'getClient', member: true })])).toEqual(
+        []
+      )
     })
 
     it('a relocated row with no from, or no why, fails with one problem each', () => {
