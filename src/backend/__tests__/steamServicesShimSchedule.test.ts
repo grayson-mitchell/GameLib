@@ -19,7 +19,7 @@
  *   `why` and the `usedBy` files that name it. An export is named by exactly its `usedBy`. A member is checked only for
  *   naming: its word is shared with every other class (`getClient`, `isLoggedIn`), so each `usedBy` file must name it
  *   but others may. A survivor no file calls yet carries `wiredIn` (the plan that wires it) instead of `usedBy`, and no
- *   other file may name it until that plan lands and drops `wiredIn`.
+ *   other file may name an export until that plan lands and drops `wiredIn` (a member's word is shared, so it is exempt).
  * - relocated: a type or helper moved out of a file SC3 deletes by name (`from`), so its importers keep compiling
  *   until they port.
  *
@@ -81,7 +81,7 @@ interface ScheduleRow {
   why?: string
   /** Survivors: the repo-relative non-test files (other than `file`) that name this export, exactly (a member: each names it). */
   usedBy?: readonly string[]
-  /** Survivors no file calls yet: the plan that wires it. `usedBy` stays empty, and no file names it, until that plan drops this. */
+  /** Survivors no file calls yet: the plan that wires it. `usedBy` stays empty, and no file names an export, until that plan drops this. */
   wiredIn?: string
   /** Relocated: the repo-relative file SC3 deletes that the type or helper moved out of. */
   from?: string
@@ -164,6 +164,149 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the credential refusal the last acquire ended with; its only caller is library/refresh.ts, deleted in 90-18 (the Refresh is Rust), so this goes with it in Phase 90',
     usedBy: [`${STEAM_DIR}/library/refresh.ts`],
     deletedBy: 90
+  },
+  // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
+  // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
+  {
+    shape: 'shim',
+    name: 'steamsvcSessionAcquireOpen',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_SESSION_ACQUIRE_OPEN',
+    why: 'a lease on an already-open session, never opening one. Callers are launchTarget.ts, installLocation.ts, optInDlc.ts, depot/sharedRedist.ts (90.1, 90.2) and the bridge DRM files and originalRestore.ts through the steamUser option (95 to 97); the bridge is last',
+    usedBy: [`${SESSION_DIR}/sessionShim.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'shim',
+    name: 'steamsvcProbeCredential',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_PROBE_CREDENTIAL',
+    why: 'the boot sign-in probe verdict; the probe pass (signInProbe/pass.ts) owns the sign-in probe state until Phase 94',
+    usedBy: [`${SESSION_DIR}/sessionShim.ts`],
+    deletedBy: 94
+  },
+  {
+    shape: 'shim',
+    name: 'steamsvcEnsureClientReady',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_ENSURE_CLIENT_READY',
+    why: 'the install-time native-client gate. Its callers are gameInstall.ts and gameInstallDepot.ts, both 90.1 (90-17 wires them)',
+    deletedBy: 90.1
+  },
+  {
+    shape: 'shim',
+    name: 'steamsvcNoteAuthTrigger',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_NOTE_AUTH_TRIGGER',
+    why: 'notes a deliberate Steam trigger (game page, install, play). Its callers are the launch and game-page TS, 90.2 (90-18 wires them)',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steamsvcNoteRefreshTrigger',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_NOTE_REFRESH_TRIGGER',
+    why: 'notes the trigger a refreshLibrary dispatch implies and arms its one-shot logon grant. The cross-store refreshLibrary fan-out is the last caller and leaves with the shell cutover (98); 90-18 wires it',
+    deletedBy: 98
+  },
+  {
+    shape: 'shim',
+    name: 'steamsvcRefresh',
+    file: `${SESSION_DIR}/steamsvcShims.ts`,
+    channel: 'RUST_STEAMSVC_REFRESH',
+    why: 'one whole Steam Refresh in Rust, reached through the manager shim (P-02). The cross-store refreshLibrary fan-out is its last caller and leaves with the shell cutover (98); 90-18 wires it',
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'acquireOpenAuthenticated',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'one steamsvc_session_acquire_open; the launch-path and DLC files reuse an install session and never open one. The bridge DRM files and originalRestore.ts reach it through DownloadSteamDepotsOpts[steamUser] (95 to 97), which is last',
+    usedBy: [
+      `${STEAM_DIR}/bridge/launchTarget.ts`,
+      `${STEAM_DIR}/depot/sharedRedist.ts`,
+      `${STEAM_DIR}/installLocation.ts`,
+      `${STEAM_DIR}/optInDlc.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'getPersistedSteamId64',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'the config mirror userData.steamId, which stays until 96 (R2). Every caller is a 90.1 depot or install file (library/refresh.ts, also a caller today, goes in 90-18)',
+    usedBy: [
+      `${STEAM_DIR}/depot/plan.ts`,
+      `${STEAM_DIR}/depotRust/install.ts`,
+      `${STEAM_DIR}/depotRust/secondary.ts`,
+      `${STEAM_DIR}/depotRust/verify.ts`,
+      `${STEAM_DIR}/library/resume.ts`
+    ],
+    deletedBy: 90.1
+  },
+  {
+    shape: 'survivor',
+    name: 'isLoggedIn',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'the config mirror isLoggedIn, read synchronously. The last callers are the Humble files and the sign-in probe pass, which flip at 94 (the sign-in probe state, 82 table)',
+    usedBy: [
+      'src/backend/humble/library.ts',
+      'src/backend/signInProbe/pass.ts',
+      `${STEAM_DIR}/library/index.ts`
+    ],
+    deletedBy: 94
+  },
+  {
+    shape: 'survivor',
+    name: 'probeCredentialPresence',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'the steamsvc_probe_credential shim, for the boot sign-in probe pass, which flips at 94',
+    usedBy: ['src/backend/signInProbe/pass.ts'],
+    deletedBy: 94
+  },
+  {
+    shape: 'survivor',
+    name: 'dropLeases',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the lease table goes with the shim object (97), when the last TS that holds a lease does',
+    wiredIn: '90-17',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'releaseForShutdown',
+    file: `${SESSION_DIR}/sessionShim.ts`,
+    member: true,
+    why: 'stdin EOF: drops the leases with no IPC (the shell owns the teardown). The sidecar bootstrap calls it through stdinEofRelease; it goes with the shim object (97)',
+    usedBy: ['src/backend/sidecar/bootstrap.ts'],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'createAnonymousPicsSource',
+    file: `${SESSION_DIR}/anonPics.ts`,
+    why: 'the anonymous PICS view over steamcm_anon_product_info that ManagerDeps.anonymousClient becomes once 90-17 retypes it; its readers are the depot and metadata TS, the last of which is the bridge (97)',
+    wiredIn: '90-17',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'isPublicOnlyEntry',
+    file: `${SESSION_DIR}/anonPics.ts`,
+    why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, which 90-17 deletes (its callers then import it from anonPics.ts). The bridge launch target is the last reader (97)',
+    usedBy: [
+      `${STEAM_DIR}/anonymousClient.ts`,
+      `${STEAM_DIR}/bridge/launchTarget.ts`,
+      `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
+      `${STEAM_DIR}/installLocation.ts`,
+      `${STEAM_DIR}/optInDlc.ts`
+    ],
+    deletedBy: 97
   }
 ]
 
@@ -341,7 +484,7 @@ function survivorProblems(
         `${label}: wiredIn '${row.wiredIn}' but usedBy is not empty`
       )
     }
-    if (actual.length > 0) {
+    if (actual.length > 0 && !row.member) {
       problems.push(
         `${label}: wiredIn '${row.wiredIn}' but named by [${actual.join(', ')}]`
       )
@@ -716,6 +859,13 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       expect(
         survivorProblems([], { ...pending, usedBy: ['src/backend/a.ts'] })
       ).toHaveLength(1)
+      // A member's word is shared with other classes, so another file naming it does not fail a wiredIn member.
+      expect(
+        survivorProblems([planted('src/backend/a.ts', 'x.createShim()')], {
+          ...pending,
+          member: true
+        })
+      ).toEqual([])
     })
 
     it('a member survivor inside the session directory is not a discoverable key', () => {
