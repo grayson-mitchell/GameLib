@@ -8,7 +8,10 @@
 //!     directory is `<dir>/tools`, legendary's config lives under `<dir>/legendaryConfig/legendary`) and
 //!     print the JSON result. `<json-args>` is a JSON array of the op's arguments. An op error prints on
 //!     stderr and exits 2. `--home <dir>` is the operator's home directory the ops see (default
-//!     `<dir>/home`: the real profile is never read).
+//!     `<dir>/home`: the real profile is never read). An op that runs legendary (the runner ops) is
+//!     handed the runner host as its trailing argument, built here from this process's environment with the
+//!     home and config variables pointed at the fake profile (the crate never reads the environment); pass
+//!     the op's own arguments only. To run a stand-in binary, set `altLegendaryBin` in `<dir>/config.json`.
 //! anything else: usage on stderr (exit 64); bad input (arguments that are not a JSON array) exits 2.
 
 use std::path::PathBuf;
@@ -25,6 +28,51 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_store::host::StoreHost;
 use gamelib_wine::ctx::WineCtx;
+
+/// The ops that run legendary: their last argument is the runner host, appended by this front end (the shell
+/// appends it for the app channels).
+const RUNNER_OPS: &[&str] = &[
+    "legendary_get_install_info",
+    "legendary_list_updateable",
+    "legendary_refresh",
+];
+
+/// The variables that name a profile (the two-profile rule: the CLI's default is the fake one).
+const PROFILE_VARIABLES: &[&str] = &[
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+];
+
+/// The runner host: the environment a legendary child inherits and the `PATH`, with `HOME` and `USERPROFILE` set
+/// to the fake home and the other profile variables dropped, so a run never sees the operator's real profile.
+fn runner_host(home: &std::path::Path) -> serde_json::Value {
+    let mut env = serde_json::Map::new();
+    for (key, value) in std::env::vars_os() {
+        let key = key.to_string_lossy().into_owned();
+        if PROFILE_VARIABLES.contains(&key.as_str()) {
+            continue;
+        }
+        env.insert(
+            key,
+            serde_json::Value::String(value.to_string_lossy().into_owned()),
+        );
+    }
+    let home_text = home.to_string_lossy().into_owned();
+    for key in ["HOME", "USERPROFILE"] {
+        env.insert(
+            key.to_string(),
+            serde_json::Value::String(home_text.clone()),
+        );
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    serde_json::json!({ "env": env, "path": path })
+}
 
 const USAGE: &str = "usage: gamelib-legendary-cli ops\n       gamelib-legendary-cli op <name> <json-args> --user-data <dir> [--home <dir>] [--public <dir>]";
 
@@ -89,7 +137,7 @@ fn run_op(args: &[String]) {
         usage()
     };
     let user_data = PathBuf::from(flag(rest, "--user-data"));
-    let op_args: Vec<serde_json::Value> = match serde_json::from_str(json_args) {
+    let mut op_args: Vec<serde_json::Value> = match serde_json::from_str(json_args) {
         Ok(serde_json::Value::Array(items)) => items,
         _ => bad("<json-args> must be a JSON array"),
     };
@@ -97,6 +145,9 @@ fn run_op(args: &[String]) {
         Some(dir) => PathBuf::from(dir),
         None => user_data.join("home"),
     };
+    if RUNNER_OPS.contains(&name.as_str()) {
+        op_args.push(runner_host(&home));
+    }
     let bundled = opt_flag(rest, "--public").map(|dir| PathBuf::from(dir).join("fixes"));
     // Fails closed: a headless run answers `no-relay` and never posts to the deployed relay.
     let relay_url = gamelib_knownfix::report::RELAY_URL_PENDING_SENTINEL;
@@ -125,7 +176,7 @@ fn run_op(args: &[String]) {
         EnginePaths {
             app_folder: user_data.clone(),
             tools_path: tools_path.clone(),
-            user_home: home,
+            user_home: home.clone(),
             temp: user_data.join("temp"),
             user_data: user_data.clone(),
         },

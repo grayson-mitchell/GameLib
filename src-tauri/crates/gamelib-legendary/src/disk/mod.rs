@@ -8,6 +8,7 @@
 //! it (a property read of `undefined` or `null` is an exception, a read of anything else is `undefined`). The
 //! helpers below are those few JavaScript semantics, so the modules read like the TS they port.
 
+pub mod assets;
 pub mod installed;
 pub mod metadata;
 pub mod third_party;

@@ -57,6 +57,8 @@ gamelib-testutil = { path = "../gamelib-testutil" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-wine = { path = "../gamelib-wine" }
 tempfile = "3"
+# The stub tests' fake status page implements the engine's `Fetch` seam, whose download takes a cancel token.
+tokio-util = "0.7"
 
 [lints.clippy]
 dbg_macro = "deny"

@@ -15,12 +15,19 @@
 //! - a file named `.json` in the metadata folder adds the empty app name, and `dotted.app.name.json` adds
 //!   `dotted.app.name` (`library--loadgamesinaccount--filenames`).
 
-use gamelib_log::Level;
+use std::sync::Arc;
+
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::NullSink;
+use gamelib_log::{Level, Prefix};
 use gamelib_store::json::{Json, Obj};
 use gamelib_store::table::row_for_key;
 
+use crate::command::LegendaryCommand;
 use crate::ctx::{LegendaryCtx, LibraryState};
 use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
+use crate::runner::{run_legendary, RunError, RunOptions, SeamFuture};
+use crate::stores;
 
 /// `loadGamesInAccount`: the app name of every `metadata/*.json` into `allGames`.
 ///
@@ -368,6 +375,226 @@ pub fn launch_options(ctx: &LegendaryCtx, app_name: &str) -> Result<Vec<Json>, L
         options.push(Json::Obj(option));
     }
     Ok(options)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The reads that run legendary: install info, refresh and the update check
+// ---------------------------------------------------------------------------------------------------------
+
+/// The fixed leaf the TS error chain ends in where the JS engine worded it (`SyntaxError: <engine text>` for output
+/// that is not JSON, `TypeError: ...` for JSON `null`): Rust names the category only (Prohibition 1, recorded in
+/// `golden/library_runner/deltas.json`).
+const LEAF_INVALID_JSON: &str = "invalid-json";
+const LEAF_UNEXPECTED_SHAPE: &str = "unexpected-shape";
+/// A cache write that failed (the TS `CacheStore.set` does not throw, so this is unreachable there).
+const LEAF_STORE_UNAVAILABLE: &str = "store-unavailable";
+
+/// `Failed to parse install info for <app> with: <inner>`: every exception inside `getInstallInfo`'s `try` ends up
+/// in this one wrapper, including the ones a retry threw.
+fn install_info_failure(app_name: &str, inner: &str) -> String {
+    format!("Failed to parse install info for {app_name} with: {inner}")
+}
+
+/// `getInstallInfo(appName, installPlatform, { retries })`: the cached install info when it has a manifest, else the
+/// answer of `legendary info <app> --json --platform <platform>` (with `--offline` when Epic is offline), cached
+/// when it has a manifest and asked again, up to three more times, when it has none.
+///
+/// `Err` is the TS thrown message: `Failed to parse install info for <app> with: ...`, wrapped once more by every
+/// retry level. A run that could not even start (an argument or binary the TS threw on, outside its `try`) is the
+/// run error's fixed text.
+pub fn get_install_info<'a>(
+    ctx: &'a LegendaryCtx,
+    host: &'a RunnerHost,
+    app_name: &'a str,
+    install_platform: &'a str,
+    retries: Option<i64>,
+) -> SeamFuture<'a, Result<Json, String>> {
+    Box::pin(async move {
+        // `cache && cache.manifest`
+        if let Some(cache) = stores::get_install_info(ctx, app_name) {
+            if is_truthy(opt_member(Some(&cache), "manifest")) {
+                ctx.log(Level::Debug, "Using cached install info");
+                return Ok(cache);
+            }
+        }
+
+        ctx.log(Level::Info, "Getting more details with 'legendary info'");
+        let mut command = LegendaryCommand::info(app_name)
+            .flag("--json")
+            .text("--platform", install_platform);
+        if ctx.epic().offline().await {
+            command = command.flag("--offline");
+        }
+        let options = RunOptions {
+            abort_id: Some(app_name.to_string()),
+            ..RunOptions::default()
+        };
+        let res = run_legendary(ctx, &command, options, host, Arc::new(NullSink))
+            .await
+            .map_err(|e| e.text().to_string())?;
+
+        if let Some(error) = &res.error {
+            ctx.log(
+                Level::Error,
+                &format!("Failed to get more details: {error}"),
+            );
+        }
+        let Ok(info) = gamelib_store::json::parse(res.stdout.as_bytes()) else {
+            return Err(install_info_failure(app_name, LEAF_INVALID_JSON));
+        };
+        // `info.manifest`: a property read of `null` throws, any other value reads it as `undefined` or a value.
+        let manifest = match &info {
+            Json::Null => return Err(install_info_failure(app_name, LEAF_UNEXPECTED_SHAPE)),
+            other => is_truthy(opt_member(Some(other), "manifest")),
+        };
+        if manifest {
+            return match stores::set_install_info(ctx, app_name, info.clone()) {
+                Ok(()) => Ok(info),
+                Err(_) => Err(install_info_failure(app_name, LEAF_STORE_UNAVAILABLE)),
+            };
+        }
+        let next_retry = retries.map_or(3, |r| r - 1);
+        if next_retry > 0 {
+            ctx.log_as(
+                Prefix::General,
+                Level::Warning,
+                &format!("Install info for {app_name} does not include manifest data. Retrying."),
+            );
+            return match get_install_info(ctx, host, app_name, install_platform, Some(next_retry))
+                .await
+            {
+                Ok(retried) => Ok(retried),
+                Err(inner) => Err(install_info_failure(app_name, &format!("Error: {inner}"))),
+            };
+        }
+        Err(install_info_failure(
+            app_name,
+            &format!(
+                "Error: Install info for {app_name} does not include manifest data after 3 retries."
+            ),
+        ))
+    })
+}
+
+/// `refreshLegendary`: `legendary list --third-party` (abort id `legendary-refresh`), then `refreshInstalled`.
+/// Skipped, with a warning, when Epic is offline.
+async fn refresh_legendary(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), RunError> {
+    ctx.log(Level::Info, "Refreshing Epic Games...");
+    if ctx.epic().offline().await {
+        ctx.log_as(
+            Prefix::Backend,
+            Level::Warning,
+            "Epic is Offline right now, cannot update game list!",
+        );
+        return Ok(());
+    }
+    let command = LegendaryCommand::plain("list").flag("--third-party");
+    let options = RunOptions {
+        abort_id: Some("legendary-refresh".to_string()),
+        ..RunOptions::default()
+    };
+    let res = run_legendary(ctx, &command, options, host, Arc::new(NullSink)).await?;
+    if let Some(error) = &res.error {
+        ctx.log(Level::Error, &format!("Failed to refresh library: {error}"));
+    }
+    refresh_installed(ctx);
+    Ok(())
+}
+
+/// `loadAll`: `loadFile` for every title of the account, in the order they were read. A file the TS threw on stops
+/// the sweep (the entries loaded before it stay): `Err(Thrown)`.
+fn load_all(ctx: &LegendaryCtx) -> Result<(), Thrown> {
+    if !ctx.paths.metadata_dir.exists() {
+        return Ok(());
+    }
+    let mut state = ctx.library();
+    let names: Vec<String> = state.all_games.iter().cloned().collect();
+    for name in names {
+        load_file_into(ctx, &mut state, &name)?;
+    }
+    Ok(())
+}
+
+/// `refresh()`: the game list of the account. Not signed in (no `user.json`) answers without running anything, so
+/// legendary's empty-config traceback never reaches the runner's error handler (Pitfall 3). Otherwise: `legendary
+/// list --third-party` (unless Epic is offline), the account and installed set reloaded from disk, every title's
+/// file loaded, and the list written to the `legendary_library` store.
+///
+/// `Err` is a run that could not start; the TS `refresh` rejected with it.
+pub async fn refresh(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), RunError> {
+    ctx.log(Level::Info, "Refreshing library...");
+    if !disk::user::is_logged_in(&ctx.paths) {
+        return Ok(());
+    }
+
+    refresh_legendary(ctx, host).await?;
+    load_games_in_account(ctx);
+    refresh_installed(ctx);
+
+    if load_all(ctx).is_err() {
+        // The TS logged the error object (`TypeError: Cannot destructure ...`); the fixed category stands for it.
+        ctx.log(Level::Error, LEAF_UNEXPECTED_SHAPE);
+    }
+    let games = games_list(ctx);
+    let count = games.len();
+    if stores::set_library(ctx, games).is_err() {
+        ctx.log(Level::Warning, "Failed to store the game list");
+    }
+    ctx.log(
+        Level::Info,
+        &format!("Game list updated, got {count} games & DLCs"),
+    );
+    Ok(())
+}
+
+/// Why `list_updateable` has no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateCheckError {
+    /// The run could not start.
+    Run(RunError),
+    /// A JavaScript exception the TS let escape (an unexpected shape in `installed.json` or `assets.json`).
+    Thrown,
+}
+
+/// `listUpdateableGames()`: the app names with a newer build. Empty when not signed in, when the app is offline,
+/// when Epic is offline, when the run is aborted or fails (the failure is logged); otherwise `assets.json`, which
+/// `legendary list` has just refreshed, against `installed.json` ([`disk::assets::check`]).
+pub async fn list_updateable(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+) -> Result<Vec<String>, UpdateCheckError> {
+    if !disk::user::is_logged_in(&ctx.paths) || !ctx.launch.engine.is_online() {
+        return Ok(Vec::new());
+    }
+    if ctx.epic().offline().await {
+        ctx.log_as(
+            Prefix::Backend,
+            Level::Warning,
+            "Epic servers are offline, cannot check for game updates",
+        );
+        return Ok(Vec::new());
+    }
+
+    let command = LegendaryCommand::plain("list").flag("--third-party");
+    let options = RunOptions {
+        abort_id: Some("legendary-check-updates".to_string()),
+        log_message_prefix: Some("Checking for game updates".to_string()),
+        ..RunOptions::default()
+    };
+    let res = run_legendary(ctx, &command, options, host, Arc::new(NullSink))
+        .await
+        .map_err(UpdateCheckError::Run)?;
+    if res.abort == Some(true) {
+        return Ok(Vec::new());
+    }
+    if let Some(error) = &res.error {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to check for game updates: {error}"),
+        );
+        return Ok(Vec::new());
+    }
+    disk::assets::check(ctx).map_err(|_| UpdateCheckError::Thrown)
 }
 
 #[cfg(test)]

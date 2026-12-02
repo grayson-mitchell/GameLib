@@ -14,6 +14,10 @@
 //!   `{ "argv": [...], "legendaryConfigPath": string | null }`: the arguments after the program name and the
 //!   `LEGENDARY_CONFIG_PATH` the stub was given.
 //!
+//! - `GAMELIB_LEGENDARY_STUB_SPAWNS`: when set, a file the stub appends one line to, its own process id, before it
+//!   replays anything. Unlike the record (one object, overwritten by every run) it counts spawns, and it names the
+//!   pid a shutdown test checks is gone afterwards.
+//!
 //! Replay: each chunk is written whole to its pipe and flushed, then the stub sleeps `delayMs` capped at
 //! [`MAX_DELAY_MS`], so a replayed install of thousands of chunks stays fast. A pipe may coalesce consecutive
 //! chunks on the reading side, so chunk-exact parser proofs replay in process (91-11); a test over this binary
@@ -55,6 +59,19 @@ fn record(path: &Path) {
     let body = json!({ "argv": argv, "legendaryConfigPath": config });
     std::fs::write(path, body.to_string())
         .unwrap_or_else(|e| fail(&format!("cannot write the record file: {e}")));
+}
+
+fn note_spawn(path: &Path) {
+    use std::io::Write as _;
+    let line = format!("{}\n", std::process::id());
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(line.as_bytes()));
+    if let Err(e) = written {
+        fail(&format!("cannot append to the spawn file: {e}"));
+    }
 }
 
 fn replay(chunks: &Value) {
@@ -115,6 +132,9 @@ fn main() {
     let case = std::env::var_os("GAMELIB_LEGENDARY_STUB_CASE")
         .map(PathBuf::from)
         .unwrap_or_else(|| fail("GAMELIB_LEGENDARY_STUB_CASE names no case directory"));
+    if let Some(path) = std::env::var_os("GAMELIB_LEGENDARY_STUB_SPAWNS") {
+        note_spawn(Path::new(&path));
+    }
     if let Some(path) = std::env::var_os("GAMELIB_LEGENDARY_STUB_RECORD") {
         record(Path::new(&path));
     }

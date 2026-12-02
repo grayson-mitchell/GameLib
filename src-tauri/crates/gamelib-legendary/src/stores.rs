@@ -1,0 +1,72 @@
+//! The two persisted stores the runner-backed reads write: `legendary_install_info` (the install info `legendary
+//! info` answers, per app name) and `legendary_library` (the game list a refresh persists), the TS `CacheStore`s of
+//! `legendary/stores.ts`.
+//!
+//! Both go through [`gamelib_info::cache_view::CacheView`], the 86 port of the `CacheStore` semantics over the one
+//! store owner (per-key timestamps and lifespans, dot-path keys), so the bytes and the expiry match what the TS
+//! wrote. A write is per key through the host with `Origin::Rust`, which is what makes the shell send the
+//! sidecar's mirror a `changed` event (85-17); the mirror's own writes are per key too, so neither rewrites the
+//! other's key (T-91-30).
+//!
+//! The TS store parameters: `legendary_install_info` is `new CacheStore(name, undefined, { kind: 'cache' })`, and
+//! `undefined` takes the constructor's default of six hours (the plan's note said "no lifespan"; the default
+//! parameter makes it 360 minutes, which `library::cached_install_info` already read). `legendary_library` is
+//! `new CacheStore(name, null, { kind: 'user-state' })`: no expiry.
+
+use gamelib_info::cache_view::{CacheParams, CacheView, InvalidateCheck};
+use gamelib_store::json::Json;
+
+use crate::ctx::LegendaryCtx;
+
+/// `legendary_install_info`: six hours (the `CacheStore` default for an `undefined` lifespan), the default check.
+pub const INSTALL_INFO: CacheParams = CacheParams {
+    store: "legendary_install_info",
+    lifespan_min: Some(60 * 6),
+    invalidate: InvalidateCheck::Always,
+};
+
+/// `legendary_library`: no lifespan.
+pub const LIBRARY: CacheParams = CacheParams {
+    store: "legendary_library",
+    lifespan_min: None,
+    invalidate: InvalidateCheck::Always,
+};
+
+/// `store.set` failed or the file could not be opened; nothing else is said (a store failure is never worded).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreUnavailable;
+
+fn open(ctx: &LegendaryCtx, params: CacheParams) -> Result<CacheView, StoreUnavailable> {
+    let engine = &ctx.launch.engine;
+    CacheView::open(
+        &engine.host,
+        &engine.paths.user_data,
+        params,
+        engine.clock.clone(),
+    )
+    .map_err(|_| StoreUnavailable)
+}
+
+/// `installStore.get(appName)`: the cached entry, read as `CacheStore.get` reads it. An entry older than six hours
+/// is deleted (both its keys) and reads as absent. `None` too when the store cannot be opened.
+pub fn get_install_info(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {
+    open(ctx, INSTALL_INFO).ok()?.get_opt(app_name)
+}
+
+/// `installStore.set(appName, info)`.
+pub fn set_install_info(
+    ctx: &LegendaryCtx,
+    app_name: &str,
+    info: Json,
+) -> Result<(), StoreUnavailable> {
+    open(ctx, INSTALL_INFO)?
+        .set(app_name, info)
+        .map_err(|_| StoreUnavailable)
+}
+
+/// `libraryStore.set('library', games)`.
+pub fn set_library(ctx: &LegendaryCtx, games: Vec<Json>) -> Result<(), StoreUnavailable> {
+    open(ctx, LIBRARY)?
+        .set("library", Json::Arr(games))
+        .map_err(|_| StoreUnavailable)
+}

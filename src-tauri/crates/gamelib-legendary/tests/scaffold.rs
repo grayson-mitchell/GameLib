@@ -92,9 +92,12 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
         [
             "legendary_game_info",
             "legendary_games_list",
+            "legendary_get_install_info",
             "legendary_is_logged_in",
             "legendary_launch_options",
             "legendary_library_init",
+            "legendary_list_updateable",
+            "legendary_refresh",
             "legendary_refresh_installed"
         ]
     );

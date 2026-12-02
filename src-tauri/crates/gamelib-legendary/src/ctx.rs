@@ -11,6 +11,8 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::{IndexMap, IndexSet};
 
+use crate::runner::{CallRunnerSeam, EpicStatus, LaunchEpicStatus, LegendaryRunner};
+
 /// The host operating system, handed in by the caller (no `cfg!` of this crate's own decides behaviour).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -102,6 +104,11 @@ pub struct LegendaryCtx {
     /// The in-memory library, shared by every clone of this context (one library per boot, like the TS
     /// runtime state). Reach it through [`LegendaryCtx::library`].
     library: Arc<Mutex<LibraryState>>,
+    /// The one seam every legendary run goes through (D-17): [`CallRunnerSeam`] over the shared runner unless a
+    /// test replaces it. Reach it through [`LegendaryCtx::runner`].
+    runner: Arc<dyn LegendaryRunner>,
+    /// The Epic status check the runner-backed reads ask: the launch crate's one check unless a test replaces it.
+    epic: Arc<dyn EpicStatus>,
 }
 
 impl LegendaryCtx {
@@ -112,13 +119,41 @@ impl LegendaryCtx {
         platform: Platform,
         snap: bool,
     ) -> LegendaryCtx {
+        let runner: Arc<dyn LegendaryRunner> = Arc::new(CallRunnerSeam::new(launch.clone()));
+        let epic: Arc<dyn EpicStatus> = Arc::new(LaunchEpicStatus::new(launch.clone()));
         LegendaryCtx {
             launch,
             paths,
             platform,
             snap,
             library: Arc::new(Mutex::new(LibraryState::default())),
+            runner,
+            epic,
         }
+    }
+
+    /// The runner seam: every legendary command is run through it.
+    pub fn runner(&self) -> &dyn LegendaryRunner {
+        self.runner.as_ref()
+    }
+
+    /// The Epic status check (`isEpicServiceOffline` for the Epic Games Store).
+    pub fn epic(&self) -> &dyn EpicStatus {
+        self.epic.as_ref()
+    }
+
+    /// Replaces the runner seam (a scripted replay of a recorded transcript).
+    #[cfg(feature = "testing")]
+    pub fn with_runner(mut self, runner: Arc<dyn LegendaryRunner>) -> LegendaryCtx {
+        self.runner = runner;
+        self
+    }
+
+    /// Replaces the Epic status check (a scripted answer).
+    #[cfg(feature = "testing")]
+    pub fn with_epic_status(mut self, epic: Arc<dyn EpicStatus>) -> LegendaryCtx {
+        self.epic = epic;
+        self
     }
 
     /// The in-memory library, locked. A panic while it was held does not make it unreadable (the data is
@@ -130,8 +165,12 @@ impl LegendaryCtx {
     /// A line for `gamelib.log` under the `Legendary` prefix. The text is fixed: an op name, an app name or a
     /// failure category, never a path, a URL or a JavaScript error text (Prohibition 1).
     pub fn log(&self, level: Level, message: &str) {
-        self.launch
-            .log_sink
-            .general(Prefix::Legendary, level, message);
+        self.log_as(Prefix::Legendary, level, message);
+    }
+
+    /// [`LegendaryCtx::log`] under another prefix, where the TypeScript logged under one (`Backend` for the Epic
+    /// status warnings, none for the install info retry).
+    pub fn log_as(&self, prefix: Prefix, level: Level, message: &str) {
+        self.launch.log_sink.general(prefix, level, message);
     }
 }

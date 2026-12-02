@@ -15,10 +15,13 @@ pub mod ctx;
 pub mod disk;
 pub mod library;
 pub mod parse;
+pub mod runner;
+pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
 
 use ctx::LegendaryCtx;
+use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_store::json::Json;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -40,9 +43,12 @@ pub const OPS: &[&str] = &[];
 pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_game_info",
     "legendary_games_list",
+    "legendary_get_install_info",
     "legendary_is_logged_in",
     "legendary_launch_options",
     "legendary_library_init",
+    "legendary_list_updateable",
+    "legendary_refresh",
     "legendary_refresh_installed",
 ];
 
@@ -62,8 +68,9 @@ fn test_ops() -> &'static [&'static str] {
 }
 
 /// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread, a panic
-/// (`<op>:panic`) or an op's own fixed failure text (`<op>:failed` where the TypeScript threw,
-/// `legendary_launch_options:install-info-not-cached` until 91-13).
+/// (`<op>:panic`) or an op's own failure text (`<op>:failed` where the TypeScript threw an exception of the JS
+/// engine's, `legendary_launch_options:install-info-not-cached` until the runner path reaches it, the TS thrown
+/// message of `legendary_get_install_info`, the fixed text of a run that could not start).
 pub async fn dispatch(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, String> {
     let Some(name) = OPS
         .iter()
@@ -148,8 +155,58 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Err(library::LaunchOptionsError::Thrown) => Err(format!("{op}:failed")),
             }
         }
+        // `getInstallInfo(appName, installPlatform)`: the cached install info with a manifest, else `legendary
+        // info <app> --json --platform <platform>` (with `--offline` when Epic is). Arguments `[{ appName,
+        // installPlatform }, host]` (`host` is the runner host the shell or the CLI appends). Answers the install
+        // info, or the thrown message (`Failed to parse install info for <app> with: ...`) when legendary's answer
+        // is not usable after the three retries.
+        "legendary_get_install_info" => {
+            let (a, host) = decode::<(InstallInfoArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name)
+                || !matches!(a.install_platform.as_str(), "Win32" | "Windows" | "Mac")
+            {
+                return Err(format!("{op}:bad-args"));
+            }
+            library::get_install_info(ctx, &host, &a.app_name, &a.install_platform, None)
+                .await
+                .map(|info| info.to_value())
+        }
+        // `refresh()`: legendary's account list and every title's metadata into the library, persisted to the
+        // `legendary_library` store. Arguments `[host]`. Answers `{ stderr: "", stdout: "" }` (the TS default
+        // result: a not-signed-in account answers it without running anything).
+        "legendary_refresh" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            library::refresh(ctx, &host)
+                .await
+                .map_err(|e| e.text().to_string())?;
+            Ok(serde_json::json!({ "stderr": "", "stdout": "" }))
+        }
+        // `listUpdateableGames()`: the app names with a newer build than the installed one. Arguments `[host]`.
+        // Answers an array of app names (empty when signed out, offline, aborted or failed).
+        "legendary_list_updateable" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            match library::list_updateable(ctx, &host).await {
+                Ok(names) => Ok(Value::Array(names.into_iter().map(Value::String).collect())),
+                Err(library::UpdateCheckError::Run(e)) => Err(e.text().to_string()),
+                Err(library::UpdateCheckError::Thrown) => Err(format!("{op}:failed")),
+            }
+        }
         _ => Err(format!("unknown op: {op}")),
     }
+}
+
+/// An app name that may go on a legendary command line: a metadata-safe name that does not start with `-`, which
+/// legendary would read as an option of its own (the TS `LegendaryAppName` is a bare string).
+fn is_run_safe_app_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('-') && disk::is_safe_app_name(name)
+}
+
+/// The first argument of `legendary_get_install_info`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct InstallInfoArgs {
+    app_name: String,
+    install_platform: String,
 }
 
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.
