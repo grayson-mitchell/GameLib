@@ -44,7 +44,7 @@ use gamelib_legendary::testing::{
 };
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
-use gamelib_store::json::{self, Json};
+use gamelib_store::json::{self, Json, Obj};
 use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
@@ -53,9 +53,17 @@ const SLICE: &str = "flows";
 /// The cases the committed `MANIFEST.json` counts: the install and update ones `golden_flows_install.rs` replays, and
 /// the ones replayed here.
 const MANIFEST_COUNT: usize = 69;
-/// The cases this file replays.
-const REPLAYED_FLOOR: usize = 4;
+/// The install and update cases `golden_flows_install.rs` replays (its own `REPLAYED_FLOOR`, which a test below reads).
+const INSTALL_FILE_FLOOR: usize = 33;
+/// The cases this file replays: every other flow.
+const REPLAYED_FLOOR: usize = 36;
+/// The `changeGameInstallPath` cases of `golden/library_runner`, which replay with the flows (91-13 left them here).
+const CHANGE_PATH_PREFIX: &str = "library_runner--changegameinstallpath--";
+const CHANGE_PATH_FLOOR: usize = 4;
 const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+/// The one case the TS rejected after the run ended (a runner that failed after it ran).
+const FAILING_RUN_CASE: &str =
+    "flows--forceuninstall--a-failing-run-is-logged-and-sends-no-refresh";
 const TRACER: &str = "flows--repair--capture-title";
 
 // ---------------------------------------------------------------------------------------------------------
@@ -204,16 +212,25 @@ fn step_of(step: &Value) -> RunnerScriptStep {
     base.fragmented(fragment)
 }
 
-fn rig(top: &Value, hold_first_piece: bool) -> Rig {
-    let input = &top["input"];
-    let windows = top["platform"] == "windows";
+/// The context a case runs in: the seed copied under a disposable profile, the global settings written, the scripted
+/// runner in place of `call_runner`. `seed_slice` is the golden slice whose `seed/` directory holds the config tree.
+fn build_rig(
+    seed_slice: &str,
+    seed: &str,
+    settings: &serde_json::Map<String, Value>,
+    script: Vec<RunnerScriptStep>,
+    windows: bool,
+    with_binary: bool,
+) -> Rig {
     let home = FakeHome::new("legendary-flows-other-");
     let root = home.root().to_path_buf();
     // The user's alternative binary: the scripted runner never runs it, but the crate resolves it as it does the real
     // one. The recorded global settings sit beside it.
     let mut defaults = serde_json::Map::new();
-    defaults.insert("altLegendaryBin".into(), json!("/opt/legendary/legendary"));
-    for (key, value) in input["settings"].as_object().expect("settings") {
+    if with_binary {
+        defaults.insert("altLegendaryBin".into(), json!("/opt/legendary/legendary"));
+    }
+    for (key, value) in settings {
         defaults.insert(key.clone(), value.clone());
     }
     std::fs::write(
@@ -224,20 +241,9 @@ fn rig(top: &Value, hold_first_piece: bool) -> Rig {
 
     let recorder = Arc::new(Recorder::default());
     let emitter = Arc::new(RecordingEmitter::new());
-    let paths = LegendaryPaths::derive(&root, &root.join("tools"), None);
-    let mut script: Vec<RunnerScriptStep> = input["runnerScript"]
-        .as_array()
-        .expect("runnerScript")
-        .iter()
-        .map(step_of)
-        .collect();
-    if hold_first_piece {
-        // An abort lands while the run is delivering: the first piece is out, then the run waits to be ended.
-        script = script
-            .into_iter()
-            .map(RunnerScriptStep::held_after_first_piece)
-            .collect();
-    }
+    let mut paths = LegendaryPaths::derive(&root, &root.join("tools"), None);
+    // The Epic Games Launcher's manifests folder is a fixed place on Windows: the replay points it into the profile.
+    paths.egl_manifests_dir = root.join("egl-manifests");
     let runner = ScriptedRunner::new(
         script,
         vec![(
@@ -257,27 +263,74 @@ fn rig(top: &Value, hold_first_piece: bool) -> Rig {
     )
     .with_runner(runner.clone());
 
-    let seed = top["seed"].as_str().expect("seed");
-    let seed_dir = golden_dir(SLICE).join("seed").join(seed);
+    let seed_dir = golden_dir(seed_slice).join("seed").join(seed);
     assert!(seed_dir.is_dir(), "no seed {seed}");
     copy_tree(&seed_dir, &ctx.paths.config_dir);
-    let rig = Rig {
+    Rig {
         _home: home,
         root,
         ctx,
         recorder,
         runner,
         emitter,
-    };
+    }
+}
+
+/// A `golden/flows` case's rig. An abort lands while the run is delivering: the first piece is out, then the run
+/// waits to be ended (`hold_first_piece`).
+fn rig(top: &Value, hold_first_piece: bool) -> Rig {
+    let input = &top["input"];
+    let mut script: Vec<RunnerScriptStep> = input["runnerScript"]
+        .as_array()
+        .expect("runnerScript")
+        .iter()
+        .map(step_of)
+        .collect();
+    if hold_first_piece {
+        script = script
+            .into_iter()
+            .map(RunnerScriptStep::held_after_first_piece)
+            .collect();
+    }
+    // The failing-run case has no binary to run, so the run cannot start (`legendary-run-failure-is-a-start-failure`).
+    let with_binary = top["case"] != FAILING_RUN_CASE;
+    let rig = build_rig(
+        SLICE,
+        top["seed"].as_str().expect("seed"),
+        input["settings"].as_object().expect("settings"),
+        script,
+        top["platform"] == "windows",
+        with_binary,
+    );
     // Files the case put in the profile before the flow.
     for (path, text) in input["setupFiles"].as_object().expect("setupFiles") {
         let target = PathBuf::from(rig.expand(path));
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::write(&target, text.as_str().expect("a setup file's text")).unwrap();
     }
+    // The manifests folder the probes say was there.
+    if top["fsProbes"][0]["answer"] == true {
+        std::fs::create_dir_all(&rig.ctx.paths.egl_manifests_dir).unwrap();
+    }
     // `boot()` of the TS rig: the account's games and the installed set.
     gamelib_legendary::library::init(&rig.ctx);
     rig
+}
+
+/// `json` with `<HOME>` in each text replaced by the profile's home.
+fn expand_json(rig: &Rig, value: &Json) -> Json {
+    match value {
+        Json::Str(text) => Json::Str(rig.expand(text)),
+        Json::Arr(items) => Json::Arr(items.iter().map(|i| expand_json(rig, i)).collect()),
+        Json::Obj(fields) => {
+            let mut out = Obj::new();
+            for (key, item) in fields.iter() {
+                out.insert_js(key.clone(), expand_json(rig, item));
+            }
+            Json::Obj(out)
+        }
+        other => other.clone(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -292,21 +345,97 @@ fn host() -> Value {
 /// The call a case's label names.
 enum Call {
     Repair { aborted: bool },
+    Uninstall { aborted: bool },
+    ForceUninstall,
+    Import { folder: String, platform: String },
+    SyncSaves { arg: String, path: String },
+    Toggle { path_or_action: String },
 }
 
-/// What a case's call label says to run (`repair()`, `repair() aborted mid-run`).
-fn parse_label(_rig: &Rig, label: &str) -> Result<Call, String> {
+/// What a case's call label says to run: `repair()`, `uninstall() aborted mid-run`, `forceUninstall()`,
+/// `importGame(<HOME>/Games/Imported, Windows)`, `syncSaves("--skip-upload", <HOME>/Saves)` and
+/// `toggleGamesSync("<HOME>/Prefixes/epic")`.
+fn parse_label(rig: &Rig, label: &str) -> Result<Call, String> {
     match label {
-        "repair()" => Ok(Call::Repair { aborted: false }),
-        "repair() aborted mid-run" => Ok(Call::Repair { aborted: true }),
-        other => Err(format!("no action for {other:?}")),
+        "repair()" => return Ok(Call::Repair { aborted: false }),
+        "repair() aborted mid-run" => return Ok(Call::Repair { aborted: true }),
+        "uninstall()" => return Ok(Call::Uninstall { aborted: false }),
+        "uninstall() aborted mid-run" => return Ok(Call::Uninstall { aborted: true }),
+        "forceUninstall()" => return Ok(Call::ForceUninstall),
+        _ => {}
     }
+    let inside = |prefix: &str| {
+        label
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(')'))
+    };
+    if let Some(inner) = inside("importGame(") {
+        let (folder, platform) = inner
+            .split_once(", ")
+            .ok_or_else(|| format!("no arguments in {label:?}"))?;
+        return Ok(Call::Import {
+            folder: rig.expand(folder),
+            platform: platform.to_string(),
+        });
+    }
+    if let Some(inner) = inside("syncSaves(") {
+        // `"<arg>", <path>`: the arg is a JSON string, the path one too when it is empty or relative, else raw.
+        let mut words = serde_json::Deserializer::from_str(inner).into_iter::<String>();
+        let arg = words
+            .next()
+            .ok_or_else(|| format!("no arg in {label:?}"))?
+            .map_err(|e| format!("{label:?}: {e}"))?;
+        let rest = inner[words.byte_offset()..]
+            .strip_prefix(", ")
+            .ok_or_else(|| format!("no path in {label:?}"))?;
+        let path = if rest.starts_with('"') {
+            serde_json::from_str::<String>(rest).map_err(|e| format!("{label:?}: {e}"))?
+        } else {
+            rig.expand(rest)
+        };
+        return Ok(Call::SyncSaves { arg, path });
+    }
+    if let Some(inner) = inside("toggleGamesSync(") {
+        let word: String = serde_json::from_str(inner).map_err(|e| format!("{label:?}: {e}"))?;
+        return Ok(Call::Toggle {
+            path_or_action: rig.expand(&word),
+        });
+    }
+    Err(format!("no action for {label:?}"))
 }
 
 impl Call {
     fn aborted(&self) -> bool {
+        matches!(
+            self,
+            Call::Repair { aborted: true } | Call::Uninstall { aborted: true }
+        )
+    }
+
+    fn op(&self) -> &'static str {
         match self {
-            Call::Repair { aborted } => *aborted,
+            Call::Repair { .. } => "legendary_repair",
+            Call::Uninstall { .. } => "legendary_uninstall",
+            Call::ForceUninstall => "legendary_force_uninstall",
+            Call::Import { .. } => "legendary_import",
+            Call::SyncSaves { .. } => "legendary_sync_saves",
+            Call::Toggle { .. } => "legendary_egl_sync",
+        }
+    }
+
+    /// The op's first argument.
+    fn argument(&self) -> Value {
+        match self {
+            Call::Repair { .. } | Call::Uninstall { .. } | Call::ForceUninstall => {
+                json!({ "appName": APP })
+            }
+            Call::Import { folder, platform } => {
+                json!({ "appName": APP, "folderPath": folder, "platform": platform })
+            }
+            Call::SyncSaves { arg, path } => {
+                json!({ "appName": APP, "arg": arg, "path": path })
+            }
+            Call::Toggle { path_or_action } => json!({ "pathOrAction": path_or_action }),
         }
     }
 }
@@ -318,15 +447,16 @@ enum Outcome {
 }
 
 fn run_call(rig: &Rig, call: &Call) -> Outcome {
-    let run = |op: &'static str, args: Vec<Value>, aborted: bool| -> Result<Value, String> {
-        if !aborted {
-            return dispatch_sync(op, &args, &rig.ctx);
-        }
+    let args = vec![call.argument(), host()];
+    let answered = if !call.aborted() {
+        dispatch_sync(call.op(), &args, &rig.ctx)
+    } else {
         std::thread::scope(|scope| {
-            let running = scope.spawn(|| dispatch_sync(op, &args, &rig.ctx));
-            // The runner records the call as the run starts; abort it then, as the TS registry's `call(id)` did.
+            let running = scope.spawn(|| dispatch_sync(call.op(), &args, &rig.ctx));
+            // The run delivers its first piece and then waits to be ended; abort it then, as the TS registry's
+            // `call(id)` did mid-delivery.
             let started = Instant::now();
-            while rig.runner.calls().is_empty() {
+            while rig.runner.held_runs() == 0 {
                 assert!(
                     started.elapsed() < Duration::from_secs(30),
                     "the run never started"
@@ -336,13 +466,6 @@ fn run_call(rig: &Rig, call: &Call) -> Outcome {
             rig.runner.abort(APP);
             running.join().expect("the op panicked")
         })
-    };
-    let answered = match call {
-        Call::Repair { aborted } => run(
-            "legendary_repair",
-            vec![json!({ "appName": APP }), host()],
-            *aborted,
-        ),
     };
     match answered {
         Ok(value) => Outcome::Result(value),
@@ -382,6 +505,15 @@ fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
         }
     }
     calls
+}
+
+/// The text Rust logs for a golden log line: the golden's, except the force-uninstall `catch`'s, which the TS wrote
+/// with the config path and the JS error it caught (`legendary-run-failure-is-a-start-failure`).
+fn expected_log(golden: &str) -> String {
+    if golden.starts_with("Error reading <CONFIG>/installed.json, could not complete operation: ") {
+        return "Error reading installed.json, could not complete operation: runner binary not found".to_string();
+    }
+    golden.to_string()
 }
 
 /// One golden case against the Rust ops.
@@ -430,32 +562,75 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         "the abort facet and the label disagree".to_string()
     })?;
 
-    // The result.
-    check(calls[0].get("threw").is_none(), || {
-        "the golden threw".to_string()
-    })?;
-    let want = calls[0]["result"].clone();
-    match run_call(&rig, &call) {
-        Outcome::Threw(error) => {
+    // The result. Where the TS threw a validation error the op answers its fixed `<op>:bad-args`
+    // (`legendary-thrown-validation-is-bad-args`); `forceUninstall` answers nothing, which is `null`.
+    match (
+        run_call(&rig, &call),
+        calls[0].get("threw"),
+        calls[0].get("result"),
+    ) {
+        (Outcome::Threw(error), Some(_), _) => {
+            check(error == format!("{}:bad-args", call.op()), || {
+                format!("{label}: the TS threw, Rust answered {error:?}")
+            })?
+        }
+        (Outcome::Threw(error), None, _) => {
             return Err(format!("{label}: the TS answered, Rust threw {error:?}"))
         }
-        Outcome::Result(got) => check(got == want, || {
-            format!("{label}: result {got}, golden {want}")
-        })?,
+        (Outcome::Result(_), Some(_), _) => {
+            return Err(format!("{label}: the TS threw, Rust answered"))
+        }
+        (Outcome::Result(got), None, want) => {
+            let want = want.cloned().unwrap_or(Value::Null);
+            check(got == want, || {
+                format!("{label}: result {got}, golden {want}")
+            })?
+        }
+    }
+    // The caller's `addShortcuts` of an import loads the game's info into the library (`import-post-steps-run-in-ts`).
+    if matches!(call, Call::Import { .. }) {
+        gamelib_legendary::library::game_info(&rig.ctx, APP, false).expect("the game's file reads");
     }
 
-    // Every call the runner saw, in order, in the shape the TS recorded; and every scripted step used.
+    // Every call the runner saw, in order, in the shape the TS recorded; and every scripted step used. The run the TS
+    // rejected after it ran never starts here (`legendary-run-failure-is-a-start-failure`).
     check(rig.runner.misses().is_empty(), || {
         format!("unscripted runner calls: {:?}", rig.runner.misses())
     })?;
-    check(rig.runner.unconsumed().is_empty(), || {
-        format!("unconsumed script steps: {:?}", rig.runner.unconsumed())
-    })?;
-    let want_calls = expand_runner_calls(&rig, &top["runnerCalls"]);
-    let got_calls = Value::Array(rig.runner.calls());
-    check(got_calls == want_calls, || {
-        format!("runner calls differ.\nRust:   {got_calls}\ngolden: {want_calls}")
-    })?;
+    if id == FAILING_RUN_CASE {
+        check(rig.runner.calls().is_empty(), || {
+            "a run that cannot start reached the runner".to_string()
+        })?;
+    } else {
+        check(rig.runner.unconsumed().is_empty(), || {
+            format!("unconsumed script steps: {:?}", rig.runner.unconsumed())
+        })?;
+        let want_calls = expand_runner_calls(&rig, &top["runnerCalls"]);
+        let got_calls = Value::Array(rig.runner.calls());
+        check(got_calls == want_calls, || {
+            format!("runner calls differ.\nRust:   {got_calls}\ngolden: {want_calls}")
+        })?;
+    }
+
+    // What else the TS did: the shortcut calls are the TS caller's (`uninstall-post-steps-run-in-ts`,
+    // `import-post-steps-run-in-ts`) and nothing else is asked of Rust, run as a process, stored or sent on the bus.
+    for ask in top["rustInvocations"]
+        .as_array()
+        .ok_or("no rustInvocations")?
+    {
+        check(
+            matches!(
+                ask[0].as_str(),
+                Some("shortcuts_remove" | "shortcuts_steam_remove" | "shortcuts_add")
+            ),
+            || format!("the golden asks Rust for {}", ask[0]),
+        )?;
+    }
+    for facet in ["spawnCalls", "processCalls", "storeWrites", "bus"] {
+        check(top[facet].as_array().is_some_and(Vec::is_empty), || {
+            format!("{facet} is not empty in the golden")
+        })?;
+    }
 
     // What the renderer was sent.
     let want_frontend: Vec<Value> = top["frontend"].as_array().ok_or("no frontend")?.to_vec();
@@ -488,7 +663,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         check(
             want["level"] == level_name(*level)
                 && want["prefix"].as_str().unwrap_or("") == prefix.as_str()
-                && text == want_text,
+                && *text == expected_log(want_text),
             || format!("log {text:?} at {level:?} ({prefix:?}), golden {want_text:?}"),
         )?;
         // Prohibition 1: no path and no URL in a line.
@@ -506,14 +681,32 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         )
     })?;
 
+    // The Epic Games Launcher's manifests folder: what the TS probed (`existsSync`, then `mkdirSync` when it was
+    // absent). Off Windows it is never touched.
+    let created = rig.ctx.paths.egl_manifests_dir.exists() && top["fsProbes"][0]["answer"] != true;
+    match top.get("fsProbes").and_then(Value::as_array) {
+        Some(probes) => {
+            let want_created = probes.iter().any(|p| p["call"] == "mkdirSync");
+            check(created == want_created, || {
+                format!("the manifests folder was created: {created}, golden probes {probes:?}")
+            })?;
+            check(rig.ctx.paths.egl_manifests_dir.exists(), || {
+                "the manifests folder is missing after the call".to_string()
+            })?;
+        }
+        None => check(!rig.ctx.paths.egl_manifests_dir.exists(), || {
+            "a case with no probes touched the manifests folder".to_string()
+        })?,
+    }
+
     // The state, ordered: keys and number text count.
-    let want_state = golden.get("state").ok_or("no state")?;
+    let want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
     let got_state = state_snapshot(&rig.ctx);
-    check(&got_state == want_state, || {
+    check(got_state == want_state, || {
         format!(
             "state differs.\nRust:   {}\ngolden: {}",
             String::from_utf8_lossy(&json::to_compact_bytes(&got_state)),
-            String::from_utf8_lossy(&json::to_compact_bytes(want_state))
+            String::from_utf8_lossy(&json::to_compact_bytes(&want_state))
         )
     })?;
 
@@ -552,12 +745,186 @@ fn all_ids() -> Vec<String> {
     ids
 }
 
-/// The cases this file replays: the repair ones.
+/// The cases this file replays: every flow but install and update.
 fn replayed_ids() -> Vec<String> {
     all_ids()
         .into_iter()
-        .filter(|id| id.starts_with("flows--repair--"))
+        .filter(|id| !id.starts_with("flows--install--") && !id.starts_with("flows--update--"))
         .collect()
+}
+
+/// The install and update cases `golden_flows_install.rs` replays.
+fn install_file_ids() -> Vec<String> {
+    all_ids()
+        .into_iter()
+        .filter(|id| id.starts_with("flows--install--") || id.starts_with("flows--update--"))
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The changeGameInstallPath cases of golden/library_runner
+// ---------------------------------------------------------------------------------------------------------
+
+fn library_runner_golden_of(id: &str) -> Json {
+    let path = golden_dir("library_runner").join(format!("{id}.json"));
+    let bytes =
+        std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    json::parse(&bytes).unwrap_or_else(|e| panic!("{} is not JSON: {e}", path.display()))
+}
+
+fn change_path_ids() -> Vec<String> {
+    let mut ids: Vec<String> = std::fs::read_dir(golden_dir("library_runner"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
+        .filter(|n| n.starts_with(CHANGE_PATH_PREFIX))
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// `getGameInfo("<app>")` and `changeGameInstallPath("<app>", <path>)` of a case's `calls`.
+fn app_of(label: &str) -> Result<String, String> {
+    let inner = label
+        .split_once('(')
+        .ok_or_else(|| format!("no arguments in {label:?}"))?
+        .1;
+    let mut words = serde_json::Deserializer::from_str(inner).into_iter::<String>();
+    words
+        .next()
+        .ok_or_else(|| format!("no app in {label:?}"))?
+        .map_err(|e| format!("{label:?}: {e}"))
+}
+
+/// One `changeGameInstallPath` case of `golden/library_runner` against the Rust op: the library entry and installed
+/// record take the path (a warning for each that is missing), and `legendary move <app> <dirname> --skip-move` runs.
+fn replay_change_path_case(id: &str, golden: &Json) -> Result<(), String> {
+    let top = golden.to_value();
+    check(
+        top["case"] == id && top["fn"] == "changeGameInstallPath",
+        || "the case is not this replay's".to_string(),
+    )?;
+    for key in top.as_object().ok_or("the case is not an object")?.keys() {
+        check(
+            [
+                "case",
+                "fn",
+                "seed",
+                "calls",
+                "runnerCalls",
+                "rustInvocations",
+                "storeWrites",
+                "frontend",
+                "logs",
+                "state",
+            ]
+            .contains(&key.as_str()),
+            || format!("the golden has a facet this replay does not compare: {key}"),
+        )?;
+    }
+    // What the oracle scripted: the `move` step, answered by a transcript of a good run or, for the runner-error case,
+    // of a failing one.
+    let transcript = if id.ends_with("--runner-error-is-logged") {
+        "install-unknown-app"
+    } else {
+        "move-skip-move"
+    };
+    let rig = build_rig(
+        "library_runner",
+        top["seed"].as_str().ok_or("seed")?,
+        &serde_json::Map::new(),
+        vec![RunnerScriptStep::for_subcommand("move", transcript)],
+        false,
+        true,
+    );
+    gamelib_legendary::library::init(&rig.ctx);
+
+    let calls = top["calls"].as_array().ok_or("no calls")?;
+    let (last, before) = calls.split_last().ok_or("no calls")?;
+    // `getGameInfo` before the change loads the entry the change then updates.
+    for call in before {
+        let label = call["call"].as_str().ok_or("a call's label")?;
+        let app = app_of(label)?;
+        let info = dispatch_sync(
+            "legendary_game_info",
+            &[json!({ "appName": app })],
+            &rig.ctx,
+        )
+        .map_err(|e| format!("{label}: {e}"))?;
+        check(info["install"]["install_path"] == call["result"], || {
+            format!(
+                "{label}: install path {}, golden {}",
+                info["install"]["install_path"], call["result"]
+            )
+        })?;
+    }
+    let label = last["call"].as_str().ok_or("a call's label")?;
+    let app = app_of(label)?;
+    let new_path = rig.expand("<HOME>/Games/Moved/Oracle Normal");
+    check(label.ends_with("<HOME>/Games/Moved/Oracle Normal)"), || {
+        format!("{label}: the replay moves to another path than the golden's")
+    })?;
+    let got = dispatch_sync(
+        "legendary_change_install_path",
+        &[json!({ "appName": app, "newPath": new_path }), host()],
+        &rig.ctx,
+    )
+    .map_err(|e| format!("{label}: Rust threw {e:?}"))?;
+    check(got == Value::Null, || format!("{label}: answered {got}"))?;
+
+    check(rig.runner.misses().is_empty(), || {
+        format!("unscripted runner calls: {:?}", rig.runner.misses())
+    })?;
+    check(rig.runner.unconsumed().is_empty(), || {
+        format!("unconsumed script steps: {:?}", rig.runner.unconsumed())
+    })?;
+    let want_calls = expand_runner_calls(&rig, &top["runnerCalls"]);
+    let got_calls = Value::Array(rig.runner.calls());
+    check(got_calls == want_calls, || {
+        format!("runner calls differ.\nRust:   {got_calls}\ngolden: {want_calls}")
+    })?;
+    for facet in ["rustInvocations", "storeWrites", "frontend"] {
+        check(top[facet].as_array().is_some_and(Vec::is_empty), || {
+            format!("{facet} is not empty in the golden")
+        })?;
+    }
+    check(rig.emitter.pushed().is_empty(), || {
+        "the op sent the renderer a message".to_string()
+    })?;
+
+    let want_logs = top["logs"].as_array().ok_or("no logs")?;
+    let got_logs = rig.recorder.lines.lock().unwrap().clone();
+    check(want_logs.len() == got_logs.len(), || {
+        format!(
+            "{} log lines, golden has {}: {got_logs:?}",
+            got_logs.len(),
+            want_logs.len()
+        )
+    })?;
+    let root_text = rig.root.to_string_lossy().into_owned();
+    for (want, (level, prefix, text)) in want_logs.iter().zip(&got_logs) {
+        let want_text = want["text"].as_str().ok_or("a log's text")?;
+        check(
+            want["level"] == level_name(*level)
+                && want["prefix"].as_str().unwrap_or("") == prefix.as_str()
+                && text == want_text,
+            || format!("log {text:?} at {level:?} ({prefix:?}), golden {want_text:?}"),
+        )?;
+        check(!text.contains(&root_text) && !text.contains("://"), || {
+            format!("log line carries a path or a URL: {text:?}")
+        })?;
+    }
+
+    let want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+    let got_state = state_snapshot(&rig.ctx);
+    check(got_state == want_state, || {
+        format!(
+            "state differs.\nRust:   {}\ngolden: {}",
+            String::from_utf8_lossy(&json::to_compact_bytes(&got_state)),
+            String::from_utf8_lossy(&json::to_compact_bytes(&want_state))
+        )
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -585,14 +952,69 @@ fn tracer_replays_a_repair_of_the_capture_title() {
     assert_eq!(runs[0]["logMessagePrefix"], format!("Repairing {APP}"));
 }
 
+/// The two replay files together compare every `golden/flows` case exactly once: this one the cases of every flow but
+/// install and update, `golden_flows_install.rs` those two. The floors are read from both and sum to the manifest.
 #[test]
-fn the_floors_equal_the_manifest_and_the_cases_on_disk() {
+fn the_two_replays_cover_the_manifest_once() {
     let (count, floor) = manifest_of(&golden_dir(SLICE));
     assert_eq!(count, MANIFEST_COUNT, "MANIFEST count");
     assert_eq!(floor, MANIFEST_COUNT, "MANIFEST floor");
-    assert_eq!(all_ids().len(), MANIFEST_COUNT, "case files on disk");
-    let ids = replayed_ids();
-    assert_eq!(ids.len(), REPLAYED_FLOOR, "cases replayed");
+    let all = all_ids();
+    assert_eq!(all.len(), MANIFEST_COUNT, "case files on disk");
+
+    let mine = replayed_ids();
+    let theirs = install_file_ids();
+    assert_eq!(mine.len(), REPLAYED_FLOOR, "cases replayed here");
+    assert_eq!(
+        theirs.len(),
+        INSTALL_FILE_FLOOR,
+        "cases the install file replays"
+    );
+    assert_eq!(REPLAYED_FLOOR + INSTALL_FILE_FLOOR, MANIFEST_COUNT);
+    assert!(
+        mine.iter().all(|id| !theirs.contains(id)),
+        "a case is replayed by both files"
+    );
+    let mut union: Vec<String> = mine.iter().chain(theirs.iter()).cloned().collect();
+    union.sort();
+    assert_eq!(union, all, "a case is replayed by neither file");
+
+    // The other file's own floor is the one named here, and it replays the flows named here.
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("golden_flows_install.rs"),
+    )
+    .unwrap();
+    assert!(
+        source.contains(&format!(
+            "const REPLAYED_FLOOR: usize = {INSTALL_FILE_FLOOR};"
+        )),
+        "golden_flows_install.rs has another floor than {INSTALL_FILE_FLOOR}"
+    );
+    assert!(
+        source.contains(&format!("const MANIFEST_COUNT: usize = {MANIFEST_COUNT};")),
+        "golden_flows_install.rs counts another manifest"
+    );
+    for id in &mine {
+        let flow = golden_of(id).to_value()["flow"].clone();
+        assert!(
+            [
+                "repair",
+                "uninstall",
+                "importGame",
+                "syncSaves",
+                "forceUninstall",
+                "toggleGamesSync"
+            ]
+            .iter()
+            .any(|f| flow == *f
+                || flow
+                    .as_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(f))),
+            "{id} is a {flow} flow"
+        );
+    }
 }
 
 /// Replaces the value at `path` in a copy of `golden`. A path segment is an object key or an array index.
@@ -686,6 +1108,16 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
             vec!["state", "installedGames"],
             Json::from(json!([])),
         ),
+        (
+            "an ask of Rust",
+            vec!["rustInvocations"],
+            Json::from(json!([["launch_epic_service_offline", [null]]])),
+        ),
+        (
+            "a process the TS ran",
+            vec!["processCalls"],
+            Json::from(json!([{ "command": "lipo" }])),
+        ),
     ] {
         let edited = planted(&golden, &path, with);
         assert!(
@@ -695,9 +1127,362 @@ fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
     }
 }
 
-/// Every repair case replays; the count is the cases of the flow on disk.
+fn replay_ok(id: &str) -> Json {
+    let golden = golden_of(id);
+    replay_case(id, &golden).unwrap_or_else(|e| panic!("{id}: {e}"));
+    golden
+}
+
+fn refused(id: &str, golden: &Json, path: &[&str], with: Json, what: &str) {
+    assert!(
+        replay_case(id, &planted(golden, path, with)).is_err(),
+        "{id}: a planted mismatch in {what} was not seen"
+    );
+}
+
 #[test]
-fn every_golden_flows_repair_case_replays() {
+fn a_planted_mismatch_in_the_uninstall_cases_fails_the_replay() {
+    // A clean uninstall marks the title not installed, drops it from the installed set and refreshes the library.
+    let id = "flows--uninstall--capture-title";
+    let golden = replay_ok(id);
+    refused(
+        id,
+        &golden,
+        &["frontend"],
+        Json::from(json!([])),
+        "the refresh message",
+    );
+    refused(
+        id,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "2"],
+        text("--keep-files"),
+        "the argv",
+    );
+    refused(
+        id,
+        &golden,
+        &["runnerCalls", "0", "logMessagePrefix"],
+        text("Removing"),
+        "the message prefix",
+    );
+    refused(
+        id,
+        &golden,
+        &["state", "installedGames"],
+        Json::from(json!([["x", {}]])),
+        "the installed set",
+    );
+    // An aborted or failed run keeps the install but still refreshes.
+    for id in [
+        "flows--uninstall--abort-keeps-the-install",
+        "flows--uninstall--runner-error-keeps-the-install",
+    ] {
+        let golden = replay_ok(id);
+        refused(
+            id,
+            &golden,
+            &["frontend"],
+            Json::from(json!([])),
+            "the refresh message",
+        );
+    }
+    let abort = "flows--uninstall--abort-keeps-the-install";
+    let golden = golden_of(abort);
+    refused(
+        abort,
+        &golden,
+        &["abortCalls"],
+        Json::from(json!(["other"])),
+        "the abort id",
+    );
+    // A third-party title runs nothing and rewrites the list; the app not in the list drops the last entry.
+    for id in [
+        "flows--uninstall--third-party-app-removes-its-entry",
+        "flows--uninstall--third-party-app-not-listed-drops-the-last-entry",
+    ] {
+        let golden = replay_ok(id);
+        refused(
+            id,
+            &golden,
+            &["files", "third-party-installed.json"],
+            text("[[\"x\",\"Windows\"]]"),
+            "the third-party file",
+        );
+        refused(
+            id,
+            &golden,
+            &["frontend"],
+            Json::from(json!([{ "channel": "refreshLibrary", "payload": "legendary" }])),
+            "a refresh a third-party uninstall does not send",
+        );
+    }
+}
+
+#[test]
+fn a_planted_mismatch_in_the_force_uninstall_and_import_cases_fails_the_replay() {
+    let keep = "flows--forceuninstall--keeps-the-files-and-refreshes-the-library";
+    let golden = replay_ok(keep);
+    refused(
+        keep,
+        &golden,
+        &["frontend"],
+        Json::from(json!([])),
+        "the refresh message",
+    );
+    refused(
+        keep,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "3"],
+        text("--force"),
+        "the argv",
+    );
+    refused(
+        keep,
+        &golden,
+        &["runnerCalls", "0", "logMessagePrefix"],
+        text("Uninstalling"),
+        "the message prefix",
+    );
+
+    // The failing run: a log line and no refresh.
+    let failing = FAILING_RUN_CASE;
+    let golden = replay_ok(failing);
+    refused(
+        failing,
+        &golden,
+        &["frontend"],
+        Json::from(json!([{ "channel": "refreshLibrary", "payload": "legendary" }])),
+        "a refresh after a failing run",
+    );
+    refused(
+        failing,
+        &golden,
+        &["logs"],
+        Json::from(json!([])),
+        "the log line",
+    );
+
+    // The import's `error` is every `ERROR:` line joined with no separator, and is set even when it is empty.
+    let joined = "flows--import--error-lines-are-joined-without-a-separator";
+    let golden = replay_ok(joined);
+    refused(
+        joined,
+        &golden,
+        &["calls", "0", "result", "error"],
+        text("[cli] ERROR: first problem\n[cli] ERROR: second problem"),
+        "the joined error",
+    );
+    let clean = "flows--import--capture-title";
+    let golden = replay_ok(clean);
+    assert_eq!(golden.to_value()["calls"][0]["result"]["error"], "");
+    refused(
+        clean,
+        &golden,
+        &["calls", "0", "result", "error"],
+        text("x"),
+        "the empty error",
+    );
+    refused(
+        clean,
+        &golden,
+        &["runnerCalls", "0", "commandParts", "3"],
+        text("--skip-dlcs"),
+        "the argv",
+    );
+    refused(
+        clean,
+        &golden,
+        &["logs"],
+        Json::from(json!([])),
+        "the `Importing` line",
+    );
+    refused(
+        clean,
+        &golden,
+        &["runnerCalls", "0", "logWriters", "0", "type"],
+        text("install"),
+        "the log writer",
+    );
+}
+
+#[test]
+fn a_planted_mismatch_in_the_sync_saves_cases_fails_the_replay() {
+    // The `arg` is a parameter right after the app name; a word with a space is one argument, a word with no dash is
+    // dropped, and a repeated key keeps its first place and takes the path.
+    for id in [
+        "flows--syncsaves--accept-path-collects-the-output",
+        "flows--syncsaves--an-arg-with-a-space-is-one-argument",
+        "flows--syncsaves--an-arg-without-a-dash-is-dropped",
+        "flows--syncsaves--an-arg-can-name-the-save-path-option",
+    ] {
+        let golden = replay_ok(id);
+        refused(
+            id,
+            &golden,
+            &["runnerCalls", "0", "commandParts", "2"],
+            text("--other"),
+            "the argv",
+        );
+        refused(
+            id,
+            &golden,
+            &["runnerCalls", "0", "observes"],
+            Json::Bool(false),
+            "whether the run is observed",
+        );
+        refused(
+            id,
+            &golden,
+            &["calls", "0", "result"],
+            text("x"),
+            "the collected output",
+        );
+        refused(
+            id,
+            &golden,
+            &["runnerCalls", "0", "logMessagePrefix"],
+            text("Syncing saves for x"),
+            "the message prefix",
+        );
+    }
+    // No path answers its text and a log line, and runs nothing.
+    let none = "flows--syncsaves--no-path";
+    let golden = replay_ok(none);
+    refused(
+        none,
+        &golden,
+        &["calls", "0", "result"],
+        text("x"),
+        "the answer",
+    );
+    refused(
+        none,
+        &golden,
+        &["logs"],
+        Json::from(json!([])),
+        "the log line",
+    );
+    // A relative path is refused before anything runs.
+    let relative = "flows--syncsaves--a-relative-path-throws";
+    let golden = replay_ok(relative);
+    refused(
+        relative,
+        &golden,
+        &["calls", "0"],
+        Json::from(
+            json!({ "call": "syncSaves(\"--skip-upload\", \"relative/saves\")", "result": "x" }),
+        ),
+        "a refusal that is an answer",
+    );
+    // A run that failed still answers what it printed, and logs the failure.
+    let failed = "flows--syncsaves--runner-error-still-returns-the-collected-output";
+    let golden = replay_ok(failed);
+    refused(
+        failed,
+        &golden,
+        &["logs"],
+        Json::from(json!([])),
+        "the failure's log line",
+    );
+}
+
+#[test]
+fn a_planted_mismatch_in_the_egl_sync_cases_fails_the_replay() {
+    for id in [
+        "flows--togglegamessync--unlink",
+        "flows--togglegamessync--enable-with-a-valid-prefix",
+        "flows--togglegamessync--windows-enable-creates-the-manifests-folder",
+    ] {
+        let golden = replay_ok(id);
+        refused(
+            id,
+            &golden,
+            &["runnerCalls", "0", "abortId"],
+            text("other"),
+            "the abort id",
+        );
+        refused(
+            id,
+            &golden,
+            &["runnerCalls", "0", "commandParts", "1"],
+            text("--other"),
+            "the argv",
+        );
+        refused(
+            id,
+            &golden,
+            &["calls", "0", "result"],
+            text("Error"),
+            "the answer",
+        );
+        refused(
+            id,
+            &golden,
+            &["logs"],
+            Json::from(json!([])),
+            "the stdout line",
+        );
+    }
+    // The manifests folder: probed, and created only when it was absent.
+    let creates = "flows--togglegamessync--windows-enable-creates-the-manifests-folder";
+    let golden = golden_of(creates);
+    refused(
+        creates,
+        &golden,
+        &["fsProbes", "0", "answer"],
+        Json::Bool(true),
+        "a manifests folder that was there",
+    );
+    refused(
+        creates,
+        &golden,
+        &["fsProbes"],
+        Json::from(json!([{ "call": "existsSync", "answer": false }])),
+        "the missing mkdir",
+    );
+    let present = "flows--togglegamessync--windows-enable-with-the-manifests-folder-present";
+    let golden = replay_ok(present);
+    refused(
+        present,
+        &golden,
+        &["fsProbes"],
+        Json::from(json!([
+            { "call": "existsSync", "answer": true },
+            { "call": "mkdirSync" }
+        ])),
+        "a folder created that was there",
+    );
+    // An invalid prefix answers `Error` and runs nothing; an `ERROR` and an `error` in stderr are errors.
+    let invalid = "flows--togglegamessync--enable-with-an-invalid-prefix";
+    let golden = replay_ok(invalid);
+    refused(
+        invalid,
+        &golden,
+        &["calls", "0", "result"],
+        text("x"),
+        "the answer",
+    );
+    for id in [
+        "flows--togglegamessync--stderr-with-ERROR-is-an-error",
+        "flows--togglegamessync--stderr-with-lowercase-error-is-an-error",
+        "flows--togglegamessync--runner-error",
+        "flows--togglegamessync--success-text-is-stdout-dash-stderr",
+    ] {
+        let golden = replay_ok(id);
+        refused(
+            id,
+            &golden,
+            &["logs", "0", "level"],
+            text("warning"),
+            "a log level",
+        );
+    }
+}
+
+/// Every case of every other flow replays; the count is the cases of those flows on disk.
+#[test]
+fn every_golden_flows_other_case_replays() {
     let ids = replayed_ids();
     let mut failures = Vec::new();
     for id in &ids {
@@ -717,4 +1502,250 @@ fn every_golden_flows_repair_case_replays() {
         failures.join("\n\n")
     );
     assert!(ids.len() >= REPLAYED_FLOOR, "fewer cases than the floor");
+}
+
+/// The four `changeGameInstallPath` cases of `golden/library_runner` (91-13 left them to this plan).
+#[test]
+fn every_golden_library_runner_change_path_case_replays() {
+    let ids = change_path_ids();
+    let mut failures = Vec::new();
+    for id in &ids {
+        if let Err(error) = replay_change_path_case(id, &library_runner_golden_of(id)) {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    println!(
+        "golden library_runner change path: compared {} floor {CHANGE_PATH_FLOOR}",
+        ids.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases differ:\n{}",
+        failures.len(),
+        ids.len(),
+        failures.join("\n\n")
+    );
+    assert!(ids.len() >= CHANGE_PATH_FLOOR, "fewer cases than the floor");
+}
+
+#[test]
+fn a_planted_mismatch_in_the_change_path_cases_fails_the_replay() {
+    let id = "library_runner--changegameinstallpath--updates-memory-and-runs-move-skip-move";
+    let golden = library_runner_golden_of(id);
+    replay_change_path_case(id, &golden).unwrap_or_else(|e| panic!("{e}"));
+    for (what, path, with) in [
+        (
+            "the new base path of the argv",
+            vec!["runnerCalls", "0", "commandParts", "2"],
+            text("<HOME>/Games/Moved/Oracle Normal"),
+        ),
+        (
+            "the skip-move flag",
+            vec!["runnerCalls", "0", "commandParts", "3"],
+            text("--other"),
+        ),
+        (
+            "the abort id",
+            vec!["runnerCalls", "0", "abortId"],
+            text("other"),
+        ),
+        (
+            "the library entry's install path",
+            vec!["state", "library", "0", "1", "install", "install_path"],
+            text("/elsewhere"),
+        ),
+        (
+            "the installed record's install path",
+            vec!["state", "installedGames", "0", "1", "install_path"],
+            text("/elsewhere"),
+        ),
+        (
+            "a log line",
+            vec!["logs"],
+            Json::from(json!([{ "level": "warning", "prefix": "Legendary", "text": "x" }])),
+        ),
+    ] {
+        assert!(
+            replay_change_path_case(id, &planted(&golden, &path, with)).is_err(),
+            "a planted mismatch in {what} was not seen"
+        );
+    }
+    let warns =
+        "library_runner--changegameinstallpath--unknown-game-warns-twice-and-still-runs-move";
+    let golden = library_runner_golden_of(warns);
+    replay_change_path_case(warns, &golden).unwrap_or_else(|e| panic!("{e}"));
+    assert!(replay_change_path_case(
+        warns,
+        &planted(
+            &golden,
+            &["logs", "1", "text"],
+            text("library game info not found in changeGameInstallPath for NotInstalled")
+        )
+    )
+    .is_err());
+    let error = "library_runner--changegameinstallpath--runner-error-is-logged";
+    let golden = library_runner_golden_of(error);
+    replay_change_path_case(error, &golden).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        replay_change_path_case(error, &planted(&golden, &["logs"], Json::from(json!([]))))
+            .is_err()
+    );
+}
+
+/// The ops hold what reaches legendary's command line to what the TS schemas accept and a little more, and say so with
+/// the fixed `<op>:bad-args`, before anything runs.
+#[test]
+fn the_ops_refuse_arguments_legendary_would_misread() {
+    let golden = golden_of(TRACER).to_value();
+    let rig = rig(&golden, false);
+    let home = rig.home_text();
+    let saves = format!("{home}/Saves");
+    let long_arg = "-".repeat(65);
+    let cases: Vec<(&str, Value)> = vec![
+        ("legendary_repair", json!({ "appName": "--help" })),
+        ("legendary_repair", json!({ "appName": "" })),
+        ("legendary_repair", json!({ "appName": "a/b" })),
+        ("legendary_repair", json!({ "appName": APP, "extra": true })),
+        ("legendary_uninstall", json!({ "appName": "-y" })),
+        ("legendary_force_uninstall", json!({ "appName": "a/b" })),
+        (
+            "legendary_import",
+            json!({ "appName": APP, "folderPath": "relative", "platform": "Windows" }),
+        ),
+        (
+            "legendary_import",
+            json!({ "appName": APP, "folderPath": saves, "platform": "Linux" }),
+        ),
+        (
+            "legendary_import",
+            json!({ "appName": "-x", "folderPath": saves, "platform": "Mac" }),
+        ),
+        (
+            "legendary_import",
+            json!({ "appName": APP, "folderPath": format!("{saves}\0"), "platform": "Mac" }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": long_arg, "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "subcommand", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "appName", "path": saves }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": APP, "arg": "--skip-upload", "path": "relative" }),
+        ),
+        (
+            "legendary_sync_saves",
+            json!({ "appName": "a/b", "arg": "--skip-upload", "path": saves }),
+        ),
+        (
+            "legendary_egl_sync",
+            json!({ "pathOrAction": "x".repeat(4097) }),
+        ),
+        ("legendary_egl_sync", json!({ "pathOrAction": "a\0b" })),
+        ("legendary_egl_sync", json!({ "path": "unlink" })),
+        (
+            "legendary_change_install_path",
+            json!({ "appName": APP, "newPath": "relative/path" }),
+        ),
+        (
+            "legendary_change_install_path",
+            json!({ "appName": "-x", "newPath": saves }),
+        ),
+    ];
+    for (op, arg) in cases {
+        assert_eq!(
+            dispatch_sync(op, &[arg.clone(), host()], &rig.ctx),
+            Err(format!("{op}:bad-args")),
+            "{op} {arg}"
+        );
+    }
+    assert_eq!(
+        dispatch_sync("legendary_repair", &[json!({ "appName": APP })], &rig.ctx),
+        Err("legendary_repair:bad-args".to_string()),
+        "the host argument is required"
+    );
+    assert!(
+        rig.runner.calls().is_empty(),
+        "a refused argument still ran legendary"
+    );
+}
+
+/// A repair whose `maxWorkers` setting is not a positive integer fails with the op's fixed text before anything runs
+/// (the TS `PositiveInteger.parse` threw).
+#[test]
+fn a_max_workers_that_is_not_a_positive_integer_fails_the_repair() {
+    let mut golden = golden_of(TRACER).to_value();
+    golden["input"]["settings"] = json!({ "maxWorkers": 2.5 });
+    let rig = rig(&golden, false);
+    let Outcome::Threw(error) = run_call(&rig, &Call::Repair { aborted: false }) else {
+        panic!("the repair answered")
+    };
+    assert_eq!(error, "legendary_repair:failed");
+    assert!(rig.runner.calls().is_empty());
+}
+
+/// Nothing in these flows deletes a file from Rust: the uninstall passes legendary the app name only, and the install
+/// folder the seed names is still there (a stand-in file is untouched).
+#[test]
+fn an_uninstall_deletes_nothing_from_rust() {
+    let golden = golden_of("flows--uninstall--capture-title").to_value();
+    let rig = rig(&golden, false);
+    let marker = rig.root.join("home").join("install-folder");
+    std::fs::create_dir_all(&marker).unwrap();
+    let file = marker.join("game.bin");
+    std::fs::write(&file, b"x").unwrap();
+    let Outcome::Result(_) = run_call(&rig, &Call::Uninstall { aborted: false }) else {
+        panic!("the uninstall threw")
+    };
+    assert!(file.exists(), "a file under the home was deleted");
+    let calls = rig.runner.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0]["commandParts"],
+        json!(["uninstall", APP, "-y"]),
+        "the uninstall named something besides the app"
+    );
+}
+
+#[test]
+fn deltas_names_the_post_steps_and_the_replay_differences() {
+    let bytes = std::fs::read(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let Json::Obj(deltas) = json::parse(&bytes).unwrap() else {
+        panic!("deltas.json is not an object")
+    };
+    let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "import-post-steps-run-in-ts",
+            "install-post-steps-run-in-ts",
+            "legendary-bus-events-are-sidecar-frames",
+            "legendary-error-fixed-text",
+            "legendary-run-failure-is-a-start-failure",
+            "legendary-thrown-validation-is-bad-args",
+            "uninstall-post-steps-run-in-ts"
+        ]
+    );
+    for key in [
+        "import-post-steps-run-in-ts",
+        "uninstall-post-steps-run-in-ts",
+    ] {
+        let text = deltas.get(key).and_then(Json::as_str).unwrap();
+        assert!(text.contains("91.1"), "{key} does not say who removes it");
+    }
+    // The rule the replay applies to the force-uninstall catch's line.
+    assert_eq!(
+        expected_log(
+            "Error reading <CONFIG>/installed.json, could not complete operation: Error: x"
+        ),
+        "Error reading installed.json, could not complete operation: runner binary not found"
+    );
+    assert_eq!(expected_log("Importing x."), "Importing x.");
 }

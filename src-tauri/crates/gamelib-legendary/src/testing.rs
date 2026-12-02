@@ -424,6 +424,8 @@ pub struct ScriptedRunner {
     live: Mutex<HashMap<String, Vec<Arc<AtomicBool>>>>,
     aborted: Mutex<Vec<String>>,
     misses: Mutex<Vec<Vec<String>>>,
+    /// How many runs have delivered their first piece and are held for an abort.
+    held: AtomicUsize,
     /// Real text to its placeholder, applied to every env value and the working directory.
     normalise: Vec<(String, String)>,
 }
@@ -443,6 +445,7 @@ impl ScriptedRunner {
             live: Mutex::new(HashMap::new()),
             aborted: Mutex::new(Vec::new()),
             misses: Mutex::new(Vec::new()),
+            held: AtomicUsize::new(0),
             normalise,
         })
     }
@@ -455,6 +458,12 @@ impl ScriptedRunner {
     /// Every id [`ScriptedRunner::abort`] was given, in order.
     pub fn aborted_ids(&self) -> Vec<String> {
         locked(&self.aborted).clone()
+    }
+
+    /// How many runs have delivered their first piece and wait to be aborted (a step held with
+    /// [`RunnerScriptStep::held_after_first_piece`]): an abort that must land mid-delivery waits for this.
+    pub fn held_runs(&self) -> usize {
+        self.held.load(Ordering::SeqCst)
     }
 
     /// The argv of every call no step answered.
@@ -629,6 +638,7 @@ impl LegendaryRunner for ScriptedRunner {
                 );
                 delivered += 1;
                 if step.hold_after_first_piece && delivered == 1 {
+                    self.held.fetch_add(1, Ordering::SeqCst);
                     // A hold nobody ends would hang the test: give up after a bound, and the run then finishes
                     // as an ordinary one, which the comparison refuses.
                     let held = std::time::Instant::now();

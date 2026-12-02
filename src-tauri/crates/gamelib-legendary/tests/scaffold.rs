@@ -90,16 +90,22 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     assert_eq!(
         CLI_ONLY_OPS,
         [
+            "legendary_change_install_path",
+            "legendary_egl_sync",
+            "legendary_force_uninstall",
             "legendary_game_info",
             "legendary_games_list",
             "legendary_get_install_info",
+            "legendary_import",
             "legendary_is_logged_in",
             "legendary_launch_options",
             "legendary_library_init",
             "legendary_list_updateable",
             "legendary_refresh",
             "legendary_refresh_installed",
-            "legendary_repair"
+            "legendary_repair",
+            "legendary_sync_saves",
+            "legendary_uninstall"
         ]
     );
 }

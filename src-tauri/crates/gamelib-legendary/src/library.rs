@@ -148,6 +148,79 @@ pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Res
     Ok(())
 }
 
+/// `path.dirname(path)` for an absolute path: everything before the last component, and the root itself for a path
+/// that has no parent.
+pub fn dirname(path: &str) -> String {
+    match std::path::Path::new(path).parent() {
+        Some(parent) => parent.to_string_lossy().into_owned(),
+        None => path.to_string(),
+    }
+}
+
+/// Sets `install_path` of an entry's `install` object (the TS `entry.install.install_path = newPath`), keeping the
+/// key's place when it is there.
+fn set_install_path(entry: &mut Json, new_path: &str) {
+    if let Json::Obj(fields) = entry {
+        if let Some(Json::Obj(install)) = fields.get_mut("install") {
+            install.insert_js("install_path", Json::Str(new_path.to_string()));
+        }
+    }
+}
+
+/// `changeGameInstallPath(appName, newPath)`: the in-memory library entry and installed record take the new path (a
+/// warning for each that is not there), then `legendary move <app> <dirname(newPath)> --skip-move` tells legendary
+/// where the install now is, under the app name's abort id. Nothing is moved: legendary does not touch the files
+/// with `--skip-move`, and the files are the caller's to move (91-16). A failed run is logged.
+///
+/// `new_path` is an absolute path (the op checked it). `Err` is a run that could not start.
+pub async fn change_install_path(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    new_path: &str,
+) -> Result<(), RunError> {
+    {
+        let mut state = ctx.library();
+        match state.library.get_mut(app_name) {
+            Some(entry) => set_install_path(entry, new_path),
+            None => ctx.log(
+                Level::Warning,
+                &format!("library game info not found in changeGameInstallPath for {app_name}"),
+            ),
+        }
+        match state.installed_games.get_mut(app_name) {
+            Some(Json::Obj(installed)) => {
+                installed.insert_js("install_path", Json::Str(new_path.to_string()));
+            }
+            Some(_) => {}
+            None => ctx.log(
+                Level::Warning,
+                &format!("installed game info not found in changeGameInstallPath for {app_name}"),
+            ),
+        }
+    }
+
+    let command = LegendaryCommand::move_game(app_name, &dirname(new_path)).flag("--skip-move");
+    let res = run_legendary(
+        ctx,
+        &command,
+        RunOptions {
+            abort_id: Some(app_name.to_string()),
+            ..RunOptions::default()
+        },
+        host,
+        Arc::new(NullSink),
+    )
+    .await?;
+    if let Some(error) = res.error {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to set install path for {app_name}: {error}"),
+        );
+    }
+    Ok(())
+}
+
 /// `Array.from(library.values())`: the list `refresh` persists and `getListOfGames` answers.
 pub fn games_list(ctx: &LegendaryCtx) -> Vec<Json> {
     ctx.library().library.values().cloned().collect()
@@ -644,5 +717,13 @@ mod tests {
         assert_eq!(parse_js_date_ms("1970-01-01"), Some(0));
         assert_eq!(parse_js_date_ms("not a date"), None);
         assert_eq!(parse_js_date_ms(""), None);
+    }
+
+    #[test]
+    fn dirname_is_everything_before_the_last_component() {
+        assert_eq!(dirname("/Games/Moved/Oracle Normal"), "/Games/Moved");
+        assert_eq!(dirname("/Games/Moved/Oracle Normal/"), "/Games/Moved");
+        assert_eq!(dirname("/Games"), "/");
+        assert_eq!(dirname("/"), "/");
     }
 }

@@ -43,9 +43,13 @@ pub const OPS: &[&str] = &["legendary_install", "legendary_update"];
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
+    "legendary_change_install_path",
+    "legendary_egl_sync",
+    "legendary_force_uninstall",
     "legendary_game_info",
     "legendary_games_list",
     "legendary_get_install_info",
+    "legendary_import",
     "legendary_is_logged_in",
     "legendary_launch_options",
     "legendary_library_init",
@@ -53,6 +57,8 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_refresh",
     "legendary_refresh_installed",
     "legendary_repair",
+    "legendary_sync_saves",
+    "legendary_uninstall",
 ];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
@@ -229,6 +235,94 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .await
                 .map(|res| game::exec_value(&res))
         }
+        // `LegendaryGame.uninstall()`: a third-party title leaves `third-party-installed.json`; any other runs `legendary
+        // uninstall <app> -y` under the app name's abort id, marks the title not installed in the library when the
+        // run neither failed nor was aborted, and tells the renderer to refresh the library. The TS shortcut removals
+        // stay with the TS caller until 91.1. Arguments `[{ appName }, host]`. Answers the run's `{ stdout, stderr,
+        // error?, abort? }`. Rust deletes no file. An exception the TS let escape answers `<op>:failed`.
+        "legendary_uninstall" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::uninstall::uninstall(ctx, &host, &a.app_name)
+                .await
+                .map(|res| game::exec_value(&res))
+        }
+        // `LegendaryGame.forceUninstall()`: `legendary uninstall <app> -y --keep-files`, then the renderer refresh.
+        // Arguments `[{ appName }, host]`. Answers `null`; the 91.1 `ManagerHooks` implementation calls it.
+        "legendary_force_uninstall" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::uninstall::force_uninstall(ctx, &host, &a.app_name).await;
+            Ok(Value::Null)
+        }
+        // `LegendaryGame.importGame(folderPath, platform)` up to its result (the TS shortcut step stays with the TS
+        // caller until 91.1). Arguments `[{ appName, folderPath, platform }, host]`. Answers the run's `{ stdout,
+        // stderr, error, abort? }` with the `ERROR:` lines of stderr appended to `error` (an empty text for a clean
+        // import).
+        "legendary_import" => {
+            let (a, host) = decode::<(ImportWire, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name)
+                || !is_bounded_path(&a.folder_path)
+                || !game::is_rooted(&a.folder_path)
+                || !matches!(a.platform.as_str(), "Win32" | "Windows" | "Mac")
+            {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::import::import_game(ctx, &host, &a.app_name, &a.folder_path, &a.platform)
+                .await
+                .map(|res| game::exec_value(&res))
+        }
+        // `LegendaryGame.syncSaves(arg, path)`: `legendary sync-saves <app> <arg> --save-path <path> -y`. Arguments
+        // `[{ appName, arg, path }, host]`; `arg` is at most 64 characters, `path` is empty or absolute. Answers
+        // everything legendary printed, or `No path provided.` for an empty path. The renderer's `syncSaves` channel and
+        // the launch funnel's hook reach it in 91.1 (`ManagerHooks`).
+        "legendary_sync_saves" => {
+            let (a, host) = decode::<(SyncSavesWire, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name)
+                || a.arg.chars().count() > game::sync_saves::MAX_ARG
+                || a.arg.contains('\0')
+                || game::sync_saves::is_command_key(&a.arg)
+                || !is_bounded_path(&a.path)
+                || !(a.path.is_empty() || game::is_rooted(&a.path))
+            {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::sync_saves::sync_saves(ctx, &host, &a.app_name, &a.arg, &a.path)
+                .await
+                .map(Value::String)
+        }
+        // `LegendaryLibraryManager.toggleGamesSync(path_or_action)` (the TS `egsSync`): `legendary egl-sync -y` with
+        // `--unlink`, or `--enable-sync` and off Windows `--egl-wine-prefix <path>`. Arguments `[{ pathOrAction }, host]`.
+        // Answers `Error`, or `<stdout> - <stderr>`. Its native channel is 91.1.
+        "legendary_egl_sync" => {
+            let (a, host) = decode::<(EglSyncWire, RunnerHost)>(op, args)?;
+            if !is_bounded_path(&a.path_or_action) {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::egl_sync::egl_sync(ctx, &host, &a.path_or_action)
+                .await
+                .map(Value::String)
+        }
+        // `LegendaryLibraryManager.changeGameInstallPath(appName, newPath)`: the in-memory library takes the new path and
+        // `legendary move <app> <dirname(newPath)> --skip-move` tells legendary. Arguments `[{ appName, newPath },
+        // host]`; `newPath` is absolute. Answers `null`. Nothing is moved (91-16 moves the files).
+        "legendary_change_install_path" => {
+            let (a, host) = decode::<(ChangePathWire, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name)
+                || !is_bounded_path(&a.new_path)
+                || !game::is_rooted(&a.new_path)
+            {
+                return Err(format!("{op}:bad-args"));
+            }
+            library::change_install_path(ctx, &host, &a.app_name, &a.new_path)
+                .await
+                .map_err(|e| e.text().to_string())?;
+            Ok(Value::Null)
+        }
         _ => Err(format!("unknown op: {op}")),
     }
 }
@@ -263,15 +357,7 @@ impl InstallWire {
     /// is non-empty (`NonEmptyString`), and neither the app name nor a tag starts with `-`, which legendary would
     /// read as an option of its own.
     fn validated(self) -> Option<game::install::InstallArgs> {
-        let rooted = std::path::Path::new(&self.path)
-            .components()
-            .next()
-            .is_some_and(|c| {
-                matches!(
-                    c,
-                    std::path::Component::RootDir | std::path::Component::Prefix(_)
-                )
-            });
+        let rooted = game::is_rooted(&self.path);
         let tags_ok = self
             .sdl_list
             .iter()
@@ -292,6 +378,44 @@ impl InstallWire {
                 platform_to_install: self.platform_to_install,
             })
     }
+}
+
+/// The renderer's bound on a path or action text (`pathString`: at most 4096 characters, no NUL).
+fn is_bounded_path(text: &str) -> bool {
+    text.chars().count() <= 4096 && !text.contains('\0')
+}
+
+/// The first argument of `legendary_import`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ImportWire {
+    app_name: String,
+    folder_path: String,
+    platform: String,
+}
+
+/// The first argument of `legendary_sync_saves`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SyncSavesWire {
+    app_name: String,
+    arg: String,
+    path: String,
+}
+
+/// The first argument of `legendary_egl_sync`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct EglSyncWire {
+    path_or_action: String,
+}
+
+/// The first argument of `legendary_change_install_path`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ChangePathWire {
+    app_name: String,
+    new_path: String,
 }
 
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.

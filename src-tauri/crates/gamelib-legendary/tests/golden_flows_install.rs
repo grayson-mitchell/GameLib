@@ -1206,15 +1206,14 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
     let Json::Obj(deltas) = json::parse(&bytes).unwrap() else {
         panic!("deltas.json is not an object")
     };
-    let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(
-        keys,
-        [
-            "install-post-steps-run-in-ts",
-            "legendary-bus-events-are-sidecar-frames",
-            "legendary-error-fixed-text"
-        ]
-    );
+    // The file holds the deltas of the whole slice; the other flows' own are named by `golden_flows_other.rs`.
+    for key in [
+        "install-post-steps-run-in-ts",
+        "legendary-bus-events-are-sidecar-frames",
+        "legendary-error-fixed-text",
+    ] {
+        assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");
+    }
     assert!(deltas
         .get("legendary-error-fixed-text")
         .and_then(Json::as_str)

@@ -7,8 +7,12 @@
 //! Every flow answers a [`Status`] (the TS `{ status, error? }`) or an `Err(text)` where the TS rejected: the text is
 //! the op's fixed failure, or the TS thrown message where the golden pins one (`get_install_info`).
 
+pub mod egl_sync;
+pub mod import;
 pub mod install;
 pub mod repair;
+pub mod sync_saves;
+pub mod uninstall;
 pub mod update;
 
 use gamelib_launch::runner::call_runner::ExecResult;
@@ -235,4 +239,17 @@ pub fn scrub(text: &str, paths: &[&str]) -> String {
         out = out.replace(path, "<path>");
     }
     out
+}
+
+/// Whether `path` is absolute in the sense of the TS `Path` schema (`path.parse(p).root` is set).
+pub fn is_rooted(path: &str) -> bool {
+    std::path::Path::new(path)
+        .components()
+        .next()
+        .is_some_and(|c| {
+            matches!(
+                c,
+                std::path::Component::RootDir | std::path::Component::Prefix(_)
+            )
+        })
 }

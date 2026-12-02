@@ -32,11 +32,17 @@ use gamelib_wine::ctx::WineCtx;
 /// The ops that run legendary: their last argument is the runner host, appended by this front end (the shell
 /// appends it for the app channels).
 const RUNNER_OPS: &[&str] = &[
+    "legendary_change_install_path",
+    "legendary_egl_sync",
+    "legendary_force_uninstall",
     "legendary_get_install_info",
+    "legendary_import",
     "legendary_install",
     "legendary_list_updateable",
     "legendary_refresh",
     "legendary_repair",
+    "legendary_sync_saves",
+    "legendary_uninstall",
     "legendary_update",
 ];
 

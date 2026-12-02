@@ -1,0 +1,119 @@
+//! `LegendaryGame.uninstall` (games.ts 798-831) and `LegendaryGame.forceUninstall` (1196-1221).
+//!
+//! Rust passes legendary only the app name: legendary resolves and deletes the install it recorded, and nothing here
+//! deletes a file (T-91-34).
+//!
+//! `uninstall`: a third-party title (EA, Ubisoft) is dropped from `third-party-installed.json` and answers the empty
+//! result. Any other title runs `legendary uninstall <app> -y` under the app name's abort id, with the message prefix
+//! `Uninstalling <app>` and no log writer. A failed run is logged (`Failed to uninstall <app>: <error>`); a run that
+//! neither failed nor was aborted marks the title not installed in the library. The renderer is then told to refresh
+//! the library, whatever the run did. The result is the run's own.
+//!
+//! What the TS did after that mark stays in the TS caller until 91.1 (`golden/flows/deltas.json`,
+//! `uninstall-post-steps-run-in-ts`): removing the desktop and Start menu shortcuts and the Steam non-Steam entry.
+//! They act on TS-owned state, and the TS ran them before the refresh message.
+//!
+//! `force_uninstall`: `legendary uninstall <app> -y --keep-files` under the abort id, then the library refresh message.
+//! It reads no result, so a failed or aborted run refreshes all the same. Quirk copied as the TypeScript has it
+//! (todo in `.planning/todos/pending`): a run that could not be started is logged as an `installed.json` read error.
+
+use std::sync::Arc;
+
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerHost};
+use gamelib_launch::runner::stream::{NullSink, OutputSink};
+use gamelib_log::Level;
+use serde_json::json;
+
+use super::{empty_exec, game_view};
+use crate::command::LegendaryCommand;
+use crate::ctx::LegendaryCtx;
+use crate::disk::third_party;
+use crate::library;
+use crate::runner::{run_legendary, RunOptions};
+
+/// The fixed text of an uninstall the TS would have thrown out of: a metadata file it could not read, a third-party
+/// list with a `null` entry, a title that was never loaded into the library.
+const FAILED: &str = "legendary_uninstall:failed";
+
+/// `sendFrontendMessage('refreshLibrary', 'legendary')`.
+fn refresh_library(ctx: &LegendaryCtx) {
+    ctx.launch
+        .engine
+        .emitter
+        .emit("refreshLibrary", vec![json!("legendary")]);
+}
+
+/// `LegendaryGame.uninstall`. `Err` is where the TS rejected (see [`FAILED`]) or a run that could not start (a fixed
+/// text); the renderer is not told to refresh then.
+pub async fn uninstall(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+) -> Result<ExecResult, String> {
+    let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
+    if game.third_party.is_some() {
+        third_party::remove_installed_game(ctx, app_name).map_err(|_| FAILED.to_string())?;
+        return Ok(empty_exec());
+    }
+
+    let command = LegendaryCommand::uninstall(app_name).flag("-y");
+    let sink: Arc<dyn OutputSink> = Arc::new(NullSink);
+    let res = run_legendary(
+        ctx,
+        &command,
+        RunOptions {
+            abort_id: Some(app_name.to_string()),
+            log_message_prefix: Some(format!("Uninstalling {app_name}")),
+            log_targets: Vec::new(),
+            observe: false,
+        },
+        host,
+        sink,
+    )
+    .await
+    .map_err(|e| e.text().to_string())?;
+
+    if let Some(error) = &res.error {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to uninstall {app_name}: {error}"),
+        );
+    } else if res.abort != Some(true) {
+        library::install_state(ctx, app_name, false).map_err(|_| FAILED.to_string())?;
+    }
+    refresh_library(ctx);
+    Ok(res)
+}
+
+/// `LegendaryGame.forceUninstall`. It answers nothing and never fails: the TS `catch` logged a rejection and went
+/// on, and so does this.
+pub async fn force_uninstall(ctx: &LegendaryCtx, host: &RunnerHost, app_name: &str) {
+    let command = LegendaryCommand::uninstall(app_name)
+        .flag("-y")
+        .flag("--keep-files");
+    let sink: Arc<dyn OutputSink> = Arc::new(NullSink);
+    match run_legendary(
+        ctx,
+        &command,
+        RunOptions {
+            abort_id: Some(app_name.to_string()),
+            log_message_prefix: None,
+            log_targets: Vec::new(),
+            observe: false,
+        },
+        host,
+        sink,
+    )
+    .await
+    {
+        Ok(_) => refresh_library(ctx),
+        // The TS `catch` named `installed.json` for any rejection; the cause here is a fixed text, never a path.
+        Err(error) => ctx.log(
+            Level::Error,
+            &format!(
+                "Error reading installed.json, could not complete operation: {}",
+                error.text()
+            ),
+        ),
+    }
+}

@@ -1166,6 +1166,15 @@ const DELTAS: Record<string, string> = {
     'invocation, every `processCalls` entry, the `pushGameToLibrary` frontend message, the two log lines they write (`macArch: <app> native build is 64-bit` and the `Could not add shortcuts for <app>` warning), and the library `state` and store ' +
     'writes the post-steps cause. Everything the runner did (argv, env, abort id, log writers, progress messages, bus emits, ' +
     'the third-party file) is compared. 91.1 removes this key when the state moves to Rust.',
+  'import-post-steps-run-in-ts':
+    'The TS `importGame` adds the desktop shortcuts right after the run (a fire-and-forget `addShortcuts`, the ' +
+    '`shortcuts_add` rust channel), whether the import worked or not. It acts on the TS-owned shortcut service and ' +
+    "loads the game's info into the library state (`getGameInfo`), so the Rust `legendary_import` op of 91-15 does " +
+    'not run it in 91 and the TS caller keeps running it. Its replay therefore drops the `shortcuts_add` rust ' +
+    "invocation and, because the caller's `addShortcuts` is what loaded the game's info into the library state the " +
+    'golden records, loads that info itself after the call before comparing the state. Everything the runner did ' +
+    '(argv, env, abort id, log writers, the result with its joined `ERROR:` lines, the log lines) is compared. 91.1 ' +
+    'removes this key when the shortcuts host seam is wired.',
   'legendary-bus-events-are-sidecar-frames':
     "The TS `sendProgressUpdate` sent the renderer's `progressUpdate` message and emitted `progressUpdate-<app>` on the " +
     'backend event bus, which only the install stall watchdog listens to; the Rust ops send the same payload to the sidecar ' +
@@ -1181,7 +1190,31 @@ const DELTAS: Record<string, string> = {
     'text) and the downloader logged `Downloader: Failed to get headers for <url>. \\nError: <the JS error>` under the ' +
     "DownloadManager prefix, a line that names the URL. The Rust op answers `{ status: 'error', error: '<category>' }` and " +
     'logs `Downloader: failed to download the installer (<category>)` under the same prefix, where `<category>` is the ' +
-    "engine `FetchError` text (`failed-to-get-headers` here). The replay maps the golden's text to those two."
+    "engine `FetchError` text (`failed-to-get-headers` here). The replay maps the golden's text to those two.",
+  'legendary-run-failure-is-a-start-failure':
+    'The Rust runner never rejects after a run: a run that ran answers its result, and the only failure is a run that ' +
+    'could not start (the binary cannot be resolved, the arguments cannot be built). The TS oracle rejects the runner ' +
+    'after the run ended (`legendary could not be waited on`) to reach the `catch` of `forceUninstall`, which logs ' +
+    '`Error reading <config>/installed.json, could not complete operation: <the JS error>`. The replay therefore runs ' +
+    "that one case with no binary to resolve: the call never reaches the runner (the golden's runner call is not " +
+    'compared), no refresh is sent, and the line is `Error reading installed.json, could not complete operation: ' +
+    "runner binary not found` (the file's name, never its path, and the start failure's fixed text in place of the JS " +
+    'error, Prohibition 1).',
+  'legendary-thrown-validation-is-bad-args':
+    "Where the TS threw a zod validation error (`Path.parse` of a `syncSaves` path that is not absolute; the golden's " +
+    '`threw` is the issue list as JSON) the Rust op answers its fixed `<op>:bad-args` before anything runs, and the ' +
+    "replay compares that text with the golden's refusal. The same text answers every argument the op bounds beyond " +
+    'the TS schema: an app name or `arg` that legendary would read as an option, a path that is not absolute, a text ' +
+    "over 4096 characters or with a NUL, and an `arg` that would replace the command's own `subcommand` or `appName` " +
+    'key (the TS built a command legendary was never given).',
+  'uninstall-post-steps-run-in-ts':
+    'The TS `uninstall` removes the desktop and Start menu shortcuts and the Steam non-Steam entry ' +
+    '(`removeShortcutsUtil` and `removeNonSteamGame`, the `shortcuts_remove` and `shortcuts_steam_remove` rust ' +
+    'channels) after it marks the title not installed and before it tells the renderer to refresh. They act on ' +
+    'TS-owned state, so the Rust `legendary_uninstall` op of 91-15 does not run them in 91 and the TS caller keeps ' +
+    'running them. Its replay therefore drops the two rust invocations. Everything the runner did (argv, env, abort ' +
+    'id, message prefix, the result), the install state, the log lines and the `refreshLibrary` message is compared. ' +
+    '91.1 removes this key when the shortcuts host seam is wired.'
 }
 
 const runCase = async (c: FlowCase): Promise<void> => {

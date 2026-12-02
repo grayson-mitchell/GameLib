@@ -50,6 +50,10 @@ pub struct LegendaryPaths {
     pub redist_dir: PathBuf,
     /// The default EOS overlay install path, `<toolsPath>/eos_overlay`.
     pub default_eos_overlay_dir: PathBuf,
+    /// The Epic Games Launcher's manifests folder, `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests`: the
+    /// EGL sync creates it on Windows when it is absent. A fixed place on Windows, never read on another host; a
+    /// test points it into the profile.
+    pub egl_manifests_dir: PathBuf,
 }
 
 impl LegendaryPaths {
@@ -74,6 +78,9 @@ impl LegendaryPaths {
             overlay_install_json: config_dir.join("overlay_install.json"),
             redist_dir: tools_path.join("redist").join("legendary"),
             default_eos_overlay_dir: tools_path.join("eos_overlay"),
+            egl_manifests_dir: PathBuf::from(
+                "C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests",
+            ),
             config_dir,
         }
     }
