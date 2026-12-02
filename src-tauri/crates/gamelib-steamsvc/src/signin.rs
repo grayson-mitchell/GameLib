@@ -35,6 +35,12 @@
 //!   a newer start or a sign-out has taken over ([`SignIn::fail_attempt`]), so a poll after it answers `error`
 //!   and the next start begins from `waiting` (quick 261203-a4k; a documented delta from the recorded
 //!   TypeScript, which left the state at `waiting`);
+//! - the token write is bounded at [`TOKEN_WRITE_BOUND_MS`] (quick 261203-chx), so a store that never answers cannot
+//!   keep the window on `waiting` for ever: past the bound the sign-in ends as a refused write does (the same error
+//!   line, one [`TokenNotice::NotSaved`], the poll or the guard submit told it failed). The write is never dropped,
+//!   because the OS call behind it cannot be cancelled: it goes on in the background, and when it lands confirmed
+//!   its token is deleted again. A persona with an empty name is no name, so a `done` never carries an empty
+//!   username;
 //! - a poll answers `done` only once the sign-in is committed and its finalise has settled, and always with the
 //!   username (quick 261203-chx; a documented delta from the recorded TypeScript, which answered `done` with no
 //!   username as soon as the flow was done, so a finalise that failed was heard as `done` and then `error`).
@@ -65,7 +71,7 @@ use gamelib_store::json::{Json, Obj};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink, TokenNotice};
+use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink, TokenFailure, TokenNotice};
 use crate::session::{AcquireReply, SessionPolicy};
 use crate::token::{failure_word, CachedToken};
 use crate::trigger::AuthTriggerState;
@@ -837,23 +843,44 @@ impl SignIn {
         if !self.is_current(&slot) {
             return Err(FinalizeError::Superseded);
         }
-        let stored = self.token.write(&done.refresh_token).await;
+        // The write is held as an owned future and awaited by reference, so that a store that does not answer
+        // within the bound can be given up on without dropping the write: the OS call behind it cannot be
+        // cancelled and may still store the token.
+        let token = Arc::clone(&self.token);
+        let secret = done.refresh_token.clone();
+        let mut write: BoxFuture<'static, Result<(), TokenFailure>> =
+            Box::pin(async move { token.write(&secret).await });
+        let stored =
+            match tokio::time::timeout(Duration::from_millis(TOKEN_WRITE_BOUND_MS), &mut write)
+                .await
+            {
+                Ok(answer) => answer,
+                Err(_) => {
+                    // From here the outcome is as for a refused write (the error line, the notice and the answer
+                    // below). The write itself goes on in the background: when it lands confirmed, its token is
+                    // deleted again. Leaving it would put this account's token in the store while the config
+                    // document names whatever account is signed in, or none. If a newer attempt has signed in
+                    // meanwhile, this delete takes that attempt's token too. That is the safe side: the late write
+                    // may have replaced it, and an account without a token is asked to sign in again, while an
+                    // account with another account's token would log on as the wrong one.
+                    let this = Arc::clone(&self);
+                    spawn_detached(
+                        REGISTRANT_FINALISE,
+                        Box::pin(async move {
+                            if write.await.is_ok() {
+                                this.take_back_token(sign_outs).await;
+                            }
+                        }),
+                    );
+                    Err(TokenFailure::Timeout)
+                }
+            };
         if !self.is_current(&slot) {
             // The sign-out's own clear may have run before this write landed. Only a write the store confirmed
             // is taken back: a refused one stored nothing, and the slot may hold an earlier account's token or a
             // newer attempt's, which a delete here would remove.
             if stored.is_ok() {
-                if let Err(reason) = self.token.clear().await {
-                    log::warn!(
-                        "Steam sign-in: the token of a superseded sign-in could not be removed ({})",
-                        failure_word(reason)
-                    );
-                    // Only after a sign-out is there a signed-out account whose token is still stored. After a
-                    // newer start the newer attempt's own write replaces the slot, so there is nothing to tell.
-                    if self.sign_out_count() != sign_outs {
-                        self.sink.token_notice(TokenNotice::NotRemoved);
-                    }
-                }
+                self.take_back_token(sign_outs).await;
             }
             return Err(FinalizeError::Superseded);
         }
@@ -883,6 +910,23 @@ impl SignIn {
         Ok(name)
     }
 
+    /// Deletes the token a sign-in that did not complete stored: a superseded finalise whose write landed, or a
+    /// write that landed after [`TOKEN_WRITE_BOUND_MS`]. A refused delete is logged, and the user is told only
+    /// when a sign-out happened since `sign_outs`.
+    async fn take_back_token(&self, sign_outs: u64) {
+        if let Err(reason) = self.token.clear().await {
+            log::warn!(
+                "Steam sign-in: the token of a sign-in that did not complete could not be removed ({})",
+                failure_word(reason)
+            );
+            // Only after a sign-out is there a signed-out account whose token is still stored. After a newer
+            // start the newer attempt's own write replaces the slot, so there is nothing to tell.
+            if self.sign_out_count() != sign_outs {
+                self.sink.token_notice(TokenNotice::NotRemoved);
+            }
+        }
+    }
+
     /// `resolveProfile`: the lease, the persona name bounded at 5 s, the `userData` write (only while not
     /// signed out).
     async fn resolve_profile(&self, done: &DoneInfo, sign_outs: u64) -> String {
@@ -907,9 +951,13 @@ impl SignIn {
                 .await;
                 match read {
                     Ok(Ok(reply)) if reply["ok"].as_bool() == Some(true) => {
+                        // The CM client reads the name with protobuf's empty default, so an empty one is no name, and
+                        // the account name stays: the window takes the username of a `done` as the signed-in
+                        // account's name and waits for ever on an empty one.
                         if let Some(name) = reply["result"]["personas"][grant.steam_id.as_str()]
                             ["player_name"]
                             .as_str()
+                            .filter(|name| !name.is_empty())
                         {
                             persona = name.to_string();
                         }
