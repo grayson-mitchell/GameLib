@@ -1,0 +1,643 @@
+/**
+ * The Phase 90 survivor schedule (90-03, P-01): from Phase 90 the Steam session, sign-in, token store, anonymous client
+ * and configure gate are Rust's (`gamelib-steamsvc`), and the TS that stays under `src/backend/storeManagers/steam/session/`
+ * is the thin shim layer later-phase TS (90.1 depot and install, 90.2 launch and adoption, 95 to 97 bridge) calls until
+ * its own slice ports. This test lists every such survivor with the phase that deletes it, so a survivor cannot exist
+ * unscheduled and cannot outlive its row. It is `steamLibShimSchedule.test.ts`'s shape (89-15), pointed at the session
+ * directory and the `RUST_STEAMSVC_*` channels.
+ *
+ * It starts with ZERO rows. Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19);
+ * until then the directory does not exist and no `RUST_STEAMSVC_*` call exists, so the discovery test passes because
+ * there is nothing to discover. The planted fixtures below keep each detector proven rather than vacuous (82 D-05), so an
+ * empty schedule cannot hide a detector that has stopped detecting.
+ *
+ * Shapes:
+ * - shim: one returned typed `requestRustInvoke(RUST_STEAMSVC_*)` call (the 86 shape rule).
+ * - listener: a `register*` helper that installs a shell-frame listener; some other non-test file must call it.
+ * - survivor: TS that stays only because a later phase's TS calls it: an export, or a member of an exported interface
+ *   (`member: true`), whose file and name must exist, with `why` and the `usedBy` files that name it, exactly.
+ * - relocated: a type or helper moved out of a file SC3 deletes by name (`from`), so its importers keep compiling
+ *   until they port.
+ *
+ * `deletedBy` is the phase that deletes the row: an integer in 90..99, or an inserted decimal phase the roadmap declares
+ * (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`).
+ *
+ * Discovery, in both directions against the rows (by file and name): every exported value binding under
+ * `src/backend/storeManagers/steam/session/`, and every function holding a `requestRustInvoke(RUST_STEAMSVC_*` call
+ * outside that directory. A `register*` helper is covered by a row in the same file naming it in `wiring`; a boot pull
+ * and its bound are covered by `companions`. Survivor rows outside that directory are checked by file and name instead.
+ *
+ * Floor: the walk reads the non-test .ts/.tsx files under src/backend, as the steamLib schedule's does (611 when
+ * measured at 86-05); the floor sits under that so later deletions cannot trip it. Never lower it.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import {
+  checkShimShape,
+  findExportedValues,
+  findRustCalls,
+  REPO_ROOT,
+  walkStripped
+} from 'backend/testUtils/infoPortGate'
+import type { ShimRow, StrippedFile } from 'backend/testUtils/infoPortGate'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+
+const BACKEND_FILES_FLOOR = 400
+const SESSION_DIR = 'src/backend/storeManagers/steam/session'
+/** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
+const SHIM_DIRS = [SESSION_DIR] as const
+const CHANNEL_PREFIXES = ['RUST_STEAMSVC_'] as const
+
+type Shape = 'shim' | 'listener' | 'survivor' | 'relocated'
+
+interface ScheduleRow {
+  shape: Shape
+  /** The exported name (a function, or a const or class); for a member survivor, the member's name. */
+  name: string
+  /** Repo-relative file holding it. */
+  file: string
+  /** Shims: the `RUST_STEAMSVC_*` constant its one typed call sends. */
+  channel?: string
+  /** `register*` helpers in `file` that only install this row's listeners; covered by being named here. */
+  wiring?: readonly string[]
+  /** Other exports of `file` that belong to this row (a boot pull and its bound, the stop beside a start). */
+  companions?: readonly string[]
+  /** A survivor that is a member of an exported interface, not an export of its own. */
+  member?: boolean
+  /** Why it survives, for a survivor or a relocated row. */
+  why?: string
+  /** Survivors: the repo-relative non-test files (other than `file`) that name this export, exactly. */
+  usedBy?: readonly string[]
+  /** Relocated: the repo-relative file SC3 deletes that the type or helper moved out of. */
+  from?: string
+  /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
+  deletedBy: number
+}
+
+/**
+ * Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19). Each row needs its file,
+ * name, shape and `deletedBy`; shims a channel; survivors a `why` and `usedBy`; relocated rows a `from`.
+ */
+const SCHEDULE: readonly ScheduleRow[] = []
+
+const key = (file: string, name: string): string => `${file}#${name}`
+
+/** True for a file under a shim directory. */
+const inShimDir = (path: string): boolean =>
+  SHIM_DIRS.some((dir) => path.startsWith(`${dir}/`))
+
+/** `file#name` for every survivor the schedule must list, found in `files`. */
+function discover(files: readonly StrippedFile[]): string[] {
+  const found = new Set<string>()
+  for (const f of files) {
+    if (inShimDir(f.path) && /\.tsx?$/.test(f.path)) {
+      for (const name of findExportedValues(f.path, f.code)) {
+        found.add(key(f.path, name))
+      }
+    }
+  }
+  for (const call of findRustCalls(
+    files.filter((f) => !inShimDir(f.path)),
+    CHANNEL_PREFIXES
+  )) {
+    found.add(key(call.path, call.fn))
+  }
+  return [...found].sort()
+}
+
+/** `file#name` the in-scope rows cover: a row's own name, its wiring and its companions. Survivor rows outside are not in it. */
+function scheduledKeys(schedule: readonly ScheduleRow[]): string[] {
+  const keys = new Set<string>()
+  for (const row of schedule) {
+    if (row.shape === 'survivor' && !inShimDir(row.file)) continue
+    keys.add(key(row.file, row.name))
+    for (const w of row.wiring ?? []) keys.add(key(row.file, w))
+    for (const c of row.companions ?? []) keys.add(key(row.file, c))
+  }
+  return [...keys].sort()
+}
+
+/** Both directions of the set-equality check. */
+function diff(
+  discovered: readonly string[],
+  scheduled: readonly string[]
+): { unscheduled: string[]; orphaned: string[] } {
+  return {
+    unscheduled: discovered.filter((k) => !scheduled.includes(k)),
+    orphaned: scheduled.filter((k) => !discovered.includes(k))
+  }
+}
+
+/** Why `row.wiring` is not valid: each entry must be a `register*` name the file exports. */
+function wiringProblems(row: ScheduleRow, source: string): string[] {
+  const exported = findExportedValues(row.file, source)
+  const problems: string[] = []
+  for (const w of row.wiring ?? []) {
+    if (!/^register[A-Z0-9]/.test(w)) {
+      problems.push(`${row.name}: wiring '${w}' is not a register* helper`)
+    } else if (!exported.includes(w)) {
+      problems.push(`${row.name}: wiring '${w}' is not exported by ${row.file}`)
+    }
+  }
+  return problems
+}
+
+/** Why a row's file, name or companions do not exist: an export, or (for a member) a word in the file's code. */
+function existenceProblems(
+  row: ScheduleRow,
+  base: string = REPO_ROOT
+): string[] {
+  const label = `${row.name} (${row.shape})`
+  const filePath = join(base, row.file)
+  if (!existsSync(filePath))
+    return [`${label}: file ${row.file} does not exist`]
+  const source = readFileSync(filePath, 'utf8')
+  const exported = findExportedValues(row.file, source)
+  const problems: string[] = []
+  if (row.member) {
+    if (!new RegExp(`\\b${row.name}\\b`).test(source)) {
+      problems.push(`${label}: ${row.file} does not name member '${row.name}'`)
+    }
+  } else if (!exported.includes(row.name)) {
+    problems.push(`${label}: ${row.file} does not export '${row.name}'`)
+  }
+  for (const c of row.companions ?? []) {
+    if (!exported.includes(c)) {
+      problems.push(`${label}: ${row.file} does not export companion '${c}'`)
+    }
+  }
+  return problems
+}
+
+const ROADMAP_FILE = '.planning/ROADMAP.md'
+
+/**
+ * The legal `deletedBy` values: the integers 90..99 plus every inserted decimal phase the roadmap declares with a
+ * `### Phase N.M:` heading whose N lies in 90..99. A missing roadmap contributes no decimal phase.
+ */
+function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
+  const allowed = new Set<number>()
+  for (let n = 90; n <= 99; n++) allowed.add(n)
+  for (const m of roadmap.matchAll(/^### Phase (\d+)\.(\d+):/gm)) {
+    const major = Number(m[1])
+    if (major >= 90 && major <= 99) allowed.add(Number(`${m[1]}.${m[2]}`))
+  }
+  return allowed
+}
+
+const ROADMAP_TEXT = existsSync(join(REPO_ROOT, ROADMAP_FILE))
+  ? readFileSync(join(REPO_ROOT, ROADMAP_FILE), 'utf8')
+  : ''
+const ALLOWED_DELETED_BY = allowedDeletedBy(ROADMAP_TEXT)
+
+/** Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares). */
+function deletedByProblems(
+  schedule: readonly ScheduleRow[],
+  allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
+): string[] {
+  return schedule
+    .filter((r) => !allowed.has(r.deletedBy))
+    .map(
+      (r) =>
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99`
+    )
+}
+
+/** Why a shim row does not have the 86 shape: one returned typed call, on the row's channel. */
+function shimProblems(source: string, row: ScheduleRow): string[] {
+  const shimRow: ShimRow = { shape: 'shim' }
+  return checkShimShape(source, row.name, shimRow, CHANNEL_PREFIXES)
+}
+
+/** The non-test files in `files`, other than `row.file`, that name `row.name` as a word. */
+function namedBy(files: readonly StrippedFile[], row: ScheduleRow): string[] {
+  const word = new RegExp(`\\b${row.name}\\b`)
+  return files
+    .filter((f) => f.path !== row.file && word.test(f.code))
+    .map((f) => f.path)
+    .sort()
+}
+
+/** Why a listener row is not wired: a `register*` name that some other non-test file calls. */
+function listenerProblems(
+  files: readonly StrippedFile[],
+  row: ScheduleRow
+): string[] {
+  const label = `${row.name} (listener)`
+  if (!/^register[A-Z0-9]/.test(row.name)) {
+    return [`${label}: a listener row names a register* helper`]
+  }
+  const call = new RegExp(`\\b${row.name}\\(`)
+  return files.some((f) => f.path !== row.file && call.test(f.code))
+    ? []
+    : [`${label}: no other file calls ${row.name}(`]
+}
+
+/** Why a survivor row is not complete: it says why, names its users, and the users name it exactly. */
+function survivorProblems(
+  files: readonly StrippedFile[],
+  row: ScheduleRow
+): string[] {
+  const label = `${row.name} (survivor)`
+  const problems: string[] = []
+  if ((row.why ?? '').length === 0) problems.push(`${label}: no why`)
+  const usedBy = [...(row.usedBy ?? [])].sort()
+  if (usedBy.length === 0) problems.push(`${label}: no usedBy`)
+  const actual = namedBy(files, row)
+  if (usedBy.join('\n') !== actual.join('\n')) {
+    problems.push(
+      `${label}: usedBy [${usedBy.join(', ')}] but named by [${actual.join(', ')}]`
+    )
+  }
+  return problems
+}
+
+/** Why a relocated row is not complete: it says why and names the file it moved out of. */
+function relocatedProblems(row: ScheduleRow): string[] {
+  const label = `${row.name} (relocated)`
+  const problems: string[] = []
+  if ((row.from ?? '').length === 0) problems.push(`${label}: no from`)
+  if ((row.why ?? '').length === 0) problems.push(`${label}: no why`)
+  return problems
+}
+
+const planted = (path: string, code: string): StrippedFile => ({
+  path,
+  raw: code,
+  code
+})
+
+const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
+const allWalk = walkStripped(['src', 'meta'], { ext: /\.tsx?$/ })
+
+describe('steamServicesShimSchedule', () => {
+  it('anti-vacuity: the walk read a real src/backend tree', () => {
+    assertAtOrAboveFloor(
+      'steamServicesShimSchedule src/backend files',
+      backendWalk.count,
+      BACKEND_FILES_FLOOR
+    )
+  })
+
+  it('the discovered survivors equal the in-scope schedule rows, by file and name', () => {
+    expect(diff(discover(allWalk.files), scheduledKeys(SCHEDULE))).toEqual({
+      unscheduled: [],
+      orphaned: []
+    })
+  })
+
+  it('every row has a unique file and name', () => {
+    const keys = SCHEDULE.map((r) => key(r.file, r.name))
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  // One loop per check rather than `it.each`, so an empty schedule does not trip jest's empty-table refusal.
+  it('every shim row has the shape it claims and sends its row channel', () => {
+    const calls = findRustCalls(allWalk.files, CHANNEL_PREFIXES)
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'shim') continue
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({ row: row.name, problems: shimProblems(source, row) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+      const sent = calls.find((c) => c.path === row.file && c.fn === row.name)
+      expect({ row: row.name, channel: sent?.constant }).toEqual({
+        row: row.name,
+        channel: row.channel
+      })
+    }
+  })
+
+  it('every row exists in its file: the export, its companions, or the member it names', () => {
+    for (const row of SCHEDULE) {
+      expect({ row: row.name, problems: existenceProblems(row) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every wiring entry is an exported register* helper in the row file', () => {
+    for (const row of SCHEDULE) {
+      if (!row.wiring || row.wiring.length === 0) continue
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({ row: row.name, problems: wiringProblems(row, source) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every listener row is a register* helper that another file calls', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'listener') continue
+      expect({
+        row: row.name,
+        problems: listenerProblems(allWalk.files, row)
+      }).toEqual({ row: row.name, problems: [] })
+    }
+  })
+
+  it('every survivor row says why it survives and is named by exactly its usedBy files', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'survivor') continue
+      expect({
+        row: row.name,
+        problems: survivorProblems(allWalk.files, row)
+      }).toEqual({ row: row.name, problems: [] })
+    }
+  })
+
+  it('every relocated row says why and names the file it moved out of', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape !== 'relocated') continue
+      expect({ row: row.name, problems: relocatedProblems(row) }).toEqual({
+        row: row.name,
+        problems: []
+      })
+    }
+  })
+
+  it('every row is scheduled for deletion in a roadmap phase in 90..99', () => {
+    expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+})
+
+describe('steamServicesShimSchedule detector (planted fixtures)', () => {
+  const SHIM =
+    'export async function f(deps, a) { return deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]) }'
+  const row = (over: Partial<ScheduleRow> = {}): ScheduleRow => ({
+    name: 'f',
+    file: `${SESSION_DIR}/f.ts`,
+    shape: 'survivor',
+    deletedBy: 90.1,
+    ...over
+  })
+  const dirOf = (): string =>
+    mkdtempSync(join(tmpdir(), 'steamsvc-shim-schedule-'))
+
+  describe('discovery set-equality', () => {
+    it('with no rows and no session directory the discovered set is empty and equals the schedule', () => {
+      expect(diff(discover([]), scheduledKeys([]))).toEqual({
+        unscheduled: [],
+        orphaned: []
+      })
+      expect(
+        diff(
+          discover([planted('src/backend/a.ts', 'export const a = 1')]),
+          scheduledKeys([])
+        )
+      ).toEqual({ unscheduled: [], orphaned: [] })
+    })
+
+    it('a planted unscheduled export in a temp session directory fails set equality with one problem', () => {
+      const dir = dirOf()
+      try {
+        mkdirSync(join(dir, SESSION_DIR), { recursive: true })
+        writeFileSync(
+          join(dir, SESSION_DIR, 'things.ts'),
+          'export const g = 1\nfunction hidden() {}\n'
+        )
+        const walk = walkStripped(['src/backend'], {
+          base: dir,
+          ext: /\.tsx?$/
+        })
+        expect(walk.count).toBe(1)
+        expect(diff(discover(walk.files), [])).toEqual({
+          unscheduled: [`${SESSION_DIR}/things.ts#g`],
+          orphaned: []
+        })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('a typed RUST_STEAMSVC_ call outside the session directory is discovered, one on another prefix is not', () => {
+      expect(
+        discover([planted('src/backend/storeManagers/steam/x.ts', SHIM)])
+      ).toEqual(['src/backend/storeManagers/steam/x.ts#f'])
+      for (const other of ['RUST_STEAMLIB_X', 'RUST_INFO_X']) {
+        expect(
+          discover([
+            planted('src/backend/x.ts', SHIM.replace('RUST_STEAMSVC_X', other))
+          ])
+        ).toEqual([])
+      }
+    })
+
+    it('a row with no discovered survivor fails with one orphan, and an export no row covers with one unscheduled', () => {
+      const listener = row({ shape: 'listener', name: 'registerGone' })
+      expect(diff([], scheduledKeys([listener]))).toEqual({
+        unscheduled: [],
+        orphaned: [`${SESSION_DIR}/f.ts#registerGone`]
+      })
+      expect(diff([`${SESSION_DIR}/new.ts#fresh`], scheduledKeys([]))).toEqual({
+        unscheduled: [`${SESSION_DIR}/new.ts#fresh`],
+        orphaned: []
+      })
+    })
+
+    it('a register* helper no row names is unscheduled, and a row that names it in wiring covers it', () => {
+      const file = planted(
+        `${SESSION_DIR}/f.ts`,
+        'export function registerLoginListener() {}\n'
+      )
+      const found = discover([file])
+      expect(found).toEqual([`${SESSION_DIR}/f.ts#registerLoginListener`])
+      expect(diff(found, scheduledKeys([row({ name: 'other' })]))).toEqual({
+        unscheduled: [`${SESSION_DIR}/f.ts#registerLoginListener`],
+        orphaned: [`${SESSION_DIR}/f.ts#other`]
+      })
+      expect(
+        diff(
+          found,
+          scheduledKeys([
+            row({ name: 'registerLoginListener', shape: 'listener' })
+          ])
+        )
+      ).toEqual({ unscheduled: [], orphaned: [] })
+      expect(
+        scheduledKeys([
+          row({ name: 'Login', wiring: ['registerLoginListener'] })
+        ])
+      ).toContain(`${SESSION_DIR}/f.ts#registerLoginListener`)
+    })
+
+    it('a survivor outside the session directory is not in the discovered set', () => {
+      expect(
+        scheduledKeys([row({ file: 'src/backend/a.ts', name: 's' })])
+      ).toEqual([])
+    })
+  })
+
+  describe('row checks', () => {
+    const write = (base: string, rel: string, body: string): void => {
+      const path = join(base, rel)
+      mkdirSync(join(path, '..'), { recursive: true })
+      writeFileSync(path, body)
+    }
+
+    it('a row naming a missing export is reported with one problem, and so are a missing file, member and companion', () => {
+      const base = dirOf()
+      try {
+        write(base, 'a.ts', 'export const ok = 1\ninterface S { held: 1 }\n')
+        const r = (over: Partial<ScheduleRow>): ScheduleRow =>
+          row({ name: 'ok', file: 'a.ts', ...over })
+        expect(existenceProblems(r({}), base)).toEqual([])
+        expect(
+          existenceProblems(r({ name: 'held', member: true }), base)
+        ).toEqual([])
+        expect(existenceProblems(r({ name: 'nope' }), base)).toHaveLength(1)
+        expect(
+          existenceProblems(r({ name: 'nope', member: true }), base)
+        ).toHaveLength(1)
+        expect(
+          existenceProblems(r({ companions: ['missing'] }), base)
+        ).toHaveLength(1)
+        expect(existenceProblems(r({ file: 'b.ts' }), base)[0]).toMatch(
+          /does not exist/
+        )
+      } finally {
+        rmSync(base, { recursive: true, force: true })
+      }
+    })
+
+    it('a wiring entry that is not a register* helper, or not exported, fails with one problem each', () => {
+      const wired = row({
+        name: 'V',
+        shape: 'listener',
+        wiring: ['registerA', 'plain', 'registerMissing']
+      })
+      const problems = wiringProblems(
+        wired,
+        'export function registerA() {}\nexport function plain() {}'
+      )
+      expect(problems).toHaveLength(2)
+      expect(problems[0]).toMatch(/'plain' is not a register\* helper/)
+      expect(problems[1]).toMatch(/'registerMissing' is not exported/)
+    })
+
+    it('a conforming shim has no problems and a shim with two typed calls fails with one problem', () => {
+      const shim = row({ shape: 'shim', name: 'f', channel: 'RUST_STEAMSVC_X' })
+      expect(shimProblems(SHIM, shim)).toEqual([])
+      const two =
+        'export async function f(deps, a) { await deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]); return deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]) }'
+      expect(shimProblems(two, shim)).toHaveLength(1)
+    })
+
+    it('a shim on the wrong channel prefix, or that does more than one returned call, fails', () => {
+      const shim = row({ shape: 'shim', name: 'f' })
+      expect(
+        shimProblems(SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMLIB_X'), shim)
+          .length
+      ).toBeGreaterThan(0)
+      expect(
+        shimProblems(
+          'export async function f(deps, a) { const x = 1; return deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]) }',
+          shim
+        ).length
+      ).toBeGreaterThan(0)
+    })
+
+    it('a listener that no other file calls fails with one problem, and one that is called passes', () => {
+      const listener = row({ shape: 'listener', name: 'registerL' })
+      const files = [planted(listener.file, 'export function registerL() {}')]
+      expect(listenerProblems(files, listener)).toHaveLength(1)
+      expect(
+        listenerProblems(
+          [...files, planted('src/backend/h.ts', 'registerL(deps)')],
+          listener
+        )
+      ).toEqual([])
+      expect(
+        listenerProblems(files, { ...listener, name: 'plain' })
+      ).toHaveLength(1)
+    })
+
+    it('a survivor with no why, none named, or named by a file its usedBy omits fails with one problem', () => {
+      const files = [
+        planted('src/backend/a.ts', 'import { f } from "x"; f()'),
+        planted('src/backend/b.ts', 'const g = 1')
+      ]
+      const ok = row({
+        why: 'a later phase calls it',
+        usedBy: ['src/backend/a.ts']
+      })
+      expect(survivorProblems(files, ok)).toEqual([])
+      expect(survivorProblems(files, { ...ok, why: '' })).toHaveLength(1)
+      expect(
+        survivorProblems(files, { ...ok, usedBy: ['src/backend/b.ts'] })
+      ).toHaveLength(1)
+      expect(survivorProblems(files, { ...ok, usedBy: [] }).length).toBe(2)
+    })
+
+    it('a relocated row with no from, or no why, fails with one problem each', () => {
+      const moved = row({
+        shape: 'relocated',
+        from: 'src/backend/storeManagers/steam/userTypes.ts',
+        why: 'moved out of a file SC3 deletes'
+      })
+      expect(relocatedProblems(moved)).toEqual([])
+      expect(relocatedProblems({ ...moved, from: '' })).toHaveLength(1)
+      expect(relocatedProblems({ ...moved, why: undefined })).toHaveLength(1)
+    })
+  })
+
+  describe('deletedBy', () => {
+    it('a deletedBy that is not a roadmap phase in 90..99 fails with one problem', () => {
+      expect(
+        deletedByProblems([row({ deletedBy: 90 }), row({ deletedBy: 99 })])
+      ).toEqual([])
+      for (const bad of [89, 100, 0, 92.5, 90.4, Number.NaN]) {
+        expect(deletedByProblems([row({ deletedBy: bad })])).toHaveLength(1)
+      }
+      expect(deletedByProblems([row({ deletedBy: 90.4 })])[0]).toMatch(
+        /deletedBy 90\.4 is not a phase in 90\.\.99/
+      )
+    })
+
+    it('an inserted decimal phase passes only when the roadmap declares it', () => {
+      const fixture = allowedDeletedBy(
+        '### Phase 90.4: A planted phase (INSERTED)\n### Phase 12.3: outside the window\n'
+      )
+      expect(deletedByProblems([row({ deletedBy: 90.4 })], fixture)).toEqual([])
+      expect(
+        deletedByProblems([row({ deletedBy: 12.3 })], fixture)
+      ).toHaveLength(1)
+      expect(
+        deletedByProblems([row({ deletedBy: 90.1 })], allowedDeletedBy(''))
+      ).toHaveLength(1)
+    })
+
+    it('the real roadmap declares the inserted phases 90.1 and 90.2', () => {
+      for (const d of [90.1, 90.2]) expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+      expect(ALLOWED_DELETED_BY.has(34.7)).toBe(false)
+    })
+  })
+
+  it('self-test: an empty directory walks no files and fails the schedule floor', () => {
+    const dir = dirOf()
+    try {
+      const walk = walkStripped(['src/backend'], { base: dir })
+      expect(walk.count).toBe(0)
+      expect(() =>
+        assertAtOrAboveFloor(
+          'steamServicesShimSchedule src/backend files',
+          walk.count,
+          BACKEND_FILES_FLOOR
+        )
+      ).toThrow(/steamServicesShimSchedule src\/backend files/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
