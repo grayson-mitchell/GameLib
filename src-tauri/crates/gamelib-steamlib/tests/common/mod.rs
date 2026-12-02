@@ -520,6 +520,37 @@ pub fn sha_normalised(text: &str, home: &str) -> String {
     sha256_hex(&text.replace(home, "<HOME>"))
 }
 
+/// A string the owner holds, in the spelling the recordings use: the profile root is `<HOME>` and, on
+/// Windows, a string that starts with `<HOME>` has its separators as the (POSIX) recording had them.
+pub fn recorded_str(s: &str, home: &str) -> String {
+    let swapped = s.replace(home, "<HOME>");
+    if cfg!(windows) && swapped.starts_with("<HOME>") {
+        swapped.replace('\\', "/")
+    } else {
+        swapped
+    }
+}
+
+/// The inverse of [`recorded_str`], for a seed: `<HOME>` becomes the profile root and, on Windows, the
+/// separators of a string that starts with `<HOME>` become the host's.
+pub fn live_str(s: &str, home: &str) -> String {
+    match s.strip_prefix("<HOME>") {
+        Some(rest) if cfg!(windows) => format!("{home}{}", rest.replace('/', "\\")),
+        _ => s.replace("<HOME>", home),
+    }
+}
+
+/// The sha of a store file's text in the recorded spelling. On unix that is the raw text with the profile
+/// root swapped (the stronger check). On Windows the text holds escaped backslashes, so the digest is taken
+/// from the parsed file mapped through [`recorded_str`] and rendered as a store file is.
+pub fn sha_recorded(text: &str, home: &str) -> String {
+    if !cfg!(windows) {
+        return sha_normalised(text, home);
+    }
+    let mapped = map_strings(&parse_text(text), &|s| recorded_str(s, home));
+    sha256_hex(&String::from_utf8(json::to_store_bytes(&mapped)).expect("utf8"))
+}
+
 // How many writes reach each file
 
 #[derive(Default)]

@@ -5,8 +5,10 @@
 //! (the native library `<HOME>/steam-lib`, the Steam bottle, the legacy bridge bottle) and the owner reads
 //! them back through `gamelib-steamfiles`, exactly as it reads a user's. The oracle records the profile root
 //! as `<HOME>`, so a seed's `<HOME>` is the fake profile's root going in and the root is `<HOME>` again on
-//! every string compared coming out. Paths are compared as the oracle recorded them (POSIX), so these
-//! replays run on unix; the scripted `init` replay and the bound tests run everywhere.
+//! every string compared coming out. Paths are compared as the oracle recorded them (POSIX): on Windows the
+//! separators of a string that starts with `<HOME>` are swapped on the way in and out (`live_str`,
+//! `recorded_str`), and a file's digest is taken from the parsed file in the recorded spelling
+//! (`sha_recorded`), so every replay runs on every OS.
 //!
 //! What a step is replayed as:
 //!
@@ -21,8 +23,6 @@
 //! the delta `boot-runs-install-diff`). `boot_is_the_surface_then_the_diff_the_goldens_compose` checks it
 //! against an expectation built only from the goldens: the init step, then the focus step the oracle
 //! recorded after it.
-
-#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 mod common;
 
@@ -70,7 +70,7 @@ fn ts_value_writes(step: &Json, store: &str) -> usize {
 /// `value` with the profile root written as `<HOME>`.
 fn norm_value(value: &Value, home: &str) -> Value {
     match value {
-        Value::String(s) => Value::String(s.replace(home, "<HOME>")),
+        Value::String(s) => Value::String(recorded_str(s, home)),
         Value::Array(items) => Value::Array(items.iter().map(|v| norm_value(v, home)).collect()),
         Value::Object(map) => Value::Object(
             map.iter()
@@ -110,7 +110,7 @@ impl Expect<'_> {
             .snapshot()
             .games
             .iter()
-            .map(|e| map_strings(e, &|s| s.replace(self.home, "<HOME>")))
+            .map(|e| map_strings(e, &|s| recorded_str(s, self.home)))
             .collect();
         assert_eq!(
             held,
@@ -145,7 +145,7 @@ impl Expect<'_> {
         ] {
             let now = fx.file_text(name);
             assert_eq!(
-                now.as_deref().map(|t| sha_normalised(t, self.home)),
+                now.as_deref().map(|t| sha_recorded(t, self.home)),
                 jopt_str(sha, name).map(str::to_string),
                 "{}: step {}: bytes of {name}",
                 self.id,
@@ -172,7 +172,6 @@ impl Expect<'_> {
 // The world a reconcile step runs over: real manifests in a fake profile
 // ---------------------------------------------------------------------------------------------
 
-#[cfg(unix)]
 mod world {
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -304,12 +303,11 @@ mod world {
             fs::create_dir_all(&vdf).expect("a directory where the list should be");
         } else {
             let lib = home.join("steam-lib");
+            // A VDF string escapes its backslashes, which only a Windows path has.
+            let path = lib.display().to_string().replace('\\', "\\\\");
             fs::write(
                 &vdf,
-                format!(
-                    "\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{}\"\n}}\n}}\n",
-                    lib.display()
-                ),
+                format!("\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{path}\"\n}}\n}}\n"),
             )
             .expect("write libraryfolders.vdf");
         }
@@ -330,7 +328,6 @@ mod world {
     }
 }
 
-#[cfg(unix)]
 mod reconcile_replay {
     use super::world::*;
     use super::*;
@@ -354,7 +351,7 @@ mod reconcile_replay {
 
     /// A seed with the profile root in place of `<HOME>`.
     fn seeded(fx: &Fixture, case: &Json, home: &str) {
-        let denorm = |s: &str| s.replace("<HOME>", home);
+        let denorm = |s: &str| live_str(s, home);
         let (library, synced_at) = seed_of(case);
         let library: Vec<Json> = library.iter().map(|e| map_strings(e, &denorm)).collect();
         fx.seed(&library, synced_at);
@@ -493,7 +490,7 @@ mod reconcile_replay {
             .snapshot()
             .games
             .iter()
-            .map(|e| map_strings(e, &|s| s.replace(&home, "<HOME>")))
+            .map(|e| map_strings(e, &|s| recorded_str(s, &home)))
             .collect();
         (library, norm_events(timeline.take(), &home), home, reply)
     }
@@ -511,7 +508,6 @@ mod reconcile_replay {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn the_focus_reconcile_flips_one_entry_to_uninstalled() {
     // The tracer: one entry the oracle's disk no longer backs, corrected by one focus reconcile from the
@@ -530,7 +526,6 @@ async fn the_focus_reconcile_flips_one_entry_to_uninstalled() {
     assert_eq!(jarr(step, "emits").len(), 1, "one correction is one push");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn golden_reconcile_replays_every_recorded_case() {
     let cases = slice_cases("reconcile");
@@ -553,7 +548,6 @@ async fn golden_reconcile_replays_every_recorded_case() {
     ));
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_non_numeric_size_is_coerced_and_does_not_stop_the_pass() {
     // The delta `reconcile-coerces-a-non-numeric-size`: the TS threw on the first manifest like this and
@@ -592,7 +586,6 @@ async fn a_non_numeric_size_is_coerced_and_does_not_stop_the_pass() {
     assert_eq!(size("2000"), Some(Json::Str("2 KiB".to_string())));
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
     // A6, the delta `boot-runs-install-diff`: the TS boot stops after the surface and the first window focus
