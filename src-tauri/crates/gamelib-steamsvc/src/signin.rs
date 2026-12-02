@@ -34,7 +34,12 @@
 //! - a failed start (QR or credentials, in every shape that answers `error`) leaves its state at `error`, unless
 //!   a newer start or a sign-out has taken over ([`SignIn::fail_attempt`]), so a poll after it answers `error`
 //!   and the next start begins from `waiting` (quick 261203-a4k; a documented delta from the recorded
-//!   TypeScript, which left the state at `waiting`);
+//!   TypeScript, which left the state at `waiting`). A failed start whose reply names a flow (a credential start
+//!   with a status that is not usable, a QR start with a flow id and no challenge) also cancels that flow, by its
+//!   id, so it does not keep polling Steam until its own deadline (quick 261203-chx);
+//! - a sign-out resets BOTH session states to `waiting` (quick 261203-chx; the recorded TypeScript reset the
+//!   credential state to `error`, so a credential poll before any start answered `error` for a flow nobody
+//!   started);
 //! - the token write is bounded at [`TOKEN_WRITE_BOUND_MS`] (quick 261203-chx), so a store that never answers cannot
 //!   keep the window on `waiting` for ever: past the bound the sign-in ends as a refused write does (the same error
 //!   line, one [`TokenNotice::NotSaved`], the poll or the guard submit told it failed). The write is never dropped,
@@ -1101,11 +1106,17 @@ impl SignIn {
                 return QrReply::bare(ReplyStatus::Error);
             }
         };
-        let (Some(flow_id), Some(challenge_url)) = (
-            non_empty(&reply["flowId"]),
-            non_empty(&reply["challengeUrl"]),
-        ) else {
+        let named = non_empty(&reply["flowId"]);
+        let (Some(flow_id), Some(challenge_url)) =
+            (named.clone(), non_empty(&reply["challengeUrl"]))
+        else {
             log::error!("Steam QR login: Rust returned no flow");
+            // A reply that names a flow but gives no challenge leaves that flow polling Steam until its own
+            // deadline: cancel it. By flow id, so it is right whether or not a newer start has taken over
+            // (quick 261203-chx).
+            if let Some(flow_id) = named {
+                self.cancel_flow(flow_id);
+            }
             self.fail_attempt(attempt, Family::Qr);
             return QrReply::bare(ReplyStatus::Error);
         };
@@ -1237,7 +1248,9 @@ impl SignIn {
             }
         };
         let status = reply["status"].as_str();
-        let Some(flow_id) = non_empty(&reply["flowId"])
+        let named = non_empty(&reply["flowId"]);
+        let Some(flow_id) = named
+            .clone()
             .filter(|_| matches!(status, Some("guardRequired" | "waiting")))
         else {
             log_flow_error(
@@ -1245,6 +1258,12 @@ impl SignIn {
                 reply["reason"].as_str(),
                 reply["eresult"].as_i64(),
             );
+            // A reply that names a flow with a status that is not a usable one leaves that flow open: cancel it
+            // (quick 261203-chx). The CM client answers `guardRequired` or `waiting` only today, so this is
+            // reached by a CM that answers more, not by a real sign-in yet.
+            if let Some(flow_id) = named {
+                self.cancel_flow(flow_id);
+            }
             self.fail_attempt(attempt, Family::Cred);
             return CredentialReply::bare(ReplyStatus::Error);
         };
@@ -1434,8 +1453,12 @@ impl SignIn {
             let dropped = st.session.take();
             st.qr = SessionState::new(SessionStatus::Waiting);
             st.qr_last_logged = None;
-            // The credential state resets to `error`, not `waiting` (recorded; a D-18 todo).
-            st.cred = SessionState::new(SessionStatus::Error);
+            // Both states reset to `waiting` (quick 261203-chx; the TypeScript reset the credential state to
+            // `error`, a recorded D-18 todo). That is enough: the live flow is gone, so a poll before the next
+            // start belongs to no attempt and must not answer `error` for a flow nobody started. No window can be
+            // polling a credential attempt across a sign-out either: the one caller of `logoutSteam` is the Login
+            // tile, which is behind the modal sign-in dialog.
+            st.cred = SessionState::new(SessionStatus::Waiting);
             dropped
         };
         if let Some(slot) = dropped {
