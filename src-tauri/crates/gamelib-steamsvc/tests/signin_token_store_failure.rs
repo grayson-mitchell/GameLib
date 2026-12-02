@@ -692,7 +692,14 @@ async fn a_second_attempt_whose_write_lands_signs_in() {
     if h.config.get("isLoggedIn").is_none() {
         problems.push("isLoggedIn was not set".to_string());
     }
-    if h.sink.all() != vec![SignInChange::SignedIn] {
+    // The persona logon of the committed sign-in also reports its healthy verdict, which moves nothing.
+    let signed_in = h
+        .sink
+        .all()
+        .iter()
+        .filter(|change| **change == SignInChange::SignedIn)
+        .count();
+    if signed_in != 1 {
         problems.push(format!("the sink heard {:?}", h.sink.all()));
     }
     if h.sink.notices() != vec![TokenNotice::NotSaved] {

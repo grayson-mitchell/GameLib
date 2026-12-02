@@ -9,10 +9,16 @@
 //!
 //! The finalise (Pitfall 4) is where a port loses behaviour silently, so each fence is a replayed golden case:
 //!
-//! - the refresh token is written BEFORE the persona logon (79 D-06), so a failed logon never loses it;
+//! - the refresh token is written BEFORE the persona logon (79 D-06), so a failed logon never loses it, and a
+//!   token the store did not confirm is not a sign-in: a refused write commits nothing (no `isLoggedIn`, no
+//!   `SignedIn`, no epoch bump, no CM logon, no `userData`), the state settles on `error` and the user is told once
+//!   through [`SignInSink::token_notice`] (quick 261203-a4l; a documented delta from the recorded TypeScript, which
+//!   swallowed the failed write and signed in with no token stored: `signin_qr/deltas.json`);
 //! - it is memoised on the slot, so overlapping polls finalise once;
 //! - it captures the sign-out count and the slot identity: a superseded or signed-out finalise clears the token
-//!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out. A refused delete (the
+//!   it stored (only a write the store confirmed: a refused write stored nothing, and the slot may hold an earlier
+//!   account's token or a newer attempt's), writes no `isLoggedIn` before the commit and no `userData` after a
+//!   sign-out. A refused delete (the
 //!   sign-out's, or the superseded finalise's after a sign-out) never undoes the sign-out: the answer of
 //!   [`CachedToken::clear`] is acted on, and the user is told once, through [`SignInSink::token_notice`], that the
 //!   saved sign-in is still on this computer (quick 261203-a4l);
@@ -337,6 +343,8 @@ enum FinalizeError {
     Superseded,
     /// A poll read `finalizing` with no finalise behind it.
     Missing,
+    /// The store did not confirm the token, so nothing was committed (quick 261203-a4l).
+    TokenNotSaved,
 }
 
 impl FinalizeError {
@@ -345,6 +353,7 @@ impl FinalizeError {
         match self {
             FinalizeError::Superseded => "SignInSupersededError",
             FinalizeError::Missing => "Error",
+            FinalizeError::TokenNotSaved => "TokenNotSavedError",
         }
     }
 }
@@ -788,21 +797,38 @@ impl SignIn {
         if !self.is_current(&slot) {
             return Err(FinalizeError::Superseded);
         }
-        self.token.write(&done.refresh_token).await;
+        let stored = self.token.write(&done.refresh_token).await;
         if !self.is_current(&slot) {
-            // The sign-out's own clear may have run before this write landed.
-            if let Err(reason) = self.token.clear().await {
-                log::warn!(
-                    "Steam sign-in: the token of a superseded sign-in could not be removed ({})",
-                    failure_word(reason)
-                );
-                // Only after a sign-out is there a signed-out account whose token is still stored. After a newer
-                // start the newer attempt's own write replaces the slot, so there is nothing to tell.
-                if self.sign_out_count() != sign_outs {
-                    self.sink.token_notice(TokenNotice::NotRemoved);
+            // The sign-out's own clear may have run before this write landed. Only a write the store confirmed
+            // is taken back: a refused one stored nothing, and the slot may hold an earlier account's token or a
+            // newer attempt's, which a delete here would remove.
+            if stored.is_ok() {
+                if let Err(reason) = self.token.clear().await {
+                    log::warn!(
+                        "Steam sign-in: the token of a superseded sign-in could not be removed ({})",
+                        failure_word(reason)
+                    );
+                    // Only after a sign-out is there a signed-out account whose token is still stored. After a
+                    // newer start the newer attempt's own write replaces the slot, so there is nothing to tell.
+                    if self.sign_out_count() != sign_outs {
+                        self.sink.token_notice(TokenNotice::NotRemoved);
+                    }
                 }
             }
             return Err(FinalizeError::Superseded);
+        }
+        if let Err(reason) = stored {
+            // A token the store did not confirm is not a sign-in: the first Refresh reads the token from the same
+            // store, so a sign-in without one never worked past its own window. Nothing below runs, so nothing
+            // has to be taken back, and an account that was signed in before keeps its document and its token.
+            // A shutdown that has begun refuses the write too, so an exit during a sign-in no longer leaves a
+            // signed-in account with no token for the next boot.
+            log::error!(
+                "Steam sign-in: the token could not be stored, so the sign-in was not completed ({})",
+                failure_word(reason)
+            );
+            self.sink.token_notice(TokenNotice::NotSaved);
+            return Err(FinalizeError::TokenNotSaved);
         }
         // Committed: only a sign-out undoes it from here, a newer attempt does not.
         self.config_set("isLoggedIn", Json::Bool(true));
