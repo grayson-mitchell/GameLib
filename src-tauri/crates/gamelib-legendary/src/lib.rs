@@ -46,7 +46,14 @@ pub const OPS: &[&str] = &["legendary_install", "legendary_update"];
 pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_change_install_path",
     "legendary_egl_sync",
+    "legendary_eos_disable",
+    "legendary_eos_enable",
     "legendary_eos_install",
+    "legendary_eos_is_enabled",
+    "legendary_eos_latest_version",
+    "legendary_eos_remove",
+    "legendary_eos_status",
+    "legendary_eos_update_info",
     "legendary_force_uninstall",
     "legendary_game_info",
     "legendary_games_list",
@@ -344,6 +351,32 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .await
                 .map(|status| status.to_value())
         }
+        // `eos_overlay.getStatus()`: whether the overlay is installed and, when it is, legendary's recorded version and
+        // install path (a path other than `<toolsPath>/eos_overlay` is logged as a warning). Arguments `[]`. Answers
+        // `{ isInstalled, version?, install_path? }`; a state file the TS threw on answers `<op>:failed`. The native
+        // channels of the eight EOS ops are 91.1 (D-22).
+        "legendary_eos_status" => {
+            decode::<NoArgs>(op, args)?;
+            eos::status(ctx).map_err(|e| e.text(op))
+        }
+        // `eos_overlay.getLatestVersion()`: `buildVersion` of `overlay_version.json`, refreshed once with legendary's
+        // `status` when the overlay is installed and the file is missing. Arguments `[host]`. Answers the version, or
+        // an empty text.
+        "legendary_eos_latest_version" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            eos::latest_version(ctx, &host)
+                .await
+                .map_err(|e| e.text(op))
+        }
+        // `eos_overlay.updateInfo()`: runs `legendary status` (only when the overlay is installed). Arguments `[host]`.
+        // Answers `null`.
+        "legendary_eos_update_info" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            eos::update_info(ctx, &host)
+                .await
+                .map(|()| Value::Null)
+                .map_err(|e| e.text(op))
+        }
         // `eos_overlay.install()`: the overlay's size probe (ended from its output handler) then the `-y` install of
         // `<toolsPath>/eos_overlay` through the install progress sink; the renderer is sent `gameStatusUpdate`
         // `installing` (`updating` when installed) then `done`. Arguments `[host]`. Answers the install run's error
@@ -353,6 +386,55 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             eos::install(ctx, &host)
                 .await
                 .map(|error| error.map_or(Value::Null, Value::String))
+                .map_err(|e| e.text(op))
+        }
+        // `eos_overlay.remove(confirmed)`: `eos-overlay remove -y`, only for the confirmation `true`. Arguments
+        // `[{ confirmed }, host]`; `confirmed` is the renderer's raw answer and is compared with the boolean `true`,
+        // never tested for truthiness (T-35-122): `"true"`, `1`, an object, `null` or nothing refuse with a warning.
+        // Answers whether the overlay was removed.
+        "legendary_eos_remove" => {
+            let (a, host) = decode::<(EosRemoveWire, RunnerHost)>(op, args)?;
+            eos::remove(ctx, &host, a.confirmed.as_ref())
+                .await
+                .map(Value::Bool)
+                .map_err(|e| e.text(op))
+        }
+        // `eos_overlay.enable(appName)`: `eos-overlay enable`, with `--prefix` on Linux for a valid Wine prefix (D-07).
+        // Arguments `[{ appName }, host]`. Answers `{ wasEnabled, installNow? }`; a Linux lookup with no settings seam
+        // answers `<op>:settings-unavailable`, a game with no Wine version `<op>:failed`.
+        "legendary_eos_enable" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            eos::enable(ctx, &host, &a.app_name)
+                .await
+                .map_err(|e| e.text(op))
+        }
+        // `eos_overlay.disable(appName)`: `eos-overlay disable`, with `--prefix` on Linux; nothing runs without a valid
+        // prefix. Arguments `[{ appName }, host]`. Answers `null`.
+        "legendary_eos_disable" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            eos::disable(ctx, &host, &a.app_name)
+                .await
+                .map(|()| Value::Null)
+                .map_err(|e| e.text(op))
+        }
+        // `eos_overlay.isEnabled(appName?)`: `eos-overlay info` read until its `Overlay enabled` line and then ended from
+        // the output handler. Arguments `[{ appName? }, host]` (the app name only matters on Linux). Answers a boolean.
+        "legendary_eos_is_enabled" => {
+            let (a, host) = decode::<(EosOptionalAppWire, RunnerHost)>(op, args)?;
+            if let Some(name) = &a.app_name {
+                if !disk::is_safe_app_name(name) {
+                    return Err(format!("{op}:bad-args"));
+                }
+            }
+            eos::is_enabled(ctx, &host, a.app_name.as_deref())
+                .await
+                .map(Value::Bool)
                 .map_err(|e| e.text(op))
         }
         _ => Err(format!("unknown op: {op}")),
@@ -456,6 +538,21 @@ struct ChangePathWire {
 struct MoveInstallWire {
     app_name: String,
     new_install_path: String,
+}
+
+/// The first argument of `legendary_eos_remove`: the renderer's raw confirmation, kept as the JSON it sent so the gate
+/// can compare it with the boolean `true` (an absent key and `null` both read as no confirmation).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct EosRemoveWire {
+    confirmed: Option<Value>,
+}
+
+/// The first argument of `legendary_eos_is_enabled`: the app name is optional and only read on Linux.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct EosOptionalAppWire {
+    app_name: Option<String>,
 }
 
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.

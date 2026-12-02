@@ -1,0 +1,21 @@
+---
+created: 2026-12-02T06:10:00.000Z
+title: "The EOS enabled probe reads `Overlay enabled` and `Yes` from the same chunk, so output delivered as one chunk with a `Yes` on another line answers true"
+area: legendary
+files:
+  - src/backend/storeManagers/legendary/eos_overlay/eos_overlay.ts:267-298 (isEnabled)
+  - src-tauri/crates/gamelib-legendary/src/eos.rs (EnabledProbe)
+  - src-tauri/crates/gamelib-legendary/tests/fixtures/golden/eos/eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line.json
+  - src-tauri/crates/gamelib-legendary/tests/fixtures/golden/eos/eos--isEnabled--windows-registry-path-lines-no-with-a-yes-on-another-line.json
+severity: minor
+platform: windows
+ready: live-gate
+---
+
+## Problem
+
+Recorded by the 91-10 eos golden (Pitfall 13, D-20 candidate 5), copied by 91-17 (D-15). The probe is `if (data.includes('Overlay enabled')) { enabled = data.includes('Yes'); abort }` over whatever chunk the pipe delivered. On Windows legendary's `info` prints registry lines (`Registry key ... present: Yes`) and on Linux Vulkan-layer lines, so a pipe that delivers the whole output as one chunk answers true for `Overlay enabled: No`. The recorded Windows and Linux info lines are synthetic: nobody has captured the real ones.
+
+## Solution
+
+Capture the real `eos-overlay info` on Windows and Linux (Phase 99), then read the `Overlay enabled: (Yes|No)` line itself instead of a substring of the chunk, buffering across chunks. Update the Pitfall 13 goldens and the replay with the real lines.

@@ -482,10 +482,44 @@ fn level_name(level: Level) -> &'static str {
 // The call a case makes
 // ---------------------------------------------------------------------------------------------------------
 
-/// The op and arguments of the golden's call label (`install()`).
+/// The op and arguments of the golden's call label (`install()`, `remove('true')`, `enable(<app>)`).
 fn parse_label(label: &str) -> Result<(&'static str, Vec<Value>), String> {
+    let app = |inner: &str| json!({ "appName": inner });
     match label {
-        "install()" => Ok(("legendary_eos_install", vec![host()])),
+        "install()" => return Ok(("legendary_eos_install", vec![host()])),
+        "getStatus()" => return Ok(("legendary_eos_status", vec![])),
+        "getLatestVersion()" => return Ok(("legendary_eos_latest_version", vec![host()])),
+        "updateInfo()" => return Ok(("legendary_eos_update_info", vec![host()])),
+        "isEnabled()" => return Ok(("legendary_eos_is_enabled", vec![json!({}), host()])),
+        _ => {}
+    }
+    let (name, rest) = label
+        .split_once('(')
+        .ok_or_else(|| format!("no arguments in {label:?}"))?;
+    let inner = rest
+        .strip_suffix(')')
+        .ok_or_else(|| format!("no closing bracket in {label:?}"))?;
+    match name {
+        "enable" => Ok(("legendary_eos_enable", vec![app(inner), host()])),
+        "disable" => Ok(("legendary_eos_disable", vec![app(inner), host()])),
+        "isEnabled" => Ok(("legendary_eos_is_enabled", vec![app(inner), host()])),
+        "remove" => {
+            // The renderer's raw confirmation, as the TS label printed it.
+            let confirmation = match inner {
+                "true" => Some(json!(true)),
+                "false" => Some(json!(false)),
+                "1" => Some(json!(1)),
+                "'true'" => Some(json!("true")),
+                "{}" => Some(json!({})),
+                "undefined" => None,
+                other => return Err(format!("a confirmation this replay does not know: {other}")),
+            };
+            let wire = match confirmation {
+                Some(value) => json!({ "confirmed": value }),
+                None => json!({}),
+            };
+            Ok(("legendary_eos_remove", vec![wire, host()]))
+        }
         other => Err(format!("a call this replay does not know: {other}")),
     }
 }
@@ -737,8 +771,16 @@ fn replay_case(id: &str, golden: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn install_cases() -> Vec<(String, Value)> {
+/// Every case of the slice (`deltas.json` is not one).
+fn eos_cases() -> Vec<(String, Value)> {
     golden_cases(SLICE)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("eos--"))
+        .collect()
+}
+
+fn install_cases() -> Vec<(String, Value)> {
+    eos_cases()
         .into_iter()
         .filter(|(name, _)| name.starts_with("eos--install--"))
         .collect()
@@ -746,7 +788,7 @@ fn install_cases() -> Vec<(String, Value)> {
 
 #[test]
 fn the_tracer_install_runs_the_probe_aborted_from_its_sink_then_the_install() {
-    let (id, golden) = golden_cases(SLICE)
+    let (id, golden) = eos_cases()
         .into_iter()
         .find(|(name, _)| name == TRACER)
         .expect("the tracer case is committed");
@@ -822,7 +864,7 @@ fn planted(golden: &Value, path: &[&str], with: Value) -> Value {
 }
 
 fn golden_named(id: &str) -> Value {
-    golden_cases(SLICE)
+    eos_cases()
         .into_iter()
         .find(|(name, _)| name == id)
         .unwrap_or_else(|| panic!("no case {id}"))
@@ -905,4 +947,185 @@ fn a_planted_mismatch_in_any_part_of_the_install_tracer_fails_the_replay() {
             "a planted mismatch in {what} was not seen"
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Every case, and the other branches
+// ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn every_eos_case_replays_at_the_floor() {
+    let cases = eos_cases();
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(cases.len(), count, "cases on disk against MANIFEST.count");
+    assert!(
+        cases.len() >= EOS_FLOOR,
+        "{} cases, the floor is {EOS_FLOOR}",
+        cases.len()
+    );
+    let mut failures = Vec::new();
+    for (id, golden) in &cases {
+        if let Err(error) = replay_case(id, golden) {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // `--show-output` prints this line for the plan's verify.
+    println!("golden eos: compared {} floor {EOS_FLOOR}", cases.len());
+    assert!(floor <= cases.len());
+}
+
+/// The corpus holds every op, and the four ops whose command differs by platform hold a case on each platform.
+#[test]
+fn the_corpus_covers_every_op_and_the_platform_branches() {
+    let cases = eos_cases();
+    for op in [
+        "install",
+        "getStatus",
+        "getLatestVersion",
+        "updateInfo",
+        "remove",
+        "enable",
+        "disable",
+        "isEnabled",
+    ] {
+        assert!(cases.iter().any(|(_, g)| g["op"] == op), "no {op} case");
+    }
+    for op in ["install", "enable", "disable", "isEnabled"] {
+        for platform in ["mac", "windows", "linux"] {
+            assert!(
+                cases
+                    .iter()
+                    .any(|(_, g)| g["op"] == op && g["platform"] == platform),
+                "no {op} case on {platform}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
+    let edits: Vec<(&str, &str, Vec<&str>, Value)> = vec![
+        (
+            "eos--getStatus--macos-installed-elsewhere-warns",
+            "the status answer",
+            vec!["calls", "0", "result", "version"],
+            json!("9.9.9"),
+        ),
+        (
+            "eos--getStatus--macos-installed-elsewhere-warns",
+            "the not-default-location warning",
+            vec!["logs", "0", "text"],
+            json!("EOS Overlay is not installed in default location"),
+        ),
+        (
+            "eos--getLatestVersion--macos-installed-update-info-writes-the-file",
+            "the status run's message prefix",
+            vec!["runnerCalls", "0", "logMessagePrefix"],
+            json!("Updating"),
+        ),
+        (
+            "eos--getLatestVersion--macos-installed-file-still-missing-logs-an-error",
+            "the error line",
+            vec!["logs", "0", "level"],
+            json!("warning"),
+        ),
+        (
+            "eos--remove--macos-confirmed-true-runs-remove",
+            "the remove argv",
+            vec!["runnerCalls", "0", "commandParts", "2"],
+            json!("--keep"),
+        ),
+        (
+            "eos--remove--macos-string-true-is-refused",
+            "a refusal that ran",
+            vec!["runnerCalls"],
+            json!([{
+                "commandParts": ["eos-overlay", "remove", "-y"], "runner": {}, "env": {},
+                "abortId": OVERLAY, "logMessagePrefix": null, "logWriters": [], "observes": false
+            }]),
+        ),
+        (
+            "eos--enable--linux-proton-prefix-uses-pfx",
+            "the prefix folder",
+            vec!["runnerCalls", "0", "commandParts", "3"],
+            json!("<HOME>/prefixes/proton"),
+        ),
+        (
+            "eos--enable--macos-installed-has-no-prefix",
+            "a macOS prefix",
+            vec!["runnerCalls", "0", "commandParts"],
+            json!([
+                "eos-overlay",
+                "enable",
+                "--prefix",
+                "<HOME>/prefixes/oracle"
+            ]),
+        ),
+        (
+            "eos--enable--linux-not-installed-answers-install-now",
+            "the install-now answer",
+            vec!["calls", "0", "result", "installNow"],
+            json!(false),
+        ),
+        (
+            "eos--disable--linux-invalid-prefix-runs-nothing",
+            "a run for an invalid prefix",
+            vec!["runnerResults"],
+            json!([{ "abort": false, "error": null }]),
+        ),
+        (
+            "eos--isEnabled--macos-yes-aborts-the-probe",
+            "the enabled answer",
+            vec!["calls", "0", "result"],
+            json!(false),
+        ),
+        (
+            "eos--isEnabled--macos-no-overlay-line-is-false-and-never-aborts",
+            "an abort the probe never made",
+            vec!["abortCalls"],
+            json!([OVERLAY]),
+        ),
+        (
+            "eos--isEnabled--windows-registry-lines-in-one-chunk-read-a-yes-from-another-line",
+            "the Pitfall 13 answer",
+            vec!["calls", "0", "result"],
+            json!(false),
+        ),
+        (
+            "eos--enable--linux-game-without-settings-throws",
+            "the thrown answer (the TS answered instead)",
+            vec!["calls", "0"],
+            json!({ "call": format!("enable({APP})"), "result": { "wasEnabled": true } }),
+        ),
+    ];
+    for (id, what, path, with) in edits {
+        let golden = golden_named(id);
+        assert_eq!(replay_case(id, &golden), Ok(()), "{id} replays as recorded");
+        let edited = planted(&golden, &path, with);
+        assert!(
+            replay_case(id, &edited).is_err(),
+            "a planted mismatch in {what} ({id}) was not seen"
+        );
+    }
+}
+
+#[test]
+fn deltas_names_the_three_differences() {
+    let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let deltas: Value = serde_json::from_str(&text).unwrap();
+    let keys: Vec<&String> = deltas.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "eos-bus-events-are-sidecar-frames",
+            "eos-prefix-from-the-settings-seam",
+            "eos-thrown-is-failed"
+        ]
+    );
+    assert!(deltas
+        .as_object()
+        .unwrap()
+        .values()
+        .all(|v| v.as_str().is_some_and(|t| t.len() > 80)));
 }

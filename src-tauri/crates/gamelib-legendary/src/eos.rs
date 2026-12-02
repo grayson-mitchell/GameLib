@@ -28,19 +28,21 @@
 //! - a cancelled or failed install still ends `done`;
 //! - a game whose settings have no `wineVersion` makes the Linux prefix lookup throw (`<op>:failed`).
 
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use gamelib_core::process::Pipe;
-use gamelib_launch::runner::call_runner::RunnerHost;
-use gamelib_launch::runner::stream::OutputSink;
+use gamelib_launch::runner::call_runner::{join_path, RunnerHost};
+use gamelib_launch::runner::stream::{NullSink, OutputSink};
 use gamelib_log::Level;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::command::LegendaryCommand;
-use crate::ctx::LegendaryCtx;
+use crate::ctx::{LegendaryCtx, Platform};
 use crate::disk::{is_str, member, read_json};
-use crate::game::send_game_status;
+use crate::game::{is_rooted, send_game_status};
 use crate::parse::js;
 use crate::parse::progress::Action;
 use crate::progress_sink::ProgressSink;
@@ -116,6 +118,16 @@ pub fn status(ctx: &LegendaryCtx) -> Result<Value, EosError> {
         out.insert("install_path".into(), install_path.to_value());
     }
     Ok(Value::Object(out))
+}
+
+/// The options of a run under the overlay's abort id that nobody watches.
+fn plain_run(log_message_prefix: Option<&str>) -> RunOptions {
+    RunOptions {
+        abort_id: Some(EOS_OVERLAY_APP_NAME.to_string()),
+        log_message_prefix: log_message_prefix.map(str::to_string),
+        log_targets: Vec::new(),
+        observe: false,
+    }
 }
 
 /// The options of a run under the overlay's abort id that an output handler watches (and may end).
@@ -235,4 +247,215 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
 
     send_game_status(ctx, EOS_OVERLAY_APP_NAME, "done");
     Ok(res.error)
+}
+
+/// `getLatestVersion`: `buildVersion` of `overlay_version.json`. The file is only written for an installed overlay, so
+/// when it is missing the overlay is asked for its status once (`updateInfo`) and a file still missing afterwards is an
+/// error line and an empty answer. `Err` is a file the TS threw on.
+pub async fn latest_version(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Value, EosError> {
+    let version_file = &ctx.paths.overlay_version_json;
+    if !version_file.exists() {
+        // HACK (TS): `overlay_version.json` isn't created when the overlay isn't installed.
+        if !is_installed(ctx) {
+            return Ok(Value::String(String::new()));
+        }
+        update_info(ctx, host).await?;
+        if !version_file.exists() {
+            ctx.log(
+                Level::Error,
+                "EOS Overlay information not found after manual update. User is probably not logged in anymore",
+            );
+            return Ok(Value::String(String::new()));
+        }
+    }
+    let doc = read_json(version_file).map_err(|_| EosError::Failed)?;
+    // `JSON.parse(...).data`, then `buildVersion` of `data`: both reads throw on `undefined` and `null`.
+    let data = member(Some(&doc), "data").map_err(|_| EosError::Failed)?;
+    let build = member(data, "buildVersion").map_err(|_| EosError::Failed)?;
+    Ok(build.map_or(Value::Null, |v| v.to_value()))
+}
+
+/// `updateInfo`: legendary's `status` refreshes `overlay_version.json`. Without the overlay installed it does nothing at
+/// all, so the run is skipped.
+pub async fn update_info(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<(), EosError> {
+    if !is_installed(ctx) {
+        return Ok(());
+    }
+    run_legendary(
+        ctx,
+        &LegendaryCommand::plain("status"),
+        plain_run(Some("Updating EOS Overlay information")),
+        host,
+        Arc::new(NullSink),
+    )
+    .await?;
+    Ok(())
+}
+
+/// `remove`: runs `eos-overlay remove -y` only for the literal boolean `true` (T-35-122, T-91-39). The destructive
+/// action is gated over IPC, so a refusal is the default: `confirmed` is compared with `true`, never tested for
+/// truthiness, and anything else (a string, a number, an object, nothing) is a warning and no run.
+pub async fn remove(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    confirmed: Option<&Value>,
+) -> Result<bool, EosError> {
+    if confirmed != Some(&Value::Bool(true)) {
+        ctx.log(
+            Level::Warning,
+            "EOS Overlay removal refused: confirmation was not the literal `true`",
+        );
+        return Ok(false);
+    }
+    run_legendary(
+        ctx,
+        &LegendaryCommand::eos_overlay("remove").flag("-y"),
+        plain_run(None),
+        host,
+        Arc::new(NullSink),
+    )
+    .await?;
+    Ok(true)
+}
+
+/// What the Wine prefix lookup found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Prefix {
+    /// No prefix applies (not Linux, or no app name): the command carries no `--prefix`.
+    None,
+    /// A prefix path is set but holds no valid prefix.
+    Invalid,
+    /// A folder verified to hold a Wine prefix (`user.reg` is in it).
+    Valid(String),
+}
+
+/// `getWinePrefixFolder`: the "real" Wine prefix folder of a game, where `user.reg` is. Only on Linux and only for a
+/// named app (D-07), through the context's settings seam: a proton prefix is its `pfx` folder, and a path that is not
+/// rooted or holds no `user.reg` is not a valid prefix (`ValidWinePrefix`). A game with no `wineVersion`, or a proton
+/// game with no prefix, is an exception in the TS.
+fn wine_prefix(ctx: &LegendaryCtx, app_name: Option<&str>) -> Result<Prefix, EosError> {
+    let Some(app_name) = app_name.filter(|name| !name.is_empty()) else {
+        return Ok(Prefix::None);
+    };
+    if ctx.platform != Platform::Linux {
+        return Ok(Prefix::None);
+    }
+    let settings = ctx
+        .game_settings()
+        .wine_settings(app_name)
+        .ok_or(EosError::SettingsUnavailable)?;
+    let proton = settings.proton.ok_or(EosError::Failed)?;
+    let prefix_path = match (proton, settings.wine_prefix) {
+        (true, Some(prefix)) => join_path(false, &prefix, "pfx"),
+        // `join(undefined, 'pfx')` throws.
+        (true, None) => return Err(EosError::Failed),
+        (false, Some(prefix)) => prefix,
+        // `ValidWinePrefix.safeParse(undefined)` fails.
+        (false, None) => return Ok(Prefix::Invalid),
+    };
+    if is_rooted(&prefix_path) && Path::new(&prefix_path).join("user.reg").exists() {
+        Ok(Prefix::Valid(prefix_path))
+    } else {
+        Ok(Prefix::Invalid)
+    }
+}
+
+/// `eos-overlay <action>` with `--prefix <prefix>` when the lookup found one.
+fn prefixed(action: &str, prefix: &Prefix) -> LegendaryCommand {
+    let command = LegendaryCommand::eos_overlay(action);
+    match prefix {
+        Prefix::Valid(path) => command.text("--prefix", path),
+        Prefix::None | Prefix::Invalid => command,
+    }
+}
+
+/// `enable`: `{ wasEnabled, installNow? }`. An overlay that is not installed answers `installNow: true` (the renderer
+/// asks the user, then calls `install`); a prefix that is not valid answers `wasEnabled: false` without a word.
+pub async fn enable(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+) -> Result<Value, EosError> {
+    if !is_installed(ctx) {
+        return Ok(json!({ "wasEnabled": false, "installNow": true }));
+    }
+    let prefix = wine_prefix(ctx, Some(app_name))?;
+    // Can't enable the overlay if we don't have a valid prefix (the TS FIXME: notify the user).
+    if prefix == Prefix::Invalid {
+        return Ok(json!({ "wasEnabled": false }));
+    }
+    run_legendary(
+        ctx,
+        &prefixed("enable", &prefix),
+        plain_run(Some("Enabling EOS Overlay")),
+        host,
+        Arc::new(NullSink),
+    )
+    .await?;
+    Ok(json!({ "wasEnabled": true }))
+}
+
+/// `disable`: with no valid prefix there is nothing to disable.
+pub async fn disable(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+) -> Result<(), EosError> {
+    let prefix = wine_prefix(ctx, Some(app_name))?;
+    if prefix == Prefix::Invalid {
+        return Ok(());
+    }
+    run_legendary(
+        ctx,
+        &prefixed("disable", &prefix),
+        plain_run(Some("Disabling EOS Overlay")),
+        host,
+        Arc::new(NullSink),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The enabled probe's output handler: the chunk that holds `Overlay enabled` decides (whether that chunk holds
+/// `Yes`) and ends the run. A chunk is a piece of the pipe, not a line, so another line of the same chunk can say
+/// `Yes` (a copied quirk).
+struct EnabledProbe {
+    ctx: LegendaryCtx,
+    enabled: AtomicBool,
+}
+
+impl OutputSink for EnabledProbe {
+    fn chunk(&self, _pipe: Pipe, text: &str) {
+        if text.contains("Overlay enabled") {
+            self.enabled.store(text.contains("Yes"), Ordering::SeqCst);
+            abort_probe(&self.ctx);
+        }
+    }
+}
+
+/// `isEnabled`: whether the overlay is enabled (for one game's prefix on Linux, globally on Windows and macOS).
+/// `eos-overlay info` is read until its `Overlay enabled` line and then ended from its handler.
+pub async fn is_enabled(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: Option<&str>,
+) -> Result<bool, EosError> {
+    let prefix = wine_prefix(ctx, app_name)?;
+    if prefix == Prefix::Invalid {
+        return Ok(false);
+    }
+    let probe = Arc::new(EnabledProbe {
+        ctx: ctx.clone(),
+        enabled: AtomicBool::new(false),
+    });
+    let sink: Arc<dyn OutputSink> = probe.clone();
+    run_legendary(
+        ctx,
+        &prefixed("info", &prefix),
+        observed_run("Checking if EOS Overlay is enabled"),
+        host,
+        sink,
+    )
+    .await?;
+    Ok(probe.enabled.load(Ordering::SeqCst))
 }
