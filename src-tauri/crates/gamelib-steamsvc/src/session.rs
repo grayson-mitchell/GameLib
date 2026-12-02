@@ -32,6 +32,7 @@ use gamelib_core::shutdown;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
+use crate::configure::ConfigureGate;
 use crate::ports::{CmPort, ConfigPort, Outcome, SignInChange, SignInSink};
 use crate::probe::is_logged_in;
 use crate::token::{failure_word, CachedToken, TokenOutcome};
@@ -198,6 +199,9 @@ pub struct SessionPolicy {
     token: Arc<CachedToken>,
     trigger: Arc<AuthTriggerState>,
     sink: Arc<dyn SignInSink>,
+    /// The configure gate every session-dependent CM call waits on; `None` when the caller has already
+    /// configured the CM (the goldens, whose recordings hold no configure call).
+    gate: Option<Arc<ConfigureGate>>,
     state: Mutex<PolicyState>,
 }
 
@@ -215,7 +219,25 @@ impl SessionPolicy {
             token,
             trigger,
             sink,
+            gate: None,
             state: Mutex::new(PolicyState::default()),
+        }
+    }
+
+    /// Puts the configure gate in front of every call that opens or checks the session (`acquire`,
+    /// `acquire_open`, `ensure_connected`). A call whose configure failed answers as the CM would
+    /// (`client-not-ready`, `None`, `false`) and the next call retries the configure. Lease-bound calls
+    /// (`licenses`, `release`) need a lease, which only a configured session hands out, so they are not gated.
+    pub fn with_configure_gate(mut self, gate: Arc<ConfigureGate>) -> SessionPolicy {
+        self.gate = Some(gate);
+        self
+    }
+
+    /// Waits for the configure gate for `op` (a `steamcm_*` channel name); true when there is none.
+    async fn admitted(&self, op: &str) -> bool {
+        match &self.gate {
+            Some(gate) => gate.admit(op).await,
+            None => true,
         }
     }
 
@@ -284,6 +306,9 @@ impl SessionPolicy {
             st.logon_failure = None;
             (st.epoch, st.generation)
         };
+        if !self.admitted("steamcm_session_acquire").await {
+            return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
+        }
         // The logon is the one in-flight await: the registrant is held across it and no longer.
         let logon = {
             let _registrant = shutdown::global().register(LOGON_REGISTRANT);
@@ -398,6 +423,9 @@ impl SessionPolicy {
         if self.is_shutting_down() {
             return None;
         }
+        if !self.admitted("steamcm_session_acquire_open").await {
+            return None;
+        }
         let reply = self
             .cm
             .session_acquire_open(reason.to_string())
@@ -427,6 +455,9 @@ impl SessionPolicy {
     /// `credentialsMissing`; a closed one is opened through the policy path and the lease let go at once.
     pub async fn ensure_connected(&self) -> bool {
         if self.is_shutting_down() {
+            return false;
+        }
+        if !self.admitted("steamcm_session_status").await {
             return false;
         }
         match self.cm.session_status().await {
