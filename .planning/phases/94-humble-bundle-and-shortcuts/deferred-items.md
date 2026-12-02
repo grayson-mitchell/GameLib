@@ -47,3 +47,16 @@
   `{threw: "no handler registered ..."}`. Fixed by recording the same step through `env.direct` under the same
   name, calling the library methods the deleted handles called (`getAllOwnershipOverrides`, `getAllGiftedAt`).
   No golden changed. All 17 Humble and shortcuts oracle suites pass (1558 tests, 28 skipped darwin-only).
+
+## Found by the 94-10 operator HAR conversion (2026-12-03)
+
+- Humble's REAL order page address is `/home/library/content/<id>`, not `/home/library/<gamekey>`. Observed in the
+  operator's first real HAR: one GET of it with no query is the full order page load; `?_rsc` GETs of it are RSC
+  navigation fetches; three `text/x-component` POSTs to it right after the page load are the server-action POSTs
+  made on the order page (so the redeem server action's POST target, and the page the action id is discovered from,
+  is that same address). The 94-10 converter and redaction now classify and redact it (canonical redacted form
+  `/home/library/REDACTED`; the POSTs stay dropped).
+- Not changed, outside 94-10: the TS `revealKey` in `src/backend/humble/adapter.ts` (`pagePath`) and plans 94-23 and
+  94-26 assume `/home/library/<gamekey>`. 94-26's Rust reveal must use the observed address. Verify whether `<id>` is
+  the order's gamekey when 94-10 Task 4 writes `NOTES.md`; if it is not, find which field of a library row carries it
+  before building the reveal URL.
