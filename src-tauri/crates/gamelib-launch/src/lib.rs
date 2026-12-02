@@ -16,6 +16,7 @@ pub mod ctx;
 pub mod funnel;
 pub mod game;
 pub mod hooks;
+pub mod move_install;
 pub mod prepare;
 pub mod raise;
 pub mod runner;

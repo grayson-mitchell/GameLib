@@ -1,6 +1,6 @@
 //! The per-game flows of `LegendaryGame` (games.ts) ported to Rust crate ops, one module each: `install` (and the
 //! EA and Ubisoft installers) and `update` in 91-14, `repair`, `uninstall` (and force-uninstall), `import`,
-//! `sync_saves` and `egl_sync` in 91-15, the rest in 91-16. This module holds what they share:
+//! `sync_saves` and `egl_sync` in 91-15, `move_install` in 91-16. This module holds what they share:
 //! the game's facts as the TS `getGameInfo()` hands them out, the global settings a download reads, and the per-game
 //! log writer a legendary run is given.
 //!
@@ -10,6 +10,7 @@
 pub mod egl_sync;
 pub mod import;
 pub mod install;
+pub mod move_install;
 pub mod repair;
 pub mod sync_saves;
 pub mod uninstall;
@@ -77,6 +78,9 @@ pub struct GameView {
     pub is_ubisoft_managed: bool,
     /// `install.platform`: where the title is installed. `None` for a title that is not.
     pub install_platform: Option<String>,
+    /// `install.install_path`: where the title is installed (the TS `if (!install_path)` reads an absent or empty one
+    /// as none).
+    pub install_path: Option<String>,
 }
 
 /// `LegendaryGame.getGameInfo()`: the library entry, or, for a title that is not in the library, the TS's empty
@@ -96,6 +100,7 @@ pub fn game_view(ctx: &LegendaryCtx, app_name: &str) -> Result<GameView, Thrown>
             is_ea_managed: false,
             is_ubisoft_managed: false,
             install_platform: None,
+            install_path: None,
         });
     };
     let flag = |key: &str| is_truthy(opt_member(Some(&info), key));
@@ -122,6 +127,9 @@ pub fn game_view(ctx: &LegendaryCtx, app_name: &str) -> Result<GameView, Thrown>
         is_ea_managed: flag("isEAManaged"),
         is_ubisoft_managed: flag("isUbisoftManaged"),
         install_platform: opt_member(opt_member(Some(&info), "install"), "platform")
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+        install_path: opt_member(opt_member(Some(&info), "install"), "install_path")
             .and_then(|v| v.as_str())
             .map(str::to_string),
     })

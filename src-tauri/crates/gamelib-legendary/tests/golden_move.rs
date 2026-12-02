@@ -1,0 +1,1089 @@
+//! The Rust replay of `golden/move` (91-09 recorded 18 cases from the real `LegendaryGame.moveInstall` over
+//! `moveOnUnix` and `moveOnWindows`, a scripted `runner.run` for the rsync probe, a scripted `spawnAsync` for rsync, mv,
+//! rm and robocopy, and the scripted legendary runner for `changeGameInstallPath`'s `move --skip-move`, D-13).
+//!
+//! A case names a seed, `golden/move/seed/<seed>/`, a synthetic config tree. The replay copies it under a disposable
+//! profile and builds a context over it with a `ScriptedRunner` (legendary) and a `ScriptedMover` (the mover's seam:
+//! it spawns and deletes nothing, answers the probe and each spawn from the case's `input`, and records every call),
+//! a recording renderer emitter and a recording log sink. It then runs the one call the golden lists through
+//! `dispatch_sync` and compares what the TS recorded: the result, the legendary runner calls, the probe and spawn calls,
+//! the renderer's `progressUpdate` messages, the log lines and the in-memory library state.
+//!
+//! `golden/move/deltas.json` names the differences:
+//! - `move-old-folder-delete-through-safety` (D-30): each TS `rm -rf <old>` is two recorded calls here, the safety check
+//!   and then the safety removal of the same request; a TS `rm` that failed (and was ignored) is a removal that failed,
+//!   which Rust logs as one fixed warning;
+//! - `move-logs-name-no-path`: a log line names `<path>` where the TS named a folder (Prohibition 1);
+//! - `move-start-failure-text`: where the TS logged the JS error of a probe that could not start, Rust logs a fixed
+//!   text;
+//! - `move-folder-without-a-name-is-no-install-path`: an install path with no folder name answers the TS "No install
+//!   path found" instead of moving a filesystem root.
+//!
+//! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use gamelib_core::clock::SystemClock;
+use gamelib_core::process::Pipe;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::testing::RecordingEmitter;
+use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+use gamelib_info::http::ReqwestHttp;
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::move_install::scripted::{
+    MoveCall, ScriptedMover, ScriptedRemoval, ScriptedRun,
+};
+use gamelib_launch::move_install::{scrub_paths, Outcome, Reason, Tri};
+use gamelib_launch::runner::stream::LaunchLogSink;
+use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::dispatch_sync;
+use gamelib_legendary::testing::{
+    golden_dir, manifest_of, state_snapshot, Chunk, Fragmentation, Pipe as TranscriptPipe,
+    RunnerScriptStep, ScriptedRunner, Transcript,
+};
+use gamelib_log::{Level, Prefix, TargetBatch};
+use gamelib_store::host::StoreHost;
+use gamelib_store::json::{self, Json, Obj};
+use gamelib_testutil::FakeHome;
+use gamelib_wine::ctx::WineCtx;
+use serde_json::{json, Value};
+
+const SLICE: &str = "move";
+/// The cases the committed `MANIFEST.json` counts.
+const MOVE_FLOOR: usize = 18;
+const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+const TRACER: &str = "move--mac--gnu-rsync-moves-and-removes-the-old-folder";
+const OP: &str = "legendary_move_install";
+
+// ---------------------------------------------------------------------------------------------------------
+// The rig
+// ---------------------------------------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Recorder {
+    lines: Mutex<Vec<(Level, Prefix, String)>>,
+}
+
+impl LaunchLogSink for Recorder {
+    fn stamp(&self) -> (u64, i32) {
+        (0, 0)
+    }
+    fn submit(&self, _batches: Vec<TargetBatch>) {}
+    fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+        self.lines
+            .lock()
+            .unwrap()
+            .push((level, prefix, msg.to_string()));
+    }
+}
+
+fn launch_ctx(
+    root: &Path,
+    windows: bool,
+    recorder: Arc<Recorder>,
+    emitter: Arc<RecordingEmitter>,
+) -> Arc<LaunchCtx> {
+    let (engine_platform, info_platform) = if windows {
+        (EnginePlatform::Windows, InfoPlatform::Windows)
+    } else {
+        (EnginePlatform::Mac, InfoPlatform::Mac)
+    };
+    let engine = Arc::new(
+        EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            engine_platform,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.join("userData"),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_online(true)
+        .with_emitter(emitter),
+    );
+    let knownfix = Arc::new(KnownFixCtx::new(
+        engine.clone(),
+        None,
+        "https://relay.test",
+        "1.2.3",
+    ));
+    let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+    let info = Arc::new(InfoCtx::new(
+        Arc::new(StoreHost::new()),
+        Arc::new(SystemClock),
+        info_platform,
+        InfoPaths {
+            app_folder: root.to_path_buf(),
+            user_data: root.join("userData"),
+            temp: root.join("temp"),
+            public_dir: None,
+        },
+        "0.0.0".to_string(),
+        Shutdown::new(),
+        Arc::new(ReqwestHttp::new()),
+    ));
+    Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(recorder))
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+struct Rig {
+    _home: FakeHome,
+    root: PathBuf,
+    ctx: LegendaryCtx,
+    recorder: Arc<Recorder>,
+    runner: Arc<ScriptedRunner>,
+    mover: Arc<ScriptedMover>,
+    emitter: Arc<RecordingEmitter>,
+}
+
+impl Rig {
+    /// A golden placeholder as a real path text.
+    fn expand(&self, text: &str) -> String {
+        text.replace("<HOME>", &self.root.join("home").to_string_lossy())
+    }
+}
+
+/// The transcript the legendary runner's `move` step answers with: a committed case, or one the oracle built.
+fn step_of(step: &Value) -> RunnerScriptStep {
+    let subcommand = step["subcommand"].as_str().expect("a step's subcommand");
+    let base = match &step["transcript"] {
+        Value::String(name) => RunnerScriptStep::for_subcommand(subcommand, name),
+        Value::Object(inline) => {
+            let chunks = inline["chunks"]
+                .as_array()
+                .expect("an inline transcript's chunks")
+                .iter()
+                .map(|c| Chunk {
+                    pipe: match c["pipe"].as_str() {
+                        Some("stdout") => TranscriptPipe::Stdout,
+                        _ => TranscriptPipe::Stderr,
+                    },
+                    text: c["text"].as_str().unwrap_or("").to_string(),
+                })
+                .collect();
+            RunnerScriptStep::for_subcommand(subcommand, "inline").with_inline(Transcript {
+                case_id: inline["caseId"].as_str().unwrap_or("inline").to_string(),
+                chunks,
+                meta: json!({ "source": inline["source"], "exit": inline["exit"] }),
+            })
+        }
+        other => panic!("a transcript of {other}"),
+    };
+    base.fragmented(Fragmentation::Recorded)
+}
+
+fn exit_code(value: &Value) -> Option<i32> {
+    value.as_i64().map(|c| c as i32)
+}
+
+/// One scripted `rsync --version`: no `result` is a probe that throws.
+fn probe_run(step: &Value) -> ScriptedRun {
+    let result = &step["result"];
+    if result.is_null() {
+        return ScriptedRun::not_started();
+    }
+    let mut run = ScriptedRun::exiting(exit_code(&result["code"]));
+    if let Some(stdout) = result["stdout"].as_str() {
+        run = run.with_chunks(vec![(Pipe::Stdout, stdout.to_string())]);
+    }
+    if let Some(stderr) = result["stderr"].as_str() {
+        run = run.with_stderr(stderr);
+    }
+    if result["timedOut"] == true {
+        run = run.timing_out();
+    }
+    run
+}
+
+/// One scripted spawn: a recorded transcript (chunks and an exit) or a plain result.
+fn spawn_run(step: &Value) -> ScriptedRun {
+    if let Some(transcript) = step["transcript"].as_object() {
+        let chunks = transcript["chunks"]
+            .as_array()
+            .expect("a transcript's chunks")
+            .iter()
+            .map(|c| {
+                (
+                    match c["pipe"].as_str() {
+                        Some("stdout") => Pipe::Stdout,
+                        _ => Pipe::Stderr,
+                    },
+                    c["text"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        return ScriptedRun::exiting(exit_code(&transcript["exit"]["code"])).with_chunks(chunks);
+    }
+    let result = &step["result"];
+    ScriptedRun::exiting(exit_code(&result["code"]))
+        .with_stderr(result["stderr"].as_str().unwrap_or(""))
+}
+
+/// What the TS rig was given, as the mover's script: the probe, each spawn, and the removal the TS `rm -rf` becomes.
+fn mover_of(input: &Value) -> ScriptedMover {
+    let mut mover = ScriptedMover::new();
+    for step in input["processScript"].as_array().into_iter().flatten() {
+        mover = mover.probing(probe_run(step));
+    }
+    let mut removal = ScriptedRemoval::default();
+    for step in input["spawnScript"].as_array().into_iter().flatten() {
+        if step["command"] == "rm" {
+            // A `rm` that failed was ignored by the TS; the removal that failed is a warning here.
+            if step["result"]["code"] != 0 {
+                removal.outcome = Outcome::Failed;
+            }
+        } else {
+            mover = mover.spawning(spawn_run(step));
+        }
+    }
+    mover.removing(removal)
+}
+
+fn build_rig(top: &Value, mover: ScriptedMover) -> Rig {
+    let input = &top["input"];
+    let windows = top["platform"] == "windows";
+    let home = FakeHome::new("legendary-move-");
+    let root = home.root().to_path_buf();
+    std::fs::write(
+        root.join("config.json"),
+        json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+            .to_string(),
+    )
+    .unwrap();
+
+    let recorder = Arc::new(Recorder::default());
+    let emitter = Arc::new(RecordingEmitter::new());
+    let paths = LegendaryPaths::derive(&root, &root.join("tools"), None);
+    let script: Vec<RunnerScriptStep> = input["runnerScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(step_of)
+        .collect();
+    let runner = ScriptedRunner::new(
+        script,
+        vec![(
+            paths.config_dir.to_string_lossy().into_owned(),
+            "<CONFIG>".to_string(),
+        )],
+    );
+    let mover = Arc::new(mover);
+    let ctx = LegendaryCtx::new(
+        launch_ctx(&root, windows, recorder.clone(), emitter.clone()),
+        paths,
+        if windows {
+            Platform::Windows
+        } else {
+            Platform::Mac
+        },
+        false,
+    )
+    .with_runner(runner.clone())
+    .with_mover(mover.clone());
+
+    let seed = top["seed"].as_str().expect("seed");
+    let seed_dir = golden_dir(SLICE).join("seed").join(seed);
+    assert!(seed_dir.is_dir(), "no seed {seed}");
+    copy_tree(&seed_dir, &ctx.paths.config_dir);
+    gamelib_legendary::library::init(&ctx);
+    Rig {
+        _home: home,
+        root,
+        ctx,
+        recorder,
+        runner,
+        mover,
+        emitter,
+    }
+}
+
+fn rig(top: &Value) -> Rig {
+    build_rig(top, mover_of(&top["input"]))
+}
+
+fn host() -> Value {
+    json!({ "env": {}, "path": "" })
+}
+
+fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
+    if condition {
+        Ok(())
+    } else {
+        Err(what())
+    }
+}
+
+fn level_name(level: Level) -> &'static str {
+    match level {
+        Level::Debug => "debug",
+        Level::Info => "info",
+        Level::Warning => "warning",
+        Level::Error => "error",
+    }
+}
+
+fn expand_json(rig: &Rig, value: &Json) -> Json {
+    match value {
+        Json::Str(text) => Json::Str(rig.expand(text)),
+        Json::Arr(items) => Json::Arr(items.iter().map(|i| expand_json(rig, i)).collect()),
+        Json::Obj(fields) => {
+            let mut out = Obj::new();
+            for (key, item) in fields.iter() {
+                out.insert_js(key.clone(), expand_json(rig, item));
+            }
+            Json::Obj(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn expand_runner_calls(rig: &Rig, golden: &Value) -> Value {
+    let mut calls = golden.clone();
+    for call in calls.as_array_mut().into_iter().flatten() {
+        for part in call["commandParts"].as_array_mut().into_iter().flatten() {
+            if let Some(text) = part.as_str() {
+                *part = json!(rig.expand(text));
+            }
+        }
+    }
+    calls
+}
+
+/// The first string of a call label, `moveInstall("<HOME>/Moved")`.
+fn arg_of(label: &str) -> Result<String, String> {
+    let inner = label
+        .split_once('(')
+        .ok_or_else(|| format!("no arguments in {label:?}"))?
+        .1;
+    serde_json::Deserializer::from_str(inner)
+        .into_iter::<String>()
+        .next()
+        .ok_or_else(|| format!("no argument in {label:?}"))?
+        .map_err(|e| format!("{label:?}: {e}"))
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What the TS recorded, as Rust records it (the deltas)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The safety request Rust asks about the old folder (`move-old-folder-delete-through-safety`): one `game-install`
+/// target; the legendary installs as the known ones, the title's own among them; the home and app folders, the
+/// destination and the folder the user chose protected.
+fn expected_request(rig: &Rig, old: &str, destination: &str, new_base: &str) -> Value {
+    json!({
+        "targets": [{
+            "id": APP, "path": old, "kind": "game-install", "trustRoot": null, "executable": null
+        }],
+        "knownInstalls": [{ "key": format!("legendary:{APP}"), "path": old }],
+        "selfKey": format!("legendary:{APP}"),
+        "protectedRoots": [
+            rig.root.join("home").to_string_lossy(),
+            rig.root.to_string_lossy(),
+            destination,
+            new_base
+        ]
+    })
+}
+
+/// The calls the TS made as the mover's calls: the probe, then each spawn, with a `rm -rf` as the safety check and
+/// the safety removal of the same request.
+fn expected_calls(rig: &Rig, top: &Value, new_base: &str) -> Result<Vec<MoveCall>, String> {
+    let mut calls = Vec::new();
+    for probe in top["processCalls"].as_array().ok_or("no processCalls")? {
+        calls.push(MoveCall::Probe {
+            command: probe["command"]
+                .as_str()
+                .ok_or("a probe's command")?
+                .to_string(),
+            args: strings(&probe["args"], rig),
+            timeout_ms: probe["timeoutMs"].as_u64().ok_or("a probe's timeout")? as u128,
+        });
+    }
+    let spawns = top["spawnCalls"].as_array().ok_or("no spawnCalls")?;
+    // The destination: the last argument of the rsync, mv or robocopy run.
+    let destination = spawns
+        .iter()
+        .find(|s| s["command"] != "rm")
+        .and_then(|s| s["args"].as_array()?.last().cloned())
+        .and_then(|d| d.as_str().map(|d| rig.expand(d)))
+        .unwrap_or_default();
+    for spawn in spawns {
+        let command = spawn["command"].as_str().ok_or("a spawn's command")?;
+        let args = strings(&spawn["args"], rig);
+        if command == "rm" {
+            check(args.len() == 2 && args[0] == "-rf", || {
+                format!("the golden's rm is {args:?}")
+            })?;
+            let request = expected_request(rig, &args[1], &destination, new_base);
+            calls.push(MoveCall::Check(request.clone()));
+            calls.push(MoveCall::Remove(request));
+        } else {
+            calls.push(MoveCall::Spawn {
+                command: command.to_string(),
+                args,
+            });
+        }
+    }
+    Ok(calls)
+}
+
+fn strings(value: &Value, rig: &Rig) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| rig.expand(a.as_str().unwrap_or("")))
+        .collect()
+}
+
+/// The log lines Rust writes for the golden's: the folders as `<path>` (`move-logs-name-no-path`), the probe's JS
+/// error as a fixed text (`move-start-failure-text`), and, after the rsync's `Finished Moving`, the one warning of a
+/// removal that failed where the TS `rm` failed and was ignored (`move-old-folder-delete-through-safety`).
+fn expected_logs(
+    rig: &Rig,
+    top: &Value,
+    new_base: &str,
+) -> Result<Vec<(String, String, String)>, String> {
+    let old = rig.expand(
+        top["input"]["oldInstallPath"]
+            .as_str()
+            .ok_or("oldInstallPath")?,
+    );
+    let destination = Path::new(new_base)
+        .join(
+            Path::new(&old)
+                .file_name()
+                .ok_or("an old path with no name")?,
+        )
+        .to_string_lossy()
+        .into_owned();
+    let origin = format!("{old}/");
+    let paths = [
+        origin.as_str(),
+        old.as_str(),
+        destination.as_str(),
+        new_base,
+    ];
+    let rm_failed = top["input"]["spawnScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s["command"] == "rm" && s["result"]["code"] != 0);
+    let mut out = Vec::new();
+    for line in top["logs"].as_array().ok_or("no logs")? {
+        let golden = rig.expand(line["text"].as_str().ok_or("a log's text")?);
+        let text = if golden == "Error: spawn rsync ENOENT" {
+            "Error: rsync could not be started".to_string()
+        } else {
+            scrub_paths(&golden, &paths)
+        };
+        let is_finished = text.starts_with("Finished Moving ");
+        out.push((
+            line["level"].as_str().ok_or("a log's level")?.to_string(),
+            line["prefix"].as_str().unwrap_or("").to_string(),
+            text,
+        ));
+        if is_finished && rm_failed {
+            out.push((
+                "warning".to_string(),
+                "Backend".to_string(),
+                "Left the old install folder in place: delete-failed".to_string(),
+            ));
+        }
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The replay
+// ---------------------------------------------------------------------------------------------------------
+
+fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
+    let top = golden.to_value();
+    check(top["case"] == id && top["flow"] == "moveInstall", || {
+        "the case is not this replay's".to_string()
+    })?;
+    const KNOWN_KEYS: [&str; 13] = [
+        "case",
+        "flow",
+        "seed",
+        "platform",
+        "input",
+        "meta",
+        "calls",
+        "runnerCalls",
+        "rustInvocations",
+        "spawnCalls",
+        "processCalls",
+        "storeWrites",
+        "frontend",
+    ];
+    for key in top.as_object().ok_or("the case is not an object")?.keys() {
+        check(
+            KNOWN_KEYS.contains(&key.as_str()) || ["logs", "state"].contains(&key.as_str()),
+            || format!("the golden has a facet this replay does not compare: {key}"),
+        )?;
+    }
+    let rig = rig(&top);
+    let calls = top["calls"].as_array().ok_or("no calls")?;
+    check(calls.len() == 1, || {
+        format!("{} calls, the replay runs one", calls.len())
+    })?;
+    let label = calls[0]["call"].as_str().ok_or("a call's label")?;
+    check(label.starts_with("moveInstall("), || {
+        format!("{label}: not a moveInstall call")
+    })?;
+    let new_base = rig.expand(&arg_of(label)?);
+
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .map_err(|e| format!("{label}: Rust threw {e:?}"))?;
+    check(got == calls[0]["result"], || {
+        format!("{label}: result {got}, golden {}", calls[0]["result"])
+    })?;
+
+    // The legendary runner: `changeGameInstallPath`'s `move --skip-move`, once the files moved.
+    check(rig.runner.misses().is_empty(), || {
+        format!("unscripted runner calls: {:?}", rig.runner.misses())
+    })?;
+    check(rig.runner.unconsumed().is_empty(), || {
+        format!("unconsumed runner steps: {:?}", rig.runner.unconsumed())
+    })?;
+    let want_runs = expand_runner_calls(&rig, &top["runnerCalls"]);
+    let got_runs = Value::Array(rig.runner.calls());
+    check(got_runs == want_runs, || {
+        format!("runner calls differ.\nRust:   {got_runs}\ngolden: {want_runs}")
+    })?;
+
+    // The probe, the spawns and the delete.
+    check(rig.mover.misses().is_empty(), || {
+        format!("unscripted mover calls: {:?}", rig.mover.misses())
+    })?;
+    check(rig.mover.unconsumed() == 0, || {
+        "unconsumed mover steps".to_string()
+    })?;
+    let want_calls = expected_calls(&rig, &top, &new_base)?;
+    let got_calls = rig.mover.calls();
+    check(got_calls == want_calls, || {
+        format!("mover calls differ.\nRust:   {got_calls:?}\ngolden: {want_calls:?}")
+    })?;
+    check(
+        top["rustInvocations"].as_array().is_some_and(Vec::is_empty)
+            && top["storeWrites"].as_array().is_some_and(Vec::is_empty),
+        || "the golden asks Rust for something or writes a store".to_string(),
+    )?;
+
+    // What the renderer was sent: the `moving` progress messages.
+    let want_frontend: Vec<Value> = top["frontend"].as_array().ok_or("no frontend")?.to_vec();
+    let got_frontend: Vec<Value> = rig
+        .emitter
+        .pushed()
+        .into_iter()
+        .map(|(channel, args)| {
+            assert_eq!(args.len(), 1, "a message carries one payload");
+            json!({ "channel": channel, "payload": args[0] })
+        })
+        .collect();
+    check(got_frontend == want_frontend, || {
+        format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
+    })?;
+
+    // The log lines, in order, and none of them names a folder.
+    let want_logs = expected_logs(&rig, &top, &new_base)?;
+    let got_logs = rig.recorder.lines.lock().unwrap().clone();
+    check(want_logs.len() == got_logs.len(), || {
+        format!(
+            "{} log lines, expected {}: {got_logs:?}",
+            got_logs.len(),
+            want_logs.len()
+        )
+    })?;
+    let old = rig.expand(
+        top["input"]["oldInstallPath"]
+            .as_str()
+            .ok_or("oldInstallPath")?,
+    );
+    let root_text = rig.root.to_string_lossy().into_owned();
+    for ((level, prefix, text), (want_level, want_prefix, want_text)) in
+        got_logs.iter().zip(&want_logs)
+    {
+        check(
+            level_name(*level) == want_level && prefix.as_str() == want_prefix && text == want_text,
+            || {
+                format!("log {text:?} at {level:?} ({prefix:?}), expected {want_text:?} ({want_prefix}, {want_level})")
+            },
+        )?;
+        check(
+            !text.contains(&root_text) && !text.contains(&old) && !text.contains("://"),
+            || format!("log line carries a path or a URL: {text:?}"),
+        )?;
+    }
+
+    // The library state: the new install path on a move that worked, the old one otherwise.
+    let want_state = expand_json(&rig, golden.get("state").ok_or("no state")?);
+    let got_state = state_snapshot(&rig.ctx);
+    check(got_state == want_state, || {
+        format!(
+            "state differs.\nRust:   {}\ngolden: {}",
+            String::from_utf8_lossy(&json::to_compact_bytes(&got_state)),
+            String::from_utf8_lossy(&json::to_compact_bytes(&want_state))
+        )
+    })
+}
+
+fn golden_of(id: &str) -> Json {
+    let path = golden_dir(SLICE).join(format!("{id}.json"));
+    let bytes =
+        std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    json::parse(&bytes).unwrap_or_else(|e| panic!("{} is not JSON: {e}", path.display()))
+}
+
+/// The case files of the slice (`deltas.json` and `MANIFEST.json` are not cases).
+fn all_ids() -> Vec<String> {
+    let mut ids: Vec<String> = std::fs::read_dir(golden_dir(SLICE))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
+        .filter(|n| n.starts_with("move--"))
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn planted(golden: &Json, path: &[&str], with: Json) -> Json {
+    fn walk(node: &mut Json, path: &[&str], with: Json) {
+        let Some((head, rest)) = path.split_first() else {
+            *node = with;
+            return;
+        };
+        let child = match node {
+            Json::Obj(fields) => fields.get_mut(head),
+            Json::Arr(items) => head.parse::<usize>().ok().and_then(|i| items.get_mut(i)),
+            _ => None,
+        };
+        walk(
+            child.unwrap_or_else(|| panic!("no {head} on the way")),
+            rest,
+            with,
+        );
+    }
+    let mut copy = golden.clone();
+    walk(&mut copy, path, with);
+    copy
+}
+
+fn text(value: &str) -> Json {
+    Json::Str(value.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------------------------------------
+
+/// The tracer: one gnu rsync move through `legendary_move_install` equals its golden case, and the old folder's delete
+/// is the safety check and the safety removal of one request, never a spawned `rm`.
+#[test]
+fn tracer_moves_with_gnu_rsync_and_removes_the_old_folder_through_safety() {
+    let golden = golden_of(TRACER);
+    replay_case(TRACER, &golden).unwrap_or_else(|e| panic!("{e}"));
+
+    let top = golden.to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(got, json!({ "status": "done" }));
+    let calls = rig.mover.calls();
+    let names: Vec<&str> = calls
+        .iter()
+        .map(|c| match c {
+            MoveCall::Probe { command, .. } | MoveCall::Spawn { command, .. } => command.as_str(),
+            MoveCall::Check(_) => "check",
+            MoveCall::Remove(_) => "remove",
+        })
+        .collect();
+    assert_eq!(names, ["rsync", "rsync", "check", "remove"]);
+    assert!(
+        !calls
+            .iter()
+            .any(|c| matches!(c, MoveCall::Spawn { command, .. } if command == "rm")),
+        "an rm was spawned"
+    );
+}
+
+#[test]
+fn every_golden_move_case_replays() {
+    let ids = all_ids();
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(count, MOVE_FLOOR, "MANIFEST count");
+    assert_eq!(floor, MOVE_FLOOR, "MANIFEST floor");
+    assert_eq!(ids.len(), count, "case files on disk");
+    let mut failures = Vec::new();
+    for id in &ids {
+        if let Err(error) = replay_case(id, &golden_of(id)) {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    println!("golden move: compared {} floor {MOVE_FLOOR}", ids.len());
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases differ:\n{}",
+        failures.len(),
+        ids.len(),
+        failures.join("\n\n")
+    );
+    assert!(ids.len() >= MOVE_FLOOR, "fewer cases than the floor");
+}
+
+/// Every comparison must be able to fail: each edit below is a copy of a case that Rust must refuse.
+#[test]
+fn a_planted_mismatch_in_any_part_of_a_case_fails_the_replay() {
+    let golden = golden_of(TRACER);
+    assert!(
+        replay_case(TRACER, &golden).is_ok(),
+        "the unedited case replays"
+    );
+    for (what, path, with) in [
+        (
+            "a call's result",
+            vec!["calls", "0", "result", "status"],
+            text("error"),
+        ),
+        (
+            "the legendary argv",
+            vec!["runnerCalls", "0", "commandParts", "3"],
+            text("--no-https"),
+        ),
+        (
+            "the abort id",
+            vec!["runnerCalls", "0", "abortId"],
+            text("other"),
+        ),
+        (
+            "the rsync argv",
+            vec!["spawnCalls", "0", "args", "3"],
+            text("--delete"),
+        ),
+        (
+            "the probe's timeout",
+            vec!["processCalls", "0", "timeoutMs"],
+            Json::from(json!(1000)),
+        ),
+        (
+            "the old folder's removal",
+            vec!["spawnCalls", "1", "args", "1"],
+            text("/Games/Other"),
+        ),
+        (
+            "a renderer message",
+            vec!["frontend", "1", "payload", "progress", "percent"],
+            Json::from(json!(26)),
+        ),
+        (
+            "a renderer message's file",
+            vec!["frontend", "2", "payload", "progress", "file"],
+            text("data/other.bin"),
+        ),
+        (
+            "a log line",
+            vec!["logs", "2", "text"],
+            text("Finished Moving Something Else"),
+        ),
+        (
+            "a log line's prefix",
+            vec!["logs", "0", "prefix"],
+            text("Legendary"),
+        ),
+        (
+            "the installed set of the library state",
+            vec!["state", "installedGames"],
+            Json::from(json!([])),
+        ),
+        (
+            "an ask of Rust",
+            vec!["rustInvocations"],
+            Json::from(json!([["shortcuts_add", [null]]])),
+        ),
+    ] {
+        let edited = planted(&golden, &path, with);
+        assert!(
+            replay_case(TRACER, &edited).is_err(),
+            "a planted mismatch in {what} was not seen"
+        );
+    }
+}
+
+/// The cases of other branches get the same treatment: one edit each that must be seen.
+#[test]
+fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
+    for (id, path, with, what) in [
+        (
+            "move--mac--openrsync-moves-with-its-own-flags",
+            vec!["spawnCalls", "0", "args", "2"],
+            text("--no-human-readable"),
+            "the openrsync argv",
+        ),
+        (
+            "move--mac--mv-failing-is-an-error",
+            vec!["calls", "0", "result", "error"],
+            text("other"),
+            "the mv error",
+        ),
+        (
+            "move--mac--rsync-probe-timing-out-falls-back-to-mv",
+            vec!["spawnCalls", "0", "command"],
+            text("rsync"),
+            "the fallback command",
+        ),
+        (
+            "move--mac--rsync-partial-transfer-is-an-error-and-keeps-the-old-folder",
+            vec!["spawnCalls"],
+            Json::from(
+                json!([{ "command": "rm", "args": ["-rf", "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2"] }]),
+            ),
+            "a removal after a partial transfer",
+        ),
+        (
+            "move--windows--robocopy-code-1-logs-finished-moving",
+            vec!["frontend", "1", "payload", "progress", "file"],
+            text("other"),
+            "the robocopy file name",
+        ),
+        (
+            "move--windows--robocopy-code-0-logs-the-stderr-as-an-error-and-is-done",
+            vec!["logs", "1", "level"],
+            text("info"),
+            "the inverted robocopy logging",
+        ),
+        (
+            "move--mac--no-install-path-is-an-error",
+            vec!["calls", "0", "result", "error"],
+            text("No path"),
+            "the no install path error",
+        ),
+    ] {
+        let golden = golden_of(id);
+        replay_case(id, &golden).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(
+            replay_case(id, &planted(&golden, &path, with)).is_err(),
+            "{id}: a planted mismatch in {what} was not seen"
+        );
+    }
+}
+
+/// D-30: a delete the safety check refuses (or cannot judge) leaves the folder, logs one warning with the reason
+/// category, and the move still answers done with the new path recorded.
+#[test]
+fn a_refused_or_unknown_safety_verdict_leaves_the_old_folder_and_the_move_is_done() {
+    let golden = golden_of(TRACER);
+    let top = golden.to_value();
+    for (check, reason, category) in [
+        (Tri::No, Reason::NestedKnownInstall, "nested-known-install"),
+        (Tri::No, Reason::IsProtectedRoot, "is-protected-root"),
+        (
+            Tri::Unknown,
+            Reason::KnownInstallsUnreadable,
+            "known-installs-unreadable",
+        ),
+    ] {
+        let mover = mover_of(&top["input"]).removing(ScriptedRemoval {
+            check,
+            check_reason: reason,
+            ..ScriptedRemoval::default()
+        });
+        let rig = build_rig(&top, mover);
+        let new_base = rig.expand("<HOME>/Moved");
+        let got = dispatch_sync(
+            OP,
+            &[
+                json!({ "appName": APP, "newInstallPath": new_base }),
+                host(),
+            ],
+            &rig.ctx,
+        )
+        .unwrap();
+        assert_eq!(got, json!({ "status": "done" }));
+        let calls = rig.mover.calls();
+        assert!(
+            calls.iter().any(|c| matches!(c, MoveCall::Check(_)))
+                && !calls.iter().any(|c| matches!(c, MoveCall::Remove(_))),
+            "the check ran and no removal followed: {calls:?}"
+        );
+        let warnings: Vec<String> = rig
+            .recorder
+            .lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(level, _, _)| *level == Level::Warning)
+            .map(|(_, _, text)| text.clone())
+            .collect();
+        assert_eq!(
+            warnings,
+            [format!("Left the old install folder in place: {category}")]
+        );
+        // The library took the new path all the same: the files did move.
+        let state = state_snapshot(&rig.ctx).to_value();
+        assert_eq!(
+            state["installedGames"][0][1]["install_path"],
+            format!("{}/Moved/{APP}", rig.root.join("home").to_string_lossy())
+        );
+    }
+}
+
+/// An rsync, mv or robocopy that cannot be started is the op's fixed `could-not-start`, and the library is not changed.
+#[test]
+fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
+    let golden = golden_of(TRACER);
+    let top = golden.to_value();
+    let mover = ScriptedMover::new()
+        .probing(ScriptedRun::exiting(Some(0)).with_chunks(vec![(
+            Pipe::Stdout,
+            "rsync  version 3.2.7  protocol version 31\n".to_string(),
+        )]))
+        .spawning(ScriptedRun::not_started());
+    let rig = build_rig(&top, mover);
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base }),
+            host(),
+        ],
+        &rig.ctx,
+    );
+    assert_eq!(got, Err(format!("{OP}:could-not-start")));
+    assert!(
+        rig.runner.calls().is_empty(),
+        "legendary was told of a move that never happened"
+    );
+    assert!(rig.emitter.pushed().is_empty());
+    let state = state_snapshot(&rig.ctx).to_value();
+    assert_eq!(
+        state["installedGames"][0][1]["install_path"],
+        "/Games/Oracle/a65a0afe57db4cd1ae1d3f38e5c536a2"
+    );
+}
+
+/// What the op refuses before anything runs.
+#[test]
+fn the_op_refuses_arguments_that_would_misdirect_the_move() {
+    let golden = golden_of(TRACER);
+    let top = golden.to_value();
+    let rig = rig(&top);
+    let abs = rig.expand("<HOME>/Moved");
+    for (what, args) in [
+        (
+            "a relative new path",
+            vec![json!({ "appName": APP, "newInstallPath": "Moved" }), host()],
+        ),
+        (
+            "an empty new path",
+            vec![json!({ "appName": APP, "newInstallPath": "" }), host()],
+        ),
+        (
+            "an app name that starts with a dash",
+            vec![json!({ "appName": "-x", "newInstallPath": abs }), host()],
+        ),
+        (
+            "an app name with a separator",
+            vec![json!({ "appName": "../x", "newInstallPath": abs }), host()],
+        ),
+        (
+            "a path with a NUL",
+            vec![
+                json!({ "appName": APP, "newInstallPath": "/a\u{0}b" }),
+                host(),
+            ],
+        ),
+        (
+            "an unknown key",
+            vec![
+                json!({ "appName": APP, "newInstallPath": abs, "force": true }),
+                host(),
+            ],
+        ),
+        (
+            "no host",
+            vec![json!({ "appName": APP, "newInstallPath": abs })],
+        ),
+    ] {
+        assert_eq!(
+            dispatch_sync(OP, &args, &rig.ctx),
+            Err(format!("{OP}:bad-args")),
+            "{what}"
+        );
+    }
+    assert!(rig.mover.calls().is_empty(), "something ran");
+    assert!(rig.runner.calls().is_empty(), "legendary ran");
+}
+
+/// The op is a crate op reachable from the CLI and tests until its channel lands (91.1).
+#[test]
+fn the_op_is_a_cli_only_op() {
+    assert!(gamelib_legendary::CLI_ONLY_OPS.contains(&OP));
+    assert!(!gamelib_legendary::OPS.contains(&OP));
+}
+
+#[test]
+fn deltas_names_the_replay_differences() {
+    let bytes = std::fs::read(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let Json::Obj(deltas) = json::parse(&bytes).unwrap() else {
+        panic!("deltas.json is not an object")
+    };
+    let keys: Vec<&str> = deltas.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "move-folder-without-a-name-is-no-install-path",
+            "move-logs-name-no-path",
+            "move-old-folder-delete-through-safety",
+            "move-start-failure-text"
+        ]
+    );
+    let safety = deltas
+        .get("move-old-folder-delete-through-safety")
+        .and_then(Json::as_str)
+        .unwrap();
+    for word in ["rm -rf", "check_removal", "remove_tree", "D-30", "symlink"] {
+        assert!(safety.contains(word), "the delta does not say {word}");
+    }
+    for (key, value) in deltas.iter() {
+        assert!(
+            value.as_str().is_some_and(|v| v.len() > 80),
+            "{key} has no reason"
+        );
+    }
+}

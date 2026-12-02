@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_engine::fetch::FetchRequest;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::move_install::{LaunchMover, MoveSpawner};
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
@@ -196,6 +197,9 @@ pub struct LegendaryCtx {
     epic: Arc<dyn EpicStatus>,
     /// The EA and Ubisoft installer seam: [`LaunchInstaller`] unless a test replaces it.
     installer: Arc<dyn ThirdPartyInstaller>,
+    /// The install mover's seam (rsync, mv, robocopy and the guarded delete of the old folder):
+    /// [`LaunchMover`] unless a test replaces it.
+    mover: Arc<dyn MoveSpawner>,
     /// The per-title progress parser state, shared by every clone of this context.
     progress: ProgressStates,
 }
@@ -212,6 +216,7 @@ impl LegendaryCtx {
         let epic: Arc<dyn EpicStatus> = Arc::new(LaunchEpicStatus::new(launch.clone()));
         let installer: Arc<dyn ThirdPartyInstaller> =
             Arc::new(LaunchInstaller::new(launch.clone()));
+        let mover: Arc<dyn MoveSpawner> = Arc::new(LaunchMover::new(launch.clone()));
         LegendaryCtx {
             launch,
             paths,
@@ -221,6 +226,7 @@ impl LegendaryCtx {
             runner,
             epic,
             installer,
+            mover,
             progress: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -240,6 +246,11 @@ impl LegendaryCtx {
         self.installer.as_ref()
     }
 
+    /// The install mover's seam.
+    pub fn mover(&self) -> &dyn MoveSpawner {
+        self.mover.as_ref()
+    }
+
     /// The progress parser states, by app name.
     pub fn progress(&self) -> &ProgressStates {
         &self.progress
@@ -249,6 +260,13 @@ impl LegendaryCtx {
     #[cfg(feature = "testing")]
     pub fn with_installer(mut self, installer: Arc<dyn ThirdPartyInstaller>) -> LegendaryCtx {
         self.installer = installer;
+        self
+    }
+
+    /// Replaces the install mover's seam (a scripted mover).
+    #[cfg(feature = "testing")]
+    pub fn with_mover(mut self, mover: Arc<dyn MoveSpawner>) -> LegendaryCtx {
+        self.mover = mover;
         self
     }
 

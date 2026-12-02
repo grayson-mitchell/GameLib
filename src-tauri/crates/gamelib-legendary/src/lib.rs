@@ -54,6 +54,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_launch_options",
     "legendary_library_init",
     "legendary_list_updateable",
+    "legendary_move_install",
     "legendary_refresh",
     "legendary_refresh_installed",
     "legendary_repair",
@@ -323,6 +324,24 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .map_err(|e| e.text().to_string())?;
             Ok(Value::Null)
         }
+        // `LegendaryGame.moveInstall(newInstallPath)`: the install moves into `newInstallPath` (rsync, `mv -f` as the
+        // fallback, or robocopy on Windows) and the new path is recorded as `legendary_change_install_path` does. The old
+        // folder is removed through gamelib-safety (D-30), not `rm -rf`. Arguments `[{ appName, newInstallPath }, host]`;
+        // `newInstallPath` is the absolute parent folder. Answers `{ status: "done" | "error", error? }`; the renderer
+        // is sent `progressUpdate` messages with status `moving`. A program that could not be started answers
+        // `<op>:could-not-start`.
+        "legendary_move_install" => {
+            let (a, host) = decode::<(MoveInstallWire, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name)
+                || !is_bounded_path(&a.new_install_path)
+                || !game::is_rooted(&a.new_install_path)
+            {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::move_install::move_install(ctx, &host, &a.app_name, &a.new_install_path)
+                .await
+                .map(|status| status.to_value())
+        }
         _ => Err(format!("unknown op: {op}")),
     }
 }
@@ -416,6 +435,14 @@ struct EglSyncWire {
 struct ChangePathWire {
     app_name: String,
     new_path: String,
+}
+
+/// The first argument of `legendary_move_install`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct MoveInstallWire {
+    app_name: String,
+    new_install_path: String,
 }
 
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.

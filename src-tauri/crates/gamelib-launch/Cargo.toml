@@ -24,6 +24,12 @@ gamelib-info = { path = "../gamelib-info" }
 gamelib-proc = { path = "../gamelib-proc" }
 # The log entry types and the typed-target conversion the runner's log hand-off uses (88.2-07).
 gamelib-log = { path = "../gamelib-log" }
+# The old install folder's delete after a move goes through the one destructive-path guard (91-16, D-30), never `rm -rf`.
+# A workspace crate (gamelib-engine and gamelib-shortcuts depend on it too); the crate list does not change.
+gamelib-safety = { path = "../gamelib-safety" }
+# The rsync and robocopy progress parsers (91-16). The version and feature set gamelib-legendary already locks; no
+# Unicode tables, so a stray `\d` or `\s` fails to compile instead of matching the Rust set.
+regex = { version = "1", default-features = false, features = ["std", "perf"] }
 # Same feature set as the wine crate (the shell calls `dispatch_sync` from plain worker threads).
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "fs", "io-util"] }
 # The `Shutdown` token type; the version gamelib-core already locks.

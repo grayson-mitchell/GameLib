@@ -1,0 +1,1319 @@
+//! The install mover (Phase 91, STO-01; 92's gog and nile reuse it, RESEARCH Pitfall 5): the runner-agnostic half of
+//! `LegendaryGame.moveInstall`, ported from `moveOnUnix` and `moveOnWindows` (`backend/utils.ts`).
+//!
+//! A runner's `move_install` hands [`move_on_unix`] or [`move_on_windows`] the title, its recorded install path, the
+//! folder the user chose and a [`RemovalGuard`], then records the answer's path with its own library. The mover
+//! knows no runner: every process it starts, every deletion it makes and every message it sends goes through a seam.
+//!
+//! - [`MoveSpawner`]: the rsync probe (`rsync --version`, bounded), an observed spawn, and the old folder's delete.
+//!   [`LaunchMover`] is the production one: both runs are `gamelib-proc` Helper children through the spawn-async port,
+//!   and the delete is `gamelib-safety`.
+//! - [`MoveSink`]: the log lines and the renderer's `progressUpdate` messages.
+//!
+//! Unix: `rsync --version` decides gnu or openrsync (macOS 15 ships openrsync as `/usr/bin/rsync`, which rejects two
+//! of GNU's flags); a probe that fails, times out or cannot start falls back to `mv -f`. An rsync move reads its
+//! progress per chunk into `moving` messages, and only an exit code of exactly 0 removes the old folder.
+//!
+//! **D-30, the third deliberate delta from the TypeScript** (`golden/move/deltas.json`,
+//! `move-old-folder-delete-through-safety`): the TS removed the old folder with `rm -rf`. Here the old folder goes
+//! through `gamelib-safety` (`check_removal`, then `remove_tree`, README section 2b): only a `Yes` deletes, a symlink is
+//! unlinked and never followed, and a refusal or an `Unknown` leaves the folder in place with one fixed warning that
+//! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
+//! Nothing in this file deletes a path itself.
+//!
+//! Windows: `robocopy /MOVE /MIR /NJH /NJS /NDL`. Its exit code is read inverted (anything but 0 logs "Finished Moving",
+//! 0 logs an error) and `/MIR` purges the destination's extra files; both are copied as the TS has them (D-15, todos in
+//! `.planning/todos/pending`). Robocopy moves the folder itself, so no delete step follows.
+//!
+//! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
+
+use std::future::Future;
+use std::path::Path;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use gamelib_core::process::Pipe;
+use gamelib_log::format::is_js_space;
+use gamelib_log::{Level, Prefix};
+use gamelib_safety::remove::{check_removal, remove_tree};
+use gamelib_safety::safe_path::CaseMode;
+use gamelib_safety::wire::{RemoveReply, Reply, Request, Target, TargetKind};
+use regex::Regex;
+use serde_json::{json, Value};
+
+/// The safety wire types a caller builds a [`RemovalGuard`] and a scripted answer from, so a runner crate needs no
+/// dependency on `gamelib-safety` of its own.
+pub use gamelib_safety::tri::Tri;
+pub use gamelib_safety::wire::{Known, Outcome, Reason};
+
+use crate::ctx::LaunchCtx;
+use crate::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
+use crate::runner::stream::OutputSink;
+
+/// The TS answer when the title has no recorded install path.
+pub const NO_INSTALL_PATH: &str = "No install path found";
+
+/// `RSYNC_PROBE_TIMEOUT_MS`.
+pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
+
+/// The `progressUpdate` renderer channel.
+pub const PROGRESS_UPDATE: &str = "progressUpdate";
+
+// ---------------------------------------------------------------------------------------------------------
+// The seams
+// ---------------------------------------------------------------------------------------------------------
+
+/// A boxed future, so the seams are object safe.
+pub type MoveFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// What a run's chunks are handed to, in the order the pipes delivered them (the TS `onOutput`).
+pub type OnData = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// A program that could not be started. The OS's text is dropped: it can name a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartFailure;
+
+/// What a run answered (the TS `{ code, stdout, stderr, timedOut }`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunOutcome {
+    /// `None` after a timeout, an abort or a signal.
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub timed_out: bool,
+}
+
+/// The processes the mover starts and the delete it makes.
+pub trait MoveSpawner: Send + Sync {
+    /// A bounded run with its output kept (`rsync --version`).
+    fn probe<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        timeout: Duration,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>>;
+
+    /// A run to its end. `on_data`, when given, sees every chunk of both pipes.
+    fn spawn<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        on_data: Option<OnData>,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>>;
+
+    /// `gamelib_safety::remove::check_removal`: read-only.
+    fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply>;
+
+    /// `gamelib_safety::remove::remove_tree`: re-checks every target itself, then deletes.
+    fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply>;
+}
+
+/// Where the mover's log lines and renderer messages go.
+pub trait MoveSink: Send + Sync {
+    /// A line for `gamelib.log` under `prefix`. The text names no path.
+    fn log(&self, level: Level, prefix: Prefix, text: &str);
+    /// The renderer's `progressUpdate` payload.
+    fn progress(&self, payload: Value);
+}
+
+/// What the caller knows that the mover cannot: the other installs the delete must not touch. The destination and the
+/// folder the user chose are protected by the mover itself.
+#[derive(Debug, Clone)]
+pub struct RemovalGuard {
+    /// The title's own key among `known_installs` (its entry is not a sibling).
+    pub self_key: String,
+    /// Every install this runner knows (`None`: the list could not be read, and the delete refuses).
+    pub known_installs: Option<Vec<Known>>,
+    /// Folders no delete may take or contain (the user's home, a store's root).
+    pub protected_roots: Vec<String>,
+    /// A folder the old install must lie strictly inside, when the caller has one that is not derived from the
+    /// install itself.
+    pub trust_root: Option<String>,
+}
+
+/// One move.
+pub struct MoveInput<'a> {
+    pub app_name: &'a str,
+    /// The runner's name in the `progressUpdate` payload.
+    pub runner: &'a str,
+    pub title: &'a str,
+    /// The recorded install path (the TS `install.install_path`): absent or empty is [`NO_INSTALL_PATH`].
+    pub install_path: Option<&'a str>,
+    /// The parent folder the user chose; the install's own folder name is appended.
+    pub new_install_path: &'a str,
+    pub guard: &'a RemovalGuard,
+}
+
+/// The TS `{ status: 'done', installPath } | { status: 'error', error }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveOutcome {
+    Done { install_path: String },
+    Error { error: String },
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Paths and log text
+// ---------------------------------------------------------------------------------------------------------
+
+/// `join(newInstallPath, basename(install_path))`. `None` for a path with no folder name (a filesystem root, one that
+/// ends in `..`): the TS would have moved the root itself.
+fn destination_of(new_base: &str, install_path: &str) -> Option<String> {
+    let name = Path::new(install_path).file_name()?;
+    Some(
+        Path::new(new_base)
+            .join(name)
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+/// `text` with each of `paths` replaced by `<path>`, longest first, so a folder inside another is not left half named.
+pub fn scrub_paths(text: &str, paths: &[&str]) -> String {
+    let mut sorted: Vec<&str> = paths.iter().copied().filter(|p| !p.is_empty()).collect();
+    sorted.sort_by_key(|p| std::cmp::Reverse(p.len()));
+    let mut out = text.to_string();
+    for path in sorted {
+        out = out.replace(path, "<path>");
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The progress parsers
+// ---------------------------------------------------------------------------------------------------------
+
+/// JS `\s`, spelled out (the `regex` crate here has no Unicode tables).
+const JS_SPACE: &str = r"\t\n\x{0B}\x{0C}\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
+
+fn bytes_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(&format!("^[{JS_SPACE}]+([0-9]+)")).expect("bytes pattern"))
+}
+
+fn eta_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new("([0-9]+:[0-9]{2}:[0-9]{2})").expect("eta pattern"))
+}
+
+fn percent_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new("([0-9]+)%").expect("percent pattern"))
+}
+
+fn robocopy_percent_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"([0-9]+)(?:\.[0-9]+)?%").expect("robocopy percent pattern"))
+}
+
+fn robocopy_file_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"([A-Za-z0-9_.:\\]+)$").expect("robocopy file pattern"))
+}
+
+/// `Number(digits)` as JSON: an integer when it fits, else the nearest double.
+fn js_number(digits: &str) -> Value {
+    if let Ok(whole) = digits.parse::<u64>() {
+        return json!(whole);
+    }
+    digits
+        .parse::<f64>()
+        .ok()
+        .and_then(serde_json::Number::from_f64)
+        .map(Value::Number)
+        .unwrap_or(Value::Null)
+}
+
+/// One rsync progress chunk's reading: the progress fields of the `moving` message.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RsyncProgress {
+    pub percent: Value,
+    pub eta: String,
+    pub bytes: String,
+    pub file: String,
+}
+
+/// The per-chunk reading of rsync's output. Several lines can arrive in one chunk, so every line is read; `file` is
+/// the last file name seen, kept across chunks in `current_file`. A line is a file name unless it holds a `%` or a
+/// `:` or starts with a space (the TS comment: pretty hacky, kept as is).
+pub fn parse_rsync_chunk(data: &str, current_file: &mut String) -> RsyncProgress {
+    let mut percent = json!(0);
+    let mut eta = String::new();
+    let mut bytes = "0".to_string();
+    for line in data.trim_matches(is_js_space).split('\n') {
+        let is_filename = !line.contains('%') && !line.contains(':') && !line.starts_with(' ');
+        if is_filename {
+            *current_file = line.to_string();
+            percent = json!(0);
+            eta = String::new();
+            bytes = "0".to_string();
+        } else {
+            if let Some(m) = bytes_re().captures(line).and_then(|c| c.get(1)) {
+                let size: f64 = m.as_str().parse().unwrap_or(f64::NAN);
+                bytes = gamelib_info::sysinfo::format::filesize(size, true);
+            }
+            if let Some(m) = eta_re().captures(line).and_then(|c| c.get(1)) {
+                eta = m.as_str().to_string();
+            }
+            if let Some(m) = percent_re().captures(line).and_then(|c| c.get(1)) {
+                percent = js_number(m.as_str());
+            }
+        }
+    }
+    RsyncProgress {
+        percent,
+        eta,
+        bytes,
+        file: current_file.clone(),
+    }
+}
+
+/// One robocopy chunk's reading: the first `<n>[.<m>]%` in it and the file name its end spells (`current_file` keeps the
+/// last one seen). Robocopy reports no bytes moved and no ETA, so those are blank.
+pub fn parse_robocopy_chunk(data: &str, current_file: &mut String) -> (Value, String) {
+    let percent = robocopy_percent_re()
+        .captures(data)
+        .and_then(|c| c.get(1))
+        .map_or_else(|| json!(0), |m| js_number(m.as_str()));
+    if let Some(m) = robocopy_file_re().captures(data).and_then(|c| c.get(1)) {
+        *current_file = m.as_str().to_string();
+    }
+    (percent, current_file.clone())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The delete of the old folder (D-30)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The request that asks `gamelib-safety` about the old install: one `GameInstall` target. The destination and the
+/// folder the user chose are protected (a target that is, or contains, either is refused), as is whatever the caller
+/// protects; the other installs the caller knows are the known installs.
+pub fn removal_request(
+    guard: &RemovalGuard,
+    app_name: &str,
+    old_install_path: &str,
+    destination: &str,
+    new_install_path: &str,
+) -> Request {
+    let mut protected_roots = guard.protected_roots.clone();
+    protected_roots.push(destination.to_string());
+    protected_roots.push(new_install_path.to_string());
+    Request {
+        targets: vec![Target {
+            id: app_name.to_string(),
+            path: old_install_path.to_string(),
+            kind: TargetKind::GameInstall,
+            trust_root: guard.trust_root.clone(),
+            executable: None,
+        }],
+        known_installs: guard.known_installs.clone(),
+        self_key: Some(guard.self_key.clone()),
+        protected_roots,
+    }
+}
+
+/// The closed-set category of the first item that did not get a `Yes` (the kebab-case name the safety wire uses).
+fn reason_category(items: &[gamelib_safety::wire::Item]) -> String {
+    items
+        .iter()
+        .find(|item| item.verdict != Tri::Yes)
+        .and_then(|item| serde_json::to_value(item.reason).ok())
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// Removes the old install after a move that exited 0: `check_removal`, then `remove_tree`. Anything but a removal is
+/// one warning with the reason category, and nothing else (the move is still done).
+async fn remove_old_install(spawner: &dyn MoveSpawner, sink: &dyn MoveSink, request: &Request) {
+    let warn = |category: &str| {
+        sink.log(
+            Level::Warning,
+            Prefix::Backend,
+            &format!("Left the old install folder in place: {category}"),
+        );
+    };
+    let verdict = spawner.check_removal(request).await;
+    if !verdict.overall.allows() {
+        warn(&reason_category(&verdict.items));
+        return;
+    }
+    let removed = spawner.remove_tree(request).await;
+    if removed.outcome != Outcome::Removed {
+        warn(&reason_category(&removed.items));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The two moves
+// ---------------------------------------------------------------------------------------------------------
+
+/// `moveOnUnix`. `Err` is a program that could not be started where the TS rejected (the rsync or mv run itself).
+pub async fn move_on_unix(
+    spawner: &dyn MoveSpawner,
+    sink: &Arc<dyn MoveSink>,
+    input: &MoveInput<'_>,
+) -> Result<MoveOutcome, StartFailure> {
+    let Some(install_path) = input.install_path.filter(|p| !p.is_empty()) else {
+        return Ok(no_install_path());
+    };
+    let Some(destination) = destination_of(input.new_install_path, install_path) else {
+        return Ok(no_install_path());
+    };
+
+    // D-35-19-07: probe the implementation, not the existence (macOS 15 ships openrsync as rsync).
+    let probe_args = vec!["--version".to_string()];
+    let flavour = match spawner
+        .probe("rsync", &probe_args, RSYNC_PROBE_TIMEOUT)
+        .await
+    {
+        Ok(probe) if probe.timed_out => {
+            sink.log(
+                Level::Error,
+                Prefix::Gog,
+                "Error: rsync --version timed out",
+            );
+            None
+        }
+        Ok(probe) if probe.code != Some(0) => {
+            // The TS read the code in its template: a null (a signal) prints as `null`.
+            let code = probe
+                .code
+                .map_or_else(|| "null".to_string(), |c| c.to_string());
+            sink.log(
+                Level::Error,
+                Prefix::Gog,
+                &format!("Error: rsync --version exited with code {code}"),
+            );
+            None
+        }
+        Ok(probe) => Some(if probe.stdout.to_lowercase().contains("openrsync") {
+            "openrsync"
+        } else {
+            "gnu"
+        }),
+        Err(StartFailure) => {
+            sink.log(
+                Level::Error,
+                Prefix::Gog,
+                "Error: rsync could not be started",
+            );
+            None
+        }
+    };
+
+    let Some(flavour) = flavour else {
+        let mv_args = vec![
+            "-f".to_string(),
+            install_path.to_string(),
+            destination.clone(),
+        ];
+        let moved = spawner.spawn("mv", &mv_args, None).await?;
+        // D-35-19-08: any failure is a non-zero exit, not specifically 1.
+        if moved.code == Some(0) {
+            return Ok(MoveOutcome::Done {
+                install_path: destination,
+            });
+        }
+        let paths = [install_path, destination.as_str(), input.new_install_path];
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            &format!("Error: {}", scrub_paths(&moved.stderr, &paths)),
+        );
+        return Ok(MoveOutcome::Error {
+            error: moved.stderr,
+        });
+    };
+
+    let origin = format!("{install_path}/");
+    // `--no-human-readable` is load-bearing on GNU: without it the digits are grouped and the byte parse reads "12".
+    // openrsync implements neither that flag nor `--info=`, and prints plain digits already.
+    let rsync_flags: &[&str] = if flavour == "openrsync" {
+        &[
+            "--archive",
+            "--compress",
+            "--remove-source-files",
+            "--progress",
+        ]
+    } else {
+        &[
+            "--archive",
+            "--compress",
+            "--no-human-readable",
+            "--remove-source-files",
+            "--info=name,progress",
+        ]
+    };
+    sink.log(
+        Level::Info,
+        Prefix::Backend,
+        &format!(
+            "moving command ({flavour}): rsync {} <path> <path> ",
+            rsync_flags.join(" ")
+        ),
+    );
+    let mut rsync_args: Vec<String> = rsync_flags.iter().map(|f| (*f).to_string()).collect();
+    rsync_args.push(origin.clone());
+    rsync_args.push(destination.clone());
+
+    let current_file = Arc::new(Mutex::new(String::new()));
+    let observer: OnData = {
+        let sink = Arc::clone(sink);
+        let payload_base = (input.app_name.to_string(), input.runner.to_string());
+        Arc::new(move |data: &str| {
+            let mut file = current_file.lock().unwrap_or_else(|e| e.into_inner());
+            let read = parse_rsync_chunk(data, &mut file);
+            sink.progress(json!({
+                "appName": payload_base.0,
+                "runner": payload_base.1,
+                "status": "moving",
+                "progress": {
+                    "percent": read.percent,
+                    "eta": read.eta,
+                    "bytes": read.bytes,
+                    "file": read.file
+                }
+            }));
+        })
+    };
+    let ran = spawner.spawn("rsync", &rsync_args, Some(observer)).await?;
+
+    // D-35-19-08: the old folder goes only on unambiguous success. A partial transfer (23) or a signal (null) is an
+    // error and keeps the original.
+    if ran.code != Some(0) {
+        let paths = [
+            origin.as_str(),
+            install_path,
+            destination.as_str(),
+            input.new_install_path,
+        ];
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            &format!("Error: {}", scrub_paths(&ran.stderr, &paths)),
+        );
+        return Ok(MoveOutcome::Error { error: ran.stderr });
+    }
+    sink.log(
+        Level::Info,
+        Prefix::Backend,
+        &format!("Finished Moving {}", input.title),
+    );
+    // D-30: through gamelib-safety, never `rm -rf`.
+    let request = removal_request(
+        input.guard,
+        input.app_name,
+        install_path,
+        &destination,
+        input.new_install_path,
+    );
+    remove_old_install(spawner, sink.as_ref(), &request).await;
+    Ok(MoveOutcome::Done {
+        install_path: destination,
+    })
+}
+
+fn no_install_path() -> MoveOutcome {
+    MoveOutcome::Error {
+        error: NO_INSTALL_PATH.to_string(),
+    }
+}
+
+/// `moveOnWindows`: robocopy moves the folder and its progress is read from its output. The exit code is read inverted
+/// and `/MIR` purges the destination (copied, D-15); the answer is done whatever robocopy did.
+pub async fn move_on_windows(
+    spawner: &dyn MoveSpawner,
+    sink: &Arc<dyn MoveSink>,
+    input: &MoveInput<'_>,
+) -> Result<MoveOutcome, StartFailure> {
+    let Some(install_path) = input.install_path.filter(|p| !p.is_empty()) else {
+        return Ok(no_install_path());
+    };
+    let Some(destination) = destination_of(input.new_install_path, install_path) else {
+        return Ok(no_install_path());
+    };
+
+    let args: Vec<String> = [
+        install_path,
+        destination.as_str(),
+        "/MOVE",
+        "/MIR",
+        "/NJH",
+        "/NJS",
+        "/NDL",
+    ]
+    .iter()
+    .map(|a| (*a).to_string())
+    .collect();
+
+    let current_file = Arc::new(Mutex::new(String::new()));
+    let observer: OnData = {
+        let sink = Arc::clone(sink);
+        let app_name = input.app_name.to_string();
+        let runner = input.runner.to_string();
+        Arc::new(move |data: &str| {
+            let mut file = current_file.lock().unwrap_or_else(|e| e.into_inner());
+            let (percent, file) = parse_robocopy_chunk(data, &mut file);
+            // FIXME carried from the TS: robocopy does not report bytes moved or an ETA, so those stay blank.
+            sink.progress(json!({
+                "appName": app_name,
+                "runner": runner,
+                "status": "moving",
+                "progress": { "percent": percent, "file": file, "bytes": "", "eta": "" }
+            }));
+        })
+    };
+    let ran = spawner.spawn("robocopy", &args, Some(observer)).await?;
+    if ran.code != Some(0) {
+        sink.log(
+            Level::Info,
+            Prefix::Backend,
+            &format!("Finished Moving {}", input.title),
+        );
+    } else {
+        let paths = [install_path, destination.as_str(), input.new_install_path];
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            &format!("Error: {}", scrub_paths(&ran.stderr, &paths)),
+        );
+    }
+    Ok(MoveOutcome::Done {
+        install_path: destination,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The production spawner
+// ---------------------------------------------------------------------------------------------------------
+
+/// The production [`MoveSpawner`]: the spawn-async port (`SpawnClass::Helper` children through `gamelib-proc`) and
+/// `gamelib-safety`. The deletes run on the blocking pool; the op that called holds the shutdown registrant.
+pub struct LaunchMover {
+    launch: Arc<LaunchCtx>,
+}
+
+impl LaunchMover {
+    pub fn new(launch: Arc<LaunchCtx>) -> LaunchMover {
+        LaunchMover { launch }
+    }
+
+    async fn run(
+        &self,
+        command: &str,
+        args: &[String],
+        timeout: Option<Duration>,
+        on_data: Option<OnData>,
+    ) -> Result<RunOutcome, StartFailure> {
+        let call = SpawnAsyncArgs {
+            stream_id: String::new(),
+            command: command.to_string(),
+            args: args.to_vec(),
+            cwd: None,
+            env: None,
+            timeout_ms: timeout.map(|t| t.as_secs_f64() * 1000.0),
+            windows_hide: true,
+            observe: on_data.is_some(),
+        };
+        let sink: Arc<dyn OutputSink> = match on_data {
+            Some(on_data) => Arc::new(CallbackSink(on_data)),
+            None => Arc::new(crate::runner::stream::NullSink),
+        };
+        // The spawn seam's text is the OS's and can name a path: it is not kept.
+        match spawn_async(&self.launch, call, sink).await {
+            Ok(result) => Ok(RunOutcome {
+                code: result.code,
+                stdout: result.stdout,
+                stderr: result.stderr,
+                timed_out: result.timed_out,
+            }),
+            Err(_) => Err(StartFailure),
+        }
+    }
+}
+
+/// An [`OutputSink`] over the mover's callback.
+struct CallbackSink(OnData);
+
+impl OutputSink for CallbackSink {
+    fn chunk(&self, _pipe: Pipe, text: &str) {
+        (self.0)(text);
+    }
+}
+
+impl MoveSpawner for LaunchMover {
+    fn probe<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        timeout: Duration,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        Box::pin(self.run(command, args, Some(timeout), None))
+    }
+
+    fn spawn<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        on_data: Option<OnData>,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        Box::pin(self.run(command, args, None, on_data))
+    }
+
+    fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
+        Box::pin(async move {
+            let request = request.clone();
+            tokio::task::spawn_blocking(move || check_removal(&request, CaseMode::Auto))
+                .await
+                .unwrap_or(Reply {
+                    overall: Tri::Unknown,
+                    items: Vec::new(),
+                })
+        })
+    }
+
+    fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply> {
+        Box::pin(async move {
+            let request = request.clone();
+            tokio::task::spawn_blocking(move || remove_tree(&request, CaseMode::Auto))
+                .await
+                .unwrap_or(RemoveReply {
+                    overall: Tri::Unknown,
+                    items: Vec::new(),
+                    outcome: Outcome::Failed,
+                })
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The scripted spawner (tests)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A [`MoveSpawner`] that spawns and deletes nothing: each run is answered from a script and each call is recorded, so a
+/// replay compares the argv, the timeouts and the safety requests with what the TypeScript recorded.
+#[cfg(feature = "testing")]
+pub mod scripted {
+    use super::*;
+    use std::collections::VecDeque;
+
+    /// What one scripted run does.
+    #[derive(Debug, Clone)]
+    pub struct ScriptedRun {
+        /// The chunks the observer sees, in order.
+        pub chunks: Vec<(Pipe, String)>,
+        pub code: Option<i32>,
+        /// Text added to the stderr the result carries, after the stderr chunks.
+        pub stderr: String,
+        pub timed_out: bool,
+        /// The program could not be started.
+        pub cannot_start: bool,
+    }
+
+    impl ScriptedRun {
+        /// A run that exits with `code` and prints nothing.
+        pub fn exiting(code: Option<i32>) -> ScriptedRun {
+            ScriptedRun {
+                chunks: Vec::new(),
+                code,
+                stderr: String::new(),
+                timed_out: false,
+                cannot_start: false,
+            }
+        }
+
+        pub fn with_chunks(mut self, chunks: Vec<(Pipe, String)>) -> ScriptedRun {
+            self.chunks = chunks;
+            self
+        }
+
+        pub fn with_stderr(mut self, stderr: &str) -> ScriptedRun {
+            self.stderr = stderr.to_string();
+            self
+        }
+
+        pub fn timing_out(mut self) -> ScriptedRun {
+            self.timed_out = true;
+            self.code = None;
+            self
+        }
+
+        pub fn not_started() -> ScriptedRun {
+            ScriptedRun {
+                cannot_start: true,
+                ..ScriptedRun::exiting(None)
+            }
+        }
+    }
+
+    /// What `check_removal` and `remove_tree` answer.
+    #[derive(Debug, Clone)]
+    pub struct ScriptedRemoval {
+        pub check: Tri,
+        pub check_reason: Reason,
+        pub outcome: Outcome,
+    }
+
+    impl Default for ScriptedRemoval {
+        fn default() -> ScriptedRemoval {
+            ScriptedRemoval {
+                check: Tri::Yes,
+                check_reason: Reason::Ok,
+                outcome: Outcome::Removed,
+            }
+        }
+    }
+
+    /// One call the mover made.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum MoveCall {
+        Probe {
+            command: String,
+            args: Vec<String>,
+            timeout_ms: u128,
+        },
+        Spawn {
+            command: String,
+            args: Vec<String>,
+        },
+        Check(Value),
+        Remove(Value),
+    }
+
+    #[derive(Default)]
+    struct State {
+        probes: VecDeque<ScriptedRun>,
+        spawns: VecDeque<ScriptedRun>,
+        calls: Vec<MoveCall>,
+        misses: Vec<MoveCall>,
+    }
+
+    pub struct ScriptedMover {
+        state: Mutex<State>,
+        removal: ScriptedRemoval,
+    }
+
+    fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    impl ScriptedMover {
+        pub fn new() -> ScriptedMover {
+            ScriptedMover {
+                state: Mutex::new(State::default()),
+                removal: ScriptedRemoval::default(),
+            }
+        }
+
+        /// The next probe is answered with `run`.
+        pub fn probing(self, run: ScriptedRun) -> ScriptedMover {
+            locked(&self.state).probes.push_back(run);
+            self
+        }
+
+        /// The next spawn is answered with `run`.
+        pub fn spawning(self, run: ScriptedRun) -> ScriptedMover {
+            locked(&self.state).spawns.push_back(run);
+            self
+        }
+
+        pub fn removing(mut self, removal: ScriptedRemoval) -> ScriptedMover {
+            self.removal = removal;
+            self
+        }
+
+        /// Every call so far, in order.
+        pub fn calls(&self) -> Vec<MoveCall> {
+            locked(&self.state).calls.clone()
+        }
+
+        /// Every call no script step answered: a default answer would hide a missing script.
+        pub fn misses(&self) -> Vec<MoveCall> {
+            locked(&self.state).misses.clone()
+        }
+
+        /// How many scripted runs were never used.
+        pub fn unconsumed(&self) -> usize {
+            let state = locked(&self.state);
+            state.probes.len() + state.spawns.len()
+        }
+
+        fn answer(run: ScriptedRun, on_data: Option<&OnData>) -> Result<RunOutcome, StartFailure> {
+            if run.cannot_start {
+                return Err(StartFailure);
+            }
+            let mut stdout = String::new();
+            let mut stderr = String::new();
+            for (pipe, text) in &run.chunks {
+                if let Some(on_data) = on_data {
+                    on_data(text);
+                }
+                match pipe {
+                    Pipe::Stdout => stdout.push_str(text),
+                    Pipe::Stderr => stderr.push_str(text),
+                }
+            }
+            stderr.push_str(&run.stderr);
+            Ok(RunOutcome {
+                code: run.code,
+                stdout,
+                stderr,
+                timed_out: run.timed_out,
+            })
+        }
+    }
+
+    impl Default for ScriptedMover {
+        fn default() -> ScriptedMover {
+            ScriptedMover::new()
+        }
+    }
+
+    impl MoveSpawner for ScriptedMover {
+        fn probe<'a>(
+            &'a self,
+            command: &'a str,
+            args: &'a [String],
+            timeout: Duration,
+        ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+            let call = MoveCall::Probe {
+                command: command.to_string(),
+                args: args.to_vec(),
+                timeout_ms: timeout.as_millis(),
+            };
+            let mut state = locked(&self.state);
+            state.calls.push(call.clone());
+            let answer = match state.probes.pop_front() {
+                Some(run) => ScriptedMover::answer(run, None),
+                None => {
+                    state.misses.push(call);
+                    Err(StartFailure)
+                }
+            };
+            Box::pin(async move { answer })
+        }
+
+        fn spawn<'a>(
+            &'a self,
+            command: &'a str,
+            args: &'a [String],
+            on_data: Option<OnData>,
+        ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+            let call = MoveCall::Spawn {
+                command: command.to_string(),
+                args: args.to_vec(),
+            };
+            let mut state = locked(&self.state);
+            state.calls.push(call.clone());
+            let answer = match state.spawns.pop_front() {
+                Some(run) => ScriptedMover::answer(run, on_data.as_ref()),
+                None => {
+                    state.misses.push(call);
+                    Err(StartFailure)
+                }
+            };
+            Box::pin(async move { answer })
+        }
+
+        fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
+            locked(&self.state).calls.push(MoveCall::Check(
+                serde_json::to_value(request).unwrap_or(Value::Null),
+            ));
+            let reply = Reply {
+                overall: self.removal.check,
+                items: vec![gamelib_safety::wire::Item {
+                    id: request
+                        .targets
+                        .first()
+                        .map(|t| t.id.clone())
+                        .unwrap_or_default(),
+                    verdict: self.removal.check,
+                    reason: self.removal.check_reason,
+                    other_key: None,
+                    is_link: false,
+                    absent: false,
+                }],
+            };
+            Box::pin(async move { reply })
+        }
+
+        fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply> {
+            locked(&self.state).calls.push(MoveCall::Remove(
+                serde_json::to_value(request).unwrap_or(Value::Null),
+            ));
+            let failed = self.removal.outcome == Outcome::Failed;
+            let reply = RemoveReply {
+                overall: Tri::Yes,
+                items: vec![gamelib_safety::wire::Item {
+                    id: request
+                        .targets
+                        .first()
+                        .map(|t| t.id.clone())
+                        .unwrap_or_default(),
+                    verdict: if failed { Tri::No } else { Tri::Yes },
+                    reason: if failed {
+                        Reason::DeleteFailed
+                    } else {
+                        Reason::Ok
+                    },
+                    other_key: None,
+                    is_link: false,
+                    absent: false,
+                }],
+                outcome: self.removal.outcome,
+            };
+            Box::pin(async move { reply })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scripted::{MoveCall, ScriptedMover, ScriptedRemoval, ScriptedRun};
+    use super::*;
+
+    #[derive(Default)]
+    struct Recorded {
+        logs: Mutex<Vec<(Level, Prefix, String)>>,
+        progress: Mutex<Vec<Value>>,
+    }
+
+    impl MoveSink for Recorded {
+        fn log(&self, level: Level, prefix: Prefix, text: &str) {
+            self.logs
+                .lock()
+                .unwrap()
+                .push((level, prefix, text.to_string()));
+        }
+        fn progress(&self, payload: Value) {
+            self.progress.lock().unwrap().push(payload);
+        }
+    }
+
+    fn guard() -> RemovalGuard {
+        RemovalGuard {
+            self_key: "legendary:app".to_string(),
+            known_installs: Some(Vec::new()),
+            protected_roots: Vec::new(),
+            trust_root: None,
+        }
+    }
+
+    fn input<'a>(guard: &'a RemovalGuard, install_path: Option<&'a str>) -> MoveInput<'a> {
+        MoveInput {
+            app_name: "app",
+            runner: "legendary",
+            title: "A Game",
+            install_path,
+            new_install_path: "/new",
+            guard,
+        }
+    }
+
+    fn block_on<F: Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
+    #[test]
+    fn a_gnu_progress_chunk_reads_a_file_name_then_the_progress_lines() {
+        let mut file = String::new();
+        let first = parse_rsync_chunk("data/pak0.bin\n", &mut file);
+        assert_eq!(
+            first,
+            RsyncProgress {
+                percent: json!(0),
+                eta: String::new(),
+                bytes: "0".into(),
+                file: "data/pak0.bin".into()
+            }
+        );
+        // The chunk is trimmed first, so a lone progress line loses its leading spaces and its byte count (the TS).
+        let lone = parse_rsync_chunk(
+            "     12582912  25%   10.50MB/s    0:00:03 (xfr#1, to-chk=2/4)\n",
+            &mut file,
+        );
+        assert_eq!(lone.percent, json!(25));
+        assert_eq!(lone.eta, "0:00:03");
+        assert_eq!(lone.bytes, "0");
+        assert_eq!(lone.file, "data/pak0.bin");
+    }
+
+    #[test]
+    fn an_openrsync_chunk_with_a_name_and_a_progress_line_reads_both() {
+        let mut file = String::new();
+        let both = parse_rsync_chunk(
+            "data/pak1.bin\n     25165824 100%   11.00MB/s    0:00:00 (xfr#2, to-chk=1/4)\n",
+            &mut file,
+        );
+        assert_eq!(both.percent, json!(100));
+        assert_eq!(both.eta, "0:00:00");
+        assert_eq!(both.bytes, "24 MiB");
+        assert_eq!(both.file, "data/pak1.bin");
+    }
+
+    #[test]
+    fn a_line_with_a_colon_and_no_percent_is_not_a_file_name() {
+        // The TS rule: a name holds no `%` and no `:` and does not start with a space.
+        let mut file = "kept.bin".to_string();
+        let read = parse_rsync_chunk("note: something 0:00:03", &mut file);
+        assert_eq!(read.file, "kept.bin");
+        assert_eq!(read.eta, "0:00:03");
+        assert_eq!(read.percent, json!(0));
+    }
+
+    #[test]
+    fn a_filename_line_resets_the_metrics_of_the_chunk() {
+        let mut file = String::new();
+        let read = parse_rsync_chunk("     100  50%   1MB/s    0:00:01\nnext.bin\n", &mut file);
+        assert_eq!(read.percent, json!(0));
+        assert_eq!(read.eta, "");
+        assert_eq!(read.bytes, "0");
+        assert_eq!(read.file, "next.bin");
+    }
+
+    #[test]
+    fn a_robocopy_chunk_reads_the_first_percent_and_the_name_it_ends_with() {
+        let mut file = String::new();
+        let (percent, name) = parse_robocopy_chunk("\n  0.0%\r  25%\r  100%\r", &mut file);
+        assert_eq!(percent, json!(0));
+        assert_eq!(name, "");
+        let (percent, name) = parse_robocopy_chunk("C:\\Games\\Oracle\\data\\pak0.bin", &mut file);
+        assert_eq!(percent, json!(0));
+        assert_eq!(name, "C:\\Games\\Oracle\\data\\pak0.bin");
+        // A chunk that spells no name keeps the last one.
+        let (percent, name) = parse_robocopy_chunk("  50%\r", &mut file);
+        assert_eq!(percent, json!(50));
+        assert_eq!(name, "C:\\Games\\Oracle\\data\\pak0.bin");
+    }
+
+    #[test]
+    fn scrubbing_names_the_longer_path_first() {
+        assert_eq!(
+            scrub_paths("a /x/y/z b /x/y c", &["/x/y", "/x/y/z"]),
+            "a <path> b <path> c"
+        );
+    }
+
+    #[test]
+    fn a_missing_install_path_or_a_folder_without_a_name_is_the_ts_error() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let mover = ScriptedMover::new();
+        for path in [None, Some(""), Some("/")] {
+            let got = block_on(move_on_unix(&mover, &sink, &input(&guard, path))).unwrap();
+            assert_eq!(got, no_install_path());
+            let got = block_on(move_on_windows(&mover, &sink, &input(&guard, path))).unwrap();
+            assert_eq!(got, no_install_path());
+        }
+        assert!(mover.calls().is_empty());
+    }
+
+    #[test]
+    fn a_good_rsync_removes_the_old_folder_through_the_safety_calls() {
+        let guard = guard();
+        let recorded = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded.clone();
+        let mover = ScriptedMover::new()
+            .probing(ScriptedRun::exiting(Some(0)).with_chunks(vec![(
+                Pipe::Stdout,
+                "rsync  version 3.2.7  protocol version 31\n".into(),
+            )]))
+            .spawning(
+                ScriptedRun::exiting(Some(0))
+                    .with_chunks(vec![(Pipe::Stdout, "data/a.bin\n".into())]),
+            );
+        let got = block_on(move_on_unix(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
+        assert_eq!(
+            got,
+            MoveOutcome::Done {
+                install_path: "/new/app".into()
+            }
+        );
+        let calls = mover.calls();
+        assert!(matches!(
+            &calls[0],
+            MoveCall::Probe {
+                timeout_ms: 5000,
+                ..
+            }
+        ));
+        assert!(matches!(&calls[1], MoveCall::Spawn { command, .. } if command == "rsync"));
+        let MoveCall::Check(check) = &calls[2] else {
+            panic!("the delete starts with the check: {calls:?}")
+        };
+        assert!(matches!(&calls[3], MoveCall::Remove(remove) if remove == check));
+        assert_eq!(calls.len(), 4);
+        assert_eq!(check["targets"][0]["path"], "/old/app");
+        assert_eq!(check["targets"][0]["kind"], "game-install");
+        assert_eq!(check["protectedRoots"], json!(["/new/app", "/new"]));
+        assert_eq!(check["selfKey"], "legendary:app");
+        let progress = recorded.progress.lock().unwrap();
+        assert_eq!(progress.len(), 1);
+        assert_eq!(progress[0]["progress"]["file"], "data/a.bin");
+    }
+
+    #[test]
+    fn a_refused_delete_leaves_the_old_folder_with_one_warning_and_the_move_is_done() {
+        let guard = guard();
+        for (check, reason, text) in [
+            (Tri::No, Reason::NestedKnownInstall, "nested-known-install"),
+            (
+                Tri::Unknown,
+                Reason::KnownInstallsUnreadable,
+                "known-installs-unreadable",
+            ),
+        ] {
+            let recorded = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded.clone();
+            let mover = ScriptedMover::new()
+                .probing(
+                    ScriptedRun::exiting(Some(0))
+                        .with_chunks(vec![(Pipe::Stdout, "rsync  version 3.2.7\n".into())]),
+                )
+                .spawning(ScriptedRun::exiting(Some(0)))
+                .removing(ScriptedRemoval {
+                    check,
+                    check_reason: reason,
+                    ..ScriptedRemoval::default()
+                });
+            let got = block_on(move_on_unix(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Done {
+                    install_path: "/new/app".into()
+                }
+            );
+            // The check ran, the delete did not.
+            assert!(mover
+                .calls()
+                .iter()
+                .all(|c| !matches!(c, MoveCall::Remove(_))));
+            let logs = recorded.logs.lock().unwrap();
+            let warnings: Vec<&String> = logs
+                .iter()
+                .filter(|(level, _, _)| *level == Level::Warning)
+                .map(|(_, _, text)| text)
+                .collect();
+            assert_eq!(
+                warnings,
+                [&format!("Left the old install folder in place: {text}")]
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_rsync_never_reaches_the_delete() {
+        let guard = guard();
+        let recorded = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded.clone();
+        for code in [Some(23), None, Some(1)] {
+            let mover = ScriptedMover::new()
+                .probing(
+                    ScriptedRun::exiting(Some(0))
+                        .with_chunks(vec![(Pipe::Stdout, "rsync  version 3.2.7\n".into())]),
+                )
+                .spawning(ScriptedRun::exiting(code).with_stderr("rsync error /old/app\n"));
+            let got = block_on(move_on_unix(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Error {
+                    error: "rsync error /old/app\n".into()
+                }
+            );
+            assert!(mover
+                .calls()
+                .iter()
+                .all(|c| !matches!(c, MoveCall::Check(_) | MoveCall::Remove(_))));
+        }
+        // The line names no path.
+        let logs = recorded.logs.lock().unwrap();
+        assert!(logs
+            .iter()
+            .any(|(_, _, text)| text == "Error: rsync error <path>\n"));
+    }
+
+    #[test]
+    fn a_failing_probe_falls_back_to_mv() {
+        let guard = guard();
+        let recorded = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded.clone();
+        for probe in [
+            ScriptedRun::exiting(Some(127)),
+            ScriptedRun::exiting(None).timing_out(),
+            ScriptedRun::not_started(),
+        ] {
+            let mover = ScriptedMover::new()
+                .probing(probe)
+                .spawning(ScriptedRun::exiting(Some(0)));
+            let got = block_on(move_on_unix(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Done {
+                    install_path: "/new/app".into()
+                }
+            );
+            let calls = mover.calls();
+            assert!(
+                matches!(&calls[1], MoveCall::Spawn { command, args } if command == "mv" && args == &["-f", "/old/app", "/new/app"])
+            );
+            assert_eq!(calls.len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_robocopy_move_is_done_whatever_it_answered_and_deletes_nothing() {
+        let guard = guard();
+        for code in [Some(0), Some(1), Some(8), None] {
+            let recorded = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded.clone();
+            let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(code));
+            let got = block_on(move_on_windows(
+                &mover,
+                &sink,
+                &input(&guard, Some("/old/app")),
+            ))
+            .unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Done {
+                    install_path: "/new/app".into()
+                }
+            );
+            assert_eq!(mover.calls().len(), 1);
+            let logs = recorded.logs.lock().unwrap();
+            // Inverted, as the TS has it: 0 is the error line.
+            assert_eq!(
+                logs[0].0,
+                if code == Some(0) {
+                    Level::Error
+                } else {
+                    Level::Info
+                }
+            );
+        }
+    }
+}
