@@ -19,6 +19,12 @@
  *
  * A recorded answer that looks wrong is kept as recorded (D-15, D-20); the SUMMARY lists those.
  * `GAMELIB_WRITE_LEGENDARY_GOLDEN=1` writes goldens, seeds and deltas; the default compares.
+ *
+ * Retired after the cut-over (91-20, D-13): `LegendaryGame.install` and `update` now reach the Rust ops through the D-12
+ * shims, so the TypeScript no longer runs the recorded flow and these cases cannot be recorded or compared from it. They
+ * are listed in `RETIRED_AFTER_CUTOVER`; compare and write mode skip their recording, their goldens stay as the committed
+ * reference, and the Rust replay (`golden_flows_install.rs`) holds the Rust ops to them. A test below asserts each retired
+ * golden still exists and that the Rust replay names the slice and the two case prefixes. Every other case keeps comparing.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, relative, sep } from 'path'
@@ -1217,6 +1223,26 @@ const DELTAS: Record<string, string> = {
     '91.1 removes this key when the shortcuts host seam is wired.'
 }
 
+/**
+ * The cases whose flow the TypeScript no longer runs after the cut-over (91-20, D-13): the install and update ones, whose
+ * goldens the Rust replay holds the Rust ops to. Their recording is skipped here; the goldens stay.
+ */
+const RETIRED_FLOWS: readonly string[] = ['install', 'update']
+const isRetired = (c: FlowCase): boolean => RETIRED_FLOWS.includes(c.flow)
+const RETIRED_AFTER_CUTOVER: readonly string[] = CASES.filter(isRetired).map(
+  (c) => c.id
+)
+
+const RUST_REPLAY = join(
+  __dirname,
+  ...Array<string>(6).fill('..'),
+  'src-tauri',
+  'crates',
+  'gamelib-legendary',
+  'tests',
+  'golden_flows_install.rs'
+)
+
 const runCase = async (c: FlowCase): Promise<void> => {
   const seedDir = writeOrCheckSeed(SLICE, c.seed, SEEDS[c.seed] ?? {})
   const setupFiles: Record<string, string> = {}
@@ -1310,8 +1336,42 @@ function syncDeltas(): void {
 }
 
 describe('legendary command-flow oracle', () => {
-  it.each(CASES.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
-    await runCase(c)
+  it.each(CASES.filter((c) => !isRetired(c)).map((c) => [c.id, c] as const))(
+    '%s',
+    async (_id, c) => {
+      await runCase(c)
+    }
+  )
+
+  it('the install and update cases are retired from compare mode: each golden stays and the Rust replay names them', () => {
+    // Anti-vacuity: the retired list is the install and update cases and is not empty.
+    expect(RETIRED_AFTER_CUTOVER.length).toBeGreaterThan(0)
+    expect(
+      RETIRED_AFTER_CUTOVER.every(
+        (id) =>
+          id.startsWith('flows--install--') || id.startsWith('flows--update--')
+      )
+    ).toBe(true)
+    expect(
+      CASES.filter((c) => !isRetired(c)).every(
+        (c) =>
+          !c.id.startsWith('flows--install--') &&
+          !c.id.startsWith('flows--update--')
+      )
+    ).toBe(true)
+    for (const id of RETIRED_AFTER_CUTOVER) {
+      expect({
+        id,
+        golden: existsSync(join(GOLDEN_DIR, `${id}.json`))
+      }).toEqual({ id, golden: true })
+    }
+    // The Rust replay holds the Rust ops to them: it names the slice, both case prefixes and as many replayed cases.
+    const replay = readFileSync(RUST_REPLAY, 'utf8')
+    expect(replay).toContain('const SLICE: &str = "flows";')
+    expect(replay).toContain('"flows--install--"')
+    expect(replay).toContain('"flows--update--"')
+    const replayed = /const REPLAYED_FLOOR: usize = (\d+);/.exec(replay)
+    expect(Number(replayed?.[1])).toBe(RETIRED_AFTER_CUTOVER.length)
   })
 
   it('has the vacuous-pass guards', () => {
