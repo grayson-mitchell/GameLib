@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-13-PLAN.md
-last_updated: "2026-12-02T03:53:10.728Z"
+stopped_at: Completed 91-14-PLAN.md
+last_updated: "2026-12-02T04:12:25.258Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: 8514f33393b2797ea928b9486a7a350429dcf715
+state_head: 89fc6726fb2b091f60ef319b3642b432b8c14aee
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 14 of 20
+Plan: 15 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -610,6 +610,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P11 | 105 min | 3 tasks | 27 files |
 | Phase 91 P12 | 150 min | 2 tasks | 24 files |
 | Phase 91 P13 | 90 min | 3 tasks | 18 files |
+| Phase 91 P14 | 11min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -1377,6 +1378,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: legendary_get_install_info, legendary_refresh and legendary_list_updateable answer the TS thrown chain with the JS engine leaf as a fixed category (invalid-json, unexpected-shape); a log line names a file, never a path
 - [Phase 91]: Every legendary run goes through the LegendaryRunner seam over call_runner; run_legendary shortens the binary path to its file name in a failed run's text, and legendary_get_install_info refuses a leading-dash app name
 - [Phase 91]: The run-ends-and-no-orphan shutdown test is its own binary (the process-wide token cannot be reset); legendary_launch_options still answers install-info-not-cached
+- [Phase 91]: 91-14: legendary_install and legendary_update are in OPS; a failed EA or Ubisoft installer download answers the fixed FetchError category (failed-to-get-headers), not the JS error text or the URL
+- [Phase 91]: 91-14: install and update progress is the renderer's progressUpdate plus a legendaryProgress frame via EngineUi::send_to_sidecar (dropped headless) so the TS stall watchdog stays fed until 93; the bus gameStatusUpdate (one test listener) is not sent
+- [Phase 91]: 91-14: legendary_install refuses an app name or SDL tag starting with '-', an empty tag, a platform outside Win32/Windows/Mac and an unrooted path as <op>:bad-args before anything runs
+- [Phase 91]: 91-14: the post-steps delta now also names the macArch and shortcuts-warning log lines; deltas.json and the TS oracle DELTAS are changed together (jest compares them exactly)
 
 ### Pending Todos
 
@@ -1685,8 +1690,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T03:53:04.656Z
-Stopped at: Completed 91-13-PLAN.md
+Last session: 2026-12-02T04:12:19.551Z
+Stopped at: Completed 91-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
