@@ -14,6 +14,7 @@ pub mod command;
 pub mod ctx;
 pub mod disk;
 pub mod eos;
+pub mod extra;
 pub mod game;
 pub mod library;
 pub mod parse;
@@ -54,6 +55,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_eos_remove",
     "legendary_eos_status",
     "legendary_eos_update_info",
+    "legendary_extra_info",
     "legendary_force_uninstall",
     "legendary_game_info",
     "legendary_games_list",
@@ -137,6 +139,21 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Ok(None) => Ok(Value::Null),
                 Err(disk::Thrown) => Err(format!("{op}:failed")),
             }
+        }
+        // `LegendaryGame.getExtraInfo()`: the game page's description, requirements and store link, from the
+        // `legendary_gameinfo` cache by namespace, else the store-content API, else the GraphQL sandbox. Arguments
+        // `[{ appName }]`. Answers `{ about, reqs, releaseDate?, storeUrl }` (the empty info offline, for a title
+        // with no namespace or when every fetch failed). The native channel is 91.1 (D-22; the generic
+        // `getExtraInfo` goes through the stub there).
+        "legendary_extra_info" => {
+            let (a,) = decode::<(AppArgs,)>(op, args)?;
+            if !disk::is_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            extra::extra_info(ctx, &a.app_name)
+                .await
+                .map(|info| info.to_value())
+                .map_err(|disk::Thrown| format!("{op}:failed"))
         }
         // `refreshInstalled`: `installed.json` then the third-party list into the installed map. Arguments
         // `[]`. Answers `null`.

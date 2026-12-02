@@ -1,0 +1,465 @@
+//! The Epic extra-info, game-override and selective-download fetches of `legendary/games.ts` and
+//! `legendary/library.ts`, as crate ops over the engine's one `Fetch` seam (Phase 91, D-13): `getExtraInfo`,
+//! `getGameOverride` and `getGameSdl`, each equal to the TS for every recorded `golden/extra` case.
+//!
+//! Every request goes through `ctx.launch.engine.fetch`, so a test replays the recorded exchanges and a socket is
+//! never opened (the `Replay` rejects an unrecorded request). The wire is the TS's: the GraphQL requests carry the
+//! `EpicGamesLauncher` User-Agent and `Content-Type: application/json`; the store-content GET carries only axios's
+//! `Accept` (the TS set no User-Agent, and the recording has none, so none is sent); the two `heroic.legendary.gl`
+//! GETs (`axiosClient`) carry the GameLib User-Agent.
+//!
+//! Prohibition 1: no URL, query or response body enters a log line. Where the TS logged an error object, the line
+//! keeps its prefix text and a fixed category in place of the error: the engine's own fetch category (`network`,
+//! `status(404)`, ...) or `unexpected-shape` for JSON the code could not read (the TS `TypeError`). The differences
+//! are named in `golden/extra/deltas.json` (`legendary-log-fixed-text`).
+//!
+//! Quirks copied as the TS has them (todos in `.planning/todos/pending`): the namespace and the slug are
+//! interpolated into the GraphQL query text as they are (D-15); a `language` that is not in the config store leaves
+//! an empty path segment; the SDL content type is compared with `application/json` exactly, so a `; charset=utf-8`
+//! answers an empty list.
+
+use gamelib_engine::fetch::{FetchError, FetchRequest, FetchResponse};
+use gamelib_log::Level;
+use gamelib_store::json::{self, Json, Obj};
+use gamelib_store::table::row_for_key;
+
+use crate::ctx::LegendaryCtx;
+use crate::disk::{is_str, is_truthy, member, Thrown};
+use crate::{library, stores};
+
+/// The `Accept` header axios sends when the caller sets none.
+const ACCEPT: &str = "application/json, text/plain, */*";
+/// The GraphQL endpoint and the User-Agent the TS gave it (Epic refuses an anonymous agent).
+const GRAPHQL_URL: &str = "https://launcher.store.epicgames.com/graphql";
+const EPIC_LAUNCHER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher";
+
+/// The slug query's text with `{NS}` where the TS interpolated the namespace, as `(indent, line)` pairs: the TS
+/// template literal's own spaces, so the request body equals the recorded one byte for byte (D-15).
+const SLUG_QUERY: [(usize, &str); 10] = [
+    (0, "{"),
+    (10, "Catalog {"),
+    (12, "catalogNs(namespace: \"{NS}\") {"),
+    (14, "mappings (pageType: \"productHome\") {"),
+    (16, "pageSlug"),
+    (16, "pageType"),
+    (14, "}"),
+    (12, "}"),
+    (10, "}"),
+    (6, "}"),
+];
+
+/// The sandbox query's text with `{NS}` where the TS interpolated the namespace.
+const SANDBOX_QUERY: [(usize, &str); 25] = [
+    (0, "{"),
+    (8, "Product {"),
+    (10, "sandbox(sandboxId: \"{NS}\") {"),
+    (12, "configuration {"),
+    (14, "... on StoreConfiguration {"),
+    (16, "configs {"),
+    (18, "shortDescription"),
+    (18, "technicalRequirements {"),
+    (20, "macos {"),
+    (22, "minimum"),
+    (22, "recommended"),
+    (22, "title"),
+    (20, "}"),
+    (20, "windows {"),
+    (22, "minimum"),
+    (22, "recommended"),
+    (22, "title"),
+    (20, "}"),
+    (18, "}"),
+    (16, "}"),
+    (14, "}"),
+    (12, "}"),
+    (10, "}"),
+    (8, "}"),
+    (6, "}"),
+];
+
+/// A GraphQL query text: the lines joined by newlines, each indented as the TS template literal indents it, and the
+/// namespace put where the TS interpolated it.
+fn query_text(lines: &[(usize, &str)], namespace: &str) -> String {
+    let mut out = String::new();
+    for (n, (indent, text)) in lines.iter().enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        out.push_str(&" ".repeat(*indent));
+        out.push_str(text);
+    }
+    out.replace("{NS}", namespace)
+}
+
+/// Why a fetch-and-read step did not produce what the TS read from it.
+enum Fail {
+    /// The request failed or answered a status outside 2xx (axios throws on it).
+    Fetch(FetchError),
+    /// The answer was not the shape the TS read (a `TypeError` there).
+    Shape,
+}
+
+impl From<Thrown> for Fail {
+    fn from(_: Thrown) -> Fail {
+        Fail::Shape
+    }
+}
+
+impl Fail {
+    /// The fixed category that stands in for the error text in a log line.
+    fn category(&self) -> String {
+        match self {
+            Fail::Fetch(error) => error.to_string(),
+            Fail::Shape => "unexpected-shape".to_string(),
+        }
+    }
+}
+
+/// One request through the engine's `Fetch`, a non-2xx status being an error as it is in axios.
+async fn send(ctx: &LegendaryCtx, request: FetchRequest) -> Result<FetchResponse, Fail> {
+    ctx.launch
+        .engine
+        .fetch
+        .get(request)
+        .await
+        .and_then(FetchResponse::error_for_status)
+        .map_err(Fail::Fetch)
+}
+
+/// What axios hands the caller as `response.data`: the body parsed as JSON, or the text itself when it is not JSON
+/// (axios parses silently and keeps the string), so a later property read on it fails as the TS's does.
+fn axios_data(body: &[u8]) -> Json {
+    json::parse(body).unwrap_or_else(|_| Json::Str(String::from_utf8_lossy(body).into_owned()))
+}
+
+/// A GraphQL POST as the TS makes it.
+fn graphql_request(query: &str) -> FetchRequest {
+    let body = serde_json::to_string(&serde_json::json!({ "query": query })).unwrap_or_default();
+    FetchRequest::post(GRAPHQL_URL, body.into_bytes())
+        .header("Accept", ACCEPT)
+        .header("Content-Type", "application/json")
+        .header("User-Agent", EPIC_LAUNCHER_AGENT)
+}
+
+/// `String(value)`: the text JavaScript interpolates into a template literal.
+fn js_text(value: &Json) -> String {
+    match value {
+        Json::Null => "null".to_string(),
+        Json::Bool(b) => b.to_string(),
+        Json::Num(n) => n.to_js_text(),
+        Json::Str(s) => s.clone(),
+        Json::Arr(items) => items
+            .iter()
+            .map(|item| match item {
+                Json::Null => String::new(),
+                other => js_text(other),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Json::Obj(_) => "[object Object]".to_string(),
+    }
+}
+
+/// `${value}` of a property that may be `undefined`.
+fn js_text_opt(value: Option<&Json>) -> String {
+    value.map_or_else(|| "undefined".to_string(), js_text)
+}
+
+/// `value[0]`: an exception when `value` is `undefined` or `null`, `undefined` (`None`) for what has no first
+/// member. A string's first member is its first character.
+fn first_of(value: Option<&Json>) -> Result<Option<Json>, Thrown> {
+    match value {
+        None | Some(Json::Null) => Err(Thrown),
+        Some(Json::Arr(items)) => Ok(items.first().cloned()),
+        Some(Json::Str(text)) => Ok(text.chars().next().map(|c| Json::Str(c.to_string()))),
+        Some(_) => Ok(None),
+    }
+}
+
+/// `text.substring(0, 19)`, counted in UTF-16 code units like JavaScript.
+fn substring_19(text: &str) -> String {
+    let units: Vec<u16> = text.encode_utf16().take(19).collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// `title.toLowerCase().replace(/[^a-z ]/g, '').replaceAll(' ', '-')`.
+fn slug_from_title(title: &str) -> String {
+    title
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || *c == ' ')
+        .map(|c| if c == ' ' { '-' } else { c })
+        .collect()
+}
+
+/// `configStore.get('language', '')` with the three renames `getExtraFromAPI` applies. A profile with no language
+/// stored leaves an empty text, which the URL carries as an empty path segment.
+fn language(ctx: &LegendaryCtx) -> String {
+    let engine = &ctx.launch.engine;
+    let stored = row_for_key("store/config")
+        .and_then(|row| {
+            engine
+                .host
+                .open_row(
+                    row,
+                    engine.paths.user_data.join("store").join("config.json"),
+                )
+                .ok()
+        })
+        .and_then(|store| store.get("language"));
+    let lang = stored.as_ref().map(js_text).unwrap_or_default();
+    match lang.as_str() {
+        "pt" => "pt-BR".to_string(),
+        "zh_Hans" => "zh-CN".to_string(),
+        "es" => "es-ES".to_string(),
+        _ => lang,
+    }
+}
+
+/// `emptyExtraInfo`: what a title with no namespace, an offline app or a failed fetch answers.
+pub fn empty_extra_info() -> Json {
+    let mut about = Obj::new();
+    about.insert_js("description", Json::Str(String::new()));
+    about.insert_js("shortDescription", Json::Str(String::new()));
+    let mut out = Obj::new();
+    out.insert_js("about", Json::Obj(about));
+    out.insert_js("reqs", Json::Arr(Vec::new()));
+    out.insert_js("storeUrl", Json::Str(String::new()));
+    Json::Obj(out)
+}
+
+/// The slug query's answer: the first `productHome` mapping's `pageSlug` as the text the TS interpolates, or none
+/// when the namespace has no such mapping.
+async fn fetch_slug(ctx: &LegendaryCtx, namespace: &str) -> Result<Option<String>, Fail> {
+    let query = query_text(&SLUG_QUERY, namespace);
+    let response = send(ctx, graphql_request(&query)).await?;
+    let data = axios_data(&response.body);
+    // `result.data.data.Catalog`, then `res.catalogNs.mappings.find(...)`.
+    let inner = member(Some(&data), "data")?;
+    let catalog = member(inner, "Catalog")?;
+    let ns = member(catalog, "catalogNs")?;
+    let mappings = member(ns, "mappings")?;
+    let Some(Json::Arr(items)) = mappings else {
+        // `undefined.find` and `null.find` and a value with no `find` are all a `TypeError`.
+        return Err(Fail::Shape);
+    };
+    for item in items {
+        if is_str(member(Some(item), "pageType")?, "productHome") {
+            return Ok(Some(js_text_opt(member(Some(item), "pageSlug")?)));
+        }
+    }
+    Ok(None)
+}
+
+/// `getProductSlug`: the slug the namespace maps to, else the title's own. A failed query logs its category and
+/// uses the title; a title that is not a string is the TS's `toLowerCase` of `undefined`, an exception.
+async fn product_slug(
+    ctx: &LegendaryCtx,
+    namespace: &str,
+    title: Option<&Json>,
+) -> Result<String, Thrown> {
+    let from_title = |title: Option<&Json>| match title {
+        Some(Json::Str(text)) => Ok(slug_from_title(text)),
+        _ => Err(Thrown),
+    };
+    match fetch_slug(ctx, namespace).await {
+        Ok(Some(slug)) => Ok(slug),
+        Ok(None) => match from_title(title) {
+            Ok(slug) => Ok(slug),
+            // The TS's `slugFromTitle` threw inside its `try`, so the error was logged and the call repeated in
+            // the `catch`, where it threw again.
+            Err(Thrown) => {
+                ctx.log(Level::Error, &Fail::Shape.category());
+                Err(Thrown)
+            }
+        },
+        Err(fail) => {
+            ctx.log(Level::Error, &fail.category());
+            from_title(title)
+        }
+    }
+}
+
+/// The product page answer read as the TS reads it: `Ok(None)` when it has no `productHome` page, an error for a
+/// page the TS threw on.
+fn read_product_page(data: &Json, slug: &str) -> Result<Option<Json>, Fail> {
+    // `data?.pages?.find(...)`.
+    let pages = match data {
+        Json::Obj(fields) => fields.get("pages"),
+        _ => None,
+    };
+    let about = match pages {
+        None | Some(Json::Null) => None,
+        Some(Json::Arr(items)) => {
+            let mut found = None;
+            for item in items {
+                if is_str(member(Some(item), "type")?, "productHome") {
+                    found = Some(item);
+                    break;
+                }
+            }
+            found
+        }
+        // A value with no `find` method.
+        Some(_) => return Err(Fail::Shape),
+    };
+    let Some(about) = about else {
+        return Ok(None);
+    };
+    let page = member(Some(about), "data")?;
+    let about_field = member(page, "about")?;
+    let systems = member(member(page, "requirements")?, "systems")?;
+    let first_system = first_of(systems)?;
+    let reqs = member(first_system.as_ref(), "details")?;
+    // `meta.releaseDate?.substring(0, 19)`: a value that is not text has no `substring`.
+    let release_date = match member(member(page, "meta")?, "releaseDate")? {
+        None | Some(Json::Null) => None,
+        Some(Json::Str(text)) => Some(Json::Str(substring_19(text))),
+        Some(_) => return Err(Fail::Shape),
+    };
+    // `undefined` fields are absent from the object `JSON.stringify` writes.
+    let mut out = Obj::new();
+    if let Some(value) = about_field {
+        out.insert_js("about", value.clone());
+    }
+    if let Some(value) = reqs {
+        out.insert_js("reqs", value.clone());
+    }
+    if let Some(value) = release_date {
+        out.insert_js("releaseDate", value);
+    }
+    out.insert_js(
+        "storeUrl",
+        Json::Str(format!("https://www.epicgames.com/store/product/{slug}")),
+    );
+    Ok(Some(Json::Obj(out)))
+}
+
+/// `getExtraFromAPI`: the store-content product page for the slug, in the configured language. A failure is
+/// logged (its category) and answers none.
+async fn extra_from_api(ctx: &LegendaryCtx, slug: &str) -> Option<Json> {
+    let url = format!(
+        "https://store-content.ak.epicgames.com/api/{}/content/products/{slug}",
+        language(ctx)
+    );
+    let attempt = async {
+        let response = send(
+            ctx,
+            FetchRequest::get(url.as_str()).header("Accept", ACCEPT),
+        )
+        .await?;
+        ctx.log(Level::Info, "Getting Info from Epic API");
+        read_product_page(&axios_data(&response.body), slug)
+    };
+    match attempt.await {
+        Ok(found) => found,
+        Err(fail) => {
+            ctx.log(
+                Level::Error,
+                &format!("Failed to get info from Epic API: {}", fail.category()),
+            );
+            None
+        }
+    }
+}
+
+/// The sandbox answer read as the TS reads it: none for a sandbox with no configuration or no Windows
+/// requirements, an error for a shape the TS threw on.
+fn read_sandbox(data: &Json, slug: &str) -> Result<Option<Json>, Fail> {
+    let product = member(member(Some(data), "data")?, "Product")?;
+    let sandbox = member(product, "sandbox")?;
+    let configuration = first_of(member(sandbox, "configuration")?)?;
+    // `if (!configuration) return null`.
+    if !is_truthy(configuration.as_ref()) {
+        return Ok(None);
+    }
+    let configs = member(configuration.as_ref(), "configs")?;
+    let requirements = member(member(configs, "technicalRequirements")?, "windows")?;
+    if !is_truthy(requirements) {
+        return Ok(None);
+    }
+    let mut about = Obj::new();
+    if let Some(description) = member(configs, "shortDescription")? {
+        about.insert_js("description", description.clone());
+    }
+    about.insert_js("shortDescription", Json::Str(String::new()));
+    let mut out = Obj::new();
+    out.insert_js("about", Json::Obj(about));
+    if let Some(reqs) = requirements {
+        out.insert_js("reqs", reqs.clone());
+    }
+    out.insert_js(
+        "storeUrl",
+        Json::Str(format!("https://www.epicgames.com/store/product/{slug}")),
+    );
+    Ok(Some(Json::Obj(out)))
+}
+
+/// `getExtraFromGraphql`: the sandbox's configuration, the fallback when the product page gave nothing. A failure
+/// is logged (its category) and answers none.
+async fn extra_from_graphql(ctx: &LegendaryCtx, namespace: &str, slug: &str) -> Option<Json> {
+    let attempt = async {
+        let query = query_text(&SANDBOX_QUERY, namespace);
+        let response = send(ctx, graphql_request(&query)).await?;
+        read_sandbox(&axios_data(&response.body), slug)
+    };
+    match attempt.await {
+        Ok(found) => found,
+        Err(fail) => {
+            ctx.log(Level::Error, &fail.category());
+            None
+        }
+    }
+}
+
+/// `LegendaryGame.getExtraInfo()`: the title's store-page text and requirements, from the `legendary_gameinfo` cache
+/// by namespace, else the store-content API (the slug the namespace maps to, or the title's own), else the GraphQL
+/// sandbox. An offline app answers the empty info; so does a title with no namespace. A fresh answer is stored.
+/// `Err` is what the TS let escape (a title whose metadata the TS threw on, a title that is not text, a store that
+/// refused the write).
+pub async fn extra_info(ctx: &LegendaryCtx, app_name: &str) -> Result<Json, Thrown> {
+    // `this.getGameInfo()`: a title not in the account answers an empty object after an error line.
+    let info = library::game_info(ctx, app_name, false)?;
+    if info.is_none() {
+        ctx.log(
+            Level::Error,
+            &format!(
+                "Could not get game info for {app_name}, returning empty object. Something is probably gonna go wrong soon"
+            ),
+        );
+    }
+    let namespace = info.as_ref().and_then(|i| i.get("namespace"));
+    let Some(namespace) = namespace else {
+        return Ok(empty_extra_info());
+    };
+    let key = js_text(namespace);
+
+    if let Some(cached) = stores::get_game_info(ctx, &key) {
+        if is_truthy(Some(&cached)) {
+            return Ok(cached);
+        }
+    }
+    if !ctx.launch.engine.is_online() {
+        return Ok(empty_extra_info());
+    }
+
+    let title = info.as_ref().and_then(|i| i.get("title"));
+    let slug = product_slug(ctx, &key, title).await?;
+
+    // Try the API first, it works for most games.
+    let mut extra = extra_from_api(ctx, &slug).await;
+    // If the API doesn't work, try graphql.
+    if extra.is_none() {
+        extra = extra_from_graphql(ctx, &key, &slug).await;
+    }
+    match extra {
+        Some(data) => {
+            stores::set_game_info(ctx, &key, data.clone()).map_err(|_| Thrown)?;
+            Ok(data)
+        }
+        None => {
+            ctx.log(Level::Error, "Error Getting Info from Epic API");
+            Ok(empty_extra_info())
+        }
+    }
+}

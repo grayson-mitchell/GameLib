@@ -100,6 +100,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_eos_remove",
             "legendary_eos_status",
             "legendary_eos_update_info",
+            "legendary_extra_info",
             "legendary_force_uninstall",
             "legendary_game_info",
             "legendary_games_list",

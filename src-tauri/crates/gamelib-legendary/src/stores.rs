@@ -8,6 +8,9 @@
 //! sidecar's mirror a `changed` event (85-17); the mirror's own writes are per key too, so neither rewrites the
 //! other's key (T-91-30).
 //!
+//! The two stores the extra-info fetches use sit here too: `legendary_gameinfo` (the `ExtraInfo` a game page shows,
+//! keyed by namespace) and `legendary_games_override` (the overrides document, one key, seven days).
+//!
 //! The TS store parameters: `legendary_install_info` is `new CacheStore(name, undefined, { kind: 'cache' })`, and
 //! `undefined` takes the constructor's default of six hours (the plan's note said "no lifespan"; the default
 //! parameter makes it 360 minutes, which `library::cached_install_info` already read). `legendary_library` is
@@ -31,6 +34,25 @@ pub const LIBRARY: CacheParams = CacheParams {
     lifespan_min: None,
     invalidate: InvalidateCheck::Always,
 };
+
+/// `legendary_gameinfo`: `new CacheStore<ExtraInfo>('legendary_gameinfo', undefined, { kind: 'cache' })`, so six hours
+/// like `legendary_install_info`.
+pub const GAME_INFO: CacheParams = CacheParams {
+    store: "legendary_gameinfo",
+    lifespan_min: Some(60 * 6),
+    invalidate: InvalidateCheck::Always,
+};
+
+/// `legendary_games_override`: `new CacheStore('legendary_games_override', 60 * 24 * 7, { kind: 'cache' })`, seven
+/// days, the default check.
+pub const GAMES_OVERRIDE: CacheParams = CacheParams {
+    store: "legendary_games_override",
+    lifespan_min: Some(60 * 24 * 7),
+    invalidate: InvalidateCheck::Always,
+};
+
+/// The one key of the overrides store (`gamesOverrideStore.get('gamesOverride')`).
+pub const GAMES_OVERRIDE_KEY: &str = "gamesOverride";
 
 /// `store.set` failed or the file could not be opened; nothing else is said (a store failure is never worded).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,5 +90,35 @@ pub fn set_install_info(
 pub fn set_library(ctx: &LegendaryCtx, games: Vec<Json>) -> Result<(), StoreUnavailable> {
     open(ctx, LIBRARY)?
         .set("library", Json::Arr(games))
+        .map_err(|_| StoreUnavailable)
+}
+
+/// `gameInfoStore.get(namespace)`: the cached extra info, read as `CacheStore.get` reads it (an entry older than six
+/// hours is deleted and reads as absent). `None` too when the store cannot be opened.
+pub fn get_game_info(ctx: &LegendaryCtx, namespace: &str) -> Option<Json> {
+    open(ctx, GAME_INFO).ok()?.get_opt(namespace)
+}
+
+/// `gameInfoStore.set(namespace, info)`.
+pub fn set_game_info(
+    ctx: &LegendaryCtx,
+    namespace: &str,
+    info: Json,
+) -> Result<(), StoreUnavailable> {
+    open(ctx, GAME_INFO)?
+        .set(namespace, info)
+        .map_err(|_| StoreUnavailable)
+}
+
+/// `gamesOverrideStore.get('gamesOverride')`: the cached overrides, absent once seven days old. `None` too when the
+/// store cannot be opened.
+pub fn get_games_override(ctx: &LegendaryCtx) -> Option<Json> {
+    open(ctx, GAMES_OVERRIDE).ok()?.get_opt(GAMES_OVERRIDE_KEY)
+}
+
+/// `gamesOverrideStore.set('gamesOverride', overrides)`.
+pub fn set_games_override(ctx: &LegendaryCtx, overrides: Json) -> Result<(), StoreUnavailable> {
+    open(ctx, GAMES_OVERRIDE)?
+        .set(GAMES_OVERRIDE_KEY, overrides)
         .map_err(|_| StoreUnavailable)
 }
