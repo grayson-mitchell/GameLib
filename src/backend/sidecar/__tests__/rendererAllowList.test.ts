@@ -131,7 +131,9 @@ describe('renderer channel allow-list', () => {
       'engineDeadlineFired',
       // 88.2-15 (T-88.2-23): Rust to sidecar only; the renderer cannot pose as a runner's output.
       'runnerOutput',
-      'runnerSpawned'
+      'runnerSpawned',
+      // 91-19 (T-91-44): Rust to sidecar only; the renderer cannot forge an Epic install's progress.
+      'legendaryProgress'
     ]) {
       expect(l.has(n)).toBe(false)
     }
@@ -161,6 +163,14 @@ describe('renderer channel allow-list', () => {
       expect(allowed.has(name)).toBe(false)
       expect(preloadChannels().has(name)).toBe(false)
     }
+  })
+
+  test('legendaryProgress is a shell-originated send channel the renderer cannot reach (T-91-44)', () => {
+    const entry = channelSchemas['legendaryProgress']
+    expect(entry?.kind).toBe('send')
+    expect(entry?.caller).toBe('shell')
+    expect(allowed.has('legendaryProgress')).toBe(false)
+    expect(preloadChannels().has('legendaryProgress')).toBe(false)
   })
 
   test('a push-only name never opens the renderer direction', () => {

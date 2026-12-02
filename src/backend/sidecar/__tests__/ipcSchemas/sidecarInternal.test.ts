@@ -23,6 +23,41 @@ function launchVector(over: Record<string, unknown> = {}) {
   return { runner: 'gog', appName: 'a', log: launchLog(), ...over }
 }
 
+/** A good `legendaryProgress` progress object, with `over` laid on top (an `undefined` value removes the key). */
+function legendaryProgress(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      bytes: '1.00MiB',
+      eta: '00:00:10',
+      percent: 1,
+      diskSpeed: 2,
+      downSpeed: 3
+    },
+    over
+  )
+}
+/** A good `legendaryProgress` frame payload, with `over` laid on top (an `undefined` value removes the key). */
+function legendaryFrame(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      appName: 'a65a0afe57db4cd1ae1d3f38e5c536a2',
+      runner: 'legendary',
+      status: 'installing',
+      progress: legendaryProgress()
+    },
+    over
+  )
+}
+function withOver(
+  base: Record<string, unknown>,
+  over: Record<string, unknown>
+) {
+  const out: Record<string, unknown> = { ...base, ...over }
+  for (const key of Object.keys(out))
+    if (out[key] === undefined) delete out[key]
+  return out
+}
+
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
   health: noArgs,
@@ -354,6 +389,62 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ streamId: 's', pid: 4242, extra: 1 }]
     ]
   },
+  // 91-19: the Rust Epic install or update's progress, the crate's exact shape (`progress_sink.rs`, `ChunkOutcome::payload`);
+  // a number the parser could not read is `null`
+  legendaryProgress: {
+    valid: [
+      [
+        {
+          appName: 'a65a0afe57db4cd1ae1d3f38e5c536a2',
+          runner: 'legendary',
+          status: 'installing',
+          progress: {
+            bytes: '12.50MiB',
+            eta: '00:01:02',
+            percent: 12.34,
+            diskSpeed: 5.5,
+            downSpeed: 10
+          }
+        }
+      ],
+      [
+        {
+          appName: 'x',
+          runner: 'legendary',
+          status: 'updating',
+          progress: {
+            bytes: '',
+            eta: '',
+            percent: null,
+            diskSpeed: null,
+            downSpeed: null
+          }
+        }
+      ]
+    ],
+    invalid: [
+      [],
+      // a runner that is not legendary
+      [legendaryFrame({ runner: 'gog' })],
+      [legendaryFrame({ runner: 'nile' })],
+      [legendaryFrame({ runner: undefined })],
+      // a status the crate never sends
+      [legendaryFrame({ status: 'playing' })],
+      [legendaryFrame({ status: 'done' })],
+      // an empty app name, a missing or mistyped progress
+      [legendaryFrame({ appName: '' })],
+      [legendaryFrame({ progress: undefined })],
+      [legendaryFrame({ progress: legendaryProgress({ bytes: 5 }) })],
+      [legendaryFrame({ progress: legendaryProgress({ percent: 'x' }) })],
+      [legendaryFrame({ progress: legendaryProgress({ downSpeed: '3' }) })],
+      [legendaryFrame({ progress: legendaryProgress({ eta: undefined }) })],
+      // an extra key, on the frame or on its progress
+      [legendaryFrame({ extra: 1 })],
+      [legendaryFrame({ progress: legendaryProgress({ file: 'f' }) })],
+      // a second argument
+      [legendaryFrame(), 1]
+    ]
+  },
   // 73-11: Rust depot job events (flattened kind tag)
   depotJobEvent: {
     valid: [
@@ -473,7 +564,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the fifteen channels with the right kind and caller', () => {
+  it('registers the sixteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -488,7 +579,8 @@ describe('sidecarInternal schemas', () => {
       'engineSelectionChanged',
       'engineDeadlineFired',
       'runnerOutput',
-      'runnerSpawned'
+      'runnerSpawned',
+      'legendaryProgress'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -505,6 +597,6 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(15)
+    ).toBe(16)
   })
 })

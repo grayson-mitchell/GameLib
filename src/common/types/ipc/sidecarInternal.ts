@@ -253,6 +253,24 @@ const runnerSpawnedFrame = z.strictObject({
   pid: z.number().int().positive().max(0xffffffff)
 })
 
+// Phase 91 (D-14): the Rust Epic install and update's progress, one frame per parser update, carrying the TS `GameStatus` the
+// renderer's `progressUpdate` message carries (`{ appName, runner: 'legendary', status, progress }`). 91-14 (`progress_sink.rs`)
+// is the sender, 91-20 adds the listener that turns it back into the backend bus `progressUpdate-<app>` event the install-stall
+// watchdog re-arms on, and Phase 93 deletes both with the watchdog. A number the parser could not read is `null`, as
+// `JSON.stringify` writes a non-finite one (`js::json_number`). Never renderer-reachable (T-91-44).
+const legendaryProgressFrame = z.strictObject({
+  appName: nonEmptyString(256),
+  runner: z.literal('legendary'),
+  status: z.enum(['installing', 'updating']),
+  progress: z.strictObject({
+    bytes: z.string().max(256),
+    eta: z.string().max(256),
+    percent: z.number().finite().nullable(),
+    diskSpeed: z.number().finite().nullable(),
+    downSpeed: z.number().finite().nullable()
+  })
+})
+
 // Phase 88.2 (88.2-20, D-26) and 88.3 (88.3-08): the shell's ManagerHooks call into the TS managers, `[op, payload]`. The
 // op names the manager action and the payload is one strict object per op. 88.2's two ops carry `{ runner, appName }`
 // (`game_title`, the title to show a person; `force_uninstall`, remove a game whose folder is gone from the installed
@@ -425,7 +443,10 @@ export const sidecarInternalSendArgs = {
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
   runnerOutput: z.tuple([runnerOutputFrame]),
-  runnerSpawned: z.tuple([runnerSpawnedFrame])
+  runnerSpawned: z.tuple([runnerSpawnedFrame]),
+  // Shell-originated: the Rust Epic install or update's progress (91-14 sends it, 91-20 listens, Phase 93 deletes it). Never
+  // renderer-reachable.
+  legendaryProgress: z.tuple([legendaryProgressFrame])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -443,7 +464,8 @@ export const sidecarInternalCallers = {
   engineSelectionChanged: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
-  runnerSpawned: 'shell'
+  runnerSpawned: 'shell',
+  legendaryProgress: 'shell'
 } as const
 
 /** One Rust steampoll state event, as validated off the wire. */
@@ -453,3 +475,5 @@ export type SteamPollStateEvent = z.infer<typeof steamPollStateEvent>
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
 /** One `runnerSpawned` frame, as validated off the wire. */
 export type RunnerSpawnedFrame = z.infer<typeof runnerSpawnedFrame>
+/** One `legendaryProgress` frame, as validated off the wire. */
+export type LegendaryProgressFrame = z.infer<typeof legendaryProgressFrame>

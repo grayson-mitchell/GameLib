@@ -103,6 +103,13 @@ function schemaMisses(
   })
 }
 
+/**
+ * Shell-originated frames whose schema is declared but whose sidecar listener is not registered yet. `legendaryProgress` (91-19
+ * declares it, 91-14's crate already sends it) is heard by `registerLegendaryProgressListener`, which 91-20 adds and wires at
+ * boot; that plan deletes the entry. Nothing else belongs here: a schema for a channel nobody will register is a dead one.
+ */
+const AWAITING_LISTENER: readonly string[] = ['legendaryProgress']
+
 describe('IPC schema coverage (D-15)', () => {
   it.each(['invoke', 'send', 'push', 'local'] as Bucket[])(
     'bucket %s: every channel has a schema in that bucket (no exemptions)',
@@ -129,7 +136,24 @@ describe('IPC schema coverage (D-15)', () => {
       ...reg.push,
       ...reg.declared
     ])
-    expect(Object.keys(channelSchemas).filter((k) => !known.has(k))).toEqual([])
+    expect(
+      Object.keys(channelSchemas).filter(
+        (k) => !known.has(k) && !AWAITING_LISTENER.includes(k)
+      )
+    ).toEqual([])
+  })
+
+  it('a channel awaiting its listener is not registered yet (delete it from AWAITING_LISTENER once it is)', async () => {
+    const reg = await registered()
+    const known = new Set([
+      ...reg.invoke,
+      ...reg.send,
+      ...reg.push,
+      ...reg.declared
+    ])
+    // The exemption is self-cleaning: a stale entry goes red, so it cannot outlive the listener that retires it.
+    expect(AWAITING_LISTENER.filter((k) => known.has(k))).toEqual([])
+    for (const k of AWAITING_LISTENER) expect(channelSchemas[k]).toBeDefined()
   })
 
   it('collidingPushSchemas holds only pushes that share a name with an inbound channel', () => {
