@@ -98,6 +98,7 @@ import {
   registerSteamAdoptionStateListener,
   registerSteamMacArchVerdictListener
 } from 'backend/storeManagers/steam/mirror/oneWayFrames'
+import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
 import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
@@ -429,6 +430,11 @@ export function registerHandlers(deps: {
     managerDepsFromServices(deps.services)
   )
   registerSteamMacArchVerdictListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  // A Steam sign-in changed in Rust (90-15, P-10): the TS sign-in probe state (the fence, the outcome map and the
+  // `credentialsMissing` flag) follows through one ordered frame until Phase 94 ports its owner.
+  registerSteamSignInChangedListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
   // A Steam bridge launch's deadline fired in Rust (87-54, D-17): the callback the bridge stored when it armed runs.

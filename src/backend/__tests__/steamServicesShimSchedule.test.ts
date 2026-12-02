@@ -86,7 +86,15 @@ interface ScheduleRow {
  * Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19). Each row needs its file,
  * name, shape and `deletedBy`; shims a channel; survivors a `why` and `usedBy`; relocated rows a `from`.
  */
-const SCHEDULE: readonly ScheduleRow[] = []
+const SCHEDULE: readonly ScheduleRow[] = [
+  {
+    shape: 'listener',
+    name: 'registerSteamSignInChangedListener',
+    file: `${SESSION_DIR}/signInFrames.ts`,
+    why: 'the sign-in-probe-state row flips at 94 (82 table, A7): the Rust sign-in changes reach the TS probe state through one ordered frame until its owner ports',
+    deletedBy: 94
+  }
+]
 
 const key = (file: string, name: string): string => `${file}#${name}`
 
