@@ -1491,7 +1491,6 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 
 ### Blockers/Concerns
 
-- [Phase 90] No-live-run window (P-13) open since 90-15: sign-in is native Rust while the sidecar still runs its own Steam session policy and token cache; do not run a live sign-in, Refresh or install until 90-18 closes it.
 - [Phase 89] Before the Phase 90.2 live gate: decide the interrupted-update resume marker (todo `steam-interrupted-update-resume-marker-lost-by-the-diff`, `ready: human`), and consider fixing 89-REVIEW WR-02 (one bad persisted entry empties the mirror), WR-03 (lost frame undetected) and WR-06 (boot reconcile may run before the mirror hydrates; Mac per-game bridge bottles). The four deferred live checks are in 89-21-SUMMARY "Phase 90 handoff".
 - [Phase 88] Before the next tagged release: `release-tauri.yml` Windows checkout lacks `core.longpaths` for the 248-char golden fixture paths (88-REVIEW CR-02). Also open: CR-01 O(n²) duplicate-key parse on remote fix bodies, WR-08 gzip bytes never independently compared (the 88-17 SUMMARY claim is wrong); see 88-REVIEW-DISPOSITION.md
 - Pre-push hook (`prettier` + `i18n --fail-on-update`) fails on **pre-existing repo debt** unrelated to Phase 7: ~141 files fail `prettier --check .` (likely a Prettier version bump; `pnpm-lock.yaml` already modified) and the locale files have orphaned-key drift. Phase 7 was pushed with `--no-verify` after independently verifying tsc/lint/tests. A separate housekeeping pass (`pnpm prettier --write .` + `pnpm i18n`) would clear it.
