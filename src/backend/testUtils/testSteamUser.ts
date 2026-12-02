@@ -45,7 +45,6 @@ export function createInertTestSteamUser(
     isLoggedIn: () => false,
     probeCredentialPresence: () => Promise.resolve('unknown'),
     getClient: () => null,
-    getLogonFailure: () => null,
     acquireAuthenticated: () =>
       Promise.resolve({ ok: false, reason: 'client-not-ready' }),
     acquireOpenAuthenticated: () => Promise.resolve(null),

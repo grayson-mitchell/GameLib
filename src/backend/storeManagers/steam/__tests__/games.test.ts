@@ -1102,7 +1102,9 @@ jest.mock('../depot', () => ({
 // are out of this plan's scope, so games.test.ts controls their resolved
 // values directly.
 jest.mock('../session/steamsvcShims', () => ({
-  steamsvcEnsureClientReady: jest.fn()
+  steamsvcEnsureClientReady: jest.fn(),
+  // A plain function, not a jest.fn: the trigger shim chains `.catch` on it, and resetMocks wipes a jest.fn's reply.
+  steamsvcNoteAuthTrigger: () => Promise.resolve({})
 }))
 jest.mock('../installLocation', () => ({
   resolveSteamInstallTarget: jest.fn(),
@@ -9779,7 +9781,7 @@ describe('SteamGame — D-17 forced-verdict durability (34.13-14)', () => {
         .map((f) => `library/${f}`)
       // anti-vacuity: the census must actually see the library modules
       expect(libraryModules).toContain('library/index.ts')
-      expect(libraryModules).toContain('library/refresh.ts')
+      expect(libraryModules).toContain('library/installReconcile.ts')
       for (const relative of [
         ...gameModuleFiles(),
         ...libraryModules,

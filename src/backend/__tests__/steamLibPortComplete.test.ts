@@ -122,9 +122,7 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/cancelDelete.ts',
   'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
-  // 89-17: the Refresh apply, the enrichment, the focus and boot reconcile, restore-local and the map fill.
-  'src/backend/storeManagers/steam/library/rustRefresh.ts',
-  'src/backend/storeManagers/steam/library/refresh.ts',
+  // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/installReconcile.ts',
   'src/backend/storeManagers/steam/library/index.ts',
   'src/backend/storeManagers/steam/gameMetadata.ts',
@@ -530,6 +528,9 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   'src/backend/sidecar/steamPollEventRegistration.ts': {
     disposition: 'deleted'
   },
+  // Deleted in 90-18: the Refresh is Rust's (`gamelib-steamsvc`), so its TS orchestration and the Mac Steam path flag go.
+  [`${LIB}/rustRefresh.ts`]: { disposition: 'deleted' },
+  [`${LIB}/refresh.ts`]: { disposition: 'deleted' },
   // D-30 poll controls: the polls run in Rust; these start, stop and read them for Phase 90 TS callers.
   [`${LIB}/installPolling.ts`]: {
     disposition: 'survivor',
@@ -557,11 +558,6 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     ]
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
-  [`${LIB}/rustRefresh.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'builds the Refresh inputs and hands the owner what Rust assembled (steamlibApplyRefresh); Refresh orchestration is a Phase 90 Steam service'
-  },
   [`${LIB}/acfState.ts`]: {
     disposition: 'phase90-helper',
     reason:
@@ -571,11 +567,6 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     disposition: 'phase90-helper',
     reason:
       'SteamLibraryManager, the LibraryManager facade the Phase 90 Steam services replace; every write goes through a shim'
-  },
-  [`${LIB}/refresh.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'Refresh and install-state refresh orchestration, a Phase 90 Steam service; the state it applies is the owner'
   },
   [`${LIB}/resume.ts`]: {
     disposition: 'phase90-helper',
@@ -633,8 +624,7 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
 const ADJACENT: Readonly<Record<string, string>> = {
   [`${LIB}/installReconcile.ts`]:
     'the boot, focus and after-Refresh reconcile caller of steamlibReconcile (89-17); the owner holds the diff',
-  [`${LIB}/installStop.ts`]: 'stops an install; no library state',
-  [`${LIB}/macSteamPathFlag.ts`]: 'reads the GAMELIB_STEAM_MAC_PATH flag'
+  [`${LIB}/installStop.ts`]: 'stops an install; no library state'
 }
 
 /** The directories whose every non-test `.ts` file is a census row or `ADJACENT`. */
@@ -887,8 +877,9 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
       { name: 'y', file: 'a/b/d.ts', deletedBy: 96 },
       { name: 'z', file: 'e.ts', deletedBy: undefined }
     ])
-    // anti-vacuity: the reader found the real schedule (26 rows at 89-21). Never lower.
-    expect(facts.length).toBeGreaterThanOrEqual(26)
+    // anti-vacuity: the reader found the real schedule (26 rows at 89-21; 25 since 90-18 deleted the `steamlibApplyRefresh`
+    // row with its one caller). Never lower except by deleting a row with its last caller.
+    expect(facts.length).toBeGreaterThanOrEqual(25)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

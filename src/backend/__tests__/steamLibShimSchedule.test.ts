@@ -27,8 +27,8 @@
  * declares (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`).
  *
  * Re-scheduled 2026-12-02 (90-03, 90-CONTEXT D-07): each row carries the phase that ports its LAST TS caller, not the
- * 90 the Phase 89 plans guessed. Only `steamlibApplyRefresh` stays 90 (its one caller, `rustRefresh.ts`, is deleted in
- * 90-18). The rest are 90.1 (depot, install, update and resume callers), 90.2 (games, launch, adoption, Mac arch and
+ * 90 the Phase 89 plans guessed. `steamlibApplyRefresh` was the one 90 (its one caller, `rustRefresh.ts`, was deleted in
+ * 90-18 and the Rust Refresh calls the owner itself, so its row went with it). The rest are 90.1 (depot, install, update and resume callers), 90.2 (games, launch, adoption, Mac arch and
  * the boot reconcile), 95 (bridge install and update callers), 96 (bridge launch) and 97 (the view's bridge readers,
  * D-04). Where the census (`findImporters` over each row's `usedBy` and importers) differed from the planning table, the
  * row's comment says so.
@@ -204,11 +204,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: ['src/backend/storeManagers/steam/library/uninstallPolling.ts'],
     deletedBy: 90.1
   },
-  // 89-17 (D-10, D-13): the last library writers outside the Mac arch group. The Refresh and the enrichment hand the owner
-  // what Rust assembled and it merges by field group; the reconcile is the boot, focus, after-Refresh and restore-local
-  // install-state diff. The Refresh and the reconcile answer entries, applied as one frame (`callAndApplyFrame`). 90-03
-  // (D-07): the enrichment is 90.2 (`gameMetadata.ts`), the Refresh stays 90 (`rustRefresh.ts`, deleted in 90-18) and the
-  // reconcile is 90.2 (`library/index.ts` and `installReconcile.ts`; the `rustRefresh.ts` leg leaves in 90-18).
+  // 89-17 (D-10, D-13): the last library writers outside the Mac arch group. The enrichment hands the owner what Rust
+  // assembled and it merges by field group; the reconcile is the boot, focus, after-Refresh and restore-local
+  // install-state diff, and answers entries applied as one frame (`callAndApplyFrame`). 90-03 (D-07): the enrichment is
+  // 90.2 (`gameMetadata.ts`) and the reconcile is 90.2 (`library/index.ts` and `installReconcile.ts`). 90-18: the Refresh
+  // apply shim (`steamlibApplyRefresh`) and the `rustRefresh.ts` leg of the reconcile are gone; the Rust Refresh calls the
+  // owner itself.
   {
     name: 'steamlibApplyEnrichment',
     file: LIBRARY_SHIMS,
@@ -218,15 +219,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 90.2
   },
   {
-    name: 'steamlibApplyRefresh',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    helper: 'callAndApplyFrame',
-    channel: 'RUST_STEAMLIB_APPLY_REFRESH',
-    usedBy: ['src/backend/storeManagers/steam/library/rustRefresh.ts'],
-    deletedBy: 90
-  },
-  {
     name: 'steamlibReconcile',
     file: LIBRARY_SHIMS,
     shape: 'apply-shim',
@@ -234,8 +226,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMLIB_RECONCILE',
     usedBy: [
       'src/backend/storeManagers/steam/library/index.ts',
-      'src/backend/storeManagers/steam/library/installReconcile.ts',
-      'src/backend/storeManagers/steam/library/rustRefresh.ts'
+      'src/backend/storeManagers/steam/library/installReconcile.ts'
     ],
     deletedBy: 90.2
   },
@@ -818,11 +809,10 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it("holds the thirteen apply-shims 89-16 to 89-19 schedule, each deleted by its last caller's phase (re-scheduled 90-03, D-07)", () => {
+  it("holds the twelve apply-shims 89-16 to 89-19 schedule, each deleted by its last caller's phase (re-scheduled 90-03, D-07)", () => {
     const rows = SCHEDULE.filter(isApplyShim)
     expect(rows.map((r) => r.name).sort()).toEqual([
       'steamlibApplyEnrichment',
-      'steamlibApplyRefresh',
       'steamlibBridgeFailed',
       'steamlibBridgeInstalled',
       'steamlibBridgeUninstalled',
@@ -837,7 +827,6 @@ describe('steamLibShimSchedule', () => {
     ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steamlibApplyEnrichment: 90.2,
-      steamlibApplyRefresh: 90,
       steamlibBridgeFailed: 96,
       steamlibBridgeInstalled: 95,
       steamlibBridgeUninstalled: 95,

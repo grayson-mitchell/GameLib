@@ -25,7 +25,8 @@ import { readBridgeVerdict } from '../../bridge/bridgeVerdict'
 import { refreshThroughRust } from '../refreshShim'
 
 type Call = { channel: string; args: unknown[] }
-type Reply = unknown | ((args: unknown[]) => unknown)
+/** A reply is the value the channel answers, or a function of the call's args (it may throw, which rejects). */
+type Reply = unknown
 
 /** A rustInvoke that answers per channel and records every call; a function reply may throw (it rejects). */
 function scripted(replies: Record<string, Reply>) {

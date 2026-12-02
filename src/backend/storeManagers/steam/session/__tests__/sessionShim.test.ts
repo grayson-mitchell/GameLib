@@ -112,7 +112,6 @@ describe('createSteamSessionShim.acquireAuthenticated', () => {
       shim.acquireAuthenticated({ reason: 'user-refresh' })
     ).resolves.toEqual({ ok: false, reason: 'token-absent' })
     expect(shim.getClient()).toBeNull()
-    expect(shim.getLogonFailure()).toBeNull()
     expect(sent('steamcm_session_release')).toEqual([])
   })
 
@@ -123,21 +122,18 @@ describe('createSteamSessionShim.acquireAuthenticated', () => {
     ).resolves.toEqual({ ok: false, reason: 'client-not-ready' })
   })
 
-  it('a logon-rejected refusal is remembered as the logon failure, and the next acquire clears it', async () => {
-    let next: unknown = {
-      ok: false,
-      refusal: 'logon-rejected',
-      logonFailure: { kind: 'AccessDenied', eresult: 15 }
-    }
-    const { shim } = makeShim({ steamsvc_session_acquire: () => next })
-    await shim.acquireAuthenticated({ reason: 'user-refresh' })
-    expect(shim.getLogonFailure()).toEqual({
-      message: 'AccessDenied',
-      eresult: 15
+  it('a logon-rejected refusal is returned as logon-rejected, whatever failure Rust names beside it, and holds no lease', async () => {
+    const { shim } = makeShim({
+      steamsvc_session_acquire: {
+        ok: false,
+        refusal: 'logon-rejected',
+        logonFailure: { kind: 'AccessDenied', eresult: 15 }
+      }
     })
-    next = grant(1)
-    await shim.acquireAuthenticated({ reason: 'user-refresh' })
-    expect(shim.getLogonFailure()).toBeNull()
+    await expect(
+      shim.acquireAuthenticated({ reason: 'user-refresh' })
+    ).resolves.toEqual({ ok: false, reason: 'logon-rejected' })
+    expect(shim.getClient()).toBeNull()
   })
 
   it('a rejected transport call is client-not-ready, logged by error name only', async () => {

@@ -107,7 +107,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcSessionAcquire',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_SESSION_ACQUIRE',
-    why: 'one lease acquire; the token never crosses (T-90-49). Last caller is the bridge install (gameInstallBridge.ts, 95); the 90.1 depot and install files and library/refresh.ts (90-18) leave first',
+    why: 'one lease acquire; the token never crosses (T-90-49). Last caller is the bridge install (gameInstallBridge.ts, 95); the 90.1 depot and install files leave first',
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
     deletedBy: 95
   },
@@ -164,15 +164,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/depot/plan.ts`],
     deletedBy: 90.1
   },
-  {
-    shape: 'survivor',
-    name: 'getLogonFailure',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'the credential refusal the last acquire ended with; its only caller is library/refresh.ts, deleted in 90-18 (the Refresh is Rust), so this goes with it in Phase 90',
-    usedBy: [`${STEAM_DIR}/library/refresh.ts`],
-    deletedBy: 90
-  },
   // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
   // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
   {
@@ -207,7 +198,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcNoteAuthTrigger',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_NOTE_AUTH_TRIGGER',
-    why: 'notes a deliberate Steam trigger (game page, install, play). Its callers are the launch and game-page TS, 90.2 (90-18 wires them)',
+    why: 'notes a deliberate Steam trigger (game page, install, play). The one caller is the auth-trigger shim (90-18), whose noteSteamAuthTrigger the launch and game-page TS call until 90.2',
+    usedBy: [`${SESSION_DIR}/authTriggerShim.ts`],
     deletedBy: 90.2
   },
   {
@@ -215,7 +207,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcNoteRefreshTrigger',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_NOTE_REFRESH_TRIGGER',
-    why: 'notes the trigger a refreshLibrary dispatch implies and arms its one-shot logon grant. The cross-store refreshLibrary fan-out is the last caller and leaves with the shell cutover (98); 90-18 wires it',
+    why: 'notes the trigger a refreshLibrary dispatch implies and arms its one-shot logon grant. The one caller is the auth-trigger shim (90-18); the cross-store refreshLibrary fan-out that awaits it leaves with the shell cutover (98)',
+    usedBy: [`${SESSION_DIR}/authTriggerShim.ts`],
     deletedBy: 98
   },
   {
@@ -225,6 +218,41 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMSVC_REFRESH',
     why: 'one whole Steam Refresh in Rust, reached through the manager shim (P-02, wired in 90-18). The cross-store refreshLibrary fan-out is the last TS caller of the manager that calls it and leaves with the shell cutover (98)',
     usedBy: [`${SESSION_DIR}/refreshShim.ts`],
+    deletedBy: 98
+  },
+  // 90-18 (D-10): the auth-trigger slot. The gate and the grant are Rust's; this is two calls over the steamsvc_note_* channels.
+  {
+    shape: 'survivor',
+    name: 'createAuthTriggerShim',
+    file: `${SESSION_DIR}/authTriggerShim.ts`,
+    why: 'builds the steamSession.authTrigger slot (the sidecar boot and the test session build it); the cross-store refreshLibrary fan-out that awaits its noteRefreshTrigger is TS until the shell cutover (98)',
+    usedBy: [
+      'src/backend/sidecar/bootstrap.ts',
+      'src/backend/testUtils/testSteamSession.ts'
+    ],
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'noteSteamAuthTrigger',
+    file: `${SESSION_DIR}/authTriggerShim.ts`,
+    member: true,
+    why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it until their files port in 90.1 and 90.2',
+    usedBy: [
+      `${STEAM_DIR}/gameInstall.ts`,
+      `${STEAM_DIR}/gameLaunch.ts`,
+      `${STEAM_DIR}/games.ts`,
+      `${STEAM_DIR}/library/index.ts`
+    ],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'noteRefreshTrigger',
+    file: `${SESSION_DIR}/authTriggerShim.ts`,
+    member: true,
+    why: 'the refreshLibrary dispatch awaits it before the fan-out so its grant is armed for the Rust Refresh it triggers (Pitfall 2); the dispatch is TS until the shell cutover (98)',
+    usedBy: ['src/backend/sidecar/steamFlowRegistration.ts'],
     deletedBy: 98
   },
   // 90-18 (SC1, P-02, P-03, P-04): the manager's side of a Refresh.
@@ -255,7 +283,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'getPersistedSteamId64',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'the config mirror userData.steamId, which stays until 96 (R2). Every caller is a 90.1 depot or install file (library/refresh.ts, also a caller today, goes in 90-18)',
+    why: 'the config mirror userData.steamId, which stays until 96 (R2). Every caller is a 90.1 depot or install file',
     usedBy: [
       `${STEAM_DIR}/depot/plan.ts`,
       `${STEAM_DIR}/depotRust/install.ts`,

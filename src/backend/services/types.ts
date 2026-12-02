@@ -53,7 +53,7 @@ import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessi
 import type { HumbleServices } from 'backend/humble'
 import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
-import type { SteamAuthTriggerState } from 'backend/storeManagers/steam/authTrigger'
+import type { AuthTriggerShim } from 'backend/storeManagers/steam/session/authTriggerShim'
 import type { SteamLibraryState } from 'backend/storeManagers/steam/state'
 import type { SteamGameSessionState } from 'backend/storeManagers/steam/gameSessionState'
 import type { RunnerAdapter } from 'backend/runnerAdapter'
@@ -228,7 +228,6 @@ export type SteamUserSlice = Pick<
   | 'acquireAuthenticated'
   | 'acquireOpenAuthenticated'
   | 'getClient'
-  | 'getLogonFailure'
   | 'getPersistedSteamId64'
   | 'isLoggedIn'
   | 'dropLeases'
@@ -251,11 +250,11 @@ export interface SignInProbeServices {
 
 /**
  * The boot-owned Steam session cluster (D-66.3-13), built by the 'steam-session-state' boot step:
- * the keyring auth-unlock latches, the in-memory library map and the per-session game maps. The QR /
- * credential sign-in state is Rust's since 90-15 (the sidecar holds none, 90-17).
+ * the auth-trigger shim (the gate and grant are Rust's), the in-memory library map and the per-session game maps. The
+ * QR / credential sign-in state is Rust's since 90-15 (the sidecar holds none, 90-17).
  */
 export interface SteamSessionServices {
-  authTrigger: SteamAuthTriggerState
+  authTrigger: AuthTriggerShim
   /** The in-memory library map, the metadata-fetch dedup set and the metadata slot limiter. */
   libraryState: SteamLibraryState
   /** The per-session game maps: native installs, bridge launches and bridge failures in flight. */

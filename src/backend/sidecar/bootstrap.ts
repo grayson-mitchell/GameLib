@@ -152,7 +152,7 @@ import { createSignInProbePass } from '../signInProbe/pass'
 import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
 import { createSignInEpochs } from '../signInProbe/sessionEpoch'
 import { createAnonymousPicsSource } from '../storeManagers/steam/session/anonPics'
-import { createSteamAuthTrigger } from '../storeManagers/steam/authTrigger'
+import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
@@ -1471,13 +1471,15 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-session-state',
-      // Builds the one Steam auth-unlock latch set, library map and per-session game maps of this boot (D-05,
-      // D-66.3-13). Pure in-memory construction: no I/O, timer or handle. Before 'stores' so the
+      // Builds the one auth-trigger shim (Rust holds the gate and grant, D-10), library map and per-session game
+      // maps of this boot (D-05, D-66.3-13). Pure in-memory construction: no I/O, timer or handle. Before 'stores' so the
       // SteamUser holder, bound in 'stores' and rebound in 'command-runner', and every ManagerDeps
       // carry the same instances.
       run: (_ctx, _io, state) => {
         state.services.steamSession = prebuilt.steamSession ?? {
-          authTrigger: createSteamAuthTrigger(),
+          authTrigger: createAuthTriggerShim({
+            requestRustInvoke: requireHost(state).requestRustInvoke
+          }),
           libraryState: createSteamLibraryState(),
           gameSession: createSteamGameSessionState(state.services.host)
         }

@@ -4,7 +4,6 @@ import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_APPLY_REFRESH,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
@@ -231,7 +230,7 @@ export async function steamlibMacArch(
   ])
 }
 
-/** What a Refresh or a reconcile answers: the `rev` it ran at and the entries it left changed, in order. */
+/** What a reconcile answers: the `rev` it ran at and the entries it left changed, in order. */
 interface FrameReply {
   rev: number
   upserts: SteamGameInfo[]
@@ -239,13 +238,6 @@ interface FrameReply {
 }
 
 const revField = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-
-const refreshReply = z.strictObject({
-  rev: revField,
-  upserts: z.array(steamGameInfoSchema),
-  removed: z.array(z.string()),
-  needsReconcile: z.array(z.string())
-})
 
 const reconcileReply = z.strictObject({
   rev: revField,
@@ -257,7 +249,7 @@ const reconcileReply = z.strictObject({
 })
 
 /**
- * The call a Refresh or a reconcile makes: `callAndApply` for a reply that carries entries. The answer is validated
+ * The call a reconcile makes: `callAndApply` for a reply that carries entries. The answer is validated
  * against `schema` and applied to the mirror as one frame before it is returned; one that does not match is logged by
  * channel and not applied (the owner's own frame for the same op fills the mirror anyway).
  */
@@ -268,8 +260,7 @@ async function callAndApplyFrame<
   deps: ShimDeps,
   channel: C,
   args: RustInvokeArgsOf<C>,
-  schema: z.ZodType<R>,
-  syncedAt?: number
+  schema: z.ZodType<R>
 ): Promise<R | null> {
   const answer = await deps.requestRustInvoke(channel, args)
   const parsed = schema.safeParse(answer)
@@ -285,31 +276,9 @@ async function callAndApplyFrame<
     rev: reply.rev,
     full: false,
     upserts: reply.upserts,
-    removed: reply.removed ?? [],
-    ...(syncedAt !== undefined ? { syncedAt } : {})
+    removed: reply.removed ?? []
   })
   return reply
-}
-
-/**
- * One Refresh result (`steamcm_refresh`'s games, at most 20000) and the time it finished. The owner merges by field
- * group: an entry it holds takes only the Refresh's owner_meta keys, so an install, an uninstall or an install start
- * that landed during the call (up to 150 s) cannot be reverted (79-REVIEW WR-01 and WR-04), and nothing here has to
- * overlay live install state. AppIds the owner did not hold arrive with install fields read from a snapshot: they are
- * returned for one reconcile pass.
- */
-export async function steamlibApplyRefresh(
-  deps: ShimDeps,
-  input: { entries: SteamGameInfo[]; syncedAtMs: number }
-): Promise<{ needsReconcile: string[] }> {
-  const reply = await callAndApplyFrame(
-    deps,
-    RUST_STEAMLIB_APPLY_REFRESH,
-    [input],
-    refreshReply,
-    input.syncedAtMs
-  )
-  return { needsReconcile: reply?.needsReconcile ?? [] }
 }
 
 /** What a reconcile is for (`gamelib-steamlib` `ReconcileMode`). */

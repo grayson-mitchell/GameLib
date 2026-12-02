@@ -44,11 +44,10 @@ type SteamsvcAcquireGrant = {
   licenses: SteamCmLicense[] | null
 }
 
-/** The refusal reply: `refusal` is absent when Rust named none, `logonFailure` only on a `logon-rejected`. */
+/** The refusal reply: `refusal` is absent when Rust named none. Rust also names the failure of a `logon-rejected`, which nothing in TS reads. */
 type SteamsvcAcquireRefusal = {
   ok: false
   refusal?: AuthSessionRefusal
-  logonFailure?: { kind: string; eresult?: number | null }
 }
 
 /** What `steamsvc_session_acquire` answers (and `steamsvc_session_acquire_open`, whose refusal carries nothing). */

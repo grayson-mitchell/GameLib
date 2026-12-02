@@ -91,14 +91,6 @@ const steamTestDeps = createTestManagerDeps({
 // The boot-owned Steam library state the code under test reads (D-66.3-13): one instance per file.
 const library = steamLibraryTestHandle(steamTestDeps.steamSession.libraryState)
 
-// The boot-owned auth-unlock latches the manager under test reads (D-66.3-13): one instance for this file.
-const noteRefreshTrigger = (
-  runner: string | null | undefined,
-  origin?: string | null
-) => steamTestDeps.steamSession.authTrigger.noteRefreshTrigger(runner, origin)
-const resetSteamAuthTrigger = () =>
-  steamTestDeps.steamSession.authTrigger.resetSteamAuthTrigger()
-
 // ── Logger mock (factory form — prevents transitive fs-extra native crash) ───
 // steam/games.ts imports the shared shortcuts module, whose import graph does not load under
 // this file's mocks (quick 261026-c7r).
@@ -270,13 +262,6 @@ describe('SteamLibraryManager', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     manager = new SteamLibraryManager(steamTestDeps)
-    // Phase 54: refresh() logs on only for a granted (explicit) Refresh. This
-    // suite tests refresh()'s BEHAVIOR, so arm the one-shot grant the way the
-    // IPC handler does; the grant is consumed by the first refresh() call, so
-    // tests that refresh twice re-arm it. The grant gate itself has its own
-    // describe below and the structural launch test.
-    resetSteamAuthTrigger()
-    noteRefreshTrigger('steam', 'action-icons-refresh-button')
     // Default lease: the client the test installed via steamUser.getClient().
     leaseRelease = jest.fn()
     jest.mocked(steamUser.acquireOpenAuthenticated).mockResolvedValue(null)

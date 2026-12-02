@@ -164,7 +164,11 @@ async function handleRefreshLibrary(
   // all-runners, and the null/undefined JSON-transport cases documented above)
   // records its trigger the same way main.ts's own handler does.
   const rawOrigin = args[1] as string | undefined | null
-  deps.steamSession.authTrigger.noteRefreshTrigger(rawRunner, rawOrigin)
+  // 90-18 (D-10, Pitfall 2): the trigger and its one-shot logon grant are Rust's. The arm is AWAITED before the
+  // fan-out, so a grant armed by this dispatch exists before the Rust Refresh it triggers starts, is consumed by that
+  // Refresh and by no other; Rust arms nothing for a named non-Steam runner (T-d61-03). `null` and `undefined` are
+  // passed as the renderer sent them: the shim turns both into the `null` the wire carries.
+  await deps.steamSession.authTrigger.noteRefreshTrigger(rawRunner, rawOrigin)
 
   // Single-runner branch — reproduces main.ts:1051-1053's
   // `library !== undefined && library !== 'all'` gate, extended to also

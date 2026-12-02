@@ -1,5 +1,5 @@
 /**
- * The Refresh, enrichment and reconcile shims (Phase 89-17, D-10, D-13): each is typed calls to the owner, a reply is in
+ * The enrichment and reconcile shims (Phase 89-17, D-10, D-13; the Refresh apply shim left in 90-18): each is typed calls to the owner, a reply is in
  * the mirror before the promise resolves, and what Rust does with the entries is pinned by the owner's goldens, not here.
  * What lives here is what the TS adds: the roots and the bridge allowlist it gathers, the grouping of titles by the
  * bridge bottle that can hold them, the merge of several calls, and the boot bound.
@@ -7,7 +7,6 @@
 import type { SteamGameInfo } from 'common/types/steam'
 import {
   RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_APPLY_REFRESH,
   RUST_STEAMLIB_RECONCILE
 } from 'common/types/sidecarTransport'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
@@ -20,11 +19,7 @@ import * as environment from 'backend/constants/environment'
 import * as bridgeBottle from '../../bridgeBottle'
 import { bridgeAllowlist } from '../../bridge/allowlist'
 import * as installRoot from '../../library/installRoot'
-import {
-  steamlibApplyEnrichment,
-  steamlibApplyRefresh,
-  steamlibReconcile
-} from '../libraryShims'
+import { steamlibApplyEnrichment, steamlibReconcile } from '../libraryShims'
 
 const game = (appId: string, over: Partial<SteamGameInfo> = {}) =>
   steamGameInfoFixture({ app_name: appId, title: `Game ${appId}`, ...over })
@@ -52,15 +47,12 @@ const reconcileReply = (over: Record<string, unknown> = {}) => ({
   ...over
 })
 
-let logWarning: jest.SpyInstance
 let isMac: jest.ReplaceProperty<boolean>
 let listReadyBridgeBottleNames: jest.SpyInstance
 let getBridgeBottleSteamappsRoot: jest.SpyInstance
 
 beforeEach(() => {
-  logWarning = jest
-    .spyOn(logger, 'logWarning')
-    .mockImplementation(() => undefined)
+  jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
   isMac = jest.replaceProperty(environment, 'isMac', false)
   listReadyBridgeBottleNames = jest
     .spyOn(bridgeBottle, 'listReadyBridgeBottleNames')
@@ -99,59 +91,6 @@ describe('steamlibApplyEnrichment', () => {
     ])
     expect(answered).toEqual(merged)
     expect(mirror.get('10')).toEqual(merged)
-  })
-})
-
-describe('steamlibApplyRefresh', () => {
-  test('applies the reply as one frame: upserts in, removed out, the sync time kept', async () => {
-    const { fake, mirror, deps } = setup(['stale', '1'])
-    fake.reply(RUST_STEAMLIB_APPLY_REFRESH, () => ({
-      rev: nextSteamLibraryTestRev(),
-      upserts: [game('1', { title: 'Renamed' }), game('2')],
-      removed: ['stale'],
-      needsReconcile: ['2']
-    }))
-
-    const out = await steamlibApplyRefresh(deps, {
-      entries: [game('1'), game('2')],
-      syncedAtMs: 1234
-    })
-
-    expect(out).toEqual({ needsReconcile: ['2'] })
-    expect(mirror.get('stale')).toBeUndefined()
-    expect(mirror.get('1')?.title).toBe('Renamed')
-    expect(mirror.has('2')).toBe(true)
-    expect(mirror.syncedAt()).toBe(1234)
-    expect(fake.calls[0]?.args).toEqual([
-      { entries: [game('1'), game('2')], syncedAtMs: 1234 }
-    ])
-  })
-
-  test('a reply that is not a Refresh answer is logged and applied to nothing', async () => {
-    const { fake, mirror, deps } = setup(['1'])
-    fake.reply(RUST_STEAMLIB_APPLY_REFRESH, () => ({ rev: 1, nope: true }))
-
-    const out = await steamlibApplyRefresh(deps, {
-      entries: [],
-      syncedAtMs: 1
-    })
-
-    expect(out).toEqual({ needsReconcile: [] })
-    expect(mirror.has('1')).toBe(true)
-    expect(logWarning).toHaveBeenCalledWith(
-      expect.stringContaining(RUST_STEAMLIB_APPLY_REFRESH),
-      expect.anything()
-    )
-  })
-
-  test('a rejection from the owner propagates', async () => {
-    const { fake, deps } = setup()
-    fake.reply(RUST_STEAMLIB_APPLY_REFRESH, () =>
-      Promise.reject(new Error('refused'))
-    )
-    await expect(
-      steamlibApplyRefresh(deps, { entries: [], syncedAtMs: 1 })
-    ).rejects.toThrow('refused')
   })
 })
 

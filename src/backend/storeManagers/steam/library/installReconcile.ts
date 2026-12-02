@@ -48,7 +48,7 @@ export async function verifyFlippedNative(
  * check for the native installs it flipped. Never rejects: a failed pass says nothing about what is installed, and the
  * next focus retries (WR-01 of the 75 review).
  */
-export async function reconcileInstallState(
+async function reconcileInstallState(
   deps: ManagerDeps,
   mode: 'focus' | 'restoreLocal'
 ): Promise<void> {

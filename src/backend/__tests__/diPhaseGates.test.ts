@@ -356,7 +356,6 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/online_monitor.ts',
     'src/backend/sidecar/processGuards.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
-    'src/backend/storeManagers/steam/authTrigger.ts',
     'src/backend/storeManagers/steam/state.ts',
     'src/backend/storeManagers/steam/bridge/helperRegistry.ts',
     'src/backend/storeManagers/steam/bridge/shimCoverage.ts',
@@ -406,7 +405,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 20 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 19 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -416,7 +415,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // Phase 87 Plan 56c (D-06): 24 -> 23. engine/engineState.ts was deleted with the engine directory.
     // Phase 90 Plan 17: 23 -> 20. storeManagers/steam/user.ts, userSignInState.ts and anonymousClient.ts were deleted (the
     // session and the sign-in are Rust's; the shim holds the leases and the PICS source is session/anonPics.ts).
-    expect(OWNED_66_3).toHaveLength(20)
+    // Phase 90 Plan 18: 20 -> 19. storeManagers/steam/authTrigger.ts was deleted (the gate and the grant are Rust's;
+    // the slot is session/authTriggerShim.ts, which holds no state).
+    expect(OWNED_66_3).toHaveLength(19)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',

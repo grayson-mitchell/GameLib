@@ -143,10 +143,8 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
 // (mocked) client. ─────────────────────────────────────────────────────────
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import { defined } from 'backend/testUtils/indexed'
 import {
   answerLaunchFlights,
-  answerPollStatus,
   bootFresh,
   writeInvoke
 } from './helpers/sidecarHarness'
@@ -156,7 +154,7 @@ import { createTestAnonymousClient } from 'backend/testUtils/testAnonymousClient
 // handles the cases configure or inspect are rebound from that registry in
 // freshRegistry() (run before each case, ahead of any mock configuration), and
 // boot() then boots without a second reset.
-let mockLeaseOk: typeof import('../../storeManagers/steam/__tests__/depotLeaseMocks').mockLeaseOk
+let createTestSteamSession: typeof import('backend/testUtils/testSteamSession').createTestSteamSession
 let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
 
 function freshRegistry(): void {
@@ -164,16 +162,26 @@ function freshRegistry(): void {
   testRoot = createTestStoreRoot()
   /* eslint-disable @typescript-eslint/no-require-imports */
   require('../bootstrap')
-  ;({
-    mockLeaseOk
-  } = require('../../storeManagers/steam/__tests__/depotLeaseMocks'))
+  ;({ createTestSteamSession } = require('backend/testUtils/testSteamSession'))
   ;({ getSteamLibraries } = require('backend/utils'))
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
 
-// The anonymous CM client is the inert fake (resolves null, no CM connection): capture falls
-// back to the held (mocked) client.
+// The anonymous CM client is the inert fake (resolves null, no CM connection). The Steam auth trigger is the test
+// session's (its `steamsvc_note_*` calls answer `{}`): the boot's own trigger shim sends them over the real transport,
+// where nothing answers, and the refreshLibrary dispatch awaits the arm (90-18). Test 1 boots the real one.
 const boot = () =>
+  bootFresh({
+    reuseRegistry: true,
+    services: {
+      storeRoot: testRoot,
+      anonymousClient: createTestAnonymousClient(),
+      steamSession: createTestSteamSession()
+    }
+  })
+
+/** The boot with the production auth-trigger shim, whose `steamsvc_note_*` calls are frames the test answers. */
+const bootRealTrigger = () =>
   bootFresh({
     reuseRegistry: true,
     services: {
@@ -208,145 +216,63 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     jest.mocked(getSteamLibraries).mockResolvedValue([])
   })
 
-  // Test 1 (read flow): dispatching a `refreshLibrary` invoke frame through
-  // the RPC server, with steam-user's owned-apps path stubbed to return >=1
-  // app, produces >=1 `pushGameToLibrary` SidecarNotification carrying a
-  // steam GameInfo.
+  // Test 1 (read flow): a `refreshLibrary` invoke arms the Steam trigger in Rust, and only then does the Steam Refresh
+  // run, as ONE `steamsvc_refresh` call (90-18, D-10, P-02). The sidecar no longer reads the owned set, applies it or
+  // pushes games itself: the Refresh, the library apply and the status frames are Rust's.
   //
-  // GAP CYCLE 4 (34.5-33): an empty args array now means "all" (the same
-  // semantics `main.ts:1051` always had) rather than the old stub's
-  // unconditional Steam-only call — every OTHER manager in
-  // `libraryManagerMap` (gog/legendary/nile/sideload) also has its real
-  // `refresh()` invoked here, unmocked. This is safe and fast: each of those
-  // managers' `refresh()` self-gates on `isLoggedIn()`/`existsSync()` checks
-  // against this suite's disposable tmp home directory (see the module
-  // docstring's `os` mock) and returns near-instantly with no games and no
-  // network call, so the Steam assertions below are unaffected — constrains
-  // the environment rather than weakening the assertion, per this plan's own
-  // instruction.
-  it('Test 1 (read flow): refreshLibrary invoke hands the Refresh result to the Rust library owner as one steamlib_apply_refresh call', async () => {
-    // Phase 54 (54-04): a granted refresh takes an authenticated lease via
-    // acquireAuthenticated() instead of calling ensureConnected().
-    mockLeaseOk(mockSteamUser)
-    // 79-41: Refresh is Rust-only, so the held client is a Rust lease and the owned set comes back in
-    // the steamcm_refresh reply, which this test answers on the sidecar's rustInvoke channel.
-    const {
-      createRustCmClient
-    } = require('../../storeManagers/steam/cm/RustCmClient') // eslint-disable-line @typescript-eslint/no-require-imports
-    const fakeClient = createRustCmClient(
-      { requestRustInvoke: jest.fn() } as never,
-      { leaseId: 7, steamId: '76561198000000001', licenses: [] }
-    )
-
-    jest.mocked(mockSteamUser.getClient).mockReturnValue(fakeClient)
-
-    const { input, frames } = boot()
-    // quick-260817-d61: the Steam keyring deferral gate defers an automatic
-    // ('startup'-shaped, no origin) refresh — this test proves the READ FLOW
-    // mechanics (a refreshLibrary invoke reaches the real steam-user path and
-    // pushes a notification), so it must dispatch with a DELIBERATE origin,
-    // the same shape a real Refresh-button click sends
-    // (`action-icons-refresh-button` -> `noteRefreshTrigger` -> `user-refresh`,
-    // an allowlisted deliberate trigger). An empty args array would otherwise
-    // be classified as an unattended startup call and correctly deferred —
-    // that deferral is exercised by its own dedicated suite
-    // (steamStartupKeyringDeferral.test.ts), not this one.
+  // GAP CYCLE 4 (34.5-33): an empty args array means "all", so every OTHER manager in `libraryManagerMap`
+  // (gog/legendary/nile/sideload) also has its real `refresh()` invoked here, unmocked. That is safe and fast: each
+  // self-gates on `isLoggedIn()`/`existsSync()` checks against this suite's disposable tmp home directory (see the
+  // module docstring's `os` mock) and returns near-instantly with no games and no network call.
+  it('Test 1 (read flow): refreshLibrary awaits the trigger arm, then the Steam Refresh is one steamsvc_refresh call and the sidecar applies nothing itself', async () => {
+    const { input, frames } = bootRealTrigger()
+    // A DELIBERATE origin, the shape a real Refresh-button click sends; an empty args array would be an unattended
+    // startup call, which Rust defers (golden/trigger).
     writeInvoke(input, 'read-1', 'refreshLibrary', [
       undefined,
       'action-icons-refresh-button'
     ])
     await flush()
-    // Polls run in Rust (80-26): the install-state reconcile asks for the poll registry before the
-    // refresh reaches steamcm_refresh, so answer that status read with an empty registry.
-    answerPollStatus(input, frames)
+
+    const rustFrame = (channel: string) =>
+      frames.find(
+        (frame) => frame.kind === 'rustInvoke' && frame.channel === channel
+      )
+    const answer = (id: unknown, result: unknown) =>
+      input.write(`${JSON.stringify({ id, ok: true, result })}\n`)
+
+    // The arm is sent with the renderer's origin and the `null` the wire carries for an absent runner, and the
+    // Refresh does not start before Rust has answered it.
+    const arm = rustFrame('steamsvc_note_refresh_trigger')
+    expect(arm?.args).toEqual([
+      { runner: null, origin: 'action-icons-refresh-button' }
+    ])
+    expect(rustFrame('steamsvc_refresh')).toBeUndefined()
+    answer(arm?.id, {})
     await flush()
-    const refreshCall = frames.find(
-      (frame) =>
-        frame.kind === 'rustInvoke' && frame.channel === 'steamcm_refresh'
-    )
+
+    const refreshCall = rustFrame('steamsvc_refresh')
     expect(refreshCall).toBeDefined()
-    input.write(
-      `${JSON.stringify({
-        id: refreshCall?.id,
-        ok: true,
-        result: {
-          ok: true,
-          result: {
-            games: [
-              {
-                runner: 'steam',
-                app_name: '999001',
-                title: 'Skeleton Test Game',
-                art_cover: '',
-                art_square: '',
-                is_installed: false,
-                install: {},
-                extra: { reqs: [] },
-                canRunOffline: true,
-                installable: true
-              }
-            ],
-            metadataUpdates: {},
-            ownedCount: 1,
-            demoCount: 0,
-            demosFailed: false,
-            capture: {
-              platforms: { scoped: 0, captured: 0, skipped: 0, failed: false },
-              metacritic: { scoped: 0, captured: 0, skipped: 0, failed: false },
-              anonCount: 0,
-              heldCount: 0
-            },
-            enrich: {
-              attempted: 0,
-              enriched: 0,
-              delisted: 0,
-              failed: 0,
-              rateLimited: false,
-              budgetHit: false,
-              notReached: []
-            },
-            source: 'cm'
-          }
-        }
-      })}\n`
-    )
-    await flush()
-    // Phase 89 (D-10): the Refresh result goes to the Rust library owner in one call, and the owner pushes the
-    // entries; the sidecar no longer writes the library or pushes a game itself.
-    const applyCall = frames.find(
-      (frame) =>
-        frame.kind === 'rustInvoke' &&
-        frame.channel === 'steamlib_apply_refresh'
-    )
-    expect(applyCall).toBeDefined()
-    const sent = defined(
-      (
-        defined(applyCall, 'apply call').args as Array<{
-          entries: Array<{ app_name: string; runner: string }>
-          syncedAtMs: number
-        }>
-      )[0],
-      'apply args'
-    )
-    expect(sent.entries).toHaveLength(1)
-    expect(sent.entries[0]).toMatchObject({
-      runner: 'steam',
-      app_name: '999001'
+    expect(refreshCall?.args).toEqual([
+      {
+        roots: { steamRoot: expect.any(String), bottleSteamappsRoot: null },
+        inFlight: []
+      }
+    ])
+    answer(refreshCall?.id, {
+      exec: { stdout: '1 games synced', stderr: '' },
+      bridgeAppIds: []
     })
-    expect(sent.syncedAtMs).toEqual(expect.any(Number))
-    input.write(
-      `${JSON.stringify({
-        id: applyCall?.id,
-        ok: true,
-        result: {
-          rev: 1,
-          upserts: sent.entries,
-          removed: [],
-          needsReconcile: []
-        }
-      })}\n`
-    )
     await flush()
+
+    // Nothing the TypeScript Refresh did is left: no CM refresh, no owner apply, no game push from the sidecar.
+    for (const gone of [
+      'steamcm_refresh',
+      'steamlib_apply_refresh',
+      'steamcm_session_acquire'
+    ]) {
+      expect(rustFrame(gone)).toBeUndefined()
+    }
     expect(
       frames.some(
         (frame) =>
@@ -354,9 +280,10 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
           frame.channel === 'pushGameToLibrary'
       )
     ).toBe(false)
-
-    const response = frames.find((frame) => frame.id === 'read-1')
-    expect(response).toMatchObject({ id: 'read-1', ok: true })
+    expect(frames.find((frame) => frame.id === 'read-1')).toMatchObject({
+      id: 'read-1',
+      ok: true
+    })
   })
 
   // Test 2 (action flow): dispatching a `launch` invoke frame for a

@@ -144,38 +144,6 @@ interface SteamCmPersonasResult {
   personas: Record<string, { player_name?: string } & Record<string, unknown>>
 }
 
-interface SteamCmCaptureSummary {
-  scoped: number
-  captured: number
-  skipped: number
-  failed: boolean
-}
-
-/** `steamcm_refresh` result: the finished library and every changed metadata entry. */
-export interface RefreshResult {
-  games: SteamGameInfo[]
-  metadataUpdates: Record<string, SteamMetadataCacheEntry>
-  ownedCount: number
-  demoCount: number
-  demosFailed: boolean
-  capture: {
-    platforms: SteamCmCaptureSummary
-    metacritic: SteamCmCaptureSummary
-    anonCount: number
-    heldCount: number
-  }
-  enrich: {
-    attempted: number
-    enriched: number
-    delisted: number
-    failed: number
-    rateLimited: boolean
-    budgetHit: boolean
-    notReached: string[]
-  }
-  source: 'cm' | 'macSteam'
-}
-
 /** `steamcm_store_enrich` result; `entry`/`game` are absent for `noData`. */
 interface StoreEnrichResult {
   kind: 'delisted' | 'enriched' | 'noData'
@@ -206,7 +174,8 @@ interface SteamCmResultMap {
   steamcm_personas: SteamCmPersonasResult
   steamcm_product_info: SteamCmProductInfoResult
   steamcm_redeem_key: SteamCmRedeemResult
-  steamcm_refresh: RefreshResult
+  // The Refresh is `gamelib-steamsvc`'s (`steamsvc_refresh`, 90-18): nothing in TS reads a `steamcm_refresh` result.
+  steamcm_refresh: unknown
   steamcm_store_appdetails: StoreDetails
   steamcm_store_enrich: StoreEnrichResult
 }

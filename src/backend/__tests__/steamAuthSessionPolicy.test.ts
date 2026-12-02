@@ -66,7 +66,6 @@ const SESSION_SHIM = `${S}session/sessionShim.ts`
 
 const ACQUIRE_AUTH_ALLOW = [
   SESSION_SHIM,
-  `${S}library/refresh.ts`,
   // depot/plan.ts keeps only withPlanBuildRetry's reconnect lease. depot/outcome.ts left this
   // list in 73-19: it delegates to depotRust/ and holds no lease of its own.
   `${S}depot/plan.ts`,
@@ -91,7 +90,8 @@ const ACQUIRE_AUTH_ALLOW = [
 ]
 const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
-  `${S}library/refresh.ts`,
+  // 90-18: the bridge launch-target backfill after a Refresh leases the session the Refresh left open (P-03).
+  `${S}session/refreshShim.ts`,
   `${S}depot/sharedRedist.ts`,
   `${S}installLocation.ts`,
   `${S}bridge/launchTarget.ts`,
@@ -103,7 +103,7 @@ const LAUNCH_PATH = [
   `${S}bridge/launchTarget.ts`,
   `${S}platformCapture.ts`,
   ANON,
-  `${S}authTrigger.ts`
+  `${S}session/authTriggerShim.ts`
 ]
 
 function toRepoRel(abs: string): string {

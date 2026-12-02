@@ -383,3 +383,131 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     }
   )
 })
+
+// 90-18 (D-10, Pitfall 2, T-90-55, T-d61-03): the refreshLibrary dispatch ARMS the Steam trigger in Rust and awaits the
+// arm before the fan-out, so the one-shot grant it arms exists before the Rust Refresh it triggers starts. Which runner
+// may arm, and which origin grants a logon, is Rust's (`golden/trigger`); what is pinned here is that EVERY dispatch
+// shape reaches the arm, with the renderer's raw values, and that no manager's refresh() starts before it settles.
+describe('sidecar Steam flows — refreshLibrary arms the trigger before the fan-out (90-18)', () => {
+  type Arm = { runner: unknown; origin: unknown }
+  let arms: Arm[]
+  /** Settles every arm still pending, in the order they were sent. */
+  let settleArms: () => void
+
+  /** A boot whose auth-trigger slot sends its `steamsvc_note_*` calls to a recorder that settles only on demand. */
+  function bootArming() {
+    arms = []
+    const pending: Array<() => void> = []
+    settleArms = () => {
+      for (const settle of pending.splice(0)) settle()
+    }
+    const { createTestSteamSession } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
+    const session = createTestSteamSession({
+      requestRustInvoke: ((channel: string, args: unknown[]) => {
+        if (channel === 'steamsvc_note_refresh_trigger') {
+          arms.push(args[0] as Arm)
+          return new Promise((resolve) => pending.push(() => resolve({})))
+        }
+        return Promise.resolve({})
+      }) as never
+    })
+    return bootFresh({
+      reuseRegistry: true,
+      services: { storeRoot: testRoot, steamSession: session }
+    })
+  }
+
+  beforeEach(() => {
+    freshRegistry()
+    jest.mocked(getSteamLibraries).mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it.each([
+    {
+      label: 'a Steam runner and a deliberate origin',
+      args: ['steam', 'action-icons-refresh-button'],
+      sent: { runner: 'steam', origin: 'action-icons-refresh-button' }
+    },
+    {
+      label: 'all runners',
+      args: ['all', 'login-success'],
+      sent: { runner: 'all', origin: 'login-success' }
+    },
+    {
+      label: 'no runner, the mount-time call as a Tauri transport sends it',
+      args: [null],
+      sent: { runner: null, origin: null }
+    },
+    {
+      label: 'a named non-Steam runner (Rust arms nothing for it)',
+      args: ['gog', 'login-success'],
+      sent: { runner: 'gog', origin: 'login-success' }
+    },
+    {
+      label: 'a named runner and no origin',
+      args: ['legendary'],
+      sent: { runner: 'legendary', origin: null }
+    }
+  ])(
+    'a dispatch with $label sends one arm, and no manager refreshes before it settles',
+    async ({ args, sent }) => {
+      const { input, frames, services } = bootArming()
+      const spies = Object.values(services.managers.library).map((manager) =>
+        jest
+          .spyOn(manager, 'refresh')
+          .mockResolvedValue({ stdout: '', stderr: '' })
+      )
+
+      writeInvoke(input, 'arm-1', 'refreshLibrary', args)
+      await flush()
+
+      expect(arms).toEqual([sent])
+      spies.forEach((spy) => expect(spy).not.toHaveBeenCalled())
+      expect(frames.find((f) => f.id === 'arm-1')).toBeUndefined()
+
+      settleArms()
+      await flush()
+
+      expect(spies.filter((spy) => spy.mock.calls.length > 0)).toHaveLength(
+        args[0] === null || args[0] === 'all' ? spies.length : 1
+      )
+      expect(frames.find((f) => f.id === 'arm-1')).toMatchObject({
+        id: 'arm-1',
+        ok: true
+      })
+    }
+  )
+
+  it('an arm that fails never fails the refresh: the managers still run', async () => {
+    arms = []
+    const { createTestSteamSession } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
+    const session = createTestSteamSession({
+      requestRustInvoke: (() =>
+        Promise.reject(new Error('arm refused'))) as never
+    })
+    const { input, frames, services } = bootFresh({
+      reuseRegistry: true,
+      services: { storeRoot: testRoot, steamSession: session }
+    })
+    const spy = jest
+      .spyOn(services.managers.library.gog, 'refresh')
+      .mockResolvedValue({ stdout: '', stderr: '' })
+
+    writeInvoke(input, 'arm-fail-1', 'refreshLibrary', ['gog'])
+    await flush()
+
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(frames.find((f) => f.id === 'arm-fail-1')).toMatchObject({
+      id: 'arm-fail-1',
+      ok: true
+    })
+  })
+})

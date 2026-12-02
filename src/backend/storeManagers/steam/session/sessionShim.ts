@@ -38,9 +38,6 @@ import {
  * socket or child, nothing at load, and a release is fire-and-forget over the existing transport.
  */
 
-/** The credential refusal the last acquire ended with, as the Rust CM reported it: a kind and an `eresult`. */
-type SteamLogonFailure = { message: string; eresult?: number }
-
 export interface SteamSessionShim {
   /** Leases the authenticated session, opening it when it is not open. One `steamsvc_session_acquire`. */
   acquireAuthenticated(
@@ -52,8 +49,6 @@ export interface SteamSessionShim {
   ): Promise<OpenAuthenticatedLease | null>
   /** The live client over the latest held lease, or null when none is held. */
   getClient(): SteamCmClient | null
-  /** The credential refusal the last acquire ended with, or null. */
-  getLogonFailure(): SteamLogonFailure | null
   /** configStore `userData.steamId` when it is a numeric SteamID64 string. */
   getPersistedSteamId64(): string | undefined
   /** The config mirror's `isLoggedIn`. */
@@ -104,15 +99,9 @@ function parseAcquireReply(raw: unknown): SteamsvcAcquireReply {
     }
   }
   const refusal = isRefusal(r.refusal) ? r.refusal : undefined
-  const f = r.logonFailure as { kind?: unknown } | null | undefined
-  const failure =
-    typeof f === 'object' && f !== null && typeof f.kind === 'string'
-      ? (f as { kind: string; eresult?: number | null })
-      : undefined
   return {
     ok: false,
-    ...(refusal ? { refusal } : {}),
-    ...(failure ? { logonFailure: failure } : {})
+    ...(refusal ? { refusal } : {})
   }
 }
 
@@ -125,8 +114,6 @@ export function createSteamSessionShim(
   const { rustInvoke, stores } = deps
   // Leases held on the Rust CM session, keyed by lease id, in acquisition order. getClient() answers from here.
   const leases = new Map<number, SteamCmClient>()
-  // The last acquire refusal's logon failure; cleared by the next acquire.
-  let logonFailure: SteamLogonFailure | null = null
 
   const latestLease = (): SteamCmClient | null => {
     let last: SteamCmClient | null = null
@@ -169,7 +156,6 @@ export function createSteamSessionShim(
 
   return {
     async acquireAuthenticated(opts) {
-      logonFailure = null
       let reply: SteamsvcAcquireReply
       try {
         reply = parseAcquireReply(
@@ -184,14 +170,6 @@ export function createSteamSessionShim(
       }
       if (!reply.ok) {
         const refusal = reply.refusal ?? 'client-not-ready'
-        if (refusal === 'logon-rejected' && reply.logonFailure) {
-          logonFailure = {
-            message: reply.logonFailure.kind,
-            ...(typeof reply.logonFailure.eresult === 'number'
-              ? { eresult: reply.logonFailure.eresult }
-              : {})
-          }
-        }
         return { ok: false, reason: refusal }
       }
       return {
@@ -220,8 +198,6 @@ export function createSteamSessionShim(
     },
 
     getClient: () => (leases.size > 0 ? live : null),
-
-    getLogonFailure: () => logonFailure,
 
     getPersistedSteamId64() {
       const steamId =

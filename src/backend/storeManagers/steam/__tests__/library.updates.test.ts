@@ -21,10 +21,7 @@ jest.mock('../updateDetection', () => ({
 }))
 jest.mock('../games', () => ({ __esModule: true, default: jest.fn() }))
 jest.mock('../library/acfState', () => ({ scanDownloadingAppIds: jest.fn() }))
-jest.mock('../library/refresh', () => ({
-  refresh: jest.fn(),
-  refreshInstallState: jest.fn()
-}))
+jest.mock('../session/refreshShim', () => ({ refreshThroughRust: jest.fn() }))
 jest.mock('../../../dialog/dialog', () => ({ notify: jest.fn() }))
 
 const detect = detectSteamUpdates as jest.Mock
