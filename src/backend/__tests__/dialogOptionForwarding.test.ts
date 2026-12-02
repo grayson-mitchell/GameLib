@@ -331,7 +331,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_KNOWNFIX_APPLY_REGISTRY',
       'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV'
     ]
-    for (const channel of KNOWNFIX) {
+    // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
+    const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
+    for (const channel of [...KNOWNFIX, ...STEAMSVC]) {
       expect(members).not.toContain(channel)
     }
     const long = code.match(/const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/)
@@ -340,7 +342,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .split(',')
       .map((entry) => entry.trim())
       .filter(Boolean)
-    expect(new Set(longMembers)).toEqual(new Set(KNOWNFIX))
+    expect(new Set(longMembers)).toEqual(new Set([...KNOWNFIX, ...STEAMSVC]))
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })
 

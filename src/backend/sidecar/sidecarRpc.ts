@@ -360,12 +360,14 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * but the shell's thread, argument decode and reply frame sit outside that bound, so a lost reply would hang
  * the launch with no log line. Ten minutes comfortably exceeds the worst case in Rust (120 s plus several 15 s
  * helpers) and still ends a lost reply with a named rejection, which the settle helpers turn into a warning.
+ *
+ * Phase 90 (P-08) adds `steamsvc_session_acquire` and `steamsvc_refresh`: an acquire opens a CM logon (and may wait on a
+ * Keychain read, which the shell bounds itself) and a Refresh runs the whole library sync. Both outlast the generic cap,
+ * and neither is human-gated, so each gets the same finite ceiling instead of the generic 60 s or no bound at all.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  // Phase 90 (P-08): an acquire opens a CM logon (and may wait on a Keychain prompt, itself bounded in Rust) and a Refresh
-  // runs the whole library sync; both outlast the generic cap, and neither is unbounded.
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_REFRESH
 ]

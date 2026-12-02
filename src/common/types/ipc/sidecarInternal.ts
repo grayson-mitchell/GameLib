@@ -247,6 +247,19 @@ const steamMacArchVerdict = z.strictObject({
   appId: steamLibraryAppId,
   verdict: z.enum(['32', '64'])
 })
+// Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
+// the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. The sign-in probe owner is TS
+// until 94, so a listener applies it (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`). A `verdict` carries its
+// outcome and the others carry none. Keep in lockstep with `steamsvc_dispatch.rs` (`SIGN_IN_FRAME`, `sign_in_payload`).
+const steamSignInChanged = z
+  .strictObject({
+    kind: z.enum(['signedIn', 'signedOut', 'verdict']),
+    outcome: z.enum(['healthy', 'expired', 'unknown']).optional()
+  })
+  .refine(
+    ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
+    'a verdict carries an outcome, and no other kind does'
+  )
 /** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
 export const steamLibrarySnapshotReply = z.strictObject({
   rev: steamLibraryRev,
@@ -452,6 +465,8 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less (89-15, D-27): the adoption watch's state and the Mach-O arch verdict. Never renderer-reachable.
   steamAdoptionState: z.tuple([steamAdoptionState]),
   steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
+  // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
+  steamSignInChanged: z.tuple([steamSignInChanged]),
   // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
@@ -474,6 +489,7 @@ export const sidecarInternalCallers = {
   steamLibraryChanged: 'shell',
   steamAdoptionState: 'shell',
   steamMacArchVerdict: 'shell',
+  steamSignInChanged: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell'

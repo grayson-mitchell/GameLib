@@ -651,7 +651,12 @@ pub(crate) fn start_reader(
         sidecar_eof_teardown(
             &state.shutting_down,
             &state.eof_surfaced,
-            on_sidecar_eof_drop_steamcm,
+            || {
+                // `SteamUser.releaseForShutdown`'s parity (90-14, D-19): the sidecar is gone, so the Rust Steam
+                // services open no new session; then the steamcm close, which pays any owed go-online.
+                steamsvc_mark_shutting_down();
+                on_sidecar_eof_drop_steamcm();
+            },
             || state.reap_dead_sidecar_tree(),
             || show_dead_sidecar_dialog(&app, &state),
         );

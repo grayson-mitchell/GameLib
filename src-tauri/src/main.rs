@@ -972,6 +972,9 @@ fn handle_exit(
     single_instance_socket_path: Option<&std::path::Path>,
 ) {
     use gamelib_core::shutdown::{global, run_exit, Drain, ExitBudget, FinishContext};
+    // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
+    // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
+    steamsvc_mark_shutting_down();
     let drains: Vec<Drain> = vec![
         (
             "depot",
@@ -1975,11 +1978,15 @@ fn run_setup(
         launch_dispatch::start_readoption();
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
-        steamsvc_dispatch::install_steamsvc(
+        if steamsvc_dispatch::install_steamsvc(
             app.handle(),
             store_boot::host(),
             std::path::Path::new(&paths.user_data),
-        );
+        ) {
+            // The configure, the owed Mac Steam go-online and the legacy `refreshToken` removal, each bounded, on a
+            // thread of their own (D-19): setup does not wait for them.
+            steamsvc_dispatch::start_steamsvc_boot_jobs();
+        }
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.

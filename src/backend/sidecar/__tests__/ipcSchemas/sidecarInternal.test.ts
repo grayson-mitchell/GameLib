@@ -384,6 +384,26 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ appId: '220', verdict: '32', extra: 1 }]
     ]
   },
+  // 90-14 (P-10): a Steam sign-in change from the Rust services, ack-less; a verdict carries its outcome, no other kind does
+  steamSignInChanged: {
+    valid: [
+      [{ kind: 'signedIn' }],
+      [{ kind: 'signedOut' }],
+      [{ kind: 'verdict', outcome: 'healthy' }],
+      [{ kind: 'verdict', outcome: 'expired' }],
+      [{ kind: 'verdict', outcome: 'unknown' }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ kind: 'verdict' }],
+      [{ kind: 'signedIn', outcome: 'healthy' }],
+      [{ kind: 'verdict', outcome: 'maybe' }],
+      [{ kind: 'logout' }],
+      [{ kind: 'signedIn', extra: 1 }],
+      [{ kind: 'signedIn', refreshToken: 'x' }]
+    ]
+  },
   // 87-54: a Steam bridge launch's deadline fired in Rust with no game process seen
   engineDeadlineFired: {
     valid: [[{ key: '620', reason: 'no-game-process' }]],
@@ -542,7 +562,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the seventeen channels with the right kind and caller', () => {
+  it('registers the eighteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -557,6 +577,7 @@ describe('sidecarInternal schemas', () => {
       'steamLibraryChanged',
       'steamAdoptionState',
       'steamMacArchVerdict',
+      'steamSignInChanged',
       'engineDeadlineFired',
       'runnerOutput',
       'runnerSpawned'
@@ -576,6 +597,6 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(17)
+    ).toBe(18)
   })
 })

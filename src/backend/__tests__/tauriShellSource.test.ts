@@ -5733,6 +5733,36 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body).toContain('ExitBudget::DEFAULT')
   })
 
+  test('handle_exit marks the Steam services shutting down before the steamcm drain, adding no wait (Phase 90, D-19)', () => {
+    const code = loadMainRsCode()
+    const body = readTopLevelFnBody(code, 'handle_exit', 5)
+    const mark = body.indexOf('steamsvc_mark_shutting_down()')
+    const drains = body.indexOf('let drains')
+    const steamcm = body.indexOf('"steamcm"')
+    const cm = body.indexOf('steamcm_exit_shutdown(bound)')
+    expect(mark).toBeGreaterThan(-1)
+    // A flag set before any drain is built, so before the steamcm drain's closure and the call inside it.
+    expect(mark).toBeLessThan(drains)
+    expect(mark).toBeLessThan(steamcm)
+    expect(mark).toBeLessThan(cm)
+    // Exactly one call, no new drain named for it and no wait beside it.
+    expect(body.match(/steamsvc_mark_shutting_down\(\)/g)).toHaveLength(1)
+    expect(body).not.toContain('"steamsvc"')
+    expect(body.slice(mark, drains)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    const mark = src.indexOf('steamsvc_mark_shutting_down()', teardown)
+    const drop = src.indexOf('on_sidecar_eof_drop_steamcm()', teardown)
+    expect(teardown).toBeGreaterThan(-1)
+    expect(mark).toBeGreaterThan(teardown)
+    expect(drop).toBeGreaterThan(mark)
+  })
+
   test('handle_exit finishes with reaper disarm, wake-lock release, socket removal, the two exit lines and the writer flush last (D-13 as amended, D-21)', () => {
     const code = loadMainRsCode()
     const body = readTopLevelFnBody(code, 'handle_exit', 5)

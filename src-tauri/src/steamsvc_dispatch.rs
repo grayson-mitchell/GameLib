@@ -66,13 +66,31 @@ impl ConfigPort for ShellConfigPort {
     }
 }
 
-/// What the services tell the sign-in probe owner. Labels only: nothing here carries a token, an account name or
-/// a SteamID.
+/// The channel the sign-in changes reach the sidecar on (`sidecarInternal.ts`, `steamSignInChanged`): ack-less, labels only.
+const SIGN_IN_FRAME: &str = "steamSignInChanged";
+
+/// The frame payload of one change: `{kind: "signedIn" | "signedOut" | "verdict", outcome?}`. A label and, for a
+/// verdict, one of the three outcome words: nothing in it is a token, an account name or a SteamID (P-10, T-90-42).
+fn sign_in_payload(change: SignInChange) -> Value {
+    match change {
+        SignInChange::SignedIn => serde_json::json!({ "kind": "signedIn" }),
+        SignInChange::SignedOut => serde_json::json!({ "kind": "signedOut" }),
+        SignInChange::Verdict(outcome) => {
+            serde_json::json!({ "kind": "verdict", "outcome": outcome.as_str() })
+        }
+    }
+}
+
+/// What the services tell the sign-in probe owner. The owner is still TS until Phase 94, so the change goes to the
+/// sidecar as one ack-less frame (the 89 `oneWayFrames` shape: ordered, no retry); the sidecar's listener applies
+/// it. A frame sent while no sidecar exists is dropped, which costs a status push and never a state: the verdict is
+/// re-derived by the next probe. The Rust sign-in epoch has already fenced a stale verdict (P-10).
 pub(crate) struct ShellSignInSink;
 
 impl SignInSink for ShellSignInSink {
     fn changed(&self, change: SignInChange) {
         shell_eprintln!("[shell] steamsvc sign-in change: {}", sign_in_label(change));
+        engine_dispatch::send_frame_to_sidecar(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
     }
 }
 
@@ -217,7 +235,169 @@ impl OwnerPort for ShellOwnerPort {
     }
 }
 
-/// The spawner and downloader the client setup uses. Task 3 of 90-14 fills the helper spawn and the download.
+/// The label the guided install's helper children are registered under.
+const HELPER_LABEL: &str = "steam-client-setup";
+/// The launch returns when the user answers the UAC prompt (`Start-Process -Verb RunAs` without `-Wait`), so the
+/// bound is a person's: ten minutes, then the helper is killed and the install reports its failure.
+const HELPER_TIMEOUT: Duration = Duration::from_secs(600);
+/// How often a download reports its bytes.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(1);
+/// A connect or a stalled read waits at most this long.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// A redirect chain longer than this is refused.
+const MAX_REDIRECTS: usize = 5;
+
+/// What a finished helper run is as the crate sees it: its exit code, or a fixed category when it never ran to an
+/// end (the output text is never carried, it can name a path).
+fn helper_result(out: &gamelib_core::process::SpecOutput) -> Result<HelperExit, String> {
+    if out.timed_out {
+        Err("steamsvc:helper-timeout".to_string())
+    } else if out.cancelled {
+        Err("steamsvc:helper-cancelled".to_string())
+    } else if out.code.is_none() && out.signal.is_none() {
+        Err("steamsvc:helper-spawn-failed".to_string())
+    } else {
+        Ok(HelperExit { code: out.code })
+    }
+}
+
+/// The name a download writes under until it is complete; the final name only ever holds a whole file.
+fn part_path(dest: &Path) -> PathBuf {
+    let mut name = dest.file_name().unwrap_or_default().to_os_string();
+    name.push(".part");
+    dest.with_file_name(name)
+}
+
+/// Lets a progress report through at most once per interval (the first one always).
+struct Throttle {
+    interval: Duration,
+    last: Option<std::time::Instant>,
+}
+
+impl Throttle {
+    fn new(interval: Duration) -> Throttle {
+        Throttle {
+            interval,
+            last: None,
+        }
+    }
+
+    fn admit(&mut self, now: std::time::Instant) -> bool {
+        match self.last {
+            Some(last) if now.duration_since(last) < self.interval => false,
+            _ => {
+                self.last = Some(now);
+                true
+            }
+        }
+    }
+}
+
+/// Moves a finished `.part` file onto its final name, or removes it. A server that announced a length and sent a
+/// different number of bytes left a truncated installer, which must never be launched (the 90-09 todo).
+fn finish_download(
+    part: &Path,
+    dest: &Path,
+    received: u64,
+    total: Option<u64>,
+) -> Result<(), String> {
+    if total.is_some_and(|t| t != received) {
+        let _ = std::fs::remove_file(part);
+        return Err("download incomplete".to_string());
+    }
+    std::fs::rename(part, dest).map_err(|_| {
+        let _ = std::fs::remove_file(part);
+        "download could not be saved".to_string()
+    })
+}
+
+/// Streams `url` into `part`, reporting through `progress`. `Err` is a fixed category.
+async fn fetch_into(
+    url: &str,
+    part: &Path,
+    progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+    shutdown: &gamelib_core::shutdown::Shutdown,
+) -> Result<(u64, Option<u64>), String> {
+    use std::io::Write;
+    // https only, at every hop: a redirect to another scheme is stopped and answers a non-success status (T-90-44).
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.url().scheme() == "https" && attempt.previous().len() < MAX_REDIRECTS {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
+        .build()
+        .map_err(|_| "download could not start".to_string())?;
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| "download failed (network)".to_string())?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "download failed (status {})",
+            response.status().as_u16()
+        ));
+    }
+    let total = response.content_length();
+    let mut file =
+        std::fs::File::create(part).map_err(|_| "download could not be saved".to_string())?;
+    let mut received: u64 = 0;
+    let mut throttle = Throttle::new(PROGRESS_INTERVAL);
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "download failed (network)".to_string())?
+    {
+        if shutdown.token().is_cancelled() {
+            return Err("download cancelled".to_string());
+        }
+        file.write_all(&chunk)
+            .map_err(|_| "download could not be saved".to_string())?;
+        received += chunk.len() as u64;
+        if throttle.admit(std::time::Instant::now()) {
+            progress(received, total);
+        }
+    }
+    file.flush()
+        .map_err(|_| "download could not be saved".to_string())?;
+    Ok((received, total))
+}
+
+/// Downloads `url` to `dest` through a temporary name and one rename (D-19, T-90-44). Holds a
+/// `steam-client-download` registrant for as long as it really runs.
+async fn download_to(
+    url: &str,
+    dest: &Path,
+    progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
+) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("refused: the installer URL is not https".to_string());
+    }
+    let shutdown = global();
+    if shutdown.token().is_cancelled() {
+        return Err("download cancelled".to_string());
+    }
+    let _registrant = shutdown.register("steam-client-download");
+    let part = part_path(dest);
+    let _ = std::fs::remove_file(&part);
+    match fetch_into(url, &part, progress, shutdown).await {
+        Ok((received, total)) => finish_download(&part, dest, received, total),
+        Err(error) => {
+            let _ = std::fs::remove_file(&part);
+            Err(error)
+        }
+    }
+}
+
+/// The spawner and downloader the client setup uses: helpers start through `gamelib-proc` (`SpawnClass::Helper`,
+/// reaped with GameLib, console hidden on Windows), downloads are https only, and the browser opens through the
+/// native opener.
 pub(crate) struct ShellSpawnPort {
     host: Arc<dyn native_router::NativeHost>,
 }
@@ -229,19 +409,28 @@ impl SpawnPort for ShellSpawnPort {
 
     fn spawn_helper<'a>(
         &'a self,
-        _program: &'a str,
-        _argv: &'a [String],
+        program: &'a str,
+        argv: &'a [String],
     ) -> PortFuture<'a, Result<HelperExit, String>> {
-        Box::pin(async { Err("steamsvc:spawn-unavailable".to_string()) })
+        use gamelib_core::process::{ProcSpec, SpecRunner};
+        let mut spec = ProcSpec::new(HELPER_LABEL, program);
+        spec.argv = argv.to_vec();
+        spec.timeout = Some(HELPER_TIMEOUT);
+        // The TS passed `{windowsHide: true}`: a GUI process that runs PowerShell would flash a console.
+        spec.hide_window = true;
+        Box::pin(async move {
+            let out = gamelib_proc::spec::SpecProcRunner.run(spec, None).await;
+            helper_result(&out)
+        })
     }
 
     fn download<'a>(
         &'a self,
-        _url: &'a str,
-        _dest: &'a Path,
-        _progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
+        url: &'a str,
+        dest: &'a Path,
+        progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
     ) -> PortFuture<'a, Result<(), String>> {
-        Box::pin(async { Err("steamsvc:download-unavailable".to_string()) })
+        Box::pin(download_to(url, dest, progress))
     }
 }
 
@@ -372,6 +561,142 @@ pub(crate) fn install_steamsvc(app: &AppHandle, store_host: &StoreHost, user_dat
         }
     );
     installed
+}
+
+/// How long each boot job may take before the boot thread moves on (D-19): the configure is the gate's own
+/// bound, the owed go-online restore is the exit path's bound.
+#[derive(Clone, Copy)]
+struct BootBounds {
+    configure: Duration,
+    restore: Duration,
+}
+
+const BOOT_BOUNDS: BootBounds = BootBounds {
+    configure: gamelib_steamsvc::configure::CONFIGURE_BOUND,
+    restore: Duration::from_secs(5),
+};
+
+/// Runs `job` on a thread of its own and waits at most `bound` for its answer: `None` at the bound. The abandoned
+/// thread finishes alone, holding its own `steamsvc-boot` registrant for exactly as long as it really runs, so an
+/// exit names it instead of waiting for it.
+fn run_bounded<T: Send + 'static>(
+    bound: Duration,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = mpsc_channel();
+    let registrant = global().register("steamsvc-boot");
+    let spawned = thread::Builder::new()
+        .name("steamsvc-boot-job".to_string())
+        .spawn(move || {
+            let _registrant = registrant;
+            let _ = tx.send(job());
+        });
+    spawned.ok()?;
+    rx.recv_timeout(bound).ok()
+}
+
+/// What the three boot jobs did, by word, for the one log line and the tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BootOutcome {
+    configure: &'static str,
+    restore: &'static str,
+    legacy_token: &'static str,
+}
+
+/// Removes the dead pre-Tauri `refreshToken` key from `steam_store/config.json`. Presence only: the value is
+/// never read into a log or measured. `true` when the key was there and is gone, so the caller logs the one line
+/// only then and an absent key stays silent on every later boot.
+fn legacy_token_cleanup(config: &dyn ConfigPort) -> bool {
+    if config.get("refreshToken").is_none() {
+        return false;
+    }
+    config.delete("refreshToken").is_ok()
+}
+
+/// The line the TS boot step logged when it removed the legacy key.
+const LEGACY_TOKEN_LINE: &str = "[bootstrap] removed a legacy pre-Tauri `refreshToken` key from `steam_store/config.json`; the Keychain (`steam-refresh-token` slot) is the authoritative store";
+
+/// The three boot jobs, in the TS order (`steamcm-configure`, `mac-steam-online-restore`, `orphaned-token-cleanup`),
+/// each bounded and none able to stop the next: the configure through the gate (a failure is retried by the next
+/// session operation), then any owed Mac Steam go-online (skipped when the configure failed, as the restore needs the
+/// folder it sets), then the legacy-key removal. Logs outcomes by word only.
+fn run_boot_jobs(
+    svc: &Arc<Services>,
+    bounds: BootBounds,
+    shutdown: &gamelib_core::shutdown::Shutdown,
+) -> BootOutcome {
+    let configure = {
+        let svc = Arc::clone(svc);
+        match run_bounded(bounds.configure, move || {
+            asyncapi::block_on(async move { svc.gate.ensure().await }).unwrap_or(false)
+        }) {
+            Some(true) => "configured",
+            Some(false) => "failed",
+            None => "timed-out",
+        }
+    };
+    let restore = if shutdown.token().is_cancelled() {
+        "skipped-shutting-down"
+    } else if configure != "configured" {
+        "skipped-not-configured"
+    } else {
+        let svc = Arc::clone(svc);
+        match run_bounded(bounds.restore, move || {
+            asyncapi::block_on(async move {
+                svc.cm
+                    .wrap_restore_if_owed(gamelib_steamcm::session::RestoreTrigger::Boot)
+                    .await
+                    .is_ok()
+            })
+            .unwrap_or(false)
+        }) {
+            Some(true) => "done",
+            Some(false) => "failed",
+            None => "timed-out",
+        }
+    };
+    let legacy_token = if legacy_token_cleanup(&*svc.config) {
+        shell_log(LEGACY_TOKEN_LINE);
+        "removed"
+    } else {
+        "absent"
+    };
+    let outcome = BootOutcome {
+        configure,
+        restore,
+        legacy_token,
+    };
+    shell_eprintln!(
+        "[shell] steamsvc boot: configure={} restore={} legacy-token={}",
+        outcome.configure,
+        outcome.restore,
+        outcome.legacy_token
+    );
+    outcome
+}
+
+/// Starts the boot jobs on a thread of its own and returns at once (D-19, Pitfall 6): the whole of them is bounded
+/// at the sum of their bounds and none waits on the main thread. Does nothing before the services are installed.
+pub(crate) fn start_steamsvc_boot_jobs() {
+    let Some(svc) = services::current() else {
+        return;
+    };
+    let spawned = thread::Builder::new()
+        .name("steamsvc-boot".to_string())
+        .spawn(move || {
+            run_boot_jobs(&svc, BOOT_BOUNDS, global());
+        });
+    if spawned.is_err() {
+        shell_eprintln!("[shell] steamsvc boot jobs not started: no thread");
+    }
+}
+
+/// Exit and sidecar EOF (`SteamUser.releaseForShutdown`'s parity): a late acquire opens no new session. A flag and
+/// no wait, so it adds nothing to the exit budget; the steamcm drain that follows closes the session itself.
+pub(crate) fn steamsvc_mark_shutting_down() {
+    if let Some(svc) = services::current() {
+        svc.mark_shutting_down();
+    }
 }
 
 /// The installed services, or the not-ready refusal.
@@ -590,8 +915,13 @@ mod tests {
         turn
     }
 
-    /// A CM port that refuses everything: the tests that use it never reach the CM.
-    pub(super) struct StubCm;
+    /// A CM port that refuses everything but the configure: the tests that use it never reach the CM. Either call
+    /// the boot jobs make can be made to hang, to prove the bounds.
+    #[derive(Default, Clone, Copy)]
+    pub(super) struct StubCm {
+        pub(super) hang_configure: bool,
+        pub(super) hang_restore: bool,
+    }
 
     macro_rules! refuse {
         ($($name:ident($($arg:ident: $ty:ty),*)),* $(,)?) => {
@@ -615,12 +945,29 @@ mod tests {
             signin_guard_submit(f: String, c: String),
             signin_status(f: String),
             signin_cancel(f: String),
-            wrap_restore_if_owed(t: RestoreTrigger),
             refresh(a: Value),
             shutdown_all(b: std::time::Duration),
         );
         fn configure(&self, _app_folder: String) -> PortFuture<'_, Result<Value, String>> {
-            Box::pin(async { Ok(json!({})) })
+            let hang = self.hang_configure;
+            Box::pin(async move {
+                if hang {
+                    std::future::pending::<()>().await;
+                }
+                Ok(json!({}))
+            })
+        }
+        fn wrap_restore_if_owed(
+            &self,
+            _trigger: RestoreTrigger,
+        ) -> PortFuture<'_, Result<Value, String>> {
+            let hang = self.hang_restore;
+            Box::pin(async move {
+                if hang {
+                    std::future::pending::<()>().await;
+                }
+                Err("stub".to_string())
+            })
         }
         fn session_ensure_connected(&self) -> PortFuture<'_, Result<Value, String>> {
             Box::pin(async { Err("stub".to_string()) })
@@ -705,6 +1052,14 @@ mod tests {
     /// Services over fake ports and a real store host under a temp profile, seeded with `seed`
     /// (the `steam_store/config.json` document, `None` for no file).
     pub(super) fn fake_services(home: &FakeHome, seed: Option<&Value>) -> Arc<Services> {
+        fake_services_with(home, seed, StubCm::default())
+    }
+
+    pub(super) fn fake_services_with(
+        home: &FakeHome,
+        seed: Option<&Value>,
+        cm: StubCm,
+    ) -> Arc<Services> {
         use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
         use gamelib_knownfix::ctx::KnownFixCtx;
         let user_data = home.root().join("userData");
@@ -734,7 +1089,7 @@ mod tests {
             gamelib_core::shutdown::Shutdown::new(),
         );
         Arc::new(Services::new(ServicesConfig {
-            cm: Arc::new(StubCm),
+            cm: Arc::new(cm),
             config: Arc::new(ShellConfigPort { store: config }),
             token_source: Arc::new(UnavailableTokenSource),
             clock: Arc::new(SystemClock),
@@ -1065,6 +1420,281 @@ mod tests {
         ] {
             assert_eq!(answer, Err("steamsvc:not-ready".to_string()));
         }
+    }
+
+    #[test]
+    fn each_sign_in_change_is_one_labels_only_frame_payload() {
+        use gamelib_steamsvc::ports::Outcome;
+        assert_eq!(
+            sign_in_payload(SignInChange::SignedIn),
+            json!({ "kind": "signedIn" })
+        );
+        assert_eq!(
+            sign_in_payload(SignInChange::SignedOut),
+            json!({ "kind": "signedOut" })
+        );
+        for (outcome, word) in [
+            (Outcome::Healthy, "healthy"),
+            (Outcome::Expired, "expired"),
+            (Outcome::Unknown, "unknown"),
+        ] {
+            assert_eq!(
+                sign_in_payload(SignInChange::Verdict(outcome)),
+                json!({ "kind": "verdict", "outcome": word })
+            );
+        }
+        assert_eq!(SIGN_IN_FRAME, "steamSignInChanged");
+        // With no sidecar the frame is dropped and the sink returns: it never panics or waits.
+        ShellSignInSink.changed(SignInChange::SignedOut);
+    }
+
+    #[test]
+    fn a_bounded_job_answers_in_time_and_is_abandoned_at_its_bound() {
+        assert_eq!(run_bounded(Duration::from_secs(5), || 7), Some(7));
+        let start = std::time::Instant::now();
+        let hung = run_bounded(Duration::from_millis(80), || {
+            thread::sleep(Duration::from_millis(600));
+            1
+        });
+        assert_eq!(hung, None);
+        assert!(start.elapsed() < Duration::from_millis(500));
+    }
+
+    fn quick_bounds() -> BootBounds {
+        BootBounds {
+            configure: Duration::from_millis(150),
+            restore: Duration::from_millis(150),
+        }
+    }
+
+    #[test]
+    fn the_boot_jobs_configure_restore_and_clear_the_legacy_key_in_order() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let seed = json!({ "refreshToken": "legacy-value", "__internal__": { "gamelib": { "schemaVersion": 1 } } });
+        let svc = fake_services(&home, Some(&seed));
+        let first = run_boot_jobs(
+            &svc,
+            quick_bounds(),
+            &gamelib_core::shutdown::Shutdown::new(),
+        );
+        assert_eq!(
+            first,
+            BootOutcome {
+                configure: "configured",
+                restore: "failed",
+                legacy_token: "removed"
+            }
+        );
+        assert!(svc.config.get("refreshToken").is_none());
+        // The next boot finds no key and removes nothing (so the line is never logged twice).
+        let second = run_boot_jobs(
+            &svc,
+            quick_bounds(),
+            &gamelib_core::shutdown::Shutdown::new(),
+        );
+        assert_eq!(second.legacy_token, "absent");
+        assert_eq!(second.configure, "configured");
+    }
+
+    #[test]
+    fn a_hung_configure_ends_at_its_bound_and_the_restore_is_skipped() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let svc = fake_services_with(
+            &home,
+            None,
+            StubCm {
+                hang_configure: true,
+                ..StubCm::default()
+            },
+        );
+        let start = std::time::Instant::now();
+        let outcome = run_boot_jobs(
+            &svc,
+            quick_bounds(),
+            &gamelib_core::shutdown::Shutdown::new(),
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_eq!(outcome.configure, "timed-out");
+        assert_eq!(outcome.restore, "skipped-not-configured");
+        assert_eq!(outcome.legacy_token, "absent");
+    }
+
+    #[test]
+    fn a_hung_restore_ends_at_its_bound() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let svc = fake_services_with(
+            &home,
+            None,
+            StubCm {
+                hang_restore: true,
+                ..StubCm::default()
+            },
+        );
+        let start = std::time::Instant::now();
+        let outcome = run_boot_jobs(
+            &svc,
+            quick_bounds(),
+            &gamelib_core::shutdown::Shutdown::new(),
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_eq!(outcome.configure, "configured");
+        assert_eq!(outcome.restore, "timed-out");
+    }
+
+    #[test]
+    fn no_restore_is_attempted_once_shutdown_has_begun() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let svc = fake_services(&home, None);
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        shutdown.token().cancel();
+        let outcome = run_boot_jobs(&svc, quick_bounds(), &shutdown);
+        assert_eq!(outcome.restore, "skipped-shutting-down");
+    }
+
+    #[test]
+    fn the_legacy_key_is_removed_once_and_an_absent_one_is_silent() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let user_data = home.root().join("userData");
+        std::fs::create_dir_all(user_data.join("steam_store")).expect("dir");
+        let host = StoreHost::new();
+        let port = ShellConfigPort {
+            store: open_store(&host, &user_data, CONFIG_ROW).expect("store"),
+        };
+        assert!(
+            !legacy_token_cleanup(&port),
+            "an absent key is not a removal"
+        );
+        port.set("refreshToken", Json::Str("legacy-value".into()))
+            .expect("set");
+        assert!(legacy_token_cleanup(&port));
+        assert!(port.get("refreshToken").is_none());
+        assert!(
+            !legacy_token_cleanup(&port),
+            "the line is logged only when the key was there"
+        );
+        assert!(LEGACY_TOKEN_LINE.contains("refreshToken"));
+        assert!(!LEGACY_TOKEN_LINE.contains("legacy-value"));
+    }
+
+    #[test]
+    fn marking_shutting_down_fences_the_installed_services_and_is_inert_without_any() {
+        let _turn = slot_turn();
+        steamsvc_mark_shutting_down();
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let svc = fake_services(&home, None);
+        services::install_for_test(Arc::clone(&svc));
+        assert!(!svc.policy.is_shutting_down());
+        let start = std::time::Instant::now();
+        steamsvc_mark_shutting_down();
+        assert!(start.elapsed() < Duration::from_millis(500), "no wait");
+        assert!(svc.policy.is_shutting_down());
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn a_helper_run_is_its_exit_code_or_a_fixed_category() {
+        use gamelib_core::process::SpecOutput;
+        let out = |code, timed_out, cancelled, signal| SpecOutput {
+            code,
+            stdout: "C:/secret/path".to_string(),
+            stderr: "C:/secret/path".to_string(),
+            timed_out,
+            cancelled,
+            truncated: false,
+            signal,
+        };
+        assert_eq!(
+            helper_result(&out(Some(0), false, false, None)),
+            Ok(HelperExit { code: Some(0) })
+        );
+        assert_eq!(
+            helper_result(&out(Some(3), false, false, None)),
+            Ok(HelperExit { code: Some(3) })
+        );
+        assert_eq!(
+            helper_result(&out(None, true, false, None)),
+            Err("steamsvc:helper-timeout".to_string())
+        );
+        assert_eq!(
+            helper_result(&out(None, false, true, None)),
+            Err("steamsvc:helper-cancelled".to_string())
+        );
+        assert_eq!(
+            helper_result(&out(None, false, false, None)),
+            Err("steamsvc:helper-spawn-failed".to_string())
+        );
+        // A signal-ended child is a finished run with no code.
+        assert_eq!(
+            helper_result(&out(None, false, false, Some(9))),
+            Ok(HelperExit { code: None })
+        );
+    }
+
+    #[test]
+    fn a_progress_report_passes_at_most_once_a_second() {
+        let start = std::time::Instant::now();
+        let mut throttle = Throttle::new(Duration::from_secs(1));
+        assert!(throttle.admit(start));
+        assert!(!throttle.admit(start + Duration::from_millis(400)));
+        assert!(!throttle.admit(start + Duration::from_millis(999)));
+        assert!(throttle.admit(start + Duration::from_millis(1000)));
+        assert!(!throttle.admit(start + Duration::from_millis(1500)));
+        assert!(throttle.admit(start + Duration::from_millis(2100)));
+    }
+
+    #[test]
+    fn a_download_lands_on_its_final_name_only_when_whole() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let dest = home.root().join("SteamSetup.exe");
+        let part = part_path(&dest);
+        assert_eq!(part.file_name().unwrap(), "SteamSetup.exe.part");
+        // Whole: renamed, no `.part` left.
+        std::fs::write(&part, b"12345").expect("write part");
+        assert_eq!(finish_download(&part, &dest, 5, Some(5)), Ok(()));
+        assert!(dest.exists() && !part.exists());
+        std::fs::remove_file(&dest).expect("clear");
+        // No announced length: whatever arrived is whole.
+        std::fs::write(&part, b"123").expect("write part");
+        assert_eq!(finish_download(&part, &dest, 3, None), Ok(()));
+        std::fs::remove_file(&dest).expect("clear");
+        // Truncated: refused, removed, never launched.
+        std::fs::write(&part, b"123").expect("write part");
+        assert_eq!(
+            finish_download(&part, &dest, 3, Some(5)),
+            Err("download incomplete".to_string())
+        );
+        assert!(!dest.exists() && !part.exists());
+    }
+
+    #[test]
+    fn a_download_over_http_is_refused_before_any_request_or_file() {
+        let home = FakeHome::new("gamelib-steamsvc-shell-");
+        let dest = home.root().join("SteamSetup.exe");
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let progress = |_: u64, _: Option<u64>| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        };
+        for url in [
+            "http://cdn.example.test/SteamSetup.exe",
+            "ftp://cdn.example.test/SteamSetup.exe",
+            "file:///etc/passwd",
+        ] {
+            let answer = tauri::async_runtime::block_on(download_to(url, &dest, &progress));
+            assert_eq!(
+                answer,
+                Err("refused: the installer URL is not https".to_string())
+            );
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert!(!dest.exists() && !part_path(&dest).exists());
     }
 
     #[test]
