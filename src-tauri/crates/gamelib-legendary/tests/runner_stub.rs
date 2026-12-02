@@ -11,206 +11,22 @@
 //! The join, observe and shutdown tests share this rig.
 #![cfg(feature = "harness")]
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+#[allow(dead_code)]
+mod common;
 
-use gamelib_core::clock::SystemClock;
-use gamelib_core::shutdown::Shutdown;
-use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
-use gamelib_engine::fetch::{
-    DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress,
-};
-use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
-use gamelib_info::http::ReqwestHttp;
-use gamelib_knownfix::ctx::KnownFixCtx;
-use gamelib_launch::ctx::LaunchCtx;
-use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use common::*;
+use gamelib_core::process::Pipe;
+use gamelib_core::shutdown::{ExitBudget, Shutdown};
+use gamelib_launch::runner::call_runner::{run_abort, RunnerHost};
+use gamelib_launch::runner::stream::OutputSink;
+use gamelib_legendary::command::LegendaryCommand;
 use gamelib_legendary::dispatch;
+use gamelib_legendary::runner::{run_legendary, RunOptions};
 use gamelib_legendary::stores;
-use gamelib_legendary::testing::fixtures_root;
-use gamelib_store::host::StoreHost;
-use gamelib_testutil::FakeHome;
-use gamelib_wine::ctx::WineCtx;
-use serde_json::{json, Value};
-use tokio_util::sync::CancellationToken;
-
-const STUB: &str = env!("CARGO_BIN_EXE_gamelib-legendary-stub");
-/// The title of the committed real `info --json` transcripts.
-const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
-
-/// The Epic status page, up.
-struct StatusPageUp;
-
-impl Fetch for StatusPageUp {
-    fn get(&self, _req: FetchRequest) -> FetchFuture<'_, Result<FetchResponse, FetchError>> {
-        Box::pin(async {
-            Ok(FetchResponse {
-                status: 200,
-                headers: Vec::new(),
-                body: br#"{"components":[{"name":"Epic Games Store","status":"operational"}]}"#
-                    .to_vec(),
-            })
-        })
-    }
-
-    fn download<'a>(
-        &'a self,
-        _req: FetchRequest,
-        _dest: &'a Path,
-        _progress: &'a (dyn Fn(Progress) + Send + Sync),
-        _cancel: CancellationToken,
-    ) -> FetchFuture<'a, Result<DownloadOutcome, FetchError>> {
-        Box::pin(async { Err(FetchError::Io) })
-    }
-}
-
-/// A legendary context over a fake profile whose `altLegendaryBin` is the stub, and what the stub is told.
-struct Rig {
-    home: FakeHome,
-    /// Holds the stub's record and spawn files.
-    tmp: tempfile::TempDir,
-    ctx: LegendaryCtx,
-}
-
-fn launch_ctx(root: &Path, shutdown: Shutdown) -> Arc<LaunchCtx> {
-    let engine = Arc::new(
-        EngineCtx::new(
-            Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
-            EnginePlatform::Linux,
-            EnginePaths {
-                app_folder: root.to_path_buf(),
-                user_data: root.to_path_buf(),
-                tools_path: root.join("tools"),
-                user_home: root.join("home"),
-                temp: root.join("temp"),
-            },
-            shutdown,
-        )
-        .with_fetch(Arc::new(StatusPageUp))
-        .with_online(true),
-    );
-    let knownfix = Arc::new(KnownFixCtx::new(
-        engine.clone(),
-        None,
-        "https://relay.test",
-        "1.2.3",
-    ));
-    let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
-    let info = Arc::new(InfoCtx::new(
-        Arc::new(StoreHost::new()),
-        Arc::new(SystemClock),
-        InfoPlatform::Linux,
-        InfoPaths {
-            app_folder: root.to_path_buf(),
-            user_data: root.to_path_buf(),
-            temp: root.join("temp"),
-            public_dir: None,
-        },
-        "0.0.0".to_string(),
-        Shutdown::new(),
-        Arc::new(ReqwestHttp::new()),
-    ));
-    Arc::new(LaunchCtx::new(engine, knownfix, wine, info))
-}
-
-impl Rig {
-    fn new() -> Rig {
-        Rig::with_shutdown(Shutdown::new())
-    }
-
-    fn with_shutdown(shutdown: Shutdown) -> Rig {
-        let home = FakeHome::new("legendary-runner-stub-");
-        let root = home.root().to_path_buf();
-        // The user's alternative binary: what `getLegendaryBin` reads first.
-        std::fs::write(
-            root.join("config.json"),
-            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": STUB } }).to_string(),
-        )
-        .unwrap();
-        let ctx = LegendaryCtx::new(
-            launch_ctx(&root, shutdown),
-            LegendaryPaths::derive(&root, &root.join("tools"), None),
-            Platform::Linux,
-            false,
-        );
-        Rig {
-            home,
-            tmp: tempfile::tempdir().unwrap(),
-            ctx,
-        }
-    }
-
-    fn record(&self) -> PathBuf {
-        self.tmp.path().join("record.json")
-    }
-
-    fn spawns(&self) -> PathBuf {
-        self.tmp.path().join("spawns.txt")
-    }
-
-    /// The runner host: what a child inherits (the fake profile, what a child needs to start at all) and the
-    /// stub's three variables.
-    fn host(&self, case: &Path) -> Value {
-        let mut env: BTreeMap<String, String> = self
-            .home
-            .env()
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v.to_string_lossy().into_owned()))
-            .collect();
-        for key in ["PATH", "SystemRoot"] {
-            if let Ok(value) = std::env::var(key) {
-                env.insert(key.to_string(), value);
-            }
-        }
-        env.insert(
-            "GAMELIB_LEGENDARY_STUB_CASE".to_string(),
-            case.to_string_lossy().into_owned(),
-        );
-        env.insert(
-            "GAMELIB_LEGENDARY_STUB_RECORD".to_string(),
-            self.record().to_string_lossy().into_owned(),
-        );
-        env.insert(
-            "GAMELIB_LEGENDARY_STUB_SPAWNS".to_string(),
-            self.spawns().to_string_lossy().into_owned(),
-        );
-        json!({ "env": env, "path": "" })
-    }
-
-    /// The stub's record of its last run.
-    fn recorded(&self) -> Value {
-        let text = std::fs::read_to_string(self.record()).expect("the stub wrote no record");
-        serde_json::from_str(&text).unwrap()
-    }
-
-    /// How many times the stub was spawned: one line (its pid) per spawn.
-    fn spawn_count(&self) -> usize {
-        std::fs::read_to_string(self.spawns()).map_or(0, |t| t.lines().count())
-    }
-}
-
-/// A committed real transcript's case directory.
-fn transcript(case: &str) -> PathBuf {
-    fixtures_root().join("transcripts").join(case)
-}
-
-/// The JSON a `--json` transcript printed on stdout.
-fn stdout_json(case: &str) -> Value {
-    let chunks: Value = serde_json::from_str(
-        &std::fs::read_to_string(transcript(case).join("chunks.json")).unwrap(),
-    )
-    .unwrap();
-    let stdout: String = chunks
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|c| c["pipe"] == "stdout")
-        .map(|c| c["text"].as_str().unwrap())
-        .collect();
-    serde_json::from_str(&stdout).unwrap()
-}
+use serde_json::json;
 
 #[tokio::test]
 async fn get_install_info_runs_the_stub_through_the_production_seam() {
@@ -302,4 +118,179 @@ async fn the_scripted_replay_answers_what_the_stub_answers() {
         stub.recorded()["argv"],
         "the scripted runner saw another argv than the stub"
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Join, observe and shutdown (D-17): the 88.2 runner's promises, kept by the crate's runs
+// ---------------------------------------------------------------------------------------------------------
+
+/// Polls `condition` every 10 ms until it holds, failing after `bound`.
+async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(started.elapsed() < bound, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Ends the run registered under any of `ids` (the TS abort registry's `call(id)` reaches Rust through the
+/// launch context's abort table), and answers how many ids named a run in flight.
+fn abort_all(rig: &Rig, ids: &[&str]) -> usize {
+    ids.iter()
+        .filter(|id| run_abort(&rig.ctx.launch, id))
+        .count()
+}
+
+/// Records what an observer is handed.
+#[derive(Default)]
+struct Observer {
+    text: Mutex<String>,
+}
+
+impl OutputSink for Observer {
+    fn chunk(&self, _pipe: Pipe, text: &str) {
+        self.text
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push_str(text);
+    }
+}
+
+/// Spec-less edge, concurrency (explicit): the refresh and the update check run the same `list --third-party` with
+/// neither observing, so they share one spawn (the TS `callRunner` joined them too), and both answer.
+#[tokio::test]
+async fn join_a_refresh_and_an_update_check_share_one_spawn() {
+    let rig = Rig::new();
+    rig.sign_in();
+    let case = held_list_case(rig.tmp.path());
+    let host = rig.host(&case);
+
+    let refresh = dispatch("legendary_refresh", std::slice::from_ref(&host), &rig.ctx);
+    let check = dispatch(
+        "legendary_list_updateable",
+        std::slice::from_ref(&host),
+        &rig.ctx,
+    );
+    let ender = async {
+        wait_for("the stub to start", Duration::from_secs(30), || {
+            rig.spawn_count() >= 1
+        })
+        .await;
+        // One of the two calls is the run and holds its abort id; the other joined it.
+        let mut ended = 0;
+        let started = Instant::now();
+        while ended == 0 {
+            assert!(started.elapsed() < Duration::from_secs(30), "no run to end");
+            ended = abort_all(&rig, &["legendary-refresh", "legendary-check-updates"]);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        ended
+    };
+    let (refreshed, checked, ended) = tokio::join!(refresh, check, ender);
+
+    assert_eq!(ended, 1, "two runs were registered, not one shared run");
+    assert_eq!(rig.spawn_count(), 1, "the identical runs spawned twice");
+    assert_eq!(refreshed, Ok(json!({ "stderr": "", "stdout": "" })));
+    // The aborted shared run answers `abort`, which the update check turns into no updates.
+    assert_eq!(checked, Ok(json!([])));
+}
+
+/// A call that observes the stream never joins (49-REVIEW WR-01, Pitfall 14): next to an identical joinable run it
+/// makes a second spawn, and its observer is handed the output.
+#[tokio::test]
+async fn join_an_observing_run_never_joins_an_identical_one() {
+    let rig = Rig::new();
+    rig.sign_in();
+    let case = held_list_case(rig.tmp.path());
+    let host = rig.host(&case);
+    let runner_host: RunnerHost = serde_json::from_value(host.clone()).unwrap();
+    let observer = Arc::new(Observer::default());
+
+    let command = LegendaryCommand::plain("list").flag("--third-party");
+    let observed = run_legendary(
+        &rig.ctx,
+        &command,
+        RunOptions {
+            abort_id: Some("legendary-observed".to_string()),
+            observe: true,
+            ..RunOptions::default()
+        },
+        &runner_host,
+        observer.clone(),
+    );
+    let joinable = dispatch(
+        "legendary_list_updateable",
+        std::slice::from_ref(&host),
+        &rig.ctx,
+    );
+    let ender = async {
+        // Both stubs are running, and the observed one has written its first line to its pipe.
+        wait_for("two spawns and output", Duration::from_secs(30), || {
+            rig.spawn_count() >= 2 && !observer.text.lock().unwrap().is_empty()
+        })
+        .await;
+        let ended = abort_all(&rig, &["legendary-observed", "legendary-check-updates"]);
+        assert_eq!(ended, 2, "both runs were in flight under their own ids");
+    };
+    let (observed, joinable, ()) = tokio::join!(observed, joinable, ender);
+
+    assert_eq!(rig.spawn_count(), 2, "an observing run joined another");
+    let observed = observed.expect("the run started");
+    assert_eq!(observed.abort, Some(true));
+    assert_eq!(joinable, Ok(json!([])));
+    let seen = observer.text.lock().unwrap().clone();
+    assert!(
+        seen.contains("Logging in"),
+        "the observer was not handed the output: {seen:?}"
+    );
+}
+
+/// An op holds its `guarded` registrant for the whole run and answers when the shutdown token fires, inside the
+/// drain bound of the one exit budget. (The process-wide token is what ends a child: `shutdown_stub.rs`.)
+#[tokio::test]
+async fn shutdown_an_op_answers_within_the_drain_budget_and_releases_its_registrant() {
+    let shutdown = Shutdown::new();
+    let rig = Rig::with_shutdown(shutdown.clone());
+    rig.sign_in();
+    let case = held_list_case(rig.tmp.path());
+    let host = rig.host(&case);
+
+    let op = dispatch(
+        "legendary_list_updateable",
+        std::slice::from_ref(&host),
+        &rig.ctx,
+    );
+    let driver = async {
+        wait_for("the stub to start", Duration::from_secs(30), || {
+            rig.spawn_count() >= 1
+        })
+        .await;
+        let started = Instant::now();
+        let drained = shutdown.clone();
+        // `drain` cancels the token and then blocks until every registrant has dropped: the op's.
+        let still_held =
+            tokio::task::spawn_blocking(move || drained.drain(ExitBudget::DEFAULT.drain_budget()))
+                .await
+                .unwrap();
+        (still_held, started.elapsed())
+    };
+    let (answer, (still_held, elapsed)) = tokio::join!(op, driver);
+
+    assert_eq!(
+        answer,
+        Err("legendary_list_updateable:shutdown".to_string())
+    );
+    assert!(
+        still_held.is_empty(),
+        "the op still held a registrant at the deadline: {still_held:?}"
+    );
+    assert!(elapsed < ExitBudget::DEFAULT.drain_budget(), "{elapsed:?}");
+
+    // A context's own token does not end a child (the process-wide one does): end it by its abort id and see it go.
+    assert_eq!(abort_all(&rig, &["legendary-check-updates"]), 1);
+    let pid = rig.spawned_pids()[0];
+    wait_for("the stub to end", Duration::from_secs(20), || {
+        !pid_alive(pid)
+    })
+    .await;
 }
