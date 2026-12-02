@@ -1,0 +1,449 @@
+{
+  "family": "session",
+  "case": "session--two-leases-latest-wins",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "acquireAuthenticated",
+      "input": {
+        "reason": "user-install"
+      },
+      "result": {
+        "ok": true,
+        "steamId": "76561190000000001",
+        "licenses": [
+          {
+            "package_id": 10
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0001",
+              "reason": "user-install",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001"
+          }
+        },
+        {
+          "channel": "steamcm_licenses",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "package_id": 10
+              }
+            ]
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "applySignInVerdict",
+          "args": [
+            "steam",
+            "healthy",
+            0,
+            "unchanged"
+          ]
+        }
+      ],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "acquireAuthenticated",
+      "input": {
+        "reason": "user-install"
+      },
+      "result": {
+        "ok": true,
+        "steamId": "76561190000000002",
+        "licenses": [
+          {
+            "package_id": 20
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0001",
+              "reason": "user-install",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "leaseId": 2,
+            "steamId": "76561190000000002"
+          }
+        },
+        {
+          "channel": "steamcm_licenses",
+          "args": [
+            {
+              "leaseId": 2
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "package_id": 20
+              }
+            ]
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "applySignInVerdict",
+          "args": [
+            "steam",
+            "healthy",
+            0,
+            "unchanged"
+          ]
+        }
+      ],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getClient",
+      "input": {},
+      "result": {
+        "held": true,
+        "steamId": "76561190000000002",
+        "licenses": [
+          {
+            "package_id": 20
+          }
+        ]
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "liveClient.getProductInfo",
+      "input": {
+        "apps": [
+          1
+        ]
+      },
+      "result": {
+        "via": "latest"
+      },
+      "rust": [
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 2,
+              "apps": [
+                1
+              ],
+              "packages": [],
+              "inclTokens": false
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "release",
+      "input": {
+        "lease": 2
+      },
+      "result": {
+        "released": true
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 2
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "liveClient.getProductInfo",
+      "input": {
+        "apps": [
+          2
+        ]
+      },
+      "result": {
+        "via": "first"
+      },
+      "rust": [
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                2
+              ],
+              "packages": [],
+              "inclTokens": false
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getClient",
+      "input": {},
+      "result": {
+        "held": true,
+        "steamId": "76561190000000001",
+        "licenses": [
+          {
+            "package_id": 10
+          }
+        ]
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "release",
+      "input": {
+        "lease": 1
+      },
+      "result": {
+        "released": true
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "getClient",
+      "input": {},
+      "result": {
+        "held": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

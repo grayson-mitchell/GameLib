@@ -1,0 +1,231 @@
+{
+  "family": "signout",
+  "case": "signout--already-signed-out",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "logout",
+      "input": {
+        "before": {
+          "isLoggedIn": false,
+          "userData": null,
+          "credentialsMissing": null,
+          "liveClientHeld": false,
+          "signIn": {
+            "session": null,
+            "qr": {
+              "status": "waiting"
+            },
+            "qrLastLogged": null,
+            "cred": {
+              "status": "waiting"
+            },
+            "signOutCount": 0
+          },
+          "trigger": {
+            "unlocked": false,
+            "label": "startup"
+          }
+        }
+      },
+      "result": {
+        "order": [
+          "generationBump",
+          "leasesDropped",
+          "steamcm_anon_close",
+          "resetSignInState",
+          "resetSteamAuthTrigger",
+          "steamcm_session_logout",
+          "keyring_delete",
+          "config.delete:isLoggedIn",
+          "config.delete:userData",
+          "config.delete:credentialsMissing",
+          "noteSignedOut"
+        ],
+        "after": {
+          "isLoggedIn": false,
+          "userData": null,
+          "credentialsMissing": null,
+          "liveClientHeld": false,
+          "signIn": {
+            "session": null,
+            "qr": {
+              "status": "waiting"
+            },
+            "qrLastLogged": null,
+            "cred": {
+              "status": "error"
+            },
+            "signOutCount": 1
+          },
+          "trigger": {
+            "unlocked": false,
+            "label": "startup"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_close",
+          "args": [
+            {
+              "reason": "logout"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steamcm_session_logout",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "noteSignedOut",
+          "args": [
+            "steam"
+          ]
+        }
+      ],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "logout",
+      "input": {
+        "before": {
+          "isLoggedIn": false,
+          "userData": null,
+          "credentialsMissing": null,
+          "liveClientHeld": false,
+          "signIn": {
+            "session": null,
+            "qr": {
+              "status": "waiting"
+            },
+            "qrLastLogged": null,
+            "cred": {
+              "status": "error"
+            },
+            "signOutCount": 1
+          },
+          "trigger": {
+            "unlocked": false,
+            "label": "startup"
+          }
+        }
+      },
+      "result": {
+        "order": [
+          "generationBump",
+          "leasesDropped",
+          "steamcm_anon_close",
+          "resetSignInState",
+          "resetSteamAuthTrigger",
+          "steamcm_session_logout",
+          "keyring_delete",
+          "config.delete:isLoggedIn",
+          "config.delete:userData",
+          "config.delete:credentialsMissing",
+          "noteSignedOut"
+        ],
+        "after": {
+          "isLoggedIn": false,
+          "userData": null,
+          "credentialsMissing": null,
+          "liveClientHeld": false,
+          "signIn": {
+            "session": null,
+            "qr": {
+              "status": "waiting"
+            },
+            "qrLastLogged": null,
+            "cred": {
+              "status": "error"
+            },
+            "signOutCount": 2
+          },
+          "trigger": {
+            "unlocked": false,
+            "label": "startup"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_close",
+          "args": [
+            {
+              "reason": "logout"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steamcm_session_logout",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "noteSignedOut",
+          "args": [
+            "steam"
+          ]
+        }
+      ],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

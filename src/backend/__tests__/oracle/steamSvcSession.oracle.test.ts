@@ -20,7 +20,10 @@
 import * as verdictModule from 'backend/signInProbe/verdict'
 import { SidecarKeyringTokenStore } from 'backend/sidecar/keyringTokenStore'
 import type { SteamUser } from 'backend/storeManagers/steam/user'
-import type { AuthenticatedLease } from 'backend/storeManagers/steam/userTypes'
+import type {
+  AuthenticatedLease,
+  AuthSessionReason
+} from 'backend/storeManagers/steam/userTypes'
 import {
   assertManifest,
   expectEmptyCasesToFail,
@@ -47,10 +50,11 @@ const MODE = steamSvcGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const SESSION_FLOOR = 1
+export const SESSION_FLOOR = 28
 
 const TOKEN = 'fake-refresh-token-0001'
 const STEAM_ID = '76561190000000001'
+const STEAM_ID_2 = '76561190000000002'
 
 // ---------------------------------------------------------------------------------------------
 // Scripting helpers
@@ -134,8 +138,102 @@ interface SessionCase {
   run(ctx: Ctx): Promise<void>
 }
 
-/** The `healthy` verdict site: one acquire answering ok, with the keyring read once. */
 const SIGN_IN: GateTag = 'sign-in'
+/** Refusals a restart replays: a signed-in account whose token is missing or unreadable, a shutdown. */
+const RESTART: GateTag = 'crash-boot-reconcile'
+
+/** Resolves once the case's TS has issued `channel` (a logon is then in flight). */
+async function untilCalled(
+  p: SteamSvcOracleProfile,
+  channel: string
+): Promise<void> {
+  for (let i = 0; i < 500; i++) {
+    if (p.rust.some((r) => r.channel === channel)) return
+    await settle()
+  }
+  throw new Error(`${channel} was never called`)
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+const shapeOpen = (
+  lease: Awaited<ReturnType<SteamUser['acquireOpenAuthenticated']>>
+) =>
+  lease === null
+    ? { lease: null }
+    : {
+        lease: true,
+        steamId: lease.client.steamID?.getSteamID64() ?? null,
+        licenses: lease.client.licenses
+      }
+
+const shapeLive = (user: SteamUser) => {
+  const client = user.getClient()
+  return client === null
+    ? { held: false }
+    : {
+        held: true,
+        steamId: client.steamID?.getSteamID64() ?? null,
+        licenses: client.licenses
+      }
+}
+
+const shapeError = (e: unknown) => ({
+  rejected: true,
+  message: e instanceof Error ? e.message : String(e),
+  steamcmKind: (e as { steamcmKind?: string }).steamcmKind ?? null
+})
+
+const productInfoOk = {
+  ok: true,
+  result: { apps: {}, packages: {}, unknownApps: [], unknownPackages: [] }
+}
+
+/** One acquire step on `c.user`, recorded. */
+async function acquire(
+  c: Ctx,
+  reason: AuthSessionReason = 'user-install'
+): Promise<AuthenticatedLease> {
+  const input = { reason }
+  const lease = await c.user.acquireAuthenticated(input)
+  await settle()
+  c.step('acquireAuthenticated', input, shapeLease(lease))
+  return lease
+}
+
+/** A credential logon refusal as the Rust session reports it. */
+const logonRejected = (kind: string, eresult?: number) => ({
+  ok: false,
+  refusal: 'logon-rejected',
+  logonFailure: { kind, ...(eresult === undefined ? {} : { eresult }) }
+})
+
+/** One refused acquire, then the logon failure the user reports. */
+async function refusedWithFailure(c: Ctx): Promise<void> {
+  const lease = await acquire(c)
+  expect(lease.ok).toBe(false)
+  c.step('getLogonFailure', {}, { failure: c.user.getLogonFailure() })
+}
+
+function credentialRefusalCases(): SessionCase[] {
+  return [5, 26, 27, 63].map((eresult) => ({
+    id: `session--logon-rejected-eresult-${eresult}`,
+    tag: SIGN_IN,
+    config: SYNTHETIC_ACCOUNT,
+    async run(c) {
+      c.p.scriptRust('keyring_get', TOKEN)
+      c.script('steamcm_session_acquire', [logonRejected('Refused', eresult)])
+      await refusedWithFailure(c)
+      c.assertDrained()
+    }
+  }))
+}
 
 function sessionCases(): SessionCase[] {
   return [
@@ -175,6 +273,424 @@ function sessionCases(): SessionCase[] {
         lease.release()
         await settle()
         c.step('release', {}, { released: true })
+        c.assertDrained()
+      }
+    },
+    // -- the refusals before any Rust call ------------------------------------------------------
+    {
+      id: 'session--shutting-down',
+      tag: RESTART,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        await c.user.releaseForShutdown()
+        c.step('releaseForShutdown', {}, { done: true })
+        await acquire(c)
+        const open = await c.user.acquireOpenAuthenticated('prescreen')
+        c.step(
+          'acquireOpenAuthenticated',
+          { reason: 'prescreen' },
+          shapeOpen(open)
+        )
+        c.step(
+          'ensureConnected',
+          {},
+          { connected: await c.user.ensureConnected() }
+        )
+        c.step('getClient', {}, shapeLive(c.user))
+      }
+    },
+    {
+      id: 'session--not-signed-in',
+      tag: SIGN_IN,
+      config: { isLoggedIn: false },
+      async run(c) {
+        await acquire(c)
+        c.step('getClient', {}, shapeLive(c.user))
+      }
+    },
+    {
+      id: 'session--token-unreadable-timeout',
+      tag: RESTART,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.script('keyring_get', [new Rejects('keyring:timeout')])
+        await acquire(c)
+        // Inside the 120 s failure memo: refused again without a second keyring read.
+        await acquire(c)
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--token-absent-sets-credentials-missing',
+      tag: RESTART,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.script('keyring_get', [null])
+        await acquire(c)
+        c.assertDrained()
+      }
+    },
+    // -- the acquire and its refusals -----------------------------------------------------------
+    {
+      id: 'session--acquire-rejects-client-not-ready',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [
+          new Rejects('rustInvoke timed out')
+        ])
+        await acquire(c)
+        c.step('getLogonFailure', {}, { failure: c.user.getLogonFailure() })
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--acquire-refused-without-refusal-field',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [{ ok: false }])
+        await acquire(c)
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--logon-rejected-credential',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [logonRejected('AccessDenied', 15)])
+        await refusedWithFailure(c)
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--logon-rejected-credential-by-name',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [logonRejected('AccessDenied')])
+        await refusedWithFailure(c)
+        c.assertDrained()
+      }
+    },
+    ...credentialRefusalCases(),
+    {
+      id: 'session--logon-rejected-not-credential',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [
+          logonRejected('RateLimitExceeded', 84),
+          acquireOk(1)
+        ])
+        c.script('steamcm_licenses', [licensesOk([10])])
+        await refusedWithFailure(c)
+        // The next acquire clears the recorded failure.
+        await acquire(c)
+        c.step('getLogonFailure', {}, { failure: c.user.getLogonFailure() })
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--logon-rejected-without-detail',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [
+          { ok: false, refusal: 'logon-rejected' }
+        ])
+        await refusedWithFailure(c)
+        c.assertDrained()
+      }
+    },
+    // -- the fences -----------------------------------------------------------------------------
+    {
+      id: 'session--signout-during-logon',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        const logon = deferred<unknown>()
+        c.script('steamcm_session_acquire', [() => logon.promise])
+        c.script('steamcm_session_logout', [{ ok: true }])
+        c.p.scriptRust('keyring_delete', null)
+        c.script('steamcm_session_release', [{ ok: true }])
+
+        const input = { reason: 'user-install' } as const
+        const pending = c.user.acquireAuthenticated(input)
+        await untilCalled(c.p, 'steamcm_session_acquire')
+        await c.user.logout()
+        // The logon finishes only now: the lease it opened must not be kept.
+        logon.resolve(acquireOk(1))
+        const lease = await pending
+        await settle()
+        c.step(
+          'acquireAuthenticated',
+          { ...input, signOutWhileLogonPending: true },
+          shapeLease(lease)
+        )
+        c.step('getClient', {}, shapeLive(c.user))
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--shutdown-during-logon',
+      tag: RESTART,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        const logon = deferred<unknown>()
+        c.script('steamcm_session_acquire', [() => logon.promise])
+        c.script('steamcm_session_release', [{ ok: true }])
+
+        const input = { reason: 'user-install' } as const
+        const pending = c.user.acquireAuthenticated(input)
+        await untilCalled(c.p, 'steamcm_session_acquire')
+        await c.user.releaseForShutdown()
+        logon.resolve(acquireOk(1))
+        const lease = await pending
+        await settle()
+        c.step(
+          'acquireAuthenticated',
+          { ...input, shutdownWhileLogonPending: true },
+          shapeLease(lease)
+        )
+        c.assertDrained()
+      }
+    },
+    // -- the licence list -----------------------------------------------------------------------
+    {
+      id: 'session--licences-unreadable',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [acquireOk(1)])
+        c.script('steamcm_licenses', [{ ok: false, kind: 'timeout' }])
+        c.script('steamcm_session_release', [{ ok: true }])
+        const lease = await acquire(c)
+        if (lease.ok) lease.release()
+        await settle()
+        c.step('release', {}, { released: lease.ok })
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--licences-rejects-client-not-ready',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [acquireOk(1)])
+        c.script('steamcm_licenses', [new Rejects('rustInvoke timed out')])
+        c.script('steamcm_session_release', [{ ok: true }])
+        await acquire(c)
+        c.step('getClient', {}, shapeLive(c.user))
+        c.assertDrained()
+      }
+    },
+    // -- acquireOpen ----------------------------------------------------------------------------
+    {
+      id: 'session--acquire-open-none',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.script('steamcm_session_acquire_open', [
+          { ok: false },
+          { ok: true },
+          new Rejects('rustInvoke timed out')
+        ])
+        for (const shape of ['not-open', 'no-ids', 'rejects']) {
+          const open = await c.user.acquireOpenAuthenticated('prescreen')
+          c.step(
+            'acquireOpenAuthenticated',
+            { reason: 'prescreen', scripted: shape },
+            shapeOpen(open)
+          )
+        }
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--acquire-open-reuse',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.script('steamcm_session_acquire_open', [acquireOk(5)])
+        c.script('steamcm_licenses', [licensesOk([30])])
+        c.script('steamcm_session_release', [{ ok: true }])
+        const open = await c.user.acquireOpenAuthenticated('prescreen')
+        c.step(
+          'acquireOpenAuthenticated',
+          { reason: 'prescreen' },
+          shapeOpen(open)
+        )
+        c.step('getClient', {}, shapeLive(c.user))
+        open?.release()
+        await settle()
+        c.step('release', {}, { released: open !== null })
+        c.step('getClient', {}, shapeLive(c.user))
+        c.assertDrained()
+      }
+    },
+    // -- ensureConnected ------------------------------------------------------------------------
+    {
+      id: 'session--ensure-connected-open',
+      tag: SIGN_IN,
+      config: { ...SYNTHETIC_ACCOUNT, credentialsMissing: true },
+      async run(c) {
+        c.script('steamcm_session_status', [{ connected: true }])
+        c.script('steamcm_session_ensure_connected', [{ connected: true }])
+        c.step(
+          'ensureConnected',
+          {},
+          { connected: await c.user.ensureConnected() }
+        )
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--ensure-connected-closed-acquires',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_status', [{ connected: false }])
+        c.script('steamcm_session_acquire', [acquireOk(1)])
+        c.script('steamcm_licenses', [licensesOk([10])])
+        c.script('steamcm_session_release', [{ ok: true }])
+        const connected = await c.user.ensureConnected()
+        await settle()
+        c.step('ensureConnected', {}, { connected })
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--ensure-connected-status-rejects-acquires',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_status', [
+          new Rejects('rustInvoke timed out')
+        ])
+        c.script('steamcm_session_acquire', [acquireOk(1)])
+        c.script('steamcm_licenses', [licensesOk([10])])
+        c.script('steamcm_session_release', [{ ok: true }])
+        const connected = await c.user.ensureConnected()
+        await settle()
+        c.step('ensureConnected', {}, { connected })
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--ensure-connected-closed-refused',
+      tag: SIGN_IN,
+      config: { isLoggedIn: false },
+      async run(c) {
+        c.script('steamcm_session_status', [{ connected: false }])
+        c.step(
+          'ensureConnected',
+          {},
+          { connected: await c.user.ensureConnected() }
+        )
+        c.assertDrained()
+      }
+    },
+    // -- the lease table ------------------------------------------------------------------------
+    {
+      id: 'session--two-leases-latest-wins',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [
+          acquireOk(1),
+          acquireOk(2, STEAM_ID_2)
+        ])
+        c.script('steamcm_licenses', [licensesOk([10]), licensesOk([20])])
+        c.script('steamcm_product_info', [productInfoOk, productInfoOk])
+        c.script('steamcm_session_release', [{ ok: true }, { ok: true }])
+
+        const first = await acquire(c)
+        const second = await acquire(c)
+        const live = c.user.getClient()
+        if (!first.ok || !second.ok || !live) throw new Error('leases expected')
+        c.step('getClient', {}, shapeLive(c.user))
+
+        await live.getProductInfo([1], [])
+        c.step('liveClient.getProductInfo', { apps: [1] }, { via: 'latest' })
+
+        second.release()
+        await settle()
+        c.step('release', { lease: 2 }, { released: true })
+
+        await live.getProductInfo([2], [])
+        c.step('liveClient.getProductInfo', { apps: [2] }, { via: 'first' })
+        c.step('getClient', {}, shapeLive(c.user))
+
+        first.release()
+        await settle()
+        c.step('release', { lease: 1 }, { released: true })
+        c.step('getClient', {}, shapeLive(c.user))
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--no-lease-unknown',
+      tag: SIGN_IN,
+      config: SYNTHETIC_ACCOUNT,
+      async run(c) {
+        c.p.scriptRust('keyring_get', TOKEN)
+        c.script('steamcm_session_acquire', [acquireOk(1)])
+        c.script('steamcm_licenses', [licensesOk([10])])
+        c.script('steamcm_session_release', [{ ok: true }])
+
+        c.step('getClient', {}, shapeLive(c.user))
+        const lease = await acquire(c)
+        const live = c.user.getClient()
+        if (!lease.ok || !live) throw new Error('a lease expected')
+        lease.release()
+        await settle()
+        c.step('release', {}, { released: true })
+        c.step('getClient', {}, shapeLive(c.user))
+        // A live client taken while the lease was held now has none to resolve.
+        let outcome: unknown
+        try {
+          await live.getProductInfo([1], [])
+          outcome = { rejected: false }
+        } catch (e) {
+          outcome = shapeError(e)
+        }
+        c.step('staleLiveClient.getProductInfo', { apps: [1] }, outcome)
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'session--with-token-override',
+      tag: SIGN_IN,
+      // Signed out and no keyring script: the override skips both.
+      config: null,
+      async run(c) {
+        c.script('steamcm_session_acquire', [acquireOk(1)])
+        c.script('steamcm_licenses', [licensesOk([10])])
+        c.script('steamcm_session_release', [{ ok: true }])
+        const input = { reason: 'login' } as const
+        const lease = await c.user.acquireAuthenticatedWithToken(
+          input,
+          'fake-refresh-token-0002'
+        )
+        c.step('acquireAuthenticatedWithToken', input, shapeLease(lease))
+        if (lease.ok) lease.release()
+        await settle()
+        c.step('release', {}, { released: lease.ok })
         c.assertDrained()
       }
     }

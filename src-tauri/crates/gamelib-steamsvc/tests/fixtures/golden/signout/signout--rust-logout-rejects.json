@@ -1,0 +1,205 @@
+{
+  "family": "signout",
+  "case": "signout--rust-logout-rejects",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "isLoggedIn": true,
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      },
+      "userData": {
+        "username": "synthetic-user",
+        "steamId": "76561190000000001"
+      }
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "acquireAuthenticated",
+      "input": {
+        "reason": "user-install"
+      },
+      "result": {
+        "ok": true,
+        "steamId": "76561190000000001"
+      },
+      "rust": [
+        {
+          "channel": "steamcm_session_acquire",
+          "args": [
+            {
+              "refreshToken": "fake-refresh-token-0001",
+              "reason": "user-install",
+              "logonId": 0
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001"
+          }
+        },
+        {
+          "channel": "steamcm_licenses",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "package_id": 10
+              }
+            ]
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "get",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": "fake-refresh-token-0001"
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "isLoggedIn": true,
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "userData": {
+          "username": "synthetic-user",
+          "steamId": "76561190000000001"
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "logout",
+      "input": {
+        "before": {
+          "isLoggedIn": true,
+          "userData": {
+            "username": "synthetic-user",
+            "steamId": "76561190000000001"
+          },
+          "credentialsMissing": null,
+          "liveClientHeld": true,
+          "signIn": {
+            "session": {
+              "flowId": "flow-0001"
+            },
+            "qr": {
+              "status": "done",
+              "username": "synthetic-user"
+            },
+            "qrLastLogged": "done",
+            "cred": {
+              "status": "waiting"
+            },
+            "signOutCount": 0
+          },
+          "trigger": {
+            "unlocked": true,
+            "label": "user-refresh"
+          }
+        }
+      },
+      "result": {
+        "order": [
+          "generationBump",
+          "leasesDropped",
+          "steamcm_anon_close",
+          "resetSignInState",
+          "resetSteamAuthTrigger",
+          "steamcm_session_logout",
+          "keyring_delete",
+          "config.delete:isLoggedIn",
+          "config.delete:userData",
+          "config.delete:credentialsMissing",
+          "noteSignedOut"
+        ],
+        "after": {
+          "isLoggedIn": false,
+          "userData": null,
+          "credentialsMissing": null,
+          "liveClientHeld": false,
+          "signIn": {
+            "session": null,
+            "qr": {
+              "status": "waiting"
+            },
+            "qrLastLogged": null,
+            "cred": {
+              "status": "error"
+            },
+            "signOutCount": 1
+          },
+          "trigger": {
+            "unlocked": false,
+            "label": "startup"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_close",
+          "args": [
+            {
+              "reason": "logout"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steamcm_session_logout",
+          "args": [],
+          "leg": "main",
+          "reject": "rustInvoke timed out"
+        }
+      ],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "noteSignedOut",
+          "args": [
+            "steam"
+          ]
+        }
+      ],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}
