@@ -13,13 +13,17 @@
 //! newer attempt lands mid-finalise. The cases that did are listed in [`plan`]: the same call is held in the replay
 //! and opened at the step where the oracle opened it. Everything else is the recording.
 //!
-//! One case is replayed as a documented delta (quick 261203-7fx, `signin_qr/deltas.json`): in
-//! `signin_qr--superseded-poll-answers-done-for-newer` the TypeScript applied the late answer of a superseded
-//! flow to the newer attempt, and the Rust drops it. The recording stays as the TypeScript wrote it. The replay
-//! expects steps 2 and 3 as [`replayed_case`] derives them from recordings: step 2 answers `waiting` with the
-//! state step 1 recorded, and step 3 is the last step of `signin_qr--superseded-by-newer` (the newer flow's own
-//! poll). `signin_superseded_poll` covers the same race over inline scripts, with every answer the late read can
-//! bring.
+//! Three cases are replayed as documented deltas (`signin_qr/deltas.json`, the table [`DELTAS`]); the recordings
+//! stay as the TypeScript wrote them and the replay expects the steps [`replayed_case`] derives from them:
+//!
+//! - quick 261203-7fx: in `signin_qr--superseded-poll-answers-done-for-newer` the TypeScript applied the late
+//!   answer of a superseded flow to the newer attempt, and the Rust drops it. Step 2 answers `waiting` with the
+//!   state step 1 recorded, and step 3 is the last step of `signin_qr--superseded-by-newer` (the newer flow's own
+//!   poll). `signin_superseded_poll` covers the same race over inline scripts, with every answer the late read can
+//!   bring.
+//! - quick 261203-a4k: in `signin_qr--start-rejects` and `signin_qr--start-no-flow` a failed start left the QR
+//!   state at `waiting`, and the Rust leaves it at `error`. Each failed start expects the QR state to be the
+//!   reply the recording holds for it, and the poll after the last of them answers that too.
 
 mod common;
 mod signin_harness;
@@ -37,18 +41,94 @@ use tokio::sync::Notify;
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
 
-/// Cases replayed against a documented difference from the recording (`signin_qr/deltas.json`).
-const DELTA_CASES: &[&str] = &["signin_qr--superseded-poll-answers-done-for-newer"];
+/// A case replayed against a documented difference from the recording (`signin_qr/deltas.json`).
+struct Delta {
+    id: &'static str,
+    /// The quick task whose reason in `deltas.json` names the difference.
+    quick: &'static str,
+    /// The steps the replay expects differently from the recording, and no others.
+    steps: &'static [usize],
+}
+
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "signin_qr--superseded-poll-answers-done-for-newer",
+        quick: "261203-7fx",
+        steps: &[2, 3],
+    },
+    Delta {
+        id: "signin_qr--start-rejects",
+        quick: "261203-a4k",
+        steps: &[0, 1],
+    },
+    Delta {
+        id: "signin_qr--start-no-flow",
+        quick: "261203-a4k",
+        steps: &[0, 1, 2, 3],
+    },
+];
+
+fn delta_of(id: &str) -> Option<&'static Delta> {
+    DELTAS.iter().find(|delta| delta.id == id)
+}
 
 /// The recording whose last step is the poll the delta case's newer attempt must answer.
 const NEWER_ATTEMPT_RECORDING: &str = "signin_qr--superseded-by-newer";
 
-/// The case the replay expects for `case`: the case itself, except for a delta case, where the late poll and
-/// the newer attempt's own poll are taken from recordings (see the module doc).
+/// The case the replay expects for `case`: the case itself, except for a delta case (see the module doc).
 fn replayed_case(case: &Case, all: &[Case]) -> Case {
-    if !DELTA_CASES.contains(&case.id.as_str()) {
-        return case.clone();
+    match case.id.as_str() {
+        "signin_qr--superseded-poll-answers-done-for-newer" => superseded_poll_case(case, all),
+        "signin_qr--start-rejects" | "signin_qr--start-no-flow" => failed_start_case(case),
+        _ => case.clone(),
     }
+}
+
+/// A failed start leaves the QR state at `error` (quick 261203-a4k). Every `startQRLogin` step of these cases
+/// recorded the failed reply and the state `waiting`; the state now is that reply, and the poll after the last
+/// of them answers it as well. Both are asserted of the recording first, so a recording that drifts fails here.
+fn failed_start_case(case: &Case) -> Case {
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    let failed = json!({ "status": "error" });
+    let waiting = json!({ "status": "waiting" });
+    let mut after_failure = false;
+    for step in steps.iter_mut() {
+        match step["op"].as_str().unwrap_or_default() {
+            "startQRLogin" => {
+                assert_eq!(
+                    step["result"]["reply"], failed,
+                    "{}: a failed start",
+                    case.id
+                );
+                assert_eq!(
+                    step["result"]["state"]["qr"], waiting,
+                    "{}: recorded",
+                    case.id
+                );
+                step["result"]["state"]["qr"] = step["result"]["reply"].clone();
+                after_failure = true;
+            }
+            "pollQRLogin" if after_failure => {
+                assert_eq!(step["result"]["reply"], waiting, "{}: recorded", case.id);
+                assert_eq!(
+                    step["result"]["state"]["qr"], waiting,
+                    "{}: recorded",
+                    case.id
+                );
+                step["result"]["reply"] = failed.clone();
+                step["result"]["state"]["qr"] = failed.clone();
+            }
+            other => panic!("{}: an op this derivation does not know: {other}", case.id),
+        }
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
+
+fn superseded_poll_case(case: &Case, all: &[Case]) -> Case {
     let newer = all
         .iter()
         .find(|c| c.id == NEWER_ATTEMPT_RECORDING)
@@ -317,19 +397,21 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    let mut wanted = DELTA_CASES.to_vec();
+    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
     wanted.sort_unstable();
     assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
-    for (key, why) in deltas {
-        let why = why.as_str().unwrap_or_default();
-        assert!(!why.trim().is_empty(), "{key}: the reason is empty");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
         assert!(
-            why.contains("261203-7fx"),
-            "{key}: the reason names no quick"
+            why.contains(delta.quick),
+            "{}: the reason names no quick {}",
+            delta.id,
+            delta.quick
         );
     }
 
-    // The derived case differs from the recorded one in steps 2 and 3 only: not vacuous, and nothing hidden.
+    // The derived case differs from the recorded one in the named steps only: not vacuous, and nothing hidden.
     let (cases, _) = load_family("signin_qr").expect("golden/signin_qr loads");
     for case in &cases {
         let derived = replayed_case(case, &cases);
@@ -341,11 +423,7 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
             .filter(|(_, (recorded, derived))| recorded.value != derived.value)
             .map(|(index, _)| index)
             .collect();
-        let want: &[usize] = if DELTA_CASES.contains(&case.id.as_str()) {
-            &[2, 3]
-        } else {
-            &[]
-        };
+        let want: &[usize] = delta_of(&case.id).map_or(&[], |delta| delta.steps);
         assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
         assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
     }

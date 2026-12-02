@@ -638,3 +638,208 @@ async fn a_settle_wait_that_runs_out_after_a_newer_start_leaves_the_newer_attemp
     h.finish("run-out", &mut problems);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+// ---------------------------------------------------------------------------------------------
+// A failed start (quick 261203-a4k)
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Qr,
+    Cred,
+}
+
+fn qr_start_rejected() -> Value {
+    json!({ "channel": "steamcm_signin_qr_start", "args": [], "reject": "scripted:start:rejected" })
+}
+
+fn qr_start_failed() -> Value {
+    json!({
+        "channel": "steamcm_signin_qr_start",
+        "args": [],
+        "reply": { "ok": false, "kind": "timeout" },
+    })
+}
+
+fn cred_start_rejected() -> Value {
+    json!({
+        "channel": "steamcm_signin_credentials_start",
+        "args": [{ "accountName": ACCOUNT_NAME, "password": PASSWORD }],
+        "reject": "scripted:start:rejected",
+    })
+}
+
+fn cred_start_failed() -> Value {
+    cred_start_entry(json!({ "ok": false, "kind": "eresult", "eresult": 5 }))
+}
+
+/// The start of `kind`, answered as the renderer sees it.
+async fn start(h: &Harness, kind: Kind) -> Value {
+    match kind {
+        Kind::Qr => h.signin.start_qr().await.to_wire(),
+        Kind::Cred => h.signin.start_credentials(cred_args()).await.to_wire(),
+    }
+}
+
+async fn poll(h: &Harness, kind: Kind) -> Value {
+    match kind {
+        Kind::Qr => h.signin.poll_qr().await.to_wire(),
+        Kind::Cred => h.signin.poll_credentials().await.to_wire(),
+    }
+}
+
+/// A start that fails leaves the state at `error`, so a poll after it says so, and the next start begins over.
+#[tokio::test(start_paused = true)]
+async fn a_start_after_a_failed_one_begins_from_waiting() {
+    let rows: Vec<(&str, Kind, Value)> = vec![
+        ("QR start rejected", Kind::Qr, qr_start_rejected()),
+        ("QR start with no flow", Kind::Qr, qr_start_failed()),
+        (
+            "credential start rejected",
+            Kind::Cred,
+            cred_start_rejected(),
+        ),
+    ];
+    let mut problems: Vec<String> = Vec::new();
+    for (name, kind, failing) in rows {
+        let (second, flow) = match kind {
+            Kind::Qr => (qr_start("flow-qr-b", URL_B), "flow-qr-b"),
+            Kind::Cred => (cred_start_guard("flow-cred-b"), "flow-cred-b"),
+        };
+        let h = harness(vec![failing, second, status(flow, waiting())], Vec::new());
+        let first = start(&h, kind).await;
+        if first != json!({ "status": "error" }) {
+            problems.push(format!("{name}: the failed start answered {first}"));
+        }
+        h.order.take();
+        let after = poll(&h, kind).await;
+        if after != json!({ "status": "error" }) {
+            problems.push(format!(
+                "{name}: the poll after the failure answered {after}"
+            ));
+        }
+        if !h.order.take().is_empty() {
+            problems.push(format!("{name}: the poll after the failure called the CM"));
+        }
+        let again = start(&h, kind).await;
+        if again["status"] == "error" {
+            problems.push(format!("{name}: the second start answered {again}"));
+        }
+        let next = poll(&h, kind).await;
+        settle().await;
+        if next != waiting() {
+            problems.push(format!(
+                "{name}: the poll after the second start answered {next}"
+            ));
+        }
+        h.finish(name, &mut problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A start answered late fails after a newer start, itself still in flight: there is no slot to compare, so
+/// only an attempt number tells whether it is still the newest.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_fails_after_a_newer_start_leaves_the_newer_attempt_alone() {
+    let rows: Vec<(&str, Kind, Value)> = vec![
+        ("QR start rejected", Kind::Qr, qr_start_rejected()),
+        ("QR start with no flow", Kind::Qr, qr_start_failed()),
+        (
+            "credential start rejected",
+            Kind::Cred,
+            cred_start_rejected(),
+        ),
+        ("credential start failed", Kind::Cred, cred_start_failed()),
+    ];
+    let mut problems: Vec<String> = Vec::new();
+    for (name, kind, failing) in rows {
+        let (channel, second, flow) = match kind {
+            Kind::Qr => (
+                "steamcm_signin_qr_start",
+                qr_start("flow-qr-b", URL_B),
+                "flow-qr-b",
+            ),
+            Kind::Cred => (
+                "steamcm_signin_credentials_start",
+                cred_start_guard("flow-cred-b"),
+                "flow-cred-b",
+            ),
+        };
+        let h = harness(vec![failing, second, status(flow, waiting())], Vec::new());
+        let gate_a = h.cm.hold(channel);
+        let signin = h.signin.clone();
+        let a = tokio::spawn(async move {
+            match kind {
+                Kind::Qr => signin.start_qr().await.to_wire(),
+                Kind::Cred => signin.start_credentials(cred_args()).await.to_wire(),
+            }
+        });
+        settle().await;
+        let gate_b = h.cm.hold(channel);
+        let signin = h.signin.clone();
+        let b = tokio::spawn(async move {
+            match kind {
+                Kind::Qr => signin.start_qr().await.to_wire(),
+                Kind::Cred => signin.start_credentials(cred_args()).await.to_wire(),
+            }
+        });
+        settle().await;
+        let in_flight = h.signin.view();
+
+        gate_a.notify_one();
+        let own = a.await.expect("the failing start finishes");
+        settle().await;
+        if own != json!({ "status": "error" }) {
+            problems.push(format!("{name}: the failed start answered {own}"));
+        }
+        let after_failure = h.signin.view();
+        if after_failure != in_flight {
+            problems.push(format!(
+                "{name}: the late failure changed the newer attempt's state: {after_failure:?}, was {in_flight:?}"
+            ));
+        }
+
+        gate_b.notify_one();
+        let newer = b.await.expect("the newer start finishes");
+        settle().await;
+        if newer["status"] == "error" {
+            problems.push(format!("{name}: the newer start answered {newer}"));
+        }
+        let next = poll(&h, kind).await;
+        settle().await;
+        if next != waiting() {
+            problems.push(format!("{name}: the newer attempt's poll answered {next}"));
+        }
+        h.finish(name, &mut problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A sign-out resets the QR state to `waiting`; a start that fails after it must not undo that.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_fails_after_a_sign_out_leaves_the_reset_state_alone() {
+    let h = harness(vec![qr_start_rejected(), logout()], vec![keyring_delete()]);
+    let gate = h.cm.hold("steamcm_signin_qr_start");
+    let signin = h.signin.clone();
+    let start = tokio::spawn(async move { signin.start_qr().await.to_wire() });
+    settle().await;
+
+    h.signin.sign_out().await;
+    settle().await;
+    let after_sign_out = h.signin.view();
+    assert_eq!(after_sign_out.qr.to_wire(), waiting());
+    assert_eq!(after_sign_out.sign_out_count, 1);
+
+    gate.notify_one();
+    let own = start.await.expect("the failing start finishes");
+    settle().await;
+    assert_eq!(own, json!({ "status": "error" }));
+    assert_eq!(
+        h.signin.view(),
+        after_sign_out,
+        "the late failure undid the sign-out's reset"
+    );
+    let mut problems = Vec::new();
+    h.finish("sign-out", &mut problems);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
