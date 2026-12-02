@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync } from 'graceful-fs'
 import axios from 'axios'
+import { z } from 'zod'
 
 import {
   ExecResult,
@@ -13,7 +14,6 @@ import type { LegendaryGameInfo } from 'common/types/legendary'
 import type { LegendaryManagerDeps } from './library'
 import { checkInstalledMacArch } from 'backend/macArch/recovery'
 import {
-  downloadFile,
   moveOnUnix,
   moveOnWindows,
   sendGameStatusUpdate,
@@ -32,7 +32,6 @@ import {
   removeShortcuts as removeShortcutsUtil,
   removeNonSteamGame
 } from 'backend/humbleshortcuts/shortcuts'
-import { join } from 'path'
 import shlex from 'shlex'
 import { legendaryLaunchArgumentFields } from '../runnerLaunchArgv'
 import { readKnownFixLaunchOverrides } from 'backend/launchrust/knownFixes'
@@ -64,13 +63,22 @@ import { LegendaryCommand } from './commands'
 import { resolveLaunchUmuId } from 'backend/storeManagers/storeManagerCommon/umuGameId'
 import thirdParty from './thirdParty'
 import { Path } from 'backend/schemas'
-import { mkdirSync } from 'fs'
 import { deriveLegendaryPaths } from './constants'
 import { isCLINoGui, isMac, isWindows } from 'backend/constants/environment'
 
 import type LogWriter from 'backend/logger/targetWriter'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
+import { legendaryInstall, legendaryUpdate } from 'backend/legendaryrust/flows'
+
+/**
+ * What the Rust install and update answer (`{ status, error? }`, `gamelib-legendary`'s `Status`). The shims answer
+ * `unknown` (the transport is untyped), so the answer is read here.
+ */
+const legendaryFlowAnswer = z.object({
+  status: z.enum(['done', 'error', 'abort']),
+  error: z.string().optional()
+})
 
 export default class LegendaryGame implements Game {
   private readonly appName: LegendaryAppName
@@ -487,72 +495,34 @@ export default class LegendaryGame implements Game {
   }
 
   /**
+   * Holds the app name's controller in the abort registry for as long as a Rust install or update runs. The run's own abort
+   * table is Rust's (`callAbortController` forwards the id to it), but the stall watchdog and the queue's terminal-error branch
+   * ask the registry `has(appName)` before they abort, and a Rust run registers nothing there: without this entry a stalled
+   * install would only be warned about, never ended.
+   */
+  private async withAbortRegistered<T>(run: () => Promise<T>): Promise<T> {
+    this.deps.aborts.create(this.appName)
+    try {
+      return await run()
+    } finally {
+      this.deps.aborts.delete(this.appName)
+    }
+  }
+
+  /**
    * Update game.
    * Does NOT check for online connectivity.
+   *
+   * Runs in Rust (91-20, D-12): the status messages, the install info, the argv, the progress parse and the log writer
+   * are `gamelib-legendary`'s `update`. A rejected call rejects the update (no TypeScript fallback, D-13).
    */
   async update(): Promise<{ status: 'done' | 'error' }> {
-    sendGameStatusUpdate(this.deps, {
-      appName: this.appName,
-      runner: 'legendary',
-      status: 'updating'
-    })
-    const { maxWorkers, downloadNoHttps } = this.deps.config.getSettings()
-    const installPlatform = this.getGameInfo().install.platform!
-    const info = await this.deps.libraryManagers.legendary.getInstallInfo(
-      this.appName,
-      installPlatform
-    )
-
-    const command: LegendaryCommand = {
-      subcommand: 'update',
-      appName: this.appName,
-      '-y': true,
-      '--skip-sdl': true
-    }
-    if (maxWorkers) command['--max-workers'] = PositiveInteger.parse(maxWorkers)
-    if (downloadNoHttps) command['--no-https'] = true
-
-    const onOutput = (data: string) => {
-      this.onInstallOrUpdateOutput(
-        'updating',
-        data,
-        info.manifest?.download_size
+    const answer = legendaryFlowAnswer.parse(
+      await this.withAbortRegistered(() =>
+        legendaryUpdate(this.deps, { appName: this.appName })
       )
-    }
-
-    const updateLogWriter = await createGameLogWriter(
-      this.appName,
-      'legendary',
-      'update',
-      {
-        disableLogs: this.deps.config.getSettings().disableLogs,
-        verboseLogs: false
-      }
     )
-    const res = await this.deps.libraryManagers.legendary.runRunnerCommand(
-      command,
-      {
-        abortId: this.appName,
-        logWriters: [updateLogWriter],
-        onOutput,
-        logMessagePrefix: `Updating ${this.appName}`
-      }
-    )
-
-    sendGameStatusUpdate(this.deps, {
-      appName: this.appName,
-      runner: 'legendary',
-      status: 'done'
-    })
-
-    if (res.error) {
-      logError(
-        ['Failed to update', `${this.appName}:`, res.error],
-        LogPrefix.Legendary
-      )
-      return { status: 'error' }
-    }
-    return { status: 'done' }
+    return { status: answer.status === 'error' ? 'error' : 'done' }
   }
 
   /**
@@ -578,98 +548,36 @@ export default class LegendaryGame implements Game {
   /**
    * Install game.
    * Does NOT check for online connectivity.
+   *
+   * Runs in Rust (91-20, D-12): the install info, the argv, the progress parse, the out-of-memory retry and the EA and
+   * Ubisoft launcher installs are `gamelib-legendary`'s `install`. What stays here is what acts on TS-owned state after a
+   * `done` (`install-post-steps-run-in-ts`, until 91.1): the shortcuts and, on macOS for a Mac install, the installed
+   * list refresh and the arch check. A rejected call rejects the install (no TypeScript fallback, D-13).
    */
   async install({ path, sdlList, platformToInstall }: InstallArgs): Promise<{
     status: 'done' | 'error' | 'abort'
     error?: string
   }> {
     const gameInfo = this.getGameInfo()
-    if (gameInfo.thirdPartyManagedApp) {
-      if (gameInfo.isEAManaged) {
-        return this.installEA(gameInfo, platformToInstall)
-      } else if (gameInfo.isUbisoftManaged) {
-        return this.installUbisoft(gameInfo, platformToInstall)
-      }
-
-      logError(
-        ['Third party app', gameInfo.thirdPartyManagedApp, 'not supported'],
-        LogPrefix.Legendary
+    const answer = legendaryFlowAnswer.parse(
+      await this.withAbortRegistered(() =>
+        legendaryInstall(this.deps, {
+          appName: this.appName,
+          path,
+          sdlList,
+          platformToInstall
+        })
       )
-      return { status: 'error' }
-    }
-    const { maxWorkers, downloadNoHttps } = this.deps.config.getSettings()
-    const info = await this.deps.libraryManagers.legendary.getInstallInfo(
-      this.appName,
-      platformToInstall
     )
-
-    const command: LegendaryCommand = {
-      subcommand: 'install',
-      appName: this.appName,
-      '--platform': LegendaryPlatform.parse(platformToInstall),
-      '--base-path': Path.parse(path),
-      '--skip-dlcs': true,
-      '-y': true
+    if (answer.status === 'abort') return { status: 'abort' }
+    if (answer.status === 'error') {
+      return answer.error === undefined
+        ? { status: 'error' }
+        : { status: 'error', error: answer.error }
     }
-    if (maxWorkers) command['--max-workers'] = PositiveInteger.parse(maxWorkers)
-    if (downloadNoHttps) command['--no-https'] = true
-    if (sdlList?.length)
-      command.sdlList = sdlList.map((tag) => NonEmptyString.parse(tag))
-    else command['--skip-sdl'] = true
+    // A third-party launcher title (EA App, Ubisoft Connect) is recorded by Rust and has no shortcut or arch check.
+    if (gameInfo.thirdPartyManagedApp) return { status: 'done' }
 
-    const onOutput = (data: string) => {
-      this.onInstallOrUpdateOutput(
-        'installing',
-        data,
-        info.manifest?.download_size
-      )
-    }
-
-    const installLogWriter = await createGameLogWriter(
-      this.appName,
-      'legendary',
-      'install',
-      {
-        disableLogs: this.deps.config.getSettings().disableLogs,
-        verboseLogs: false
-      }
-    )
-    let res = await this.deps.libraryManagers.legendary.runRunnerCommand(
-      command,
-      {
-        abortId: this.appName,
-        logWriters: [installLogWriter],
-        onOutput,
-        logMessagePrefix: `Installing ${this.appName}`
-      }
-    )
-
-    // try to run the install again with higher memory limit
-    if (res.stderr.includes('MemoryError:')) {
-      command['--max-shared-memory'] = PositiveInteger.parse(5000)
-      res = await this.deps.libraryManagers.legendary.runRunnerCommand(
-        command,
-        {
-          abortId: this.appName,
-          logWriters: [installLogWriter],
-          onOutput
-        }
-      )
-    }
-
-    if (res.abort) {
-      return { status: 'abort' }
-    }
-
-    if (res.error) {
-      if (!res.error.includes('signal')) {
-        logError(
-          ['Failed to install', `${this.appName}:`, res.error],
-          LogPrefix.Legendary
-        )
-      }
-      return { status: 'error', error: res.error }
-    }
     void this.addShortcuts().catch((error) =>
       logWarning(
         ['Could not add shortcuts for', this.appName, error],
@@ -702,95 +610,6 @@ export default class LegendaryGame implements Game {
         )
       }
     }
-
-    return { status: 'done' }
-  }
-
-  private async installEA(
-    gameInfo: LegendaryGameInfo,
-    platformToInstall: string
-  ): Promise<{
-    status: 'done' | 'error' | 'abort'
-    error?: string
-  }> {
-    logInfo('Getting EA App installer', LogPrefix.Legendary)
-    const { epicRedistPath } = deriveLegendaryPaths(this.deps.paths)
-    const installerPath = join(epicRedistPath, 'EAappInstaller.exe')
-
-    if (!existsSync(epicRedistPath)) {
-      mkdirSync(epicRedistPath, { recursive: true })
-    }
-
-    if (!existsSync(installerPath)) {
-      try {
-        await downloadFile({
-          url: 'https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EAappInstaller.exe',
-          dest: installerPath
-        })
-      } catch (e) {
-        return { status: 'error', error: `${e}` }
-      }
-    }
-
-    if (isWindows) {
-      const process = await this.deps.spawnAsync(installerPath, [
-        'EAX_LAUNCH_CLIENT=0',
-        'IGNORE_INSTALLED=1'
-      ])
-
-      if (process.code !== null && process.code === 3) {
-        return { status: 'abort' }
-      }
-    }
-
-    await thirdParty.addInstalledGame(
-      this.deps.paths,
-      gameInfo.app_name,
-      platformToInstall
-    )
-
-    return { status: 'done' }
-  }
-
-  async installUbisoft(
-    gameInfo: LegendaryGameInfo,
-    platformToInstall: string
-  ): Promise<{
-    status: 'done' | 'error' | 'abort'
-    error?: string
-  }> {
-    logInfo('Getting Ubisoft installer', LogPrefix.Legendary)
-    const { epicRedistPath } = deriveLegendaryPaths(this.deps.paths)
-    const installerPath = join(epicRedistPath, 'UbisoftConnectInstaller.exe')
-
-    if (!existsSync(epicRedistPath)) {
-      mkdirSync(epicRedistPath, { recursive: true })
-    }
-
-    if (!existsSync(installerPath)) {
-      try {
-        await downloadFile({
-          url: 'https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe',
-          dest: installerPath
-        })
-      } catch (e) {
-        return { status: 'error', error: `${e}` }
-      }
-    }
-
-    if (isWindows) {
-      const process = await this.deps.spawnAsync(installerPath, ['/S'])
-
-      if (process.code !== null && process.code === 3) {
-        return { status: 'abort' }
-      }
-    }
-
-    await thirdParty.addInstalledGame(
-      this.deps.paths,
-      gameInfo.app_name,
-      platformToInstall
-    )
 
     return { status: 'done' }
   }

@@ -97,6 +97,7 @@ import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
 } from 'backend/launchrust/runner'
+import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerEosOverlayFlows } from './eosOverlayFlowRegistration'
@@ -430,6 +431,10 @@ export function registerHandlers(deps: {
   // stdin ahead of a watched call's reply, and the one stream table the runner and spawnAsync adapters opened their streams in
   // hands each to the caller that asked. Registered once; it creates no timer or handle.
   registerRunnerOutputListener(ipc, deps.services.runnerStreams)
+  // The Rust Epic install and update's progress frame (91-20, D-12): the shell sends `legendaryProgress` to the sidecar as it
+  // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
+  // watchdog keeps re-arming. Registered once; it creates no timer or handle. Leaves with the watchdog in 93.
+  registerLegendaryProgressListener(ipc, deps.services.appRuntime.events)
   // Phase 94 (94-22, 86 D-24): the renderer's shortcut handles are answered by Rust; each resolver gathers the
   // game's and the settings' TypeScript-only inputs. The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell
   // (D-27) and goes with the quit path in Phase 98.
