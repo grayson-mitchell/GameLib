@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-14-PLAN.md
-last_updated: "2026-12-02T04:12:25.258Z"
+stopped_at: Completed 91-15-PLAN.md
+last_updated: "2026-12-02T04:31:40.293Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: 89fc6726fb2b091f60ef319b3642b432b8c14aee
+state_head: c21b57adc6a137e0a97a1b8043d100df61fa238d
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 15 of 20
+Plan: 16 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -611,6 +611,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P12 | 150 min | 2 tasks | 24 files |
 | Phase 91 P13 | 90 min | 3 tasks | 18 files |
 | Phase 91 P14 | 11min | 3 tasks | 22 files |
+| Phase 91 P15 | 13 min | 2 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -1382,6 +1383,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-14: install and update progress is the renderer's progressUpdate plus a legendaryProgress frame via EngineUi::send_to_sidecar (dropped headless) so the TS stall watchdog stays fed until 93; the bus gameStatusUpdate (one test listener) is not sent
 - [Phase 91]: 91-14: legendary_install refuses an app name or SDL tag starting with '-', an empty tag, a platform outside Win32/Windows/Mac and an unrooted path as <op>:bad-args before anything runs
 - [Phase 91]: 91-14: the post-steps delta now also names the macArch and shortcuts-warning log lines; deltas.json and the TS oracle DELTAS are changed together (jest compares them exactly)
+- [Phase 91]: 91-15: the seven command-flow ops (repair, uninstall, force-uninstall, import, sync-saves, egl-sync, change-install-path) are CLI-only until 91.1; OPS stays install and update — Plan acceptance; 91-19's channel parity reads OPS, native channels and ManagerHooks are 91.1 (D-16, D-22)
+- [Phase 91]: 91-15: uninstall's and import's TS post-steps (shortcuts, Steam non-Steam entry) stay in the TS caller; a runner that failed after it ran is a start failure in Rust — Deltas uninstall-post-steps-run-in-ts, import-post-steps-run-in-ts, legendary-run-failure-is-a-start-failure in golden/flows/deltas.json; 91.1 removes the post-steps keys
+- [Phase 91]: 91-15: a log line never names a path the caller gave (import folder, EGL wine prefix): game::scrub puts <path> in its place; the answer keeps legendary's text — Prohibition 1 (no path in gamelib.log)
 
 ### Pending Todos
 
@@ -1690,8 +1694,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T04:12:19.551Z
-Stopped at: Completed 91-14-PLAN.md
+Last session: 2026-12-02T04:31:34.198Z
+Stopped at: Completed 91-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
