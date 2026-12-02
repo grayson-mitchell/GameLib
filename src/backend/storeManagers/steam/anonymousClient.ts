@@ -76,17 +76,5 @@ export function createAnonymousClient(
   }
 }
 
-/**
- * True when a PICS entry carries only public data: the token-gated half was
- * withheld (`missingToken`) or the entry is flagged `public_only`.
- */
-export function isPublicOnlyEntry(entry: unknown): boolean {
-  if (!entry || typeof entry !== 'object') return false
-  const e = entry as { missingToken?: unknown; appinfo?: unknown }
-  if (e.missingToken === true) return true
-  if (e.appinfo && typeof e.appinfo === 'object') {
-    const flag = (e.appinfo as { public_only?: unknown }).public_only
-    return flag === true || flag === 1 || flag === '1'
-  }
-  return false
-}
+// The helper moved to the session shim layer (90-16); this file is deleted in 90-17 and its callers repoint then.
+export { isPublicOnlyEntry } from './session/anonPics'

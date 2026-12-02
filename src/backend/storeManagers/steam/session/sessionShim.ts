@@ -1,6 +1,7 @@
-import { logWarning, LogPrefix } from 'backend/logger'
+import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { RUST_STEAMCM_SESSION_RELEASE } from 'common/types/sidecarTransport'
+import type { SignInProbeOutcome } from 'common/signInState'
 import type { SteamCmClient } from '../cm/SteamCmClient'
 import { createRustCmClient } from '../cm/RustCmClient'
 import { createLiveLeaseClient } from '../cm/liveLeaseClient'
@@ -8,11 +9,15 @@ import type { SteamCmLicense } from '../cm/steamCmTypes'
 import type { SteamStoresDeps } from '../library/installRoot'
 import type {
   AcquireAuthenticatedOpts,
+  AuthSessionReason,
   AuthSessionRefusal,
-  AuthenticatedLease
+  AuthenticatedLease,
+  OpenAuthenticatedLease
 } from '../userTypes'
 import {
+  steamsvcProbeCredential,
   steamsvcSessionAcquire,
+  steamsvcSessionAcquireOpen,
   type SteamsvcAcquireReply
 } from './steamsvcShims'
 
@@ -41,10 +46,24 @@ export interface SteamSessionShim {
   acquireAuthenticated(
     opts: AcquireAuthenticatedOpts
   ): Promise<AuthenticatedLease>
+  /** A lease on a session that is ALREADY open, or null: never opens one. One `steamsvc_session_acquire_open`. */
+  acquireOpenAuthenticated(
+    reason: AuthSessionReason
+  ): Promise<OpenAuthenticatedLease | null>
   /** The live client over the latest held lease, or null when none is held. */
   getClient(): SteamCmClient | null
   /** The credential refusal the last acquire ended with, or null. */
   getLogonFailure(): SteamLogonFailure | null
+  /** configStore `userData.steamId` when it is a numeric SteamID64 string. */
+  getPersistedSteamId64(): string | undefined
+  /** The config mirror's `isLoggedIn`. */
+  isLoggedIn(): boolean
+  /** The boot sign-in probe verdict; Rust reads the keyring. One `steamsvc_probe_credential`. */
+  probeCredentialPresence(): Promise<SignInProbeOutcome>
+  /** Forget every held lease without telling Rust (Rust fences a sign-out; shutdown skips IPC). */
+  dropLeases(): void
+  /** Stdin EOF: drops the leases. No IPC, the shell owns the teardown. */
+  releaseForShutdown(): Promise<void>
 }
 
 export type SteamSessionShimDeps = {
@@ -60,6 +79,8 @@ const REFUSALS: ReadonlySet<string> = new Set<AuthSessionRefusal>([
   'logon-rejected',
   'client-not-ready'
 ])
+
+const PROBE_OUTCOMES: ReadonlySet<unknown> = new Set(['healthy', 'expired'])
 
 /** Narrows what Rust answered; anything malformed is a plain refusal, never a thrown error or a half-built lease. */
 function parseAcquireReply(raw: unknown): SteamsvcAcquireReply {
@@ -100,7 +121,7 @@ const errName = (err: unknown): string =>
 export function createSteamSessionShim(
   deps: SteamSessionShimDeps
 ): SteamSessionShim {
-  const { rustInvoke } = deps
+  const { rustInvoke, stores } = deps
   // Leases held on the Rust CM session, keyed by lease id, in acquisition order. getClient() answers from here.
   const leases = new Map<number, SteamCmClient>()
   // The last acquire refusal's logon failure; cleared by the next acquire.
@@ -179,8 +200,55 @@ export function createSteamSessionShim(
       }
     },
 
+    async acquireOpenAuthenticated(reason) {
+      let reply: SteamsvcAcquireReply
+      try {
+        reply = parseAcquireReply(
+          await steamsvcSessionAcquireOpen(rustInvoke, reason)
+        )
+      } catch {
+        return null
+      }
+      if (!reply.ok) return null
+      const client = bind(reply)
+      logInfo(
+        `[Steam] CM session reused mode=authenticated reason=${reason}`,
+        LogPrefix.Steam
+      )
+      return { client, release: makeRelease(reply.leaseId) }
+    },
+
     getClient: () => (leases.size > 0 ? live : null),
 
-    getLogonFailure: () => logonFailure
+    getLogonFailure: () => logonFailure,
+
+    getPersistedSteamId64() {
+      const steamId =
+        stores.steam.configStore.get_nodefault('userData')?.steamId
+      return typeof steamId === 'string' && /^\d+$/.test(steamId)
+        ? steamId
+        : undefined
+    },
+
+    isLoggedIn: () =>
+      Boolean(stores.steam.configStore.get_nodefault('isLoggedIn')),
+
+    async probeCredentialPresence() {
+      const outcome = await steamsvcProbeCredential(rustInvoke)
+      return PROBE_OUTCOMES.has(outcome)
+        ? (outcome as SignInProbeOutcome)
+        : 'unknown'
+    },
+
+    dropLeases() {
+      leases.clear()
+    },
+
+    releaseForShutdown() {
+      // No IPC: the shell's stdin-EOF / exit hook owns the Rust session teardown, and a rustInvoke here would
+      // race the closing transport.
+      leases.clear()
+      return Promise.resolve()
+    }
   }
 }

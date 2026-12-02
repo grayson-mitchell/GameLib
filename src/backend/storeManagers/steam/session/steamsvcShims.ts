@@ -1,7 +1,20 @@
-import { RUST_STEAMSVC_SESSION_ACQUIRE } from 'common/types/sidecarTransport'
+import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
+import {
+  RUST_STEAMSVC_ENSURE_CLIENT_READY,
+  RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
+  RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
+  RUST_STEAMSVC_PROBE_CREDENTIAL,
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMSVC_SESSION_ACQUIRE_OPEN
+} from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamCmLicense } from '../cm/steamCmTypes'
-import type { AcquireAuthenticatedOpts, AuthSessionRefusal } from '../userTypes'
+import type {
+  AcquireAuthenticatedOpts,
+  AuthSessionReason,
+  AuthSessionRefusal
+} from '../userTypes'
 
 /**
  * The typed async shims over Rust's Steam services (`gamelib-steamsvc`, Phase 90, P-01, D-07). The Steam session policy
@@ -41,6 +54,16 @@ export type SteamsvcAcquireRefusal = {
 /** What `steamsvc_session_acquire` answers (and `steamsvc_session_acquire_open`, whose refusal carries nothing). */
 export type SteamsvcAcquireReply = SteamsvcAcquireGrant | SteamsvcAcquireRefusal
 
+/** One of the six triggers a TS caller may note; `boot-probe` is not one (only the probe op notes it, T-49-16). */
+export type SteamsvcAuthTrigger = RustInvokeArgsOf<
+  typeof RUST_STEAMSVC_NOTE_AUTH_TRIGGER
+>[0]['trigger']
+
+/** The roots and in-flight set only TS can compute, which one Refresh needs (P-04). */
+export type SteamsvcRefreshCall = RustInvokeArgsOf<
+  typeof RUST_STEAMSVC_REFRESH
+>[0]
+
 /**
  * Leases an authenticated CM session, opening it when it is not already open. Answers a
  * {@link SteamsvcAcquireReply}: `{ ok: true, leaseId, steamId, licenses }` or `{ ok: false, refusal }`.
@@ -50,4 +73,60 @@ export async function steamsvcSessionAcquire(
   opts: AcquireAuthenticatedOpts
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMSVC_SESSION_ACQUIRE, [opts])
+}
+
+/** Leases a session that is already open, never opening one. Answers the acquire's ok shape or `{ ok: false }`. */
+export async function steamsvcSessionAcquireOpen(
+  rust: RustInvokeDeps,
+  reason: AuthSessionReason
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_SESSION_ACQUIRE_OPEN, [
+    { reason }
+  ])
+}
+
+/** The Steam boot sign-in probe. Answers `'unknown' | 'healthy' | 'expired'`. */
+export async function steamsvcProbeCredential(
+  rust: RustInvokeDeps
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_PROBE_CREDENTIAL, [])
+}
+
+/** Whether the native Steam client is installed and running for an app. Answers `{ status, ready, error? }`. */
+export async function steamsvcEnsureClientReady(
+  rust: RustInvokeDeps,
+  appId: string
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_ENSURE_CLIENT_READY, [appId])
+}
+
+/** Notes a deliberate Steam trigger, which unlocks the keyring gate for the next logon. Answers `{}`. */
+export async function steamsvcNoteAuthTrigger(
+  rust: RustInvokeDeps,
+  trigger: SteamsvcAuthTrigger
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_NOTE_AUTH_TRIGGER, [{ trigger }])
+}
+
+/**
+ * Notes the trigger a `refreshLibrary` dispatch implies and arms its one-shot logon grant. `runner` and `origin` are the
+ * renderer's raw values: an absent one is `undefined`, which the default turns into the `null` the wire carries (a JSON
+ * frame drops an `undefined` property). Answers `{}`.
+ */
+export async function steamsvcNoteRefreshTrigger(
+  rust: RustInvokeDeps,
+  runner: string | null = null,
+  origin: string | null = null
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_NOTE_REFRESH_TRIGGER, [
+    { runner, origin }
+  ])
+}
+
+/** One whole Steam Refresh in Rust. Answers `{ exec, bridgeAppIds }`; `exec` is null for a refusal or a deferral. */
+export async function steamsvcRefresh(
+  rust: RustInvokeDeps,
+  call: SteamsvcRefreshCall
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMSVC_REFRESH, [call])
 }
