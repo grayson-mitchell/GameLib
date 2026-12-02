@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-13-PLAN.md
-last_updated: "2026-12-02T08:12:02.502Z"
+stopped_at: Completed 90-14-PLAN.md
+last_updated: "2026-12-02T08:47:38.144Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: d673e865f424b9aefa757347214ce453fa8440bd
+state_head: b9d7c2f7d1be6b3ace923f66d4d4f2b0574462c4
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 14 of 20
+Plan: 15 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -633,6 +633,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P11 | 21min | 3 tasks | 12 files |
 | Phase 90 P12 | 13min | 2 tasks | 4 files |
 | Phase 90 P13 | 100 min | 3 tasks | 9 files |
+| Phase 90 P14 | 32 min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -1453,6 +1454,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-12: RedeemPayload has no serde Deserialize (serde errors quote the offending value, a key leak); the boundary is hand-written validate and from_untrusted naming paths and codes only
 - [Phase 90]: 90-12: an ambiguous redeem is released then verified by a licence diff on a second lease, never resent; port error text is never logged
 - [Phase 90]: 90-13: RefreshDeps carries a Shutdown handle (the shell passes global().clone()); a Refresh reply with no games fails closed; a cancelled shutdown ends the run failed with no reconcile; OwnerPort::verify_flipped_native has no default and 90-14 must wrap the bare Owner
+- [Phase 90]: 90-14: ShellSignInSink sends the labels-only steamSignInChanged frame; the TS probe owner (listener in 90-15) latches and publishes, the Rust epoch has already fenced stale verdicts
+- [Phase 90]: 90-14: steamsvc_session_acquire and steamsvc_refresh get the finite 10-minute long rustInvoke ceiling (the steamcm pair is unbounded today, so the plan's as-today premise was wrong)
 
 ### Pending Todos
 
@@ -1814,8 +1817,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T08:11:55.303Z
-Stopped at: Completed 90-13-PLAN.md
+Last session: 2026-12-02T08:47:31.123Z
+Stopped at: Completed 90-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
