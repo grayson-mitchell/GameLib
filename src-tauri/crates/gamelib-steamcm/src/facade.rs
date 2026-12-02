@@ -700,7 +700,7 @@ pub fn store_appdetails(app_id: &str) -> Result<Value, String> {
 }
 
 /// One store HTTP client for the process, built after the rustls provider is installed.
-fn http_client() -> &'static reqwest::Client {
+pub(crate) fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         crate::install_crypto_provider();

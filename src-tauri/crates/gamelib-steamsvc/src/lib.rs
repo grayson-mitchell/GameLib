@@ -9,8 +9,21 @@
 //! Shutdown contract (D-19): the crate holds no runtime of its own and spawns nothing. Every CM call is
 //! awaited through `gamelib_steamcm::asyncapi`, which runs on the steamcm runtime, so a native handler on
 //! a tokio thread never blocks a worker. The shell's rustInvoke handlers (plain worker threads) drive a
-//! services future with `asyncapi::block_on`. Work that must finish before exit holds a
+//! services future with the steamcm facade's thread-side driver, never from this crate. Work that must finish before exit holds a
 //! `gamelib_core::shutdown::global()` registrant and fits the one exit budget.
+//!
+//! One module per concern. Each is filled by the plan named in its own doc, so no plan edits another's
+//! file; the services assembly (`services.rs`, the install/current slot) is the shell plan's (90-14).
 
+pub mod client_setup;
 pub mod cm;
+pub mod configure;
 pub mod ports;
+pub mod probe;
+pub mod redeem;
+pub mod refresh;
+pub mod refresh_inputs;
+pub mod session;
+pub mod signin;
+pub mod token;
+pub mod trigger;
