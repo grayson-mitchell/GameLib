@@ -1,2 +1,440 @@
-//! The signed-in session lifecycle: acquire with the stored token, release, logout, status and the exit
-//! shutdown, over [`crate::ports::CmPort`]. Filled by 90-08.
+//! The CM session policy (Phase 90, STM-02, D-10): a port of `SteamUser`'s session half, `RustCmSession` and
+//! `logonVerdict` (`steam/user.ts`, `steam/rustSession.ts`, `steam/logonVerdict.ts`), replayed against
+//! `tests/fixtures/golden/session`.
+//!
+//! What lives here is the POLICY: whether an acquire may run at all (`shutting-down`, `not-signed-in`), what the
+//! stored token says (`token-unreadable`, `token-absent`), what a refused logon means (`logon-rejected`, and the
+//! `expired` verdict when the CM refused the credential itself), and the two fences that stop a logon from
+//! outliving the account or the app (the sign-out generation and the shutdown flag). The session itself (logon,
+//! the Mac Steam wrap, lease counting, idle close) is `gamelib-steamcm`'s, reached through [`CmPort`].
+//!
+//! What stays TypeScript: the lease TABLE. `getClient()`, the live lease client and the `release` closure belong to
+//! the shim (90-16) that wraps this policy; a lease is just a number here. [`SessionPolicy`] still remembers which
+//! lease ids it handed out and has not seen released, so a double release is one CM call.
+//!
+//! State (all in-process, none persisted): shutting-down, the sign-out generation, the last logon failure and the
+//! Rust sign-in epoch. The epoch is the fence of P-10: it is captured when a logon starts, bumped by
+//! [`SessionPolicy::note_signed_in`] and [`SessionPolicy::sign_out_fence`], and a verdict the logon produces is
+//! sent as a [`SignInChange::Verdict`] only when the epoch is still the one it started under. A verdict leaves as
+//! a one-way change to the [`SignInSink`], never a call into TypeScript (D-04).
+//!
+//! Secret hygiene (T-28-04): the refresh token is read, handed to [`CmPort::session_acquire`] and dropped. It is
+//! in no reply, no `Debug` output and no log line; a log line names the reason and the refusal only.
+//!
+//! Shutdown contract (D-19): the crate spawns nothing and blocks nothing. A logon in flight holds a
+//! `gamelib_core::shutdown::global()` registrant for exactly the logon's await, and an acquire refuses with
+//! `shutting-down` once the token is cancelled.
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use gamelib_core::shutdown;
+use gamelib_store::json::Json;
+use serde_json::{json, Value};
+
+use crate::ports::{CmPort, ConfigPort, Outcome, SignInChange, SignInSink};
+use crate::probe::is_logged_in;
+use crate::token::{failure_word, CachedToken, TokenOutcome};
+use crate::trigger::AuthTriggerState;
+
+/// The EResults with which the CM refuses the credential itself (the TS `CREDENTIAL_REFUSAL_ERESULTS`):
+/// InvalidPassword, AccessDenied, Revoked, Expired, AccountLogonDenied.
+pub const CREDENTIAL_REFUSAL_ERESULTS: [i64; 5] = [5, 15, 26, 27, 63];
+
+/// The same five by name, for a failure that carries no number (the TS `CREDENTIAL_REFUSAL_NAMES`).
+pub const CREDENTIAL_REFUSAL_NAMES: [&str; 5] = [
+    "InvalidPassword",
+    "AccessDenied",
+    "Revoked",
+    "Expired",
+    "AccountLogonDenied",
+];
+
+/// `isCredentialRefusal`: true when the CM refused the stored credential itself, not the connection. A numeric
+/// `eresult` decides alone (the name is ignored when a number is present, as in the TS); without one the name
+/// does.
+pub fn is_credential_refusal(message: &str, eresult: Option<i64>) -> bool {
+    match eresult {
+        Some(n) => CREDENTIAL_REFUSAL_ERESULTS.contains(&n),
+        None => CREDENTIAL_REFUSAL_NAMES.contains(&message),
+    }
+}
+
+/// Why an acquire gave no lease: the six words of the TS `AuthSessionRefusal`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AcquireRefusal {
+    ShuttingDown,
+    NotSignedIn,
+    TokenUnreadable,
+    TokenAbsent,
+    LogonRejected,
+    ClientNotReady,
+}
+
+impl AcquireRefusal {
+    /// The wire word, the TS string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AcquireRefusal::ShuttingDown => "shutting-down",
+            AcquireRefusal::NotSignedIn => "not-signed-in",
+            AcquireRefusal::TokenUnreadable => "token-unreadable",
+            AcquireRefusal::TokenAbsent => "token-absent",
+            AcquireRefusal::LogonRejected => "logon-rejected",
+            AcquireRefusal::ClientNotReady => "client-not-ready",
+        }
+    }
+
+    /// The refusal the CM facade reported. A word this policy does not know is `client-not-ready`, the word the
+    /// TS gave a refusal with no field.
+    #[allow(dead_code)] // read by the rejected-logon branch (the next task)
+    fn from_wire(word: &str) -> AcquireRefusal {
+        match word {
+            "shutting-down" => AcquireRefusal::ShuttingDown,
+            "not-signed-in" => AcquireRefusal::NotSignedIn,
+            "token-unreadable" => AcquireRefusal::TokenUnreadable,
+            "token-absent" => AcquireRefusal::TokenAbsent,
+            "logon-rejected" => AcquireRefusal::LogonRejected,
+            _ => AcquireRefusal::ClientNotReady,
+        }
+    }
+}
+
+/// What the CM said about a refused logon, kept until the next acquire. The TS `{ message, eresult? }`:
+/// `message` is the failure kind, never a value from the token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogonFailure {
+    pub message: String,
+    pub eresult: Option<i64>,
+}
+
+impl LogonFailure {
+    /// The wire object: `{message}` or `{message, eresult}`.
+    pub fn to_wire(&self) -> Value {
+        match self.eresult {
+            Some(n) => json!({ "message": self.message, "eresult": n }),
+            None => json!({ "message": self.message }),
+        }
+    }
+
+    #[allow(dead_code)] // read by the rejected-logon branch (the next task)
+    fn is_credential_refusal(&self) -> bool {
+        is_credential_refusal(&self.message, self.eresult)
+    }
+}
+
+/// A lease the CM granted. `licenses` is the licence list as the CM returned it, `None` when it could not be
+/// read (C1/WR-05: an unread list stays unknown, never an empty one, because a redeem verification diff counts
+/// every owned package as newly added against `[]`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeaseGrant {
+    pub lease_id: u32,
+    pub steam_id: String,
+    pub licenses: Option<Value>,
+}
+
+impl LeaseGrant {
+    fn licenses_wire(&self) -> Value {
+        self.licenses.clone().unwrap_or(Value::Null)
+    }
+}
+
+/// The answer to an acquire. Serialises to the wire shape the TS shim (90-16) receives:
+/// `{ ok: true, leaseId, steamId, licenses }` (`licenses` null when unreadable) or `{ ok: false, refusal }`.
+/// It carries no token, so its `Debug` output cannot either.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AcquireReply {
+    Granted(LeaseGrant),
+    Refused(AcquireRefusal),
+}
+
+impl AcquireReply {
+    pub fn to_wire(&self) -> Value {
+        match self {
+            AcquireReply::Granted(grant) => json!({
+                "ok": true,
+                "leaseId": grant.lease_id,
+                "steamId": grant.steam_id,
+                "licenses": grant.licenses_wire(),
+            }),
+            AcquireReply::Refused(refusal) => json!({ "ok": false, "refusal": refusal.as_str() }),
+        }
+    }
+
+    pub fn is_ok(&self) -> bool {
+        matches!(self, AcquireReply::Granted(_))
+    }
+}
+
+impl serde::Serialize for AcquireReply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_wire().serialize(serializer)
+    }
+}
+
+#[derive(Default)]
+struct PolicyState {
+    /// `SteamUser.shuttingDown`: set by [`SessionPolicy::mark_shutting_down`].
+    shutting_down: bool,
+    /// `SteamUser.sessionGeneration`: the sign-out fence.
+    generation: u64,
+    /// The Rust sign-in epoch (P-10): moves on sign-in success and on sign-out.
+    epoch: u64,
+    /// The last acquire refusal's logon failure; cleared by the next acquire and by sign-out.
+    logon_failure: Option<LogonFailure>,
+    /// Lease ids handed out and not yet released.
+    held: HashSet<u32>,
+}
+
+fn locked(m: &Mutex<PolicyState>) -> MutexGuard<'_, PolicyState> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The registrant name a logon in flight holds.
+const LOGON_REGISTRANT: &str = "steam-session-logon";
+
+/// The session policy. Share one instance (an `Arc`) between every path that acquires: the Refresh, install,
+/// redeem, sign-in and the shim.
+pub struct SessionPolicy {
+    cm: Arc<dyn CmPort>,
+    config: Arc<dyn ConfigPort>,
+    token: Arc<CachedToken>,
+    trigger: Arc<AuthTriggerState>,
+    sink: Arc<dyn SignInSink>,
+    state: Mutex<PolicyState>,
+}
+
+impl SessionPolicy {
+    pub fn new(
+        cm: Arc<dyn CmPort>,
+        config: Arc<dyn ConfigPort>,
+        token: Arc<CachedToken>,
+        trigger: Arc<AuthTriggerState>,
+        sink: Arc<dyn SignInSink>,
+    ) -> SessionPolicy {
+        SessionPolicy {
+            cm,
+            config,
+            token,
+            trigger,
+            sink,
+            state: Mutex::new(PolicyState::default()),
+        }
+    }
+
+    /// True once [`SessionPolicy::mark_shutting_down`] ran or the process-wide shutdown token was cancelled.
+    pub fn is_shutting_down(&self) -> bool {
+        locked(&self.state).shutting_down || shutdown::global().token().is_cancelled()
+    }
+
+    /// `releaseForShutdown`'s fence: a late acquire opens no new session.
+    pub fn mark_shutting_down(&self) {
+        locked(&self.state).shutting_down = true;
+    }
+
+    /// `getLogonFailure`.
+    pub fn logon_failure(&self) -> Option<LogonFailure> {
+        locked(&self.state).logon_failure.clone()
+    }
+
+    /// How many leases this policy has handed out and not seen released.
+    pub fn held_count(&self) -> usize {
+        locked(&self.state).held.len()
+    }
+
+    /// `acquireAuthenticated`: the stored-token path. See [`SessionPolicy::acquire_with_token`] for a token the
+    /// caller already holds.
+    pub async fn acquire(&self, reason: &str) -> AcquireReply {
+        self.acquire_inner(reason, None).await
+    }
+
+    /// `acquireAuthenticatedWithToken`: logs on with `token` instead of the stored one, so it skips the
+    /// signed-in check and the token read (the persona logon of sign-in, 90-11, holds a token no store has yet).
+    pub async fn acquire_with_token(&self, reason: &str, token: String) -> AcquireReply {
+        self.acquire_inner(reason, Some(token)).await
+    }
+
+    async fn acquire_inner(&self, reason: &str, token_override: Option<String>) -> AcquireReply {
+        if self.is_shutting_down() {
+            return AcquireReply::Refused(AcquireRefusal::ShuttingDown);
+        }
+        if token_override.is_none() && !is_logged_in(&*self.config) {
+            return AcquireReply::Refused(AcquireRefusal::NotSignedIn);
+        }
+        let token = match token_override {
+            Some(token) => token,
+            None => match self.token.read(self.trigger.current_label()).await {
+                TokenOutcome::Present(token) => token,
+                TokenOutcome::Unreadable(failure) => {
+                    log::warn!(
+                        "Steam: refresh token read failed ({}) - this is retryable, keeping the signed-in session and NOT clearing any credentials",
+                        failure_word(failure)
+                    );
+                    return AcquireReply::Refused(AcquireRefusal::TokenUnreadable);
+                }
+                TokenOutcome::Absent => {
+                    log::warn!("Steam: logged in but no stored refresh token - cannot reconnect");
+                    if let Err(kind) = self.config.set("credentialsMissing", Json::Bool(true)) {
+                        log::warn!("Steam: credentialsMissing could not be stored ({kind})");
+                    }
+                    return AcquireReply::Refused(AcquireRefusal::TokenAbsent);
+                }
+            },
+        };
+
+        let (epoch_at_start, generation) = {
+            let mut st = locked(&self.state);
+            st.logon_failure = None;
+            (st.epoch, st.generation)
+        };
+        // The logon is the one in-flight await: the registrant is held across it and no longer.
+        let logon = {
+            let _registrant = shutdown::global().register(LOGON_REGISTRANT);
+            // logonId 0: the Rust session picks its own (D-18); the token is passed unchanged (D-07).
+            self.cm.session_acquire(token, reason.to_string(), 0).await
+        };
+        let reply = match logon {
+            Ok(reply) => reply,
+            Err(_) => {
+                log::warn!("Steam: the Rust CM session acquire failed");
+                return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
+            }
+        };
+        if reply["ok"].as_bool() != Some(true) {
+            return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
+        }
+        let (Some(lease_id), Some(steam_id)) = (
+            reply["leaseId"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok()),
+            reply["steamId"].as_str(),
+        ) else {
+            return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
+        };
+        locked(&self.state).held.insert(lease_id);
+        // A sign-out or shutdown while the logon was in flight: never keep the lease.
+        if self.is_shutting_down() || generation != locked(&self.state).generation {
+            self.release(lease_id).await;
+            return AcquireReply::Refused(if self.is_shutting_down() {
+                AcquireRefusal::ShuttingDown
+            } else {
+                AcquireRefusal::NotSignedIn
+            });
+        }
+
+        let licenses = match self.read_licenses(lease_id).await {
+            Some(licenses) => licenses,
+            None => {
+                self.release(lease_id).await;
+                return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
+            }
+        };
+        self.report_verdict(Outcome::Healthy, epoch_at_start);
+        AcquireReply::Granted(LeaseGrant {
+            lease_id,
+            steam_id: steam_id.to_string(),
+            licenses,
+        })
+    }
+
+    /// `buildClient`'s licence read. The outer `None` is a rejected call (the caller drops the lease); the
+    /// inner `None` is a list the CM could not read, which stays unknown (C1/WR-05).
+    async fn read_licenses(&self, lease_id: u32) -> Option<Option<Value>> {
+        match self.cm.licenses(lease_id).await {
+            Err(_) => None,
+            Ok(reply) => {
+                if reply["ok"].as_bool() == Some(true) {
+                    Some(reply.get("result").cloned())
+                } else {
+                    let kind = reply["kind"].as_str().unwrap_or("unknown");
+                    log::warn!("Steam CM: the licence list could not be read ({kind})");
+                    Some(None)
+                }
+            }
+        }
+    }
+
+    /// `reportLogonVerdict` under the epoch fence: sent only when no sign-in or sign-out moved the epoch since the
+    /// logon began (P-10, T-49-10).
+    fn report_verdict(&self, outcome: Outcome, epoch_at_start: u64) {
+        let current = locked(&self.state).epoch;
+        if current == epoch_at_start {
+            self.sink.changed(SignInChange::Verdict(outcome));
+        }
+    }
+
+    /// `release(leaseId)`, idempotent: a lease this policy does not hold (never handed out, or already released)
+    /// makes no CM call and answers `false`. A failed release is a warning, never an error: the lease is gone
+    /// from this side either way. Awaited by the caller; nothing is spawned.
+    pub async fn release(&self, lease_id: u32) -> bool {
+        if !locked(&self.state).held.remove(&lease_id) {
+            return false;
+        }
+        if self.cm.session_release(lease_id).await.is_err() {
+            log::warn!("Steam: the Rust CM lease release failed");
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_numeric_eresult_decides_alone_and_a_name_only_without_one() {
+        for n in CREDENTIAL_REFUSAL_ERESULTS {
+            assert!(is_credential_refusal("Anything", Some(n)));
+        }
+        for n in [1, 34, 84] {
+            assert!(!is_credential_refusal("AccessDenied", Some(n)));
+        }
+        for name in CREDENTIAL_REFUSAL_NAMES {
+            assert!(is_credential_refusal(name, None));
+        }
+        assert!(!is_credential_refusal("RateLimitExceeded", None));
+    }
+
+    #[test]
+    fn an_acquire_reply_never_prints_a_token() {
+        let granted = AcquireReply::Granted(LeaseGrant {
+            lease_id: 7,
+            steam_id: "76561190000000001".to_string(),
+            licenses: Some(json!([{ "package_id": 10 }])),
+        });
+        let refused = AcquireReply::Refused(AcquireRefusal::LogonRejected);
+        for reply in [&granted, &refused] {
+            let text = format!("{reply:?} {}", reply.to_wire());
+            assert!(!text.to_ascii_lowercase().contains("token"), "{text}");
+        }
+        assert_eq!(
+            granted.to_wire(),
+            json!({ "ok": true, "leaseId": 7, "steamId": "76561190000000001", "licenses": [{ "package_id": 10 }] })
+        );
+        assert_eq!(
+            refused.to_wire(),
+            json!({ "ok": false, "refusal": "logon-rejected" })
+        );
+    }
+
+    #[test]
+    fn an_unread_licence_list_serialises_as_null_not_empty() {
+        let grant = AcquireReply::Granted(LeaseGrant {
+            lease_id: 1,
+            steam_id: "1".to_string(),
+            licenses: None,
+        });
+        assert_eq!(grant.to_wire()["licenses"], Value::Null);
+    }
+
+    #[test]
+    fn an_unknown_refusal_word_is_client_not_ready() {
+        assert_eq!(
+            AcquireRefusal::from_wire("something-new"),
+            AcquireRefusal::ClientNotReady
+        );
+        assert_eq!(
+            AcquireRefusal::from_wire("token-absent"),
+            AcquireRefusal::TokenAbsent
+        );
+    }
+}

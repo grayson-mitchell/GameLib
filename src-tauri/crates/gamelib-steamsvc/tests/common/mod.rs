@@ -21,10 +21,10 @@
 //! Nothing here reaches the network, the Keychain or a process: every port is scripted.
 #![allow(dead_code)]
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::emitter::FrontendEmitter;
@@ -276,6 +276,8 @@ pub fn write_seed_files(home: &Path, files: &BTreeMap<String, String>) {
 pub struct ScriptedCm {
     queue: Mutex<VecDeque<Value>>,
     problems: Mutex<Vec<String>>,
+    /// Channels whose next call is held after it is recorded, until the notify is fired (see [`ScriptedCm::hold`]).
+    holds: Mutex<HashMap<&'static str, Arc<tokio::sync::Notify>>>,
 }
 
 impl ScriptedCm {
@@ -283,7 +285,17 @@ impl ScriptedCm {
         ScriptedCm {
             queue: Mutex::new(entries.into()),
             problems: Mutex::new(Vec::new()),
+            holds: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Holds the next call on `channel`: it is checked and recorded when issued, but its answer is not
+    /// delivered until the returned notify fires. A test uses it to keep a logon in flight while another
+    /// operation (a sign-out, a shutdown) runs. One-shot: the hold is dropped by the call it held.
+    pub fn hold(&self, channel: &'static str) -> Arc<tokio::sync::Notify> {
+        let notify = Arc::new(tokio::sync::Notify::new());
+        locked(&self.holds).insert(channel, Arc::clone(&notify));
+        notify
     }
 
     /// Scripted from every Rust call the case records.
@@ -324,7 +336,14 @@ impl ScriptedCm {
         channel: &'static str,
         args: Vec<Value>,
     ) -> PortFuture<'_, Result<Value, String>> {
-        Box::pin(async move { self.take(channel, args) })
+        Box::pin(async move {
+            let reply = self.take(channel, args);
+            let held = locked(&self.holds).remove(channel);
+            if let Some(notify) = held {
+                notify.notified().await;
+            }
+            reply
+        })
     }
 
     /// What went wrong so far, one line per problem, each naming the channel.

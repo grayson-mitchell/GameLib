@@ -32,6 +32,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = "0.3"
+# Diagnostics: warnings and info lines through the `log` facade, which the shell bridges into gamelib.log
+# (gamelib-log's `LogBridge`). Names a reason and a refusal only, never a token (T-28-04).
+log = "0.4"
 
 [dev-dependencies]
 tempfile = "3"

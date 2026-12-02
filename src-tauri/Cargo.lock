@@ -2078,6 +2078,7 @@ dependencies = [
  "gamelib-steamlib",
  "gamelib-steampoll",
  "gamelib-store",
+ "log",
  "reqwest",
  "serde",
  "serde_json",
