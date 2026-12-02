@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-18-PLAN.md
-last_updated: "2026-12-02T10:23:11.636Z"
+stopped_at: Completed 90-19-PLAN.md
+last_updated: "2026-12-02T10:57:04.274Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: 5e80d3b7d09164188c41e6abc498b240051b67cb
+state_head: fad925e457ea0c438352f2c80573a4785163bf16
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 19 of 20
+Plan: 20 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -638,6 +638,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P16 | 12 min | 3 tasks | 9 files |
 | Phase 90 P17 | 23 min | 3 tasks | 79 files |
 | Phase 90 P18 | 20 min | 3 tasks | 46 files |
+| Phase 90 P19 | 31min | 3 tasks | 58 files |
 
 ## Accumulated Context
 
@@ -1469,6 +1470,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-18: the no-live-run window P-13 closed; the sidecar holds no Steam session policy (the Refresh and the auth trigger are Rust's; the sidecar keeps the refreshThroughRust and auth-trigger shims)
 - [Phase 90]: 90-18: noteRefreshTrigger is awaited before the refreshLibrary fan-out but never rejects; a failed arm warns and defers the Steam Refresh instead of failing another store's refresh
 - [Phase 90]: 90-18: bridgeRootByApp covers the library ids, per-game bottle ids and every manifest a ready bridge bottle holds; getLogonFailure deleted with its only caller
+- [Phase 90]: 90-19: no rustInvoke channel accepts or returns a Steam refresh token: 20 steamcm_* channels and steamlib_apply_refresh are unregistered, the crate ops stay for the CLI and in-process callers
+- [Phase 90]: 90-19: the bundled-helper guard guards the in-process Refresh host (guarded_helper_path in steamsvc_dispatch.rs); steamsvc args carry no helper path, so TS cannot name one
+- [Phase 90]: 90-19: SidecarKeyringTokenStore and the dev vault's Steam token member are deleted; keyring tests run the generic slot store over a stand-in slot, electronUntouched re-pinned
 
 ### Pending Todos
 
@@ -1830,8 +1834,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T10:23:05.048Z
-Stopped at: Completed 90-18-PLAN.md
+Last session: 2026-12-02T10:56:57.653Z
+Stopped at: Completed 90-19-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
