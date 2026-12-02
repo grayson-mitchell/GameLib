@@ -259,6 +259,11 @@ pub enum ResumeOp {
     /// time, even when it already says so, and never persisted (a copied quirk, D-20, filed): `is_installed`
     /// is left alone, so an interrupted update stays installed.
     Surface,
+    /// The boot pass's end of a marker: `steamResumePending: false` on an entry whose marker nothing
+    /// backs ([`marker_is_unbacked`]), and a no-op on any other, which is checked inside the edit under
+    /// the owner's lock (an install started right after the pass selected the entry has written its
+    /// breadcrumb by then). Only [`Owner::reconcile_with`]'s boot pass runs it; it has no wire form.
+    ClearUnbacked,
 }
 
 impl ResumeOp {
@@ -266,7 +271,9 @@ impl ResumeOp {
     fn persist_class(&self) -> PersistClass {
         match self {
             ResumeOp::MarkStarted { .. } => PersistClass::Immediate,
-            ResumeOp::Clear | ResumeOp::MarkIncomplete => PersistClass::Coalesced,
+            ResumeOp::Clear | ResumeOp::MarkIncomplete | ResumeOp::ClearUnbacked => {
+                PersistClass::Coalesced
+            }
             ResumeOp::ClearPending | ResumeOp::Surface => PersistClass::Skip,
         }
     }
@@ -277,6 +284,21 @@ fn truthy(value: Option<&Json>) -> bool {
     match value {
         Some(Json::Bool(b)) => *b,
         Some(Json::Str(s)) => !s.is_empty(),
+        _ => false,
+    }
+}
+
+/// A resume marker nothing on this entry backs: `steamResumePending` is set and neither directory key of
+/// the install-start breadcrumb is. A manifest that is not fully installed, or a live install, backs a
+/// marker too, but those are not on the entry: the boot pass checks the scan and the live installs, and
+/// this is the half that is. One predicate, so the boot pass's selection and the edit cannot disagree.
+pub(crate) fn marker_is_unbacked(entry: &Obj) -> bool {
+    match entry.get("install") {
+        Some(Json::Obj(install)) => {
+            truthy(install.get("steamResumePending"))
+                && !truthy(install.get("steamResumeTargetSteamappsDir"))
+                && !truthy(install.get("steamResumeInstalldir"))
+        }
         _ => false,
     }
 }
@@ -353,7 +375,25 @@ impl Owner {
                 install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(true));
                 true
             }
+            ResumeOp::ClearUnbacked => {
+                if !marker_is_unbacked(entry) {
+                    return false;
+                }
+                install_obj_mut(entry).insert_js("steamResumePending", Json::Bool(false));
+                true
+            }
         })
+    }
+
+    /// The appIds whose resume marker nothing on the entry backs ([`marker_is_unbacked`]), in library
+    /// order. The boot pass narrows it by the scan and the live installs, which are not on the entry.
+    pub(crate) fn unbacked_marker_app_ids(&self) -> Vec<String> {
+        let st = self.inner.lock();
+        st.entries
+            .iter()
+            .filter(|(_, slot)| slot.entry.as_object().is_some_and(marker_is_unbacked))
+            .map(|(app_id, _)| app_id.clone())
+            .collect()
     }
 
     /// The appIds whose install-start breadcrumb is present (both `steamResumeInstalldir` and

@@ -282,7 +282,7 @@ async fn resume_ops_touch_only_resume_keys() {
     for round in 0..600 {
         let before = random_entry(&mut rng, "1000");
         load(&owner, std::slice::from_ref(&before));
-        let op_no = rng.below(5);
+        let op_no = rng.below(6);
         let op = match op_no {
             0 => ResumeOp::MarkStarted {
                 target_steamapps_dir: format!("/fake/steamapps-{}", rng.below(10)),
@@ -292,7 +292,8 @@ async fn resume_ops_touch_only_resume_keys() {
             1 => ResumeOp::Clear,
             2 => ResumeOp::MarkIncomplete,
             3 => ResumeOp::ClearPending,
-            _ => ResumeOp::Surface,
+            4 => ResumeOp::Surface,
+            _ => ResumeOp::ClearUnbacked,
         };
         let after = owner
             .resume("1000", op)

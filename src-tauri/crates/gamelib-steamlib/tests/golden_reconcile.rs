@@ -863,6 +863,7 @@ async fn the_boot_surface_pushes_only_what_it_surfaces() {
 #[test]
 fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
     let want: std::collections::BTreeSet<String> = [
+        "boot-clears-an-unbacked-resume-marker",
         "boot-pushes-no-cache-load",
         "boot-runs-install-diff",
         "reconcile-coalesces-library-writes",

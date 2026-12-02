@@ -7,8 +7,9 @@
 //! (and rewrites the stale art URLs, `owner.rs`). A reconcile corrects it afterwards:
 //!
 //! - [`ReconcileMode::Boot`]: the `init()` resume surface (a breadcrumb whose install finished on disk is
-//!   cleared, an interrupted install is marked `steamResumePending` and announced once), then the
-//!   install-state diff. Today's TS boot runs no diff; it first runs at the first window focus. Running it
+//!   cleared, an interrupted install is marked `steamResumePending` and announced once, and a marker that
+//!   nothing on disk backs is cleared: the persisted marker outlives its manifest, so the surface needs its
+//!   second half; an unanswered scan clears nothing), then the install-state diff. Today's TS boot runs no diff; it first runs at the first window focus. Running it
 //!   once at boot is assumption A6, the named delta `boot-runs-install-diff`.
 //! - [`ReconcileMode::Focus`] and [`ReconcileMode::AfterRefresh`]: the diff only (`refreshInstallState`),
 //!   the second limited to the appIds a Refresh inserted.
@@ -596,6 +597,14 @@ impl Owner {
     ///
     /// A breadcrumb whose manifest turned out fully installed is cleared instead (260821-rb5 self-heal).
     /// An appId a live in-process install owns is skipped (T-23-14).
+    ///
+    /// When every step ran and the scan was answered, a marker that nothing backs (no manifest in the scan,
+    /// no breadcrumb key, no live install) is then cleared, without a notification
+    /// (`clear_unbacked_markers`): boot only ever sets a marker and a Refresh writes no resume
+    /// key onto an entry it holds, so a persisted marker would otherwise outlive its install. A scan that
+    /// was not answered (the library list unreadable, the bound or the shutdown token) clears nothing, and
+    /// a marker cleared while a library drive is away is set again from its manifest at the next boot with
+    /// the drive.
     pub async fn resume_surface(
         &self,
         fs: &Arc<dyn ReconcileFs>,
@@ -687,7 +696,40 @@ impl Owner {
             ));
             surfaced.push(app_id);
         }
+        if complete {
+            if let Some(listed) = &scan {
+                self.clear_unbacked_markers(listed, in_flight);
+            }
+        }
         (surfaced, complete)
+    }
+
+    /// The second half of the marker's life: a persisted marker with nothing behind it is cleared. The
+    /// boot only ever sets a marker, so without this one outlives its install for ever: a Refresh writes
+    /// no resume key onto an entry it holds, and a partial install the user removed in Steam would say
+    /// "Resume Install" at every launch.
+    ///
+    /// A marker is backed by a manifest that is not fully installed (`listed`), by the breadcrumb keys on
+    /// the entry, or by a live in-process install (`in_flight`); anything else is cleared, in memory and
+    /// on the coalescing schedule, without a notification. The edit checks the entry's own keys again
+    /// under the lock, because an install started since the selection has written its breadcrumb.
+    ///
+    /// Only called with an answered scan: a scan that could not be answered says nothing about the disk.
+    /// A library drive that is not mounted reads as "no manifest", so its marker is cleared here and set
+    /// again at the first boot with the drive.
+    fn clear_unbacked_markers(&self, listed: &[String], in_flight: &[String]) {
+        for app_id in self.unbacked_marker_app_ids() {
+            if listed.contains(&app_id) || in_flight.contains(&app_id) {
+                continue;
+            }
+            let before = self.rev();
+            let reply = self.resume(&app_id, ResumeOp::ClearUnbacked);
+            if reply.rev != before {
+                self.inner.host.log(&format!(
+                    "app {app_id} had a resume marker with nothing on disk behind it: cleared it"
+                ));
+            }
+        }
     }
 
     /// `pollUninstallOnce` over the real manifests.
