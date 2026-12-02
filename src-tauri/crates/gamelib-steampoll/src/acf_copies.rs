@@ -12,10 +12,14 @@
 //! has a `.`/`..` segment is refused. The library root is the steamapps dir the manifest was read
 //! from, never one recovered from the installdir-derived install path (80-REVIEW A/CR-01). A
 //! delete error is a `Refused` with `delete_failed` where the TS threw, and its caller treats the
-//! two alike.
+//! two alike. The conflict scan also counts two spellings of one folder (case and Unicode form on
+//! macOS and Windows, and any two names the disk resolves to one directory) and a sibling folder
+//! it could not look up, where the TS compared names exactly; it still over-reports rather than
+//! under-reports.
 
 use std::path::{Component, Path, PathBuf};
 
+use gamelib_safety::safe_path::fold_key;
 use gamelib_steamfiles::library::scan_acfs;
 use serde::{Deserialize, Serialize};
 
@@ -83,10 +87,17 @@ pub fn enumerate_copies(roots: &PollRoots, app_id: &str) -> Vec<SteamInstallCopy
 /// top-level folder under `common/`. Any manifest or directory the scan could not read, and any
 /// installdir that does not reduce to one plain folder, yields a conflict instead of "no
 /// conflict", because the result gates a recursive delete. A missing directory is
-/// `[]`, as in the TS. On macOS and Windows the comparison ignores case, because the default
-/// volumes there are case-insensitive and `Game`/`game` are one directory (80-REVIEW A/WR-02);
-/// over-reporting only downgrades the removal to manifest-only, the safe direction. Elsewhere it
-/// is exact.
+/// `[]`, as in the TS.
+///
+/// Two independent rules, either one a conflict. The name rule ([`same_installdir`]): on macOS and
+/// Windows case and Unicode normalization form are ignored, because the default volumes there
+/// fold them and `Game`/`game` are one directory (80-REVIEW A/WR-02); elsewhere names are
+/// compared exactly. The disk rule: the app's own folder and the sibling's folder are looked up
+/// under `common/`, and if they are one directory the sibling is a conflict whatever the names
+/// look like (a filesystem-specific case fold, an 8.3 alias, a link). A folder that is not there
+/// (`NotFound`, which on Windows also covers a dangling junction or a missing drive) is no
+/// conflict; any other lookup failure is one. Over-reporting only downgrades the removal to
+/// manifest-only, the safe direction.
 pub fn find_other_manifests_with_installdir(
     steamapps_dir: &str,
     installdir_segment: &str,
@@ -108,6 +119,10 @@ pub fn find_other_manifests_with_installdir(
         }
         return conflicting;
     };
+    // What the app's own folder is on disk, looked up once. Only the output of `top_level_segment`
+    // (no separator, `..`, `:` or NUL) is joined onto `common`, and only metadata is read.
+    let common = Path::new(steamapps_dir).join("common");
+    let own_folder = folder_id(&common.join(&target));
     for rec in &scan.records {
         if rec.file_name == own {
             continue;
@@ -115,7 +130,10 @@ pub fn find_other_manifests_with_installdir(
         let Some(raw) = rec.record.installdir.as_deref() else {
             continue;
         };
-        if top_level_segment(raw).is_some_and(|seg| !same_installdir(&seg, &target)) {
+        if top_level_segment(raw).is_some_and(|seg| {
+            !same_installdir(&seg, &target)
+                && !may_be_one_folder(&own_folder, &folder_id(&common.join(&seg)))
+        }) {
             continue;
         }
         let appid = rec.record.appid.clone().unwrap_or_default();
@@ -147,14 +165,57 @@ fn top_level_segment(installdir: &str) -> Option<String> {
     Some(seg.to_string())
 }
 
-/// Whether two installdirs name the same directory on this platform's default filesystem.
-#[cfg(any(target_os = "macos", windows))]
+/// Whether two installdir names are one folder by NAME on this platform's default filesystem: on
+/// macOS and Windows case and Unicode normalization form are ignored (`gamelib-safety`'s
+/// `fold_key`, NFC then lowercase, the rule its own path checks use), elsewhere the names must be
+/// equal. The disk is asked separately (see [`may_be_one_folder`]), because the name rule cannot
+/// know which folding the volume under the library really applies.
 fn same_installdir(a: &str, b: &str) -> bool {
-    a == b || a.to_lowercase() == b.to_lowercase()
+    let insensitive = cfg!(any(target_os = "macos", windows));
+    a == b || fold_key(Path::new(a), insensitive) == fold_key(Path::new(b), insensitive)
 }
-#[cfg(not(any(target_os = "macos", windows)))]
-fn same_installdir(a: &str, b: &str) -> bool {
-    a == b
+
+/// Which directory is at `path` (links followed), for comparing two names by what they resolve to.
+#[cfg(unix)]
+type FolderId = (u64, u64);
+#[cfg(not(unix))]
+type FolderId = PathBuf;
+
+/// `Ok(Some(id))` for a folder that is there, `Ok(None)` for `NotFound` and `Err` for any other
+/// failure. On unix the id is `(dev, ino)`: `canonicalize` there returns the spelling it was
+/// given, so two names of one exFAT or casefolded-ext4 folder would look different. Elsewhere it
+/// is the canonical path, which carries the on-disk spelling on Windows (case, 8.3 aliases and
+/// junctions resolved) and is what [`guard_install_root`] already relies on.
+#[cfg(unix)]
+fn folder_id(path: &Path) -> std::io::Result<Option<FolderId>> {
+    use std::os::unix::fs::MetadataExt;
+    match std::fs::metadata(path) {
+        Ok(m) => Ok(Some((m.dev(), m.ino()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+#[cfg(not(unix))]
+fn folder_id(path: &Path) -> std::io::Result<Option<FolderId>> {
+    match std::fs::canonicalize(path) {
+        Ok(p) => Ok(Some(p)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Whether two folder lookups may be one directory. A folder that is not there cannot be shared,
+/// and two ids are compared. Everything else is true: a lookup that failed cannot rule the shared
+/// folder out, and the answer gates a recursive delete, so uncertain means "may be one".
+fn may_be_one_folder(
+    a: &std::io::Result<Option<FolderId>>,
+    b: &std::io::Result<Option<FolderId>>,
+) -> bool {
+    match (a, b) {
+        (Ok(None), _) | (_, Ok(None)) => false,
+        (Ok(Some(x)), Ok(Some(y))) => x == y,
+        _ => true,
+    }
 }
 
 /// JS `parseInt(s, 10)` for non-negative values: leading digits, else `None`.

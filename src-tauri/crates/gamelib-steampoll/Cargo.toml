@@ -12,6 +12,9 @@ path = "src/lib.rs"
 gamelib-core = { path = "../gamelib-core" }
 gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 gamelib-i18n = { path = "../gamelib-i18n" }
+# acf_copies.rs compares installdirs with the shared NFC-then-case rule (safe_path::fold_key); the
+# unicode-normalization package it wraps is already in Cargo.lock, so no new crate enters the tree.
+gamelib-safety = { path = "../gamelib-safety" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "process", "macros", "io-util"] }
 tokio-util = "0.7"
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +44,7 @@ testing = []
 [dev-dependencies]
 gamelib-steampoll = { path = ".", features = ["testing"] }
 tempfile = "3"
+gamelib-testutil = { path = "../gamelib-testutil" }
 tokio = { version = "1", features = ["test-util"] }
 
 [lints.clippy]

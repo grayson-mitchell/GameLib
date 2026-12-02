@@ -2041,8 +2041,10 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-i18n",
+ "gamelib-safety",
  "gamelib-steamfiles",
  "gamelib-steampoll",
+ "gamelib-testutil",
  "libc",
  "serde",
  "serde_json",

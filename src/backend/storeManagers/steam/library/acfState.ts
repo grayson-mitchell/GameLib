@@ -139,8 +139,9 @@ export async function readAcfState(
  * unreadable or unparseable sibling ACF, or an unreadable/over-cap
  * directory, is reported as the `<unknown>` conflict rather than ignored
  * (WR-02): this list gates a recursive delete, so "could not read" must not
- * mean "no conflict". Comparison is case-sensitive and exact, matching the way
- * `installRoot` itself is built (`join(commonRoot, installdirSegment)`).
+ * mean "no conflict". Names are compared by the platform's rule (case and
+ * Unicode form ignored on macOS and Windows, exact elsewhere) and then by the
+ * directory each one is on disk, so two spellings of one folder are a conflict.
  *
  * Exported for unit testing.
  */
