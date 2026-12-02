@@ -256,3 +256,50 @@ async fn get_install_info_runs_the_stub_through_the_production_seam() {
     assert_eq!(again, answer);
     assert_eq!(rig.spawn_count(), 1, "a cached info ran legendary again");
 }
+
+/// The scripted replay (what the golden replays run through) and the real seam over the stub give one answer for the
+/// same transcript, so the golden proof holds for the production path.
+#[tokio::test]
+async fn the_scripted_replay_answers_what_the_stub_answers() {
+    use gamelib_legendary::testing::{RunnerScriptStep, ScriptedEpicStatus, ScriptedRunner};
+
+    let stub = Rig::new();
+    let case = transcript("info-json-installed");
+    let args = [
+        json!({ "appName": APP, "installPlatform": "Windows" }),
+        stub.host(&case),
+    ];
+    let through_stub = dispatch("legendary_get_install_info", &args, &stub.ctx)
+        .await
+        .unwrap();
+
+    let scripted = Rig::new();
+    let runner = ScriptedRunner::new(
+        vec![RunnerScriptStep::new(
+            &["info", APP, "--json", "--platform", "Windows"],
+            "info-json-installed",
+        )],
+        Vec::new(),
+    );
+    let ctx = scripted
+        .ctx
+        .clone()
+        .with_runner(runner.clone())
+        .with_epic_status(ScriptedEpicStatus::new(false));
+    let through_script = dispatch(
+        "legendary_get_install_info",
+        &[args[0].clone(), json!({ "env": {}, "path": "" })],
+        &ctx,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(through_script, through_stub);
+    assert!(runner.misses().is_empty());
+    // The same argv reached both runners.
+    assert_eq!(
+        runner.calls()[0]["commandParts"],
+        stub.recorded()["argv"],
+        "the scripted runner saw another argv than the stub"
+    );
+}

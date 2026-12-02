@@ -2,9 +2,20 @@
 //! fragmentation the TypeScript oracle harness (`legendaryOracle/harness.ts`) uses, so a Rust replay cuts a
 //! transcript exactly as the recording did. Never part of a shipped build.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
-use serde_json::Value;
+use gamelib_core::process::Pipe as CorePipe;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::OutputSink;
+use gamelib_store::json::{Json, Obj};
+use serde_json::{json, Value};
+
+use crate::ctx::LegendaryCtx;
+use crate::runner::{EpicStatus, LegendaryRunner, SeamFuture};
 
 /// The committed fixtures: `tests/fixtures` of this crate.
 pub fn fixtures_root() -> PathBuf {
@@ -325,6 +336,374 @@ fn char_boundary_at_unit(text: &str, unit: usize) -> usize {
         seen += c.len_utf16();
     }
     text.len()
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The scripted runner (91-13, D-13): a LegendaryRunner that spawns nothing
+// ---------------------------------------------------------------------------------------------------------
+
+/// One answer of the scripted runner: the transcript case that replies to a call with this argv.
+#[derive(Debug, Clone)]
+pub struct RunnerScriptStep {
+    /// The argv the call must carry, exactly. `None` matches any call.
+    pub argv: Option<Vec<String>>,
+    /// The committed transcript case that answers.
+    pub transcript: String,
+    pub fragment: Fragmentation,
+    /// A used step does not match again unless it repeats.
+    pub repeat: bool,
+    /// The run delivers its first piece and then waits until it is aborted (the oracle's aborted-run case aborts a
+    /// run that is delivering; a hold makes the moment of the abort deterministic).
+    pub hold_after_first_piece: bool,
+}
+
+impl RunnerScriptStep {
+    /// The step answering `argv` with `transcript`, delivered as recorded.
+    pub fn new(argv: &[&str], transcript: &str) -> RunnerScriptStep {
+        RunnerScriptStep {
+            argv: Some(argv.iter().map(|a| (*a).to_string()).collect()),
+            transcript: transcript.to_string(),
+            fragment: Fragmentation::Recorded,
+            repeat: false,
+            hold_after_first_piece: false,
+        }
+    }
+
+    pub fn repeating(mut self) -> RunnerScriptStep {
+        self.repeat = true;
+        self
+    }
+
+    pub fn fragmented(mut self, fragment: Fragmentation) -> RunnerScriptStep {
+        self.fragment = fragment;
+        self
+    }
+
+    pub fn held_after_first_piece(mut self) -> RunnerScriptStep {
+        self.hold_after_first_piece = true;
+        self
+    }
+}
+
+/// The runner a flow replay is given in place of `call_runner` (the TS `createScriptedRunner` of 91-06). Each call
+/// is recorded in the normalised shape the TS oracle recorded (`RecordedRunnerCall`: the argv, the runner with the
+/// binary and directory as placeholders, the sorted env with paths normalised, the abort id, the log message
+/// prefix, the log writers' targets and whether the caller observes) and answered from a named transcript: its
+/// chunks go to the observer at the step's fragmentation, then the result is built the way the Rust runner builds
+/// it (each pipe's raw text trimmed once; a non-zero exit is `Process exited with code N`, a signal `Process
+/// terminated with signal S`).
+///
+/// An unscripted call is answered with an error and noted in [`ScriptedRunner::misses`]: a default answer would
+/// hide a missing script.
+pub struct ScriptedRunner {
+    steps: Mutex<Vec<(RunnerScriptStep, bool)>>,
+    calls: Mutex<Vec<Value>>,
+    live: Mutex<HashMap<String, Vec<Arc<AtomicBool>>>>,
+    aborted: Mutex<Vec<String>>,
+    misses: Mutex<Vec<Vec<String>>>,
+    /// Real text to its placeholder, applied to every env value and the working directory.
+    normalise: Vec<(String, String)>,
+}
+
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl ScriptedRunner {
+    pub fn new(
+        script: Vec<RunnerScriptStep>,
+        normalise: Vec<(String, String)>,
+    ) -> Arc<ScriptedRunner> {
+        Arc::new(ScriptedRunner {
+            steps: Mutex::new(script.into_iter().map(|s| (s, false)).collect()),
+            calls: Mutex::new(Vec::new()),
+            live: Mutex::new(HashMap::new()),
+            aborted: Mutex::new(Vec::new()),
+            misses: Mutex::new(Vec::new()),
+            normalise,
+        })
+    }
+
+    /// Every call so far, in the recorded shape.
+    pub fn calls(&self) -> Vec<Value> {
+        locked(&self.calls).clone()
+    }
+
+    /// Every id [`ScriptedRunner::abort`] was given, in order.
+    pub fn aborted_ids(&self) -> Vec<String> {
+        locked(&self.aborted).clone()
+    }
+
+    /// The argv of every call no step answered.
+    pub fn misses(&self) -> Vec<Vec<String>> {
+        locked(&self.misses).clone()
+    }
+
+    /// The transcript of every step that was never used and does not repeat.
+    pub fn unconsumed(&self) -> Vec<String> {
+        locked(&self.steps)
+            .iter()
+            .filter(|(step, used)| !used && !step.repeat)
+            .map(|(step, _)| step.transcript.clone())
+            .collect()
+    }
+
+    /// The TS abort registry's `call(id)`: noted, and it ends every run delivering under that id.
+    pub fn abort(&self, id: &str) {
+        locked(&self.aborted).push(id.to_string());
+        for flag in locked(&self.live).get(id).into_iter().flatten() {
+            flag.store(true, Ordering::SeqCst);
+        }
+    }
+
+    fn text(&self, value: &str) -> String {
+        self.normalise
+            .iter()
+            .fold(value.to_string(), |text, (real, placeholder)| {
+                text.replace(real.as_str(), placeholder)
+            })
+    }
+
+    fn recorded(&self, args: &RunnerCallArgs) -> Value {
+        let mut env = serde_json::Map::new();
+        let mut pairs: Vec<&(String, String)> = args.env.0.iter().collect();
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+        for (key, value) in pairs {
+            env.insert(key.clone(), Value::String(self.text(value)));
+        }
+        let mut call = serde_json::Map::new();
+        call.insert("commandParts".into(), json!(args.command_parts));
+        call.insert(
+            "runner".into(),
+            json!({
+                "name": args.runner.name.as_str(),
+                "logPrefix": args.runner.log_prefix,
+                "bin": "<RUNNER_BIN>",
+                "dir": args.runner.dir.as_ref().map(|_| "<RUNNER_DIR>"),
+            }),
+        );
+        call.insert("env".into(), Value::Object(env));
+        call.insert("abortId".into(), json!(args.abort_id));
+        call.insert("logMessagePrefix".into(), json!(args.log_message_prefix));
+        call.insert(
+            "logWriters".into(),
+            Value::Array(
+                args.log_targets
+                    .iter()
+                    .map(|writer| serde_json::to_value(&writer.target).unwrap_or(Value::Null))
+                    .collect(),
+            ),
+        );
+        call.insert("observes".into(), json!(args.observe));
+        // Only what the caller set, as the TS records it.
+        if !args.wrappers.is_empty() {
+            call.insert("wrappers".into(), json!(args.wrappers));
+        }
+        if args.skip_error_handler {
+            call.insert("skipErrorHandler".into(), json!(true));
+        }
+        if let Some(track_key) = &args.track_key {
+            call.insert("trackKey".into(), json!(track_key));
+        }
+        if let Some(cwd) = &args.cwd {
+            call.insert("cwd".into(), json!(self.text(cwd)));
+        }
+        Value::Object(call)
+    }
+
+    fn take(&self, argv: &[String]) -> Option<RunnerScriptStep> {
+        let mut steps = locked(&self.steps);
+        for (step, used) in steps.iter_mut() {
+            if *used && !step.repeat {
+                continue;
+            }
+            if step.argv.as_deref().is_some_and(|want| want != argv) {
+                continue;
+            }
+            *used = true;
+            return Some(step.clone());
+        }
+        None
+    }
+}
+
+/// `trim()` of the pipe's raw text, the result's stream.
+fn trimmed(pipe: Pipe, pieces: &[Chunk]) -> String {
+    pieces
+        .iter()
+        .filter(|c| c.pipe == pipe)
+        .map(|c| c.text.as_str())
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+impl LegendaryRunner for ScriptedRunner {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        _host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            // The abort flag is registered before the call is visible, so an abort made the moment the call is
+            // seen always reaches this run.
+            let flag = Arc::new(AtomicBool::new(false));
+            if let Some(id) = &args.abort_id {
+                locked(&self.live)
+                    .entry(id.clone())
+                    .or_default()
+                    .push(flag.clone());
+            }
+            let deregister = || {
+                if let Some(id) = &args.abort_id {
+                    let mut live = locked(&self.live);
+                    if let Some(flags) = live.get_mut(id) {
+                        flags.retain(|other| !Arc::ptr_eq(other, &flag));
+                        if flags.is_empty() {
+                            live.remove(id);
+                        }
+                    }
+                }
+            };
+            locked(&self.calls).push(self.recorded(&args));
+            let Some(step) = self.take(&args.command_parts) else {
+                locked(&self.misses).push(args.command_parts.clone());
+                deregister();
+                let text = "unscripted legendary runner call".to_string();
+                return ExecResult {
+                    stdout: String::new(),
+                    stderr: text.clone(),
+                    full_command: String::new(),
+                    error: Some(text),
+                    abort: None,
+                };
+            };
+            let transcript = load_transcript_named(&step.transcript);
+            let pieces = fragment(&transcript.chunks, step.fragment, false);
+
+            let mut delivered = 0;
+            for piece in &pieces {
+                if flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                sink.chunk(
+                    match piece.pipe {
+                        Pipe::Stdout => CorePipe::Stdout,
+                        Pipe::Stderr => CorePipe::Stderr,
+                    },
+                    &piece.text,
+                );
+                delivered += 1;
+                if step.hold_after_first_piece && delivered == 1 {
+                    // A hold nobody ends would hang the test: give up after a bound, and the run then finishes
+                    // as an ordinary one, which the comparison refuses.
+                    let held = std::time::Instant::now();
+                    while !flag.load(Ordering::SeqCst) && held.elapsed() < Duration::from_secs(20) {
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                }
+                // One turn between pieces, as a pipe read is its own task.
+                tokio::task::yield_now().await;
+            }
+            deregister();
+            let got = &pieces[..delivered];
+            let stdout = trimmed(Pipe::Stdout, got);
+            let stderr = trimmed(Pipe::Stderr, got);
+            if flag.load(Ordering::SeqCst) {
+                return ExecResult {
+                    stdout,
+                    stderr,
+                    full_command: String::new(),
+                    error: None,
+                    abort: Some(true),
+                };
+            }
+            let exit = &transcript.meta["exit"];
+            let outcome = match (exit["signal"].as_str(), exit["code"].as_i64()) {
+                (Some(signal), _) => Some(format!("Process terminated with signal {signal}")),
+                (None, Some(code)) if code != 0 => Some(format!("Process exited with code {code}")),
+                _ => None,
+            };
+            match outcome {
+                Some(text) => ExecResult {
+                    stdout,
+                    stderr: text.clone(),
+                    full_command: String::new(),
+                    error: Some(text),
+                    abort: None,
+                },
+                None => ExecResult {
+                    stdout,
+                    stderr,
+                    full_command: String::new(),
+                    error: None,
+                    abort: None,
+                },
+            }
+        })
+    }
+}
+
+/// The Epic status check answered by a fixed value, counting how often it was asked (the TS oracle recorded each
+/// `launch_epic_service_offline` ask).
+pub struct ScriptedEpicStatus {
+    offline: bool,
+    asks: AtomicUsize,
+}
+
+impl ScriptedEpicStatus {
+    pub fn new(offline: bool) -> Arc<ScriptedEpicStatus> {
+        Arc::new(ScriptedEpicStatus {
+            offline,
+            asks: AtomicUsize::new(0),
+        })
+    }
+
+    /// How many times the check was asked.
+    pub fn asks(&self) -> usize {
+        self.asks.load(Ordering::SeqCst)
+    }
+}
+
+impl EpicStatus for ScriptedEpicStatus {
+    fn offline(&self) -> SeamFuture<'_, bool> {
+        self.asks.fetch_add(1, Ordering::SeqCst);
+        let answer = self.offline;
+        Box::pin(async move { answer })
+    }
+}
+
+/// The in-memory library as the golden `state` records it: the library entries and `allGames` sorted by app name
+/// (their order follows `readdir`), `installedGames` in insertion order. The ordered JSON makes the key order of
+/// every `LegendaryGameInfo` and each number's text part of a comparison.
+pub fn state_snapshot(ctx: &LegendaryCtx) -> Json {
+    let state = ctx.library();
+    let pair = |key: &String, value: &Json| Json::Arr(vec![Json::Str(key.clone()), value.clone()]);
+    let mut library: Vec<(&String, &Json)> = state.library.iter().collect();
+    library.sort_by(|a, b| a.0.cmp(b.0));
+    let mut all: Vec<&String> = state.all_games.iter().collect();
+    all.sort();
+    let mut out = Obj::new();
+    out.insert_js(
+        "library",
+        Json::Arr(library.into_iter().map(|(k, v)| pair(k, v)).collect()),
+    );
+    out.insert_js(
+        "installedGames",
+        Json::Arr(
+            state
+                .installed_games
+                .iter()
+                .map(|(k, v)| pair(k, v))
+                .collect(),
+        ),
+    );
+    out.insert_js(
+        "allGames",
+        Json::Arr(all.into_iter().map(|a| Json::Str(a.clone())).collect()),
+    );
+    Json::Obj(out)
 }
 
 #[cfg(test)]
