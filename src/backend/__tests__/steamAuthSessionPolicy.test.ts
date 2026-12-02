@@ -65,8 +65,14 @@ const GAME_MODULES = readdirSync(join(REPO_ROOT, S))
   .filter((f) => /^game.*\.ts$/.test(f))
   .map((f) => `${S}${f}`)
 
+// Phase 90 (90-16): session/sessionShim.ts is the scheduled TS face of the Rust-owned session. It DEFINES
+// acquireAuthenticated and acquireOpenAuthenticated (one steamsvc call each) and holds no policy; 90-17 deletes
+// user.ts and this shim becomes the only definition.
+const SESSION_SHIM = `${S}session/sessionShim.ts`
+
 const ACQUIRE_AUTH_ALLOW = [
   USER,
+  SESSION_SHIM,
   USER_REDEEM,
   `${S}library/refresh.ts`,
   // depot/plan.ts keeps only withPlanBuildRetry's reconnect lease. depot/outcome.ts left this
@@ -93,6 +99,7 @@ const ACQUIRE_AUTH_ALLOW = [
 ]
 const ACQUIRE_OPEN_ALLOW = [
   USER,
+  SESSION_SHIM,
   `${S}library/refresh.ts`,
   `${S}depot/sharedRedist.ts`,
   `${S}installLocation.ts`,

@@ -35,7 +35,7 @@ import type {
  */
 
 /** The ok reply of `steamsvc_session_acquire` and `steamsvc_session_acquire_open`. */
-export type SteamsvcAcquireGrant = {
+type SteamsvcAcquireGrant = {
   ok: true
   leaseId: number
   /** The account's 64-bit SteamID as a decimal string. */
@@ -45,7 +45,7 @@ export type SteamsvcAcquireGrant = {
 }
 
 /** The refusal reply: `refusal` is absent when Rust named none, `logonFailure` only on a `logon-rejected`. */
-export type SteamsvcAcquireRefusal = {
+type SteamsvcAcquireRefusal = {
   ok: false
   refusal?: AuthSessionRefusal
   logonFailure?: { kind: string; eresult?: number | null }

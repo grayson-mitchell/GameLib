@@ -39,7 +39,7 @@ import {
  */
 
 /** The credential refusal the last acquire ended with, as the Rust CM reported it: a kind and an `eresult`. */
-export type SteamLogonFailure = { message: string; eresult?: number }
+type SteamLogonFailure = { message: string; eresult?: number }
 
 export interface SteamSessionShim {
   /** Leases the authenticated session, opening it when it is not open. One `steamsvc_session_acquire`. */
@@ -71,16 +71,20 @@ export type SteamSessionShimDeps = {
   stores: SteamStoresDeps['stores']
 }
 
-const REFUSALS: ReadonlySet<string> = new Set<AuthSessionRefusal>([
-  'shutting-down',
-  'not-signed-in',
-  'token-unreadable',
-  'token-absent',
-  'logon-rejected',
-  'client-not-ready'
-])
-
-const PROBE_OUTCOMES: ReadonlySet<unknown> = new Set(['healthy', 'expired'])
+/** True for the six refusal words the session policy may answer (a word it does not know is client-not-ready). */
+function isRefusal(word: unknown): word is AuthSessionRefusal {
+  switch (word) {
+    case 'shutting-down':
+    case 'not-signed-in':
+    case 'token-unreadable':
+    case 'token-absent':
+    case 'logon-rejected':
+    case 'client-not-ready':
+      return true
+    default:
+      return false
+  }
+}
 
 /** Narrows what Rust answered; anything malformed is a plain refusal, never a thrown error or a half-built lease. */
 function parseAcquireReply(raw: unknown): SteamsvcAcquireReply {
@@ -99,10 +103,7 @@ function parseAcquireReply(raw: unknown): SteamsvcAcquireReply {
         : null
     }
   }
-  const refusal =
-    typeof r.refusal === 'string' && REFUSALS.has(r.refusal)
-      ? (r.refusal as AuthSessionRefusal)
-      : undefined
+  const refusal = isRefusal(r.refusal) ? r.refusal : undefined
   const f = r.logonFailure as { kind?: unknown } | null | undefined
   const failure =
     typeof f === 'object' && f !== null && typeof f.kind === 'string'
@@ -235,8 +236,8 @@ export function createSteamSessionShim(
 
     async probeCredentialPresence() {
       const outcome = await steamsvcProbeCredential(rustInvoke)
-      return PROBE_OUTCOMES.has(outcome)
-        ? (outcome as SignInProbeOutcome)
+      return outcome === 'healthy' || outcome === 'expired'
+        ? outcome
         : 'unknown'
     },
 
