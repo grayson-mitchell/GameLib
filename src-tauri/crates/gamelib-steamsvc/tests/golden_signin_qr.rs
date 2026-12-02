@@ -39,6 +39,12 @@
 //!   ([`approved_poll_case`], applied to every case as the last step of [`replayed_case`]). Thirteen cases
 //!   differ, in the steps [`DELTAS`] names; `signin_qr--token-write-fails-still-signs-in` carries this on top of
 //!   its a4l steps.
+//! - quick 261203-chx: after a sign-out both session states are `waiting`; the TypeScript left the credential
+//!   state at `error` (`signed_out_credential_case`). `signin_qr--signout-before-token-write-lands` and
+//!   `signin_qr--signout-during-finalise` differ from the logout step on.
+//! - quick 261203-chx: a failed start whose reply names a flow cancels that flow, so `signin_qr--start-no-flow`
+//!   step 1 (a flow id and no challenge) gets one `steamcm_signin_cancel` after the start, the entry
+//!   `signin_qr--start-twice-cancels-previous` recorded for that flow id (`failed_start_case`).
 
 mod common;
 mod signin_harness;
@@ -68,7 +74,7 @@ const DELTAS: &[Delta] = &[
     },
     Delta {
         id: "signin_qr--start-no-flow",
-        quicks: &["261203-a4k"],
+        quicks: &["261203-a4k", "261203-chx"],
         steps: &[0, 1, 2, 3],
     },
     Delta {
@@ -114,12 +120,12 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: "signin_qr--signout-before-token-write-lands",
         quicks: &["261203-chx"],
-        steps: &[1],
+        steps: &[1, 2, 3, 4],
     },
     Delta {
         id: "signin_qr--signout-during-finalise",
         quicks: &["261203-chx"],
-        steps: &[1],
+        steps: &[1, 2, 3, 4],
     },
     Delta {
         id: "signin_qr--start-poll-done",
@@ -145,13 +151,16 @@ const NEWER_ATTEMPT_RECORDING: &str = "signin_qr--superseded-by-newer";
 fn replayed_case(case: &Case, all: &[Case]) -> Case {
     let derived = match case.id.as_str() {
         "signin_qr--superseded-poll-answers-done-for-newer" => superseded_poll_case(case, all),
-        "signin_qr--start-rejects" | "signin_qr--start-no-flow" => failed_start_case(case),
+        "signin_qr--start-rejects" | "signin_qr--start-no-flow" => failed_start_case(case, all),
         "signin_qr--token-write-fails-still-signs-in" => unsaved_token_case(case, all),
         _ => case.clone(),
     };
     // Last, after the derivations that assert on the raw recording (quick 261203-chx).
-    approved_poll_case(&derived)
+    signed_out_credential_case(&approved_poll_case(&derived))
 }
+
+/// The recording that holds the cancel of the first flow, which a failed start's flow gets too.
+const TWICE_RECORDING: &str = "signin_qr--start-twice-cancels-previous";
 
 /// The recording whose last step is a poll answered from the `error` state, with no call made.
 const ERROR_POLL_RECORDING: &str = "signin_qr--flow-error-status";
@@ -244,7 +253,9 @@ fn unsaved_token_case(case: &Case, all: &[Case]) -> Case {
 /// A failed start leaves the QR state at `error` (quick 261203-a4k). Every `startQRLogin` step of these cases
 /// recorded the failed reply and the state `waiting`; the state now is that reply, and the poll after the last
 /// of them answers it as well. Both are asserted of the recording first, so a recording that drifts fails here.
-fn failed_start_case(case: &Case) -> Case {
+/// A start whose reply names a flow but no challenge also cancels that flow (quick 261203-chx): the cancel is the
+/// one `signin_qr--start-twice-cancels-previous` recorded for that flow id.
+fn failed_start_case(case: &Case, all: &[Case]) -> Case {
     let mut value = case.value.clone();
     let steps = value["steps"].as_array_mut().expect("the case has steps");
     let failed = json!({ "status": "error" });
@@ -265,6 +276,18 @@ fn failed_start_case(case: &Case) -> Case {
                 );
                 step["result"]["state"]["qr"] = step["result"]["reply"].clone();
                 after_failure = true;
+                let named = step["rust"][0]["reply"]["flowId"]
+                    .as_str()
+                    .map(str::to_string);
+                if let Some(flow_id) = named {
+                    assert!(
+                        step["rust"][0]["reply"]["challengeUrl"].is_null(),
+                        "{}: a start that names a flow and a challenge is not a failed one",
+                        case.id
+                    );
+                    let cancel = recorded_cancel(all, TWICE_RECORDING, &flow_id);
+                    cancel_failed_start_flow(step, &flow_id, cancel);
+                }
             }
             "pollQRLogin" if after_failure => {
                 assert_eq!(step["result"]["reply"], waiting, "{}: recorded", case.id);

@@ -722,6 +722,120 @@ pub fn approved_poll_case(case: &Case) -> Case {
     }
 }
 
+/// Quick 261203-chx: after a sign-out both session states are `waiting`, and the TypeScript left the credential
+/// state at `error`. Derived from the recording and never by hand, in a sign-in family's case: from a `logout`
+/// step on, until a `startCredentialLogin` (which begins a new attempt), a recorded `cred` state
+/// `{"status":"error"}` becomes `{"status":"waiting"}`, and so does the reply of a `pollCredentialLogin` that
+/// answered that state. A QR start does not touch the credential state, so it does not end the rule.
+pub fn signed_out_credential_case(case: &Case) -> Case {
+    let error = json!({ "status": "error" });
+    let waiting = json!({ "status": "waiting" });
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    let mut after_logout = false;
+    for step in steps.iter_mut() {
+        let op = step["op"].as_str().unwrap_or_default().to_string();
+        match op.as_str() {
+            "logout" => after_logout = true,
+            "startCredentialLogin" => after_logout = false,
+            _ => {}
+        }
+        if !after_logout {
+            continue;
+        }
+        let Some(result) = step.get_mut("result") else {
+            continue;
+        };
+        if let Some(state) = result.get_mut("state") {
+            if state["cred"] == error {
+                state["cred"] = waiting.clone();
+            }
+        }
+        if op.starts_with("pollCredentialLogin") {
+            if let Some(reply) = result.get_mut("reply") {
+                if *reply == error {
+                    *reply = waiting.clone();
+                }
+            }
+        }
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
+
+/// [`signed_out_credential_case`] for a `signout` case: the credential state a logout leaves is `waiting`, not
+/// `error`. In every logout step the recorded `after.signIn.cred` `{"status":"error"}` becomes
+/// `{"status":"waiting"}`, and so does the `before.signIn.cred` of a logout that follows another one (the state
+/// the first left).
+pub fn signed_out_case(case: &Case) -> Case {
+    let error = json!({ "status": "error" });
+    let waiting = json!({ "status": "waiting" });
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    let mut seen_logout = false;
+    for step in steps.iter_mut() {
+        if step["op"] != "logout" {
+            continue;
+        }
+        if seen_logout && step["input"]["before"]["signIn"]["cred"] == error {
+            step["input"]["before"]["signIn"]["cred"] = waiting.clone();
+        }
+        if step["result"]["after"]["signIn"]["cred"] == error {
+            step["result"]["after"]["signIn"]["cred"] = waiting.clone();
+        }
+        seen_logout = true;
+    }
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
+
+/// The `steamcm_signin_cancel` entry the case `from` records for `flow_id`: the one a failed start's flow gets.
+pub fn recorded_cancel(all: &[Case], from: &str, flow_id: &str) -> Value {
+    let case = all
+        .iter()
+        .find(|c| c.id == from)
+        .unwrap_or_else(|| panic!("the recording {from} the cancel is borrowed from"));
+    let found = case
+        .rust_calls()
+        .into_iter()
+        .find(|entry| {
+            entry["channel"] == "steamcm_signin_cancel" && entry["args"][0]["flowId"] == flow_id
+        })
+        .unwrap_or_else(|| panic!("{from} records no cancel of {flow_id}"));
+    assert!(
+        found.get("reject").is_none(),
+        "{from}: the borrowed cancel is answered"
+    );
+    found
+}
+
+/// Quick 261203-chx: a failed start whose reply names a flow cancels that flow, once, after the start. `step` is
+/// the recorded start step. Asserted first: the start's one recorded call answered `flow_id`; then the borrowed
+/// cancel is appended to the step's CM calls and its channel to the recorded order.
+pub fn cancel_failed_start_flow(step: &mut Value, flow_id: &str, cancel: Value) {
+    let calls = step["rust"]
+        .as_array_mut()
+        .expect("the step records CM calls");
+    assert_eq!(calls.len(), 1, "a failed start made one CM call");
+    assert_eq!(
+        calls[0]["reply"]["flowId"], flow_id,
+        "the recorded start reply names the flow"
+    );
+    assert_eq!(
+        cancel["args"][0]["flowId"], flow_id,
+        "the borrowed cancel is for the same flow"
+    );
+    calls.push(cancel);
+    step["result"]["order"]
+        .as_array_mut()
+        .expect("the step records an order")
+        .push(json!("steamcm_signin_cancel"));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Log capture (T-90-31)
 // ---------------------------------------------------------------------------------------------
