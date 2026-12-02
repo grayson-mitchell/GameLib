@@ -12,10 +12,19 @@
 //! The oracle held some calls in flight by hand (a token write, a persona read, a status read) so a sign-out or a
 //! newer attempt lands mid-finalise. The cases that did are listed in [`plan`]: the same call is held in the replay
 //! and opened at the step where the oracle opened it. Everything else is the recording.
+//!
+//! One case is replayed as a documented delta (quick 261203-7fx, `signin_qr/deltas.json`): in
+//! `signin_qr--superseded-poll-answers-done-for-newer` the TypeScript applied the late answer of a superseded
+//! flow to the newer attempt, and the Rust drops it. The recording stays as the TypeScript wrote it. The replay
+//! expects steps 2 and 3 as [`replayed_case`] derives them from recordings: step 2 answers `waiting` with the
+//! state step 1 recorded, and step 3 is the last step of `signin_qr--superseded-by-newer` (the newer flow's own
+//! poll). `signin_superseded_poll` covers the same race over inline scripts, with every answer the late read can
+//! bring.
 
 mod common;
 mod signin_harness;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,6 +36,47 @@ use tokio::sync::Notify;
 
 /// Cases whose behaviour is not implemented yet: none.
 const PENDING: &[&str] = &[];
+
+/// Cases replayed against a documented difference from the recording (`signin_qr/deltas.json`).
+const DELTA_CASES: &[&str] = &["signin_qr--superseded-poll-answers-done-for-newer"];
+
+/// The recording whose last step is the poll the delta case's newer attempt must answer.
+const NEWER_ATTEMPT_RECORDING: &str = "signin_qr--superseded-by-newer";
+
+/// The case the replay expects for `case`: the case itself, except for a delta case, where the late poll and
+/// the newer attempt's own poll are taken from recordings (see the module doc).
+fn replayed_case(case: &Case, all: &[Case]) -> Case {
+    if !DELTA_CASES.contains(&case.id.as_str()) {
+        return case.clone();
+    }
+    let newer = all
+        .iter()
+        .find(|c| c.id == NEWER_ATTEMPT_RECORDING)
+        .expect("the recording the delta case borrows its last step from");
+    let last = newer
+        .steps()
+        .pop()
+        .expect("the borrowed recording has steps")
+        .value;
+    let mut value = case.value.clone();
+    let steps = value["steps"].as_array_mut().expect("the case has steps");
+    assert_eq!(steps.len(), 4, "{}: the steps this delta derives", case.id);
+    assert_eq!(steps[2]["op"], "pollQRLogin across a newer start");
+    assert_eq!(last["op"], "pollQRLogin", "the borrowed step is a poll");
+    let after_newer_start = steps[1]["result"]["state"].clone();
+    // Only the flow can drift between the two recordings; keep them from drifting apart unseen.
+    assert_eq!(
+        last["result"]["state"]["session"], after_newer_start["session"],
+        "the borrowed poll is of the flow the delta case's newer start made live"
+    );
+    steps[2]["result"]["reply"] = json!({ "status": "waiting" });
+    steps[2]["result"]["state"] = after_newer_start;
+    steps[3] = last;
+    Case {
+        id: case.id.clone(),
+        value,
+    }
+}
 
 const TOKEN: &str = "fake-refresh-token-0001";
 const ACCOUNT: &str = "synthetic-account";
@@ -208,7 +258,7 @@ async fn the_qr_sign_in_replays_what_the_typescript_did() {
         if PENDING.contains(&case.id.as_str()) {
             continue;
         }
-        problems.extend(replay(case).await.problems);
+        problems.extend(replay(&replayed_case(case, &cases)).await.problems);
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -252,6 +302,53 @@ async fn the_token_is_written_before_the_persona_logon_that_carries_it() {
         .position(|e| e == "steamcm_session_acquire")
         .expect("the persona logon ran");
     assert!(set < acquire, "{:?}", run.order);
+}
+
+#[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join("signin_qr")
+            .join("deltas.json"),
+    )
+    .expect("signin_qr/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted = DELTA_CASES.to_vec();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    for (key, why) in deltas {
+        let why = why.as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{key}: the reason is empty");
+        assert!(
+            why.contains("261203-7fx"),
+            "{key}: the reason names no quick"
+        );
+    }
+
+    // The derived case differs from the recorded one in steps 2 and 3 only: not vacuous, and nothing hidden.
+    let (cases, _) = load_family("signin_qr").expect("golden/signin_qr loads");
+    for case in &cases {
+        let derived = replayed_case(case, &cases);
+        let differing: Vec<usize> = case
+            .steps()
+            .iter()
+            .zip(derived.steps().iter())
+            .enumerate()
+            .filter(|(_, (recorded, derived))| recorded.value != derived.value)
+            .map(|(index, _)| index)
+            .collect();
+        let want: &[usize] = if DELTA_CASES.contains(&case.id.as_str()) {
+            &[2, 3]
+        } else {
+            &[]
+        };
+        assert_eq!(differing, want, "{}: the steps the replay changes", case.id);
+        assert_eq!(case.steps().len(), derived.steps().len(), "{}", case.id);
+    }
 }
 
 #[test]
