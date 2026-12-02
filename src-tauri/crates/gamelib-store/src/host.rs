@@ -34,7 +34,7 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::atomic::{write_atomic, Durability};
 use crate::engine::{open_file, Flavour, OpenOutcome, ReadOnlyReason, StoreKind};
 use crate::envelope::{set_settings_version, stamp_for_write, RESERVED_KEY};
-use crate::json::{to_settings_bytes, to_store_bytes, Json, Obj};
+use crate::json::{to_settings_bytes, to_store_bytes, Json, Num, Obj};
 use crate::migrate::Chains;
 use crate::ops::{self, Op, OpReject};
 use crate::table::{row_for_key, Family, Kind, TableRow};
@@ -261,6 +261,57 @@ impl Drop for InFlight<'_> {
     }
 }
 
+/// What a compare-and-set ([`Store::set_if_unchanged`]) decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CasOutcome {
+    /// The value was unchanged since it was read: it was written (the store's `rev` after the write; a
+    /// write of the value already there changes nothing and reports the current `rev`).
+    Applied(u64),
+    /// A writer changed the value since it was read (or added one where there was none). Nothing was
+    /// written.
+    Stale,
+    /// There is no value at the key, so there was nothing to compare. Nothing was written.
+    Absent,
+}
+
+/// Deep equality as `util.isDeepStrictEqual` sees a parsed JSON value: object key order is not
+/// significant, array order is, and a number equals a number of the same value however it was written
+/// (`1` and `1.0`).
+fn deep_equal(a: &Json, b: &Json) -> bool {
+    match (a, b) {
+        (Json::Null, Json::Null) => true,
+        (Json::Bool(x), Json::Bool(y)) => x == y,
+        (Json::Num(x), Json::Num(y)) => num_equal(x, y),
+        (Json::Str(x), Json::Str(y)) => x == y,
+        (Json::Arr(x), Json::Arr(y)) => {
+            x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| deep_equal(p, q))
+        }
+        (Json::Obj(x), Json::Obj(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| deep_equal(v, w)))
+        }
+        _ => false,
+    }
+}
+
+fn num_equal(a: &Num, b: &Num) -> bool {
+    match (a, b) {
+        (Num::U(x), Num::U(y)) => x == y,
+        (Num::I(x), Num::I(y)) => x == y,
+        (Num::U(u), Num::I(i)) | (Num::I(i), Num::U(u)) => i128::from(*u) == i128::from(*i),
+        (x, y) => as_f64(x) == as_f64(y),
+    }
+}
+
+fn as_f64(n: &Num) -> f64 {
+    match n {
+        Num::U(u) => *u as f64,
+        Num::I(i) => *i as f64,
+        Num::F(f) => *f,
+    }
+}
+
 /// The mutable part of a store, behind its lock.
 struct StoreState {
     /// The document as on disk, envelope included; reads go through `ops::get`, which hides it.
@@ -353,6 +404,18 @@ impl Store {
     fn apply_inner(&self, op: Op, origin: Origin) -> Result<(u64, bool), ApplyError> {
         let _flight = InFlight::enter(&self.idle);
         let mut st = lock(&self.state);
+        self.apply_locked(&mut st, op, origin)
+    }
+
+    /// The body of an apply, run with the store's lock already held by the caller, so a caller that
+    /// must read the document and then write it (the compare-and-set) cannot be interleaved with another
+    /// writer between the two.
+    fn apply_locked(
+        &self,
+        st: &mut StoreState,
+        op: Op,
+        origin: Origin,
+    ) -> Result<(u64, bool), ApplyError> {
         if st.evicted {
             return Err(ApplyError::Evicted);
         }
@@ -374,7 +437,7 @@ impl Store {
         if !changed {
             return Ok((st.rev, false));
         }
-        if let Err(e) = self.persist(&mut st) {
+        if let Err(e) = self.persist(st) {
             st.view = previous;
             return Err(ApplyError::Io(e.kind()));
         }
@@ -394,6 +457,79 @@ impl Store {
             );
         }
         Ok((rev, true))
+    }
+
+    /// Compare-and-set (Phase 90 P-05): writes `value` at `key` only when the value there is still
+    /// deep-equal to `expected`, reading, comparing and writing under the store's one lock, so no other
+    /// writer can land between the compare and the write.
+    ///
+    /// It exists for the `steam_metadata` Refresh apply. The TypeScript did the same compare under
+    /// `withPlatformCaptureLock` (T-79-127: a concurrent writer, lazy enrichment or a per-game capture,
+    /// wins over a Refresh that was up to 150 s long); with that lock out of the picture the compare has
+    /// to be atomic here. A write that applies persists and queues a change exactly as [`Store::set`]
+    /// does; a stale or absent answer writes nothing and queues nothing.
+    ///
+    /// `expected` is the value as it was read. [`CasOutcome::Absent`] means there is no value at `key`
+    /// now (it was removed since the read, or never existed), so there is nothing to compare and nothing
+    /// is written. For a value that was absent when it was read, use [`Store::set_if_still_absent`].
+    ///
+    /// Equality is the JavaScript `isDeepStrictEqual` the TypeScript compare used: object key order does
+    /// not matter, array order does. A read-only or evicted store refuses as [`Store::set`] does.
+    pub fn set_if_unchanged(
+        &self,
+        key: &str,
+        expected: &Json,
+        value: Json,
+        origin: Origin,
+    ) -> Result<CasOutcome, ApplyError> {
+        self.cas(key, Some(expected), value, origin)
+    }
+
+    /// [`Store::set_if_unchanged`] for a value that was absent when it was read: applies only when
+    /// there is still no value at `key`, answering [`CasOutcome::Stale`] when a writer added one.
+    pub fn set_if_still_absent(
+        &self,
+        key: &str,
+        value: Json,
+        origin: Origin,
+    ) -> Result<CasOutcome, ApplyError> {
+        self.cas(key, None, value, origin)
+    }
+
+    fn cas(
+        &self,
+        key: &str,
+        expected: Option<&Json>,
+        value: Json,
+        origin: Origin,
+    ) -> Result<CasOutcome, ApplyError> {
+        let _flight = InFlight::enter(&self.idle);
+        let mut st = lock(&self.state);
+        if st.evicted {
+            return Err(ApplyError::Evicted);
+        }
+        if let Some((reason, _)) = st.read_only {
+            return Err(ApplyError::ReadOnly(reason));
+        }
+        let current = ops::get(&st.view, key, self.dot_paths);
+        match (expected, current) {
+            // Read as absent and still absent: the write the caller wanted.
+            (None, None) => {}
+            // Read as absent and now present, or read as present and now gone or different.
+            (None, Some(_)) => return Ok(CasOutcome::Stale),
+            (Some(_), None) => return Ok(CasOutcome::Absent),
+            (Some(expected), Some(current)) => {
+                if !deep_equal(current, expected) {
+                    return Ok(CasOutcome::Stale);
+                }
+            }
+        }
+        let op = Op::Set {
+            key: key.to_string(),
+            value,
+        };
+        let (rev, _) = self.apply_locked(&mut st, op, origin)?;
+        Ok(CasOutcome::Applied(rev))
     }
 
     /// Every top-level `(key, value)` in file order, without the `__internal__` envelope; a key set
