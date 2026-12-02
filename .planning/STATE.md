@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-16-PLAN.md
-last_updated: "2026-12-02T09:32:28.693Z"
+stopped_at: Completed 90-17-PLAN.md
+last_updated: "2026-12-02T09:58:17.364Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: 913d3d2e5ad31e54db179e5a7907f227d7968520
+state_head: 286f230a736f92bbca05441629fba7b5c140b87f
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 17 of 20
+Plan: 18 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -636,6 +636,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P14 | 32 min | 3 tasks | 16 files |
 | Phase 90 P15 | 25min | 3 tasks | 24 files |
 | Phase 90 P16 | 12 min | 3 tasks | 9 files |
+| Phase 90 P17 | 23 min | 3 tasks | 79 files |
 
 ## Accumulated Context
 
@@ -1463,6 +1464,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-15: steamSignInChanged is applied by registerSteamSignInChangedListener (deletedBy 94) with the epoch captured at receipt, record and publish only on latched or cleared; the P-13 no-live-run window opens here and closes at 90-18
 - [Phase 90]: 90-15: getSteamUserInfo answers null for a signed-out profile and the last native send removes the empty SteamAuthSync part (steamAuthSyncArgs) so the domain census and the index intersection agree
 - [Phase 90]: 90-16: the steamsvc shims answer Promise<unknown> (the 86 shape) and the session shim narrows the acquire pair with a strict parse, not a cast; isPublicOnlyEntry is defined once in session/anonPics.ts; a survivor no file calls yet is a wiredIn schedule row
+- [Phase 90]: 90-17: SteamUserSlice gains dropLeases so the sign-in frame listener uses SteamUserSliceDeps; the Refresh oracle family is retired a plan ahead of 90-18 because the shim's single steamsvc acquire no longer reproduces its goldens
 
 ### Pending Todos
 
@@ -1825,8 +1827,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T09:32:21.507Z
-Stopped at: Completed 90-16-PLAN.md
+Last session: 2026-12-02T09:58:10.826Z
+Stopped at: Completed 90-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

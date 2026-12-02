@@ -33,3 +33,11 @@ Out-of-scope discoveries logged by executors (scope boundary: not fixed where fo
   `recorded/real` capture, same cause as `humbleFixtureRedaction`), plus the two already listed above.
 - `steamSvcRedeem.oracle.test.ts` no longer carries its TypeScript runner (the handler and `validateInbound` entry it drove are gone);
   to re-record the redeem goldens, restore the runner from the 90-04 commit.
+
+## Found by 90-17
+
+- `meta/__tests__/rustTestWorkflow.test.ts` ("anti-vacuity: the predicates reject mutated workflows > rejects a workflow whose step is conditional")
+  fails in `jest meta`. It reads the `.github` Rust workflows, which 90-17 does not touch (no `.github` or `src-tauri` change). Owner: whoever next
+  edits the Rust test workflow gate.
+- Known leftovers for 90-19 to remove by name: `SidecarKeyringTokenStore` (`sidecar/keyringTokenStore.ts`) and the dev vault's Steam `tokenStore`
+  member (`sidecar/devSecretVault.ts`) have no production reader after the `secret-stores` edit (only tests build them).
