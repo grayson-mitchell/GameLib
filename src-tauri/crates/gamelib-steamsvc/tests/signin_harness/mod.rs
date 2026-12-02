@@ -24,7 +24,7 @@ use std::time::Duration;
 use gamelib_steamcm::session::RestoreTrigger;
 use gamelib_steamsvc::ports::{
     Clock, CmPort, ConfigPort, Outcome, PortFuture, SignInChange, SignInSink, TokenFailure,
-    TokenSource,
+    TokenNotice, TokenSource,
 };
 use gamelib_steamsvc::session::SessionPolicy;
 use gamelib_steamsvc::signin::{SignIn, SignInView};
@@ -289,9 +289,16 @@ pub struct OwnerSink {
     order: Arc<OrderLog>,
     effective: Mutex<Vec<SignInChange>>,
     all: Mutex<Vec<SignInChange>>,
+    /// The token-store notices, in their own list: they are in neither `order` nor the changes, so no recorded
+    /// order and no recorded outcome moves (quick 261203-a4l).
+    notices: Mutex<Vec<TokenNotice>>,
 }
 
 impl OwnerSink {
+    /// Every token-store notice the services sent, in order.
+    pub fn notices(&self) -> Vec<TokenNotice> {
+        locked(&self.notices).clone()
+    }
     /// The changes the recording's `outcomes` stand for.
     pub fn effective(&self) -> Vec<SignInChange> {
         locked(&self.effective).clone()
@@ -333,6 +340,10 @@ impl SignInSink for OwnerSink {
                 }
             }
         }
+    }
+
+    fn token_notice(&self, notice: TokenNotice) {
+        locked(&self.notices).push(notice);
     }
 }
 
@@ -387,6 +398,7 @@ impl Harness {
             order: order.clone(),
             effective: Mutex::new(Vec::new()),
             all: Mutex::new(Vec::new()),
+            notices: Mutex::new(Vec::new()),
         });
         let trigger = Arc::new(AuthTriggerState::new());
         let policy = Arc::new(SessionPolicy::new(
@@ -433,6 +445,32 @@ impl Harness {
         if let Err(left) = self.source.finish() {
             problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
         }
+    }
+}
+
+/// The token-store notices a case's recording stands for, derived from its keyring entries: a rejected `delete` is
+/// one `NotRemoved`, and a case with no rejected delete has none (quick 261203-a4l). The three golden replays
+/// assert the sink heard exactly these at the end of each case.
+pub fn expected_notices(case: &Case) -> Vec<TokenNotice> {
+    case.keyring_calls()
+        .iter()
+        .filter(|entry| entry.get("reject").is_some())
+        .filter_map(|entry| match entry["op"].as_str() {
+            Some("delete") => Some(TokenNotice::NotRemoved),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Appends a problem when the notices the sink heard are not the ones the recording's keyring entries say.
+pub fn check_notices(h: &Harness, case: &Case, problems: &mut Vec<String>) {
+    let want = expected_notices(case);
+    let got = h.sink.notices();
+    if got != want {
+        problems.push(format!(
+            "{}: the token notices were {got:?}, the recording's keyring entries say {want:?}",
+            case.id
+        ));
     }
 }
 

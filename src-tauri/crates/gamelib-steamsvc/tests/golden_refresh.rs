@@ -30,7 +30,7 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
 use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
 use gamelib_steamsvc::ports::{
-    ConfigPort, Outcome, OwnerPort, PortFuture, SignInChange, SignInSink,
+    ConfigPort, Outcome, OwnerPort, PortFuture, SignInChange, SignInSink, TokenNotice,
 };
 use gamelib_steamsvc::refresh::{refresh, RefreshCall, RefreshDeps, RefreshHost};
 use gamelib_steamsvc::refresh_inputs::{
@@ -141,6 +141,8 @@ impl SignInSink for OwnerSink {
             _ => {}
         }
     }
+
+    fn token_notice(&self, _notice: TokenNotice) {}
 }
 
 /// A clock stopped at the oracle's pinned time.

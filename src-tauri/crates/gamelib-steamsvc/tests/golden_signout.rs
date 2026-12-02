@@ -213,6 +213,7 @@ async fn replay(case: &Case) -> Replay {
         }
     }
     h.finish(id, &mut problems);
+    check_notices(&h, case, &mut problems);
     Replay {
         problems,
         sign_out_order,

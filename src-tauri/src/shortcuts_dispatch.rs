@@ -153,7 +153,7 @@ type DialogSink = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
 
 /// The `showDialog` frame the renderer's dialog handler takes (`dialog.ts` `showDialogBoxModalAuto`: title,
 /// message, type, no buttons). It carries no ack id: nothing waits on this dialog being shown.
-fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
+pub(crate) fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
     vec![
         Value::String(title.to_string()),
         Value::String(body.to_string()),

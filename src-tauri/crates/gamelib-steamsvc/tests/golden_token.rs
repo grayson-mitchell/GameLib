@@ -150,7 +150,8 @@ async fn run_step(rig: &Rig, step: &Step) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "clear" => {
-            rig.cached.clear().await;
+            // The recording has no return value for a clear; `token_source.rs` asserts what it answers.
+            let _ = rig.cached.clear().await;
             Ok(Value::Null)
         }
         "invalidate" => {

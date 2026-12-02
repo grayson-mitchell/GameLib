@@ -319,7 +319,7 @@ async fn a_failed_write_leaves_the_slot_invalidated_not_guessed() {
 async fn clear_then_read_is_served_empty_without_a_source_read() {
     let rig = rig(vec![]);
     let _ = rig.cached.read("test").await;
-    rig.cached.clear().await;
+    assert_eq!(rig.cached.clear().await, Ok(()), "the source confirmed it");
     assert_eq!(rig.source.clears.load(Ordering::SeqCst), 1);
     assert_eq!(rig.cached.read("test").await, TokenOutcome::Absent);
     assert_eq!(
@@ -334,7 +334,11 @@ async fn a_failed_clear_leaves_the_slot_invalidated_so_the_next_read_asks() {
     let rig = rig(vec![]);
     let _ = rig.cached.read("test").await;
     *locked(&rig.source.clear_result) = Err(TokenFailure::Unavailable);
-    rig.cached.clear().await;
+    assert_eq!(
+        rig.cached.clear().await,
+        Err(TokenFailure::Unavailable),
+        "the source's own failure reaches the caller"
+    );
     assert_eq!(rig.cached.read("test").await, present());
     assert_eq!(rig.source.reads(), 2);
 }

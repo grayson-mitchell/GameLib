@@ -245,6 +245,7 @@ async fn replay(case: &Case) -> Vec<String> {
         }
     }
     h.finish(id, &mut problems);
+    check_notices(&h, case, &mut problems);
     problems
 }
 

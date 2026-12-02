@@ -29,7 +29,9 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use gamelib_steamsvc::ports::{Clock, CmPort, ConfigPort, Outcome, SignInChange, SignInSink};
+use gamelib_steamsvc::ports::{
+    Clock, CmPort, ConfigPort, Outcome, SignInChange, SignInSink, TokenNotice,
+};
 use gamelib_steamsvc::session::{AcquireReply, LeaseGrant, SessionPolicy};
 use gamelib_steamsvc::token::CachedToken;
 use gamelib_steamsvc::trigger::AuthTriggerState;
@@ -112,6 +114,8 @@ impl SignInSink for OwnerSink {
         };
         self.results.lock().unwrap().push(result);
     }
+
+    fn token_notice(&self, _notice: TokenNotice) {}
 }
 
 /// The result labels of a step's recorded `applySignInVerdict` outcomes.
@@ -200,7 +204,7 @@ async fn replay(case: &Case) -> Vec<String> {
                         policy.sign_out_fence();
                         trigger.reset();
                         let _ = cm.session_logout().await;
-                        token.clear().await;
+                        let _ = token.clear().await;
                         for key in ["isLoggedIn", "userData", "credentialsMissing"] {
                             let _ = config.delete(key);
                         }

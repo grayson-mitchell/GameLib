@@ -14,6 +14,7 @@
 use super::*;
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::global;
+use gamelib_i18n::Catalog;
 use gamelib_steamcm::asyncapi;
 use gamelib_steamlib::dispatch::facade;
 use gamelib_steamlib::groups::AcfSource;
@@ -24,7 +25,7 @@ use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
 use gamelib_steamsvc::client_setup::{ClientPlatform, SteamPathSetting};
 use gamelib_steamsvc::cm::SteamCmPort;
 use gamelib_steamsvc::ports::{
-    ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange, SignInSink, SpawnPort,
+    ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange, SignInSink, SpawnPort, TokenNotice,
 };
 use gamelib_steamsvc::redeem::{redeem, RedeemPayload};
 use gamelib_steamsvc::refresh::{RefreshCall, RefreshHost};
@@ -87,12 +88,35 @@ fn sign_in_payload(change: SignInChange) -> Value {
 /// sidecar as one ack-less frame (the 89 `oneWayFrames` shape: ordered, no retry); the sidecar's listener applies
 /// it. A frame sent while no sidecar exists is dropped, which costs a status push and never a state: the verdict is
 /// re-derived by the next probe. The Rust sign-in epoch has already fenced a stale verdict (P-10).
-pub(crate) struct ShellSignInSink;
+///
+/// It also tells the user about the token store (quick 261203-a4l): a [`TokenNotice`] becomes one `showDialog` push in
+/// the user's language, through the same frame the Login tile's own "Sign-out incomplete" dialog uses.
+pub(crate) struct ShellSignInSink {
+    emitter: Arc<dyn gamelib_core::emitter::FrontendEmitter>,
+    catalog: CatalogLoader,
+}
+
+/// How a notice's text is found: the catalogue is loaded when a notice is shown, not at boot, so boot reads nothing
+/// more than before and a language changed while GameLib runs applies to the next notice.
+pub(crate) type CatalogLoader = Box<dyn Fn() -> Arc<Catalog> + Send + Sync>;
+
+impl ShellSignInSink {
+    pub(crate) fn new(
+        emitter: Arc<dyn gamelib_core::emitter::FrontendEmitter>,
+        catalog: CatalogLoader,
+    ) -> ShellSignInSink {
+        ShellSignInSink { emitter, catalog }
+    }
+}
 
 impl SignInSink for ShellSignInSink {
     fn changed(&self, change: SignInChange) {
         shell_eprintln!("[shell] steamsvc sign-in change: {}", sign_in_label(change));
         engine_dispatch::send_frame_to_sidecar(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
+    }
+
+    fn token_notice(&self, _notice: TokenNotice) {
+        let _ = (&self.emitter, &self.catalog);
     }
 }
 
@@ -103,6 +127,60 @@ fn sign_in_label(change: SignInChange) -> &'static str {
         SignInChange::SignedOut => "signedOut",
         SignInChange::Verdict(_) => "verdict",
     }
+}
+
+/// The loader of the production sink: the bundled locales folder (the one the steampoll host and the Humble and
+/// shortcut notices read) in the user's language, read when a notice is shown. It never fails: a missing or
+/// malformed file leaves the catalogue empty and the notice renders its English default.
+fn production_catalog_loader(app: AppHandle) -> CatalogLoader {
+    Box::new(move || {
+        let (app_root, asset_dir) = steampoll_dispatch::app_root_and_asset_dir(&app);
+        let language = gamelib_steampoll::profile::SidecarProfile::current()
+            .and_then(|profile| profile.language());
+        humble_dispatch::load_catalog(
+            &app_root.join(asset_dir).join("locales"),
+            language.as_deref(),
+        )
+    })
+}
+
+/// One token notice as a dialog: the catalogue keys of its title and body, and the English text each falls back to
+/// (and that the `public/locales/en` entry holds, which a test pins). Constants only, no parameter: nothing a token
+/// store could answer is formatted into a dialog.
+struct NoticeText {
+    title_key: &'static str,
+    title: &'static str,
+    body_key: &'static str,
+    body: &'static str,
+}
+
+/// The dialog of a [`TokenNotice`]. The titles are the two that already exist and are translated in every locale
+/// (`login.logoutFailedTitle`, `webview.login.oauth.error.headingGeneric`); only the two bodies are new.
+fn notice_text(notice: TokenNotice) -> NoticeText {
+    match notice {
+        TokenNotice::NotRemoved => NoticeText {
+            title_key: "gamelib:login.logoutFailedTitle",
+            title: "Sign-out incomplete",
+            body_key: "gamelib:login.steam_token_not_removed",
+            body: "You're signed out of Steam in GameLib, but the saved sign-in couldn't be removed from this computer's password store (Keychain, Credential Manager or keyring). To remove it, sign in to Steam again, then sign out.",
+        },
+        TokenNotice::NotSaved => NoticeText {
+            title_key: "gamelib:webview.login.oauth.error.headingGeneric",
+            title: "Sign-in failed",
+            body_key: "gamelib:login.steam_token_not_saved",
+            body: "Steam accepted the sign-in, but GameLib couldn't save it in this computer's password store (Keychain, Credential Manager or keyring), so the sign-in wasn't completed. Check that the password store is unlocked, then sign in again.",
+        },
+    }
+}
+
+/// The `showDialog` frame of a notice in `catalog`'s language: title, body, `ERROR`, no buttons, as the Login tile's
+/// own "Sign-out incomplete" dialog has it.
+fn notice_frame(catalog: &Catalog, notice: TokenNotice) -> Vec<Value> {
+    let text = notice_text(notice);
+    let none = serde_json::Map::new();
+    let title = catalog.t_unescaped(text.title_key, text.title, &none);
+    let body = catalog.t_unescaped(text.body_key, text.body, &none);
+    shortcuts_dispatch::dialog_frame(&title, &body, "ERROR")
 }
 
 /// The 89 owner behind the services' [`OwnerPort`]. It looks the owner up on every call, so a service built
@@ -549,13 +627,17 @@ fn build_services(
     let config = open_store(store_host, user_data, CONFIG_ROW)?;
     let metadata = open_store(store_host, user_data, METADATA_ROW)?;
     let known_fix = Arc::clone(knownfix_dispatch::knownfix_ctx()?);
+    let emitter = Arc::new(TauriFrontendEmitter(app.clone()));
     Some(Services::new(ServicesConfig {
         cm: Arc::new(SteamCmPort),
         config: Arc::new(ShellConfigPort { store: config }),
         token_source: steam_secrets::steam_token_source(),
         clock: Arc::new(SystemClock),
-        sink: Arc::new(ShellSignInSink),
-        emitter: Arc::new(TauriFrontendEmitter(app.clone())),
+        sink: Arc::new(ShellSignInSink::new(
+            emitter.clone(),
+            production_catalog_loader(app.clone()),
+        )),
+        emitter,
         owner: Arc::new(ShellOwnerPort),
         spawn: Arc::new(ShellSpawnPort {
             host: Arc::new(AppNativeHost(app.clone())),
@@ -1407,10 +1489,28 @@ mod tests {
         fake_services_with(home, seed, StubCm::default())
     }
 
+    /// A sink that tells nobody: the shell tests that are not about a notice.
+    pub(super) fn silent_sink() -> Arc<ShellSignInSink> {
+        Arc::new(ShellSignInSink::new(
+            Arc::new(NoEmit),
+            Box::new(|| Arc::new(Catalog::default())),
+        ))
+    }
+
     pub(super) fn fake_services_with(
         home: &FakeHome,
         seed: Option<&Value>,
         cm: StubCm,
+    ) -> Arc<Services> {
+        fake_services_with_sink(home, seed, cm, silent_sink())
+    }
+
+    /// [`fake_services_with`] over a sink of the test's own.
+    pub(super) fn fake_services_with_sink(
+        home: &FakeHome,
+        seed: Option<&Value>,
+        cm: StubCm,
+        sink: Arc<ShellSignInSink>,
     ) -> Arc<Services> {
         use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
         use gamelib_knownfix::ctx::KnownFixCtx;
@@ -1445,7 +1545,7 @@ mod tests {
             config: Arc::new(ShellConfigPort { store: config }),
             token_source: Arc::new(UnavailableTokenSource),
             clock: Arc::new(SystemClock),
-            sink: Arc::new(ShellSignInSink),
+            sink,
             emitter: Arc::new(NoEmit),
             owner: Arc::new(NoOwner),
             spawn: Arc::new(NoSpawn),
@@ -1797,7 +1897,7 @@ mod tests {
         }
         assert_eq!(SIGN_IN_FRAME, "steamSignInChanged");
         // With no sidecar the frame is dropped and the sink returns: it never panics or waits.
-        ShellSignInSink.changed(SignInChange::SignedOut);
+        silent_sink().changed(SignInChange::SignedOut);
     }
 
     #[test]
@@ -2647,6 +2747,105 @@ mod tests {
         assert!(svc.config.get("isLoggedIn").is_none());
         assert!(svc.config.get("userData").is_none());
         services::reset_for_test();
+    }
+
+    /// An emitter that keeps every push, for the notice tests.
+    #[derive(Default)]
+    struct RecEmit {
+        pushed: StdMutex<Vec<(String, Vec<Value>)>>,
+    }
+
+    impl gamelib_core::emitter::FrontendEmitter for RecEmit {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.pushed
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((channel.to_string(), args));
+        }
+    }
+
+    impl RecEmit {
+        fn pushes(&self) -> Vec<(String, Vec<Value>)> {
+            self.pushed
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        }
+    }
+
+    /// The services' token store of these tests refuses every delete, so a sign-out here runs a failed delete (quick
+    /// 261203-a4l). The sign-out still completes, and the user is told once, in one `showDialog` push.
+    #[test]
+    fn a_sign_out_whose_token_delete_fails_still_signs_out_and_shows_one_dialog() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-logout-notice-");
+        let emitter = Arc::new(RecEmit::default());
+        // An empty catalogue: no test reads the operator's real profile, and the text is the English default.
+        let sink = Arc::new(ShellSignInSink::new(
+            emitter.clone(),
+            Box::new(|| Arc::new(Catalog::default())),
+        ));
+        let svc = fake_services_with_sink(&home, Some(&signed_in_seed()), StubCm::default(), sink);
+        services::install_for_test(Arc::clone(&svc));
+        assert_eq!(steam_logout(), Ok(()));
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while (svc.config.get("isLoggedIn").is_some() || emitter.pushes().is_empty())
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(svc.config.get("isLoggedIn").is_none());
+        assert!(svc.config.get("userData").is_none());
+        assert_eq!(
+            emitter.pushes(),
+            vec![(
+                "showDialog".to_string(),
+                vec![
+                    json!("Sign-out incomplete"),
+                    json!(notice_text(TokenNotice::NotRemoved).body),
+                    json!("ERROR"),
+                    Value::Null,
+                ]
+            )]
+        );
+        services::reset_for_test();
+    }
+
+    /// The text the dialog falls back to is the text of the real `public/locales/en` entry under the key the table
+    /// names: a mistyped key or a drifted text fails here, and a missing key cannot pass by falling back to its own
+    /// default (the lookup's default is a sentinel).
+    #[test]
+    fn each_token_notice_is_an_error_dialog_in_the_catalogue_s_words() {
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("public")
+            .join("locales");
+        let catalog = Catalog::load(&locales, "en");
+        let none = serde_json::Map::new();
+        for notice in [TokenNotice::NotRemoved, TokenNotice::NotSaved] {
+            let text = notice_text(notice);
+            assert_eq!(
+                catalog.t_unescaped(text.title_key, "SENTINEL", &none),
+                text.title,
+                "{}: title",
+                notice.as_str()
+            );
+            assert_eq!(
+                catalog.t_unescaped(text.body_key, "SENTINEL", &none),
+                text.body,
+                "{}: body",
+                notice.as_str()
+            );
+            assert_eq!(
+                notice_frame(&catalog, notice),
+                vec![
+                    json!(text.title),
+                    json!(text.body),
+                    json!("ERROR"),
+                    Value::Null
+                ]
+            );
+        }
     }
 
     #[test]

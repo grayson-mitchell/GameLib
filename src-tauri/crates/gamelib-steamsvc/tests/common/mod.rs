@@ -30,7 +30,8 @@ use std::time::Duration;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_steamcm::session::RestoreTrigger;
 use gamelib_steamsvc::ports::{
-    CmPort, ConfigPort, Outcome, PortFuture, SignInChange, SignInSink, TokenFailure, TokenSource,
+    CmPort, ConfigPort, Outcome, PortFuture, SignInChange, SignInSink, TokenFailure, TokenNotice,
+    TokenSource,
 };
 use gamelib_store::host::{Store, StoreHost};
 use gamelib_store::json::Json;
@@ -729,6 +730,8 @@ impl SignInSink for RecordingSink {
     fn changed(&self, change: SignInChange) {
         locked(&self.changes).push(change);
     }
+
+    fn token_notice(&self, _notice: TokenNotice) {}
 }
 
 /// An emitter that keeps every push in order. It implements `gamelib-core`'s `FrontendEmitter`, so it is

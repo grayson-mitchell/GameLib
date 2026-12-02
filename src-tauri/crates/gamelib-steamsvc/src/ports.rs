@@ -173,9 +173,35 @@ pub enum SignInChange {
     Verdict(Outcome),
 }
 
-/// The sign-in probe owner's side of the services (the TS `signIn.outcomes` and `applySignInVerdict`).
+/// What the user has to be told about the token store (quick 261203-a4l). Two fixed values: no token, no account
+/// name and no reason text travels with them, so a sink can show or log one without a secret reaching it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenNotice {
+    /// The token of a sign-in could not be stored, so the sign-in was not completed.
+    NotSaved,
+    /// The stored token could not be deleted: the account is signed out, the token is still in the store.
+    NotRemoved,
+}
+
+impl TokenNotice {
+    /// The fixed word of a notice, for a log line.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TokenNotice::NotSaved => "not-saved",
+            TokenNotice::NotRemoved => "not-removed",
+        }
+    }
+}
+
+/// The sign-in probe owner's side of the services (the TS `signIn.outcomes` and `applySignInVerdict`), and the
+/// way the services reach the user about the token store.
 pub trait SignInSink: Send + Sync + 'static {
     fn changed(&self, change: SignInChange);
+
+    /// The token store refused a write or a delete the user is owed an answer about ([`TokenNotice`]). The
+    /// finalise of a sign-in runs in the background and returns nothing to the shell, so this is the one path
+    /// both notices take. Required, with no default body: a sink that stays silent has to say so.
+    fn token_notice(&self, notice: TokenNotice);
 }
 
 /// The frontend push, `gamelib-core`'s `FrontendEmitter` shape: `emit(channel, args)` reaches the renderer
