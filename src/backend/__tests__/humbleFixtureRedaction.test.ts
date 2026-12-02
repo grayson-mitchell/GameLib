@@ -192,7 +192,10 @@ const RULES: Rule[] = [
 ]
 
 /** The names of the rules `text` breaks. Never returns a value. */
-function findViolations(text: string): string[] {
+function findViolations(
+  text: string,
+  _options: { chunk?: boolean } = {}
+): string[] {
   const broken: string[] = []
   for (const rule of RULES) {
     for (const match of text.matchAll(rule.pattern)) {
@@ -391,6 +394,114 @@ describe('Phase 94 Humble fixture redaction scan', () => {
       expect(
         findViolations('{"email": "REDACTED", "username": "REDACTED"}')
       ).toEqual([])
+    })
+
+    it('a planted keyFormatted value fails, REDACTED and an empty value do not', () => {
+      expect(findViolations('{"keyFormatted": "AAAAA-BBBBB-CCCCC"}')).toEqual([
+        'keyFormatted field'
+      ])
+      expect(
+        findViolations('1:"{\\"keyFormatted\\":\\"AAAAA-BBBBB-CCCCC\\"}"')
+      ).toEqual(['keyFormatted field'])
+      expect(findViolations('{"keyFormatted": "REDACTED"}')).toEqual([])
+      expect(findViolations('{"keyFormatted": ""}')).toEqual([])
+      expect(findViolations('{"keyFormatted": null}')).toEqual([])
+    })
+
+    it('a planted real-shaped id fails in a non-chunk body, a pseudonym, REDACTED, a number and a chunk body do not', () => {
+      expect(findViolations('{"id": "AbCdEfGhIjKlMnOp1"}')).toEqual([
+        'real-shaped id'
+      ])
+      expect(
+        findViolations('1:{"results":[{"id":"AbCdEfGhIjKlMnOp1"}]}')
+      ).toEqual(['real-shaped id'])
+      expect(findViolations('{"id": "fake-gamekey-0001"}')).toEqual([])
+      expect(findViolations('{"id": "fake-key-0001"}')).toEqual([])
+      expect(findViolations('{"id": "REDACTED"}')).toEqual([])
+      expect(findViolations('{"id": 123456789012345}')).toEqual([])
+      expect(findViolations('{"id": "short"}')).toEqual([])
+      // A public chunk holds ids of its own (module and component ids).
+      expect(
+        findViolations('{"id": "AbCdEfGhIjKlMnOp1"}', { chunk: true })
+      ).toEqual([])
+    })
+
+    it('a planted home path or gamekey path in a flight body still fails, inside a /_next/static/ path or a chunk body it does not', () => {
+      expect(findViolations('1:{"p":"/Users/alice/x"}')).toEqual([
+        'macOS home path'
+      ])
+      expect(findViolations('1:{"p":"/home/alice/x"}')).toEqual([
+        'Linux home path'
+      ])
+      expect(
+        findViolations('1:{"p":"/home/library/AbCdEfGhIjKlMnOp"}')
+      ).toEqual(['gamekey in a path'])
+      expect(findViolations('Bearer abc123')).toEqual(['Bearer token'])
+      // The same shapes inside a public chunk's path (a route template) are not a home path or a key.
+      expect(
+        findViolations('"/_next/static/chunks/(main)/home/alice/page-1a2b.js"')
+      ).toEqual([])
+      expect(
+        findViolations(
+          '/_next/static/chunks/app/(x)/home/library/Page1a2b3c4d5e6f.js'
+        )
+      ).toEqual([])
+      // Beside such a path, a real offender in the same text still fails.
+      expect(
+        findViolations(
+          '/_next/static/chunks/(main)/home/alice/page.js\n1:{"p":"/home/bob/x"}'
+        )
+      ).toEqual(['Linux home path'])
+      // Inside a chunk body the path-shaped rules do not run at all.
+      expect(
+        findViolations('a="/Users/alice/x";b="/home/bob/y";c="Bearer "+t', {
+          chunk: true
+        })
+      ).toEqual([])
+      // The identity rules still do.
+      expect(
+        findViolations('{"email": "someone@example.test"}', { chunk: true })
+      ).toEqual(['account name field', 'email address'])
+    })
+
+    it('a planted real-shaped id in a walked tree is named only outside the chunk bodies the exchanges list', () => {
+      const profile = createFakeHomeProfile({ prefix: 'gamelib-redaction-' })
+      try {
+        const dir = join(profile.root, 'fixtures', 'recorded', 'real', 'har')
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(
+          join(dir, 'exchanges.json'),
+          JSON.stringify([
+            {
+              id: 1,
+              request: { method: 'GET', target: '/_next/static/chunks/aaa.js' },
+              response: { status: 200, headers: [], bodyFile: 'body-1.js' }
+            },
+            {
+              id: 2,
+              request: { method: 'POST', target: '/home/library' },
+              response: { status: 200, headers: [], bodyFile: 'body-2.txt' }
+            }
+          ])
+        )
+        // A chunk by what the exchanges say, with a route template and a bearer string in it.
+        writeFileSync(
+          join(dir, 'body-1.js'),
+          'a="/home/alice/x";b="Bearer "+t;c={"id":"AbCdEfGhIjKlMnOp1"}'
+        )
+        writeFileSync(
+          join(dir, 'body-2.txt'),
+          '1:{"results":[{"id":"AbCdEfGhIjKlMnOp1"}]}'
+        )
+        const { files, offenders } = scanTree(join(profile.root, 'fixtures'))
+        expect(files).toBe(3)
+        expect(offenders).toEqual([
+          'recorded/real/har/body-2.txt: real-shaped id'
+        ])
+        expect(offenders.join()).not.toContain('AbCdEfGhIjKlMnOp1')
+      } finally {
+        profile.dispose()
+      }
     })
 
     it('a planted Cloudflare block page fails by its markers, and never by a dotted quad or the word alone', () => {
