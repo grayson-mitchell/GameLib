@@ -142,7 +142,7 @@ See `key-decisions`. The one that later plans must act on: `isPublicOnlyEntry`'s
 **2. [Rule 3 - Blocking] The shim could not return a typed `Promise<SteamsvcAcquireReply>`**
 - **Found during:** Task 1
 - **Issue:** `checkShimShape` unwraps parentheses and `await` only, so `return requestRustInvoke(...) as Promise<X>` is reported as not the returned call. The transport answers `Promise<unknown>`.
-- **Fix:** The shims return `Promise<unknown>` like every 86 shim; `SteamsvcAcquireReply` is still the exported reply type (now a non-exported union plus the reply alias) and `sessionShim.ts` narrows with `parseAcquireReply`, which is stricter than a cast.
+- **Fix:** The shims return `Promise<unknown>` like every 86 shim; `SteamsvcAcquireReply` stays the exported reply type (its two members are file-private) and `sessionShim.ts` narrows with `parseAcquireReply`, which is stricter than a cast.
 - **Files modified:** `steamsvcShims.ts`, `sessionShim.ts`
 - **Commit:** `bb22577bb`
 
@@ -183,4 +183,4 @@ Ready for 90-17: build `createSteamSessionShim({ rustInvoke, stores })` in the `
 
 - Created files exist: `steamsvcShims.ts`, `sessionShim.ts`, `anonPics.ts` and the three `__tests__` files (FOUND).
 - Commits `bb22577bb`, `07142c34d`, `f3ad20a1d`, `3cc6d30ea` are ancestors of HEAD (FOUND).
-- Plan verification: the three session suites and the schedule suite pass (82 tests across the session directory and schedule); `pnpm codecheck` passes; `grep -cE '^export async function steamsvc'` is 7; the schedule has 25 named rows; prettier and eslint are clean on every file written.
+- Plan verification: the three session suites and the schedule suite pass (62 tests: 8 + 20 + 5 + 29); `pnpm codecheck` passes; `grep -cE '^export async function steamsvc'` is 7; the schedule has 25 named rows; prettier and eslint are clean on every file written.
