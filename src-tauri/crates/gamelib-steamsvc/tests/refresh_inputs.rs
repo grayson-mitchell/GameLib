@@ -15,16 +15,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use common::*;
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steamsvc::refresh_inputs::{
-    bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata, BridgeBottle, InputHost,
-    InputsError, RefreshRoots,
+    apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata,
+    BridgeBottle, InputHost, InputsError, RefreshRoots,
 };
 use gamelib_store::host::StoreHost;
-use gamelib_store::json::{to_store_bytes, Json};
+use gamelib_store::json::{to_store_bytes, Json, Obj};
 use serde_json::{json, Value};
 
 /// The oracle's fixed allowlist (`SEED_IDS` of `steamSvcRefresh.oracle.test.ts`): it replaced the bundled one
@@ -595,4 +595,271 @@ fn the_roots_reject_a_field_they_do_not_know() {
     assert!(serde_json::from_value::<RefreshRoots>(extra).is_err());
     let nested = json!({ "steamRoot": "/s", "bridgeBottles": [{ "name": "a", "steamappsDir": "/d", "x": 1 }] });
     assert!(serde_json::from_value::<RefreshRoots>(nested).is_err());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The metadata apply (P-05)
+// ---------------------------------------------------------------------------------------------
+
+/// A clock stopped at the oracle's pinned time.
+struct Fixed(u64);
+
+impl Clock for Fixed {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+fn stamp(store: &gamelib_store::host::Store, id: &str) {
+    store
+        .set(
+            &format!("__timestamp.{id}"),
+            Json::Str(gamelib_info::cache_view::js_date_string(BASE_MS as i64)),
+        )
+        .expect("stamp a TS write");
+}
+
+/// What a TypeScript `steamMetadataStore.set(id, entry)` leaves: the entry and its timestamp.
+fn ts_write(store: &gamelib_store::host::Store, id: &str, entry: &Value) {
+    store
+        .set(id, Json::from(entry.clone()))
+        .expect("a TS write");
+    stamp(store, id);
+}
+
+/// The metadata file as a loose value (key order is not compared).
+fn metadata_file(profile: &Profile) -> Option<Value> {
+    let bytes = fs::read(profile.home.join("store_cache").join("steam_metadata.json")).ok()?;
+    Some(serde_json::from_slice(&bytes).expect("the store file is JSON"))
+}
+
+/// The case the oracle ran with a TypeScript write of the same content as the entry that was sent.
+const REWRITTEN_EQUAL: &str = "refresh--metadata-rewritten-equal-still-applied";
+
+#[test]
+fn the_apply_leaves_the_bytes_the_typescript_left_for_every_recorded_refresh() {
+    let (cases, _) = load_family("refresh").expect("golden/refresh is recorded");
+    let mut compared = 0usize;
+    let mut stale_cases = 0usize;
+    let mut problems: Vec<String> = Vec::new();
+
+    for case in &cases {
+        let Some(call) = case
+            .rust_calls()
+            .into_iter()
+            .find(|call| call["channel"] == "steamcm_refresh")
+        else {
+            continue;
+        };
+        // A Refresh that failed or fell back carries no reply to apply.
+        let Some(updates) = call["reply"]["result"]["metadataUpdates"].as_object() else {
+            continue;
+        };
+        let step = &case.steps()[0];
+        let recorded = step.result()["metadata"].clone();
+
+        let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+        profile.write_metadata(case.seed_metadata());
+        let store = profile.open_metadata();
+        let sent = snapshot_metadata(&store);
+        if sent.to_value() != call["args"][0]["metadata"] {
+            problems.push(format!("{}: the snapshot is not what was sent", case.id));
+        }
+
+        // What a TypeScript writer did while the Refresh ran, read back from the recorded outcome: an entry
+        // the file holds that is not the Refresh's update is the TS one (the entry was skipped as stale).
+        let mut expect_stale = 0usize;
+        for (id, update) in updates {
+            let held = &recorded[id];
+            if !held.is_null() && held != update {
+                ts_write(&store, id, held);
+                expect_stale += 1;
+            }
+        }
+        if case.id == REWRITTEN_EQUAL {
+            // The same content written again as a new object: the compare is deep, so it is not stale.
+            let id = updates.keys().next().expect("an update").clone();
+            ts_write(&store, &id, &call["args"][0]["metadata"][&id]);
+        }
+
+        let done = apply_metadata_updates(
+            &store,
+            &Fixed(BASE_MS),
+            &sent,
+            &Json::from(Value::Object(updates.clone())),
+        );
+        if done.stale != expect_stale || done.applied + done.stale != updates.len() {
+            problems.push(format!(
+                "{}: applied {} stale {} refused {}, expected {} stale of {}",
+                case.id,
+                done.applied,
+                done.stale,
+                done.refused,
+                expect_stale,
+                updates.len()
+            ));
+        }
+        let held = metadata_file(&profile);
+        if held.as_ref().unwrap_or(&Value::Null) != &recorded {
+            problems.push(format!(
+                "{}: the store differs\n  rust:     {}\n  recorded: {recorded}",
+                case.id,
+                held.map_or("no file".to_string(), |v| v.to_string())
+            ));
+        }
+        if expect_stale > 0 {
+            stale_cases += 1;
+        }
+        compared += 1;
+    }
+
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    // The two stale-skip goldens (an entry changed by a TS write, a new entry written by TS) were reached.
+    assert!(stale_cases >= 2, "only {stale_cases} stale cases ran");
+    assert!(compared >= 10, "only {compared} cases were compared");
+    report(&format!("refresh metadata: compared {compared}"));
+}
+
+fn entry(score: u64) -> Value {
+    json!({ "art_cover": "https://cdn.example/cover.jpg", "metacritic_score": score })
+}
+
+fn fresh_store(profile: &Profile, seed: Value) -> Arc<gamelib_store::host::Store> {
+    profile.write_metadata(Some(&seed));
+    profile.open_metadata()
+}
+
+fn envelope() -> Value {
+    json!({ "gamelib": { "schemaVersion": 1 } })
+}
+
+#[test]
+fn an_entry_absent_when_sent_and_present_at_apply_is_stale() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+    // A TypeScript writer adds app 20 after the snapshot.
+    ts_write(&store, "20", &entry(50));
+
+    let updates = Json::from(json!({ "20": entry(77) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale, done.refused), (0, 1, 0));
+    assert_eq!(store.get("20"), Some(Json::from(entry(50))));
+}
+
+#[test]
+fn an_entry_removed_since_it_was_sent_is_stale_and_is_not_brought_back() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+    store.remove("10").expect("remove");
+
+    let updates = Json::from(json!({ "10": entry(9) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale, done.refused), (0, 1, 0));
+    assert_eq!(store.get("10"), None);
+}
+
+#[test]
+fn a_rewrite_with_the_keys_in_another_order_is_not_stale() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+    // The same two keys, written in the other order.
+    let mut swapped = Obj::new();
+    swapped.insert_js("metacritic_score", Json::from(json!(1)));
+    swapped.insert_js(
+        "art_cover",
+        Json::from(json!("https://cdn.example/cover.jpg")),
+    );
+    store.set("10", Json::Obj(swapped)).expect("a TS write");
+
+    let updates = Json::from(json!({ "10": entry(2) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale), (1, 0));
+    assert_eq!(store.get("10"), Some(Json::from(entry(2))));
+}
+
+#[test]
+fn an_applied_entry_is_stamped_and_a_stale_one_keeps_its_timestamp() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let old = "Sat Jan 01 2000 00:00:00 GMT+0000 (Coordinated Universal Time)";
+    let store = fresh_store(
+        &profile,
+        json!({
+            "10": entry(1), "11": entry(1), "__internal__": envelope(),
+            "__timestamp": { "10": old, "11": old }
+        }),
+    );
+    let sent = snapshot_metadata(&store);
+    store
+        .set("11", Json::from(entry(5)))
+        .expect("a TS write, stamped by it");
+
+    let updates = Json::from(json!({ "10": entry(2), "11": entry(3) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale), (1, 1));
+    let now = "Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)";
+    assert_eq!(
+        store.get("__timestamp.10"),
+        Some(Json::Str(now.to_string()))
+    );
+    assert_eq!(
+        store.get("__timestamp.11"),
+        Some(Json::Str(old.to_string()))
+    );
+}
+
+#[test]
+fn a_key_that_is_not_a_numeric_app_id_is_refused_and_never_a_path() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+
+    let updates =
+        Json::from(json!({ "10.metacritic_score": 9, "__internal__": {}, "x": 1, "": 2 }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale, done.refused), (0, 0, 4));
+    assert_eq!(store.get("10"), Some(Json::from(entry(1))));
+}
+
+#[test]
+fn a_read_only_store_refuses_every_update_and_is_left_as_it_was() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let dir = profile.home.join("store_cache");
+    fs::create_dir_all(&dir).expect("create store_cache");
+    let newer = json!({ "10": entry(1), "__internal__": { "gamelib": { "schemaVersion": 9 } } });
+    let file = dir.join("steam_metadata.json");
+    fs::write(&file, to_store_bytes(&Json::from(newer))).expect("seed a newer-than-supported file");
+    let before = fs::read(&file).expect("read");
+    let store = profile.open_metadata();
+    let sent = snapshot_metadata(&store);
+
+    let updates = Json::from(json!({ "10": entry(2) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale, done.refused), (0, 0, 1));
+    assert_eq!(fs::read(&file).expect("read"), before);
+}
+
+#[test]
+fn the_snapshot_leaves_out_the_envelope_and_the_timestamps() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope(), "__timestamp": { "10": "t" } }),
+    );
+    let sent = snapshot_metadata(&store);
+    assert_eq!(sent.to_value(), json!({ "10": entry(1) }));
 }

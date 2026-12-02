@@ -16,7 +16,8 @@
 //!   under the roots with the one `gamelib-steamfiles` reader.
 //!
 //! D-17: building the inputs reads the owner and the stores and writes nothing. The only writes in this
-//! module are the metadata apply (added with its own tests).
+//! module are [`apply_metadata_updates`], which goes through [`Store::set_if_unchanged`] so a TypeScript
+//! mirror write that landed during the (up to 150 s) Refresh keeps its entry (T-79-127, T-90-28).
 //!
 //! Logging: counts only. No app id, name or path is ever written to a log line (T-28-04, T-90-30).
 
@@ -24,12 +25,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use gamelib_core::clock::Clock;
+use gamelib_info::cache_view::js_date_string;
 use gamelib_info::sysinfo::format::filesize;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader::read_known_fixes;
 use gamelib_knownfix::types::Runner;
 use gamelib_steamfiles::library::{read_library_folders, scan_acfs, ScannedAcf};
-use gamelib_store::host::Store;
+use gamelib_store::host::{CasOutcome, Origin, Store};
 use gamelib_store::json::{Json, Obj};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -482,6 +485,71 @@ pub fn snapshot_metadata(store: &Store) -> Json {
         copy.insert_js(key, entry);
     }
     Json::Obj(copy)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The stale-skip apply
+// ---------------------------------------------------------------------------------------------
+
+/// What [`apply_metadata_updates`] did, as counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MetadataApply {
+    /// Entries written.
+    pub applied: usize,
+    /// Entries skipped because a concurrent writer changed (or removed) them since `sent` was taken.
+    pub stale: usize,
+    /// Entries the store refused: it is read-only or evicted, or the key is not a numeric app id.
+    pub refused: usize,
+}
+
+/// Applies a Refresh's `metadataUpdates` to the `steam_metadata` store, skipping every entry that no longer
+/// equals what was `sent`: a concurrent writer (lazy enrichment, a per-game capture) wins (T-79-127).
+///
+/// Per app id, in the order of `updates`, the compare and the write are one atomic store operation
+/// ([`Store::set_if_unchanged`], or [`Store::set_if_still_absent`] for an entry that was not in `sent`).
+/// An applied entry also gets its `__timestamp.<appId>`, as `CacheStore.set` writes it; `clock` supplies
+/// the time. This replaces the TypeScript `withPlatformCaptureLock` section. A TypeScript mirror write that
+/// is queued for the host but not yet applied is not seen by the compare (todo
+/// `2026-12-02-steam-metadata-refresh-apply-races-queued-ts-frame`).
+///
+/// Logs the counts only.
+pub fn apply_metadata_updates(
+    store: &Store,
+    clock: &dyn Clock,
+    sent: &Json,
+    updates: &Json,
+) -> MetadataApply {
+    let mut result = MetadataApply::default();
+    if let Json::Obj(updates) = updates {
+        for (app_id, update) in updates.iter() {
+            if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+                result.refused += 1;
+                continue;
+            }
+            let outcome = match sent.get(app_id) {
+                Some(was) => store.set_if_unchanged(app_id, was, update.clone(), Origin::Rust),
+                None => store.set_if_still_absent(app_id, update.clone(), Origin::Rust),
+            };
+            match outcome {
+                Ok(CasOutcome::Applied(_)) => {
+                    let stamp = Json::Str(js_date_string(clock.now_ms() as i64));
+                    match store.set(&format!("__timestamp.{app_id}"), stamp) {
+                        Ok(()) => result.applied += 1,
+                        Err(_) => result.refused += 1,
+                    }
+                }
+                // Changed since it was sent, or gone: the TypeScript compare was unequal either way.
+                Ok(CasOutcome::Stale | CasOutcome::Absent) => result.stale += 1,
+                Err(_) => result.refused += 1,
+            }
+        }
+    }
+    log::info!(
+        "Steam Refresh metadata: written={} staleSkipped={}",
+        result.applied,
+        result.stale
+    );
+    result
 }
 
 #[cfg(test)]
