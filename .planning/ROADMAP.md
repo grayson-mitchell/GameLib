@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 18/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 19/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
 **Wave 1**
@@ -1307,7 +1307,7 @@ Plans:
 - [x] 91-20-PLAN.md — D-12 typed shims cut the download manager over to Rust; schedule test; full local suite
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 91-17-PLAN.md — the eight EOS overlay ops on macOS, Windows and Linux
+- [x] 91-17-PLAN.md — the eight EOS overlay ops on macOS, Windows and Linux
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 91-18-PLAN.md — extra info, game overrides and SDL over the engine Fetch; full local suite

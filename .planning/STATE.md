@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-20-PLAN.md
-last_updated: "2026-12-02T05:27:03.375Z"
+stopped_at: Completed 91-17-PLAN.md
+last_updated: "2026-12-02T05:41:30.731Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: 54e0b72959073977ee83b5461fe4dcdce9b02660
+state_head: ec1d73ada392c83e7fea7c028edb99abcf520c90
 progress:
   total_phases: 27
   completed_phases: 23
@@ -615,6 +615,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P19 | 17min | 3 tasks | 20 files |
 | Phase 91 P16 | 17 min | 2 tasks | 16 files |
 | Phase 91 P20 | 35 min | 3 tasks | 11 files |
+| Phase 91 P17 | about 10 min | 2 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -1395,6 +1396,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-16: the move-install mover lives in gamelib-launch and knows no runner (probe, spawn and safety delete behind a MoveSpawner seam); the old folder is removed through gamelib-safety (check_removal then remove_tree), a refusal or Unknown is one fixed warning and the move is still done (D-30); the robocopy inverted exit code and /MIR purge are copied and filed as todos
 - [Phase 91]: 91-20: LegendaryGame.install/update hold the app name in the TS abort registry while the Rust call runs, so the stall watchdog's has() gate can still abort a Rust install
 - [Phase 91]: 91-20: registerLegendaryProgressListener is wired in handlers.ts beside registerRunnerOutputListener (not bootstrap.ts); install/update oracle cases retired via RETIRED_AFTER_CUTOVER, goldens kept for the Rust replay
+- [Phase 91]: 91-17: eos probe sinks end their run through LegendaryRunner::abort_run (production default run_abort, scripted override); the Linux prefix lookup is a GameSettingsSource seam on LegendaryCtx the 91.1 shell fills (default answers <op>:settings-unavailable); legendary_eos_remove compares the raw JSON confirmation with boolean true
 
 ### Pending Todos
 
@@ -1703,8 +1705,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:26:56.663Z
-Stopped at: Completed 91-20-PLAN.md
+Last session: 2026-12-02T05:41:25.086Z
+Stopped at: Completed 91-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
