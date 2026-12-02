@@ -111,4 +111,57 @@ describe('261203-a4o postInstallPowerShellArgs', () => {
     expect(statement).not.toContain('RunAs')
     expect(statement).not.toContain('-Wait')
   })
+
+  describe('the -FilePath value', () => {
+    const G = 'C:\\Games\\G [x]'
+    const filesIn =
+      (...files: string[]) =>
+      (path: string) =>
+        files.includes(path)
+
+    it('uses the absolute path, bracket-escaped, when the command is a file in the game folder', () => {
+      for (const command of ['redist[y]\\tool.exe', 'redist[y]/tool.exe']) {
+        const statement = statementOf(
+          postInstallPowerShellArgs(
+            command,
+            [],
+            G,
+            filesIn('C:\\Games\\G [x]\\redist[y]\\tool.exe')
+          )
+        )
+        expect(statement).toContain(
+          "-FilePath 'C:\\Games\\G `[x`]\\redist`[y`]\\tool.exe'"
+        )
+      }
+    })
+
+    it('uses an absolute command that is a file as it is, escaped, and does not join it to the folder', () => {
+      const statement = statementOf(
+        postInstallPowerShellArgs(
+          'D:\\Other [z]\\tool.exe',
+          [],
+          G,
+          filesIn('D:\\Other [z]\\tool.exe')
+        )
+      )
+      expect(statement).toContain("-FilePath 'D:\\Other `[z`]\\tool.exe'")
+    })
+
+    it.each(['msiexec.exe', 'redist\\tool', 'redist[y]\\tool'])(
+      'hands %s to Start-Process as written when it is no file in the game folder',
+      (command) => {
+        const statement = statementOf(
+          postInstallPowerShellArgs(command, [], G, () => false)
+        )
+        expect(statement).toContain(`-FilePath '${command}'`)
+      }
+    )
+
+    it('keeps an empty command an empty literal, even when the folder itself passes for a file', () => {
+      const statement = statementOf(
+        postInstallPowerShellArgs('', [], G, () => true)
+      )
+      expect(statement).toContain("-FilePath ''")
+    })
+  })
 })
