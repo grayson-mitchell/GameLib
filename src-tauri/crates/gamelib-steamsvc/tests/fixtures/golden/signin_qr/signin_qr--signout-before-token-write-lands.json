@@ -1,0 +1,269 @@
+{
+  "family": "signin_qr",
+  "case": "signin_qr--signout-before-token-write-lands",
+  "tag": "sign-in",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "done",
+          "challengeUrl": "https://s.team/q/1/synthetic-a"
+        },
+        "order": [
+          "steamcm_signin_qr_start"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-a",
+            "readFailures": 0,
+            "finalising": false
+          },
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_qr_start",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "ok": true,
+            "flowId": "flow-qr-a",
+            "challengeUrl": "https://s.team/q/1/synthetic-a"
+          }
+        }
+      ],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "done"
+        },
+        "order": [
+          "steamcm_signin_status",
+          "keyring_set"
+        ],
+        "state": {
+          "session": {
+            "flowId": "flow-qr-a",
+            "lastChallengeUrl": "https://s.team/q/1/synthetic-a",
+            "readFailures": 0,
+            "finalising": true
+          },
+          "qr": {
+            "status": "done"
+          },
+          "qrLastLogged": "done",
+          "cred": {
+            "status": "waiting"
+          },
+          "signOutCount": 0
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_status",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "status": "done",
+            "refreshToken": "fake-refresh-token-0001",
+            "accountName": "synthetic-account",
+            "steamId": "76561190000000001"
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "set",
+          "slot": "steam-refresh-token",
+          "value": "fake-refresh-token-0001",
+          "atMs": 0
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "logout",
+      "input": {},
+      "result": {
+        "reply": {
+          "done": true
+        },
+        "order": [
+          "resetSignInState",
+          "steamcm_signin_cancel",
+          "steamcm_session_logout",
+          "keyring_delete",
+          "config.delete:isLoggedIn",
+          "config.delete:userData",
+          "config.delete:credentialsMissing",
+          "noteSignedOut"
+        ],
+        "state": {
+          "session": null,
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "error"
+          },
+          "signOutCount": 1
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamcm_signin_cancel",
+          "args": [
+            {
+              "flowId": "flow-qr-a"
+            }
+          ],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steamcm_session_logout",
+          "args": [],
+          "leg": "main",
+          "reply": {
+            "ok": true
+          }
+        }
+      ],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [
+        {
+          "call": "noteSignedOut",
+          "args": [
+            "steam"
+          ]
+        }
+      ],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "token write lands",
+      "input": {},
+      "result": {
+        "reply": {
+          "landed": true
+        },
+        "order": [
+          "keyring_delete"
+        ],
+        "state": {
+          "session": null,
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "error"
+          },
+          "signOutCount": 1
+        }
+      },
+      "rust": [],
+      "keyring": [
+        {
+          "op": "delete",
+          "slot": "steam-refresh-token",
+          "atMs": 0,
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    },
+    {
+      "op": "pollQRLogin",
+      "input": {},
+      "result": {
+        "reply": {
+          "status": "waiting"
+        },
+        "order": [],
+        "state": {
+          "session": null,
+          "qr": {
+            "status": "waiting"
+          },
+          "qrLastLogged": null,
+          "cred": {
+            "status": "error"
+          },
+          "signOutCount": 1
+        }
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "atMs": 0
+    }
+  ]
+}

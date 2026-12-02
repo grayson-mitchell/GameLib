@@ -60,7 +60,7 @@ const MODE = steamSvcGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const SIGNIN_QR_FLOOR = 1
+export const SIGNIN_QR_FLOOR = 21
 
 const TOKEN = 'fake-refresh-token-0001'
 const ACCOUNT = 'synthetic-account'
@@ -68,6 +68,8 @@ const PERSONA = 'Synthetic Persona'
 const STEAM_ID = '76561190000000001'
 const FLOW_A = 'flow-qr-a'
 const URL_A = 'https://s.team/q/1/synthetic-a'
+const FLOW_B = 'flow-qr-b'
+const URL_B = 'https://s.team/q/1/synthetic-b'
 
 // ---------------------------------------------------------------------------------------------
 // Scripting helpers
@@ -207,6 +209,377 @@ function qrCases(): QrCase[] {
         await c.poll()
         await c.poll()
         // The `done` poll answers at once without a username: finalisation runs in the background.
+        await c.poll()
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    // -- start ----------------------------------------------------------------------------------
+    {
+      id: 'signin_qr--start-no-flow',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        // No flow, a flow without a challenge, a challenge without a flow: each answers an error.
+        c.script('steamcm_signin_qr_start', [
+          { ok: false },
+          { ok: true, flowId: FLOW_A },
+          { ok: true, challengeUrl: URL_A }
+        ])
+        await c.start()
+        await c.start()
+        await c.start()
+        // No session: the poll answers the state's initial `waiting`.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--start-rejects',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [
+          new Rejects('rustInvoke timed out')
+        ])
+        await c.start()
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--start-twice-cancels-previous',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [
+          qrStarted(FLOW_A, URL_A),
+          qrStarted(FLOW_B, URL_B)
+        ])
+        c.script('steamcm_signin_status', [waiting(URL_A), waiting(URL_B)])
+        await c.start()
+        await c.poll()
+        // The second start cancels flow A (fire and forget) before it asks for a new one.
+        await c.start()
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--poll-without-start',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        await c.poll()
+        await c.poll()
+      }
+    },
+    // -- the challenge --------------------------------------------------------------------------
+    {
+      id: 'signin_qr--challenge-rotation-reported-once',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [
+          waiting(URL_A),
+          waiting(URL_B),
+          waiting(URL_B),
+          waiting(),
+          waiting(URL_A)
+        ])
+        await c.start()
+        // Same URL as the start: not reported. A new one: reported once. The same again, and a
+        // status with no URL at all: not reported. A return to the first one: a change, reported.
+        for (let i = 0; i < 5; i++) await c.poll()
+        c.assertDrained()
+      }
+    },
+    // -- status read failures -------------------------------------------------------------------
+    {
+      id: 'signin_qr--three-read-failures-cancel',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [
+          new Rejects('rustInvoke timed out'),
+          new Rejects('rustInvoke timed out'),
+          new Rejects('rustInvoke timed out')
+        ])
+        await c.start()
+        // Two failed reads still read as waiting; the third cancels the flow and fails the attempt.
+        await c.poll()
+        await c.poll()
+        await c.poll()
+        // The failure is sticky: no further status read.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--two-read-failures-then-recover',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [
+          new Rejects('rustInvoke timed out'),
+          new Rejects('rustInvoke timed out'),
+          waiting(URL_A),
+          new Rejects('rustInvoke timed out'),
+          new Rejects('rustInvoke timed out'),
+          waiting(URL_B),
+          doneStatus()
+        ])
+        c.scriptFinalise()
+        await c.start()
+        // One good read resets the count: two more failures still do not cancel the flow.
+        for (let i = 0; i < 6; i++) await c.poll()
+        await c.poll()
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--flow-error-status',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [
+          { status: 'error', reason: 'deadline', eresult: 84 }
+        ])
+        await c.start()
+        await c.poll()
+        // The error is sticky: the second poll reads no status.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    // -- the fences -----------------------------------------------------------------------------
+    {
+      id: 'signin_qr--superseded-by-newer',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [
+          qrStarted(FLOW_A, URL_A),
+          qrStarted(FLOW_B, URL_B)
+        ])
+        c.script('steamcm_signin_status', [doneStatus(), waiting(URL_B)])
+        // Flow A's token write is held in flight while a newer attempt starts.
+        const tokenWrite = gate()
+        c.scriptFinalise({ keyringSet: () => tokenWrite.promise })
+        await c.start()
+        await c.poll()
+        await c.start()
+        tokenWrite.open(null)
+        await c.step('token write lands', {}, { landed: true })
+        // A's finalise found itself superseded: the token it just stored is cleared. B continues.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--superseded-poll-answers-done-for-newer',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        const statusRead = gate()
+        c.script('steamcm_signin_qr_start', [
+          qrStarted(FLOW_A, URL_A),
+          qrStarted(FLOW_B, URL_B)
+        ])
+        c.script('steamcm_signin_status', [() => statusRead.promise])
+        c.scriptFinalise()
+        await c.start()
+        // A poll of flow A is in flight on its status read when a newer attempt starts.
+        const pollA = c.rawPoll()
+        await settle()
+        await c.start()
+        statusRead.open(doneStatus())
+        await c.step('pollQRLogin across a newer start', {}, await pollA)
+        // The superseded poll marked the shared QR state done: the newer attempt now reads done.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--signout-during-finalise',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        // The persona read is held in flight: the token is stored and isLoggedIn is written.
+        const personas = gate()
+        c.scriptFinalise({ personas: () => personas.promise })
+        await c.start()
+        await c.poll()
+        await c.logout()
+        personas.open(personasFor(PERSONA))
+        await c.step('persona read lands', {}, { landed: true })
+        // The sign-out wins: no userData is written and isLoggedIn is not left true.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--signout-before-token-write-lands',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        const tokenWrite = gate()
+        c.scriptFinalise({ keyringSet: () => tokenWrite.promise })
+        await c.start()
+        await c.poll()
+        // The sign-out's own clearToken runs before the held write lands.
+        await c.logout()
+        tokenWrite.open(null)
+        await c.step('token write lands', {}, { landed: true })
+        // The finalise clears the token again, and never writes isLoggedIn.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--newer-attempt-after-commit-keeps-account',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [
+          qrStarted(FLOW_A, URL_A),
+          qrStarted(FLOW_B, URL_B)
+        ])
+        c.script('steamcm_signin_status', [doneStatus(), waiting(URL_B)])
+        const personas = gate()
+        c.scriptFinalise({ personas: () => personas.promise })
+        await c.start()
+        // Committed: the token is stored and isLoggedIn written, the persona read is held.
+        await c.poll()
+        await c.start()
+        personas.open(personasFor(PERSONA))
+        await c.step('persona read lands', {}, { landed: true })
+        // A newer attempt does not undo an account that is already signed in: userData is written.
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--overlapping-polls-finalise-once',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus(), doneStatus()])
+        c.scriptFinalise()
+        await c.start()
+        // Two polls in flight at once, both reading done.
+        const replies = await Promise.all([c.rawPoll(), c.rawPoll()])
+        await c.step('pollQRLogin x2 (concurrent)', { concurrent: 2 }, replies)
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    // -- the username ---------------------------------------------------------------------------
+    {
+      id: 'signin_qr--done-without-username-first',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        const personas = gate()
+        c.scriptFinalise({ personas: () => personas.promise })
+        await c.start()
+        // The first done poll answers no username, and so does the next while finalise is pending.
+        await c.poll()
+        await c.poll()
+        personas.open(personasFor(PERSONA))
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--persona-timeout-fallback',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        // The persona read never answers: it is bounded at 5000 ms.
+        c.scriptFinalise({ personas: () => new Promise(() => undefined) })
+        await c.start()
+        await c.poll()
+        await c.wait(4999)
+        await c.wait(1)
+        await c.poll()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--persona-acquire-refused',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        // The persona logon is refused: the token is already stored (79 D-06), the name falls back.
+        c.scriptFinalise({
+          acquire: { ok: false, refusal: 'client-not-ready' }
+        })
+        await c.start()
+        await c.poll()
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--done-without-account-name-or-steam-id',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus({})])
+        // No account name, no persona name: 'Steam User'. The SteamID comes from the logon.
+        c.scriptFinalise({ personas: personasFor(undefined) })
+        await c.start()
+        await c.poll()
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--done-clears-credentials-missing',
+      tag: SIGN_IN,
+      // A latched `credentialsMissing` has no credential left to be missing once signed in.
+      config: { credentialsMissing: true },
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        c.scriptFinalise()
+        await c.start()
+        await c.poll()
+        await c.pollUntilUsername()
+        c.assertDrained()
+      }
+    },
+    {
+      id: 'signin_qr--token-write-fails-still-signs-in',
+      tag: SIGN_IN,
+      config: null,
+      async run(c) {
+        c.script('steamcm_signin_qr_start', [qrStarted(FLOW_A, URL_A)])
+        c.script('steamcm_signin_status', [doneStatus()])
+        c.scriptFinalise({
+          keyringSet: () => {
+            throw new Error('keyring:unavailable:denied')
+          }
+        })
+        await c.start()
         await c.poll()
         await c.pollUntilUsername()
         c.assertDrained()
@@ -363,6 +736,9 @@ async function runCase(c: QrCase): Promise<GoldenCase> {
         }
       }
 
+      // A dropped or abandoned flow is cancelled fire and forget; the answer is never read.
+      p.scriptRust('steamcm_signin_cancel', { ok: true })
+
       const steps: GoldenStep[] = []
       const queues: Array<[string, unknown[]]> = []
 
@@ -435,7 +811,6 @@ async function runCase(c: QrCase): Promise<GoldenCase> {
           p.scriptRust('steamcm_personas', o.personas ?? personasFor(PERSONA))
           p.scriptRust('steamcm_session_release', { ok: true })
           p.scriptRust('steamcm_session_logout', { ok: true })
-          p.scriptRust('steamcm_signin_cancel', { ok: true })
         },
         assertDrained: () => {
           for (const [channel, left] of queues) {
@@ -509,6 +884,55 @@ describe('steam services oracle: signin_qr', () => {
     expect(config.userData).toEqual({ username: PERSONA, steamId: STEAM_ID })
   })
 
+  /** The recorded golden of one case, for an assertion the plan's acceptance names. */
+  const recorded = (id: string): Promise<GoldenCase> =>
+    runCase(cases.find((c) => c.id === id) as QrCase)
+  const allOutcomes = (g: GoldenCase) => g.steps.flatMap((s) => s.outcomes)
+  const allKeyring = (g: GoldenCase) => g.steps.flatMap((s) => s.keyring)
+  const finalConfig = (g: GoldenCase): Record<string, unknown> =>
+    ((g.steps[g.steps.length - 1] as GoldenStep).config ?? {}) as Record<
+      string,
+      unknown
+    >
+
+  it('finalises once under overlapping polls', async () => {
+    const g = await recorded('signin_qr--overlapping-polls-finalise-once')
+    expect(allKeyring(g).filter((k) => k.op === 'set')).toHaveLength(1)
+    expect(
+      allOutcomes(g).filter((o) => o.call === 'noteSignInSucceeded')
+    ).toHaveLength(1)
+  })
+
+  it('leaves no signed-in state after a sign-out during finalise', async () => {
+    for (const id of [
+      'signin_qr--signout-during-finalise',
+      'signin_qr--signout-before-token-write-lands'
+    ]) {
+      const g = await recorded(id)
+      const config = finalConfig(g)
+      expect({ id, isLoggedIn: config.isLoggedIn }).toEqual({
+        id,
+        isLoggedIn: undefined
+      })
+      expect({ id, userData: config.userData }).toEqual({
+        id,
+        userData: undefined
+      })
+      // The token is cleared by the sign-out and, when its write lands late, once more.
+      expect(
+        allKeyring(g).filter((k) => k.op === 'delete').length
+      ).toBeGreaterThanOrEqual(1)
+    }
+    const late = await recorded('signin_qr--signout-before-token-write-lands')
+    expect(allKeyring(late).filter((k) => k.op === 'delete')).toHaveLength(2)
+  })
+
+  it('clears the token a superseded finalise stored', async () => {
+    const g = await recorded('signin_qr--superseded-by-newer')
+    expect(allKeyring(g).map((k) => k.op)).toEqual(['set', 'delete'])
+    expect(finalConfig(g).isLoggedIn).toBeUndefined()
+  })
+
   it('keeps the manifest, the floor and the folder in step with the case list', () => {
     const ids = cases.map((c) => c.id)
     syncManifest(FAMILY, ids, SIGNIN_QR_FLOOR, MODE)
@@ -519,8 +943,3 @@ describe('steam services oracle: signin_qr', () => {
     expectEmptyCasesToFail(FAMILY, SIGNIN_QR_FLOOR)
   })
 })
-
-// Referenced by the cases added after the tracer; kept here so the helpers are not dead code.
-void Rejects
-void gate
-void waiting
