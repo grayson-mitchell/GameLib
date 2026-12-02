@@ -207,6 +207,11 @@ pub trait OwnerPort: Send + Sync + 'static {
     fn games(&self) -> Vec<Json>;
     /// The `steam_metadata` entry for `app_id`, when the store is readable and holds one.
     fn metadata_store(&self, app_id: &str) -> Option<Json>;
+    /// The arch check for native installs a reconcile just found on macOS (`verifyFlippedNative`): skip the apps
+    /// with an active install poll, then ask the owner's `mac_arch` op and steampoll's verdict. The shell
+    /// implements it (90-14); the bare [`Owner`] cannot read the poll status, so its own implementation does
+    /// nothing and a production [`OwnerPort`] wraps it.
+    fn verify_flipped_native(&self, app_ids: Vec<String>) -> PortFuture<'_, ()>;
 }
 
 impl OwnerPort for Owner {
@@ -231,6 +236,9 @@ impl OwnerPort for Owner {
     }
     fn metadata_store(&self, app_id: &str) -> Option<Json> {
         Owner::metadata_entry(self, app_id)
+    }
+    fn verify_flipped_native(&self, _app_ids: Vec<String>) -> PortFuture<'_, ()> {
+        Box::pin(async {})
     }
 }
 

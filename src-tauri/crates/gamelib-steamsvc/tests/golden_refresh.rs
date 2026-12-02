@@ -29,7 +29,9 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
 use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
-use gamelib_steamsvc::ports::{Outcome, OwnerPort, PortFuture, SignInChange};
+use gamelib_steamsvc::ports::{
+    ConfigPort, Outcome, OwnerPort, PortFuture, SignInChange, SignInSink,
+};
 use gamelib_steamsvc::refresh::{refresh, RefreshCall, RefreshDeps, RefreshHost};
 use gamelib_steamsvc::refresh_inputs::{
     bridge_allowlist_seed_ids, build_refresh_inputs, BridgeBottle, InputsError, RefreshRoots,
@@ -42,49 +44,7 @@ use gamelib_store::json::{to_store_bytes, Json};
 use serde_json::{json, Value};
 
 /// Cases whose behaviour is not implemented yet.
-const PENDING: &[&str] = &[
-    "refresh--apply-throws-sync-failed",
-    "refresh--bottle-installed-map",
-    "refresh--bridge-bottle-backfill-fails-soft",
-    "refresh--bridge-bottle-backfill",
-    "refresh--deferred-no-grant-no-session",
-    "refresh--inputs-read-fails-sync-failed",
-    "refresh--install-in-flight",
-    "refresh--known-fix-mac32",
-    "refresh--login-grant",
-    "refresh--mac-apply-failure-not-a-fallback",
-    "refresh--mac-steam-fallback-account-mismatch",
-    "refresh--mac-steam-fallback-ambiguous-slot",
-    "refresh--mac-steam-fallback-helper-failed",
-    "refresh--mac-steam-fallback-helper-missing",
-    "refresh--mac-steam-fallback-inputs-read",
-    "refresh--mac-steam-fallback-not-logged-on",
-    "refresh--mac-steam-fallback-not-macos",
-    "refresh--mac-steam-fallback-other-kind",
-    "refresh--mac-steam-fallback-parse",
-    "refresh--mac-steam-fallback-pics-failed",
-    "refresh--mac-steam-fallback-timeout",
-    "refresh--mac-steam-fallback-transport",
-    "refresh--mac-steam-fallback-without-reason",
-    "refresh--mac-steam-no-grant-never-attempted",
-    "refresh--mac-steam-no-persisted-steamid",
-    "refresh--mac-steam-path-off",
-    "refresh--mac-steam-source-ok",
-    "refresh--metadata-changed-by-ts-before-apply-skipped",
-    "refresh--metadata-new-appid-applied",
-    "refresh--metadata-new-appid-written-by-ts-skipped",
-    "refresh--metadata-rewritten-equal-still-applied",
-    "refresh--metadata-unchanged-applied",
-    "refresh--needs-reconcile-after-refresh",
-    "refresh--no-steamid",
-    "refresh--not-a-rust-lease",
-    "refresh--open-session-reused",
-    "refresh--owned-apps-failed",
-    "refresh--refused-client-not-ready",
-    "refresh--refused-logon-rejected",
-    "refresh--store-exit-acquires-user-refresh",
-    "refresh--transport-failure",
-];
+const PENDING: &[&str] = &[];
 
 /// The oracle's fixed allowlist (`SEED_IDS` of `steamSvcRefresh.oracle.test.ts`).
 const ORACLE_ALLOWLIST: [&str; 2] = ["220", "730"];
@@ -113,7 +73,7 @@ const NO_STEAMID: &str = "refresh--no-steamid";
 /// Cases with no Rust counterpart. A recorded stub lease with a SteamID and no Rust lease id exercised the
 /// TypeScript's `leaseIdOf` guard; every lease the Rust session grants is a lease id, so the branch cannot be
 /// reached. Its Rust-side sibling (an empty SteamID) is `refresh--no-steamid`.
-const TS_ONLY: &[&str] = &[];
+const TS_ONLY: &[&str] = &["refresh--not-a-rust-lease"];
 
 /// The dispatch origin that armed the grant, which the golden does not record (the oracle's `grant`).
 fn origin_of(case: &Case) -> &'static str {
@@ -152,6 +112,34 @@ fn canonical(value: &mut Value, home: &str, bundled: &Value) {
             }
         }
         _ => {}
+    }
+}
+
+/// The sign-in probe owner's half of a verdict, as `applySignInVerdict` writes it to the config document
+/// (`expired` latches `credentialsMissing`, `healthy` clears it, `unknown` writes nothing), so the document a
+/// step leaves is comparable to the recorded one. The policy only SENDS the verdict (golden/session pins the
+/// same split).
+struct OwnerSink {
+    config: Arc<RecordingConfig>,
+    changes: Mutex<Vec<SignInChange>>,
+}
+
+impl SignInSink for OwnerSink {
+    fn changed(&self, change: SignInChange) {
+        locked(&self.changes).push(change);
+        let SignInChange::Verdict(outcome) = change else {
+            return;
+        };
+        let set = self.config.get("credentialsMissing").is_some();
+        match (outcome, set) {
+            (Outcome::Expired, false) => {
+                let _ = self.config.set("credentialsMissing", Json::Bool(true));
+            }
+            (Outcome::Healthy, true) => {
+                let _ = self.config.delete("credentialsMissing");
+            }
+            _ => {}
+        }
     }
 }
 
@@ -316,6 +304,8 @@ struct ScriptedOwner {
     games: Mutex<Vec<Json>>,
     trace: CallTrace,
     map: Box<dyn Fn(Value) -> Value + Send + Sync>,
+    /// The app ids the arch check was asked about.
+    verified: Mutex<Vec<Vec<String>>>,
 }
 
 impl ScriptedOwner {
@@ -331,6 +321,7 @@ impl ScriptedOwner {
             games: Mutex::new(games),
             trace,
             map: Box::new(map),
+            verified: Mutex::new(Vec::new()),
         }
     }
 
@@ -462,6 +453,11 @@ impl OwnerPort for ScriptedOwner {
 
     fn metadata_store(&self, _app_id: &str) -> Option<Json> {
         None
+    }
+
+    fn verify_flipped_native(&self, app_ids: Vec<String>) -> PortFuture<'_, ()> {
+        locked(&self.verified).push(app_ids);
+        Box::pin(async {})
     }
 }
 
@@ -607,9 +603,20 @@ async fn replay(case: &Case) -> Vec<String> {
         map,
     ));
 
-    let source = Arc::new(ScriptedTokenSource::for_case(case, start));
+    let keyring = if id == NO_STEAMID {
+        // The stub lease the oracle held read no token; the acquire it stands for does.
+        vec![
+            json!({ "op": "get", "slot": TOKEN_SLOT, "atMs": 0, "reply": "fake-refresh-token-0001" }),
+        ]
+    } else {
+        case.keyring_calls()
+    };
+    let source = Arc::new(ScriptedTokenSource::new(keyring, start));
     let trigger = Arc::new(AuthTriggerState::new());
-    let sink = Arc::new(RecordingSink::new());
+    let sink = Arc::new(OwnerSink {
+        config: config.clone(),
+        changes: Mutex::new(Vec::new()),
+    });
     let policy = Arc::new(SessionPolicy::new(
         cm.clone(),
         config.clone(),
@@ -760,11 +767,16 @@ async fn replay(case: &Case) -> Vec<String> {
     }
 
     // The config document and the sign-in verdicts.
+    // `wineVersion` is the TypeScript bottle resolver's own write while it resolved the roots (the shim's part, P-04),
+    // not the Refresh's.
+    let mut want_config = step.config().cloned();
+    if let Some(Value::Object(map)) = want_config.as_mut() {
+        map.remove("wineVersion");
+    }
     let document = config.document();
-    if document.as_ref() != step.config() {
+    if document != want_config {
         problems.push(format!(
-            "{at}: the config document was {document:?}, the recording says {:?}",
-            step.config()
+            "{at}: the config document was {document:?}, the recording says {want_config:?}"
         ));
     }
     let want_changes: Vec<_> = step
@@ -774,8 +786,8 @@ async fn replay(case: &Case) -> Vec<String> {
         .collect();
     // A granted acquire also sends the `healthy` verdict (golden/session pins it); the refresh recorder did not
     // capture that one, so only the verdicts a refusal sends (`expired`) are compared here.
-    let got_changes: Vec<_> = sink
-        .changes()
+    let got_changes: Vec<_> = locked(&sink.changes)
+        .clone()
         .into_iter()
         .filter(|c| *c != SignInChange::Verdict(Outcome::Healthy))
         .collect();
@@ -794,6 +806,27 @@ async fn replay(case: &Case) -> Vec<String> {
         problems.push(format!(
             "{at}: the calls were {:?}, the recording says {want_trace:?}",
             locked(&trace)
+        ));
+    }
+    // The deferral asks for an open session only, never a logon, and restores the local library once.
+    if id == "refresh--deferred-no-grant-no-session" {
+        let want = ["steamcm_session_acquire_open", "steamlib_reconcile"];
+        if *locked(&trace) != want || script[1]["args"][0]["mode"] != "restoreLocal" {
+            problems.push(format!(
+                "{at}: the deferral made {:?}, expected one open-session probe and one restoreLocal reconcile",
+                locked(&trace)
+            ));
+        }
+    }
+    // The arch check runs for what a reconcile flipped, on macOS only; no recorded reply flipped anything.
+    let flipped: usize = script
+        .iter()
+        .map(|e| strings(&e["reply"]["flippedNative"]).len())
+        .sum();
+    let verified = locked(&owner.verified).clone();
+    if (flipped == 0) != verified.is_empty() {
+        problems.push(format!(
+            "{at}: the arch check ran over {verified:?}, the recording flipped {flipped}"
         ));
     }
     if let Err(left) = cm.finish() {

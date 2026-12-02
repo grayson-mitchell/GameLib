@@ -39,11 +39,14 @@ use crate::refresh_inputs::{
     apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata,
     InputHost, InputsError, RefreshArgsBody, RefreshRoots,
 };
-use crate::session::{AcquireReply, LeaseGrant, SessionPolicy};
+use crate::session::{AcquireRefusal, AcquireReply, LeaseGrant, SessionPolicy};
 use crate::trigger::{AuthTriggerState, RefreshLogonGrant};
 
 /// The registrant a Refresh in flight holds.
 const REGISTRANT: &str = "steam-refresh";
+
+/// The reason an explicit or inferred Refresh leases under.
+const USER_REFRESH: &str = "user-refresh";
 
 /// The `steamSyncStatus` channel the renderer's sync indicator listens on.
 const STATUS_CHANNEL: &str = "steamSyncStatus";
@@ -205,19 +208,128 @@ struct Run<'a> {
 
 impl Run<'_> {
     async fn go(&self, grant: Option<RefreshLogonGrant>) -> Result<RefreshOutcome, String> {
-        // No grant: the deferral and the open-session reuse (the next task).
+        // No grant: reuse a session that is already open, or defer. A Refresh nobody asked for never logs on.
         let Some(grant) = grant else {
-            return Ok(done(None, Vec::new()));
+            return match self.svc.policy.acquire_open(USER_REFRESH).await {
+                Some(lease) => self.with_lease(lease).await,
+                None => self.deferred().await,
+            };
         };
+        // D-14: the running Mac Steam client's own owned set first. No lease and no logon, so it cannot sign
+        // Friends out. No grant means no attempt.
+        if let Some(outcome) = self.mac_source().await? {
+            return Ok(outcome);
+        }
         // An inferred store-exit refresh acquires as a plain 'user-refresh' (quick 261114-aqa).
         let reason = match grant {
-            RefreshLogonGrant::StoreExit => RefreshLogonGrant::UserRefresh.as_str(),
+            RefreshLogonGrant::StoreExit => USER_REFRESH,
             other => other.as_str(),
         };
         match self.svc.policy.acquire(reason).await {
             AcquireReply::Granted(lease) => self.with_lease(lease).await,
-            AcquireReply::Refused(_) => Ok(done(None, Vec::new())),
+            AcquireReply::Refused(refusal) => self.refused(refusal).await,
         }
+    }
+
+    /// Exit path 0: nothing to sync against. The cached library is already on screen, so `idle` clears a stale
+    /// `syncing`, after the local library is restored.
+    async fn deferred(&self) -> Result<RefreshOutcome, String> {
+        log::info!(
+            "Steam: library refresh deferred - no explicit Refresh and no open Steam session, showing the cached library with no CM logon (trigger={})",
+            self.svc.trigger.current_label()
+        );
+        self.reconcile(ReconcileKind::RestoreLocal).await;
+        self.status(json!({ "status": "idle" }));
+        Ok(done(None, Vec::new()))
+    }
+
+    /// Exit path 1: the acquire gave no lease. A terminal CM rejection is named; "not ready" is not one condition.
+    async fn refused(&self, refusal: AcquireRefusal) -> Result<RefreshOutcome, String> {
+        let rejected = refusal == AcquireRefusal::LogonRejected;
+        match rejected.then(|| self.svc.policy.logon_failure()).flatten() {
+            Some(failure) => log::warn!(
+                "Steam rejected the stored-credential logon ({}), skipping library refresh",
+                failure.message
+            ),
+            None => log::warn!(
+                "Steam client not ready ({}), skipping library refresh",
+                refusal.as_str()
+            ),
+        }
+        // UAT 23: a signed-out boot showed no Steam games because the backend map stayed empty here.
+        self.reconcile(ReconcileKind::RestoreLocal).await;
+        self.failed(if rejected {
+            "logon-rejected"
+        } else {
+            "client-not-ready"
+        });
+        Ok(done(None, Vec::new()))
+    }
+
+    /// `tryMacSteamRefresh`'s gate and its fallback: `Some` is a finished Refresh, `None` means continue down the
+    /// CM path. An apply failure is an `Err`, not a fallback: Mac Steam's owned set arrived and the write failed, and
+    /// the CM path would fail on the same write after paying for a signed-in logon.
+    async fn mac_source(&self) -> Result<Option<RefreshOutcome>, String> {
+        let host = &self.svc.host;
+        if !(host.is_mac && host.mac_path_enabled) {
+            return Ok(None);
+        }
+        let Some(helper) = host.helper_path.as_deref() else {
+            return Ok(None);
+        };
+        let Some(steam_id) = self.svc.policy.persisted_steam_id64() else {
+            return Ok(None);
+        };
+        match self.try_mac(helper, &steam_id).await? {
+            Ok(exec) => Ok(Some(done(Some(exec), Vec::new()))),
+            Err(reason) => {
+                log::info!("Steam Refresh: Mac Steam path unavailable ({reason}), using CM");
+                Ok(None)
+            }
+        }
+    }
+
+    /// One Refresh from the running Mac Steam client. `Ok(Ok(exec))` is done, `Ok(Err(reason))` is a fallback.
+    /// The bridge backfill the CM path runs is not run here: it needs a token-bearing PICS read on a signed-in
+    /// lease and this path holds none, so a missing target is resolved at launch instead.
+    async fn try_mac(
+        &self,
+        helper_path: &str,
+        steam_id: &str,
+    ) -> Result<Result<ExecResult, String>, String> {
+        self.status(json!({ "status": "syncing" }));
+        let built = match self.build_inputs() {
+            Ok(built) => built,
+            Err(err) => return Ok(Err(format!("inputs: {err}"))),
+        };
+        let mut args = built.args.clone();
+        args["source"] =
+            json!({ "kind": "macSteam", "helperPath": helper_path, "steamId": steam_id });
+        let reply = match self.call_cm(args).await {
+            CmCall::Reply(reply) => reply,
+            CmCall::Stopped => return Ok(Ok(self.stopped())),
+            CmCall::Transport(err) => return Ok(Err(format!("transport: {err}"))),
+        };
+        if reply["ok"].as_bool() != Some(true) {
+            let kind = reply["kind"].as_str().unwrap_or("unknown");
+            let reason = if kind == "macFallback" {
+                reply["reason"].as_str().unwrap_or(kind)
+            } else {
+                kind
+            };
+            return Ok(Err(reason.to_string()));
+        }
+        let result = &reply["result"];
+        log_summary(result);
+        if let Err(err) = self.apply_result(&built.sent, result).await {
+            return self.sync_failed(err);
+        }
+        log::info!(
+            "Steam Refresh: Mac Steam path ok games={} demos={} (no CM logon)",
+            count_of(&result["ownedCount"]),
+            count_of(&result["demoCount"])
+        );
+        Ok(Ok(self.finish_ok()))
     }
 
     /// Runs the Refresh on `lease` and lets it go, whatever the outcome (the TypeScript `finally`).
@@ -228,6 +340,12 @@ impl Run<'_> {
     }
 
     async fn sync_cm(&self, lease: &LeaseGrant) -> Result<RefreshOutcome, String> {
+        if lease.steam_id.is_empty() {
+            log::warn!("Steam client not ready (no steamID), skipping library refresh");
+            self.reconcile(ReconcileKind::RestoreLocal).await;
+            self.failed("client-not-ready");
+            return Ok(done(None, Vec::new()));
+        }
         // 34.15 D-06/D-07: 'syncing' only once a usable lease exists.
         self.status(json!({ "status": "syncing" }));
         let built = match self.build_inputs() {
@@ -383,8 +501,13 @@ impl Run<'_> {
     /// `reconcileInstallState` / the after-refresh pass: the owner's reconcile for each call [`Run::reconcile_inputs`]
     /// names.
     async fn reconcile(&self, kind: ReconcileKind) {
+        let mut flipped = Vec::new();
         for input in self.reconcile_inputs(kind) {
-            self.svc.owner.reconcile(input).await;
+            flipped.extend(self.svc.owner.reconcile(input).await.flipped_native);
+        }
+        // `verifyFlippedNative`: the arch check for the native installs the diff just found, on macOS only.
+        if self.svc.host.is_mac && !flipped.is_empty() {
+            self.svc.owner.verify_flipped_native(flipped).await;
         }
     }
 
@@ -474,12 +597,17 @@ fn done(exec: Option<ExecResult>, bridge_app_ids: Vec<String>) -> RefreshOutcome
     }
 }
 
-/// `logSummary`: the capture and enrichment counts, nothing else.
-fn log_summary(result: &Value) {
-    let count = |value: &Value| match value {
+/// A count (or flag) from a reply as log text; `?` when the reply lacks it.
+fn count_of(value: &Value) -> String {
+    match value {
         Value::Null => "?".to_string(),
         other => other.to_string(),
-    };
+    }
+}
+
+/// `logSummary`: the capture and enrichment counts, nothing else.
+fn log_summary(result: &Value) {
+    let count = count_of;
     let p = &result["capture"]["platforms"];
     log::info!(
         "Steam bulk platform capture: scoped={} captured={} skipped={} failed={} anon={} held={}",
