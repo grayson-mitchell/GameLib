@@ -1263,9 +1263,9 @@ Plans:
 **Depends on**: Phase 89
 **Research flag**: Standard
 **Success Criteria** (what must be TRUE):
-  1. Sign-in (QR, credentials, SteamGuard), sign-out, redeem and Refresh run on native Rust channels and match goldens recorded from the TypeScript (live proof in 90.2's gate)
+  1. Sign-in (QR, credentials, SteamGuard), sign-out and redeem run on native Rust channels, and Refresh runs in Rust behind the scheduled manager shim (P-02), all matching goldens recorded from the TypeScript (live proof in 90.2's gate)
   2. The CM session, anonymous client, token store and configure gate are in-process Rust state; the token stays in the keyring with no new Keychain prompt
-  3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase
+  3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase (by name, D-08; the TS that 90.1, 90.2, 94 and 95-97 still call reaches Rust through the scheduled `steam/session/` shims)
   4. Phase 90 closes on goldens and three-OS CI; no signed build checkpoint or live gate (D-03)
 
 **Plans:** 19/20 plans executed in 11 waves; planned 2026-12-02 (decisions P-01 and P-02, how SC3 and SC1 read, user-approved 2026-12-02 as 90-CONTEXT D-23/D-24)
@@ -1311,7 +1311,7 @@ Plans:
 - [x] 90-19-PLAN.md — cm/, userTypes, tokenStore relocated and deleted; token-carrying channels retired; port-complete gate
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 90-20-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC wording
+- [x] 90-20-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC wording
 
 ### Phase 90.1: Steam install, update, uninstall and the depot path (INSERTED)
 
