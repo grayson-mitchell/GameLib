@@ -3,15 +3,20 @@
 //! no environment variable and no profile path of its own: the shell or the CLI hands the roots and the snap
 //! fact in, and building a context spawns nothing and waits on nothing (D-17).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_engine::fetch::FetchRequest;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
+use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::{IndexMap, IndexSet};
 
-use crate::runner::{CallRunnerSeam, EpicStatus, LaunchEpicStatus, LegendaryRunner};
+use crate::parse::progress::ProgressState;
+use crate::runner::{CallRunnerSeam, EpicStatus, LaunchEpicStatus, LegendaryRunner, SeamFuture};
 
 /// The host operating system, handed in by the caller (no `cfg!` of this crate's own decides behaviour).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +95,79 @@ pub struct LibraryState {
     pub installed_games: IndexMap<String, Json>,
 }
 
+/// What installing an EA or Ubisoft title needs from outside: fetching the launcher's installer and running it.
+/// The production seam is [`LaunchInstaller`] (the engine's one `Fetch` download and `gamelib-launch`'s spawn-async
+/// port, a `Helper` child); a test replaces it with a scripted one. A failure is a fixed category, never an OS text,
+/// a URL or a path.
+pub trait ThirdPartyInstaller: Send + Sync {
+    /// Downloads `url` to `dest` (its folder exists). The engine's `Fetch::download` writes `<dest>.part` and
+    /// renames it over `dest` only when complete, so `dest` never holds a half file.
+    fn download<'a>(&'a self, url: &'a str, dest: &'a Path) -> SeamFuture<'a, Result<(), String>>;
+
+    /// Runs the installer to its end and answers its exit code (`None` for a run a signal, a timeout or a
+    /// cancellation ended). `Err` when the program could not be started.
+    fn run<'a>(
+        &'a self,
+        program: &'a Path,
+        args: &'a [String],
+    ) -> SeamFuture<'a, Result<Option<i32>, String>>;
+}
+
+/// The production installer seam.
+pub struct LaunchInstaller {
+    launch: Arc<LaunchCtx>,
+}
+
+impl LaunchInstaller {
+    pub fn new(launch: Arc<LaunchCtx>) -> LaunchInstaller {
+        LaunchInstaller { launch }
+    }
+}
+
+impl ThirdPartyInstaller for LaunchInstaller {
+    fn download<'a>(&'a self, url: &'a str, dest: &'a Path) -> SeamFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            let engine = &self.launch.engine;
+            // Ended by the app shutdown like every other helper of the crate.
+            let cancel = engine.shutdown.token().child_token();
+            engine
+                .fetch
+                .download(FetchRequest::get(url), dest, &|_| {}, cancel)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn run<'a>(
+        &'a self,
+        program: &'a Path,
+        args: &'a [String],
+    ) -> SeamFuture<'a, Result<Option<i32>, String>> {
+        Box::pin(async move {
+            let call = SpawnAsyncArgs {
+                stream_id: String::new(),
+                command: program.to_string_lossy().into_owned(),
+                args: args.to_vec(),
+                cwd: None,
+                env: None,
+                timeout_ms: None,
+                windows_hide: false,
+                observe: false,
+            };
+            match spawn_async(&self.launch, call, Arc::new(NullSink)).await {
+                Ok(result) => Ok(result.code),
+                // The spawn seam's text is the OS's, and can name the installer's path.
+                Err(_) => Err("could-not-start".to_string()),
+            }
+        })
+    }
+}
+
+/// The parser state of each title's install or update progress, by app name: the TS game instance holds it, so it
+/// outlives a run (the quirks 91-07 filed: a run that stopped part way leaves its pending fields for the next).
+pub type ProgressStates = Arc<Mutex<HashMap<String, ProgressState>>>;
+
 /// The shell (or the CLI) builds one `LegendaryCtx` and every op takes `&LegendaryCtx`.
 #[derive(Clone)]
 pub struct LegendaryCtx {
@@ -109,6 +187,10 @@ pub struct LegendaryCtx {
     runner: Arc<dyn LegendaryRunner>,
     /// The Epic status check the runner-backed reads ask: the launch crate's one check unless a test replaces it.
     epic: Arc<dyn EpicStatus>,
+    /// The EA and Ubisoft installer seam: [`LaunchInstaller`] unless a test replaces it.
+    installer: Arc<dyn ThirdPartyInstaller>,
+    /// The per-title progress parser state, shared by every clone of this context.
+    progress: ProgressStates,
 }
 
 impl LegendaryCtx {
@@ -121,6 +203,8 @@ impl LegendaryCtx {
     ) -> LegendaryCtx {
         let runner: Arc<dyn LegendaryRunner> = Arc::new(CallRunnerSeam::new(launch.clone()));
         let epic: Arc<dyn EpicStatus> = Arc::new(LaunchEpicStatus::new(launch.clone()));
+        let installer: Arc<dyn ThirdPartyInstaller> =
+            Arc::new(LaunchInstaller::new(launch.clone()));
         LegendaryCtx {
             launch,
             paths,
@@ -129,6 +213,8 @@ impl LegendaryCtx {
             library: Arc::new(Mutex::new(LibraryState::default())),
             runner,
             epic,
+            installer,
+            progress: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -140,6 +226,23 @@ impl LegendaryCtx {
     /// The Epic status check (`isEpicServiceOffline` for the Epic Games Store).
     pub fn epic(&self) -> &dyn EpicStatus {
         self.epic.as_ref()
+    }
+
+    /// The EA and Ubisoft installer seam.
+    pub fn installer(&self) -> &dyn ThirdPartyInstaller {
+        self.installer.as_ref()
+    }
+
+    /// The progress parser states, by app name.
+    pub fn progress(&self) -> &ProgressStates {
+        &self.progress
+    }
+
+    /// Replaces the installer seam (a scripted installer).
+    #[cfg(feature = "testing")]
+    pub fn with_installer(mut self, installer: Arc<dyn ThirdPartyInstaller>) -> LegendaryCtx {
+        self.installer = installer;
+        self
     }
 
     /// Replaces the runner seam (a scripted replay of a recorded transcript).

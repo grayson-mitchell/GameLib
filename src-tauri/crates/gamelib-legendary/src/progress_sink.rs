@@ -1,0 +1,81 @@
+//! The `OutputSink` of an install or update run (D-14): each chunk legendary prints goes through the title's
+//! [`ProgressState`] (the TS `onInstallOrUpdateOutput`), and each update the parser decides to send is
+//!
+//! 1. the info log line (`Progress for <title>: ...`),
+//! 2. the renderer's `progressUpdate` message (`FrontendEmitter`), with the TS `GameStatus` payload unchanged, and
+//! 3. the same payload as a `legendaryProgress` frame to the sidecar (`EngineUi::send_to_sidecar`; dropped when the
+//!    engine has no UI, as headless), so the TS install-stall watchdog, which re-arms only on the backend bus
+//!    `progressUpdate-<app>` event, keeps seeing progress until phase 93 replaces it (the frame's schema and
+//!    listener are 91-19 and 91-20).
+//!
+//! The state lives in the context ([`LegendaryCtx::progress`]) across runs, as the TS game instance holds it.
+
+use gamelib_core::process::Pipe;
+use gamelib_launch::runner::stream::OutputSink;
+use gamelib_log::Level;
+
+use crate::ctx::LegendaryCtx;
+use crate::game::game_view;
+use crate::parse::progress::Action;
+
+/// The renderer message of an update.
+pub const PROGRESS_UPDATE: &str = "progressUpdate";
+/// The frame the sidecar's watchdog listener turns back into the backend bus event.
+pub const PROGRESS_FRAME: &str = "legendaryProgress";
+
+/// Feeds one run's chunks to the parser and sends what it emits.
+pub struct ProgressSink {
+    ctx: LegendaryCtx,
+    app_name: String,
+    action: Action,
+    /// The manifest `download_size` in bytes, NaN when the install info had none.
+    total_download_size: f64,
+}
+
+impl ProgressSink {
+    pub fn new(
+        ctx: &LegendaryCtx,
+        app_name: &str,
+        action: Action,
+        total_download_size: f64,
+    ) -> ProgressSink {
+        ProgressSink {
+            ctx: ctx.clone(),
+            app_name: app_name.to_string(),
+            action,
+            total_download_size,
+        }
+    }
+}
+
+impl OutputSink for ProgressSink {
+    fn chunk(&self, _pipe: Pipe, text: &str) {
+        let outcome = {
+            let mut states = self
+                .ctx
+                .progress()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            states.entry(self.app_name.clone()).or_default().on_chunk(
+                self.action,
+                text,
+                self.total_download_size,
+            )
+        };
+        let Some(payload) = outcome.payload(&self.app_name) else {
+            return;
+        };
+        // The title is read when the line is written, as the TS reads `getGameInfo()` there.
+        let title = game_view(&self.ctx, &self.app_name)
+            .map(|game| game.title)
+            .unwrap_or_default();
+        if let Some(line) = outcome.log_line(&title) {
+            self.ctx.log(Level::Info, &line);
+        }
+        let engine = &self.ctx.launch.engine;
+        engine.emitter.emit(PROGRESS_UPDATE, vec![payload.clone()]);
+        if let Some(ui) = &engine.ui {
+            ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
+        }
+    }
+}

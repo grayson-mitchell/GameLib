@@ -1,0 +1,86 @@
+//! `LegendaryGame.update` (games.ts 493-556) up to its result.
+//!
+//! The renderer is told the title is `updating`, the install info is read for the manifest's download size, then
+//! `legendary update <app> -y --skip-sdl` runs under the app name's abort id, observed, with the per-game `update` log
+//! writer, and the renderer is told `done` whatever happened. The result is `error` for a failed run (logged) and
+//! `done` otherwise.
+//!
+//! Quirks copied as the TypeScript has them (todos in `.planning/todos/pending`): an aborted update answers `done`
+//! (only `res.error` is read), and an install info that cannot be read leaves the renderer at `updating`, because the
+//! rejection skips the `done` message.
+
+use std::sync::Arc;
+
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::OutputSink;
+use gamelib_log::Level;
+
+use super::{
+    game_view, log_writer, manifest_download_size, run_settings, send_game_status, Status,
+};
+use crate::command::LegendaryCommand;
+use crate::ctx::LegendaryCtx;
+use crate::library;
+use crate::parse::progress::Action;
+use crate::progress_sink::ProgressSink;
+use crate::runner::{run_legendary, RunOptions};
+
+/// The fixed text of an update the TS would have thrown out of (the update rejects).
+const FAILED: &str = "legendary_update:failed";
+
+/// `LegendaryGame.update`. `Err` is where the TS rejected (see the module comment).
+pub async fn update(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+) -> Result<Status, String> {
+    send_game_status(ctx, app_name, "updating");
+    let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
+    let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
+    // `install.platform!`: absent for a title that is not installed, which the argv builder leaves out (an empty
+    // text is skipped like the TS `undefined`).
+    let platform = game.install_platform.unwrap_or_default();
+    let info = library::get_install_info(ctx, host, app_name, &platform, None).await?;
+
+    let mut command = LegendaryCommand::update(app_name)
+        .flag("-y")
+        .flag("--skip-sdl");
+    if let Some(workers) = settings.max_workers {
+        command = command.number("--max-workers", workers);
+    }
+    if settings.download_no_https {
+        command = command.flag("--no-https");
+    }
+
+    let sink: Arc<dyn OutputSink> = Arc::new(ProgressSink::new(
+        ctx,
+        app_name,
+        Action::Updating,
+        manifest_download_size(&info),
+    ));
+    let res = run_legendary(
+        ctx,
+        &command,
+        RunOptions {
+            abort_id: Some(app_name.to_string()),
+            log_message_prefix: Some(format!("Updating {app_name}")),
+            log_targets: vec![log_writer(app_name, "update", settings.disable_logs, true)],
+            observe: true,
+        },
+        host,
+        sink,
+    )
+    .await
+    .map_err(|e| e.text().to_string())?;
+
+    send_game_status(ctx, app_name, "done");
+
+    if let Some(error) = res.error {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to update {app_name}: {error}"),
+        );
+        return Ok(Status::error(None));
+    }
+    Ok(Status::done())
+}

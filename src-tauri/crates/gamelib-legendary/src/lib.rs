@@ -13,8 +13,10 @@
 pub mod command;
 pub mod ctx;
 pub mod disk;
+pub mod game;
 pub mod library;
 pub mod parse;
+pub mod progress_sink;
 pub mod runner;
 pub mod stores;
 #[cfg(feature = "testing")]
@@ -33,10 +35,10 @@ use std::sync::OnceLock;
 use std::task::{Context, Poll};
 use tokio::runtime::{Builder, Handle, Runtime};
 
-/// Ops that have an app channel (README section 2). Keep sorted. Empty until 91-14, which puts install and
-/// update here for 91-19's channels; an op moves from [`CLI_ONLY_OPS`] to here in the commit that gives it
-/// an app channel.
-pub const OPS: &[&str] = &[];
+/// Ops that have an app channel (README section 2). Keep sorted. Install and update are here for the channels 91-19
+/// adds (the TS download manager reaches them through the D-12 shims); an op moves from [`CLI_ONLY_OPS`] to here in
+/// the commit that gives it an app channel.
+pub const OPS: &[&str] = &["legendary_install", "legendary_update"];
 
 /// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
 /// Keep sorted, and disjoint from [`OPS`].
@@ -191,6 +193,29 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 Err(library::UpdateCheckError::Thrown) => Err(format!("{op}:failed")),
             }
         }
+        // `LegendaryGame.install({ path, sdlList, platformToInstall })` up to its result (the TS shortcuts and macOS
+        // post-steps stay with the TS caller until 91.1). Arguments `[{ appName, path, sdlList?, platformToInstall },
+        // host]`. Answers `{ status: "done" | "error" | "abort", error? }`; progress reaches the renderer as
+        // `progressUpdate` and the sidecar as `legendaryProgress`. Where the TS rejected the answer is an error text
+        // (`<op>:failed`, the thrown install info message, `<op>:<category>` of an installer that could not start).
+        "legendary_install" => {
+            let (a, host) = decode::<(InstallWire, RunnerHost)>(op, args)?;
+            let install_args = a.validated().ok_or_else(|| format!("{op}:bad-args"))?;
+            game::install::install(ctx, &host, &install_args)
+                .await
+                .map(|status| status.to_value())
+        }
+        // `LegendaryGame.update()` up to its result. Arguments `[{ appName }, host]`. Answers `{ status: "done" |
+        // "error" }`; the renderer is sent `gameStatusUpdate` `updating` then `done`, and progress as for install.
+        "legendary_update" => {
+            let (a, host) = decode::<(AppArgs, RunnerHost)>(op, args)?;
+            if !is_run_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            game::update::update(ctx, &host, &a.app_name)
+                .await
+                .map(|status| status.to_value())
+        }
         _ => Err(format!("unknown op: {op}")),
     }
 }
@@ -207,6 +232,53 @@ fn is_run_safe_app_name(name: &str) -> bool {
 struct InstallInfoArgs {
     app_name: String,
     install_platform: String,
+}
+
+/// The first argument of `legendary_install` (`InstallArgs` and the app name), as the renderer's queue sends it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct InstallWire {
+    app_name: String,
+    path: String,
+    sdl_list: Option<Vec<String>>,
+    platform_to_install: String,
+}
+
+impl InstallWire {
+    /// What reaches legendary's command line is held to what the TS schemas accept, and a little more (Rule 2): the
+    /// platform is one of `LegendaryPlatform`, the base path is rooted (`Path`, `path.parse(p).root`), every SDL tag
+    /// is non-empty (`NonEmptyString`), and neither the app name nor a tag starts with `-`, which legendary would
+    /// read as an option of its own.
+    fn validated(self) -> Option<game::install::InstallArgs> {
+        let rooted = std::path::Path::new(&self.path)
+            .components()
+            .next()
+            .is_some_and(|c| {
+                matches!(
+                    c,
+                    std::path::Component::RootDir | std::path::Component::Prefix(_)
+                )
+            });
+        let tags_ok = self
+            .sdl_list
+            .iter()
+            .flatten()
+            .all(|tag| !tag.is_empty() && !tag.starts_with('-'));
+        (is_run_safe_app_name(&self.app_name)
+            && matches!(
+                self.platform_to_install.as_str(),
+                "Win32" | "Windows" | "Mac"
+            )
+            && rooted
+            && !self.path.contains('\0')
+            && tags_ok)
+            .then_some(game::install::InstallArgs {
+                app_name: self.app_name,
+                path: self.path,
+                sdl_list: self.sdl_list,
+                platform_to_install: self.platform_to_install,
+            })
+    }
 }
 
 /// The argument of `legendary_launch_options`: an app name, held to the same rule as `GameInfoArgs`.

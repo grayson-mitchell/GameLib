@@ -1,0 +1,192 @@
+//! The per-game flows of `LegendaryGame` (games.ts) ported to Rust crate ops, one module each: `install` (and the
+//! EA and Ubisoft installers) and `update` in 91-14, the rest in 91-15 and 91-16. This module holds what they share:
+//! the game's facts as the TS `getGameInfo()` hands them out, the global settings a download reads, and the per-game
+//! log writer a legendary run is given.
+//!
+//! Every flow answers a [`Status`] (the TS `{ status, error? }`) or an `Err(text)` where the TS rejected: the text is
+//! the op's fixed failure, or the TS thrown message where the golden pins one (`get_install_info`).
+
+pub mod install;
+pub mod update;
+
+use gamelib_launch::runner::stream::LogHandOff;
+use gamelib_log::frame::FrameTarget;
+use gamelib_log::Level;
+use serde_json::{json, Map, Value};
+
+use crate::ctx::LegendaryCtx;
+use crate::disk::{is_truthy, opt_member, Thrown};
+use crate::library;
+
+/// What a flow resolves to: the TS `{ status: 'done' | 'error' | 'abort', error?: string }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    pub status: &'static str,
+    pub error: Option<String>,
+}
+
+impl Status {
+    pub fn done() -> Status {
+        Status {
+            status: "done",
+            error: None,
+        }
+    }
+
+    pub fn abort() -> Status {
+        Status {
+            status: "abort",
+            error: None,
+        }
+    }
+
+    pub fn error(error: Option<String>) -> Status {
+        Status {
+            status: "error",
+            error,
+        }
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn to_value(&self) -> Value {
+        let mut out = Map::new();
+        out.insert("status".into(), Value::from(self.status));
+        if let Some(error) = &self.error {
+            out.insert("error".into(), Value::from(error.clone()));
+        }
+        Value::Object(out)
+    }
+}
+
+/// The facts of one title a flow reads from `getGameInfo()`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameView {
+    pub app_name: String,
+    /// The title as a JS template literal prints it.
+    pub title: String,
+    /// `thirdPartyManagedApp`, when truthy: the launcher that owns the title.
+    pub third_party: Option<String>,
+    pub is_ea_managed: bool,
+    pub is_ubisoft_managed: bool,
+    /// `install.platform`: where the title is installed. `None` for a title that is not.
+    pub install_platform: Option<String>,
+}
+
+/// `LegendaryGame.getGameInfo()`: the library entry, or, for a title that is not in the library, the TS's empty
+/// fallback after its error line. `Err` is a metadata file the TS threw on.
+pub fn game_view(ctx: &LegendaryCtx, app_name: &str) -> Result<GameView, Thrown> {
+    let Some(info) = library::game_info(ctx, app_name, false)? else {
+        ctx.log(
+            Level::Error,
+            &format!(
+                "Could not get game info for {app_name}, returning empty object. Something is probably gonna go wrong soon"
+            ),
+        );
+        return Ok(GameView {
+            app_name: String::new(),
+            title: String::new(),
+            third_party: None,
+            is_ea_managed: false,
+            is_ubisoft_managed: false,
+            install_platform: None,
+        });
+    };
+    let flag = |key: &str| is_truthy(opt_member(Some(&info), key));
+    let third_party = match opt_member(Some(&info), "thirdPartyManagedApp") {
+        Some(value) if is_truthy(Some(value)) => Some(match value.as_str() {
+            Some(text) => text.to_string(),
+            None => value.to_value().to_string(),
+        }),
+        _ => None,
+    };
+    Ok(GameView {
+        app_name: opt_member(Some(&info), "app_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        title: match opt_member(Some(&info), "title") {
+            Some(title) => match title.as_str() {
+                Some(text) => text.to_string(),
+                None => title.to_value().to_string(),
+            },
+            None => "undefined".to_string(),
+        },
+        third_party,
+        is_ea_managed: flag("isEAManaged"),
+        is_ubisoft_managed: flag("isUbisoftManaged"),
+        install_platform: opt_member(opt_member(Some(&info), "install"), "platform")
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+    })
+}
+
+/// JS truthiness of a settings value.
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_) | Value::Object(_)) => true,
+    }
+}
+
+/// What a download reads from the global settings (`config.getSettings()`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunSettings {
+    /// `maxWorkers`, when set: a positive integer (the TS `PositiveInteger.parse`).
+    pub max_workers: Option<f64>,
+    pub download_no_https: bool,
+    pub disable_logs: bool,
+}
+
+/// Reads the three settings. `Err` is a `maxWorkers` the TS `PositiveInteger.parse` throws on (set, but not a
+/// positive integer).
+pub fn run_settings(ctx: &LegendaryCtx) -> Result<RunSettings, Thrown> {
+    let settings = gamelib_engine::config::global_settings(&ctx.launch.engine);
+    let max_workers = match settings.get("maxWorkers") {
+        value if truthy(value) => match value.and_then(Value::as_f64) {
+            Some(n) if n.fract() == 0.0 && n > 0.0 => Some(n),
+            _ => return Err(Thrown),
+        },
+        _ => None,
+    };
+    Ok(RunSettings {
+        max_workers,
+        download_no_https: truthy(settings.get("downloadNoHttps")),
+        disable_logs: truthy(settings.get("disableLogs")),
+    })
+}
+
+/// `createGameLogWriter(app, 'legendary', kind, { disableLogs, verboseLogs: false })` as the runner is handed it:
+/// the typed target and the writer's switch (`verboseLogs` only matters for the launch log). `rotate` is whether the
+/// writer still owes its rotation: the first run of a flow, never a retry that reuses the writer.
+pub fn log_writer(app_name: &str, kind: &str, disabled: bool, rotate: bool) -> LogHandOff {
+    LogHandOff {
+        target: FrameTarget {
+            kind: "game".to_string(),
+            app_name: Some(app_name.to_string()),
+            runner: Some("legendary".to_string()),
+            log_type: Some(kind.to_string()),
+        },
+        disabled,
+        rotate: rotate && !disabled,
+    }
+}
+
+/// `info.manifest?.download_size` in bytes, NaN when the install info has none (the TS passed `undefined`, which
+/// makes every percent NaN, so the parser never emits).
+pub fn manifest_download_size(info: &gamelib_store::json::Json) -> f64 {
+    opt_member(opt_member(Some(info), "manifest"), "download_size")
+        .and_then(gamelib_store::json::Json::as_f64)
+        .unwrap_or(f64::NAN)
+}
+
+/// `sendGameStatusUpdate`: the renderer's `gameStatusUpdate`. The TS also emitted it on the backend bus, which nothing
+/// but a test listens to (`golden/flows/deltas.json`, `legendary-bus-events-are-sidecar-frames`).
+pub fn send_game_status(ctx: &LegendaryCtx, app_name: &str, status: &str) {
+    ctx.launch.engine.emitter.emit(
+        "gameStatusUpdate",
+        vec![json!({ "appName": app_name, "runner": "legendary", "status": status })],
+    );
+}

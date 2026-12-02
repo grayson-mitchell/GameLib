@@ -1163,9 +1163,25 @@ const DELTAS: Record<string, string> = {
     'macArch store, `applyLegendaryMacArch` and a `pushGameToLibrary` frontend message). They act on TS-owned state (the ' +
     'library state, the shortcut service and the macArch store), so the Rust install op of 91-14 does not run them in 91 and ' +
     'the TS caller keeps running them. Its replay therefore drops, from the install cases: the `shortcuts_add` rust ' +
-    'invocation, every `processCalls` entry, the `pushGameToLibrary` frontend message, and the library `state` and store ' +
+    'invocation, every `processCalls` entry, the `pushGameToLibrary` frontend message, the two log lines they write (`macArch: <app> native build is 64-bit` and the `Could not add shortcuts for <app>` warning), and the library `state` and store ' +
     'writes the post-steps cause. Everything the runner did (argv, env, abort id, log writers, progress messages, bus emits, ' +
-    'the third-party file) is compared. 91.1 removes this key when the state moves to Rust.'
+    'the third-party file) is compared. 91.1 removes this key when the state moves to Rust.',
+  'legendary-bus-events-are-sidecar-frames':
+    "The TS `sendProgressUpdate` sent the renderer's `progressUpdate` message and emitted `progressUpdate-<app>` on the " +
+    'backend event bus, which only the install stall watchdog listens to; the Rust ops send the same payload to the sidecar ' +
+    "as a `legendaryProgress` frame (D-14) for the TS side to turn back into that bus event until phase 93 (the frame's " +
+    'schema and listener are 91-19 and 91-20), so each recorded `progressUpdate-<app>` bus entry is compared with one ' +
+    'frame, in order. `sendGameStatusUpdate` also emitted `gameStatusUpdate` on the bus, which no code listens to outside ' +
+    'one test (`engineWineResolvers.test.ts`), so the Rust update sends the renderer message only and the replay does not ' +
+    'compare the bus `gameStatusUpdate` entries.',
+  'legendary-error-fixed-text':
+    "Where the TS built an answer or a log line from a JS error object, the Rust ops name the failure's fixed category " +
+    'instead (Prohibition 1). The EA and Ubisoft installer download is the one such case in the install and update flows: ' +
+    "the TS result was `{ status: 'error', error: 'Error: Failed to get headers' }` (the Error `downloadFile` threw, as " +
+    'text) and the downloader logged `Downloader: Failed to get headers for <url>. \\nError: <the JS error>` under the ' +
+    "DownloadManager prefix, a line that names the URL. The Rust op answers `{ status: 'error', error: '<category>' }` and " +
+    'logs `Downloader: failed to download the installer (<category>)` under the same prefix, where `<category>` is the ' +
+    "engine `FetchError` text (`failed-to-get-headers` here). The replay maps the golden's text to those two."
 }
 
 const runCase = async (c: FlowCase): Promise<void> => {

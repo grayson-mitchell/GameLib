@@ -2,7 +2,7 @@
 //! fragmentation the TypeScript oracle harness (`legendaryOracle/harness.ts`) uses, so a Rust replay cuts a
 //! transcript exactly as the recording did. Never part of a shipped build.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -14,7 +14,7 @@ use gamelib_launch::runner::stream::OutputSink;
 use gamelib_store::json::{Json, Obj};
 use serde_json::{json, Value};
 
-use crate::ctx::LegendaryCtx;
+use crate::ctx::{LegendaryCtx, ThirdPartyInstaller};
 use crate::runner::{EpicStatus, LegendaryRunner, SeamFuture};
 
 /// The committed fixtures: `tests/fixtures` of this crate.
@@ -347,8 +347,13 @@ fn char_boundary_at_unit(text: &str, unit: usize) -> usize {
 pub struct RunnerScriptStep {
     /// The argv the call must carry, exactly. `None` matches any call.
     pub argv: Option<Vec<String>>,
-    /// The committed transcript case that answers.
+    /// The subcommand the call must start with (the TS oracle's `match(parts) => parts[0] === sub`), checked
+    /// alongside `argv` when both are set.
+    pub subcommand: Option<String>,
+    /// The committed transcript case that answers (the label of an inline one).
     pub transcript: String,
+    /// A transcript the test built (a labelled synthetic one), which answers instead of the committed case.
+    pub inline: Option<Transcript>,
     pub fragment: Fragmentation,
     /// A used step does not match again unless it repeats.
     pub repeat: bool,
@@ -362,11 +367,29 @@ impl RunnerScriptStep {
     pub fn new(argv: &[&str], transcript: &str) -> RunnerScriptStep {
         RunnerScriptStep {
             argv: Some(argv.iter().map(|a| (*a).to_string()).collect()),
+            subcommand: None,
             transcript: transcript.to_string(),
+            inline: None,
             fragment: Fragmentation::Recorded,
             repeat: false,
             hold_after_first_piece: false,
         }
+    }
+
+    /// A step that answers the next call of `subcommand` with `transcript`, whatever its other words.
+    pub fn for_subcommand(subcommand: &str, transcript: &str) -> RunnerScriptStep {
+        RunnerScriptStep {
+            argv: None,
+            subcommand: Some(subcommand.to_string()),
+            ..RunnerScriptStep::new(&[], transcript)
+        }
+    }
+
+    /// Answers with a transcript the test built instead of a committed case.
+    pub fn with_inline(mut self, transcript: Transcript) -> RunnerScriptStep {
+        self.transcript = transcript.case_id.clone();
+        self.inline = Some(transcript);
+        self
     }
 
     pub fn repeating(mut self) -> RunnerScriptStep {
@@ -520,6 +543,13 @@ impl ScriptedRunner {
             if step.argv.as_deref().is_some_and(|want| want != argv) {
                 continue;
             }
+            if step
+                .subcommand
+                .as_deref()
+                .is_some_and(|want| argv.first().map(String::as_str) != Some(want))
+            {
+                continue;
+            }
             *used = true;
             return Some(step.clone());
         }
@@ -579,7 +609,10 @@ impl LegendaryRunner for ScriptedRunner {
                     abort: None,
                 };
             };
-            let transcript = load_transcript_named(&step.transcript);
+            let transcript = match &step.inline {
+                Some(inline) => inline.clone(),
+                None => load_transcript_named(&step.transcript),
+            };
             let pieces = fragment(&transcript.chunks, step.fragment, false);
 
             let mut delivered = 0;
@@ -670,6 +703,105 @@ impl EpicStatus for ScriptedEpicStatus {
     fn offline(&self) -> SeamFuture<'_, bool> {
         self.asks.fetch_add(1, Ordering::SeqCst);
         let answer = self.offline;
+        Box::pin(async move { answer })
+    }
+}
+
+/// The EA and Ubisoft installer seam (91-14) answered by a script: a download that succeeds (it writes a stand-in
+/// file, so the installer exists afterwards) or fails with a category, and one installer run per scripted exit
+/// code. Every download and run is recorded; a run with no matching step is answered with an error and noted in
+/// [`ScriptedInstaller::misses`], because a default answer would hide a missing script.
+pub struct ScriptedInstaller {
+    download_failure: Option<String>,
+    runs_script: Mutex<VecDeque<(Vec<String>, Option<i32>)>>,
+    downloads: Mutex<Vec<(String, PathBuf)>>,
+    runs: Mutex<Vec<(PathBuf, Vec<String>)>>,
+    misses: Mutex<Vec<(PathBuf, Vec<String>)>>,
+}
+
+impl ScriptedInstaller {
+    /// A seam whose downloads succeed and that has no installer run scripted.
+    pub fn new() -> ScriptedInstaller {
+        ScriptedInstaller {
+            download_failure: None,
+            runs_script: Mutex::new(VecDeque::new()),
+            downloads: Mutex::new(Vec::new()),
+            runs: Mutex::new(Vec::new()),
+            misses: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Every download fails with `category` (the engine's `FetchError` text, `failed-to-get-headers`).
+    pub fn failing_download(mut self, category: &str) -> ScriptedInstaller {
+        self.download_failure = Some(category.to_string());
+        self
+    }
+
+    /// The next installer run, with exactly `argv`, exits with `code` (`None`: a run no exit code ended).
+    pub fn answering(self, argv: &[&str], code: Option<i32>) -> ScriptedInstaller {
+        locked(&self.runs_script)
+            .push_back((argv.iter().map(|a| (*a).to_string()).collect(), code));
+        self
+    }
+
+    /// Every `(url, destination)` asked for, in order.
+    pub fn downloads(&self) -> Vec<(String, PathBuf)> {
+        locked(&self.downloads).clone()
+    }
+
+    /// Every `(program, argv)` run, in order.
+    pub fn runs(&self) -> Vec<(PathBuf, Vec<String>)> {
+        locked(&self.runs).clone()
+    }
+
+    /// The runs no scripted step answered.
+    pub fn misses(&self) -> Vec<(PathBuf, Vec<String>)> {
+        locked(&self.misses).clone()
+    }
+
+    /// The scripted runs that never happened.
+    pub fn unconsumed(&self) -> usize {
+        locked(&self.runs_script).len()
+    }
+}
+
+impl Default for ScriptedInstaller {
+    fn default() -> Self {
+        ScriptedInstaller::new()
+    }
+}
+
+impl ThirdPartyInstaller for ScriptedInstaller {
+    fn download<'a>(&'a self, url: &'a str, dest: &'a Path) -> SeamFuture<'a, Result<(), String>> {
+        locked(&self.downloads).push((url.to_string(), dest.to_path_buf()));
+        let answer = match &self.download_failure {
+            Some(category) => Err(category.clone()),
+            None => std::fs::write(dest, "a stand-in for a downloaded installer\n")
+                .map_err(|_| "io".to_string()),
+        };
+        Box::pin(async move { answer })
+    }
+
+    fn run<'a>(
+        &'a self,
+        program: &'a Path,
+        args: &'a [String],
+    ) -> SeamFuture<'a, Result<Option<i32>, String>> {
+        locked(&self.runs).push((program.to_path_buf(), args.to_vec()));
+        let step = {
+            let mut script = locked(&self.runs_script);
+            match script.front() {
+                Some((argv, _)) if argv.as_slice() == args => script.pop_front(),
+                _ => None,
+            }
+        };
+        let answer = match step {
+            Some((_, code)) => Ok(code),
+            None => {
+                locked(&self.misses).push((program.to_path_buf(), args.to_vec()));
+                Err("unscripted".to_string())
+            }
+        };
         Box::pin(async move { answer })
     }
 }
