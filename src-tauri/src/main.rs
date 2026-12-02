@@ -145,7 +145,8 @@ mod shell_state;
 mod shortcuts_dispatch;
 mod sidecar;
 mod single_instance;
-// Wired by the services assembly (90-14); until then nothing calls its constructors.
+// Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
+// production path does not name are reached by tests only.
 #[allow(dead_code)]
 mod steam_secrets;
 mod steam_window;
@@ -153,6 +154,7 @@ mod steamcm_dispatch;
 mod steamfiles_dispatch;
 mod steamlib_dispatch;
 mod steampoll_dispatch;
+mod steamsvc_dispatch;
 mod store_boot;
 mod store_dispatch;
 mod store_embed;
@@ -185,6 +187,7 @@ use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
 use steamlib_dispatch::*;
 use steampoll_dispatch::*;
+use steamsvc_dispatch::*;
 use store_embed::*;
 use store_gate_dispatch::*;
 use terminate_veto::*;
@@ -1970,6 +1973,13 @@ fn run_setup(
         // Phase 88.3 (88.3-12, D-08, D-10): re-adopt the games a crashed GameLib left running, once per boot, on its own named
         // thread (bounded in the crate), so setup does not wait for it.
         launch_dispatch::start_readoption();
+        // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
+        // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
+        steamsvc_dispatch::install_steamsvc(
+            app.handle(),
+            store_boot::host(),
+            std::path::Path::new(&paths.user_data),
+        );
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2500,7 +2510,9 @@ mod tests {
         "scan_dispatch.rs",
         "steamfiles_dispatch.rs",
         "steamlib_dispatch.rs",
+        "steam_secrets.rs",
         "steampoll_dispatch.rs",
+        "steamsvc_dispatch.rs",
         "store_boot.rs",
         "store_dispatch.rs",
         "store_gate_dispatch.rs",
@@ -2571,7 +2583,9 @@ mod tests {
         include_str!("scan_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
+        include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),
+        include_str!("steamsvc_dispatch.rs"),
         include_str!("store_boot.rs"),
         include_str!("store_dispatch.rs"),
         include_str!("store_gate_dispatch.rs"),

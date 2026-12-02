@@ -78,6 +78,7 @@ import {
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -915,6 +916,8 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
+  // ---- Steam services (Phase 90). No channel takes or returns a refresh token (T-90-42).
+  [RUST_STEAMSVC_PROBE_CREDENTIAL]: empty,
   // ---- Steam depot jobs (Phase 73). The job body is validated in-crate (deny_unknown_fields),
   // so the envelope only names the identifying strings and the rest is an opaque Value.
   [RUST_DEPOT_FINALIZE]: depotValueArg,

@@ -46,6 +46,8 @@ import {
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+  RUST_STEAMSVC_CHANNELS,
+  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_WINDOWS_SHELL_FOLDER_READ
 } from 'common/types/sidecarTransport'
 
@@ -118,7 +120,8 @@ describe('rustInvokeArgs', () => {
     // steamlib_update_needs_pics, which 89-10 added for 89-19's batched PICS shim).
     // Phase 89 plan 18: 240 -> 239, steampoll_native_in_flight (the owner holds the flag, read through the sink).
     // Quick 261128-7wv: 239 -> 240, windows_shell_folder_read.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(240)
+    // Phase 90 plan 14: 240 -> 241, steamsvc_probe_credential.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(241)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -698,6 +701,22 @@ describe('rustInvokeArgs', () => {
         [{ ...ok, buildid: 'b'.repeat(257) }],
         [{ ...ok, source: 'steam' }]
       ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+  })
+
+  describe('steam services (Phase 90)', () => {
+    it('lists its channels in RUST_INVOKE_CHANNELS', () => {
+      for (const channel of RUST_STEAMSVC_CHANNELS) {
+        expect(RUST_INVOKE_CHANNELS).toContain(channel)
+      }
+    })
+
+    it('steamsvc_probe_credential takes no arguments', () => {
+      const schema = rustInvokeArgs[RUST_STEAMSVC_PROBE_CREDENTIAL]
+      expect(schema.safeParse([]).success).toBe(true)
+      for (const bad of [[{}], ['x'], [null]]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }
     })

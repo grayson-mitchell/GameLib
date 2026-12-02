@@ -15,7 +15,7 @@
 //! `gamelib_core::shutdown::global()` registrant and fits the one exit budget.
 //!
 //! One module per concern. Each is filled by the plan named in its own doc, so no plan edits another's
-//! file; the services assembly (`services.rs`, the install/current slot) is the shell plan's (90-14).
+//! file; the services assembly (`services`, the install/current slot) is the shell plan's (90-14).
 
 pub mod client_setup;
 pub mod cm;
@@ -25,6 +25,7 @@ pub mod probe;
 pub mod redeem;
 pub mod refresh;
 pub mod refresh_inputs;
+pub mod services;
 pub mod session;
 pub mod signin;
 pub mod token;

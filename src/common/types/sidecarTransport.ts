@@ -943,6 +943,14 @@ export const RUST_STEAMLIB_UPDATE_SET_ESTIMATE =
   'steamlib_update_set_estimate' as const
 
 /**
+ * Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or
+ * returns a refresh token (T-90-42). Rust-side channel name: `steamsvc_probe_credential`. The Steam boot sign-in probe; no
+ * args; answers `'unknown' | 'healthy' | 'expired'`.
+ */
+export const RUST_STEAMSVC_PROBE_CREDENTIAL =
+  'steamsvc_probe_credential' as const
+
+/**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Each takes ONE object arg mirroring the crate's
  * `deny_unknown_fields` arg struct; ids that exceed 2^53 (steamId, manifestId) travel as decimal
@@ -2147,6 +2155,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2348,6 +2357,11 @@ export const RUST_STEAMLIB_CHANNELS = [
 ] as const
 
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
+
+/** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
+export const RUST_STEAMSVC_CHANNELS = [RUST_STEAMSVC_PROBE_CREDENTIAL] as const
+
+export type RustSteamSvcChannel = (typeof RUST_STEAMSVC_CHANNELS)[number]
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [

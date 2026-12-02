@@ -165,6 +165,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlibUpdateNeedsPics,
     SteamlibUpdateObserve,
     SteamlibUpdateSetEstimate,
+    SteamsvcProbeCredential,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -409,6 +410,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibUpdateNeedsPics,
         RustInvokeChannel::SteamlibUpdateObserve,
         RustInvokeChannel::SteamlibUpdateSetEstimate,
+        RustInvokeChannel::SteamsvcProbeCredential,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -653,6 +655,7 @@ impl RustInvokeChannel {
             "steamlib_update_needs_pics" => Some(RustInvokeChannel::SteamlibUpdateNeedsPics),
             "steamlib_update_observe" => Some(RustInvokeChannel::SteamlibUpdateObserve),
             "steamlib_update_set_estimate" => Some(RustInvokeChannel::SteamlibUpdateSetEstimate),
+            "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -899,6 +902,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibUpdateNeedsPics => "steamlib_update_needs_pics",
             RustInvokeChannel::SteamlibUpdateObserve => "steamlib_update_observe",
             RustInvokeChannel::SteamlibUpdateSetEstimate => "steamlib_update_set_estimate",
+            RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -3851,6 +3855,15 @@ impl SteamlibUpdateSetEstimateArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlib_update_set_estimate:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_set_estimate:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteamsvcProbeCredentialArgs;
+
+impl SteamsvcProbeCredentialArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 
