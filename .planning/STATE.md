@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-17-PLAN.md
-last_updated: "2026-12-02T05:41:30.731Z"
+stopped_at: Completed 91-18-PLAN.md
+last_updated: "2026-12-02T05:59:38.872Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: ec1d73ada392c83e7fea7c028edb99abcf520c90
+state_head: 06ecf5c17d62ad732fb79a21d7f12ad535e06521
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 18 of 20
-Status: Ready to execute
+Plan: 20 of 20 (all 20 plans have a SUMMARY; 19 and 20 ran before 17 and 18)
+Status: All plans executed, ready for phase verification
 Last activity: 2026-12-02 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
 
@@ -616,6 +616,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P16 | 17 min | 2 tasks | 16 files |
 | Phase 91 P20 | 35 min | 3 tasks | 11 files |
 | Phase 91 P17 | about 10 min | 2 tasks | 16 files |
+| Phase 91 P18 | 25 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1397,6 +1398,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: 91-20: LegendaryGame.install/update hold the app name in the TS abort registry while the Rust call runs, so the stall watchdog's has() gate can still abort a Rust install
 - [Phase 91]: 91-20: registerLegendaryProgressListener is wired in handlers.ts beside registerRunnerOutputListener (not bootstrap.ts); install/update oracle cases retired via RETIRED_AFTER_CUTOVER, goldens kept for the Rust replay
 - [Phase 91]: 91-17: eos probe sinks end their run through LegendaryRunner::abort_run (production default run_abort, scripted override); the Linux prefix lookup is a GameSettingsSource seam on LegendaryCtx the 91.1 shell fills (default answers <op>:settings-unavailable); legendary_eos_remove compares the raw JSON confirmation with boolean true
+- [Phase 91]: [91-18] The Rust store-content GET sends no User-Agent: the recording pins the header absent and the engine Fetch adds none, so there is no User-Agent delta; whether the host accepts an anonymous agent is a live question (todo, ready: live-gate)
+- [Phase 91]: [91-18] An SDL app name that would change the unencoded heroic.legendary.gl URL (?, #, %, whitespace, control characters, separators) is legendary_game_sdl:bad-args and makes no request
+- [Phase 91]: [91-18] Log lines the TS ended with an axios or JS error object end in the engine's fetch category (network, status(n)) or unexpected-shape, and a thrown override failure is legendary_game_override:failed: one delta, legendary-log-fixed-text, proved per case by mapping each golden error text to its category
 
 ### Pending Todos
 
@@ -1705,8 +1709,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:41:25.086Z
-Stopped at: Completed 91-17-PLAN.md
+Last session: 2026-12-02T05:59:33.433Z
+Stopped at: Completed 91-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
