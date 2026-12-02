@@ -145,7 +145,7 @@ impl ReconcileFs for ScriptedStates {
     fn installed(&self, _: &PollRoots, _: AcfSource) -> Result<InstalledMap, String> {
         panic!("an uninstall observation reads no install map");
     }
-    fn downloading(&self, _: &PollRoots) -> Vec<String> {
+    fn downloading(&self, _: &PollRoots) -> Option<Vec<String>> {
         panic!("an uninstall observation scans nothing");
     }
     fn breadcrumb_installed(&self, _: &str, _: &str) -> bool {

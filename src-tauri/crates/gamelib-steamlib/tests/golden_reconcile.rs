@@ -659,25 +659,25 @@ async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
 /// The reader the oracle scripted for these cases: what the downloading scan answered and whether each
 /// breadcrumb's manifest is installed, with every call kept in order.
 struct ScriptedFs {
-    downloading: Vec<String>,
+    /// `None`: the scan was not answered.
+    downloading: Option<Vec<String>>,
     breadcrumb: HashMap<String, bool>,
     calls: Mutex<Vec<String>>,
 }
 
 impl ScriptedFs {
     fn from_recorded(step: &Json) -> ScriptedFs {
-        let mut downloading = Vec::new();
+        let mut downloading = Some(Vec::new());
         let mut breadcrumb = HashMap::new();
         for call in jarr(step, "rust") {
             match jstr(call, "channel") {
                 "steampoll_acf_scan_downloading" => {
-                    // A scan the oracle left unscripted rejected: nothing is downloading as far as boot knows.
-                    if let Some(ids) = call.get("reply").and_then(Json::as_array) {
-                        downloading = ids
-                            .iter()
+                    // A scan the oracle left unscripted rejected: the scan was not answered.
+                    downloading = call.get("reply").and_then(Json::as_array).map(|ids| {
+                        ids.iter()
                             .filter_map(|v| v.as_str().map(str::to_string))
-                            .collect();
-                    }
+                            .collect()
+                    });
                 }
                 "steampoll_breadcrumb_installed_on_disk" => {
                     let args = &jarr(call, "args")[0];
@@ -713,7 +713,7 @@ impl ReconcileFs for ScriptedFs {
         // are not installed leaves them as they are.
         Ok(InstalledMap::new())
     }
-    fn downloading(&self, _: &PollRoots) -> Vec<String> {
+    fn downloading(&self, _: &PollRoots) -> Option<Vec<String>> {
         self.calls.lock().unwrap().push("scan".to_string());
         self.downloading.clone()
     }
@@ -838,7 +838,7 @@ async fn the_boot_surface_pushes_only_what_it_surfaces() {
     let timeline = Timeline::new(HostPlatform::Mac);
     let owner = fx.open_with_host(Handle::current(), timeline.clone());
     let script = Arc::new(ScriptedFs {
-        downloading: vec!["2000".to_string()],
+        downloading: Some(vec!["2000".to_string()]),
         breadcrumb: HashMap::new(),
         calls: Mutex::new(Vec::new()),
     });

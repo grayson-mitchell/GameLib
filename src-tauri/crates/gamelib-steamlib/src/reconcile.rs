@@ -155,8 +155,10 @@ pub trait ReconcileFs: Send + Sync + 'static {
     /// failed read says nothing about what is installed.
     fn installed(&self, roots: &PollRoots, source: AcfSource) -> Result<InstalledMap, String>;
     /// The appIds with a manifest that is not fully installed, across the native libraries
-    /// (`scanDownloadingAppIds` before its library filter). A failed scan is empty.
-    fn downloading(&self, roots: &PollRoots) -> Vec<String>;
+    /// (`scanDownloadingAppIds` before its library filter). `None` when the scan was not answered (the
+    /// library list could not be read): that says nothing about the disk, so the caller clears nothing
+    /// on the strength of it.
+    fn downloading(&self, roots: &PollRoots) -> Option<Vec<String>>;
     /// `breadcrumbAppIsFullyInstalledOnDisk`: the manifest in `steamapps_dir` is fully installed.
     fn breadcrumb_installed(&self, steamapps_dir: &str, app_id: &str) -> bool;
     /// `readAcfState` for one appId on one source.
@@ -232,8 +234,10 @@ impl ReconcileFs for SteampollFs {
         Ok(installed)
     }
 
-    fn downloading(&self, roots: &PollRoots) -> Vec<String> {
-        scan_downloading_app_ids(roots)
+    fn downloading(&self, roots: &PollRoots) -> Option<Vec<String>> {
+        // The same strict read the install maps use: a list that cannot be read is not "nothing downloads".
+        steam_libraries(&roots.steam_root, true).ok()?;
+        Some(scan_downloading_app_ids(roots))
     }
 
     fn breadcrumb_installed(&self, steamapps_dir: &str, app_id: &str) -> bool {
@@ -606,14 +610,17 @@ impl Owner {
 
         let scan_fs = Arc::clone(fs);
         let scan_roots = roots.clone();
-        let downloading =
+        // `None` is a scan that did not run to an answer (the bound, the token, or an unreadable library
+        // list). Nothing is surfaced from it, as before.
+        let scan: Option<Vec<String>> =
             match run_bounded(deadline, token, move || scan_fs.downloading(&scan_roots)).await {
-                Some(ids) => ids,
+                Some(answer) => answer,
                 None => {
                     complete = false;
-                    Vec::new()
+                    None
                 }
             };
+        let downloading = scan.clone().unwrap_or_default();
 
         // The scan finds every downloading manifest; only a game the library holds can be surfaced.
         let mut seen = HashSet::new();
