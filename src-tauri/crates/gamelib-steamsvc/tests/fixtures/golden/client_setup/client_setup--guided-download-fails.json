@@ -1,0 +1,73 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--guided-download-fails",
+  "tag": "refresh-during-install",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Program Files (x86)/Steam"
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "startGuidedClientInstall",
+      "input": {},
+      "result": {
+        "status": "error",
+        "error": "Failed to download the Steam installer: Error: boom"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 0,
+              "percent": 0
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "running",
+              "bytes": 1048576,
+              "percent": 25
+            }
+          ]
+        },
+        {
+          "channel": "steamSetupDownloadProgress",
+          "args": [
+            {
+              "kind": "steam-client",
+              "state": "error",
+              "bytes": 1048576,
+              "percent": 0
+            }
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "call": "downloadFile",
+          "args": [
+            {
+              "url": "https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe",
+              "dest": "<HOME>/steam_store/redist/SteamSetup.exe"
+            }
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

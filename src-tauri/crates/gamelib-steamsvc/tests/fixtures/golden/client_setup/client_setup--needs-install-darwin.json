@@ -1,0 +1,48 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--needs-install-darwin",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensureSteamClientReady",
+      "input": {
+        "appId": "220"
+      },
+      "result": {
+        "status": "needs-install",
+        "ready": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamClientSetupRequired",
+          "args": [
+            {
+              "appName": "220",
+              "reason": "install"
+            }
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "call": "existsSync",
+          "args": [
+            "/Applications/Steam.app"
+          ]
+        }
+      ],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}

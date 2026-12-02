@@ -1,0 +1,41 @@
+{
+  "family": "client_setup",
+  "case": "client_setup--blank-steam-path-win32",
+  "tag": "refresh-during-install",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "defaultSteamPath": ""
+    },
+    "metadata": null,
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensureSteamClientReady",
+      "input": {
+        "appId": "220"
+      },
+      "result": {
+        "status": "needs-install",
+        "ready": false
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [
+        {
+          "channel": "steamClientSetupRequired",
+          "args": [
+            {
+              "appName": "220",
+              "reason": "install"
+            }
+          ]
+        }
+      ],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    }
+  ]
+}
