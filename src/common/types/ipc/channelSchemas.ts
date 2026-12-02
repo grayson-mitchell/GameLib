@@ -8,7 +8,7 @@ import { humbleLoginAsyncArgs, humbleLoginSyncArgs } from './humbleLogin'
 import { installAsyncArgs } from './install'
 import { oauthLoginAsyncArgs } from './oauthLogin'
 import { storeEmbedAsyncArgs, storeEmbedSyncArgs } from './storeEmbed'
-import { steamAuthAsyncArgs, steamAuthSyncArgs } from './steamAuth'
+import { steamAuthAsyncArgs } from './steamAuth'
 import { runnerAuthAsyncArgs, runnerAuthSyncArgs } from './runnerAuth'
 import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
@@ -78,7 +78,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', humbleLoginAsyncArgs),
   defineChannelEntries('send', storeEmbedSyncArgs),
   defineChannelEntries('invoke', storeEmbedAsyncArgs),
-  defineChannelEntries('send', steamAuthSyncArgs),
   defineChannelEntries('invoke', steamAuthAsyncArgs),
   defineChannelEntries('send', settingsSyncArgs),
   defineChannelEntries('invoke', settingsAsyncArgs),

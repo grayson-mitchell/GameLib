@@ -29,7 +29,7 @@ import type { SettingsSync, SettingsAsync } from './settings'
 import type { ShellFilesSync, ShellFilesAsync } from './shellFiles'
 import type { ShortcutsAsync } from './shortcuts'
 import type { SteamAsync, SteamFrontendMessages } from './steam'
-import type { SteamAuthSync, SteamAuthAsync } from './steamAuth'
+import type { SteamAuthAsync } from './steamAuth'
 import type { StoreEmbedSync, StoreEmbedAsync } from './storeEmbed'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
 import type { WindowSync, WindowAsync } from './window'
@@ -48,7 +48,6 @@ export type SyncIPCFunctions = AppShellSync &
   RunnerAuthSync &
   SettingsSync &
   ShellFilesSync &
-  SteamAuthSync &
   StoreEmbedSync &
   TestStubsSync &
   WindowSync

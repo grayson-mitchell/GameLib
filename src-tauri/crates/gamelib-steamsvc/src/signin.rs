@@ -60,6 +60,7 @@ const REGISTRANT_FINALISE: &str = "steam-signin-finalise";
 const REGISTRANT_CANCEL: &str = "steam-signin-cancel";
 const REGISTRANT_ANON_CLOSE: &str = "steam-signin-anon-close";
 const REGISTRANT_WAIT: &str = "steam-signin-wait";
+const REGISTRANT_SIGN_OUT: &str = "steam-signout";
 
 // ---------------------------------------------------------------------------------------------
 // Renderer payloads
@@ -1217,6 +1218,19 @@ impl SignIn {
         self.config_delete("credentialsMissing");
         self.sink.changed(SignInChange::SignedOut);
         log::info!("Logging user out from Steam");
+    }
+
+    /// [`SignIn::sign_out`] as the `logoutSteam` send runs it (90-15, G-30-01: fire and forget): the work holds a
+    /// `gamelib_core::shutdown::global()` registrant for exactly as long as it is in flight and stops on the shutdown
+    /// token, so an exit neither waits on it past the drain budget nor loses a registrant. `true` when the sign-out
+    /// ran to its end, `false` when the shutdown cut it short.
+    pub async fn sign_out_until_shutdown(self: &Arc<Self>) -> bool {
+        let _registrant = shutdown::global().register(REGISTRANT_SIGN_OUT);
+        let token = shutdown::global().token();
+        tokio::select! {
+            () = token.cancelled() => false,
+            () = self.sign_out() => true,
+        }
     }
 }
 

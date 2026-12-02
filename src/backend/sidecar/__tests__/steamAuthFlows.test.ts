@@ -133,7 +133,7 @@ import { defined } from 'backend/testUtils/indexed'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import { bootFresh, writeInvoke, writeSend } from './helpers/sidecarHarness'
+import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import {
   UNPORTED_CHANNEL_MARKER,
   RUST_KEYRING_SET
@@ -144,10 +144,6 @@ import { createStoreRegistry } from 'backend/stores/storeRegistry'
 // handles the cases configure or inspect are rebound from that registry in
 // freshRegistry() (run before each case, ahead of any mock configuration), and
 // boot() then boots without a second reset.
-let pollCredentialLogin: typeof import('../../storeManagers/steam/userSignIn').pollCredentialLogin
-let startCredentialLogin: typeof import('../../storeManagers/steam/userSignIn').startCredentialLogin
-let submitSteamGuardCode: typeof import('../../storeManagers/steam/userSignIn').submitSteamGuardCode
-let redeemKey: typeof import('../../storeManagers/steam/userRedeem').redeemKey
 let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
 let steamConfigStore: ReturnType<
   typeof import('../../storeManagers/steam/stores').createSteamStores
@@ -159,8 +155,6 @@ let KEYRING_SLOT_STEAM_REFRESH_TOKEN: typeof import('../keyringTokenStore').KEYR
 // 66.3-15: the bottle helpers are a boot-owned instance, handed to the boot as a recording fake.
 const isSteamBottleProvisioned = jest.fn()
 let provisionBottle: typeof import('../../storeManagers/steam/provisionBottle').provisionBottle
-let startGuidedClientInstall: typeof import('../../storeManagers/steam/clientSetup').startGuidedClientInstall
-let ensureSteamClientReady: typeof import('../../storeManagers/steam/clientSetup').ensureSteamClientReady
 let getSteamInstallSize: typeof import('../../storeManagers/steam/gameRequirements').getSteamInstallSize
 let getSteamBottleEligibilityVerdict: typeof import('../../storeManagers/steam/installFormIpc').getSteamBottleEligibilityVerdict
 let persistInstallFormWineVersion: typeof import('../../storeManagers/steam/installFormIpc').persistInstallFormWineVersion
@@ -170,12 +164,6 @@ function freshRegistry(): void {
   testRoot = createTestStoreRoot()
   /* eslint-disable @typescript-eslint/no-require-imports */
   require('../bootstrap')
-  ;({
-    pollCredentialLogin,
-    startCredentialLogin,
-    submitSteamGuardCode
-  } = require('../../storeManagers/steam/userSignIn'))
-  ;({ redeemKey } = require('../../storeManagers/steam/userRedeem'))
   ;({ getSteamLibraries } = require('backend/utils'))
   ;({ configStore: steamConfigStore, steamBottleConfigStore } =
     require('../../storeManagers/steam/stores').createSteamStores({
@@ -184,10 +172,6 @@ function freshRegistry(): void {
     }))
   ;({ KEYRING_SLOT_STEAM_REFRESH_TOKEN } = require('../keyringTokenStore'))
   ;({ provisionBottle } = require('../../storeManagers/steam/provisionBottle'))
-  ;({
-    startGuidedClientInstall,
-    ensureSteamClientReady
-  } = require('../../storeManagers/steam/clientSetup'))
   ;({
     getSteamInstallSize
   } = require('../../storeManagers/steam/gameRequirements'))
@@ -230,23 +214,9 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
     steamBottleConfigStore.clear()
   })
 
-  // Test 1: checkSteamInstalled resolves a real boolean, not the unported marker.
-  it('Test 1: checkSteamInstalled invoke resolves a real boolean, not the unported marker', async () => {
-    jest.spyOn(mockSteamUser, 'isSteamClientInstalled').mockReturnValue(true)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'check-1', 'checkSteamInstalled', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'check-1')
-    expect(response).toMatchObject({ id: 'check-1', ok: true, result: true })
-    expect(
-      jest.spyOn(mockSteamUser, 'isSteamClientInstalled')
-    ).toHaveBeenCalledTimes(1)
-  })
-
-  // Tests 2 and 3 (90-15): `steamStartQR` and `steamPollQR` are native `steamsvc` channels; the shell answers them
-  // (`cargo test --bin gamelib-shell steamsvc_dispatch`), so the sidecar no longer registers either.
+  // Tests 1 to 3 (90-15): `checkSteamInstalled`, `steamStartQR` and `steamPollQR` are native `steamsvc` channels;
+  // the shell answers them (`cargo test --bin gamelib-shell steamsvc_dispatch`), so the sidecar no longer registers
+  // them. The Phase 90 describe at the end of this block proves none of the twelve has a sidecar owner.
 
   // Test 4 (token seam + Phase 28 D-04 regression, extended to this channel
   // set): with a mocked poll that reports success, the refresh token —
@@ -331,204 +301,9 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
     })
   })
 
-  // ── Credential/SteamGuard/TOTP login trio (Phase 34.4 Plan 01, REQ-34.4-01) ──
-  describe('credential/SteamGuard/TOTP login trio', () => {
-    it('REQ-34.4-01 steamStartCredentials invoke resolves a real value (not the unported marker) and delegates the destructured username/password, not the raw payload object', async () => {
-      jest.mocked(startCredentialLogin).mockResolvedValue({ status: 'done' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'start-cred-1', 'steamStartCredentials', [
-        { username: 'gsd-tester', password: 'super-secret' }
-      ])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'start-cred-1')
-      expect(response).toMatchObject({
-        id: 'start-cred-1',
-        ok: true,
-        result: { status: 'done' }
-      })
-      expect(response?.result).not.toBe(UNPORTED_CHANNEL_MARKER)
-      expect(jest.mocked(startCredentialLogin)).toHaveBeenCalledTimes(1)
-      expect(jest.mocked(startCredentialLogin)).toHaveBeenCalledWith(
-        expect.anything(),
-        'gsd-tester',
-        'super-secret'
-      )
-    })
-
-    it('REQ-34.4-01 steamStartCredentials round-trips a guard_required-shaped value unchanged (the frontend contract, steam/user.ts:49-51)', async () => {
-      jest
-        .mocked(startCredentialLogin)
-        .mockResolvedValue({ status: 'guard_required' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'start-cred-guard-1', 'steamStartCredentials', [
-        { username: 'gsd-tester', password: 'super-secret' }
-      ])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'start-cred-guard-1')
-      expect(response).toMatchObject({
-        id: 'start-cred-guard-1',
-        ok: true,
-        result: { status: 'guard_required' }
-      })
-    })
-
-    it('REQ-34.4-01 steamSubmitGuard invoke resolves a real value and delegates the bare code string to submitSteamGuardCode', async () => {
-      jest.mocked(submitSteamGuardCode).mockResolvedValue({ status: 'done' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'submit-guard-1', 'steamSubmitGuard', ['ABCDE'])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'submit-guard-1')
-      expect(response).toMatchObject({
-        id: 'submit-guard-1',
-        ok: true,
-        result: { status: 'done' }
-      })
-      expect(response?.result).not.toBe(UNPORTED_CHANNEL_MARKER)
-      expect(jest.mocked(submitSteamGuardCode)).toHaveBeenCalledTimes(1)
-      expect(jest.mocked(submitSteamGuardCode)).toHaveBeenCalledWith(
-        expect.anything(),
-        'ABCDE'
-      )
-    })
-
-    it('REQ-34.4-01 steamPollCredential invoke resolves a real value and delegates with only the manager deps', async () => {
-      jest.mocked(pollCredentialLogin).mockResolvedValue({ status: 'waiting' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'poll-cred-1', 'steamPollCredential', [])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'poll-cred-1')
-      expect(response).toMatchObject({
-        id: 'poll-cred-1',
-        ok: true,
-        result: { status: 'waiting' }
-      })
-      expect(response?.result).not.toBe(UNPORTED_CHANNEL_MARKER)
-      expect(jest.mocked(pollCredentialLogin)).toHaveBeenCalledTimes(1)
-      expect(jest.mocked(pollCredentialLogin)).toHaveBeenCalledWith(
-        expect.objectContaining({ steamSession: expect.anything() })
-      )
-    })
-  })
-
-  // ── Session/identity trio (Phase 34.4 Plan 01, REQ-34.4-02) ──────────────────
-  describe('session/identity trio', () => {
-    it('REQ-34.4-02 getSteamUserInfo invoke round-trips a real value, not the unported marker', async () => {
-      jest.spyOn(mockSteamUser, 'getUserDetails').mockResolvedValue({
-        username: 'gsd-tester',
-        steamId: 'STEAMID_TEST'
-      })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'user-info-1', 'getSteamUserInfo', [])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'user-info-1')
-      expect(response).toMatchObject({
-        id: 'user-info-1',
-        ok: true,
-        result: { username: 'gsd-tester', steamId: 'STEAMID_TEST' }
-      })
-      expect(response?.result).not.toBe(UNPORTED_CHANNEL_MARKER)
-      expect(jest.spyOn(mockSteamUser, 'getUserDetails')).toHaveBeenCalledTimes(
-        1
-      )
-    })
-
-    it('REQ-34.4-02 getSteamSyncedAt invoke resolves null when the store has no syncedAt (matching `?? null`)', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'synced-at-1', 'getSteamSyncedAt', [])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'synced-at-1')
-      expect(response).toMatchObject({
-        id: 'synced-at-1',
-        ok: true,
-        result: null
-      })
-    })
-
-    describe('logoutSteam (the G-30-01 send channel)', () => {
-      it('REQ-34.4-02 kind proof, positive direction: a logoutSteam SEND frame causes SteamUser.logout to be called exactly once', async () => {
-        jest.spyOn(mockSteamUser, 'logout').mockResolvedValue(undefined)
-
-        const { input, frames } = boot()
-        writeSend(input, 'logout-send-1', 'logoutSteam', [])
-        await flush()
-
-        // A send never produces a response frame with this id.
-        expect(
-          frames.find((frame) => frame.id === 'logout-send-1')
-        ).toBeUndefined()
-        expect(jest.spyOn(mockSteamUser, 'logout')).toHaveBeenCalledTimes(1)
-      })
-
-      it('REQ-34.4-02 kind proof, negative direction: logoutSteam must NOT be reachable as an invoke handler', async () => {
-        jest.spyOn(mockSteamUser, 'logout').mockResolvedValue(undefined)
-
-        const { input, frames } = boot()
-        writeInvoke(input, 'logout-invoke-1', 'logoutSteam', [])
-        await flush()
-
-        const response = frames.find(
-          (frame) => frame.id === 'logout-invoke-1'
-        ) as { ok?: boolean; error?: string } | undefined
-        // A send channel driven as an invoke must not resolve a successful
-        // response frame carrying a SteamUser.logout() result — this is the
-        // dispatchSend/dispatchInvoke mismatch G-30-01's inverse would produce.
-        expect(response?.ok).not.toBe(true)
-        expect(jest.spyOn(mockSteamUser, 'logout')).not.toHaveBeenCalled()
-      })
-
-      it('REQ-34.4-02 rejection guard: a rejecting SteamUser.logout does not crash the sidecar and the RPC loop keeps serving', async () => {
-        const unhandledRejections: unknown[] = []
-        const onUnhandledRejection = (reason: unknown): void => {
-          unhandledRejections.push(reason)
-        }
-        process.on('unhandledRejection', onUnhandledRejection)
-
-        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
-
-        try {
-          jest
-            .spyOn(mockSteamUser, 'logout')
-            .mockRejectedValue(new Error('logout transport failure'))
-
-          const { input, frames } = boot()
-          writeSend(input, 'logout-reject-1', 'logoutSteam', [])
-          await flush()
-
-          expect(warnSpy).toHaveBeenCalledWith(
-            '[steamAuthFlowRegistration] logoutSteam failed:',
-            expect.any(Error)
-          )
-
-          writeInvoke(input, 'health-after-logout-reject', 'health', [])
-          await flush()
-          const healthResponse = frames.find(
-            (frame) => frame.id === 'health-after-logout-reject'
-          )
-          expect(healthResponse).toMatchObject({
-            id: 'health-after-logout-reject',
-            ok: true,
-            result: 'ok'
-          })
-
-          expect(unhandledRejections).toEqual([])
-        } finally {
-          process.off('unhandledRejection', onUnhandledRejection)
-          warnSpy.mockRestore()
-        }
-      })
-    })
-  })
+  // ── Credential/SteamGuard/TOTP login trio, session/identity trio and the `logoutSteam` send ──
+  // Phase 90 (90-15, SC1, D-06): native `steamsvc` channels now (`steamsvc_dispatch.rs`); the sidecar registers none
+  // of them, which the describe at the end of this block proves for all twelve.
 
   // ── macOS CrossOver bottle trio (Phase 34.4 Plan 02, REQ-34.4-03) ────────────
   describe('bottle trio', () => {
@@ -734,186 +509,8 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
     // See D-35-14-02.
   })
 
-  // ── Guided Steam-client install pair (Phase 34.4 Plan 02, REQ-34.4-04) ───────
-  describe('client-setup pair', () => {
-    it('REQ-34.4-04 steamClientSetupStart invoke round-trips and delegates to startGuidedClientInstall exactly once', async () => {
-      jest
-        .mocked(startGuidedClientInstall)
-        .mockResolvedValue({ status: 'started' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'client-setup-start-1', 'steamClientSetupStart', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'client-setup-start-1'
-      )
-      expect(response).toMatchObject({
-        id: 'client-setup-start-1',
-        ok: true,
-        result: { status: 'started' }
-      })
-      expect(startGuidedClientInstall).toHaveBeenCalledTimes(1)
-    })
-
-    it('REQ-34.4-04 steamClientSetupRecheck invoke round-trips and delegates to ensureSteamClientReady exactly once with the appId argument', async () => {
-      jest
-        .mocked(ensureSteamClientReady)
-        .mockResolvedValue({ status: 'ready', ready: true })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'client-setup-recheck-1', 'steamClientSetupRecheck', [
-        '999001'
-      ])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'client-setup-recheck-1'
-      )
-      expect(response).toMatchObject({
-        id: 'client-setup-recheck-1',
-        ok: true,
-        result: { status: 'ready', ready: true }
-      })
-      expect(ensureSteamClientReady).toHaveBeenCalledTimes(1)
-      expect(ensureSteamClientReady).toHaveBeenCalledWith(
-        expect.anything(),
-        '999001'
-      )
-    })
-  })
-
-  // ── redeemSteamKey / getSteamInstallSize (Phase 34.4 Plan 02, REQ-34.4-05) ───
-  describe('redeem / install size', () => {
-    it('REQ-34.4-05 redeemSteamKey invoke, valid payload: reaches redeemKey with the boot SteamUser deps and exactly the two positional args and the result round-trips', async () => {
-      jest
-        .mocked(redeemKey)
-        .mockResolvedValue({ store: 'steam', outcome: 'success' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'redeem-valid-1', 'redeemSteamKey', [
-        { store: 'steam', key: 'AAAAA-BBBBB-CCCCC' }
-      ])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'redeem-valid-1')
-      expect(response).toMatchObject({
-        id: 'redeem-valid-1',
-        ok: true,
-        result: { store: 'steam', outcome: 'success' }
-      })
-      expect(jest.mocked(redeemKey)).toHaveBeenCalledTimes(1)
-      expect(jest.mocked(redeemKey)).toHaveBeenCalledWith(
-        expect.objectContaining({ steamUser: mockSteamUser }),
-        'steam',
-        'AAAAA-BBBBB-CCCCC'
-      )
-    })
-
-    // ── WR-03 trust-boundary rejection cases — the point of this describe.
-    // Each asserts SteamUser.redeemKey was NEVER called (not merely that the
-    // returned message matches), which is what makes this a real
-    // trust-boundary test rather than one that would still pass if the guard
-    // were moved after the delegation.
-    it('REQ-34.4-05 redeemSteamKey invoke rejects a non-"steam" store before reaching SteamUser.redeemKey', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'redeem-bad-store-1', 'redeemSteamKey', [
-        { store: 'gog', key: 'AAAAA-BBBBB-CCCCC' }
-      ])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'redeem-bad-store-1')
-      expect(response).toMatchObject({
-        id: 'redeem-bad-store-1',
-        ok: false,
-        error: expect.stringContaining('IPC_INVALID_ARGS')
-      })
-      expect(jest.mocked(redeemKey)).not.toHaveBeenCalled()
-    })
-
-    it('REQ-34.4-05 redeemSteamKey invoke rejects a non-string key before reaching SteamUser.redeemKey', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'redeem-bad-key-type-1', 'redeemSteamKey', [
-        { store: 'steam', key: 12345 }
-      ])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'redeem-bad-key-type-1'
-      )
-      expect(response).toMatchObject({
-        id: 'redeem-bad-key-type-1',
-        ok: false,
-        error: expect.stringContaining('IPC_INVALID_ARGS')
-      })
-      expect(jest.mocked(redeemKey)).not.toHaveBeenCalled()
-    })
-
-    it('REQ-34.4-05 redeemSteamKey invoke rejects an empty-string key before reaching SteamUser.redeemKey', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'redeem-empty-key-1', 'redeemSteamKey', [
-        { store: 'steam', key: '' }
-      ])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'redeem-empty-key-1')
-      expect(response).toMatchObject({
-        id: 'redeem-empty-key-1',
-        ok: false,
-        error: expect.stringContaining('IPC_INVALID_ARGS')
-      })
-      expect(jest.mocked(redeemKey)).not.toHaveBeenCalled()
-    })
-
-    it('REQ-34.4-05 redeemSteamKey invoke rejects a missing/null payload before reaching SteamUser.redeemKey', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'redeem-null-payload-1', 'redeemSteamKey', [null])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'redeem-null-payload-1'
-      )
-      expect(response).toMatchObject({
-        id: 'redeem-null-payload-1',
-        ok: false,
-        error: expect.stringContaining('IPC_INVALID_ARGS')
-      })
-      expect(jest.mocked(redeemKey)).not.toHaveBeenCalled()
-    })
-
-    it('REQ-34.4-05 no emitted log line or response frame in the rejection cases contains the submitted key value', async () => {
-      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {})
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-      const SECRET_KEY = 'SUPER-SECRET-KEY-VALUE-DO-NOT-LEAK'
-
-      try {
-        const { input, frames } = boot()
-        writeInvoke(input, 'redeem-no-leak-1', 'redeemSteamKey', [
-          { store: 'not-steam', key: SECRET_KEY }
-        ])
-        await flush()
-
-        const response = frames.find((frame) => frame.id === 'redeem-no-leak-1')
-        expect(JSON.stringify(response)).not.toContain(SECRET_KEY)
-
-        const allLoggedText = [
-          ...logSpy.mock.calls,
-          ...warnSpy.mock.calls,
-          ...errorSpy.mock.calls
-        ]
-          .flat()
-          .map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg)))
-          .join('\n')
-        expect(allLoggedText).not.toContain(SECRET_KEY)
-        expect(jest.mocked(redeemKey)).not.toHaveBeenCalled()
-      } finally {
-        logSpy.mockRestore()
-        warnSpy.mockRestore()
-        errorSpy.mockRestore()
-      }
-    })
-
+  // ── getSteamInstallSize (Phase 34.4 Plan 02, REQ-34.4-05); redeemSteamKey is native since 90-15 ───
+  describe('install size', () => {
     it('REQ-34.4-05 getSteamInstallSize invoke round-trips and delegates to getSteamInstallSize exactly once with the appId', async () => {
       jest.mocked(getSteamInstallSize).mockResolvedValue('1.5 GB')
 
@@ -934,6 +531,37 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
       )
     })
   })
+
+  // ── Phase 90 (90-15, SC1, D-06): the twelve native channels have no sidecar owner ──────────────────────────────
+  describe('the native steamsvc channels are not registered in the sidecar', () => {
+    it.each([
+      'checkSteamInstalled',
+      'steamStartQR',
+      'steamPollQR',
+      'steamPollCredential',
+      'steamStartCredentials',
+      'steamSubmitGuard',
+      'getSteamUserInfo',
+      'getSteamSyncedAt',
+      'logoutSteam',
+      'redeemSteamKey',
+      'steamClientSetupStart',
+      'steamClientSetupRecheck'
+    ])(
+      '%s driven as an invoke is an unported channel, never a handler',
+      async (channel) => {
+        const { input, frames } = boot()
+        writeInvoke(input, 'native-1', channel, [])
+        await flush()
+
+        const response = frames.find((frame) => frame.id === 'native-1') as
+          | { ok?: boolean; error?: string }
+          | undefined
+        expect(response?.ok).toBe(false)
+        expect(response?.error ?? '').toContain(UNPORTED_CHANNEL_MARKER)
+      }
+    )
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -952,9 +580,6 @@ describe('A-05: the uncast-payload claim matches the real registrations', () => 
     'isSteamBottleEligible',
     'persistBottleWineVersion',
     'getSteamInstallSize',
-    'steamClientSetupRecheck',
-    'steamSubmitGuard',
-    'steamStartCredentials',
     'steamBottleProvision'
   ]
 

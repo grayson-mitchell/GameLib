@@ -693,13 +693,9 @@
     {
       "channel": "checkSteamInstalled",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "boolean"
     },
     {
       "channel": "clearAchievementCache",
@@ -1883,13 +1879,9 @@
     {
       "channel": "getSteamSyncedAt",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "number | null"
     },
     {
       "channel": "getSteamUpdateInfo",
@@ -1931,13 +1923,9 @@
     {
       "channel": "getSteamUserInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "SteamUserData | null"
     },
     {
       "channel": "getStoreSearchDeals",
@@ -4852,13 +4840,9 @@
     {
       "channel": "logoutSteam",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "moveInstall",
@@ -5311,34 +5295,21 @@
     {
       "channel": "redeemSteamKey",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "store": {
-                "type": "string",
-                "const": "steam"
-              },
-              "key": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              }
-            },
-            "required": [
-              "store",
-              "key"
-            ],
-            "additionalProperties": false
+      "owner": "native",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ store, key }",
+          "strict": true,
+          "store": "steam",
+          "key": {
+            "maxLength": 64,
+            "maxLengthUnit": "utf16",
+            "secret": true
           }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+        }
+      ],
+      "returns": "RedeemKeyResult"
     },
     {
       "channel": "refreshLibrary",
@@ -6869,31 +6840,23 @@
     {
       "channel": "steamClientSetupRecheck",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch', ready: boolean, error?: string }"
     },
     {
       "channel": "steamClientSetupStart",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'started' | 'link-opened' | 'error', error?: string }"
     },
     {
       "channel": "steamDirectLaunchVerdict",
@@ -6949,13 +6912,9 @@
     {
       "channel": "steamPollCredential",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string }"
     },
     {
       "channel": "steamPollQR",
@@ -6985,35 +6944,24 @@
     {
       "channel": "steamStartCredentials",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "username": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              "password": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1024
-              }
-            },
-            "required": [
-              "username",
-              "password"
-            ],
-            "additionalProperties": false
+      "owner": "native",
+      "args": [
+        {
+          "name": "credentials",
+          "type": "{ username, password }",
+          "strict": true,
+          "username": {
+            "maxLength": 64,
+            "maxLengthUnit": "utf16"
+          },
+          "password": {
+            "maxLength": 1024,
+            "maxLengthUnit": "utf16",
+            "secret": true
           }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+        }
+      ],
+      "returns": "{ status: 'done' | 'guard_required' | 'error', canApprove?: boolean, codeType?: 'email' | 'device' }"
     },
     {
       "channel": "steamStartQR",
@@ -7025,20 +6973,17 @@
     {
       "channel": "steamSubmitGuard",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "code",
+          "type": "string",
+          "maxLength": 16,
+          "maxLengthUnit": "utf16",
+          "secret": true
+        }
+      ],
+      "returns": "{ status: 'done', username?: string } | { status: 'error', reason: 'wrongCode' | 'failed' | 'expired' }"
     },
     {
       "channel": "steamgriddb.getGrids",

@@ -254,10 +254,12 @@ export class SteamUser {
    * other key ever added to this shared store (see stores.ts).
    * It also restores the locked auth-trigger state (quick 261112-7wv).
    * clearToken() may be an async RPC round-trip to Rust in the sidecar build,
-   * so this method is async; addListener('logoutSteam', ...) in main.ts
+   * so this method is async; the `logoutSteam` send listener in main.ts
    * awaits it inside its own async wrapper, matching this file's existing
-   * fire-and-forget IPC convention (e.g. addListener('quit', async () =>
-   * handleExit())) — never a floating promise.
+   * fire-and-forget IPC convention (e.g. the `quit` listener's async
+   * handleExit()) — never a floating promise. Since Phase 90 (90-15) the
+   * renderer's `logoutSteam` is answered by the Rust `steamsvc` slice; this
+   * method stays for the TypeScript callers until 90-17.
    */
   async logout(): Promise<void> {
     // 54-REVIEW WR-07: a logon already in flight must not open a session for the account being

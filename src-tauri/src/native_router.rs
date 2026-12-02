@@ -136,6 +136,8 @@ pub(crate) enum SendPayload {
     /// `copySystemInfoToClipboard` (88.1-10): no argument; the `info` slice worker reads the cached
     /// system information, formats it and writes the clipboard.
     CopySystemInfo,
+    /// `logoutSteam` (90-15): no argument; the `steamsvc` slice worker starts the services' sign-out.
+    SteamLogout,
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -383,9 +385,9 @@ pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 pub(crate) const HUMBLE_SLICE: &str = "humble";
 
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
-/// `nativeChannels.json` (Phase 90, 90-15): the handlers drive the installed `gamelib-steamsvc` services on the
-/// async runtime (never `block_on`, P-06). It holds invoke channels only until the `logoutSteam` send joins it.
-#[cfg_attr(not(test), allow(dead_code))]
+/// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
+/// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
+/// waits for the earlier one).
 pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 
 /// Run one queued send on its slice worker: the channel picks the handler.
@@ -425,6 +427,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             info_dispatch::copy_system_info_to_clipboard();
             Ok(())
         }
+        ("logoutSteam", SendPayload::SteamLogout) => steamsvc_dispatch::steam_logout(),
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -591,6 +594,32 @@ impl NativeRouter {
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
         invoke.insert("steamPollQR", steamsvc_dispatch::steam_poll_qr);
+        // The credential and SteamGuard sign-in, the identity and synced-at reads, the key redeem and the guided
+        // client install, run by the same slice. The sidecar no longer registers any of them (one owner, D-06).
+        invoke.insert(
+            "steamPollCredential",
+            steamsvc_dispatch::steam_poll_credential,
+        );
+        invoke.insert(
+            "steamStartCredentials",
+            steamsvc_dispatch::steam_start_credentials,
+        );
+        invoke.insert("steamSubmitGuard", steamsvc_dispatch::steam_submit_guard);
+        invoke.insert("getSteamUserInfo", steamsvc_dispatch::get_steam_user_info);
+        invoke.insert(
+            "checkSteamInstalled",
+            steamsvc_dispatch::check_steam_installed,
+        );
+        invoke.insert("getSteamSyncedAt", steamsvc_dispatch::get_steam_synced_at);
+        invoke.insert("redeemSteamKey", steamsvc_dispatch::redeem_steam_key);
+        invoke.insert(
+            "steamClientSetupStart",
+            steamsvc_dispatch::steam_client_setup_start,
+        );
+        invoke.insert(
+            "steamClientSetupRecheck",
+            steamsvc_dispatch::steam_client_setup_recheck,
+        );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -645,8 +674,30 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 90 (90-15, G-30-01): "Sign out" is a send of the `steamsvc` slice (the renderer fires it and awaits
+        // nothing), never an invoke: it takes no argument and is queued behind an earlier sign-out; the worker
+        // starts the services' sign-out on the async runtime. The sidecar no longer registers it (one owner).
+        send.insert(
+            "logoutSteam",
+            SendRoute {
+                slice: STEAMSVC_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::SteamLogout)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
-        for slice in [APP_SHELL_SLICE, LOGGER_SLICE, STORE_SLICE, INFO_SLICE] {
+        for slice in [
+            APP_SHELL_SLICE,
+            LOGGER_SLICE,
+            STORE_SLICE,
+            INFO_SLICE,
+            STEAMSVC_SLICE,
+        ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
                 slice,
@@ -1111,15 +1162,41 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == STEAMSVC_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        assert!(steamsvc.contains(&"steamStartQR"), "{steamsvc:?}");
-        assert!(steamsvc.contains(&"steamPollQR"), "{steamsvc:?}");
+        for name in [
+            "steamStartQR",
+            "steamPollQR",
+            "steamPollCredential",
+            "steamStartCredentials",
+            "steamSubmitGuard",
+            "getSteamUserInfo",
+            "checkSteamInstalled",
+            "getSteamSyncedAt",
+            "redeemSteamKey",
+            "steamClientSetupStart",
+            "steamClientSetupRecheck",
+            "logoutSteam",
+        ] {
+            assert!(steamsvc.contains(&name), "{name}: {steamsvc:?}");
+        }
+        assert_eq!(steamsvc.len(), 12, "{steamsvc:?}");
         for name in steamsvc {
+            // The steamsvc slice is invoke-only but for one send, the sign-out (G-30-01), which is why it has a
+            // send queue.
+            if name == "logoutSteam" {
+                assert_eq!(m["channels"][name]["kind"], "send", "{name}");
+                assert!(router.send_validator(name).is_some(), "{name}");
+                // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
+                assert!(router.invoke_handler(name).is_none(), "{name}");
+                continue;
+            }
             assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
             assert!(
                 router.invoke_handler(name).is_some(),
                 "{name} has no handler"
             );
+            assert!(router.send_validator(name).is_none(), "{name}");
         }
+        assert!(router.queues.contains_key(STEAMSVC_SLICE));
     }
 
     #[test]

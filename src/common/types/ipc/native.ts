@@ -19,6 +19,7 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
+import type { RedeemKeyResult, SteamUserData } from '../steam'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
@@ -262,6 +263,54 @@ export interface NativeAsync {
     /** Set only when Steam rotated the QR challenge: the window redraws the code from it. */
     challengeUrl?: string
   }>
+  // Phase 90 (90-15, SC1, D-06): the rest of the Steam sign-in, redeem, identity and client-setup channels,
+  // answered by the same Rust `steamsvc` slice over `gamelib-steamsvc`. Each payload is the one its golden
+  // recorded from the TypeScript, so the renderer is unchanged. The Rust decode is the schema: `username` is 1
+  // to 64 UTF-16 units and `password` 1 to 1024 (both secrets, never logged), a guard code 1 to 16, a product
+  // key 1 to 64, an appId 1 to 64; an unknown key or any other shape rejects with the invalid-args marker.
+  steamPollCredential: () => Promise<{
+    status: 'done' | 'waiting' | 'error'
+    username?: string
+  }>
+  steamStartCredentials: (credentials: {
+    username: string
+    password: string
+  }) => Promise<{
+    status: 'done' | 'guard_required' | 'error'
+    /** Steam lets the user approve this sign-in in the Steam Mobile app (or by email) instead of typing a code. */
+    canApprove?: boolean
+    /** Which kind of typed code Steam accepts, when it accepts one. */
+    codeType?: 'email' | 'device'
+  }>
+  /**
+   * `reason` on an error (C2/WR-02): `wrongCode` and `failed` leave the flow waiting for another
+   * code; `expired` means it is gone and the sign-in has to start again.
+   */
+  steamSubmitGuard: (
+    code: string
+  ) => Promise<
+    | { status: 'done'; username?: string }
+    | { status: 'error'; reason: 'wrongCode' | 'failed' | 'expired' }
+  >
+  // The product-key redeem: `{ store: 'steam', key }`, strict. The key goes to the redeem and nowhere else.
+  redeemSteamKey: (payload: {
+    store: 'steam'
+    key: string
+  }) => Promise<RedeemKeyResult>
+  // The stored Steam `userData`, or `null` for a signed-out profile (the TypeScript's `undefined`, D-03).
+  getSteamUserInfo: () => Promise<SteamUserData | null>
+  checkSteamInstalled: () => Promise<boolean>
+  // The library owner's last Refresh stamp (ms), or `null` when there is none.
+  getSteamSyncedAt: () => Promise<number | null>
+  steamClientSetupStart: () => Promise<{
+    status: 'started' | 'link-opened' | 'error'
+    error?: string
+  }>
+  steamClientSetupRecheck: (appId: string) => Promise<{
+    status: 'ready' | 'needs-install' | 'needs-launch'
+    ready: boolean
+    error?: string
+  }>
 }
 
 export interface NativeSync {
@@ -278,4 +327,7 @@ export interface NativeSync {
   // the same cached information as `getSystemInfo`, formats it as text and writes it to the clipboard. It
   // takes no argument; a failure is logged as fixed text and the send never rejects.
   copySystemInfoToClipboard: () => void
+  // Phase 90 (90-15, G-30-01): "Sign out of Steam", a send of the Rust `steamsvc` slice: no argument, queued behind
+  // an earlier sign-out, started on the async runtime. It awaits nothing and never rejects.
+  logoutSteam: () => void
 }

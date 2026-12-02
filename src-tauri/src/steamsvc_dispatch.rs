@@ -26,8 +26,10 @@ use gamelib_steamsvc::cm::SteamCmPort;
 use gamelib_steamsvc::ports::{
     ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange, SignInSink, SpawnPort,
 };
+use gamelib_steamsvc::redeem::{redeem, RedeemPayload};
 use gamelib_steamsvc::refresh::{RefreshCall, RefreshHost};
 use gamelib_steamsvc::services::{self, ClientConfig, Services, ServicesConfig};
+use gamelib_steamsvc::signin::CredentialArgs;
 use gamelib_steamsvc::trigger::SteamAuthTrigger;
 use gamelib_store::host::{Store, StoreHost};
 use gamelib_store::json::Json;
@@ -934,6 +936,247 @@ pub(crate) fn steam_poll_qr(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFut
         shell_eprintln!("[shell] steamPollQR: {}", reply.status.as_str());
         Ok(reply.to_wire())
     })
+}
+
+/// The one positional argument of a channel that takes exactly one, or the refusal zod's tuple gave: a missing one
+/// is `invalid_type` at `0`, a second one `too_big` on the arguments.
+fn one_arg<'a>(channel: &str, args: &'a [Value]) -> Result<&'a Value, String> {
+    match args {
+        [one] => Ok(one),
+        [] => Err(invalid_args(channel, &["0"], &["invalid_type"])),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    }
+}
+
+/// zod's issue code for a non-empty string of at most `max` UTF-16 units, or `None` when it fits.
+fn bound_code(text: &str, max: usize) -> Option<&'static str> {
+    match text.encode_utf16().count() {
+        0 => Some("too_small"),
+        n if n > max => Some("too_big"),
+        _ => None,
+    }
+}
+
+/// A single non-empty text argument of at most `max` UTF-16 units. A refusal names the path and a zod code, never
+/// the value (T-90-46).
+fn text_arg(channel: &str, args: &[Value], max: usize) -> Result<String, String> {
+    match one_arg(channel, args)? {
+        Value::String(text) => match bound_code(text, max) {
+            None => Ok(text.clone()),
+            Some(code) => Err(invalid_args(channel, &["0"], &[code])),
+        },
+        _ => Err(invalid_args(channel, &["0"], &["invalid_type"])),
+    }
+}
+
+/// `steamStartCredentials`'s argument: `{ username: 1..64, password: 1..1024 }`, strict. Both fields are secrets:
+/// `Debug` prints neither (T-90-46).
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialsArgs {
+    username: String,
+    password: String,
+}
+
+impl std::fmt::Debug for CredentialsArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CredentialsArgs { username: .., password: .. }")
+    }
+}
+
+const USERNAME_MAX: usize = 64;
+const PASSWORD_MAX: usize = 1024;
+/// The longest guard code, appId and product key the wire accepts.
+const GUARD_CODE_MAX: usize = 16;
+const APP_ID_MAX: usize = 64;
+
+fn decode_credentials(args: &[Value]) -> Result<CredentialsArgs, String> {
+    const CHANNEL: &str = "steamStartCredentials";
+    let first = one_arg(CHANNEL, args)?;
+    let Some(object) = first.as_object() else {
+        return Err(invalid_args(CHANNEL, &["0"], &["invalid_type"]));
+    };
+    let mut paths: Vec<&str> = Vec::new();
+    let mut codes: Vec<&str> = Vec::new();
+    for (name, path, max) in [
+        ("username", "0.username", USERNAME_MAX),
+        ("password", "0.password", PASSWORD_MAX),
+    ] {
+        let code = match object.get(name) {
+            Some(Value::String(text)) => bound_code(text, max),
+            _ => Some("invalid_type"),
+        };
+        if let Some(code) = code {
+            paths.push(path);
+            codes.push(code);
+        }
+    }
+    if object
+        .keys()
+        .any(|key| key != "username" && key != "password")
+    {
+        paths.push("0");
+        codes.push("unrecognized_keys");
+    }
+    if !paths.is_empty() {
+        return Err(invalid_args(CHANNEL, &paths, &codes));
+    }
+    serde_json::from_value(first.clone())
+        .map_err(|_| invalid_args(CHANNEL, &["0"], &["invalid_type"]))
+}
+
+/// `steamSubmitGuard`'s argument: a SteamGuard code of 1..16 units. It is a secret: `Debug` prints nothing of it.
+struct GuardCodeArg(String);
+
+impl std::fmt::Debug for GuardCodeArg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GuardCodeArg(..)")
+    }
+}
+
+fn decode_guard_code(args: &[Value]) -> Result<GuardCodeArg, String> {
+    text_arg("steamSubmitGuard", args, GUARD_CODE_MAX).map(GuardCodeArg)
+}
+
+/// `redeemSteamKey`'s argument: the crate's inbound schema (`{ store: 'steam', key: 1..64 }`, strict), whose `Debug`
+/// redacts the key. A refusal carries zod's paths and codes, never a value.
+fn decode_redeem(args: &[Value]) -> Result<RedeemPayload, String> {
+    const CHANNEL: &str = "redeemSteamKey";
+    let first = one_arg(CHANNEL, args)?;
+    RedeemPayload::validate(first)
+        .map_err(|rejection| invalid_args(CHANNEL, rejection.paths(), rejection.codes()))
+}
+
+/// The native `steamPollCredential` handler: the window's poll of the credential flow.
+pub(crate) fn steam_poll_credential(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("steamPollCredential", &args)?;
+        let svc = installed()?;
+        let reply = svc.sign_in.poll_credentials().await;
+        shell_eprintln!("[shell] steamPollCredential: {}", reply.status.as_str());
+        Ok(reply.to_wire())
+    })
+}
+
+/// The native `steamStartCredentials` handler. The account name and password reach the sign-in and nothing else:
+/// no log line, no error text carries either (T-90-46).
+pub(crate) fn steam_start_credentials(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let credentials = decode_credentials(&args)?;
+        drop(args);
+        let svc = installed()?;
+        let reply = svc
+            .sign_in
+            .start_credentials(CredentialArgs {
+                account_name: credentials.username,
+                password: credentials.password,
+            })
+            .await;
+        shell_eprintln!("[shell] steamStartCredentials: {}", reply.status.as_str());
+        Ok(reply.to_wire())
+    })
+}
+
+/// The native `steamSubmitGuard` handler.
+pub(crate) fn steam_submit_guard(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let code = decode_guard_code(&args)?;
+        drop(args);
+        let svc = installed()?;
+        let reply = svc
+            .sign_in
+            .submit_guard(gamelib_steamsvc::signin::GuardArgs { code: code.0 })
+            .await;
+        let outcome = match &reply {
+            gamelib_steamsvc::signin::GuardReply::Done { .. } => "done",
+            gamelib_steamsvc::signin::GuardReply::Error { reason } => reason.as_str(),
+        };
+        shell_eprintln!("[shell] steamSubmitGuard: {outcome}");
+        Ok(reply.to_wire())
+    })
+}
+
+/// The native `getSteamUserInfo` handler: the stored `userData`, or `null` for a signed-out profile (the TypeScript's
+/// `undefined`, which the wire carried as no value).
+pub(crate) fn get_steam_user_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("getSteamUserInfo", &args)?;
+        let svc = installed()?;
+        Ok(svc
+            .config
+            .get("userData")
+            .map_or(Value::Null, |data| data.to_value()))
+    })
+}
+
+/// The native `checkSteamInstalled` handler: whether a Steam client is installed.
+pub(crate) fn check_steam_installed(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("checkSteamInstalled", &args)?;
+        let svc = installed()?;
+        Ok(Value::Bool(svc.client_setup.is_steam_client_installed()))
+    })
+}
+
+/// The native `getSteamSyncedAt` handler: the library owner's last Refresh stamp, or `null` when there is none (or
+/// no owner yet).
+pub(crate) fn get_steam_synced_at(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("getSteamSyncedAt", &args)?;
+        Ok(OwnerPort::synced_at(&ShellOwnerPort).map_or(Value::Null, Value::from))
+    })
+}
+
+/// The native `redeemSteamKey` handler. The key goes to the redeem and nowhere else (T-90-46); the log line is the
+/// outcome word.
+pub(crate) fn redeem_steam_key(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let payload = decode_redeem(&args)?;
+        drop(args);
+        let svc = installed()?;
+        let reply = redeem(&svc.policy, &*svc.cm, payload).await;
+        shell_eprintln!("[shell] redeemSteamKey: {}", reply.outcome.as_str());
+        Ok(reply.to_wire())
+    })
+}
+
+/// The native `steamClientSetupStart` handler: the guided Steam-client install.
+pub(crate) fn steam_client_setup_start(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("steamClientSetupStart", &args)?;
+        let svc = installed()?;
+        let reply = svc.client_setup.start_guided_client_install().await;
+        shell_eprintln!("[shell] steamClientSetupStart: {}", reply.status);
+        Ok(reply.to_wire())
+    })
+}
+
+/// The native `steamClientSetupRecheck` handler: whether the native Steam client is ready for one app.
+pub(crate) fn steam_client_setup_recheck(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let app_id = text_arg("steamClientSetupRecheck", &args, APP_ID_MAX)?;
+        let svc = installed()?;
+        let reply = svc.ensure_client_ready(&app_id);
+        shell_eprintln!("[shell] steamClientSetupRecheck: {}", reply.status);
+        Ok(reply.to_wire())
+    })
+}
+
+/// The `logoutSteam` send's job, run on the `steamsvc` slice worker (G-30-01: a send, never an invoke). The sign-out
+/// is spawned onto the async runtime and holds a shutdown registrant while it runs, so this returns at once. A
+/// failure is logged by kind only: no services installed, or the spawned task ending abnormally.
+pub(crate) fn steam_logout() -> Result<(), String> {
+    let svc = installed()?;
+    let task =
+        tauri::async_runtime::spawn(async move { svc.sign_in.sign_out_until_shutdown().await });
+    tauri::async_runtime::spawn(async move {
+        match task.await {
+            Ok(true) => shell_eprintln!("[shell] logoutSteam: done"),
+            Ok(false) => shell_eprintln!("[shell] logoutSteam: cut short by shutdown"),
+            Err(_) => shell_eprintln!("[shell] logoutSteam failed: task-ended"),
+        }
+    });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1866,6 +2109,336 @@ mod tests {
             call(steam_start_qr, vec![]),
             Ok(json!({ "status": "error" }))
         );
+        services::reset_for_test();
+    }
+
+    /// A seed that is signed in as a synthetic account.
+    fn signed_in_seed() -> Value {
+        json!({
+            "isLoggedIn": true,
+            "userData": { "username": "synthetic-user", "steamId": "76561190000000001" },
+            "__internal__": { "gamelib": { "schemaVersion": 1 } }
+        })
+    }
+
+    /// Every renderer-facing steamsvc invoke handler with a valid argument list.
+    fn every_invoke_handler() -> Vec<(&'static str, InvokeHandler, Vec<Value>)> {
+        vec![
+            ("steamStartQR", steam_start_qr, vec![]),
+            ("steamPollQR", steam_poll_qr, vec![]),
+            ("steamPollCredential", steam_poll_credential, vec![]),
+            (
+                "steamStartCredentials",
+                steam_start_credentials,
+                vec![json!({ "username": "gabe", "password": "hunter2" })],
+            ),
+            ("steamSubmitGuard", steam_submit_guard, vec![json!("AB12C")]),
+            ("getSteamUserInfo", get_steam_user_info, vec![]),
+            ("checkSteamInstalled", check_steam_installed, vec![]),
+            (
+                "redeemSteamKey",
+                redeem_steam_key,
+                vec![json!({ "store": "steam", "key": "AAAAA-BBBBB-CCCCC" })],
+            ),
+            ("steamClientSetupStart", steam_client_setup_start, vec![]),
+            (
+                "steamClientSetupRecheck",
+                steam_client_setup_recheck,
+                vec![json!("570")],
+            ),
+        ]
+    }
+
+    #[test]
+    fn every_renderer_channel_is_not_ready_before_the_install_and_never_a_fallback() {
+        let _turn = slot_turn();
+        for (channel, handler, args) in every_invoke_handler() {
+            assert_eq!(
+                call(handler, args),
+                Err("steamsvc:not-ready".to_string()),
+                "{channel}"
+            );
+        }
+        assert_eq!(steam_logout(), Err("steamsvc:not-ready".to_string()));
+    }
+
+    #[test]
+    fn the_secret_bearing_args_never_print_their_secrets() {
+        let credentials = decode_credentials(&[json!({
+            "username": "SENTINEL-ACCOUNT-7f3a",
+            "password": "SENTINEL-PASSWORD-7f3a"
+        })])
+        .expect("a valid credentials argument");
+        let guard = decode_guard_code(&[json!("SENTINEL-GUARD")]).expect("a valid guard code");
+        let redeem = decode_redeem(&[json!({ "store": "steam", "key": "SENTINEL-KEY-7f3a" })])
+            .expect("a valid redeem payload");
+        for text in [
+            format!("{credentials:?} {guard:?} {redeem:?}"),
+            format!("{credentials:#?} {guard:#?} {redeem:#?}"),
+        ] {
+            assert!(!text.contains("SENTINEL"), "{text}");
+            assert!(!text.contains("7f3a"), "{text}");
+        }
+        // The redeem payload's own redaction names what it hid.
+        assert!(format!("{redeem:?}").contains("redacted"));
+    }
+
+    #[test]
+    fn the_credentials_argument_is_strict_and_bounded() {
+        let ok = |v: Value| decode_credentials(&[v]).is_ok();
+        assert!(ok(json!({ "username": "gabe", "password": "hunter2" })));
+        assert!(ok(
+            json!({ "username": "u".repeat(64), "password": "p".repeat(1024) })
+        ));
+        assert!(!ok(json!({ "username": "u".repeat(65), "password": "p" })));
+        assert!(!ok(
+            json!({ "username": "u", "password": "p".repeat(1025) })
+        ));
+        assert!(!ok(json!({ "username": "", "password": "p" })));
+        assert!(!ok(json!({ "username": "u", "password": "" })));
+        assert!(!ok(json!({ "username": "u" })));
+        assert!(!ok(json!({ "username": 1, "password": "p" })));
+        assert!(!ok(json!({ "username": "u", "password": "p", "extra": 1 })));
+        assert!(!ok(json!("gabe")));
+        assert!(decode_credentials(&[]).is_err());
+        assert!(
+            decode_credentials(&[json!({ "username": "u", "password": "p" }), json!(1)]).is_err()
+        );
+        // The bound counts UTF-16 units as zod does: 33 astral characters are 66 units.
+        assert!(!ok(
+            json!({ "username": "\u{1F600}".repeat(33), "password": "p" })
+        ));
+        assert!(ok(
+            json!({ "username": "\u{1F600}".repeat(32), "password": "p" })
+        ));
+    }
+
+    #[test]
+    fn the_guard_code_app_id_and_key_arguments_are_bounded_text() {
+        assert!(decode_guard_code(&[json!("AB12C")]).is_ok());
+        assert!(decode_guard_code(&[json!("X".repeat(16))]).is_ok());
+        assert!(decode_guard_code(&[json!("X".repeat(17))]).is_err());
+        assert!(decode_guard_code(&[json!("")]).is_err());
+        assert!(decode_guard_code(&[json!(12345)]).is_err());
+        assert!(decode_guard_code(&[]).is_err());
+        assert!(decode_guard_code(&[json!("AB12C"), json!("extra")]).is_err());
+        assert!(text_arg("steamClientSetupRecheck", &[json!("570")], APP_ID_MAX).is_ok());
+        assert!(text_arg(
+            "steamClientSetupRecheck",
+            &[json!("a".repeat(65))],
+            APP_ID_MAX
+        )
+        .is_err());
+        assert!(decode_redeem(&[json!({ "store": "steam", "key": "k".repeat(64) })]).is_ok());
+        assert!(decode_redeem(&[json!({ "store": "steam", "key": "k".repeat(65) })]).is_err());
+        assert!(decode_redeem(&[json!({ "store": "gog", "key": "k" })]).is_err());
+        assert!(decode_redeem(&[json!({ "store": "steam", "key": 1 })]).is_err());
+        assert!(decode_redeem(&[json!({ "store": "steam", "key": "" })]).is_err());
+        assert!(decode_redeem(&[json!({ "store": "steam", "key": "k", "extra": 1 })]).is_err());
+        assert!(decode_redeem(&[Value::Null]).is_err());
+        assert!(decode_redeem(&[]).is_err());
+    }
+
+    #[test]
+    fn a_refused_secret_argument_names_its_path_and_code_and_never_its_value() {
+        let _turn = slot_turn();
+        let secret = "SENTINEL-CREDENTIAL-7f3a";
+        let bad: Vec<(&str, InvokeHandler, Vec<Value>)> = vec![
+            (
+                "steamStartCredentials",
+                steam_start_credentials,
+                vec![json!({ "username": "gabe", "password": secret, secret: 1 })],
+            ),
+            (
+                "steamStartCredentials",
+                steam_start_credentials,
+                vec![json!({ "username": 1, "password": secret })],
+            ),
+            (
+                "steamStartCredentials",
+                steam_start_credentials,
+                vec![json!(secret)],
+            ),
+            (
+                "steamSubmitGuard",
+                steam_submit_guard,
+                vec![json!({ "code": secret })],
+            ),
+            (
+                "steamSubmitGuard",
+                steam_submit_guard,
+                vec![json!(secret.repeat(2))],
+            ),
+            (
+                "redeemSteamKey",
+                redeem_steam_key,
+                vec![json!({ "store": "steam", "key": secret.repeat(4) })],
+            ),
+            (
+                "redeemSteamKey",
+                redeem_steam_key,
+                vec![json!({ "store": secret, "key": secret })],
+            ),
+        ];
+        for (channel, handler, args) in bad {
+            let err = call(handler, args).expect_err("a bad argument is refused");
+            assert!(!err.contains(secret), "{channel}: {err}");
+            assert!(!err.contains("7f3a"), "{channel}: {err}");
+            let tail = refusal(&err);
+            assert_eq!(tail["code"], crate::ipc_contract::IPC_INVALID_ARGS);
+            assert_eq!(tail["channel"], channel);
+        }
+    }
+
+    #[test]
+    fn a_bad_argument_is_refused_whether_or_not_the_services_are_installed() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-args-");
+        let cases: Vec<(InvokeHandler, Vec<Value>)> = vec![
+            (steam_poll_credential, vec![json!({})]),
+            (steam_start_credentials, vec![json!({ "username": "gabe" })]),
+            (steam_submit_guard, vec![json!("")]),
+            (get_steam_user_info, vec![json!("x")]),
+            (check_steam_installed, vec![json!(1)]),
+            (get_steam_synced_at, vec![json!(1)]),
+            (
+                redeem_steam_key,
+                vec![json!({ "store": "gog", "key": "k" })],
+            ),
+            (steam_client_setup_start, vec![json!("x")]),
+            (steam_client_setup_recheck, vec![json!(570)]),
+        ];
+        for installed in [false, true] {
+            if installed {
+                services::install_for_test(fake_services(&home, None));
+            }
+            for (handler, args) in cases.clone() {
+                let err = call(handler, args).expect_err("refused");
+                assert!(
+                    err.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                    "{err}"
+                );
+            }
+        }
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn the_credential_and_guard_channels_answer_the_payloads_their_goldens_recorded() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-cred-");
+        services::install_for_test(fake_services(&home, None));
+        // golden/signin_credentials: a poll before any attempt waits; a CM that refuses the start is an error; a
+        // guard code with no live flow is expired.
+        assert_eq!(
+            call(steam_poll_credential, vec![]),
+            Ok(json!({ "status": "waiting" }))
+        );
+        assert_eq!(
+            call(
+                steam_start_credentials,
+                vec![json!({ "username": "gabe", "password": "hunter2" })]
+            ),
+            Ok(json!({ "status": "error" }))
+        );
+        assert_eq!(
+            call(steam_submit_guard, vec![json!("AB12C")]),
+            Ok(json!({ "status": "error", "reason": "expired" }))
+        );
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn the_identity_and_install_reads_answer_what_the_typescript_did() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-ident-");
+        // A signed-out profile has no userData: null, where the TypeScript answered undefined.
+        services::install_for_test(fake_services(&home, None));
+        assert_eq!(call(get_steam_user_info, vec![]), Ok(Value::Null));
+        let svc = services::current().expect("installed");
+        assert_eq!(
+            call(check_steam_installed, vec![]),
+            Ok(Value::Bool(svc.client_setup.is_steam_client_installed()))
+        );
+        drop(svc);
+        services::reset_for_test();
+
+        let home = FakeHome::new("gamelib-steamsvc-ident-");
+        services::install_for_test(fake_services(&home, Some(&signed_in_seed())));
+        assert_eq!(
+            call(get_steam_user_info, vec![]),
+            Ok(json!({ "username": "synthetic-user", "steamId": "76561190000000001" }))
+        );
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn the_synced_at_read_is_the_owners_stamp_or_null() {
+        let _turn = slot_turn();
+        let answer = call(get_steam_synced_at, vec![]).expect("a read never fails");
+        let expected = OwnerPort::synced_at(&ShellOwnerPort).map_or(Value::Null, Value::from);
+        assert_eq!(answer, expected);
+        assert!(answer.is_null() || answer.is_u64(), "{answer}");
+    }
+
+    #[test]
+    fn the_redeem_boundary_and_a_refused_session_answer_the_recorded_payloads() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-redeem-");
+        services::install_for_test(fake_services(&home, None));
+        // golden/redeem--not-connected: no session can be leased, so the redeem never leaves and the answer is the
+        // generic error with the not-connected copy. The key is in no part of the answer.
+        let answer = call(
+            redeem_steam_key,
+            vec![json!({ "store": "steam", "key": "AAAAA-BBBBB-CCCCC" })],
+        )
+        .expect("a valid payload is answered");
+        assert_eq!(
+            answer,
+            json!({ "store": "steam", "outcome": "error", "message": "not-connected" })
+        );
+        assert!(!answer.to_string().contains("AAAAA"));
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn the_client_setup_channels_answer_the_recorded_payloads() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-client-");
+        services::install_for_test(fake_services(&home, None));
+        // golden/client_setup: a non-numeric appId is refused before any probe; the Linux guided install opens the
+        // download page, and a spawner that cannot is the recorded error.
+        assert_eq!(
+            call(steam_client_setup_recheck, vec![json!("abc")]),
+            Ok(json!({
+                "status": "needs-install",
+                "ready": false,
+                "error": "Invalid appId: \"abc\""
+            }))
+        );
+        let start = call(steam_client_setup_start, vec![]).expect("answered");
+        assert_eq!(start["status"], "error");
+        assert!(start["error"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("Failed to open ")));
+        services::reset_for_test();
+    }
+
+    #[test]
+    fn logout_steam_starts_the_sign_out_and_clears_the_stored_account() {
+        let _turn = slot_turn();
+        let home = FakeHome::new("gamelib-steamsvc-logout-");
+        let svc = fake_services(&home, Some(&signed_in_seed()));
+        services::install_for_test(Arc::clone(&svc));
+        assert!(svc.config.get("isLoggedIn").is_some());
+        assert_eq!(steam_logout(), Ok(()));
+        // The sign-out runs on the async runtime: wait for it to clear the stored account.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while svc.config.get("isLoggedIn").is_some() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(svc.config.get("isLoggedIn").is_none());
+        assert!(svc.config.get("userData").is_none());
         services::reset_for_test();
     }
 }

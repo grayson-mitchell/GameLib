@@ -170,8 +170,10 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // moved to the store-agnostic engine domain
   // Quick 261116-vt7 (2026-11-16): invoke 24 -> 22 -- steamGoOfflineRetry and steamGoOfflineCancel deleted with the dead guided Go Offline dialog chain
   // Quick 261120-pp4 (2026-11-20): invoke 22 -> 20 -- the bridge friend-list and invite channels deleted with the custom invite picker
-  // Phase 90 (90-15): invoke 20 -> 18 -- steamStartQR and steamPollQR went native (the `steamsvc` slice).
-  'steamAuthFlowRegistration.ts': { invoke: 18, send: 1 },
+  // Phase 90 (90-15): invoke 20 -> 9, send 1 -> 0 -- twelve Steam channels went native (the `steamsvc` slice): eleven
+  // invokes (the QR, credential, guard, identity, installed, synced-at, redeem and client-setup channels) and the
+  // `logoutSteam` send.
+  'steamAuthFlowRegistration.ts': { invoke: 9, send: 0 },
   // Quick 260908-ci2 (2026-09-08): send 0 -> 1 -- `shellWindowFocused`, restoring the
   // install-badge reconciliation trigger dropped in the Electron to Tauri cutover
   // (`mainWindow.on('focus', ...)`, `main.ts:272-274`, deleted in `5643c7583`). Shell-originated

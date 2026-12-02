@@ -75,27 +75,17 @@ const MULTI_REGISTRATION: Record<string, { files: string[]; reason: string }> =
       reason:
         'language.ts only quotes the old main.ts addListener in its header; the live ipc.on is in appShellFlowRegistration.ts'
     },
-    logoutSteam: {
-      files: [
-        'sidecar/steamAuthFlowRegistration.ts',
-        'storeManagers/steam/user.ts'
-      ],
-      reason:
-        'steam/user.ts only quotes addListener(logoutSteam) in a comment; the live ipc.on is in steamAuthFlowRegistration.ts'
-    },
     openDialog: {
       files: ['sidecar/dialogFlowRegistration.ts', 'utils/openDialog.ts'],
       reason:
         'utils/openDialog.ts only quotes the old main.ts addHandler in its header; the live registration is dialogFlowRegistration.ts'
     },
+    // 90-15: steam/user.ts's comment no longer quotes addListener(logoutSteam) or addListener(quit), so the
+    // `logoutSteam` entry (its live ipc.on went native) and steam/user.ts's share of `quit` are gone.
     quit: {
-      files: [
-        'i18nFallback.ts',
-        'sidecar/appShellFlowRegistration.ts',
-        'storeManagers/steam/user.ts'
-      ],
+      files: ['i18nFallback.ts', 'sidecar/appShellFlowRegistration.ts'],
       reason:
-        'i18nFallback.ts and steam/user.ts only quote ipcMain.on/addListener(quit) in comments; the live ipc.on is in appShellFlowRegistration.ts'
+        'i18nFallback.ts only quotes ipcMain.on/addListener(quit) in a comment; the live ipc.on is in appShellFlowRegistration.ts'
     },
     setGameMetadataOverride: {
       files: [

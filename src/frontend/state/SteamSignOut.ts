@@ -96,7 +96,7 @@ const STEAM_SIGN_OUT_DEFAULT_INTERVAL_MS = 150
  * `node`-environment frontend jest project (see the module docstring above).
  */
 export async function waitForSteamSignedOut(
-  getSteamUserInfo: () => Promise<SteamUserData | undefined>,
+  getSteamUserInfo: () => Promise<SteamUserData | null | undefined>,
   {
     maxAttempts = STEAM_SIGN_OUT_DEFAULT_MAX_ATTEMPTS,
     intervalMs = STEAM_SIGN_OUT_DEFAULT_INTERVAL_MS,
@@ -131,7 +131,7 @@ export async function waitForSteamSignedOut(
 // is no external consumer, so the export served no purpose).
 interface PerformSteamLogoutDeps {
   logoutSteam: () => void
-  getSteamUserInfo: () => Promise<SteamUserData | undefined>
+  getSteamUserInfo: () => Promise<SteamUserData | null | undefined>
   /** Called exactly once, only after sign-out is confirmed. */
   onSignedOut: () => void
   /** Called exactly once, only if the poll window is exhausted without confirmation. */

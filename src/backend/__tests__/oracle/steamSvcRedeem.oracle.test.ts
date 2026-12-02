@@ -19,38 +19,26 @@
  * handler runs) and, where the handler would still see the payload, the handler itself, which carries
  * its own check (`invalid-request`).
  *
+ * RETIRED (90-15): `redeemSteamKey` is a native Rust channel and its sidecar registration is gone, so the
+ * TypeScript run of every case is retired through `retiredCases` (there is no handler left to drive, and
+ * `validateInbound` no longer knows the channel). The case table below, the committed goldens and the manifest
+ * stay: `gamelib-steamsvc/tests/golden_redeem.rs` replays them against the Rust port, and
+ * `steamsvc_dispatch.rs` answers the same payloads. The runner that produced them is not kept: to re-record,
+ * restore it from the 90-04 commit.
+ *
  * `GAMELIB_WRITE_STEAMSVC_GOLDEN=1` writes the goldens (TS only, never from Rust); the default
  * compares. A wrong-looking recorded behaviour is recorded as it is and listed as a D-18 candidate
  * in the plan's SUMMARY; it is never fixed inside a golden diff.
  */
-import * as logger from 'backend/logger'
-import { SidecarKeyringTokenStore } from 'backend/sidecar/keyringTokenStore'
-import {
-  formatRejectionLog,
-  validateInbound
-} from 'backend/sidecar/ipcValidation'
-import {
-  registerSteamAuthFlows,
-  type SteamAuthFlowDeps
-} from 'backend/sidecar/steamAuthFlowRegistration'
 import {
   assertManifest,
   expectEmptyCasesToFail,
-  recordStep,
   retiredCases,
-  seedSteamConfig,
   steamSvcGoldenMode,
   syncManifest,
-  withSteamSvcOracleProfile,
-  writeOrCompareGolden,
   type GateTag,
-  type GoldenCase,
-  type GoldenStep,
   type SteamSvcOracleProfile
 } from 'backend/testUtils/steamServicesOracle/harness'
-import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
-import { createTestSteamUser } from 'backend/testUtils/testSteamUser'
-import { createTestTokenStoreSlot } from 'backend/testUtils/testTokenStore'
 
 const FAMILY = 'redeem'
 const MODE = steamSvcGoldenMode()
@@ -72,14 +60,9 @@ class Rejects {
   constructor(readonly error: Error) {}
 }
 
-/** Lets fire-and-forget Rust calls (a lease release) settle before the step is closed. */
-const settle = (): Promise<void> => new Promise((r) => setImmediate(r))
-
 // ---------------------------------------------------------------------------------------------
 // The case model
 // ---------------------------------------------------------------------------------------------
-
-type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>
 
 interface Ctx {
   p: SteamSvcOracleProfile
@@ -344,197 +327,23 @@ function redeemCases(): RedeemCase[] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The runner
-// ---------------------------------------------------------------------------------------------
-
-const LOG_FUNCTIONS = [
-  'logDebug',
-  'logInfo',
-  'logWarning',
-  'logError',
-  'logInfoSettled',
-  'logErrorSettled',
-  'logLine'
-] as const
-
-async function runCase(c: RedeemCase): Promise<GoldenCase> {
-  return withSteamSvcOracleProfile(async (p) => {
-    const seedConfig = c.config === null ? null : seedSteamConfig(p, c.config)
-
-    // Every logger call a step makes, as one string, for the key-free check. The calls are captured,
-    // not written: the logger module is the one seam a log line leaves through.
-    let logged: string[] = []
-    const spies = LOG_FUNCTIONS.map((name) =>
-      jest.spyOn(logger, name).mockImplementation(((...args: unknown[]) => {
-        logged.push(
-          JSON.stringify(args, (_k, v: unknown) =>
-            v instanceof Error ? `${v.name}: ${v.message}` : v
-          )
-        )
-        return Promise.resolve()
-      }) as never)
-    )
-
-    try {
-      const user = createTestSteamUser({
-        stores: p.stores,
-        steamSession: createTestSteamSession(),
-        signIn: p.signIn,
-        tokenStore: createTestTokenStoreSlot(
-          new SidecarKeyringTokenStore(p.requestRustInvoke)
-        ),
-        sendFrontendMessage: (() => true) as never,
-        rustInvoke: { requestRustInvoke: p.requestRustInvoke }
-      })
-
-      // The registered handler, exactly as the sidecar boot registers it.
-      const handlers = new Map<string, Handler>()
-      registerSteamAuthFlows({
-        ipc: {
-          handle: (channel: string, handler: unknown) =>
-            void handlers.set(channel, handler as Handler),
-          on: () => undefined
-        },
-        stores: p.stores,
-        steamUser: user,
-        managers: { library: {} },
-        host: {},
-        signInProbe: p.signIn
-      } as unknown as SteamAuthFlowDeps)
-      const handler = handlers.get('redeemSteamKey')
-      if (!handler) throw new Error('redeemSteamKey was not registered')
-
-      const steps: GoldenStep[] = []
-      const queues: Array<[string, unknown[]]> = []
-      let redeemCalls = 0
-
-      /** The zod verdict the sidecar applies before a handler runs. */
-      const verdict = (payload: unknown) => {
-        const v = validateInbound('redeemSteamKey', 'invoke', [payload])
-        return v.ok
-          ? { ok: true as const }
-          : { ok: false as const, rejection: formatRejectionLog('invoke', v) }
-      }
-
-      /** Closes a step after asserting that no log line made since the last step holds the key. */
-      const closeStep = async (
-        op: string,
-        input: unknown,
-        result: Record<string, unknown>
-      ): Promise<void> => {
-        await settle()
-        if (op === 'redeemSteamKey') {
-          // Every redeem path logs a status line: an empty capture would make the check below vacuous.
-          expect({ op, captured: logged.length > 0 }).toEqual({
-            op,
-            captured: true
-          })
-        }
-        const leaked = logged.filter((line) => line.includes(KEY))
-        expect({ op, leakedLogLines: leaked.length }).toEqual({
-          op,
-          leakedLogLines: 0
-        })
-        logged = []
-        steps.push(recordStep(p, op, input, { ...result, keyFreeLogs: true }))
-      }
-
-      const ctx: Ctx = {
-        p,
-        script: (channel, replies) => {
-          const left = [...replies]
-          queues.push([channel, left])
-          p.scriptRust(channel, (): unknown => {
-            if (left.length === 0) {
-              throw new Error(`${channel} called more than scripted`)
-            }
-            if (channel === 'steamcm_redeem_key') redeemCalls++
-            const next = left.shift()
-            if (next instanceof Rejects) throw next.error
-            return next
-          })
-        },
-        async redeem(payload) {
-          const v = verdict(payload)
-          if (!v.ok) throw new Error('the case payload must pass the schema')
-          const answer = await handler(undefined, payload)
-          await closeStep('redeemSteamKey', payload, {
-            validated: true,
-            answer
-          })
-        },
-        async boundary(payload) {
-          const v = verdict(payload)
-          await closeStep('validateInbound', payload, { verdict: v })
-          // The handler carries its own check: record what it answers when the schema is bypassed.
-          const answer = await handler(undefined, payload)
-          await closeStep('redeemSteamKey.handlerOnly', payload, { answer })
-        },
-        validateOnly(payload) {
-          const v = verdict(payload)
-          expect(v.ok).toBe(false)
-          steps.push(
-            recordStep(p, 'validateInbound', payload, {
-              verdict: v,
-              keyFreeLogs: true
-            })
-          )
-        },
-        redeemCalls: () => redeemCalls,
-        assertDrained: () => {
-          for (const [channel, left] of queues) {
-            expect({ channel, unused: left.length }).toEqual({
-              channel,
-              unused: 0
-            })
-          }
-        }
-      }
-
-      await c.run(ctx)
-      // `validateOnly` never awaited a step: the same check, over everything logged since.
-      expect(logged.filter((line) => line.includes(KEY))).toEqual([])
-      return {
-        family: FAMILY,
-        case: c.id,
-        tag: c.tag,
-        platform: p.platform,
-        seed: { config: seedConfig, metadata: null, files: {} },
-        steps
-      }
-    } finally {
-      for (const spy of spies) spy.mockRestore()
-    }
-  })
-}
-
-// ---------------------------------------------------------------------------------------------
 // The oracle
 // ---------------------------------------------------------------------------------------------
 
 describe('steam services oracle: redeem', () => {
   const cases = redeemCases()
-  const retired = retiredCases(FAMILY, [], MODE)
+  // 90-15: `redeemSteamKey` is a native Rust channel and its sidecar registration is gone, so the TypeScript run
+  // of every case is retired (there is no handler left to drive). The goldens stay committed: the Rust replay
+  // (`gamelib-steamsvc/tests/golden_redeem.rs`) keeps checking the port against them.
+  const retired = retiredCases(
+    FAMILY,
+    cases.map((c) => c.id),
+    MODE
+  )
 
-  it.each(
-    cases.filter((c) => !retired.has(c.id)).map((c) => [c.id, c] as const)
-  )('%s', async (_id, c) => {
-    const golden = await runCase(c)
-    writeOrCompareGolden(FAMILY, c.id, golden, MODE)
-  })
-
-  it('records every ambiguous case with exactly one steamcm_redeem_key', async () => {
-    const ambiguousCases = cases.filter((c) =>
-      c.id.startsWith('redeem--ambiguous-')
-    )
-    expect(ambiguousCases.length).toBeGreaterThanOrEqual(3)
-    for (const c of ambiguousCases) {
-      const golden = await runCase(c)
-      const calls = golden.steps.flatMap((s) =>
-        s.rust.filter((r) => r.channel === 'steamcm_redeem_key')
-      )
-      expect({ id: c.id, calls: calls.length }).toEqual({ id: c.id, calls: 1 })
-    }
+  it('retires every case: its golden stays committed for the Rust replay', () => {
+    expect(retired.size).toBe(cases.length)
+    expect(retired.size).toBeGreaterThanOrEqual(REDEEM_FLOOR)
   })
 
   it('keeps the manifest, the floor and the folder in step with the case list', () => {

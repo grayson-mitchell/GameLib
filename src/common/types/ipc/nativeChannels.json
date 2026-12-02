@@ -2144,6 +2144,135 @@
       "returns": "{ status: 'done' | 'waiting' | 'error', username?: string, challengeUrl?: string }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
+    },
+    "steamPollCredential": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'done' | 'waiting' | 'error', username?: string }",
+      "valid": [[]],
+      "invalid": [[{}], ["x"]]
+    },
+    "steamStartCredentials": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "credentials",
+          "type": "{ username, password }",
+          "strict": true,
+          "username": { "maxLength": 64, "maxLengthUnit": "utf16" },
+          "password": {
+            "maxLength": 1024,
+            "maxLengthUnit": "utf16",
+            "secret": true
+          }
+        }
+      ],
+      "returns": "{ status: 'done' | 'guard_required' | 'error', canApprove?: boolean, codeType?: 'email' | 'device' }",
+      "valid": [[{ "username": "gabe", "password": "hunter2" }]],
+      "invalid": [
+        [],
+        [{ "username": "gabe" }],
+        [{ "username": "", "password": "x" }],
+        [{ "username": "gabe", "password": "x", "extra": 1 }],
+        ["gabe"],
+        [{ "username": "gabe", "password": "x" }, 1]
+      ]
+    },
+    "steamSubmitGuard": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "code",
+          "type": "string",
+          "maxLength": 16,
+          "maxLengthUnit": "utf16",
+          "secret": true
+        }
+      ],
+      "returns": "{ status: 'done', username?: string } | { status: 'error', reason: 'wrongCode' | 'failed' | 'expired' }",
+      "valid": [["AB12C"], ["123456"]],
+      "invalid": [[], [""], [12345], ["XXXXXXXXXXXXXXXXX"], ["AB12C", "extra"]]
+    },
+    "getSteamUserInfo": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "SteamUserData | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "checkSteamInstalled": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "boolean",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "getSteamSyncedAt": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "number | null",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "redeemSteamKey": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ store, key }",
+          "strict": true,
+          "store": "steam",
+          "key": { "maxLength": 64, "maxLengthUnit": "utf16", "secret": true }
+        }
+      ],
+      "returns": "RedeemKeyResult",
+      "valid": [[{ "store": "steam", "key": "AAAAA-BBBBB-CCCCC" }]],
+      "invalid": [
+        [],
+        [{ "store": "gog", "key": "AAAAA-BBBBB-CCCCC" }],
+        [{ "store": "steam", "key": 12345 }],
+        [{ "store": "steam", "key": "" }],
+        [null],
+        [{ "store": "steam", "key": "k", "extra": 1 }]
+      ]
+    },
+    "steamClientSetupStart": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "{ status: 'started' | 'link-opened' | 'error', error?: string }",
+      "valid": [[]],
+      "invalid": [[1], ["x"]]
+    },
+    "steamClientSetupRecheck": {
+      "kind": "invoke",
+      "slice": "steamsvc",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch', ready: boolean, error?: string }",
+      "valid": [["570"]],
+      "invalid": [[], [""], [570], ["570", "extra"]]
+    },
+    "logoutSteam": {
+      "kind": "send",
+      "slice": "steamsvc",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [true], [{}]]
     }
   }
 }

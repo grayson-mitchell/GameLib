@@ -171,7 +171,9 @@ describe('IPC schema coverage (D-15)', () => {
 
   it('non-vacuity: the registered set is large enough that a scan miss goes red', async () => {
     const reg = await registered()
-    expect(reg.invoke.size).toBeGreaterThan(150)
+    // 90-15: the floor 150 -> 140; eleven Steam invokes went native (157 -> 146 registered), and the floor stays a
+    // scan-miss alarm, not an exact count.
+    expect(reg.invoke.size).toBeGreaterThan(140)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })
