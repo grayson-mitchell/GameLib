@@ -297,5 +297,50 @@ winDescribe(
       expect(await waitForText(join(folder, 'a.txt'))).toBe('ran []')
       expect(await waitForText(join(folder, 'b.txt'))).toBe('ran []')
     })
+
+    it('runs the game folder own where.exe, not the System32 one of the same name on PATH', async () => {
+      const folder = makeFolder('gl-a4o-path-')
+      installProgram(folder, 'where.exe')
+      const out = join(folder, 'out.json')
+
+      const codes = await runSetup(folder, [
+        { Command: 'where.exe', Args: ['probe.js', 'out.json', '/q'] }
+      ])
+
+      expect(codes).toEqual(['code 0'])
+      const recorded = await waitForRecorded(out)
+      expect(recorded.args).toEqual(['/q'])
+      expect(recorded.cwd).toBe(folder)
+    })
+
+    it('starts a command whose folder and file names hold brackets and a backtick', async () => {
+      const folder = makeFolder('gl-a4o-brk [x] ')
+      const relative = join('re[y] d`1', 'to[z]`o l.exe')
+      installProgram(folder, relative)
+      const out = join(folder, 'out.json')
+
+      const codes = await runSetup(folder, [
+        { Command: relative, Args: ['probe.js', 'out.json', '[z]'] }
+      ])
+
+      expect(codes).toEqual(['code 0'])
+      const recorded = await waitForRecorded(out)
+      expect(recorded.args).toEqual(['[z]'])
+      expect(recorded.cwd).toBe(folder)
+    })
+
+    it('starts a command that names no file in the game folder and has no extension', async () => {
+      const folder = makeFolder('gl-a4o-noext-')
+      installProgram(folder, join('redist', 'tool.exe'))
+      const out = join(folder, 'out.json')
+
+      const codes = await runSetup(folder, [
+        { Command: join('redist', 'tool'), Args: ['probe.js', 'out.json', 'x'] }
+      ])
+
+      expect(codes).toEqual(['code 0'])
+      const recorded = await waitForRecorded(out)
+      expect(recorded.args).toEqual(['x'])
+    })
   }
 )
