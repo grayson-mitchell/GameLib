@@ -50,6 +50,14 @@ const RESUME_INIT_FLOOR: usize = 4;
 /// An app on the bridge allowlist (`BRIDGE_APP` of the oracle).
 const BRIDGE_APP: &str = "206060";
 const APP: &str = "1000";
+/// The recorded reconcile cases whose library bytes the owner writes where the TS did not: the boot surface
+/// persists the marker it pushes (the delta `surface-persists-the-marker`, quick 261203-chy). Any other
+/// difference from a recorded digest fails the replay.
+const SURFACE_PERSIST_CASES: [&str; 3] = [
+    "reconcile--crash-mid-install-incomplete",
+    "reconcile--crash-mid-update-incomplete",
+    "reconcile--init-sequence",
+];
 
 // ---------------------------------------------------------------------------------------------
 // Counting the writes that reach each file
@@ -102,6 +110,8 @@ struct Expect<'a> {
     n: usize,
     step: &'a Json,
     home: &'a str,
+    /// The case is a named delta: its library bytes may differ from the recording.
+    delta: bool,
 }
 
 impl Expect<'_> {
@@ -136,23 +146,51 @@ impl Expect<'_> {
     /// A reconcile writes the library once however many entries it corrected (the writes coalesce), where
     /// the TS wrote once per correction; so the count is "one write if the bytes moved and the TS wrote,
     /// none otherwise".
-    fn files(&self, fx: &Fixture, counts: &Counts, before: &HashMap<&'static str, Option<String>>) {
+    ///
+    /// The library's expected bytes are the recorded file with its `games` replaced by what the oracle
+    /// recorded the library as (`libraryAfter`). For a case that is not a named delta that must be the
+    /// recorded digest, so a difference cannot pass unnamed; a delta writes the bytes of its own write,
+    /// once. Returns whether this step's library bytes differ from the recording.
+    fn files(
+        &self,
+        fx: &Fixture,
+        counts: &Counts,
+        before: &HashMap<&'static str, Option<String>>,
+    ) -> bool {
         let sha = self.step.get("fileSha256").expect("fileSha256");
+        let mut differs = false;
         for (name, store) in [
             ("steam_library", "store_cache/steam_library"),
             ("steam_sync", "store_cache/steam_sync"),
             ("steam_metadata", "store_cache/steam_metadata"),
         ] {
             let now = fx.file_text(name);
+            let recorded = jopt_str(sha, name).map(str::to_string);
+            let want_sha = if name == "steam_library" {
+                let text = library_text_after(self.step, jarr(self.step, "libraryAfter"));
+                let built = Some(sha256_hex(&text));
+                differs = built != recorded;
+                assert!(
+                    self.delta || !differs,
+                    "{}: step {}: the library bytes differ from the recording and no deltas.json names the case",
+                    self.id,
+                    self.n
+                );
+                built
+            } else {
+                recorded
+            };
             assert_eq!(
                 now.as_deref().map(|t| sha_recorded(t, self.home)),
-                jopt_str(sha, name).map(str::to_string),
+                want_sha,
                 "{}: step {}: bytes of {name}",
                 self.id,
                 self.n
             );
             let want = if now == before[name] {
                 0
+            } else if self.delta && name == "steam_library" {
+                1
             } else {
                 ts_value_writes(self.step, store).min(1)
             };
@@ -165,6 +203,7 @@ impl Expect<'_> {
             );
         }
         counts.reset();
+        differs
     }
 }
 
@@ -384,8 +423,15 @@ mod reconcile_replay {
         want
     }
 
-    /// Replays one case step by step. Returns the number of steps compared.
-    pub async fn replay(id: &str, case: &Json) -> usize {
+    /// What a replay compared.
+    pub struct Replayed {
+        pub steps: usize,
+        /// The steps whose library bytes differ from the recording.
+        pub differing: usize,
+    }
+
+    /// Replays one case step by step.
+    pub async fn replay(id: &str, case: &Json) -> Replayed {
         let counts = Arc::new(Counts::default());
         let platform = platform_of(id);
         let fx = Fixture::with_host(counting_host(&counts), platform);
@@ -398,6 +444,7 @@ mod reconcile_replay {
 
         let fs: Arc<dyn ReconcileFs> = Arc::new(SteampollFs);
         let mut compared = 0;
+        let mut differing = 0;
         for (n, step) in jarr(case, "steps").iter().enumerate() {
             let input = step.get("input").expect("input");
             let world = world_of(input);
@@ -408,6 +455,7 @@ mod reconcile_replay {
                 n,
                 step,
                 home: &home,
+                delta: SURFACE_PERSIST_CASES.contains(&id),
             };
             match op_of(step) {
                 "init" => {
@@ -456,11 +504,16 @@ mod reconcile_replay {
                 "{id}: step {n}: flush"
             );
             expect.library(&owner);
-            expect.files(&fx, &counts, &before);
+            if expect.files(&fx, &counts, &before) {
+                differing += 1;
+            }
             before = texts(&fx);
             compared += 1;
         }
-        compared
+        Replayed {
+            steps: compared,
+            differing,
+        }
     }
 
     /// Boot, once, over the world of a case's first step: the surface and then the diff. Returns the
@@ -517,7 +570,7 @@ async fn the_focus_reconcile_flips_one_entry_to_uninstalled() {
         .iter()
         .find(|(id, _)| id == "reconcile--flipped-to-uninstalled")
         .expect("the tracer case is recorded");
-    let compared = reconcile_replay::replay(id, case).await;
+    let compared = reconcile_replay::replay(id, case).await.steps;
     assert_eq!(compared, 1);
     let step = &jarr(case, "steps")[0];
     let after = &jarr(step, "libraryAfter")[0];
@@ -538,7 +591,13 @@ async fn golden_reconcile_replays_every_recorded_case() {
     );
     let mut compared = 0;
     for (id, case) in &cases {
-        reconcile_replay::replay(id, case).await;
+        let replayed = reconcile_replay::replay(id, case).await;
+        if SURFACE_PERSIST_CASES.contains(&id.as_str()) {
+            assert!(
+                replayed.differing > 0,
+                "{id}: a named delta differs from the recording in at least one step"
+            );
+        }
         compared += 1;
     }
     assert_eq!(compared, cases.len());
@@ -730,6 +789,7 @@ fn is_init_case(case: &Json) -> bool {
 
 #[tokio::test]
 async fn golden_resume_init_cases_replay_through_the_boot_surface() {
+    let resume_deltas = delta_ids("resume");
     let mut compared = 0;
     for (id, case) in slice_cases("resume") {
         if !is_init_case(&case) {
@@ -797,15 +857,33 @@ async fn golden_resume_init_cases_replay_through_the_boot_surface() {
         let held: Vec<Json> = owner.snapshot().games;
         assert_eq!(held, jarr(step, "libraryAfter"), "{id}: library");
         let sha = step.get("fileSha256").expect("fileSha256");
+        let delta = resume_deltas.contains(id.as_str());
         for name in ["steam_library", "steam_sync"] {
             let now = fx.file_text(name);
+            let recorded = jopt_str(sha, name).map(str::to_string);
+            let want_sha = if name == "steam_library" {
+                let built = Some(sha256_hex(&library_text_after(
+                    step,
+                    jarr(step, "libraryAfter"),
+                )));
+                assert_eq!(
+                    built != recorded,
+                    delta,
+                    "{id}: the library bytes differ from the recording exactly when deltas.json names the case"
+                );
+                built
+            } else {
+                recorded
+            };
             assert_eq!(
                 now.as_deref().map(sha256_hex),
-                jopt_str(sha, name).map(str::to_string),
+                want_sha,
                 "{id}: bytes of {name}"
             );
             let want_writes = if now == before[name] {
                 0
+            } else if delta && name == "steam_library" {
+                1
             } else {
                 ts_value_writes(step, &format!("store_cache/{name}")).min(1)
             };
@@ -859,6 +937,7 @@ fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
         "boot-clears-an-unbacked-resume-marker",
         "boot-pushes-no-cache-load",
         "boot-runs-install-diff",
+        "surface-persists-the-marker",
         "reconcile-coalesces-library-writes",
         "reconcile-coerces-a-non-numeric-size",
     ]
@@ -866,6 +945,24 @@ fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
     .map(str::to_string)
     .collect();
     assert_eq!(delta_ids("reconcile"), want);
+    // `surface-persists-the-marker` names exactly the cases the replay treats as deltas: the reason is the
+    // record of which they are.
+    let deltas = parse_file(&golden_dir("reconcile").join("deltas.json"));
+    let reason = deltas
+        .get("surface-persists-the-marker")
+        .and_then(Json::as_str)
+        .unwrap_or_default();
+    let named: Vec<String> = slice_cases("reconcile")
+        .into_iter()
+        .map(|(id, _)| id)
+        .filter(|id| reason.contains(id.as_str()))
+        .collect();
+    let mut want_named: Vec<String> = SURFACE_PERSIST_CASES
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    want_named.sort_unstable();
+    assert_eq!(named, want_named, "the reason names the cases it covers");
     // Each names its reason in words: a delta without one is a difference nobody explained.
     let deltas = parse_file(&golden_dir("reconcile").join("deltas.json"));
     for id in &want {

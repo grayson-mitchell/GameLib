@@ -58,6 +58,17 @@ fn is_op_case(case: &gamelib_store::json::Json) -> bool {
 #[tokio::test]
 async fn golden_resume_replays_the_op_cases_entry_pushes_and_bytes() {
     let cases = slice_cases("resume");
+    // The two cases the owner deliberately writes where the TS did not (quick 261203-chy): the up-front
+    // clear and the boot surface. This test replays the first; the reconcile replays the second.
+    let deltas = delta_ids("resume");
+    assert_eq!(
+        deltas.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "resume--init-surface-acf-scan-only",
+            "resume--interrupted-clear-pushes-without-persist"
+        ],
+        "the named deltas of golden/resume"
+    );
     let (count, floor) = manifest("resume");
     assert_eq!(cases.len() as u64, count, "every recorded case is a file");
     assert!(cases.len() as u64 >= floor);
@@ -84,7 +95,32 @@ async fn golden_resume_replays_the_op_cases_entry_pushes_and_bytes() {
             let immediate = matches!(op, ResumeOp::MarkStarted { .. });
             let reply = owner.resume(jstr(input, "appId"), op);
             let golden_sha = step.get("fileSha256").expect("fileSha256");
-            let want_lib = jopt_str(golden_sha, "steam_library").map(str::to_string);
+            let recorded_lib = jopt_str(golden_sha, "steam_library").map(str::to_string);
+            // A named delta writes what it pushed: the recorded file with the seed's game replaced by the
+            // recorded `entryAfter`. Every other case has the recorded bytes.
+            let want_lib = if deltas.contains(id.as_str()) {
+                assert_eq!(jarr(case, "steps").len(), 1, "{id}: a one-step delta");
+                let games: Vec<gamelib_store::json::Json> = library
+                    .iter()
+                    .map(|g| match step.get("entryAfter") {
+                        Some(after)
+                            if after != &gamelib_store::json::Json::Null
+                                && g.get("app_name") == after.get("app_name") =>
+                        {
+                            after.clone()
+                        }
+                        _ => g.clone(),
+                    })
+                    .collect();
+                let built = Some(sha256_hex(&library_text_after(step, &games)));
+                assert_ne!(
+                    built, recorded_lib,
+                    "{id}: a delta differs from the recording"
+                );
+                built
+            } else {
+                recorded_lib
+            };
 
             if immediate && reply.entry.is_some() {
                 // The breadcrumb is on disk before the op returns, with nothing flushed.

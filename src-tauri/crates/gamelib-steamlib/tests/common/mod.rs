@@ -551,6 +551,30 @@ pub fn sha_recorded(text: &str, home: &str) -> String {
     sha256_hex(&String::from_utf8(json::to_store_bytes(&mapped)).expect("utf8"))
 }
 
+/// The `steam_library` text a step leaves when the owner writes `games`: the recorded file with its `games`
+/// replaced, rendered as a store file is. It first asserts that the recorded file itself renders to the
+/// recorded digest, so the expectation is tied to the recording and not to this crate's own writer. Every
+/// recorded step has the digest of its recorded file, so where `games` is what the TS held the text is the
+/// recorded one and where the owner deliberately writes more it is the text of that write.
+pub fn library_text_after(step: &Json, games: &[Json]) -> String {
+    let recorded = step
+        .get("files")
+        .and_then(|f| f.get("steam_library"))
+        .expect("the recorded steam_library file");
+    let rendered = String::from_utf8(json::to_store_bytes(recorded)).expect("utf8");
+    assert_eq!(
+        Some(sha256_hex(&rendered).as_str()),
+        step.get("fileSha256")
+            .and_then(|s| jopt_str(s, "steam_library")),
+        "the recorded file renders to its recorded digest"
+    );
+    let Json::Obj(mut file) = recorded.clone() else {
+        panic!("the recorded steam_library file is not an object");
+    };
+    file.insert_js("games", Json::Arr(games.to_vec()));
+    String::from_utf8(json::to_store_bytes(&Json::Obj(file))).expect("utf8")
+}
+
 // How many writes reach each file
 
 #[derive(Default)]

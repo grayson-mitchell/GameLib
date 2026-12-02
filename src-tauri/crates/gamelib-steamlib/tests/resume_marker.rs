@@ -10,6 +10,7 @@
 //! - a marker something backs is left alone (the scan lists it, the breadcrumb keys are there, a live
 //!   install owns it), and a scan that was not answered clears nothing,
 //! - an install that finished outside GameLib replaces the whole `install` object, as it always did,
+//! - the marker's whole life on disk: surfaced, reloaded, cleared at boot when its install is gone,
 //! - the real reader answers `None` for a library list it cannot read, and a list when it can.
 
 mod common;
@@ -19,15 +20,18 @@ use std::time::Duration as StdDuration;
 
 use common::*;
 use gamelib_steamfiles::acf::{write_app_manifest, AppManifestParams};
-use gamelib_steamlib::groups::AcfSource;
-use gamelib_steamlib::owner::{HostPlatform, Owner};
+use gamelib_steamlib::groups::{AcfSource, ResumeOp};
+use gamelib_steamlib::owner::{HostPlatform, Owner, OwnerHost};
+use gamelib_steamlib::persist::COALESCE_TRAILING_MS;
 use gamelib_steamlib::reconcile::{
     InstalledAcf, InstalledMap, ReconcileFs, ReconcileInput, ReconcileMode, ReconcileReply,
     SteampollFs,
 };
 use gamelib_steampoll::acf_state::{AcfState, PollRoots};
+use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
 use tokio::runtime::Handle;
+use tokio::time::advance;
 
 const APP: &str = "1000";
 const INSTALL_PATH: &str = "/fake/bottle/steamapps/common/G1000";
@@ -448,4 +452,132 @@ fn the_real_reader_lists_an_incomplete_manifest_and_not_a_complete_one() {
     let fx = Fixture::new(HostPlatform::Mac);
     let roots = real_roots(fx.home.root(), &List::Holding(4));
     assert_eq!(SteampollFs.downloading(&roots), Some(Vec::new()));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The marker's life on disk
+// ---------------------------------------------------------------------------------------------
+
+/// Lets the coalescer run what the last op made ready, closes the window and lets it write.
+async fn window_closes() {
+    for _ in 0..4 {
+        tokio::task::yield_now().await;
+    }
+    advance(StdDuration::from_millis(COALESCE_TRAILING_MS + 1)).await;
+    for _ in 0..4 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// A restart or a window reload: a new store host and a new owner over the same profile, which read the
+/// file and nothing else.
+fn restart(fx: &Fixture) -> Owner {
+    let clock: Arc<dyn gamelib_core::clock::Clock> = fx.clock.clone();
+    let host: Arc<dyn OwnerHost> = Timeline::new(HostPlatform::Mac);
+    Owner::open(
+        Arc::new(StoreHost::new()),
+        &fx.user_data,
+        clock,
+        host,
+        Handle::current(),
+    )
+    .expect("open owner over the same profile")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_surfaced_marker_is_in_the_file_and_is_cleared_there_when_its_install_is_gone() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[stored(APP, false, "{}")], Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+
+    // The boot surfaces the interrupted install: the renderer is told, and so is the file.
+    let reply = owner
+        .reconcile_with(
+            Arc::new(Disk::scan(&[APP])),
+            ReconcileInput::new(roots(), ReconcileMode::Boot),
+        )
+        .await;
+    assert_eq!(reply.surfaced, [APP]);
+    window_closes().await;
+    assert_eq!(
+        marker_on_disk(&fx, APP),
+        Some(Json::Bool(true)),
+        "the surfaced marker is in the file once the window closed"
+    );
+    drop(owner);
+
+    // A restart, or a window reload, reads what the renderer was told.
+    let reopened = restart(&fx);
+    assert_eq!(marker_in_memory(&reopened, APP), Some(Json::Bool(true)));
+
+    // The partial install is removed in Steam: the next boot finds no manifest and clears the marker, on
+    // disk too, so it does not say "Resume Install" for ever.
+    let again = reopened
+        .reconcile_with(
+            Arc::new(Disk::scan(&[])),
+            ReconcileInput::new(roots(), ReconcileMode::Boot),
+        )
+        .await;
+    assert!(again.surfaced.is_empty());
+    window_closes().await;
+    assert_eq!(marker_in_memory(&reopened, APP), Some(Json::Bool(false)));
+    assert_eq!(
+        marker_on_disk(&fx, APP),
+        Some(Json::Bool(false)),
+        "and the file says so"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_resume_click_clear_is_in_the_file_after_the_window() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[breadcrumb_entry()], Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+    assert_eq!(marker_in_memory(&owner, APP), Some(Json::Bool(true)));
+
+    owner.resume(APP, ResumeOp::ClearPending);
+    window_closes().await;
+    assert_eq!(
+        marker_on_disk(&fx, APP),
+        Some(Json::Bool(false)),
+        "the clear the renderer was pushed is in the file"
+    );
+    drop(owner);
+
+    let reopened = restart(&fx);
+    assert_eq!(
+        marker_in_memory(&reopened, APP),
+        Some(Json::Bool(false)),
+        "a reload serves what the click left"
+    );
+}
+
+#[tokio::test]
+async fn a_boot_that_surfaces_three_apps_makes_one_library_write() {
+    let counts = Arc::new(Counts::default());
+    let fx = Fixture::with_host(counting_host(&counts), HostPlatform::Mac);
+    let library: Vec<Json> = ["1000", "2000", "3000"]
+        .iter()
+        .map(|id| stored(id, false, "{}"))
+        .collect();
+    fx.seed(&library, Some(PINNED_NOW_MS));
+    let owner = fx.open(Handle::current());
+    counts.reset();
+
+    let reply = owner
+        .reconcile_with(
+            Arc::new(Disk::scan(&["1000", "2000", "3000"])),
+            ReconcileInput::new(roots(), ReconcileMode::Boot),
+        )
+        .await;
+    assert_eq!(reply.surfaced.len(), 3);
+    assert!(owner.flush(StdDuration::from_secs(10)), "flush");
+    assert_eq!(
+        counts.of("steam_library"),
+        1,
+        "one write for the whole pass"
+    );
+    for id in ["1000", "2000", "3000"] {
+        assert_eq!(marker_on_disk(&fx, id), Some(Json::Bool(true)), "{id}");
+    }
 }
