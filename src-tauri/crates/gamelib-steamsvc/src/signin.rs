@@ -81,6 +81,13 @@ pub const STATUS_READ_FAILURE_LIMIT: u32 = 3;
 pub const WRONG_GUARD_CODE_ERESULTS: [i64; 2] = [65, 88];
 /// The persona read of the sign-in is bounded at this.
 pub const SIGN_IN_PERSONA_TIMEOUT_MS: u64 = 5000;
+/// How long the finalise waits for the token store to answer the refresh-token write, in milliseconds. A write can
+/// wait on a person at a Keychain or keyring prompt, and the slowest Keychain call this repo has measured took
+/// 291 s (`keyring_dispatch.rs`), so the bound is 300 s: past it the store is not going to answer. Everything after
+/// the write has a bound of its own (configure 10 s, logon 35 s, persona 5 s), so the whole finalise is bounded.
+/// Without one, a store that never answers leaves the window on "Completing sign-in..." for ever (quick
+/// 261203-chx). A write that lands after the bound is deleted again: see `run_finalize`.
+pub const TOKEN_WRITE_BOUND_MS: u64 = 300_000;
 /// The username when neither the flow nor the persona read named one.
 pub const FALLBACK_USERNAME: &str = "Steam User";
 

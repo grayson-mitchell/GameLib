@@ -11,14 +11,21 @@
 //! with another status, and the session state stays `waiting` until the finalise settles, so a poll before the
 //! approval answers a plain `waiting`.
 //!
+//! A token store that never answers the write cannot keep the window on `waiting` for ever: the finalise gives the
+//! write [`TOKEN_WRITE_BOUND_MS`], then the sign-in ends as a refused write does (the poll or the guard submit is
+//! told it failed, the user gets the not-saved notice), and a write that lands later is deleted again. A persona
+//! with an empty name is no name, so a `done` never carries an empty username.
+//!
 //! The ports are the scripted ones of `tests/common` and `tests/signin_harness`. Every value here is synthetic.
 
 mod common;
 mod signin_harness;
 
 use common::*;
-use gamelib_steamsvc::ports::{ConfigPort, SignInChange};
-use gamelib_steamsvc::signin::{CredentialArgs, SessionStatus};
+use std::time::Duration;
+
+use gamelib_steamsvc::ports::{ConfigPort, SignInChange, TokenNotice};
+use gamelib_steamsvc::signin::{CredentialArgs, GuardArgs, SessionStatus, TOKEN_WRITE_BOUND_MS};
 use serde_json::{json, Value};
 use signin_harness::*;
 
@@ -75,7 +82,7 @@ fn keyring_set() -> Value {
 }
 
 /// The persona logon of a committed sign-in, in the order the recordings hold it.
-fn persona_logon() -> Vec<Value> {
+fn persona_logon(name: &str) -> Vec<Value> {
     vec![
         json!({
             "channel": "steamcm_session_acquire",
@@ -90,7 +97,7 @@ fn persona_logon() -> Vec<Value> {
         json!({
             "channel": "steamcm_personas",
             "args": [{ "leaseId": 1, "steamIds": [STEAM_ID] }],
-            "reply": { "ok": true, "result": { "personas": { STEAM_ID: { "player_name": PERSONA } } } },
+            "reply": { "ok": true, "result": { "personas": { STEAM_ID: { "player_name": name } } } },
         }),
         json!({
             "channel": "steamcm_session_release",
@@ -161,7 +168,7 @@ async fn a_poll_answers_done_only_once_the_sign_in_has_settled() {
         };
         rust.push(status_waiting(flow));
         rust.push(status_done(flow, account));
-        rust.extend(persona_logon());
+        rust.extend(persona_logon(PERSONA));
         let h = harness(rust, vec![keyring_set()]);
         if credentials {
             let reply = h.signin.start_credentials(cred_args()).await.to_wire();
@@ -253,5 +260,252 @@ async fn a_poll_answers_done_only_once_the_sign_in_has_settled() {
         }
         h.finish(name, &mut problems);
     }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+fn keyring_delete_at(at_ms: u64) -> Value {
+    json!({ "op": "delete", "slot": TOKEN_SLOT, "atMs": at_ms, "reply": null })
+}
+
+fn guard_submit(flow: &str) -> Value {
+    json!({
+        "channel": "steamcm_signin_guard_submit",
+        "args": [{ "flowId": flow, "code": "KQM4F" }],
+        "reply": { "ok": true },
+    })
+}
+
+fn cred_start_email(flow: &str) -> Value {
+    json!({
+        "channel": "steamcm_signin_credentials_start",
+        "args": [{ "accountName": ACCOUNT_NAME, "password": PASSWORD }],
+        "reply": {
+            "ok": true, "flowId": flow, "status": "guardRequired",
+            "guardType": "email", "canApprove": false,
+        },
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    QrPoll,
+    CredentialPoll,
+    GuardSubmit,
+}
+
+/// A token write that never answers ends the sign-in at the bound, on every way a sign-in finishes. One
+/// millisecond before it a poll still answers `waiting` with `approved` and the guard submit is still pending. At
+/// the bound the polls answer `error` and the submit `expired`, the user is told once, and nothing is committed.
+/// The write lands later: its token is deleted again, once, and nothing else changes.
+#[tokio::test(start_paused = true)]
+async fn a_token_write_that_never_answers_ends_the_sign_in() {
+    capture_logs();
+    let mut problems: Vec<String> = Vec::new();
+    for way in [Way::QrPoll, Way::CredentialPoll, Way::GuardSubmit] {
+        let name = match way {
+            Way::QrPoll => "QR poll",
+            Way::CredentialPoll => "credential poll",
+            Way::GuardSubmit => "guard submit",
+        };
+        let (rust, want_calls): (Vec<Value>, Vec<&str>) = match way {
+            Way::QrPoll => (
+                vec![
+                    qr_start("flow-qr-a", URL_A),
+                    status_done("flow-qr-a", ACCOUNT),
+                ],
+                vec![
+                    "steamcm_signin_qr_start",
+                    "steamcm_signin_status",
+                    "keyring_set",
+                ],
+            ),
+            Way::CredentialPoll => (
+                vec![
+                    cred_start_guard("flow-cred-a"),
+                    status_done("flow-cred-a", ACCOUNT_NAME),
+                ],
+                vec![
+                    "steamcm_signin_credentials_start",
+                    "steamcm_signin_status",
+                    "keyring_set",
+                ],
+            ),
+            Way::GuardSubmit => (
+                vec![
+                    cred_start_email("flow-cred-a"),
+                    guard_submit("flow-cred-a"),
+                    status_done("flow-cred-a", ACCOUNT_NAME),
+                ],
+                vec![
+                    "steamcm_signin_credentials_start",
+                    "steamcm_signin_guard_submit",
+                    "steamcm_signin_status",
+                    "keyring_set",
+                ],
+            ),
+        };
+        let h = harness(
+            rust,
+            vec![keyring_set(), keyring_delete_at(TOKEN_WRITE_BOUND_MS)],
+        );
+        let write_gate = h.tokens.hold_write();
+        let mut submit = None;
+        match way {
+            Way::QrPoll => {
+                h.signin.start_qr().await;
+                h.signin.poll_qr().await;
+            }
+            Way::CredentialPoll => {
+                h.signin.start_credentials(cred_args()).await;
+                h.signin.poll_credentials().await;
+            }
+            Way::GuardSubmit => {
+                h.signin.start_credentials(cred_args()).await;
+                let signin = h.signin.clone();
+                submit = Some(tokio::spawn(async move {
+                    signin
+                        .submit_guard(GuardArgs {
+                            code: "KQM4F".to_string(),
+                        })
+                        .await
+                        .to_wire()
+                }));
+            }
+        }
+        settle().await;
+        let poll = |h: &Harness| {
+            let signin = h.signin.clone();
+            async move {
+                match way {
+                    Way::QrPoll => signin.poll_qr().await.to_wire(),
+                    _ => signin.poll_credentials().await.to_wire(),
+                }
+            }
+        };
+        let approved = json!({ "status": "waiting", "approved": true });
+
+        // One millisecond before the bound: still waiting on the store.
+        tokio::time::advance(Duration::from_millis(TOKEN_WRITE_BOUND_MS - 1)).await;
+        settle().await;
+        match &submit {
+            Some(handle) => {
+                if handle.is_finished() {
+                    problems.push(format!("{name}: the submit ended before the bound"));
+                }
+            }
+            None => {
+                let before = poll(&h).await;
+                if before != approved {
+                    problems.push(format!(
+                        "{name}: the poll before the bound answered {before}"
+                    ));
+                }
+            }
+        }
+        if !h.sink.notices().is_empty() {
+            problems.push(format!("{name}: a notice was sent before the bound"));
+        }
+
+        // At the bound: the sign-in ends as a refused write does.
+        tokio::time::advance(Duration::from_millis(1)).await;
+        settle().await;
+        match submit.take() {
+            Some(handle) => {
+                if handle.is_finished() {
+                    let reply = handle.await.expect("the submit finishes");
+                    if reply != json!({ "status": "error", "reason": "expired" }) {
+                        problems.push(format!("{name}: the submit answered {reply}"));
+                    }
+                } else {
+                    handle.abort();
+                    problems.push(format!("{name}: the submit was still pending at the bound"));
+                }
+            }
+            None => {
+                let at_bound = poll(&h).await;
+                if at_bound != json!({ "status": "error" }) {
+                    problems.push(format!("{name}: the poll at the bound answered {at_bound}"));
+                }
+            }
+        }
+        if h.sink.notices() != vec![TokenNotice::NotSaved] {
+            problems.push(format!("{name}: the notices were {:?}", h.sink.notices()));
+        }
+        if h.config.get("isLoggedIn").is_some() || signed_in_count(&h) != 0 {
+            problems.push(format!("{name}: the sign-in was committed"));
+        }
+        let calls = h.order.take();
+        if calls != want_calls {
+            problems.push(format!(
+                "{name}: the calls were {calls:?}, expected {want_calls:?} (no CM call after the status read)"
+            ));
+        }
+        let at_bound_view = h.signin.view();
+
+        // The write lands late: its token is deleted again, and nothing else moves.
+        write_gate.notify_one();
+        settle().await;
+        let late = h.order.take();
+        if late != vec!["keyring_delete".to_string()] {
+            problems.push(format!(
+                "{name}: after the late write the calls were {late:?}"
+            ));
+        }
+        if h.signin.view() != at_bound_view {
+            problems.push(format!("{name}: the late write changed the sign-in state"));
+        }
+        if h.sink.notices() != vec![TokenNotice::NotSaved] {
+            problems.push(format!(
+                "{name}: the notices after the late write were {:?}",
+                h.sink.notices()
+            ));
+        }
+        if h.config.get("isLoggedIn").is_some() || signed_in_count(&h) != 0 {
+            problems.push(format!("{name}: the late write committed the sign-in"));
+        }
+        h.finish(name, &mut problems);
+    }
+    // No log line holds a secret of the sign-in.
+    for secret in [TOKEN, ACCOUNT, ACCOUNT_NAME, PASSWORD, "KQM4F"] {
+        let lines = lines_holding(secret);
+        if !lines.is_empty() {
+            problems.push(format!("a log line holds a secret: {lines:?}"));
+        }
+    }
+    assert!(captured_count() > 0, "the log capture saw nothing");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The CM client reads a persona's name with protobuf's empty default, so an empty `player_name` is no name: the
+/// account name stays, and the window is never told `done` with a username it cannot show.
+#[tokio::test(start_paused = true)]
+async fn a_persona_without_a_name_signs_in_with_the_account_name() {
+    let mut rust = vec![
+        qr_start("flow-qr-a", URL_A),
+        status_done("flow-qr-a", ACCOUNT),
+    ];
+    rust.extend(persona_logon(""));
+    let h = harness(rust, vec![keyring_set()]);
+    h.signin.start_qr().await;
+    let approved = h.signin.poll_qr().await.to_wire();
+    settle().await;
+    let done = h.signin.poll_qr().await.to_wire();
+
+    let mut problems: Vec<String> = Vec::new();
+    if approved != json!({ "status": "waiting", "approved": true }) {
+        problems.push(format!("the poll that read done answered {approved}"));
+    }
+    if done != json!({ "status": "done", "username": ACCOUNT }) {
+        problems.push(format!("the poll after the finalise answered {done}"));
+    }
+    let stored = h
+        .config
+        .inner
+        .document()
+        .map(|document| document["userData"]["username"].clone());
+    if stored != Some(json!(ACCOUNT)) {
+        problems.push(format!("userData.username was {stored:?}"));
+    }
+    h.finish("persona without a name", &mut problems);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
