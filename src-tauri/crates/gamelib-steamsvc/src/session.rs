@@ -390,13 +390,15 @@ impl SessionPolicy {
         })
     }
 
-    /// A refused logon that carries the CM's own account of why: remember it (`getLogonFailure`) and, when the CM
-    /// refused the CREDENTIAL itself, send the `expired` verdict under the epoch fence. A refusal with no detail
-    /// records nothing and judges nothing (golden `session--logon-rejected-without-detail`, recorded as it is).
+    /// A refused logon: remember what the CM said about it (`getLogonFailure`) and, when the CM refused the
+    /// CREDENTIAL itself, send the `expired` verdict under the epoch fence.
+    ///
+    /// The detail can be missing: the facade asks for it in a second message after the refusal, and a sign-out or
+    /// another logon's success in between clears it. A detail that is missing, null or not an object is kept as the
+    /// failure `unknown` with no eresult, so a caller told `logon-rejected` can always ask why. It is not judged:
+    /// neither case says the credential is bad, and `is_credential_refusal` answers no for `unknown` with no
+    /// number (golden `session--logon-rejected-without-detail`, a documented delta, `session/deltas.json`).
     fn note_logon_rejected(&self, detail: &Value, epoch_at_start: u64) {
-        let Some(detail) = detail.as_object() else {
-            return;
-        };
         let failure = LogonFailure {
             message: detail
                 .get("kind")
