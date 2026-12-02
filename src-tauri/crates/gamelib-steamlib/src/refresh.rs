@@ -25,8 +25,21 @@
 //! [`Owner::apply_enrichment`] merges the owner_meta keys of an enriched game into the entry the owner
 //! holds now. It never fabricates an absent entry and never reverts install state (RESEARCH Pitfall 3:
 //! the TS writes the whole game, built before the fetch, over the live entry). It pushes the entry and
-//! persists nothing, because the TS enrichment pushes without writing `steam_library` (a copied quirk,
-//! D-20, filed).
+//! writes it on the coalescing schedule: the TS pushed it and left `steam_library` alone, so a quit lost
+//! it and the next boot fetched the game again (quick 261203-chy, the named deltas of `golden/enrichment`).
+//!
+//! What it writes: the owner_meta keys of an entry the library holds, merged by `insert_js`, in the next
+//! window's one library write. What it can never write: an entry for an app the library does not hold
+//! (nothing changes, nothing is pushed, nothing is written) and an install, resume or mac_arch key (an
+//! install that landed during the fetch is kept, on disk too).
+//!
+//! The write bound of a full pass: the window closes after 300 ms of quiet and at the latest 2 s after its
+//! first change, so a pass of duration T makes at most T / 2 s + 1 library writes while games land less
+//! than 300 ms apart, and never more than one per enriched game. Measured with paused time over 409 games
+//! 100 ms apart (five 500 ms fetches in flight): 20 to 21 library writes in 41 s, 13 at 60 ms apart. One write of
+//! 409 entries (514 KB) took 9.7 ms median in a release build and 31 ms in a debug build. The pass already
+//! writes `steam_metadata` once per game from the TypeScript, so this never more than doubles the writes. A
+//! Refresh's own enrichment stage is inside its one write and is not affected.
 
 use gamelib_store::json::{Json, Obj};
 use indexmap::IndexMap;
@@ -197,10 +210,12 @@ impl Owner {
 
     /// Applies one enriched game (`steamcm_store_enrich`): its owner_meta keys are merged into the entry
     /// the owner holds now, by `insert_js`, so a key the entry has keeps its place. An absent entry stays
-    /// absent (no change, no push), and no install, resume or mac_arch key is written. The entry is pushed
-    /// and not persisted: the TS enrichment pushes without writing `steam_library` (D-20, copied).
+    /// absent (no change, no push, no write), and no install, resume or mac_arch key is written. The entry
+    /// is pushed and written on the coalescing schedule (the TS pushed it and never wrote it, so a quit
+    /// lost it: quick 261203-chy). A pass of duration T makes at most T / 2 s + 1 library writes and never
+    /// more than one per enriched game; see the module doc.
     pub fn apply_enrichment(&self, app_id: &str, game: Json) -> OpReply {
-        self.edit_existing(app_id, PersistClass::Skip, Vec::new(), |entry| {
+        self.edit_existing(app_id, PersistClass::Coalesced, Vec::new(), |entry| {
             if let Json::Obj(enriched) = &game {
                 for (key, value) in enriched.iter() {
                     if is_owner_meta_key(key) {

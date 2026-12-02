@@ -40,7 +40,8 @@
 //! `steam_library` once, through `CacheView::set("games", ...)`, so `__timestamp.games` and the version
 //! envelope are byte-identical to what the TS wrote. [`persist::PersistClass`] chooses per op:
 //! `Immediate` writes before the op returns (the resume breadcrumb start), `Coalesced` joins the window,
-//! `Skip` pushes to the renderer without persisting (the TS sites that do the same). A pending write
+//! `Skip` pushes to the renderer without persisting: no op of the owner uses it any more, it is what the
+//! tests load a library with. A pending write
 //! holds a `gamelib_core::shutdown::global()` registrant until it lands, and `Owner::flush(bound)` is the
 //! exit drain: it writes within the bound it is handed.
 //!
@@ -93,8 +94,9 @@
 //! `PersistClass::Coalesced` joins a window of `COALESCE_TRAILING_MS` (300 ms) of quiet, never longer than
 //! `COALESCE_MAX_WAIT_MS` (2 s) after the first change, and is one write whatever it touched, so a Refresh of
 //! 409 games is one write. `Immediate` writes before the op returns and is what the resume breadcrumb start
-//! uses; Phase 90's ops can call it too. `Skip` pushes to the renderer and persists nothing, as the TS sites
-//! that did the same.
+//! uses; Phase 90's ops can call it too. `Skip` pushes to the renderer and persists nothing: no op of the
+//! owner pushes without persisting any more (the resume clear, the boot surface and the enrichment, which
+//! the TS pushed and never wrote, were the last), and the tests load a library with it.
 //!
 //! ## The two one-way frames (D-27)
 //!

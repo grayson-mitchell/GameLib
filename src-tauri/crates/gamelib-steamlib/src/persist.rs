@@ -75,7 +75,8 @@ pub enum PersistClass {
     Immediate,
     /// Marks the store dirty; the coalescer writes it once the window closes.
     Coalesced,
-    /// Pushed to the renderer, never persisted (the TS sites that push without a store write).
+    /// Pushed to the renderer, never persisted. No op of the owner uses it any more (every op that pushes
+    /// also writes); it is what the tests load a library with (`replace_entries`).
     Skip,
 }
 

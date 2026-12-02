@@ -405,11 +405,14 @@ async fn a_full_enrichment_pass_makes_a_bounded_number_of_library_writes() {
         advance(Duration::from_millis(10)).await;
     }
     settle().await;
-    let writes = owner.persist_writes() as u64;
+    let writes = owner.persist_writes();
     assert!(
         (1..=ceiling).contains(&writes),
         "{writes} library writes for a {pass_ms} ms pass (at most {ceiling})"
     );
+    report(&format!(
+        "enrichment pass: {GAMES} games 100 ms apart, {writes} library writes (at most {ceiling})"
+    ));
     assert!(
         !owner.is_dirty(),
         "nothing is waiting 3 s after the last game"

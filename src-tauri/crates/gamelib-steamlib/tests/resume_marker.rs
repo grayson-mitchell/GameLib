@@ -264,7 +264,7 @@ async fn a_second_boot_over_the_cleared_marker_changes_nothing() {
 async fn an_unbacked_marker_on_an_installed_entry_is_cleared_and_nothing_else_moves() {
     let before = installed_with_marker();
     let disk = Disk::scan(&[]).with_bottle(APP);
-    let b = boot(&[before.clone()], disk, &[]).await;
+    let b = boot(std::slice::from_ref(&before), disk, &[]).await;
 
     assert_eq!(marker_in_memory(&b.owner, APP), Some(Json::Bool(false)));
     assert_eq!(marker_on_disk(&b.fx, APP), Some(Json::Bool(false)));
@@ -306,7 +306,7 @@ fn breadcrumb_entry() -> Json {
 #[tokio::test]
 async fn a_marker_with_the_breadcrumb_behind_it_is_surfaced_and_keeps_all_four_keys() {
     let before = breadcrumb_entry();
-    let b = boot(&[before.clone()], Disk::scan(&[]), &[]).await;
+    let b = boot(std::slice::from_ref(&before), Disk::scan(&[]), &[]).await;
 
     assert_eq!(b.reply.surfaced, [APP]);
     let install = install_of(&b.owner.get(APP).expect("held"));
@@ -327,7 +327,7 @@ async fn a_half_written_breadcrumb_is_left_as_it_is() {
         false,
         r#"{"steamResumePending":true,"steamResumeInstalldir":"G1000"}"#,
     );
-    let b = boot(&[before.clone()], Disk::scan(&[]), &[]).await;
+    let b = boot(std::slice::from_ref(&before), Disk::scan(&[]), &[]).await;
 
     assert_eq!(
         install_of(&b.owner.get(APP).expect("held")),
