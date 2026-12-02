@@ -501,3 +501,53 @@ fn guard_rejects_relative_dot_and_no_steamapps_ancestor() {
     assert!(guard_install_root(sa, Path::new("/x/common/A")).is_err());
     assert!(guard_install_root(sa, Path::new("/")).is_err());
 }
+
+/// The guard accepts a folder strictly inside `steamapps/common`, never `common` itself, which
+/// would hand `remove_dir_all` the whole library. The `Hoard` arm is the control that it does not
+/// refuse everything.
+#[test]
+fn guard_refuses_the_common_folder_itself() {
+    let tmp = TempDir::new().unwrap();
+    let (_r, sa, _v, _s) = setup(&tmp);
+    let common = sa.join("common");
+    let hoard = common.join("Hoard");
+    fs::create_dir_all(&hoard).unwrap();
+    assert!(guard_install_root(&sa, &common).is_err());
+    assert!(guard_install_root(&sa, &hoard).is_ok());
+}
+
+/// Win32 strips trailing dots and spaces, so `common\...` and `common\ ` are `common` itself. The
+/// shape check sees one plain folder, and until the guard refused `common` only the conflict scan
+/// stood between such a manifest and the whole library.
+#[cfg(windows)]
+#[test]
+fn refuses_installdir_that_win32_reads_as_the_common_folder() {
+    for installdir in ["...", " "] {
+        let tmp = TempDir::new().unwrap();
+        let (r, sa, _v, _s) = setup(&tmp);
+        let other = sa.join("common").join("Other");
+        fs::create_dir(&other).unwrap();
+        let file = other.join("game.bin");
+        fs::write(&file, b"x").unwrap();
+        put(&sa, "10", installdir);
+        let res = remove_copy(&r, "10", AcfSource::Bottle);
+        assert!(
+            matches!(
+                res,
+                RemoveCopyResult::Refused {
+                    delete_failed: false,
+                    ..
+                }
+            ),
+            "installdir {installdir:?}: expected a refusal that touched nothing, got {res:?}"
+        );
+        assert!(
+            file.exists(),
+            "installdir {installdir:?}: library files deleted"
+        );
+        assert!(
+            sa.join("appmanifest_10.acf").exists(),
+            "installdir {installdir:?}: manifest removed"
+        );
+    }
+}

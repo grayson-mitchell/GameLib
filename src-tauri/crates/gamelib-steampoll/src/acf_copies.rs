@@ -351,7 +351,8 @@ fn is_reparse_point(_p: &Path) -> bool {
 /// The only install-root guard (D-12, T-80-11/12). Refuses unless `install_root` is absolute, has
 /// no `.` or `..` segment, has a `steamapps` ancestor (case-insensitive), is not itself a symlink
 /// or reparse point, has a `common` parent that is not one, and (when it exists) canonicalizes
-/// inside `canonicalize(steamapps_dir)/common`.
+/// strictly inside `canonicalize(steamapps_dir)/common`. `common` itself is refused, so a name
+/// that Win32 reads as `common` (`...`, a single space) cannot hand `remove_dir_all` the library.
 pub fn guard_install_root(steamapps_dir: &Path, install_root: &Path) -> Result<(), String> {
     let bad = |why: &str| Err(format!("install root refused: {why}"));
     if !install_root.is_absolute() {
@@ -391,7 +392,10 @@ pub fn guard_install_root(steamapps_dir: &Path, install_root: &Path) -> Result<(
     ) else {
         return bad("cannot canonicalize");
     };
-    if canon_root.starts_with(canon_steamapps.join("common")) && canon_root.parent().is_some() {
+    // Built by joining the plain name onto the canonical steamapps dir, never by canonicalizing
+    // `common` itself: that would follow a link there and move the trust root.
+    let canon_common = canon_steamapps.join("common");
+    if canon_root.starts_with(&canon_common) && canon_root != canon_common {
         Ok(())
     } else {
         bad("outside steamapps/common")
