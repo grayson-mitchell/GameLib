@@ -1,5 +1,5 @@
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
-import type { ManagerDeps } from 'backend/services/types'
+import type { ManagerDeps, SteamUserSliceDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { applySignInVerdict } from 'backend/signInProbe/verdict'
 
@@ -10,7 +10,9 @@ import { applySignInVerdict } from 'backend/signInProbe/verdict'
  * applied here, through the same three calls the TypeScript `SteamUser` made itself:
  *
  * - `signedIn`: `noteSignInSucceeded('steam')`, which bumps the epoch, records `healthy` and re-publishes.
- * - `signedOut`: `noteSignedOut('steam')`, which bumps the epoch, drops the outcome and re-publishes.
+ * - `signedOut`: the shim drops its TS-held leases (the `rust.reset()` half of the old logout: Rust has already fenced
+ *   the session, so nothing is sent), then `noteSignedOut('steam')`, which bumps the epoch, drops the outcome and
+ *   re-publishes.
  * - `verdict`: `applySignInVerdict` with the epoch captured at receipt, then record and publish only when the flag
  *   moved (`latched` or `cleared`), the `reportLogonVerdict` body.
  *
@@ -29,18 +31,20 @@ type Listener = (event: unknown, ...args: unknown[]) => void
 
 export function registerSteamSignInChangedListener(
   ipc: Pick<IpcRegistry, 'on'>,
-  deps: () => Pick<ManagerDeps, 'signIn' | 'stores' | 'sendFrontendMessage'>
+  deps: () => Pick<ManagerDeps, 'signIn' | 'stores' | 'sendFrontendMessage'> &
+    SteamUserSliceDeps<'dropLeases'>
 ): void {
   const listener: Listener = (_event, ...args) => {
     const parsed = sidecarInternalSendArgs.steamSignInChanged.safeParse(args)
     if (!parsed.success) return
     const [{ kind, outcome }] = parsed.data
-    const { signIn, stores, sendFrontendMessage } = deps()
+    const { signIn, stores, sendFrontendMessage, steamUser } = deps()
     if (kind === 'signedIn') {
       signIn.outcomes.noteSignInSucceeded('steam')
       return
     }
     if (kind === 'signedOut') {
+      steamUser.dropLeases()
       signIn.outcomes.noteSignedOut('steam')
       return
     }

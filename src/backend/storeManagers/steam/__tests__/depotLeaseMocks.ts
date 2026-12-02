@@ -1,13 +1,13 @@
 /**
- * Phase 54 (54-05) test helpers for suites that drive the depot path through a mocked SteamUser.
+ * Phase 54 (54-05) test helpers for suites that drive the depot path through a mocked SteamSessionShim.
  * The depot path acquires an authenticated lease instead of calling ensureConnected(); these
  * helpers script the lease the way the old tests scripted ensureConnected()'s boolean. The lease's
  * client is read lazily from steamUser.getClient(), so a test may set the client before or after.
  * 66.3-16: the SteamUser is a per-test jest-fn double passed in, not a module-level static.
  */
-import type { SteamUser } from '../user'
+import type { SteamSessionShim } from '../session/sessionShim'
 
-type MockSteamUser = jest.Mocked<SteamUser>
+type MockSteamUser = jest.Mocked<SteamSessionShim>
 
 /** acquireAuthenticated resolves a granted lease; returns the release spy. */
 export function mockLeaseOk(

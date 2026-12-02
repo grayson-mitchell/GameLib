@@ -43,15 +43,9 @@ const TEST_FILE = /\.test\.(ts|tsx|js)$/
 const MIN_FILES_SCANNED = 420
 
 const S = 'src/backend/storeManagers/steam/'
-const USER = `${S}user.ts`
-// 65-12: the sign-in flows were lifted out of user.ts into free functions; they
-// are the only other caller of acquireAuthenticatedWithToken (D-15).
-const USER_SIGN_IN = `${S}userSignIn.ts`
-const USER_SIGN_IN_STATE = `${S}userSignInState.ts`
-// 65-12: redeemKey was lifted out of user.ts; it leases through acquireAuthenticated.
-const USER_REDEEM = `${S}userRedeem.ts`
-const ACQUIRE_WITH_TOKEN_ALLOW = [USER, USER_SIGN_IN]
-const ANON = `${S}anonymousClient.ts`
+// Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
+// session is Rust's; the one TS face of it is the shim below, and the anonymous PICS view lives in session/anonPics.ts.
+const ANON = `${S}session/anonPics.ts`
 const GAMES = `${S}games.ts`
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts.
 const INSTALL = `${S}gameInstall.ts`
@@ -66,14 +60,12 @@ const GAME_MODULES = readdirSync(join(REPO_ROOT, S))
   .map((f) => `${S}${f}`)
 
 // Phase 90 (90-16): session/sessionShim.ts is the scheduled TS face of the Rust-owned session. It DEFINES
-// acquireAuthenticated and acquireOpenAuthenticated (one steamsvc call each) and holds no policy; 90-17 deletes
-// user.ts and this shim becomes the only definition.
+// acquireAuthenticated and acquireOpenAuthenticated (one steamsvc call each) and holds no policy. It is the only
+// definition now that user.ts is gone (90-17).
 const SESSION_SHIM = `${S}session/sessionShim.ts`
 
 const ACQUIRE_AUTH_ALLOW = [
-  USER,
   SESSION_SHIM,
-  USER_REDEEM,
   `${S}library/refresh.ts`,
   // depot/plan.ts keeps only withPlanBuildRetry's reconnect lease. depot/outcome.ts left this
   // list in 73-19: it delegates to depotRust/ and holds no lease of its own.
@@ -98,7 +90,6 @@ const ACQUIRE_AUTH_ALLOW = [
   INSTALL_BRIDGE
 ]
 const ACQUIRE_OPEN_ALLOW = [
-  USER,
   SESSION_SHIM,
   `${S}library/refresh.ts`,
   `${S}depot/sharedRedist.ts`,
@@ -107,10 +98,6 @@ const ACQUIRE_OPEN_ALLOW = [
   // quick 261122-rgi: opt-in DLC listing reads an ALREADY-open session, never logs on.
   `${S}optInDlc.ts`
 ]
-// Phase 79 (79-38): rustSession.ts is the Rust-session half of user.ts. SteamUser delegates its
-// session ownership to it, and it DEFINES `ensureConnected()` (it is the method's implementation,
-// not a second caller). It acquires nothing on its own initiative.
-const ENSURE_CONNECTED_ALLOW = [USER, `${S}rustSession.ts`]
 const LAUNCH_PATH = [
   `${S}installLocation.ts`,
   `${S}bridge/launchTarget.ts`,
@@ -182,15 +169,11 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
-      USER,
-      USER_SIGN_IN,
-      USER_SIGN_IN_STATE,
       ANON,
       GAMES,
       ...GAME_MODULES,
       ...ACQUIRE_AUTH_ALLOW,
       ...ACQUIRE_OPEN_ALLOW,
-      ...ENSURE_CONNECTED_ALLOW,
       ...LAUNCH_PATH
     ])
     const missing = [...must].filter((f) => !scannedRelPaths.includes(f))
@@ -211,10 +194,8 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...filesMatching(/\.relog\(/).keys()]).toEqual([])
   })
 
-  it('Rule D: ensureConnected( is called only from user.ts (and defined in rustSession.ts)', () => {
-    const re = /\bensureConnected\(/
-    expect(countIn(USER, re)).toBeGreaterThanOrEqual(1)
-    expect(offendersOutside(re, ENSURE_CONNECTED_ALLOW, 'D')).toEqual([])
+  it('Rule D: ensureConnected( appears nowhere (the shim has no connect: Rust opens the session inside an acquire, 90-17)', () => {
+    expect([...filesMatching(/\bensureConnected\(/).keys()]).toEqual([])
   })
 
   it('Rule E: acquireAuthenticated( appears only in its allow-list', () => {
@@ -233,12 +214,10 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(offendersOutside(re, ACQUIRE_OPEN_ALLOW, 'F')).toEqual([])
   })
 
-  it('Rule L: acquireAuthenticatedWithToken( appears only in user.ts and userSignIn.ts', () => {
-    const re = /\bacquireAuthenticatedWithToken\(/
-    for (const f of ACQUIRE_WITH_TOKEN_ALLOW) {
-      expect({ f, n: countIn(f, re) > 0 }).toEqual({ f, n: true })
-    }
-    expect(offendersOutside(re, ACQUIRE_WITH_TOKEN_ALLOW, 'L')).toEqual([])
+  it('Rule L: acquireAuthenticatedWithToken( appears nowhere (a token never crosses into TS: sign-in is Rust, 90-15)', () => {
+    expect([
+      ...filesMatching(/\bacquireAuthenticatedWithToken\(/).keys()
+    ]).toEqual([])
   })
 
   it('Rule G: launch-path files call neither acquireAuthenticated( nor ensureConnected(', () => {

@@ -151,7 +151,9 @@ jest.mock('../nativeInstallSetting', () => ({
 }))
 
 // ── clientSetup / installLocation mocks (Plan 09/10 seams) ──────────────────
-jest.mock('../clientSetup', () => ({ ensureSteamClientReady: jest.fn() }))
+jest.mock('../session/steamsvcShims', () => ({
+  steamsvcEnsureClientReady: jest.fn()
+}))
 jest.mock('../installLocation', () => ({
   resolveSteamInstallTarget: jest.fn()
 }))
@@ -247,7 +249,8 @@ beforeEach(() => {
   })
   // D-UAT-19: the delegated steam://install branch gates on the client too.
   ;(
-    jest.requireMock('../clientSetup').ensureSteamClientReady as jest.Mock
+    jest.requireMock('../session/steamsvcShims')
+      .steamsvcEnsureClientReady as jest.Mock
   ).mockResolvedValue({ status: 'ready', ready: true })
   jest.mocked(steamUser.acquireAuthenticated).mockResolvedValue({
     ok: true,

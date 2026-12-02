@@ -62,7 +62,7 @@ import { LegendaryUser } from 'backend/storeManagers/legendary/user'
 import { GOGUser } from 'backend/storeManagers/gog/user'
 import { NileUser } from 'backend/storeManagers/nile/user'
 import type { HumbleUser } from 'backend/humble/user'
-import type { SteamUser } from 'backend/storeManagers/steam/user'
+import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { SignInProbeOutcome, SignInStore } from 'common/signInState'
 import { SIGN_IN_STORES } from 'common/signInState'
 import type { SignInProbeOutcomes } from './outcomes'
@@ -121,7 +121,7 @@ export interface SignInProbeDeps {
   appInfo: Pick<ManagerDeps['appInfo'], 'version'>
   aborts: Pick<AbortRegistry, 'call'>
   /** The boot-owned Steam session; the probe reads the keyring slot only, never the CM (D-66.3-16). */
-  steamUser: Pick<SteamUser, 'isLoggedIn' | 'probeCredentialPresence'>
+  steamUser: Pick<SteamSessionShim, 'isLoggedIn' | 'probeCredentialPresence'>
   /** The boot-owned Humble user (D-66.3-17): the Humble registration reads and probes through it. */
   humbleUser: Pick<HumbleUser, 'isLoggedIn' | 'probeSession'>
   onlineMonitor: Pick<

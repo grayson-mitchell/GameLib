@@ -21,6 +21,11 @@ export interface AnonymousPicsSource {
   get(reason: string): Promise<RustAnonPicsClient | null>
 }
 
+/** What a consumer that only reads public app data needs from the deps. */
+export interface AnonymousClientSlice {
+  anonymousClient: Pick<AnonymousPicsSource, 'get'>
+}
+
 /** One anonymous PICS source per boot. */
 export function createAnonymousPicsSource(deps: {
   requestRustInvoke: RustInvokeDeps['requestRustInvoke']

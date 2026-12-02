@@ -1731,15 +1731,16 @@ describe('SidecarKeyringTokenStore', () => {
       '..',
       'keyringTokenStore.ts'
     )
-    // 65-12: the sign-in flows (token and credential handling) moved out of
-    // user.ts; the process.env scan covers every module that now holds them.
+    // Phase 90 (90-17): the Steam user, sign-in and redeem TS is deleted (Rust owns the session, the token and the
+    // sign-in); the process.env scan covers the shim layer that survives it.
     const USER_SRC_PATHS = [
-      'user.ts',
-      'userSignIn.ts',
-      'userSignInState.ts',
-      'userRedeem.ts'
+      'session/sessionShim.ts',
+      'session/steamsvcShims.ts'
     ].map((f) => join(__dirname, '..', '..', 'storeManagers', 'steam', f))
-    const USER_SRC_PATH = defined(USER_SRC_PATHS[0], 'user.ts source path')
+    const USER_SRC_PATH = defined(
+      USER_SRC_PATHS[0],
+      'sessionShim.ts source path'
+    )
 
     it('comment-stripped keyringTokenStore.ts contains zero configStore, zero TOKEN_STORE_KEY, zero process.env', () => {
       const stripped = stripSourceComments(
@@ -1768,9 +1769,9 @@ describe('SidecarKeyringTokenStore', () => {
       expect(processEnvSpecimen).toMatch(/process\.env/)
     })
 
-    it('comment-stripped user.ts, userSignIn.ts, userSignInState.ts and userRedeem.ts contain zero process.env', () => {
+    it('comment-stripped sessionShim.ts and steamsvcShims.ts contain zero process.env', () => {
       // Non-vacuity: every path is a real, non-empty file.
-      expect(USER_SRC_PATHS).toHaveLength(4)
+      expect(USER_SRC_PATHS).toHaveLength(2)
       for (const path of USER_SRC_PATHS) {
         const raw = readFileSync(path, 'utf-8')
         expect(raw.length).toBeGreaterThan(500)
@@ -1778,7 +1779,7 @@ describe('SidecarKeyringTokenStore', () => {
       }
     })
 
-    it('RED-proof: the user.ts process.env check trips against a specimen derived by inserting the forbidden line into the real source', () => {
+    it('RED-proof: the sessionShim.ts process.env check trips against a specimen derived by inserting the forbidden line into the real source', () => {
       const real = readFileSync(USER_SRC_PATH, 'utf-8')
       const specimen = stripSourceComments(
         `${real}\nconst leak = process.env.STEAM_REFRESH_TOKEN\n`

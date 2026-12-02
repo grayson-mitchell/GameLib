@@ -405,9 +405,8 @@ describe('devSecretVault', () => {
       return { freshVault, freshKeyringTokenStore, freshHumbleStore }
     }
 
-    it('vault disabled: installs the keyring stores exactly as today, and emits the keyring receipt line', () => {
-      const { freshVault, freshKeyringTokenStore, freshHumbleStore } =
-        freshRegistry()
+    it('vault disabled: installs the Humble keyring store exactly as today, and emits the keyring receipt line', () => {
+      const { freshVault, freshHumbleStore } = freshRegistry()
       const createDevSecretVaultSpy = jest
         .spyOn(freshVault, 'createDevSecretVault')
         .mockReturnValue(null)
@@ -424,9 +423,8 @@ describe('devSecretVault', () => {
           freshHumbleStore.SidecarHumbleSecretStore
         )
 
-        expect(services.tokenStore.current()).toBeInstanceOf(
-          freshKeyringTokenStore.SidecarKeyringTokenStore
-        )
+        // 90-17: the Steam arm is gone, so the sidecar builds and configures no Steam token store.
+        expect('tokenStore' in services).toBe(false)
         expect(startSidecarHumbleSecretStoreSpy).toHaveBeenCalledTimes(1)
         expect(
           mockLogInfo.mock.calls.some(
@@ -444,7 +442,7 @@ describe('devSecretVault', () => {
       }
     })
 
-    it('vault enabled: installs the vault token store, not the keyring stores, has no Humble migration to fire, and emits the dev-vault receipt line', () => {
+    it('vault enabled: installs the vault store, not the keyring stores, has no Humble migration to fire, and emits the dev-vault receipt line', () => {
       const { freshVault, freshHumbleStore } = freshRegistry()
       const fakeVault = {
         tokenStore: {
@@ -474,7 +472,7 @@ describe('devSecretVault', () => {
         // The Humble services were built over the vault's store, never the keyring one (T-66.3-56).
         expect(services.humble.secretStore).toBe(fakeVault.humbleSecretStore)
 
-        expect(services.tokenStore.current()).toBe(fakeVault.tokenStore)
+        expect('tokenStore' in services).toBe(false)
         expect(startSidecarHumbleSecretStoreSpy).not.toHaveBeenCalled()
         // The Humble plaintext migration is Rust's since Phase 94 (D-18): `start_humble_migration`
         // skips a dev-vault run, and the TS module no longer has a migration to fire.

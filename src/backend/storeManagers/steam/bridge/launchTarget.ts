@@ -38,7 +38,7 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import {
   isPublicOnlyEntry,
   type AnonymousClientSlice
-} from '../anonymousClient'
+} from '../session/anonPics'
 import type { SteamUserSliceDeps } from 'backend/services/types'
 import { readBridgeVerdict, setBridgeLaunchTarget } from './bridgeVerdict'
 import type { SteamStoresDeps } from '../library/installRoot'

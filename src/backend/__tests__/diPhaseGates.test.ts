@@ -355,9 +355,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/game_config.ts',
     'src/backend/online_monitor.ts',
     'src/backend/sidecar/processGuards.ts',
-    'src/backend/storeManagers/steam/anonymousClient.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
-    'src/backend/storeManagers/steam/userSignInState.ts',
     'src/backend/storeManagers/steam/authTrigger.ts',
     'src/backend/storeManagers/steam/state.ts',
     'src/backend/storeManagers/steam/bridge/helperRegistry.ts',
@@ -365,7 +363,6 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/signInProbe/pass.ts',
     'src/backend/signInProbe/outcomes.ts',
     'src/backend/signInProbe/sessionEpoch.ts',
-    'src/backend/storeManagers/steam/user.ts',
     'src/backend/storeManagers/steam/bottle.ts',
     'src/backend/humble/classify.ts',
     'src/backend/humble/library.ts',
@@ -409,7 +406,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 23 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 20 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -417,7 +414,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // tracks the list this plan shrinks.
     // Phase 87 Plan 37 (D-06): 26 -> 24. tools/winetricksQueue.ts and tools/dxmt.ts were deleted with the TS tools tree.
     // Phase 87 Plan 56c (D-06): 24 -> 23. engine/engineState.ts was deleted with the engine directory.
-    expect(OWNED_66_3).toHaveLength(23)
+    // Phase 90 Plan 17: 23 -> 20. storeManagers/steam/user.ts, userSignInState.ts and anonymousClient.ts were deleted (the
+    // session and the sign-in are Rust's; the shim holds the leases and the PICS source is session/anonPics.ts).
+    expect(OWNED_66_3).toHaveLength(20)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',

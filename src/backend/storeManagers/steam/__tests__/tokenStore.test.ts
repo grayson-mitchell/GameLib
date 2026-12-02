@@ -70,9 +70,7 @@ import {
   readTokenOutcome,
   clearOrphanedElectronToken
 } from '../tokenStore'
-import { createTestSteamUser } from 'backend/testUtils/testSteamUser'
 import type { SteamStoresDeps } from '../library/installRoot'
-import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 
 describe('tokenStore', () => {
   beforeEach(() => {
@@ -166,15 +164,8 @@ describe('tokenStore', () => {
       tokenStore.configure(fake)
       expect(tokenStore.current()).toBe(fake)
 
-      // Proves the swap point is real: user.ts needed no edit to pick up a
-      // different TokenStore implementation per build.
-      const steamUser = createTestSteamUser({
-        stores: { steam: { configStore: mockConfigStore } },
-        steamSession: createTestSteamSession(),
-        tokenStore
-      } as never)
-      const creds = await steamUser.getCredentials()
-      expect(creds).toEqual({ refreshToken: 'fake-token' })
+      // The slot hands out whichever store the boot configured, so a build swaps the TokenStore without an edit here.
+      expect(await tokenStore.current().getToken()).toBe('fake-token')
       expect(fake.getToken).toHaveBeenCalled()
 
       // The fake never touches configStore's TOKEN_STORE_KEY at all.

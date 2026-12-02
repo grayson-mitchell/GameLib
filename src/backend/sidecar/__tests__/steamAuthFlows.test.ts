@@ -104,21 +104,18 @@ jest.mock('backend/constants/environment', () => ({
 // pollQRLogin() (the network/filesystem-touching surface this suite wires,
 // not re-tests); automocked, no factory, mirrors skeletonFlows.test.ts's own
 // LIB-01 convention for this exact module ────────────────────────────────────
-// The boot builds its SteamUser through createSteamUser; hand it the suite's one jest-fn double (66.3-16).
+// The boot builds its session shim through createSteamSessionShim; hand it the suite's one jest-fn double (66.3-16).
 // `mock`-prefixed so the hoisted factory may reference it; it is initialised before the first require.
 const mockSteamUser = createMockSteamUser()
-jest.mock('../../storeManagers/steam/user', () => ({
-  createSteamUser: () => mockSteamUser
+jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
+  createSteamSessionShim: () => mockSteamUser
 }))
-jest.mock('../../storeManagers/steam/userSignIn')
-jest.mock('../../storeManagers/steam/userRedeem')
 
 // ── Plan 34.4-02 additions — bottle/clientSetup/games mocked at the module
 // boundary (their own logic is already covered by
 // storeManagers/steam/__tests__/). This suite proves registration and
 // transport, not bottle or client-setup logic ────────────────────────────────
 jest.mock('../../storeManagers/steam/provisionBottle')
-jest.mock('../../storeManagers/steam/clientSetup')
 jest.mock('../../storeManagers/steam/games')
 jest.mock('../../storeManagers/steam/gameRequirements')
 
@@ -134,10 +131,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
-import {
-  UNPORTED_CHANNEL_MARKER,
-  RUST_KEYRING_SET
-} from 'common/types/sidecarTransport'
+import { UNPORTED_CHANNEL_MARKER } from 'common/types/sidecarTransport'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
 
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
@@ -151,7 +145,6 @@ let steamConfigStore: ReturnType<
 let steamBottleConfigStore: ReturnType<
   typeof import('../../storeManagers/steam/stores').createSteamStores
 >['steamBottleConfigStore']
-let KEYRING_SLOT_STEAM_REFRESH_TOKEN: typeof import('../keyringTokenStore').KEYRING_SLOT_STEAM_REFRESH_TOKEN
 // 66.3-15: the bottle helpers are a boot-owned instance, handed to the boot as a recording fake.
 const isSteamBottleProvisioned = jest.fn()
 let provisionBottle: typeof import('../../storeManagers/steam/provisionBottle').provisionBottle
@@ -170,7 +163,6 @@ function freshRegistry(): void {
       registry: createStoreRegistry(),
       root: testRoot
     }))
-  ;({ KEYRING_SLOT_STEAM_REFRESH_TOKEN } = require('../keyringTokenStore'))
   ;({ provisionBottle } = require('../../storeManagers/steam/provisionBottle'))
   ;({
     getSteamInstallSize
@@ -218,55 +210,9 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
   // the shell answers them (`cargo test --bin gamelib-shell steamsvc_dispatch`), so the sidecar no longer registers
   // them. The Phase 90 describe at the end of this block proves none of the twelve has a sidecar owner.
 
-  // Test 4 (token seam + Phase 28 D-04 regression, extended to this channel
-  // set): with a mocked poll that reports success, the refresh token —
-  // written through tokenStore.current().setToken() exactly as SteamUser's real
-  // 'authenticated' handler does (user.ts) — round-trips over the real
-  // rustInvoke wire protocol (never a direct configStore write). That no
-  // store snapshot surfaces a refreshToken is the shell's (store_native).
-  it('Test 4 (token seam): a successful QR poll writes the token through the TokenStore seam via rustInvoke, and it never surfaces in a store snapshot', async () => {
-    const { input, frames, services } = boot()
-
-    // Simulates exactly what SteamUser's real 'authenticated' handler does on
-    // a successful QR approval (user.ts's startQRLogin/finishAuth): write the
-    // refresh token through the TokenStore seam, and only isLoggedIn/userData
-    // (never the token itself) onto the shared steamConfigStore.
-    const setTokenPromise = services.tokenStore
-      .current()
-      .setToken('QR-SESSION-TEST-TOKEN')
-    await flush()
-
-    // The seam must reach Rust over the real rustInvoke wire protocol — not a
-    // direct configStore/steamConfigStore write (T-30-01/T-30-02).
-    const rustInvokeFrame = frames.find(
-      (frame) =>
-        frame.kind === 'rustInvoke' && frame.channel === RUST_KEYRING_SET
-    ) as { id: string; args: unknown[] } | undefined
-    expect(rustInvokeFrame).toBeDefined()
-    // 34.4.1 gap cycle plan 11 (D-GAP-01): keyring_set now sends the secret first and the
-    // slot second -- the Steam TokenStore seam binds to the steam-refresh-token slot.
-    expect(rustInvokeFrame?.args).toStrictEqual([
-      'QR-SESSION-TEST-TOKEN',
-      KEYRING_SLOT_STEAM_REFRESH_TOKEN
-    ])
-
-    // Simulate Rust's successful keyring_set response so setToken() resolves.
-    input.write(
-      `${JSON.stringify({ id: rustInvokeFrame?.id, ok: true, result: null })}\n`
-    )
-    await setTokenPromise
-
-    steamConfigStore.set('isLoggedIn', true)
-    steamConfigStore.set('userData', {
-      username: 'gsd-tester',
-      steamId: 'STEAMID_TEST'
-    })
-
-    // Phase 28 D-04: the eager snapshot never surfaces a refreshToken. Since 85-16 the snapshot is
-    // built by the shell from its StoreHost and filtered there (`cargo test --bin gamelib-shell
-    // store_native_snapshot_reads_every_boot_store_filtered_with_its_rev`), and since 85-21 the
-    // sidecar keeps no snapshot handler of its own.
-  })
+  // Test 4 (90-17): the token seam test is gone. The sidecar holds no Steam token store any more, so there is no
+  // `tokenStore.current().setToken()` to drive over rustInvoke; the refresh token lives only in Rust (D-10, T-90-52).
+  // That no store snapshot surfaces a refreshToken is the shell's (store_native, Phase 28 D-04).
 
   // Test 5 (Invariant B guard) — REWRITTEN by Phase 34.4 Plan 01, RE-POINTED by Phase 34.4.1
   // Plan 02. Two real channels have now been chased through this test in succession

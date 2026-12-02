@@ -872,14 +872,9 @@ const IN_SCOPE_SUITES = [
  * `bootSourceShape.test.ts` (Phase 66 Plan 08, D-08) is structurally contained: it only reads
  * source text with `fs.readFileSync`/`readdirSync`, boots nothing and spawns nothing.
  *
- * `bootstrap.steamcm.test.ts` (Phase 79 Plan 19) is structurally contained: it calls the exported
- * `configureSteamCm` / `restoreOwedMacSteamOnlineAtBoot` helpers with jest.fn transports and reads
- * source text, so it boots nothing and reaches no filesystem write, `homedir()` or child process.
- *
- * `steamCmConfigGate.test.ts` (Phase 79 review C2/WR-04) is structurally contained: it drives the
- * configure gate with jest.fn transports, and its one boot case goes through `bootFresh` (a
- * createTestContext fake HOME and an in-memory output stream), so it reaches no real filesystem,
- * `homedir()` or child process.
+ * `bootstrap.steamcm.test.ts` (Phase 79 Plan 19, rewritten by 90-17) is structurally contained: it loads
+ * the boot step list in a fresh module registry and reads source text, so it boots nothing and reaches no filesystem
+ * write, `homedir()` or child process. `steamCmConfigGate.test.ts` was deleted by 90-17 with the gate it tested.
  *
  * `outboundHttpRegistry.test.ts` (quick-261110-9w2) is structurally contained: it drives the
  * `diagnostics_channel`-based outbound-request registry against a loopback `http` server it
@@ -990,7 +985,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'signInProbeBootWire.test.ts',
   'skeletonFlows.test.ts',
   'steamAuthFlows.test.ts',
-  'steamCmConfigGate.test.ts',
   'steamFlows.test.ts',
   'steamFocusRefreshWire.test.ts',
   'steamNativeInstallDefault.test.ts',

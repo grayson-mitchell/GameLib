@@ -23,7 +23,8 @@ import * as bridgeBottle from './bridgeBottle'
 import { isSteamNativeInstallEnabled } from './nativeInstallSetting'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { prescreenBridgeDepots } from './depot'
-import { ensureSteamClientReady } from './clientSetup'
+import { steamsvcEnsureClientReady } from './session/steamsvcShims'
+import { readClientReady } from './clientReadyReply'
 import { resolveSteamLibraryRoot } from './installLocation'
 import { isSteamExperimentalInstallAppEnabled } from './experimentalInstallAppSetting'
 import {
@@ -387,11 +388,10 @@ export async function install(
   // handles this link" error and the ACF poller below kept the game
   // "installing" for ~30 min. Gate on the same check the native path uses:
   // a missing / never-launched client opens the D-10/D-11 guided setup
-  // (ensureSteamClientReady already sent steamClientSetupRequired), and the
+  // (the Rust client gate already sent steamClientSetupRequired), and the
   // install is deferred — no openExternal, no poller, no finished entry.
-  const clientReady = await ensureSteamClientReady(
-    steamGame.deps,
-    steamGame.appId
+  const clientReady = await readClientReady(
+    steamsvcEnsureClientReady(steamGame.deps, steamGame.appId)
   )
   if (!clientReady.ready) {
     if (

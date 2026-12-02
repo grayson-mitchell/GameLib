@@ -68,6 +68,26 @@ describe('steamSignInChanged listener', () => {
     expect(deps.signIn.outcomes.get().steam).toBeUndefined()
   })
 
+  test('a signedOut frame drops the shim leases once, before the sign-out is noted (P-10)', () => {
+    const { deps, frame } = install()
+    const drop = jest.spyOn(deps.steamUser, 'dropLeases')
+    const note = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
+    frame({ kind: 'signedOut' })
+    expect(drop).toHaveBeenCalledTimes(1)
+    expect(drop.mock.invocationCallOrder[0]).toBeLessThan(
+      note.mock.invocationCallOrder[0] as number
+    )
+  })
+
+  test('a signedIn or verdict frame leaves the leases held', () => {
+    const { deps, frame } = install()
+    const drop = jest.spyOn(deps.steamUser, 'dropLeases')
+    frame({ kind: 'signedIn' })
+    frame({ kind: 'verdict', outcome: 'expired' })
+    frame({ kind: 'verdict', outcome: 'healthy' })
+    expect(drop).not.toHaveBeenCalled()
+  })
+
   test('an expired verdict latches the flag, records the outcome and publishes once; a repeat changes nothing', () => {
     const { deps, frame, flag } = install()
     const record = jest.spyOn(deps.signIn.outcomes, 'record')
@@ -147,8 +167,10 @@ describe('steamSignInChanged listener', () => {
     const out = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
     const record = jest.spyOn(deps.signIn.outcomes, 'record')
     const publish = jest.spyOn(deps.signIn.outcomes, 'publish')
+    const drop = jest.spyOn(deps.steamUser, 'dropLeases')
     const before = deps.signIn.epochs.capture('steam')
     frame(...args)
+    expect(drop).not.toHaveBeenCalled()
     expect(note).not.toHaveBeenCalled()
     expect(out).not.toHaveBeenCalled()
     expect(record).not.toHaveBeenCalled()

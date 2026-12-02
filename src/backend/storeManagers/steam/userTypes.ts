@@ -1,8 +1,5 @@
 import type { SteamCmClient } from './cm/SteamCmClient'
 
-// Persona name lookup at sign-in only; bounded so Mac Steam is not held offline.
-export const SIGN_IN_PERSONA_TIMEOUT_MS = 5000
-
 export type AuthSessionReason =
   | 'user-refresh'
   | 'login'

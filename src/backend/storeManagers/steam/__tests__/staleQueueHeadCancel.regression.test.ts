@@ -162,7 +162,7 @@ jest.mock('../library/installPolling', () => ({
   startInstallPolling: jest.fn()
 }))
 jest.mock('../macSteamAdoption')
-jest.mock('../clientSetup')
+jest.mock('../session/steamsvcShims')
 jest.mock('../experimentalInstallAppSetting')
 jest.mock('../steamInstallApp')
 jest.mock('../gameRequirements')

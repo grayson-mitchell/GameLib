@@ -58,10 +58,9 @@ describe('bootstrap.ts source shape (D-08)', () => {
       'i18n',
       'register-handlers',
       'rpc-server',
-      // T-28-10 / T-66-27: the keyring/dev-vault arm and the orphaned-token cleanup run after
-      // the RPC server is bound, and the cleanup after the store it sweeps is installed.
+      // T-28-10 / T-66-27: the keyring/dev-vault arm (the Humble store only since 90-17) runs after the RPC server
+      // is bound. The orphaned-token cleanup is Rust's now.
       'secret-stores',
-      'orphaned-token-cleanup',
       'online-monitor',
       // Runs after the RPC server and transport are bound, before READY.
       'rosetta',

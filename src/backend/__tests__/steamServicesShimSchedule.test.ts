@@ -115,8 +115,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'createSteamSessionShim',
     file: `${SESSION_DIR}/sessionShim.ts`,
-    why: 'builds the SteamSessionShim that ManagerDeps.steamUser holds once 90-17 retypes it; the bridge (95 to 97) is the last TS to hold a lease, and the shim object goes with the last of them',
-    wiredIn: '90-17',
+    why: 'builds the SteamSessionShim that ManagerDeps.steamUser holds (the sidecar boot builds it, 90-17); the bridge (95 to 97) is the last TS to hold a lease, and the shim object goes with the last of them',
+    usedBy: [
+      'src/backend/sidecar/bootstrap.ts',
+      'src/backend/testUtils/testSteamUser.ts'
+    ],
     deletedBy: 97
   },
   {
@@ -125,7 +128,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
     why: 'the interface the sidecar boot and every later-phase Steam TS types the session as (the slot name steamUser is kept, the class is gone); deleted with its factory',
-    wiredIn: '90-17',
+    usedBy: [
+      'src/backend/humble/index.ts',
+      'src/backend/humble/library.ts',
+      'src/backend/services/types.ts',
+      'src/backend/signInProbe/pass.ts'
+    ],
     deletedBy: 97
   },
   {
@@ -190,7 +198,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcEnsureClientReady',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_ENSURE_CLIENT_READY',
-    why: 'the install-time native-client gate. Its callers are gameInstall.ts and gameInstallDepot.ts, both 90.1 (90-17 wires them)',
+    why: 'the install-time native-client gate. Its callers are gameInstall.ts and gameInstallDepot.ts, both 90.1 (wired in 90-17)',
+    usedBy: [`${STEAM_DIR}/gameInstall.ts`, `${STEAM_DIR}/gameInstallDepot.ts`],
     deletedBy: 90.1
   },
   {
@@ -273,8 +282,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'dropLeases',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the lease table goes with the shim object (97), when the last TS that holds a lease does',
-    wiredIn: '90-17',
+    why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the sign-in frame listener calls it on signedOut (P-10); the lease table goes with the shim object (97), when the last TS that holds a lease does',
+    usedBy: [`${SESSION_DIR}/signInFrames.ts`],
     deletedBy: 97
   },
   {
@@ -290,17 +299,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'createAnonymousPicsSource',
     file: `${SESSION_DIR}/anonPics.ts`,
-    why: 'the anonymous PICS view over steamcm_anon_product_info that ManagerDeps.anonymousClient becomes once 90-17 retypes it; its readers are the depot and metadata TS, the last of which is the bridge (97)',
-    wiredIn: '90-17',
+    why: 'the anonymous PICS view over steamcm_anon_product_info that ManagerDeps.anonymousClient is (the sidecar boot builds it, 90-17); its readers are the depot and metadata TS, the last of which is the bridge (97)',
+    usedBy: ['src/backend/sidecar/bootstrap.ts'],
     deletedBy: 97
   },
   {
     shape: 'survivor',
     name: 'isPublicOnlyEntry',
     file: `${SESSION_DIR}/anonPics.ts`,
-    why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, which 90-17 deletes (its callers then import it from anonPics.ts). The bridge launch target is the last reader (97)',
+    why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, deleted in 90-17 (its callers import it from anonPics.ts). The bridge launch target is the last reader (97)',
     usedBy: [
-      `${STEAM_DIR}/anonymousClient.ts`,
       `${STEAM_DIR}/bridge/launchTarget.ts`,
       `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
       `${STEAM_DIR}/installLocation.ts`,

@@ -171,7 +171,7 @@ import {
 import { isSteamExperimentalInstallAppEnabled } from '../experimentalInstallAppSetting'
 import { requestSteamInstallApp } from '../steamInstallApp'
 import { downloadSteamDepots, prescreenBridgeDepots } from '../depot'
-import { ensureSteamClientReady } from '../clientSetup'
+import { steamsvcEnsureClientReady } from '../session/steamsvcShims'
 import {
   resolveSteamInstallTarget,
   resolveSteamLibraryRoot,
@@ -1101,8 +1101,8 @@ jest.mock('../depot', () => ({
 // wires these as call-order seams; their real (Plan 09/10) implementations
 // are out of this plan's scope, so games.test.ts controls their resolved
 // values directly.
-jest.mock('../clientSetup', () => ({
-  ensureSteamClientReady: jest.fn()
+jest.mock('../session/steamsvcShims', () => ({
+  steamsvcEnsureClientReady: jest.fn()
 }))
 jest.mock('../installLocation', () => ({
   resolveSteamInstallTarget: jest.fn(),
@@ -1116,7 +1116,7 @@ jest.mock('../installLocation', () => ({
 }))
 
 // D-UAT-19 (quick 261102-dkw): the delegated steam://install branch now gates
-// on ensureSteamClientReady too. Default every test to a ready client so the
+// on steamsvcEnsureClientReady too. Default every test to a ready client so the
 // hand-off tests below keep exercising openExternal; a test that needs another
 // verdict overrides this in its own setup (describe/it beforeEach runs later).
 beforeEach(() => {
@@ -1131,7 +1131,7 @@ beforeEach(() => {
       () => async () =>
         ((await mockOtherSessionVerdict()) ?? { kind: 'clear' }) as never
     )
-  ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+  ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
     status: 'ready',
     ready: true
   })
@@ -2552,7 +2552,6 @@ describe('SteamGame.launch() — Phase 24 Plan 08 bridge routing (R4/R6/R7/findi
 
     expect(steamUser.acquireAuthenticated).not.toHaveBeenCalled()
     expect(steamUser.acquireOpenAuthenticated).not.toHaveBeenCalled()
-    expect(steamUser.ensureConnected).not.toHaveBeenCalled()
     const call = (installSteamBridgeSharedRedists as jest.Mock).mock.calls[0]
     expect(call[4]?.allowLogon).not.toBe(true)
   })
@@ -4206,7 +4205,7 @@ describe('SteamGame.stop() — D-02 native depot-download abort', () => {
     jest
       .spyOn(installPollingModule, 'startInstallPolling')
       .mockResolvedValue(false)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue({
       targetSteamappsDir: mockNativePath('/mock/steam/steamapps'),
       installdir: APP_ID
@@ -4229,7 +4228,7 @@ describe('SteamGame.stop() — D-02 native depot-download abort', () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     const installPromise = game.install({} as any)
     // Let install() run all the way through ensurePlatformsCaptured() ->
-    // ensureSteamClientReady -> resolveSteamInstallTarget -> createAbortController
+    // steamsvcEnsureClientReady -> resolveSteamInstallTarget -> createAbortController
     // (each a separate microtask hop) up to the pending downloadSteamDepots
     // call before stop() is called. flushAsync's setImmediate macrotask is
     // guaranteed to run after every queued microtask, unlike a fixed count of
@@ -4252,10 +4251,10 @@ describe('SteamGame.stop() — D-02 native depot-download abort', () => {
     expect(callAbortController).not.toHaveBeenCalled()
   })
 
-  it('D-UAT-05: stop() called WHILE ensureSteamClientReady is still pending finds nativeInstallsInFlight already registered — no historic "Steam owns process lifecycle; no-op" branch', async () => {
+  it('D-UAT-05: stop() called WHILE steamsvcEnsureClientReady is still pending finds nativeInstallsInFlight already registered — no historic "Steam owns process lifecycle; no-op" branch', async () => {
     const { logWarning } = jest.requireMock('backend/logger')
     let resolveReady!: (value: { ready: true }) => void
-    ;(ensureSteamClientReady as jest.Mock).mockReturnValue(
+    ;(steamsvcEnsureClientReady as jest.Mock).mockReturnValue(
       new Promise((resolve) => {
         resolveReady = resolve
       })
@@ -4265,7 +4264,7 @@ describe('SteamGame.stop() — D-02 native depot-download abort', () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     const installPromise = game.install({} as any)
     // Let install() run through ensurePlatformsCaptured() into the
-    // (still-pending) ensureSteamClientReady await — registration (D-UAT-05
+    // (still-pending) steamsvcEnsureClientReady await — registration (D-UAT-05
     // fix) happens synchronously before this await starts.
     await flushAsync()
 
@@ -4387,14 +4386,14 @@ describe('SteamGame.install() — GAME-02', () => {
   it.each(['needs-install', 'needs-launch'] as const)(
     'D-UAT-19: a %s client defers to guided setup — no openExternal, no poller, no finished entry',
     async (status) => {
-      ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+      ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
         status,
         ready: false
       })
       const game = new SteamGame(APP_ID, steamTestDeps)
       const result = await game.install({} as any)
 
-      expect(ensureSteamClientReady).toHaveBeenCalledWith(
+      expect(steamsvcEnsureClientReady).toHaveBeenCalledWith(
         expect.anything(),
         APP_ID
       )
@@ -4405,7 +4404,7 @@ describe('SteamGame.install() — GAME-02', () => {
   )
 
   it('D-UAT-19: a client check that reports an error is an install error, not a hand-off', async () => {
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
       status: 'needs-install',
       ready: false,
       error: 'boom'
@@ -4418,12 +4417,12 @@ describe('SteamGame.install() — GAME-02', () => {
     expect(startInstallPollingSpy).not.toHaveBeenCalled()
   })
 
-  it('D-UAT-19: a ready client still hands off — ensureSteamClientReady runs before openExternal', async () => {
+  it('D-UAT-19: a ready client still hands off — steamsvcEnsureClientReady runs before openExternal', async () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.install({} as any)
 
     const readyOrder = at(
-      (ensureSteamClientReady as jest.Mock).mock.invocationCallOrder,
+      (steamsvcEnsureClientReady as jest.Mock).mock.invocationCallOrder,
       0
     )
     const openOrder = at(shellOpenExternal.mock.invocationCallOrder, 0)
@@ -4517,7 +4516,7 @@ describe('SteamGame.install() — steam-startup-resume-crash resume-on-click (D-
 // eligible) install through depot.ts's downloadSteamDepots orchestrator
 // instead of the legacy steam://install handoff. OFF preserves today's
 // behavior byte-for-byte (D-13 safety valve); ON wires the Plan 09/10 seams
-// (resolveSteamInstallTarget/ensureSteamClientReady) and maps
+// (resolveSteamInstallTarget/steamsvcEnsureClientReady) and maps
 // downloadSteamDepots's { status, error? } outcome onto InstallResult using
 // the SAME conventions gog/legendary's own install() functions use, so a
 // classified error renders through the EXISTING generic queue error+Retry
@@ -4545,7 +4544,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
     // Non-macOS host (envMock defaults isMac:false) — never bottle-eligible,
     // so every test here exercises the native/legacy branch, not Plan 11's
     // bottle branch.
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(TARGET)
     createAbortController.mockReturnValue({
       signal: new AbortController().signal
@@ -4566,7 +4565,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
     expect(downloadSteamDepots).not.toHaveBeenCalled()
     // D-UAT-19: OFF still checks the client (a hand-off with no client to
     // handle steam:// is the bug), but never resolves a depot target.
-    expect(ensureSteamClientReady).toHaveBeenCalledWith(
+    expect(steamsvcEnsureClientReady).toHaveBeenCalledWith(
       expect.anything(),
       APP_ID
     )
@@ -4574,7 +4573,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
     expect(result).toEqual({ status: 'done', handedOffToSteam: true })
   })
 
-  it('opt-in ON, non-bottle: install() calls ensureSteamClientReady -> resolveSteamInstallTarget -> downloadSteamDepots in order, with the resolved target + host os + an AbortSignal, then startInstallPolling', async () => {
+  it('opt-in ON, non-bottle: install() calls steamsvcEnsureClientReady -> resolveSteamInstallTarget -> downloadSteamDepots in order, with the resolved target + host os + an AbortSignal, then startInstallPolling', async () => {
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
     ;(downloadSteamDepots as jest.Mock).mockResolvedValue({ status: 'done' })
 
@@ -4584,7 +4583,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
     expect(shellOpenExternal).not.toHaveBeenCalled()
 
     const readyOrder = at(
-      (ensureSteamClientReady as jest.Mock).mock.invocationCallOrder,
+      (steamsvcEnsureClientReady as jest.Mock).mock.invocationCallOrder,
       0
     )
     const targetOrder = at(
@@ -4598,7 +4597,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
     expect(readyOrder).toBeLessThan(targetOrder)
     expect(targetOrder).toBeLessThan(downloadOrder)
 
-    expect(ensureSteamClientReady).toHaveBeenCalledWith(
+    expect(steamsvcEnsureClientReady).toHaveBeenCalledWith(
       expect.anything(),
       APP_ID
     )
@@ -4723,10 +4722,10 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
   })
 
   it.each(['needs-install', 'needs-launch'] as const)(
-    'quick 261027-tot: ensureSteamClientReady %s (no error) defers the install -- done+deferredToSetup, no downloadSteamDepots, no polling',
+    'quick 261027-tot: steamsvcEnsureClientReady %s (no error) defers the install -- done+deferredToSetup, no downloadSteamDepots, no polling',
     async (status) => {
       ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
-      ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+      ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
         status,
         ready: false
       })
@@ -4742,7 +4741,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
 
   it('quick 261027-tot: a not-ready result that carries an error (non-numeric appId, T-21-05) is still an error, not a deferral', async () => {
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
       status: 'needs-install',
       ready: false,
       error: 'Invalid appId: "../x"'
@@ -4998,7 +4997,7 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     library.clear()
     pendingFetches.clear()
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(TARGET)
     createAbortController.mockReturnValue({
       signal: new AbortController().signal
@@ -5240,7 +5239,7 @@ describe('SteamGame.install() — single-flight guard (T-23-12/T-23-13)', () => 
       .spyOn(installPollingModule, 'startInstallPolling')
       .mockResolvedValue(false)
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue({
       targetSteamappsDir: mockNativePath('/mock/steam/steamapps'),
       installdir: APP_ID
@@ -5582,7 +5581,7 @@ describe('SteamGame.install() — SNI-08 bottle depot-download opt-in (D-15)', (
     getSteamBottleSettings.mockReturnValue({
       wineCrossoverBottle: 'GameLib'
     })
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(RESOLVED_TARGET)
     createAbortController.mockReturnValue({
       signal: new AbortController().signal
@@ -5629,7 +5628,7 @@ describe('SteamGame.install() — SNI-08 bottle depot-download opt-in (D-15)', (
   it('quick 261027-tot: opt-in ON + bottle-eligible + Steam client not ready defers the install (done+deferredToSetup), no depot download, no polling', async () => {
     isBottleReady.mockReturnValue(true)
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
       status: 'needs-launch',
       ready: false
     })
@@ -5783,7 +5782,7 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
           ? BRIDGE_STEAMAPPS_DIR
           : mockNativePath('/mock/bottle/steamapps')
     )
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(RESOLVED_TARGET)
     ;(downloadSteamDepots as jest.Mock).mockResolvedValue({ status: 'done' })
     createAbortController.mockReturnValue({
@@ -6047,7 +6046,7 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
   it('quick 261027-tot: bridge route + Steam client not ready defers the install -- no markBridgeFailedThisSession (bridge stays eligible), no launch-exe resolve, no shim, no setup-required', async () => {
     ;(bridgeAllowlist.has as jest.Mock).mockReturnValue(true)
     ;(isBridgeBottleReady as jest.Mock).mockReturnValue(true)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
       status: 'needs-install',
       ready: false
     })
@@ -6064,7 +6063,7 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
       expect.anything()
     )
     // not marked bridge-failed: a second install() still routes to the bridge
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     await new SteamGame(APP_ID, steamTestDeps).install({} as any)
     expect(downloadSteamDepots).toHaveBeenCalledTimes(1)
   })
@@ -12537,12 +12536,6 @@ describe('SteamGame supporting read methods — GAME-01 unblock', () => {
     library.clear()
     pendingFetches.clear()
     existsSyncMock = jest.requireMock('graceful-fs').existsSync as jest.Mock
-    // quick-260817-d61: re-establish steamUser.ensureConnected() (resetMocks:
-    // true wipes the factory-supplied mockResolvedValue before every test) --
-    // getExtraInfo()'s locked->unlocked transition fire-and-forgets a call to
-    // it, and a bare jest.fn() with no implementation returns undefined,
-    // which would throw synchronously on .catch().
-    jest.mocked(steamUser.ensureConnected).mockResolvedValue(true)
     // Re-establish GameConfig mock (resetMocks: true clears return values between tests)
     const mockSettings = {
       autoSyncSaves: false,
@@ -16547,7 +16540,9 @@ describe('SteamGame — quick 261029-ji2 pending Steam adoption', () => {
   describe('install end (native Mac route)', () => {
     beforeEach(() => {
       ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
-      ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+      ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
+        ready: true
+      })
       ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(TARGET)
       createAbortController.mockReturnValue({
         signal: new AbortController().signal
@@ -16973,7 +16968,7 @@ describe('SteamGame — quick 261105-ord experimental InstallApp', () => {
       is_mac_native: true
     })
     isBottleReady.mockReturnValue(false)
-    ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({ ready: true })
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
     ;(resolveSteamLibraryRoot as jest.Mock).mockResolvedValue(
       mockNativePath('/mock/steam')
     )
@@ -17060,7 +17055,7 @@ describe('SteamGame — quick 261105-ord experimental InstallApp', () => {
 
     it('Steam client needs install: deferred as today, helper never called', async () => {
       settingOn()
-      ;(ensureSteamClientReady as jest.Mock).mockResolvedValue({
+      ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
         ready: false,
         status: 'needs-install'
       })

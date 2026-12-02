@@ -18,7 +18,10 @@ import { isAbsolute, join, relative, resolve } from 'path'
 import type { InstallArgs } from 'common/types'
 import { getSteamLibraries, type SteamLibrariesDeps } from 'backend/utils'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { isPublicOnlyEntry, type AnonymousClientSlice } from './anonymousClient'
+import {
+  isPublicOnlyEntry,
+  type AnonymousClientSlice
+} from './session/anonPics'
 import type { SteamUserSliceDeps } from 'backend/services/types'
 import {
   withTimeout,

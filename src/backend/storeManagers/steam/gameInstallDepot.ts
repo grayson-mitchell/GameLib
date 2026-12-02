@@ -19,7 +19,8 @@ import {
 } from './adoptionWatch'
 import type { AuthSessionRefusal } from './userTypes'
 import { downloadSteamDepots } from './depot'
-import { ensureSteamClientReady } from './clientSetup'
+import { steamsvcEnsureClientReady } from './session/steamsvcShims'
+import { readClientReady } from './clientReadyReply'
 import {
   resolveSteamInstallTarget,
   UnsafeInstalldirError
@@ -180,12 +181,11 @@ export async function runNativeDepotDownload(
 
   try {
     const clientReadyStart = Date.now()
-    const clientReady = await ensureSteamClientReady(
-      steamGame.deps,
-      steamGame.appId
+    const clientReady = await readClientReady(
+      steamsvcEnsureClientReady(steamGame.deps, steamGame.appId)
     ) // Plan 10
     logInfo(
-      `[Timing] runNativeDepotDownload: ensureSteamClientReady took ${Date.now() - clientReadyStart}ms for appId ${steamGame.appId}`,
+      `[Timing] runNativeDepotDownload: steamsvcEnsureClientReady took ${Date.now() - clientReadyStart}ms for appId ${steamGame.appId}`,
       LogPrefix.Steam
     )
     if (controller.signal.aborted) {
@@ -193,7 +193,7 @@ export async function runNativeDepotDownload(
     }
     if (!clientReady.ready) {
       // quick 261027-tot: a missing / never-launched Steam client is a
-      // precondition, not a failure. ensureSteamClientReady already sent
+      // precondition, not a failure. The Rust client gate already sent
       // steamClientSetupRequired, so the guided-setup consent UI is up.
       // Defer (same contract as the bottle-not-provisioned diversion,
       // 261024-cjq) so the queue records no finished-error entry and no

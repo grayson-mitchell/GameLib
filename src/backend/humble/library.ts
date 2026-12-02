@@ -37,7 +37,7 @@ import type { HumbleSyncFence } from './syncFence'
 import type { HumbleUser } from './user'
 import { GameInfo } from 'common/types'
 import type { Stores } from 'backend/services/types'
-import type { SteamUser } from 'backend/storeManagers/steam/user'
+import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { SteamAppIdResolver } from './steamAppIdResolver'
 
 /**
@@ -51,7 +51,7 @@ export interface HumbleLibraryDeps extends HumbleAdapterDeps {
   /** The disconnect fence: shared with `HumbleUser.disconnect()` (CR-01). */
   syncFence: Pick<HumbleSyncFence, 'current'>
   /** The boot-owned Steam session, for the connectivity gate (D-66.3-16). */
-  steamUser: Pick<SteamUser, 'isLoggedIn'>
+  steamUser: Pick<SteamSessionShim, 'isLoggedIn'>
   /**
    * The Steam library the connectivity gate reads (A10, Phase 89): the boot's library mirror, the read-only view of the
    * Rust owner. A reader row deleted in Phase 94 (Humble's own port).
@@ -74,7 +74,8 @@ export interface HumbleLibraryDeps extends HumbleAdapterDeps {
 export function createHumbleLibrary(libDeps: HumbleLibraryDeps) {
   const { sendFrontendMessage } = libDeps
   const humbleStores = (): Stores['humble'] => libDeps.stores.humble
-  const humbleSteamUser = (): Pick<SteamUser, 'isLoggedIn'> => libDeps.steamUser
+  const humbleSteamUser = (): Pick<SteamSessionShim, 'isLoggedIn'> =>
+    libDeps.steamUser
   const currentSyncGeneration = (): number => libDeps.syncFence.current()
 
   // Phase 14 guided claim flow: composite-key discipline (Pattern 3) — every

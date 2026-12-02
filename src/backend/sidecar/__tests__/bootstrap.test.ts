@@ -113,7 +113,7 @@ describe('sidecar bootstrap (headless boot)', () => {
   // proves paths.ts's app.getPath() and typed_store.ts's `new Store()`
   // import-time walls (spike 009) are shimmed before backend code sees them.
   describe('boot services (66.1-04)', () => {
-    it('a default boot returns BootServices with all thirty-nine fields', () => {
+    it('a default boot returns BootServices with all thirty-eight fields', () => {
       const { services } = bootWithLines()
       expect(Object.keys(services).sort()).toEqual([
         'aborts',
@@ -153,7 +153,6 @@ describe('sidecar bootstrap (headless boot)', () => {
         'storeRegistry',
         'storeRoot',
         'stores',
-        'tokenStore',
         'windowRaiser'
       ])
       for (const value of Object.values(services)) expect(value).toBeDefined()
@@ -460,26 +459,12 @@ describe('sidecar bootstrap (headless boot)', () => {
     })
   })
 
-  // D-12 (Phase 72, T-72-18): the Steam token store slot starts fail-closed, so the 'secret-stores'
-  // step MUST configure the real store (keyring or dev-vault) before any handler can run.
-  describe('boot-time Steam token store install (D-12)', () => {
-    it('one boot configures the slot away from the fail-closed default', () => {
-      const { services } = bootFresh()
-      const store = services.tokenStore.current()
-      // The unconfigured default reports the store as unavailable; the configured one is a real store.
-      expect(store.constructor.name).not.toBe('UnconfiguredTokenStore')
-    })
-  })
-
-  // debug/steam-token-survives-keychain: `clearOrphanedElectronToken()`
-  // (tokenStore.ts) is now called unconditionally from `init()`, right after
-  // the devSecretVaultInstalled if/else secret-store install block, to retire
-  // a frozen pre-Tauri Electron-era `refreshToken` key from
-  // `steam_store/config.json`. These tests exercise it at the real-boot
-  // level, against the REAL (unmocked) `steamConfigStore` -- following
-  // `skeletonFlows.test.ts`'s established precedent for touching this exact
-  // store directly in a sidecar test.
-  describe('boot-time orphaned Steam token cleanup (debug/steam-token-survives-keychain)', () => {
+  // Phase 90 (90-17, D-10, T-90-52): the sidecar holds no Steam token machinery. The token store slot, its
+  // 'steam-token-store' and 'secret-stores' configure calls and the 'orphaned-token-cleanup' step are gone: the
+  // refresh token is Rust's alone, and Rust runs the orphaned-key cleanup (90-14). These tests exercise it at the
+  // real-boot level, against the REAL (unmocked) `steamConfigStore`, following `skeletonFlows.test.ts`'s
+  // established precedent for touching this exact store directly in a sidecar test.
+  describe('the boot holds no Steam token machinery (90-17)', () => {
     type SteamStore = ReturnType<
       typeof import('../../storeManagers/steam/stores').createSteamStores
     >['configStore']
@@ -520,34 +505,18 @@ describe('sidecar bootstrap (headless boot)', () => {
       lastStore?.clear()
     })
 
-    it('present: deletes the key and logs exactly the one receipt line, key name only, never the value', () => {
+    it('builds no token store slot', () => {
+      const { services } = bootFresh()
+      expect('tokenStore' in services).toBe(false)
+    })
+
+    it('leaves a legacy `refreshToken` key in steam_store/config.json alone and logs no cleanup receipt (Rust owns it)', () => {
       const { store, logInfoSpy } = bootWithSteamStore(true)
 
-      expect(store.get_nodefault('refreshToken')).toBeUndefined()
+      expect(store.get_nodefault('refreshToken')).toBe(LEGACY_VALUE)
       expect(
         logInfoSpy.mock.calls.some(([message]) => message === RECEIPT)
-      ).toBe(true)
-    })
-
-    it('absent: no-op, and the receipt line is never logged', () => {
-      const { logInfoSpy } = bootWithSteamStore(false)
-
-      expect(
-        logInfoSpy.mock.calls.some(([message]) =>
-          String(message).includes(
-            'removed a legacy pre-Tauri `refreshToken` key'
-          )
-        )
       ).toBe(false)
-    })
-
-    it('one boot removes the key and logs the receipt exactly once', () => {
-      const { store, logInfoSpy } = bootWithSteamStore(true)
-
-      expect(store.get_nodefault('refreshToken')).toBeUndefined()
-      expect(
-        logInfoSpy.mock.calls.filter(([message]) => message === RECEIPT)
-      ).toHaveLength(1)
     })
   })
 })

@@ -217,7 +217,9 @@ jest.mock('../nativeInstallSetting', () => ({
 jest.mock('../nativeDelete', () => ({ decideSteamNativeDelete: jest.fn() }))
 
 // ── clientSetup / installLocation mocks (Plan 09/10 seams) ──────────────────
-jest.mock('../clientSetup', () => ({ ensureSteamClientReady: jest.fn() }))
+jest.mock('../session/steamsvcShims', () => ({
+  steamsvcEnsureClientReady: jest.fn()
+}))
 jest.mock('../installLocation', () => ({
   resolveSteamInstallTarget: jest.fn()
 }))

@@ -14,7 +14,7 @@ import { getBottleDir } from 'backend/enginewine/twin'
 import { locateMachOBinary } from 'backend/utils/macArch'
 import type SteamGame from '../games'
 import { isBottleEligible } from '../gameEligibility'
-import { isPublicOnlyEntry } from '../anonymousClient'
+import { isPublicOnlyEntry } from '../session/anonPics'
 import {
   findBridgeInstallBottle,
   getBridgeBottleSettings

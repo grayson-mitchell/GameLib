@@ -386,7 +386,6 @@ describe('resolveSteamInstallTarget', () => {
 
     expect(result.installdir).toBe('Avadon The Black Fortress')
     expect(result.installdirFallbackUsed).toBeUndefined()
-    expect(jest.mocked(steamUser.ensureConnected)).not.toHaveBeenCalled()
     expect(
       jest.mocked(steamUser.acquireOpenAuthenticated)
     ).not.toHaveBeenCalled()
@@ -690,7 +689,6 @@ describe('resolveSteamInstallTarget — anonymous PICS with open-session fallbac
     jest.mocked(getSteamLibraries).mockResolvedValue(['/lib/only'])
     jest.mocked(readAcfInstalldir).mockResolvedValue(undefined)
     jest.mocked(steamUser.acquireOpenAuthenticated).mockReset()
-    jest.mocked(steamUser.ensureConnected).mockClear()
   })
 
   const target = () =>
@@ -717,7 +715,6 @@ describe('resolveSteamInstallTarget — anonymous PICS with open-session fallbac
 
     expect(result.installdir).toBe('GatedGame')
     expect(release).toHaveBeenCalledTimes(1)
-    expect(steamUser.ensureConnected).not.toHaveBeenCalled()
   })
 
   it('public_only with no open session falls back to app_<id> without throwing or logging on', async () => {
@@ -731,7 +728,6 @@ describe('resolveSteamInstallTarget — anonymous PICS with open-session fallbac
     const result = await target()
 
     expect(result.installdir).toBe(`app_${APP_ID}`)
-    expect(steamUser.ensureConnected).not.toHaveBeenCalled()
   })
 
   it('anonymous client null with an open session falls back to the session', async () => {

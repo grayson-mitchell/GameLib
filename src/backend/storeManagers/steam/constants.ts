@@ -1,15 +1,3 @@
-import { join } from 'path'
-import { homedir } from 'os'
-
-// Windows is absent on purpose: SteamUser.isSteamClientInstalled() resolves it
-// from the Default Steam path setting (quick 261101-whs).
-export const STEAM_INSTALL_PATHS: Record<string, string[]> = {
-  linux: ['/usr/bin/steam', join(homedir(), '.steam', 'steam')],
-  darwin: ['/Applications/Steam.app']
-}
-
-export const STEAM_DOWNLOAD_URL = 'https://store.steampowered.com/about/'
-
 export const TOKEN_STORE_KEY = 'refreshToken'
 
 // ── Phase 17 (17-02): dedicated Steam CrossOver bottle constants ────────────

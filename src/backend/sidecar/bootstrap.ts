@@ -29,17 +29,7 @@ import { createAppShellState } from './appShellFlowRegistration'
 import { createStoreEmbedSeam } from '../store/storeEmbedSeam'
 import { removeLegacyZoomData } from './legacyZoomDataCleanup'
 import { releaseOnStdinEof } from './stdinEofRelease'
-import {
-  createSteamCmConfigGate,
-  type SteamCmConfigGate
-} from './steamCmConfigGate'
-import {
-  READY_SENTINEL,
-  RUST_STEAMCM_CONFIGURE,
-  RUST_STEAMCM_SIGNIN_CANCEL,
-  RUST_STEAMCM_WRAP_RESTORE_IF_OWED
-} from 'common/types/sidecarTransport'
-import type { RequestRustInvoke } from 'backend/host'
+import { READY_SENTINEL } from 'common/types/sidecarTransport'
 import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
 
 // ---- Step 2: import the backend registration path — AFTER the platform import -------
@@ -88,10 +78,6 @@ import { handleProtocol } from '../protocol'
 import type { ProtocolDeps } from '../protocol'
 import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
-import {
-  createTokenStoreSlot,
-  clearOrphanedElectronToken
-} from '../storeManagers/steam/tokenStore'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
 import {
   crossoverBinDir,
@@ -101,7 +87,6 @@ import {
   migrateRestartHolds,
   resumeAdoptionWatches
 } from '../storeManagers/steam/adoptionWatch'
-import { SidecarKeyringTokenStore } from './keyringTokenStore'
 import {
   createSidecarHumbleSecretStore,
   startSidecarHumbleSecretStore,
@@ -166,8 +151,7 @@ import gogPresence from '../storeManagers/gog/presence'
 import { createSignInProbePass } from '../signInProbe/pass'
 import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
 import { createSignInEpochs } from '../signInProbe/sessionEpoch'
-import { createAnonymousClient } from '../storeManagers/steam/anonymousClient'
-import { createSteamSignInState } from '../storeManagers/steam/userSignInState'
+import { createAnonymousPicsSource } from '../storeManagers/steam/session/anonPics'
 import { createSteamAuthTrigger } from '../storeManagers/steam/authTrigger'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
@@ -244,7 +228,7 @@ import {
   DEFAULT_STEAM_WAIT_SCHEDULE
 } from '../storeManagers/steam/bridge/helperRegistry'
 import { createSteamApiPinResolver } from '../storeManagers/steam/bridge/steamApiPin'
-import { createSteamUser } from '../storeManagers/steam/user'
+import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 // The quit handler reads the Rust running-game registry and ends its trees on Yes (D-07, D-27).
 import {
   gamesRunning,
@@ -297,7 +281,6 @@ export const BOOT_STEP_NAMES = [
   'host-services',
   'sign-in-probe-state',
   'steam-session-state',
-  'steam-token-store',
   'steam-anonymous-client',
   'bridge-helper-registry',
   'stores',
@@ -328,11 +311,8 @@ export const BOOT_STEP_NAMES = [
   'rpc-server',
   'protocol-url-handler',
   'steam-library-mirror',
-  'steamcm-configure',
-  'mac-steam-online-restore',
   'steam-adoption-resume',
   'secret-stores',
-  'orphaned-token-cleanup',
   'online-monitor',
   'anticheat-listener',
   'releases-fetch',
@@ -378,22 +358,11 @@ interface BootState {
    */
   i18nReady: Promise<void>
   /**
-   * Settles (never rejects) once the boot `steamcm_configure` attempt has answered: true on success.
-   * The shell runs each rustInvoke on its own thread, so frame order is not completion order: the
-   * boot owed-goonline restore chains on this so it cannot reach Rust before the app folder is set.
-   */
-  steamCmConfigured: Promise<boolean>
-  /**
    * Settles (never rejects) once the boot pull of Rust's Steam library (`steamlib_snapshot`, 89-15, D-13) has applied, or
    * has been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot (a boot step is
    * synchronous and the next `steamLibraryChanged` frame fills an empty mirror), so a test can.
    */
   steamLibraryPulled: Promise<void>
-  /**
-   * The configure gate built with the host transport (C2/WR-04): session-dependent steamcm ops wait
-   * for a successful configure and retry a failed one. Null when the host was prebuilt.
-   */
-  steamCmGate: SteamCmConfigGate | null
   /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
   services: Partial<BootServices>
   /**
@@ -546,7 +515,6 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     signInProbe,
     steamSession,
-    tokenStore,
     anonymousClient,
     bridgeHelpers,
     steamBottle,
@@ -587,7 +555,6 @@ function requireServices(state: BootState): BootServices {
     !windowRaiser ||
     !signInProbe ||
     !steamSession ||
-    !tokenStore ||
     !anonymousClient ||
     !bridgeHelpers ||
     !steamBottle ||
@@ -629,7 +596,6 @@ function requireServices(state: BootState): BootServices {
         'windowRaiser',
         'signInProbe',
         'steamSession',
-        'tokenStore',
         'anonymousClient',
         'bridgeHelpers',
         'steamBottle',
@@ -673,7 +639,6 @@ function requireServices(state: BootState): BootServices {
     windowRaiser,
     signInProbe,
     steamSession,
-    tokenStore,
     anonymousClient,
     bridgeHelpers,
     steamBottle,
@@ -1280,9 +1245,7 @@ export function bootSidecar(
   booted = true
   const state: BootState = {
     i18nReady: Promise.resolve(),
-    steamCmConfigured: Promise.resolve(false),
     steamLibraryPulled: Promise.resolve(),
-    steamCmGate: null,
     services: {},
     secretVault: null,
     humbleKeyringStore: null,
@@ -1350,63 +1313,6 @@ export function resolveAppPaths(): AppPaths {
       enumerable: true
     }
   ) as AppPaths
-}
-
-/**
- * Phase 79 (T-79-62/63): one `steamcm_configure` attempt. Boot does not wait on it; a rejection is
- * logged and swallowed so boot continues. Arms no timer. Resolves true on success and false on a
- * rejection, never rejects, so the boot restore can order itself after the answer and the configure
- * gate (steamCmConfigGate.ts, C2/WR-04) can retry a failed attempt on the next session op.
- *
- * @public Consumed by sidecar tests through require() in a fresh module registry (D-08).
- */
-export function configureSteamCm(deps: {
-  appFolder: string
-  requestRustInvoke: RequestRustInvoke
-}): Promise<boolean> {
-  // The executor runs synchronously, so the frame goes out at once and a synchronous throw becomes
-  // a rejection.
-  return new Promise<unknown>((resolve) =>
-    resolve(
-      deps.requestRustInvoke(RUST_STEAMCM_CONFIGURE, [
-        { appFolder: deps.appFolder }
-      ])
-    )
-  ).then(
-    () => true,
-    (error: unknown) => {
-      logWarning(
-        `[bootstrap] steamcm_configure failed (Steam sign-in, Refresh and installs wait for a retry on the next Steam op): ${String(error)}`,
-        LogPrefix.Backend
-      )
-      return false
-    }
-  )
-}
-
-/**
- * Phase 79 (D-10): the boot owed-goonline cover. Asks the shell to pay the go-offline wrap's record
- * once the boot configure has answered.
- *
- * @public Consumed by sidecar tests through require() in a fresh module registry (D-08).
- */
-export function restoreOwedMacSteamOnlineAtBoot(deps: {
-  requestRustInvoke: RequestRustInvoke
-  /** Settles when the boot configure answered; the Rust restore needs the folder it sets. */
-  configured?: Promise<unknown>
-}): void {
-  void (deps.configured ?? Promise.resolve())
-    .then(() =>
-      deps.requestRustInvoke(RUST_STEAMCM_WRAP_RESTORE_IF_OWED, [
-        { trigger: 'boot' }
-      ])
-    )
-    .catch((error: unknown) =>
-      logWarning(
-        `[bootstrap] steamcm_wrap_restore_if_owed failed: ${String(error)}`,
-        LogPrefix.Backend
-      )
-    )
 }
 
 export function init(
@@ -1523,21 +1429,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           state.services.host = prebuilt.host
           return
         }
-        // C2/WR-04: every consumer of the host transport gets the configure gate, so no
-        // session-dependent steamcm op reaches Rust before configure has succeeded.
-        const gate = createSteamCmConfigGate({
-          configure: () =>
-            configureSteamCm({
-              appFolder: ctx.paths.appFolder,
-              requestRustInvoke: rpc.requestRustInvoke
-            }),
-          requestRustInvoke: rpc.requestRustInvoke
-        })
-        state.steamCmGate = gate
+        // 90-17: the transport goes straight through. Rust configures the Steam services itself from its own app
+        // folder (90-14), so there is no configure step or gate on this side.
         state.services.host = createHostServices({
           platform: ctx.platform,
           ipc: createIpcRegistry(),
-          requestRustInvoke: gate.requestRustInvoke,
+          requestRustInvoke: rpc.requestRustInvoke,
           requestOpenExternal: rpc.requestOpenExternal,
           pushFrontendMessage: rpc.pushFrontendMessage,
           openDetached: (url, onError) => ctx.runner.openDetached(url, onError),
@@ -1574,22 +1471,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-session-state',
-      // Builds the one Steam sign-in session state, auth-unlock latch set, library map and per-session game maps of this boot (D-05,
+      // Builds the one Steam auth-unlock latch set, library map and per-session game maps of this boot (D-05,
       // D-66.3-13). Pure in-memory construction: no I/O, timer or handle. Before 'stores' so the
       // SteamUser holder, bound in 'stores' and rebound in 'command-runner', and every ManagerDeps
       // carry the same instances.
       run: (_ctx, _io, state) => {
         state.services.steamSession = prebuilt.steamSession ?? {
-          signIn: createSteamSignInState({
-            // Sign-out drops a rust sign-in flow; the cancel is fire-and-forget (Phase 79, D-05).
-            cancelRustFlow: (flowId) => {
-              const host = state.services.host
-              if (!host) return
-              void host
-                .requestRustInvoke(RUST_STEAMCM_SIGNIN_CANCEL, [{ flowId }])
-                .catch(() => undefined)
-            }
-          }),
           authTrigger: createSteamAuthTrigger(),
           libraryState: createSteamLibraryState(),
           gameSession: createSteamGameSessionState(state.services.host)
@@ -1597,29 +1484,15 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'steam-token-store',
-      // Builds the one Steam token store slot of this boot (D-05, 66.4-07). Construction only: the slot
-      // starts on the fail-closed UnconfiguredTokenStore and the 'secret-stores' step configures it
-      // (T-28-10 ordering). No I/O, timer or handle. Before 'stores' so the SteamUser built in
-      // 'steam-user' and every ManagerDeps carry the same slot.
-      run: (_ctx, _io, state) => {
-        state.services.tokenStore =
-          prebuilt.tokenStore ??
-          createTokenStoreSlot({
-            log: (message) => logInfo(message, LogPrefix.Steam)
-          })
-      }
-    },
-    {
       name: 'steam-anonymous-client',
-      // Builds the one anonymous CM client owner of this boot (D-05, D-66.3-14). Construction
+      // Builds the one anonymous PICS source of this boot (D-05, D-66.3-14). Construction
       // connects nothing and arms no timer: the Rust anon actor owns the session, and the shell
-      // EOF / exit hook tears it down. Before 'stores' so the SteamUser holder carries the same
+      // EOF / exit hook tears it down. Before 'stores' so every ManagerDeps carries the same
       // instance.
       run: (_ctx, _io, state) => {
         state.services.anonymousClient =
           prebuilt.anonymousClient ??
-          createAnonymousClient({
+          createAnonymousPicsSource({
             requestRustInvoke: requireHost(state).requestRustInvoke
           })
       }
@@ -1696,7 +1569,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // 'i18n'. This builds the process's first-ever global-config read, and the
         // config-version-upgrade path (config.ts:145/152) can itself call `logInfo`/`logError`
         // synchronously, which throws while `heroicLogWriter` is unset (same ordering reason as
-        // `initOnlineMonitor()`'s and `tokenStore.configure()`'s placement comments below).
+        // `initOnlineMonitor()`'s placement comment below).
         // configBootOrder.test.ts pins it.
         // createGlobalConfig() reads config.json the shell migrated at boot (85-15; the shell owns
         // the settings family, no flag since 85-21); the per-game registry holds its cache
@@ -1921,14 +1794,10 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
               requireHost(state).dialogs.showMessageBox(opts),
             t: tOrFallback,
             abortAll: () => aborts.abortAll(),
+            // The anonymous PICS source holds no teardown (the shell exit hook owns the Rust anon session); the
+            // session shim drops its leases.
             releaseSteam: async () => {
-              // Anonymous client first, then the authenticated session; the session release
-              // still runs when the anonymous release throws.
-              try {
-                state.services.anonymousClient?.releaseForShutdown()
-              } finally {
-                await state.services.steamUser?.releaseForShutdown()
-              }
+              await state.services.steamUser?.releaseForShutdown()
             },
             deletePresence: () =>
               gogPresence.deletePresence(gogPresenceDeps(state)),
@@ -1938,34 +1807,17 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-user',
-      // Builds the one authenticated Steam session owner of this boot (D-05, D-66.3-16),
-      // replacing the static SteamUser class. Before 'store-managers' and 'rpc-server' (the EOF
-      // release). Construction connects nothing and arms no timer: the Rust CM session is lazy.
+      // Builds the one Steam session shim of this boot (D-05, D-66.3-16, P-01): the `steamUser` slot
+      // name is kept, the class is gone. The shim holds only the lease table; the session, token and
+      // sign-in policy are Rust's (`gamelib-steamsvc`). Before 'store-managers' and 'rpc-server'.
+      // Construction connects nothing and arms no timer: the Rust CM session is lazy.
       run: (_ctx, _io, state) => {
-        const {
-          stores,
-          config,
-          signInProbe,
-          steamSession,
-          tokenStore,
-          anonymousClient
-        } = state.services
+        const { stores } = state.services
         if (!stores) throw new Error('boot: stores step must run first')
-        if (!config) throw new Error('boot: config step must run first')
-        if (!signInProbe || !steamSession || !tokenStore || !anonymousClient)
-          throw new Error(
-            'boot: sign-in / steam-session / anonymous steps must run first'
-          )
         state.services.steamUser =
           prebuilt.steamUser ??
-          createSteamUser({
+          createSteamSessionShim({
             stores,
-            signIn: signInProbe,
-            steamSession,
-            tokenStore,
-            anonymousClient,
-            config,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage,
             rustInvoke: {
               requestRustInvoke: requireHost(state).requestRustInvoke
             }
@@ -2156,7 +2008,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           windowRaiser,
           signInProbe,
           steamSession,
-          tokenStore,
           anonymousClient,
           bridgeHelpers,
           steamBottle,
@@ -2188,7 +2039,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !windowRaiser ||
           !signInProbe ||
           !steamSession ||
-          !tokenStore ||
           !anonymousClient ||
           !bridgeHelpers ||
           !steamBottle ||
@@ -2243,7 +2093,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           windowRaiser,
           signIn: signInProbe,
           steamSession,
-          tokenStore,
           anonymousClient,
           bridgeHelpers,
           steamBottle,
@@ -2627,35 +2476,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'steamcm-configure',
-      // Phase 79 (T-79-63): hands the Rust CM client the app folder, after the RPC transport is live
-      // and ahead of mac-steam-online-restore (the restore needs the folder this sets). Configure is
-      // mandatory: it spawns the Rust session actor. This is the first attempt through the configure
-      // gate (C2/WR-04); a failure is logged, and the next session-dependent steamcm op retries it.
-      // One bounded rustInvoke, no timer.
-      run: (ctx, _io, state) => {
-        state.steamCmConfigured = state.steamCmGate
-          ? state.steamCmGate.ensure()
-          : configureSteamCm({
-              appFolder: ctx.paths.appFolder,
-              requestRustInvoke: requireHost(state).requestRustInvoke
-            })
-      }
-    },
-    {
-      name: 'mac-steam-online-restore',
-      run: (_ctx, _io, state) => {
-        // Owed Mac Steam goonline, three layers: routed quit (shell exit hook / handleExit), sidecar
-        // stdout EOF (the shell's on_sidecar_eof_drop_steamcm hook) and this boot call. A sidecar
-        // kill -9 closes its stdout, so the EOF hook pays it. Only a shell kill -9, which runs
-        // neither hook, is covered here alone.
-        restoreOwedMacSteamOnlineAtBoot({
-          requestRustInvoke: requireHost(state).requestRustInvoke,
-          configured: state.steamCmConfigured
-        })
-      }
-    },
-    {
       name: 'steam-adoption-resume',
       // Phase 81 (D-07): Rust's adoption watch list is in memory, so every stored pending-adoption
       // record is re-registered once per boot (a record whose manifest is gone is cleared instead).
@@ -2691,17 +2511,19 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'secret-stores',
-      run: (ctx, _io, state) => {
-        const { tokenStore } = requireServices(state)
+      run: (_ctx, _io, state) => {
         // Phase 87 (D-06, D-17, 87-31): DXMT's three listeners (`wineVersionInstalled`,
         // `wineVersionUninstalled`, `releasesInfoReady`) are Rust's now. The wine manager calls it after an
         // install and a remove, and `wine_releases_info_ready` starts its bounded boot update, so DXMT has
         // one owner and no boot wiring here.
         //
+        // Phase 90 (90-17): the Steam arm is gone. The Steam token store slot, its configure calls and the orphaned
+        // `refreshToken` cleanup left with the sidecar's token handling: the refresh token is Rust's alone (D-10,
+        // T-90-52), so only the Humble arm remains.
+        //
         // Placement is load-bearing (Phase 28, T-28-10): must run AFTER startRpcServer() so
         // requestRustInvoke can write frames, and BEFORE any invoke handler body can run (those
-        // only fire from the RPC loop below, never at module-import time) so no handler ever
-        // observes the fail-closed default UnconfiguredTokenStore in the sidecar build (D-12). This constraint is inherited
+        // only fire from the RPC loop below, never at module-import time). This constraint is inherited
         // UNCHANGED by both arms of the exclusive branch immediately below (34.5 gap cycle 4 plan 36):
         // installDevSecretVault() only performs local file I/O (no RPC), but the keyring arm it
         // replaces on the OTHER side of this branch needs the same live transport the keyring
@@ -2721,17 +2543,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // arm a given gate run actually used.
         const devSecretVault = state.secretVault
         if (devSecretVault) {
-          tokenStore.configure(devSecretVault.tokenStore)
           logInfo('[bootstrap] secret stores: dev-vault', LogPrefix.Backend)
         } else {
-          tokenStore.configure(
-            new SidecarKeyringTokenStore(requireHost(state).requestRustInvoke)
-          )
           // Phase 34.4.1 gap-cycle plan 13 (F-1 BLOCKING closure): the keyring-backed Humble
           // secret store was already built and injected into the Humble services by the
-          // 'humble-services' step (66.3-17); this arm only runs its observable receipt line, at the
-          // same site as the Steam TokenStore just above. Must run AFTER startRpcServer() for the same
-          // reason tokenStore.configure() does (a read calls requestRustInvoke, which needs a live
+          // 'humble-services' step (66.3-17); this arm only runs its observable receipt line. Must run AFTER
+          // startRpcServer() (a read calls requestRustInvoke, which needs a live
           // transport). Phase 94 (D-18): the one-time plaintext migration is Rust's now
           // (`humble_secrets::start_humble_migration`), so this arm no longer migrates.
           const humbleKeyringStore = state.humbleKeyringStore
@@ -2742,29 +2559,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           // migration are Rust now (`info_dispatch::install` starts the bounded migration), so no
           // SteamGridDB store is built or migrated here.
           logInfo('[bootstrap] secret stores: keyring', LogPrefix.Backend)
-        }
-      }
-    },
-    {
-      name: 'orphaned-token-cleanup',
-      run: (_ctx, _io, state) => {
-        // Unconditional legacy-key cleanup (debug/steam-token-survives-keychain), OUTSIDE both arms
-        // above on purpose: by the time either arm finishes, `activeTokenStore` has already been
-        // swapped away from the unconfigured default (T-28-10 ordering — the block above), so the
-        // orphaned pre-Tauri `refreshToken` key in `steam_store/config.json` is dead under either
-        // arm, not just one. `clearOrphanedElectronToken()` itself lives in `tokenStore.ts`, not
-        // here — `bootstrap.ts` is banned by `electronUntouched.test.ts`'s D-04 binding gate from
-        // importing `configStore`/`TOKEN_STORE_KEY` directly, and that module is already the one
-        // place in the codebase permitted to touch them. Presence-only: never reads, logs, or
-        // measures the value, and this log line fires ONLY when the key was actually present and
-        // deleted (an absent key produces zero output, and stays that way on every later boot).
-        if (
-          clearOrphanedElectronToken({ stores: requireServices(state).stores })
-        ) {
-          logInfo(
-            '[bootstrap] removed a legacy pre-Tauri `refreshToken` key from `steam_store/config.json`; the Keychain (`steam-refresh-token` slot) is the authoritative store',
-            LogPrefix.Backend
-          )
         }
       }
     },
