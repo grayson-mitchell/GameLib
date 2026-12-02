@@ -103,6 +103,8 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_extra_info",
             "legendary_force_uninstall",
             "legendary_game_info",
+            "legendary_game_override",
+            "legendary_game_sdl",
             "legendary_games_list",
             "legendary_get_install_info",
             "legendary_import",

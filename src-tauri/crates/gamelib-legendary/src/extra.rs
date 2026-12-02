@@ -33,6 +33,9 @@ const ACCEPT: &str = "application/json, text/plain, */*";
 const GRAPHQL_URL: &str = "https://launcher.store.epicgames.com/graphql";
 const EPIC_LAUNCHER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher";
 
+/// The overrides document (`axiosClient`, so the GameLib User-Agent).
+const OVERRIDE_URL: &str = "https://heroic.legendary.gl/v1/version.json";
+
 /// The slug query's text with `{NS}` where the TS interpolated the namespace, as `(indent, line)` pairs: the TS
 /// template literal's own spaces, so the request body equals the recorded one byte for byte (D-15).
 const SLUG_QUERY: [(usize, &str); 10] = [
@@ -97,6 +100,8 @@ enum Fail {
     Fetch(FetchError),
     /// The answer was not the shape the TS read (a `TypeError` there).
     Shape,
+    /// The cache store refused the write (the TS `store.set` threw).
+    Store,
 }
 
 impl From<Thrown> for Fail {
@@ -111,6 +116,7 @@ impl Fail {
         match self {
             Fail::Fetch(error) => error.to_string(),
             Fail::Shape => "unexpected-shape".to_string(),
+            Fail::Store => "store-unavailable".to_string(),
         }
     }
 }
@@ -139,6 +145,13 @@ fn graphql_request(query: &str) -> FetchRequest {
         .header("Accept", ACCEPT)
         .header("Content-Type", "application/json")
         .header("User-Agent", EPIC_LAUNCHER_AGENT)
+}
+
+/// A GET through `axiosClient`: axios's `Accept` and the GameLib User-Agent.
+fn axios_client_get(ctx: &LegendaryCtx, url: &str) -> FetchRequest {
+    FetchRequest::get(url)
+        .header("Accept", ACCEPT)
+        .gamelib_agent(&ctx.launch.engine.app_version)
 }
 
 /// `String(value)`: the text JavaScript interpolates into a template literal.
@@ -460,6 +473,145 @@ pub async fn extra_info(ctx: &LegendaryCtx, app_name: &str) -> Result<Json, Thro
         None => {
             ctx.log(Level::Error, "Error Getting Info from Epic API");
             Ok(empty_extra_info())
+        }
+    }
+}
+
+/// `LegendaryLibraryManager.getGameOverride()`: the overrides document, from the `legendary_games_override` cache
+/// (seven days) else `heroic.legendary.gl/v1/version.json`, whose `game_overrides` is stored when it is truthy and
+/// answered whatever it is (`None` is the TS `undefined`). A failed fetch is a warning (its category) and then an
+/// exception, `Err`, as the TS rethrows it.
+pub async fn game_override(ctx: &LegendaryCtx) -> Result<Option<Json>, Thrown> {
+    if let Some(cached) = stores::get_games_override(ctx) {
+        if is_truthy(Some(&cached)) {
+            return Ok(Some(cached));
+        }
+    }
+    let attempt = async {
+        let response = send(ctx, axios_client_get(ctx, OVERRIDE_URL)).await?;
+        let data = axios_data(&response.body);
+        // `response.data.game_overrides`: reading it off `null` is a `TypeError`.
+        let overrides = member(Some(&data), "game_overrides")?.cloned();
+        if let Some(value) = overrides.as_ref().filter(|v| is_truthy(Some(v))) {
+            stores::set_games_override(ctx, value.clone()).map_err(|_| Fail::Store)?;
+        }
+        Ok::<_, Fail>(overrides)
+    };
+    match attempt.await {
+        Ok(overrides) => Ok(overrides),
+        Err(fail) => {
+            ctx.log(
+                Level::Warning,
+                &format!("Error fetching Legendary API: {}", fail.category()),
+            );
+            Err(Thrown)
+        }
+    }
+}
+
+/// Whether `key` is a JavaScript array index (a canonical integer text below 2^32 - 1), which `Object.entries` lists
+/// first and in ascending order.
+fn array_index(key: &str) -> Option<u32> {
+    let n: u32 = key.parse().ok()?;
+    (n != u32::MAX && n.to_string() == key).then_some(n)
+}
+
+/// `Object.entries(data)` as the TS reads the SDL document: an object's own entries in the order JavaScript lists them,
+/// an array's by index and a string's by UTF-16 unit; a number or boolean has none; `null` is a `TypeError`.
+fn object_entries(data: &Json) -> Result<Vec<(String, Json)>, Fail> {
+    match data {
+        Json::Null => Err(Fail::Shape),
+        Json::Bool(_) | Json::Num(_) => Ok(Vec::new()),
+        Json::Str(text) => Ok(text
+            .encode_utf16()
+            .enumerate()
+            .map(|(i, unit)| (i.to_string(), Json::Str(String::from_utf16_lossy(&[unit]))))
+            .collect()),
+        Json::Arr(items) => Ok(items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| (i.to_string(), item.clone()))
+            .collect()),
+        Json::Obj(fields) => {
+            let mut indexed: Vec<(u32, String, Json)> = Vec::new();
+            let mut named: Vec<(String, Json)> = Vec::new();
+            for (key, value) in fields.iter() {
+                match array_index(key) {
+                    Some(n) => indexed.push((n, key.clone(), value.clone())),
+                    None => named.push((key.clone(), value.clone())),
+                }
+            }
+            indexed.sort_by_key(|(n, _, _)| *n);
+            Ok(indexed
+                .into_iter()
+                .map(|(_, key, value)| (key, value))
+                .chain(named)
+                .collect())
+        }
+    }
+}
+
+/// The SDL list a document makes: `{ name, description, tags }` per entry, the `__required` entry first and marked
+/// `required`. An entry that is `null` is a `TypeError` (the destructuring throws); a primitive has none of the three.
+fn sdl_list(data: &Json) -> Result<Vec<Json>, Fail> {
+    let mut list: Vec<Json> = Vec::new();
+    for (key, entry) in object_entries(data)? {
+        let fields = |name: &str| match &entry {
+            Json::Obj(o) => o.get(name).cloned(),
+            _ => None,
+        };
+        if matches!(entry, Json::Null) {
+            return Err(Fail::Shape);
+        }
+        let mut item = Obj::new();
+        for name in ["name", "description", "tags"] {
+            if let Some(value) = fields(name) {
+                item.insert_js(name, value);
+            }
+        }
+        if key == "__required" {
+            item.insert_js("required", Json::Bool(true));
+            list.insert(0, Json::Obj(item));
+        } else {
+            list.push(Json::Obj(item));
+        }
+    }
+    Ok(list)
+}
+
+/// `LegendaryLibraryManager.getGameSdl(appName)`: the title's selective-download list from
+/// `heroic.legendary.gl/v1/sdl/<app>.json`. The document's content type must be exactly `application/json`, else
+/// the answer is empty (with an info line). A failure is a warning (its category) and the answer is empty.
+pub async fn game_sdl(ctx: &LegendaryCtx, app_name: &str) -> Vec<Json> {
+    let url = format!("https://heroic.legendary.gl/v1/sdl/{app_name}.json");
+    let attempt = async {
+        let response = send(ctx, axios_client_get(ctx, &url)).await?;
+        // axios lowercases header names; the comparison is strict, so a `; charset=utf-8` is not JSON.
+        let content_type = response
+            .headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+            .map(|(_, value)| value.as_str());
+        if content_type != Some("application/json") {
+            ctx.log(
+                Level::Info,
+                &format!("No Selective Download data found for {app_name}"),
+            );
+            return Ok(Vec::new());
+        }
+        sdl_list(&axios_data(&response.body))
+    };
+    match attempt.await {
+        Ok(list) => list,
+        Err(fail) => {
+            ctx.log(
+                Level::Warning,
+                &format!(
+                    "Error fetching Selective Download data for {app_name} {}",
+                    fail.category()
+                ),
+            );
+            Vec::new()
         }
     }
 }

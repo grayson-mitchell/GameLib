@@ -29,7 +29,7 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
     DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress, Replay,
 };
-use gamelib_info::cache_view::CacheView;
+use gamelib_info::cache_view::{js_date_string, CacheView};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -184,26 +184,26 @@ struct Rig {
     fetch: Arc<Recording>,
 }
 
-/// A rig over the case's seed, language, online flag and planted cache entry, serving the case's recorded exchanges.
-fn build_rig(id: &str, golden: &Value) -> Rig {
-    let input = &golden["input"];
+/// A profile with `seed` copied into the legendary config tree, `language` in the config store and a context whose
+/// engine serves `fetch`, with the account's titles loaded as the TS harness did (`loadGamesInAccount`).
+fn assemble(
+    seed: Option<&str>,
+    language: Option<&str>,
+    online: bool,
+    fetch: Arc<dyn Fetch>,
+) -> (FakeHome, PathBuf, LegendaryCtx, Arc<Recorder>) {
     let home = FakeHome::new("legendary-extra-");
     let root = home.root().to_path_buf();
-    let recorded = fixtures_root().join("recorded").join(SLICE).join(id);
-    let fetch = Arc::new(Recording {
-        inner: Replay::from_case(&recorded).unwrap_or_else(|e| panic!("{id}: {e}")),
-        seen: Mutex::new(Vec::new()),
-    });
     let recorder = Arc::new(Recorder::default());
     let paths = LegendaryPaths::derive(&root, &root.join("tools"), None);
-    if let Some(seed) = golden["seed"].as_str() {
+    if let Some(seed) = seed {
         copy_tree(
             &golden_dir(SLICE).join("seed").join(seed),
             &paths.config_dir,
         );
     }
     // The language lives in the global config store.
-    if let Some(language) = input["language"].as_str() {
+    if let Some(language) = language {
         let store = root.join("userData").join("store");
         std::fs::create_dir_all(&store).unwrap();
         std::fs::write(
@@ -212,15 +212,26 @@ fn build_rig(id: &str, golden: &Value) -> Rig {
         )
         .unwrap();
     }
-    let launch = launch_ctx(
-        &root,
-        recorder.clone(),
-        fetch.clone(),
-        input["online"].as_bool().expect("an online flag"),
-    );
+    let launch = launch_ctx(&root, recorder.clone(), fetch, online);
     let ctx = LegendaryCtx::new(launch, paths, Platform::Mac, false);
-    // What the TS harness did before the call: `loadGamesInAccount`.
     library::load_games_in_account(&ctx);
+    (home, root, ctx, recorder)
+}
+
+/// A rig over the case's seed, language, online flag and planted cache entry, serving the case's recorded exchanges.
+fn build_rig(id: &str, golden: &Value) -> Rig {
+    let input = &golden["input"];
+    let recorded = fixtures_root().join("recorded").join(SLICE).join(id);
+    let fetch = Arc::new(Recording {
+        inner: Replay::from_case(&recorded).unwrap_or_else(|e| panic!("{id}: {e}")),
+        seen: Mutex::new(Vec::new()),
+    });
+    let (home, root, ctx, recorder) = assemble(
+        golden["seed"].as_str(),
+        input["language"].as_str(),
+        input["online"].as_bool().expect("an online flag"),
+        fetch.clone(),
+    );
     // A cache entry planted first, as the harness wrote it.
     if let Some(cached) = input.get("cached").filter(|c| !c.is_null()) {
         let key = cached["key"].as_str().expect("a cache key");
@@ -660,4 +671,581 @@ fn a_planted_mismatch_in_any_part_of_the_tracer_fails_the_replay() {
             "a planted mismatch in {what} was not seen"
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Every case, and the other branches
+// ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn every_extra_case_replays_at_the_floor() {
+    let cases = extra_cases();
+    let (count, floor) = manifest_of(&golden_dir(SLICE));
+    assert_eq!(cases.len(), count, "cases on disk against MANIFEST.count");
+    assert!(
+        cases.len() >= EXTRA_FLOOR,
+        "{} cases, the floor is {EXTRA_FLOOR}",
+        cases.len()
+    );
+    let mut failures = Vec::new();
+    for (id, golden) in &cases {
+        if let Err(error) = replay_case(id, golden) {
+            failures.push(format!("{id}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // `--show-output` prints this line for the plan's verify.
+    println!("golden extra: compared {} floor {EXTRA_FLOOR}", cases.len());
+    assert!(floor <= cases.len());
+}
+
+/// The corpus holds the three functions, the eighteen extra-info branches the plan names (cache, offline, no namespace,
+/// the slug mapping and its fallbacks, the four language renames, the sandbox fallback and its empties) and a
+/// failure branch of each of the override and SDL fetches.
+#[test]
+fn the_corpus_covers_every_op_and_branch() {
+    let cases = extra_cases();
+    let of = |function: &str| cases.iter().filter(|(_, g)| g["fn"] == function).count();
+    assert!(
+        of("getExtraInfo") >= 18,
+        "{} extra-info cases",
+        of("getExtraInfo")
+    );
+    assert!(
+        of("getGameOverride") >= 4,
+        "{} override cases",
+        of("getGameOverride")
+    );
+    assert!(of("getGameSdl") >= 5, "{} sdl cases", of("getGameSdl"));
+    for language in ["pt-BR", "zh-CN", "es-ES", "/fr/", "api//content"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["requests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["url"].as_str().unwrap_or("").contains(language))),
+            "no case reaches the {language} URL"
+        );
+    }
+    assert!(cases
+        .iter()
+        .any(|(_, g)| g["calls"][0].get("threw").is_some()));
+    assert!(cases
+        .iter()
+        .any(|(_, g)| g["input"]["online"] == json!(false)));
+}
+
+#[test]
+fn a_planted_mismatch_in_the_other_branches_fails_the_replay() {
+    let edits: Vec<(&str, &str, Vec<&str>, Value)> = vec![
+        (
+            "extra--getGameOverride--failure-is-rethrown-after-a-warning",
+            "the thrown text no longer a JavaScript error",
+            vec!["calls", "0", "threw"],
+            json!("oops"),
+        ),
+        (
+            "extra--getGameOverride--failure-is-rethrown-after-a-warning",
+            "the warning's category",
+            vec!["logs", "0", "text"],
+            json!("Error fetching Legendary API: TypeError: x"),
+        ),
+        (
+            "extra--getGameOverride--cached-makes-no-request",
+            "a cache write the call did not make",
+            vec!["cacheWrites"],
+            json!([{ "store": "legendary_games_override", "key": "other", "value": {} }]),
+        ),
+        (
+            "extra--getGameOverride--live-fetched-and-stored",
+            "the stored overrides",
+            vec!["cacheWrites", "0", "value"],
+            json!({}),
+        ),
+        (
+            "extra--getGameSdl--synthetic-json-answer-moves-required-to-the-front",
+            "the required flag",
+            vec!["calls", "0", "result", "0", "required"],
+            json!(false),
+        ),
+        (
+            "extra--getGameSdl--json-with-a-charset-is-not-application-json",
+            "the info line",
+            vec!["logs", "0", "text"],
+            json!("No SDL"),
+        ),
+        (
+            "extra--getGameSdl--failure-answers-empty-after-a-warning",
+            "the failure category",
+            vec!["logs", "0", "text"],
+            json!("Error fetching Selective Download data for cafe0000000000000000000000000001 AxiosError: connect ECONNREFUSED x"),
+        ),
+        (
+            "extra--getExtraInfo--every-fetch-failing-answers-the-empty-info",
+            "the slug failure's category",
+            vec!["logs", "0", "text"],
+            json!("TypeError: Cannot read properties of undefined (reading 'x')"),
+        ),
+        (
+            "extra--getExtraInfo--language-es-maps-to-es-ES",
+            "the language segment",
+            vec!["requests", "1", "url"],
+            json!("https://store-content.ak.epicgames.com/api/es/content/products/oracle-quest-slug"),
+        ),
+        (
+            "extra--getExtraInfo--api-without-a-product-home-falls-back-to-the-sandbox-query",
+            "the sandbox query's text",
+            vec!["requests", "2", "body"],
+            json!("{\"query\":\"{}\"}"),
+        ),
+        (
+            "extra--getExtraInfo--offline-answers-the-empty-info-with-no-request",
+            "a request that was never made",
+            vec!["requests"],
+            json!([{ "method": "GET", "url": "https://store-content.ak.epicgames.com/api/en/content/products/x", "headers": {} }]),
+        ),
+        (
+            "extra--getExtraInfo--cached-by-namespace-makes-no-request",
+            "the cached answer",
+            vec!["calls", "0", "result", "about", "description"],
+            json!("other"),
+        ),
+        (
+            "extra--getExtraInfo--no-namespace-answers-the-empty-info",
+            "the empty info",
+            vec!["calls", "0", "result", "storeUrl"],
+            json!("x"),
+        ),
+    ];
+    for (id, what, path, with) in edits {
+        let golden = golden_named(id);
+        assert_eq!(replay_case(id, &golden), Ok(()), "{id} replays as recorded");
+        let edited = planted(&golden, &path, with);
+        assert!(
+            replay_case(id, &edited).is_err(),
+            "a planted mismatch in {what} ({id}) was not seen"
+        );
+    }
+}
+
+#[test]
+fn deltas_names_the_one_difference() {
+    let text = std::fs::read_to_string(golden_dir(SLICE).join("deltas.json")).unwrap();
+    let deltas: Value = serde_json::from_str(&text).unwrap();
+    let keys: Vec<&String> = deltas.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["legendary-log-fixed-text"]);
+    assert!(deltas
+        .as_object()
+        .unwrap()
+        .values()
+        .all(|v| v.as_str().is_some_and(|t| t.len() > 80)));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Branches the corpus does not record: scripted answers
+// ---------------------------------------------------------------------------------------------------------
+
+/// One queued answer: status, headers, body text.
+type Answer = (u16, Vec<(String, String)>, String);
+
+/// A `Fetch` that answers from a queue, remembering each request, for answers no recording holds. A request with
+/// nothing queued is a network failure.
+struct StubFetch {
+    answers: Mutex<std::collections::VecDeque<Answer>>,
+    seen: Mutex<Vec<Value>>,
+}
+
+impl StubFetch {
+    fn new(answers: Vec<(u16, &str, &str)>) -> Arc<StubFetch> {
+        Arc::new(StubFetch {
+            answers: Mutex::new(
+                answers
+                    .into_iter()
+                    .map(|(status, content_type, body)| {
+                        let headers = if content_type.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![("content-type".to_string(), content_type.to_string())]
+                        };
+                        (status, headers, body.to_string())
+                    })
+                    .collect(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn urls(&self) -> Vec<String> {
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r["url"].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+impl Fetch for StubFetch {
+    fn get(&self, req: FetchRequest) -> FetchFuture<'_, Result<FetchResponse, FetchError>> {
+        self.seen
+            .lock()
+            .unwrap()
+            .push(json!({ "url": req.url, "method": req.method.as_str() }));
+        let next = self.answers.lock().unwrap().pop_front();
+        Box::pin(async move {
+            match next {
+                Some((status, headers, body)) => Ok(FetchResponse {
+                    status,
+                    headers,
+                    body: body.into_bytes(),
+                }),
+                None => Err(FetchError::Network),
+            }
+        })
+    }
+
+    fn download<'a>(
+        &'a self,
+        _req: FetchRequest,
+        _dest: &'a Path,
+        _progress: &'a (dyn Fn(Progress) + Send + Sync),
+        _cancel: CancellationToken,
+    ) -> FetchFuture<'a, Result<DownloadOutcome, FetchError>> {
+        Box::pin(async { Err(FetchError::Io) })
+    }
+}
+
+fn stub_rig(
+    answers: Vec<(u16, &str, &str)>,
+) -> (FakeHome, LegendaryCtx, Arc<StubFetch>, Arc<Recorder>) {
+    let fetch = StubFetch::new(answers);
+    let (home, _root, ctx, recorder) = assemble(Some("game-made-up"), None, true, fetch.clone());
+    (home, ctx, fetch, recorder)
+}
+
+fn lines(recorder: &Recorder) -> Vec<(Level, String)> {
+    recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(level, _, text)| (*level, text.clone()))
+        .collect()
+}
+
+const APP_NAME: &str = "cafe0000000000000000000000000001";
+
+#[test]
+fn an_sdl_document_lists_array_index_keys_first_and_puts_required_first() {
+    let doc = r#"{"b":{"name":"B","description":"d","tags":["t"]},
+                  "2":{"name":"Two"},"__required":{"name":"Core","description":"c","tags":[""]},
+                  "1":{"name":"One"}}"#;
+    let (_home, ctx, _fetch, recorder) = stub_rig(vec![(200, "application/json", doc)]);
+    let answer = dispatch_sync(
+        "legendary_game_sdl",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    )
+    .unwrap();
+    // JavaScript lists "1" and "2" before "b" and "__required"; the required entry is then moved to the front.
+    assert_eq!(
+        answer,
+        json!([
+            { "name": "Core", "description": "c", "tags": [""], "required": true },
+            { "name": "One" },
+            { "name": "Two" },
+            { "name": "B", "description": "d", "tags": ["t"] },
+        ])
+    );
+    assert!(lines(&recorder).is_empty());
+}
+
+#[test]
+fn sdl_documents_the_ts_threw_on_answer_empty_after_a_fixed_warning() {
+    for (content_type, body, why) in [
+        ("application/json", "null", "a null document"),
+        ("application/json", r#"{"a":null}"#, "a null entry"),
+    ] {
+        let (_home, ctx, _fetch, recorder) = stub_rig(vec![(200, content_type, body)]);
+        let answer = dispatch_sync(
+            "legendary_game_sdl",
+            &[json!({ "appName": APP_NAME })],
+            &ctx,
+        );
+        assert_eq!(answer, Ok(json!([])), "{why}");
+        assert_eq!(
+            lines(&recorder),
+            vec![(
+                Level::Warning,
+                format!("Error fetching Selective Download data for {APP_NAME} unexpected-shape")
+            )],
+            "{why}"
+        );
+    }
+    // A primitive entry has none of the three fields; a document that is a number has no entries.
+    let (_home, ctx, _fetch, _recorder) = stub_rig(vec![(200, "application/json", r#"{"a":5}"#)]);
+    assert_eq!(
+        dispatch_sync(
+            "legendary_game_sdl",
+            &[json!({ "appName": APP_NAME })],
+            &ctx
+        ),
+        Ok(json!([{}]))
+    );
+    let (_home, ctx, _fetch, _recorder) = stub_rig(vec![(200, "application/json", "7")]);
+    assert_eq!(
+        dispatch_sync(
+            "legendary_game_sdl",
+            &[json!({ "appName": APP_NAME })],
+            &ctx
+        ),
+        Ok(json!([]))
+    );
+    // No content type at all is not `application/json`.
+    let (_home, ctx, _fetch, recorder) = stub_rig(vec![(200, "", "{}")]);
+    assert_eq!(
+        dispatch_sync(
+            "legendary_game_sdl",
+            &[json!({ "appName": APP_NAME })],
+            &ctx
+        ),
+        Ok(json!([]))
+    );
+    assert_eq!(
+        lines(&recorder),
+        vec![(
+            Level::Info,
+            format!("No Selective Download data found for {APP_NAME}")
+        )]
+    );
+}
+
+#[test]
+fn an_override_answer_is_returned_as_it_is_and_stored_only_when_truthy() {
+    // `game_overrides: 0` is answered, not stored.
+    let (_home, ctx, _fetch, recorder) =
+        stub_rig(vec![(200, "application/json", r#"{"game_overrides":0}"#)]);
+    assert_eq!(
+        dispatch_sync("legendary_game_override", &[], &ctx),
+        Ok(json!(0))
+    );
+    assert!(cache_entries(&ctx).is_empty());
+    assert!(lines(&recorder).is_empty());
+    // A document that is `null` is a `TypeError`: warned in fixed text, then an error.
+    let (_home, ctx, _fetch, recorder) = stub_rig(vec![(200, "application/json", "null")]);
+    assert_eq!(
+        dispatch_sync("legendary_game_override", &[], &ctx),
+        Err("legendary_game_override:failed".to_string())
+    );
+    assert_eq!(
+        lines(&recorder),
+        vec![(
+            Level::Warning,
+            "Error fetching Legendary API: unexpected-shape".to_string()
+        )]
+    );
+    // A text that is not JSON is axios's string: no `game_overrides` on it, answered as `undefined`.
+    let (_home, ctx, _fetch, _recorder) = stub_rig(vec![(200, "text/html", "<html>")]);
+    assert_eq!(
+        dispatch_sync("legendary_game_override", &[], &ctx),
+        Ok(Value::Null)
+    );
+    assert!(cache_entries(&ctx).is_empty());
+}
+
+#[test]
+fn extra_info_reads_a_number_slug_a_non_array_page_list_and_the_sandbox() {
+    let slug_answer = r#"{"data":{"Catalog":{"catalogNs":{"mappings":[
+        {"pageType":"other","pageSlug":"no"},{"pageType":"productHome","pageSlug":7}]}}}}"#;
+    // `pages` is an object: it has no `find`, so the API page is a `TypeError`.
+    let page_answer = r#"{"pages":{}}"#;
+    let sandbox_answer = r#"{"data":{"Product":{"sandbox":{"configuration":[{"configs":{
+        "shortDescription":"short","technicalRequirements":{"windows":[{"title":"OS"}]}}}]}}}}"#;
+    let (_home, ctx, fetch, recorder) = stub_rig(vec![
+        (200, "application/json", slug_answer),
+        (200, "application/json", page_answer),
+        (200, "application/json", sandbox_answer),
+    ]);
+    let answer = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    );
+    assert_eq!(
+        answer,
+        Ok(json!({
+            "about": { "description": "short", "shortDescription": "" },
+            "reqs": [{ "title": "OS" }],
+            "storeUrl": "https://www.epicgames.com/store/product/7"
+        }))
+    );
+    // The slug `7` is the JavaScript text of the number; the language is empty (none stored).
+    assert_eq!(
+        fetch.urls()[1],
+        "https://store-content.ak.epicgames.com/api//content/products/7"
+    );
+    assert_eq!(
+        lines(&recorder),
+        vec![
+            (Level::Info, "Getting Info from Epic API".to_string()),
+            (
+                Level::Error,
+                "Failed to get info from Epic API: unexpected-shape".to_string()
+            ),
+        ]
+    );
+    // The answer is stored under the namespace and served from the store without another request.
+    let again = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    );
+    assert_eq!(again, answer);
+    assert_eq!(fetch.urls().len(), 3);
+}
+
+#[test]
+fn a_title_not_in_the_account_answers_the_empty_info_after_two_lines() {
+    let id = "extra--getExtraInfo--offline-answers-the-empty-info-with-no-request";
+    let rig = build_rig(id, &golden_named(id));
+    let answer = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": "nothing-here" })],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        answer,
+        json!({ "about": { "description": "", "shortDescription": "" }, "reqs": [], "storeUrl": "" })
+    );
+    let seen = lines(&rig.recorder);
+    assert_eq!(seen.len(), 2);
+    assert_eq!(
+        seen[0],
+        (
+            Level::Warning,
+            "Requested game nothing-here was not found in library".to_string()
+        )
+    );
+    assert_eq!(
+        seen[1],
+        (
+            Level::Error,
+            "Could not get game info for nothing-here, returning empty object. Something is probably gonna go wrong soon"
+                .to_string()
+        )
+    );
+    rig.fetch.inner.finish().unwrap();
+}
+
+/// Writes a cached override's timestamp `days` days into the past.
+fn age_override(ctx: &LegendaryCtx, days: i64) {
+    let engine = &ctx.launch.engine;
+    let store = engine
+        .host
+        .open_cache(
+            &engine.paths.user_data.join("store_cache"),
+            "legendary_games_override",
+        )
+        .unwrap();
+    let stamp = js_date_string(engine.clock.now_ms() as i64 - days * 86_400_000);
+    store
+        .set("__timestamp.gamesOverride", Json::Str(stamp))
+        .unwrap();
+}
+
+#[test]
+fn a_cached_override_is_served_at_six_days_and_refetched_at_eight() {
+    // Six days old: inside the seven-day lifespan, so no request (the case has none recorded).
+    let id = "extra--getGameOverride--cached-makes-no-request";
+    let golden = golden_named(id);
+    let rig = build_rig(id, &golden);
+    age_override(&rig.ctx, 6);
+    assert_eq!(
+        dispatch_sync("legendary_game_override", &[], &rig.ctx),
+        Ok(golden["calls"][0]["result"].clone())
+    );
+    rig.fetch.inner.finish().unwrap();
+
+    // Eight days old: expired, so the recorded fetch runs and its answer replaces the store.
+    let id = "extra--getGameOverride--live-fetched-and-stored";
+    let golden = golden_named(id);
+    let rig = build_rig(id, &golden);
+    stores::set_games_override(&rig.ctx, Json::from(json!({ "stale": true }))).unwrap();
+    age_override(&rig.ctx, 8);
+    let want = golden["calls"][0]["result"].clone();
+    assert_eq!(
+        dispatch_sync("legendary_game_override", &[], &rig.ctx),
+        Ok(want.clone())
+    );
+    rig.fetch.inner.finish().unwrap();
+    let cache = cache_entries(&rig.ctx);
+    assert_eq!(
+        cache.values().collect::<Vec<_>>(),
+        vec![&want],
+        "the refetched overrides replaced the stale ones"
+    );
+}
+
+#[test]
+fn bad_arguments_never_reach_the_network() {
+    let (_home, ctx, fetch, _recorder) = stub_rig(vec![]);
+    for name in [
+        "a/b", "a\\b", "a?x=1", "a#b", "a%2fb", "a b", "a\nb", "a\0b",
+    ] {
+        assert_eq!(
+            dispatch_sync("legendary_game_sdl", &[json!({ "appName": name })], &ctx),
+            Err("legendary_game_sdl:bad-args".to_string()),
+            "{name:?}"
+        );
+    }
+    for name in ["a/b", "a\\b", "a\0b"] {
+        assert_eq!(
+            dispatch_sync("legendary_extra_info", &[json!({ "appName": name })], &ctx),
+            Err("legendary_extra_info:bad-args".to_string()),
+            "{name:?}"
+        );
+    }
+    for (op, args) in [
+        ("legendary_game_override", vec![json!(1)]),
+        ("legendary_game_sdl", vec![]),
+        (
+            "legendary_game_sdl",
+            vec![json!({ "appName": "a", "x": 1 })],
+        ),
+        ("legendary_extra_info", vec![json!({ "app": "a" })]),
+    ] {
+        assert_eq!(
+            dispatch_sync(op, &args, &ctx),
+            Err(format!("{op}:bad-args"))
+        );
+    }
+    assert!(fetch.urls().is_empty());
+}
+
+#[test]
+fn a_falsy_cached_value_is_not_served() {
+    // `if (cachedExtraInfo)`: a stored `0` (or `""`, `false`, `null`) is falsy, so the fetch runs.
+    let page = r#"{"pages":[{"type":"productHome","data":{"about":{"description":"fresh"},
+        "requirements":{"systems":[{"details":[]}]},"meta":{"releaseDate":"2020-01-02T03:04:05.678Z"}}}]}"#;
+    let slug = r#"{"data":{"Catalog":{"catalogNs":{"mappings":[]}}}}"#;
+    let (_home, ctx, fetch, _recorder) = stub_rig(vec![
+        (200, "application/json", slug),
+        (200, "application/json", page),
+    ]);
+    stores::set_game_info(&ctx, "oracle-namespace", Json::from(json!(0))).unwrap();
+    let answer = dispatch_sync(
+        "legendary_extra_info",
+        &[json!({ "appName": APP_NAME })],
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(fetch.urls().len(), 2);
+    // The title's own slug ("Oracle Quest" without a mapping), and the release date cut at 19 UTF-16 units.
+    assert_eq!(
+        fetch.urls()[1],
+        "https://store-content.ak.epicgames.com/api//content/products/oracle-quest"
+    );
+    assert_eq!(answer["releaseDate"], "2020-01-02T03:04:05");
+    assert_eq!(answer["about"], json!({ "description": "fresh" }));
 }

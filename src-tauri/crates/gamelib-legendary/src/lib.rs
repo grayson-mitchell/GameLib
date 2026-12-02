@@ -58,6 +58,8 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_extra_info",
     "legendary_force_uninstall",
     "legendary_game_info",
+    "legendary_game_override",
+    "legendary_game_sdl",
     "legendary_games_list",
     "legendary_get_install_info",
     "legendary_import",
@@ -154,6 +156,32 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .await
                 .map(|info| info.to_value())
                 .map_err(|disk::Thrown| format!("{op}:failed"))
+        }
+        // `LegendaryLibraryManager.getGameOverride()`: the overrides document from the `legendary_games_override` cache
+        // (seven days) else `heroic.legendary.gl`. Arguments `[]`. Answers the document (or `null` when the answer had
+        // no `game_overrides`); a failed fetch answers `<op>:failed` after a warning. The native channel is 91.1.
+        "legendary_game_override" => {
+            decode::<NoArgs>(op, args)?;
+            extra::game_override(ctx)
+                .await
+                .map(|overrides| overrides.map_or(Value::Null, |o| o.to_value()))
+                .map_err(|disk::Thrown| format!("{op}:failed"))
+        }
+        // `LegendaryLibraryManager.getGameSdl(appName)`: the selective-download list of a title. Arguments
+        // `[{ appName }]`. Answers an array of `{ name, description, tags, required? }`, empty for a title with no
+        // document or a failed fetch. An app name that would change the request's URL is `<op>:bad-args`.
+        "legendary_game_sdl" => {
+            let (a,) = decode::<(AppArgs,)>(op, args)?;
+            if !is_url_safe_app_name(&a.app_name) {
+                return Err(format!("{op}:bad-args"));
+            }
+            Ok(Value::Array(
+                extra::game_sdl(ctx, &a.app_name)
+                    .await
+                    .iter()
+                    .map(Json::to_value)
+                    .collect(),
+            ))
         }
         // `refreshInstalled`: `installed.json` then the third-party list into the installed map. Arguments
         // `[]`. Answers `null`.
@@ -462,6 +490,14 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
 /// legendary would read as an option of its own (the TS `LegendaryAppName` is a bare string).
 fn is_run_safe_app_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('-') && disk::is_safe_app_name(name)
+}
+
+/// An app name that may become part of the `heroic.legendary.gl` SDL URL as the TS builds it (`.../sdl/${appName}.json`,
+/// no encoding): a metadata-safe name with no character that would change the request's path, query or fragment.
+fn is_url_safe_app_name(name: &str) -> bool {
+    disk::is_safe_app_name(name)
+        && !name.contains(['?', '#', '%'])
+        && !name.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// The first argument of `legendary_get_install_info`.
