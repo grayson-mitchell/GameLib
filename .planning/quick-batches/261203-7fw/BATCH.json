@@ -57,7 +57,7 @@
       "quick_id": "261203-7fz",
       "client_id": null,
       "description": "Fix the todo at .planning/todos/pending/2026-11-28-linux-and-windows-shortcut-add-overwrites-a-same-named-file-gamelib-did-not-write.md (Linux and Windows shortcut add overwrites a foreign same-named file; severity medium); follow the todo's own fix and verification notes, then move the todo to .planning/todos/completed/",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-shortcuts/src/proof.rs",
@@ -75,7 +75,7 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "f7dab2eb3",
       "failure_reason": null
     },
     {

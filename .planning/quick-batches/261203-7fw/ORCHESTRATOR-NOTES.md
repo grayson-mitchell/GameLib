@@ -2,7 +2,7 @@
 
 - **Selection:** five pending `ready: code` todos with little or no shared code, led by the only major one. The run was on a Windows host.
 - **Isolation:** `workflow.use_worktrees=false`, so the executors ran inline on `main`, one at a time, and there was no merge step.
-- **Execution order:** 7fx, 7fy, 7g0, 7g1. 7fz is planned and held for a user decision: whether a shortcut holding a `heroic://` URL is refused (planned) or overwritten.
+- **Execution order:** 7fx, 7fy, 7g0, 7g1, 7fz. 7fz was held for a user decision, answered "refuse" on 2026-12-03: an existing shortcut holding a `heroic://` URL is not overwritten.
 - **Added to a plan by the coordinator (7fy):** `golden_client_setup` was already red on Windows because of the test's own path spelling. It was fixed first, in a test-only commit.
 - **Follow-up todos filed by items:**
   - 7fx filed `2026-12-03-steam-credential-poll-or-settle-of-a-superseded-attempt-writes-the-newer-attempts-state`.
@@ -18,3 +18,5 @@
   - 7g0: the unix arm of the undeletable-manifest tests.
   - 7fy: a live guided install, on `90-UAT.md` item 2 (Phase 90.2).
   - 7g1: the 88.3 two-link reproduction, live on a Mac or Linux machine.
+  - 7fz: the unix file-mode arm of `write_desktop_file` and real unix symlinks.
+- **Housekeeping:** the 7g0 and 7g1 plans ended with leftover tool-call text from the planner, which failed the envelope-tag gate. It was cut; the plans are otherwise unchanged.

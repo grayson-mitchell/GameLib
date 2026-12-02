@@ -1640,6 +1640,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261203-7fy | The guided Steam install launches only an installer this run downloaded whole; overlapping starts share one download | 2026-12-03 | 53fbf85b1 | — | .planning/quick/261203-7fy-fix-the-todo-at-planning-todos-pending-2026-12-02-steam-guid |
 | 261203-7g0 | A failed Steam manifest or folder delete is reported as a failed uninstall, not Removed, and a retry finishes it | 2026-12-03 | ce410cec2 | — | .planning/quick/261203-7g0-fix-the-todo-at-planning-todos-pending-2026-11-28-steampoll |
 | 261203-7g1 | Two simultaneous cold starts give one primary (unix start lock); Windows reads a deep link whose sender already exited | 2026-12-03 | 7a3d4f0f3 | — | .planning/quick/261203-7g1-fix-the-todo-at-planning-todos-pending-2026-11-30-single-ins |
+| 261203-7fz | A Linux or Windows shortcut add refuses a same-named item GameLib cannot prove it wrote | 2026-12-03 | f7dab2eb3 | — | .planning/quick/261203-7fz-fix-the-todo-at-planning-todos-pending-2026-11-28-linux-and |
 
 ## Deferred Items
 
