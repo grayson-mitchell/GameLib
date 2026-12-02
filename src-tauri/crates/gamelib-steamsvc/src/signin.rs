@@ -15,9 +15,12 @@
 //!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out;
 //! - the sign-in is committed by `isLoggedIn`, `credentialsMissing` deleted, the epoch bump
 //!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`];
-//! - a QR poll whose flow stopped being the live one during its status read (a newer start, a sign-out) is
-//!   dropped and answers from the state, so a late answer for an attempt that is over cannot mark the newer
-//!   attempt done or errored (quick 261203-7fx; a documented delta from the recorded TypeScript).
+//! - a QR or credential poll whose flow stopped being the live one during its status read (a newer start, a
+//!   sign-out) is dropped and answers from the state, so a late answer for an attempt that is over cannot mark
+//!   the newer attempt done or errored (quick 261203-7fx for QR, 261203-a4k for credentials; a documented delta
+//!   from the recorded TypeScript). The same holds for every write that follows a settle wait or a finalise
+//!   ([`SignIn::record_if_live`]), and a new attempt resets its state and drops the old flow's slot in ONE hold of
+//!   the state lock ([`SignIn::begin_attempt`]), because between the two the old flow is still the live one.
 //!
 //! Background work (D-19): a poll that reads `done` answers at once and finalises in the background, as the TS did
 //! (the window polls on a 2 s interval that does not wait for the previous call). The background finalise and the
@@ -591,6 +594,21 @@ impl SignIn {
         }
     }
 
+    /// Writes `next` into the family's state only while `slot` is still the live flow, and answers whether it
+    /// did. The check and the write are ONE hold of the state lock, so a start on another thread cannot land
+    /// between them: never call this while holding the state guard (the lock is not reentrant).
+    fn record_if_live(&self, slot: &Arc<Slot>, family: Family, next: SessionState) -> bool {
+        let mut st = self.st();
+        if !st.is_live(slot) {
+            return false;
+        }
+        match family {
+            Family::Qr => st.qr = next,
+            Family::Cred => st.cred = next,
+        }
+        true
+    }
+
     fn config_set(&self, key: &str, value: Json) {
         if self.config.set(key, value).is_err() {
             log::warn!("Steam sign-in: {key} could not be stored");
@@ -651,9 +669,24 @@ impl SignIn {
         );
     }
 
-    /// `dropPreviousForRust`.
-    fn drop_previous(&self) {
-        let previous = self.st().session.take();
+    /// `dropPreviousForRust`, with the reset of the family's state: a new attempt begins. The old slot is taken
+    /// out and the state reset to `waiting` (for QR also the last-logged status) in ONE hold of the state lock.
+    /// Between a reset and a drop the old flow would still be the live one, so a late answer of it could pass
+    /// [`SignIn::record_if_live`] and land on the state that was just reset. The old flow is cancelled after the
+    /// lock is released.
+    fn begin_attempt(&self, family: Family) {
+        let previous = {
+            let mut st = self.st();
+            let previous = st.session.take();
+            match family {
+                Family::Qr => {
+                    st.qr = SessionState::new(SessionStatus::Waiting);
+                    st.qr_last_logged = None;
+                }
+                Family::Cred => st.cred = SessionState::new(SessionStatus::Waiting),
+            }
+            previous
+        };
         if let Some(slot) = previous {
             self.cancel_flow(slot.flow_id.clone());
         }
@@ -821,15 +854,11 @@ impl SignIn {
             Box::pin(async move {
                 match memo.await {
                     Ok(username) => {
-                        if this.is_current(&live) {
-                            this.set_session_state(family, SessionState::done(username));
-                        }
+                        this.record_if_live(&live, family, SessionState::done(username));
                     }
                     Err(err) => {
                         log::error!("{what} finalization failed ({})", err.name());
-                        if this.is_current(&live) {
-                            this.set_session_state(family, SessionState::new(SessionStatus::Error));
-                        }
+                        this.record_if_live(&live, family, SessionState::new(SessionStatus::Error));
                     }
                 }
             }),
@@ -837,14 +866,16 @@ impl SignIn {
     }
 
     /// `rustWaitSettle`: waits (1 s reads) until the flow is done or errored, finalising on done. Holds a
-    /// registrant for the wait and stops on the shutdown token.
+    /// registrant for the wait and stops on the shutdown token. Every write into the credential state goes
+    /// through [`SignIn::record_if_live`]: a wait whose flow was superseded still answers its own caller
+    /// `error`, but writes nothing into the newer attempt's state (quick 261203-a4k).
     async fn wait_settle(self: &Arc<Self>, slot: &Arc<Slot>) -> SessionState {
         let _registrant = shutdown::global().register(REGISTRANT_WAIT);
         let token = shutdown::global().token();
         tokio::select! {
             settled = self.wait_settle_loop(slot) => settled,
             () = token.cancelled() => {
-                self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                self.record_if_live(slot, Family::Cred, SessionState::new(SessionStatus::Error));
                 SessionState::new(SessionStatus::Error)
             }
         }
@@ -863,12 +894,11 @@ impl SignIn {
                     };
                     return match self.finalize(slot, done).await {
                         Ok(username) => {
-                            if self.is_current(slot) {
-                                self.set_session_state(
-                                    Family::Cred,
-                                    SessionState::done(username.clone()),
-                                );
-                            }
+                            self.record_if_live(
+                                slot,
+                                Family::Cred,
+                                SessionState::done(username.clone()),
+                            );
                             SessionState::done(username)
                         }
                         Err(err) => {
@@ -876,26 +906,39 @@ impl SignIn {
                                 "Steam credential auth finalization failed ({})",
                                 err.name()
                             );
-                            if self.is_current(slot) {
-                                self.set_session_state(
-                                    Family::Cred,
-                                    SessionState::new(SessionStatus::Error),
-                                );
-                            }
+                            self.record_if_live(
+                                slot,
+                                Family::Cred,
+                                SessionState::new(SessionStatus::Error),
+                            );
                             SessionState::new(SessionStatus::Error)
                         }
                     };
                 }
                 FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
-                    log_flow_error("Steam credential session error", reason.as_deref(), eresult);
-                    self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                    if self.record_if_live(
+                        slot,
+                        Family::Cred,
+                        SessionState::new(SessionStatus::Error),
+                    ) {
+                        log_flow_error(
+                            "Steam credential session error",
+                            reason.as_deref(),
+                            eresult,
+                        );
+                    } else {
+                        // The CM's `cancelled` for a flow the user left is not a failure worth an error line.
+                        log::info!(
+                            "Steam credential wait: the answer of a sign-in attempt that is no longer live was dropped"
+                        );
+                    }
                     return SessionState::new(SessionStatus::Error);
                 }
                 FlowRead::Status(_) => {}
             }
             tokio::time::sleep(Duration::from_millis(RUST_WAIT_INTERVAL_MS)).await;
         }
-        self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+        self.record_if_live(slot, Family::Cred, SessionState::new(SessionStatus::Error));
         SessionState::new(SessionStatus::Error)
     }
 
@@ -904,12 +947,7 @@ impl SignIn {
     /// `startQRLogin`.
     pub async fn start_qr(self: &Arc<Self>) -> QrReply {
         log::info!("Steam QR login: attempt starting");
-        self.drop_previous();
-        {
-            let mut st = self.st();
-            st.qr = SessionState::new(SessionStatus::Waiting);
-            st.qr_last_logged = None;
-        }
+        self.begin_attempt(Family::Qr);
         let reply = match self.cm.signin_qr_start().await {
             Ok(reply) => reply,
             Err(_) => {
@@ -1027,8 +1065,7 @@ impl SignIn {
     /// `startCredentialLogin`. `guard_required` answers at once; a flow that is waiting and not approvable is
     /// waited on (up to 200 reads, 1 s apart) and answers `done` or `error`.
     pub async fn start_credentials(self: &Arc<Self>, args: CredentialArgs) -> CredentialReply {
-        self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Waiting));
-        self.drop_previous();
+        self.begin_attempt(Family::Cred);
         let reply = match self
             .cm
             .signin_credentials_start(args.account_name, args.password)
@@ -1089,7 +1126,8 @@ impl SignIn {
         }
     }
 
-    /// `pollCredentialLogin`.
+    /// `pollCredentialLogin`. Like [`SignIn::poll_qr`], a poll whose flow is no longer the live one when its
+    /// status read lands changes nothing and answers from the state (quick 261203-a4k).
     pub async fn poll_credentials(self: &Arc<Self>) -> CredentialReply {
         let (slot, known) = {
             let st = self.st();
@@ -1107,34 +1145,44 @@ impl SignIn {
         if known.status != SessionStatus::Waiting {
             return from_state(&known);
         }
-        match self.read_flow_status(&slot).await {
-            read @ (FlowRead::Finalizing | FlowRead::Status(FlowStatus::Done(_))) => {
+        let read = self.read_flow_status(&slot).await;
+        // The slot can stop being the live one during that await; see `poll_qr` for why the late answer is
+        // dropped. The check and every write it guards are ONE hold of the state lock.
+        let mut st = self.st();
+        if !st.is_live(&slot) {
+            let now = st.cred.clone();
+            drop(st);
+            log::info!(
+                "Steam credential poll: the answer of a sign-in attempt that is no longer live was dropped"
+            );
+            return from_state(&now);
+        }
+        // The finalise is started after the lock is released: it takes the same non-reentrant lock.
+        let mut finalise: Option<Option<DoneInfo>> = None;
+        let out = match read {
+            FlowRead::Finalizing | FlowRead::Status(FlowStatus::Done(_)) => {
                 let done = match read {
                     FlowRead::Status(FlowStatus::Done(info)) => Some(info),
                     _ => None,
                 };
-                let start = {
-                    let mut st = self.st();
-                    if st.cred.status == SessionStatus::Waiting {
-                        st.cred = SessionState::new(SessionStatus::Done);
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if start {
-                    self.finalize_in_background(&slot, done, Family::Cred, "Steam credential auth");
+                if st.cred.status == SessionStatus::Waiting {
+                    st.cred = SessionState::new(SessionStatus::Done);
+                    finalise = Some(done);
                 }
-                let now = self.st().cred.clone();
-                from_state(&now)
+                from_state(&st.cred)
             }
             FlowRead::Status(FlowStatus::Error { reason, eresult }) => {
                 log_flow_error("Steam credential session error", reason.as_deref(), eresult);
-                self.set_session_state(Family::Cred, SessionState::new(SessionStatus::Error));
+                st.cred = SessionState::new(SessionStatus::Error);
                 CredentialReply::bare(ReplyStatus::Error)
             }
             FlowRead::Status(_) => CredentialReply::bare(ReplyStatus::Waiting),
+        };
+        drop(st);
+        if let Some(done) = finalise {
+            self.finalize_in_background(&slot, done, Family::Cred, "Steam credential auth");
         }
+        out
     }
 
     /// `submitSteamGuardCode`.
