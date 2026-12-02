@@ -3885,7 +3885,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
     const hasAllTokens =
       region.includes('protocol_url_arg(&[trimmed.to_string()])') &&
       region.includes('.take(4096)') &&
-      region.includes('ERROR_PIPE_CONNECTED') &&
+      region.includes('wait_for_pipe_client(') &&
       region.includes('bytes={}')
     const validateIdx = region.indexOf(
       'protocol_url_arg(&[trimmed.to_string()])'
@@ -3896,7 +3896,7 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
     return { region, hasAllTokens, validatesBeforeDispatch }
   }
 
-  test('Region (T-34.5-G6-20/23/25): run_windows_single_instance_accept_loop pins protocol_url_arg(&[trimmed.to_string()]), .take(4096), ERROR_PIPE_CONNECTED, and bytes={}, validating BEFORE dispatch', () => {
+  test('Region (T-34.5-G6-20/23/25): run_windows_single_instance_accept_loop pins protocol_url_arg(&[trimmed.to_string()]), .take(4096), wait_for_pipe_client(, and bytes={}, validating BEFORE dispatch', () => {
     const props = acceptLoopProperties(loadMainRsCode())
     expect(props.hasAllTokens).toBe(true)
     expect(props.validatesBeforeDispatch).toBe(true)
@@ -3912,11 +3912,50 @@ describe('Phase 46 Windows single-instance guard (REQ-46-01/03/04/07/08, U-34.5-
       '    }\n' +
       '    let _ = protocol_url_arg(&[trimmed.to_string()]);\n' +
       '    eprintln!("bytes={}", trimmed.len());\n' +
-      '    let _ = ERROR_PIPE_CONNECTED;\n' +
+      '    let _ = wait_for_pipe_client(&current);\n' +
       '}\n'
     const props = acceptLoopProperties(regressed)
     expect(props.hasAllTokens).toBe(true)
     expect(props.validatesBeforeDispatch).toBe(false)
+  })
+
+  // ---- wait_for_pipe_client: a client that wrote and left before the loop listened is accepted ----
+  // (quick 261203-7g1) At a simultaneous cold start the winner listens only after run_setup, so the
+  // loser has already written and closed: ConnectNamedPipe reports ERROR_NO_DATA (232) while the
+  // written line stays readable. Treating 232 as a failure dropped the link and the instance.
+
+  function waitForPipeClientProperties(code: string): {
+    region: string | null
+    acceptsBothCodes: boolean
+  } {
+    const region = fnRegion(code, 'fn wait_for_pipe_client(')
+    if (region === null) return { region: null, acceptsBothCodes: false }
+    return {
+      region,
+      acceptsBothCodes:
+        region.includes('ERROR_PIPE_CONNECTED') &&
+        region.includes('ERROR_NO_DATA')
+    }
+  }
+
+  test('Region (quick 261203-7g1): wait_for_pipe_client accepts both ERROR_PIPE_CONNECTED and ERROR_NO_DATA', () => {
+    const props = waitForPipeClientProperties(loadMainRsCode())
+    expect(props.region).not.toBeNull()
+    expect(props.acceptsBothCodes).toBe(true)
+  })
+
+  test('self-test (RED proof): a helper that accepts only ERROR_PIPE_CONNECTED fails the gate', () => {
+    const regressed =
+      'fn wait_for_pipe_client(pipe: &OwnedHandle) -> std::io::Result<()> {\n' +
+      '    let connected = unsafe { ConnectNamedPipe(pipe.as_raw_handle() as HANDLE, std::ptr::null_mut()) };\n' +
+      '    if connected != 0 { return Ok(()); }\n' +
+      '    let last_error = unsafe { GetLastError() };\n' +
+      '    if last_error == ERROR_PIPE_CONNECTED { return Ok(()); }\n' +
+      '    Err(std::io::Error::from_raw_os_error(last_error as i32))\n' +
+      '}\n'
+    const props = waitForPipeClientProperties(regressed)
+    expect(props.region).not.toBeNull()
+    expect(props.acceptsBothCodes).toBe(false)
   })
 
   // ---- windows_pipe_sddl: DACL trustee is the validated SID, never a well-known alias ------

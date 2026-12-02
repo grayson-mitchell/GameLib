@@ -3,9 +3,10 @@ use super::*;
 // ---- Windows single-instance guard: FFI (Phase 46 plan 46-02) -----------------------------
 //
 // Everything below is `#[cfg(windows)]`-only and calls `windows-sys` Win32 FFI directly -- unlike
-// the pure name/SDDL helpers above (plan 46-01), these functions are not unit-tested (mirrors
-// `acquire_single_instance`'s own precedent: exercised by the live gate, REQ-46-10, not `cargo
-// test`). Every failure here degrades to `PrimaryWithoutListener` or `None` (T-34.5-G6-24,
+// the pure name/SDDL helpers above (plan 46-01), most of these functions are exercised by the live
+// gate (REQ-46-10), not `cargo test`. The two exceptions, added by quick 261203-7g1, are the
+// mutex race and the hand-off of a client that already left (`mod tests` at the foot of this
+// file). Every failure here degrades to `PrimaryWithoutListener` or `None` (T-34.5-G6-24,
 // fail-open) -- never a panic, never an abort.
 
 /// Windows counterpart to `SingleInstanceRole` above. `Primary` holds the first pipe instance the
@@ -225,6 +226,9 @@ fn create_single_instance_pipe_instance(
 ///
 /// The mutex handle is DELIBERATELY never closed on the primary path: it is held for the
 /// process's entire lifetime, and OS teardown at exit is what releases it (46-RESEARCH.md Q1).
+/// `CreateMutexW` decides the role atomically: of two simultaneous cold starts exactly one sees a
+/// fresh mutex and the other sees `ERROR_ALREADY_EXISTS`, so the two-Primary race the Unix guard
+/// closes with a start lock has no Windows counterpart (unit-tested, quick 261203-7g1).
 /// There is no stale-holder branch, unlike the Unix guard's own connect-then-unlink dance --
 /// Windows named-object lifetime is reference-counted and self-cleaning: the kernel destroys the
 /// mutex when its last handle closes, including on a crash, so the next launch's `CreateMutexW`
@@ -501,6 +505,52 @@ pub(crate) fn deliver_to_running_instance_windows(
     Ok(())
 }
 
+/// Waits for a client on one pipe instance. Returns `Ok` for a nonzero `ConnectNamedPipe`
+/// return, for `ERROR_PIPE_CONNECTED` and for `ERROR_NO_DATA`; anything else is the OS error,
+/// read immediately after the call.
+///
+/// `ConnectNamedPipe` returning zero with `GetLastError() == ERROR_PIPE_CONNECTED` means a
+/// client connected in the window between `CreateNamedPipeW` and this call -- documented Win32
+/// behaviour (Microsoft Learn, `ConnectNamedPipe` function reference; matches
+/// 46-RESEARCH.md Q4/A1), treated identically to a nonzero (successful) return, never as an
+/// error.
+///
+/// `ERROR_NO_DATA` (232) is the same case one step later, and it is the common one. At a
+/// simultaneous cold start the winner creates this pipe in `main()` but only listens once
+/// `run_setup` has opened the stores and spawned the sidecar, so the loser has usually written
+/// its deep link and exited by then. Windows reports 232 for a client that has already closed
+/// its end, while the bytes it wrote stay readable on the server end (measured 2026-12-03: both
+/// error codes, then a full line read back). Treating 232 as a failure dropped that link and
+/// replaced the instance. A client that left without writing is harmless: the connection handler
+/// returns on an empty or failed read, and the loop has already moved on to the next instance.
+///
+/// The mutex (`acquire_single_instance_windows`) decides the primary atomically, so the unix
+/// two-Primary race has no Windows counterpart. This function only closes the lost-link half.
+#[cfg(windows)]
+fn wait_for_pipe_client(pipe: &std::os::windows::io::OwnedHandle) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{
+        GetLastError, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE,
+    };
+    use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
+
+    // SAFETY: `pipe` is a valid, open pipe-instance handle for the duration of this call.
+    // `lpOverlapped` is NULL: the pipe was created without `FILE_FLAG_OVERLAPPED` (`PIPE_WAIT`,
+    // synchronous), so a blocking `ConnectNamedPipe` call is correct here.
+    let connected =
+        unsafe { ConnectNamedPipe(pipe.as_raw_handle() as HANDLE, std::ptr::null_mut()) };
+    if connected != 0 {
+        return Ok(());
+    }
+    // SAFETY: called immediately after the failing `ConnectNamedPipe` return, per its documented
+    // contract.
+    let last_error = unsafe { GetLastError() };
+    if last_error == ERROR_PIPE_CONNECTED || last_error == ERROR_NO_DATA {
+        return Ok(());
+    }
+    Err(std::io::Error::from_raw_os_error(last_error as i32))
+}
+
 /// The primary's warm-delivery accept loop for the Windows named pipe (REQ-46-04). Mirrors the
 /// `#[cfg(unix)] if let Some(listener) = primary_listener { ... listener.incoming() ... }` loop
 /// above byte-for-byte in intent: a bounded (4096-byte) single-line read, the
@@ -510,12 +560,6 @@ pub(crate) fn deliver_to_running_instance_windows(
 /// accept loop above; see the OS deep-link section below for the fourth). It is a trust boundary
 /// even with the per-user owner-only DACL `windows_pipe_sddl` builds (T-34.5-G6-20, defence in
 /// depth): a per-user DACL narrows WHO can write, it does not certify WHAT they wrote.
-///
-/// `ConnectNamedPipe` returning zero with `GetLastError() == ERROR_PIPE_CONNECTED` means a
-/// client connected in the window between `CreateNamedPipeW` and this call -- documented Win32
-/// behaviour (Microsoft Learn, `ConnectNamedPipe` function reference; matches
-/// 46-RESEARCH.md Q4/A1), treated identically to a nonzero (successful) return, never as an
-/// error.
 ///
 /// The NEXT pipe instance is always created before the current connection is read
 /// (T-34.5-G6-24): a listening instance exists continuously, so a fast second launch is never
@@ -531,10 +575,6 @@ pub(crate) fn run_windows_single_instance_accept_loop(
     accept_state: Arc<SidecarState>,
     accept_app_handle: AppHandle,
 ) {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Foundation::{GetLastError, HANDLE};
-    use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
-
     let WindowsPrimaryPipe {
         first_instance,
         pipe_name,
@@ -543,54 +583,39 @@ pub(crate) fn run_windows_single_instance_accept_loop(
     let mut current = first_instance;
 
     loop {
-        // SAFETY: `current` is a valid, open pipe-instance handle for the duration of this
-        // call. `lpOverlapped` is NULL: the pipe was created without `FILE_FLAG_OVERLAPPED`
-        // (`PIPE_WAIT`, synchronous), so a blocking `ConnectNamedPipe` call is correct here.
-        let connected =
-            unsafe { ConnectNamedPipe(current.as_raw_handle() as HANDLE, std::ptr::null_mut()) };
-        if connected == 0 {
-            // SAFETY: called immediately after the failing `ConnectNamedPipe` return, per its
-            // documented contract.
-            let last_error = unsafe { GetLastError() };
-            if last_error != windows_sys::Win32::Foundation::ERROR_PIPE_CONNECTED {
-                shell_eprintln!(
-                    "[shell] WARN: single-instance ConnectNamedPipe failed: {}",
-                    std::io::Error::from_raw_os_error(last_error as i32)
-                );
-                // 46-REVIEW WR-02: the replacement is created BEFORE the failed instance is
-                // released, never after. Dropping first could leave the pipe name with no
-                // instance at all for a moment, and a same-user process that created an
-                // instance in that gap would be JOINED, not detected -- replacements are created
-                // with `first=false`, so `FILE_FLAG_FIRST_PIPE_INSTANCE` cannot catch it here.
-                // Holding the failed handle until the replacement exists keeps the name
-                // continuously claimed by this process. `current = replacement` drops the old
-                // handle only after the new one is live.
-                //
-                // Residual, accepted in the same class as T-46-03 (see
-                // `acquire_single_instance_windows`): when a replacement CANNOT be created, the
-                // failed instance is released as this function returns, and once no other
-                // instance of it remains open the pipe name is unclaimed for the rest of the
-                // session (the same holds for the terminal branch below). A later same-user instance of that
-                // name is not rejected by the secondary's owner-SID check (T-46-01) -- it has
-                // the same owner SID -- so it would receive the secondary's payload. That is
-                // availability only, inside the per-user trust boundary: a same-user process can
-                // already act as the user directly, and a different-user squatter is still
-                // rejected by T-46-01 before any byte is written.
-                match create_single_instance_pipe_instance(&pipe_name, &sddl, false) {
-                    Ok(replacement) => {
-                        current = replacement;
-                        continue;
-                    }
-                    Err(e) => {
-                        shell_eprintln!(
-                            "[shell] WARN: could not create the next single-instance pipe instance ({e}) -- warm deep-link delivery disabled for this session (fail-open, T-34.5-G6-24)"
-                        );
-                        return;
-                    }
+        if let Err(e) = wait_for_pipe_client(&current) {
+            shell_eprintln!("[shell] WARN: single-instance ConnectNamedPipe failed: {e}");
+            // 46-REVIEW WR-02: the replacement is created BEFORE the failed instance is
+            // released, never after. Dropping first could leave the pipe name with no
+            // instance at all for a moment, and a same-user process that created an
+            // instance in that gap would be JOINED, not detected -- replacements are created
+            // with `first=false`, so `FILE_FLAG_FIRST_PIPE_INSTANCE` cannot catch it here.
+            // Holding the failed handle until the replacement exists keeps the name
+            // continuously claimed by this process. `current = replacement` drops the old
+            // handle only after the new one is live.
+            //
+            // Residual, accepted in the same class as T-46-03 (see
+            // `acquire_single_instance_windows`): when a replacement CANNOT be created, the
+            // failed instance is released as this function returns, and once no other
+            // instance of it remains open the pipe name is unclaimed for the rest of the
+            // session (the same holds for the terminal branch below). A later same-user instance of that
+            // name is not rejected by the secondary's owner-SID check (T-46-01) -- it has
+            // the same owner SID -- so it would receive the secondary's payload. That is
+            // availability only, inside the per-user trust boundary: a same-user process can
+            // already act as the user directly, and a different-user squatter is still
+            // rejected by T-46-01 before any byte is written.
+            match create_single_instance_pipe_instance(&pipe_name, &sddl, false) {
+                Ok(replacement) => {
+                    current = replacement;
+                    continue;
+                }
+                Err(e) => {
+                    shell_eprintln!(
+                        "[shell] WARN: could not create the next single-instance pipe instance ({e}) -- warm deep-link delivery disabled for this session (fail-open, T-34.5-G6-24)"
+                    );
+                    return;
                 }
             }
-            // else: ERROR_PIPE_CONNECTED -- a client connected between create and connect.
-            // Not an error; fall through and treat this exactly like a successful connect.
         }
 
         // Create the NEXT instance BEFORE reading the current connection, so a listening
@@ -752,5 +777,66 @@ pub(crate) fn run_windows_single_instance_accept_loop(
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read};
+    use std::sync::Barrier;
+
+    const LINK: &str = "gamelib://launch?appName=22000&runner=steam";
+
+    /// At a simultaneous cold start the winner creates its pipe in `main()` but only listens once
+    /// `run_setup` has spawned the sidecar, so the loser has usually written its link and exited
+    /// by then. The accept loop must still read it. RED with the old rule (only
+    /// `ERROR_PIPE_CONNECTED` accepted): `wait_for_pipe_client` returns OS error 232.
+    #[test]
+    fn a_client_that_wrote_and_left_before_the_accept_loop_is_still_read() {
+        let (sid, _session) = current_user_identity().expect("the process token has a user SID");
+        let sddl = windows_pipe_sddl(Some(&sid)).expect("a valid SID gives an SDDL");
+        // Test-only name: it carries the process id and does not match the production prefix.
+        let pipe_name = format!(r"\\.\pipe\gamelib-test-7g1-{}", std::process::id());
+        let pipe = create_single_instance_pipe_instance(&pipe_name, &sddl, true)
+            .expect("create the first pipe instance");
+
+        // The loser's whole delivery, to completion, before anything listens.
+        deliver_to_running_instance_windows(&pipe_name, &sid, LINK).expect("the loser delivers");
+
+        wait_for_pipe_client(&pipe).expect("a client that already left is still accepted");
+
+        let file = std::fs::File::from(pipe.try_clone().expect("duplicate the pipe handle"));
+        let mut reader = BufReader::new(file.take(4096));
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("read the written link");
+        assert_eq!(line.trim(), LINK);
+    }
+
+    /// `CreateMutexW` decides the role atomically, so two simultaneous cold starts cannot both be
+    /// primary (the unix two-Primary race has no Windows counterpart). The SID is made up but
+    /// well formed and carries the process id, which gives a mutex and pipe name no real GameLib
+    /// uses. The winner ends as `PrimaryWithoutListener` here, because a pipe whose owner is a SID
+    /// outside the token is refused, so this does not assert `Primary`.
+    #[test]
+    fn two_simultaneous_windows_starts_give_one_primary() {
+        let sid = format!("S-1-5-21-{}-7001-7002-1000", std::process::id());
+        let barrier = Barrier::new(2);
+        let roles = std::thread::scope(|s| {
+            let a = s.spawn(|| {
+                barrier.wait();
+                acquire_single_instance_windows(&sid, 0)
+            });
+            let b = s.spawn(|| {
+                barrier.wait();
+                acquire_single_instance_windows(&sid, 0)
+            });
+            [a.join().unwrap(), b.join().unwrap()]
+        });
+        let not_secondary = roles
+            .iter()
+            .filter(|r| !matches!(r, WindowsSingleInstanceRole::Secondary { .. }))
+            .count();
+        assert_eq!(not_secondary, 1, "exactly one start may be the primary");
     }
 }
