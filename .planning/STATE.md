@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
-stopped_at: Completed 90-01-PLAN.md
-last_updated: "2026-12-02T03:25:40.388Z"
+stopped_at: Completed 90-02-PLAN.md
+last_updated: "2026-12-02T03:48:47.699Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: 9fd7019781f60a18f0236914c914b3f976a26add
+state_head: 5c801da73b4280649a1e2a00920295eef932fad0
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 2 of 20
+Plan: 3 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 90 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -621,6 +621,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 89 P20 | 25 min | 3 tasks | 49 files |
 | Phase 89 P21 | 90min | 3 tasks | 21 files |
 | Phase 90 P01 | 25 min | 3 tasks | 85 files |
+| Phase 90 P02 | 21min | 3 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -1422,6 +1423,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 89]: 89-21: the D-25 census has 21 rows (the plan's 20 was a miscount); a survivor names every schedule row of its file, and a non-state helper may hold no module-level Map or Set
 - [Phase 89]: 89-21: STM-01 marked complete by hand in REQUIREMENTS-v0.11.md because requirements.mark-complete reads a REQUIREMENTS.md this milestone does not have
 - [Phase 90]: 90-01: steamServicesOracle harness records keyring_* calls as keyring entries with pinned-clock atMs; goldens (token 27, trigger 40, probe 9) are recorded from the TypeScript only
+- [Phase 90]: 90-02: gamelib_steamcm::asyncapi is the only CM route for native handlers; the sync facade answers steamcm:nested-runtime from any thread holding a tokio context (spawn_blocking included), so only plain worker threads use asyncapi::block_on (Open Question 4)
+- [Phase 90]: 90-02: CmPort.refresh takes the rustInvoke wire Value and SteamCmPort parses it as RefreshArgs; CmPort.shutdown_all is scripted under steamcm_session_shutdown {boundMs}
 
 ### Pending Todos
 
@@ -1783,8 +1786,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T03:25:34.500Z
-Stopped at: Completed 90-01-PLAN.md
+Last session: 2026-12-02T03:48:41.359Z
+Stopped at: Completed 90-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
