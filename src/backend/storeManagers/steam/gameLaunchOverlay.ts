@@ -374,12 +374,33 @@ export async function prepareTcpOverlay(
       }
     }
     const nextRunnerDir = ok?.runner.runnerDir
-    if (nextRunnerDir !== previousRunner?.runner.runnerDir) {
+    const runnerChanged = nextRunnerDir !== previousRunner?.runner.runnerDir
+    // A runner change ends the PREVIOUS runner's wineserver (a clone never joins a stock
+    // wineserver or the reverse).
+    if (runnerChanged && previousRunner) {
       await endPerGameBridgeBottleSessionWith(
         steamGame.deps,
         steamGame.appId,
         settings.wineCrossoverBottle,
-        previousRunner ? join(previousRunner.runner.cxRoot, 'bin') : undefined,
+        join(previousRunner.runner.cxRoot, 'bin'),
+        DRM_END_SESSION_TIMEOUT_MS
+      )
+    }
+    // Debug gothic-remake-relaunch-after-qu (RF1 on the bridge path): every CrossOver launch's engine
+    // pre-flight runs the stock `wine --demo-status` probe, which boots this bottle's STOCK wineserver
+    // without the launch's sync environment and leaves it up about 3 s after the probe ends. A game
+    // client started with WINEMSYNC=1 (the macOS default) that meets that server exits at once with no
+    // output, so the Play button flickers to Launching and back. The stop used to run only on a runner
+    // change, which is true for the first launch of a boot and false for every later one (the overlay
+    // registry entry outlives the game), so a relaunch in the same boot never started. Stop the probe's
+    // server on every CrossOver launch, after the previous runner's. Nothing of this game's runs in the
+    // bottle at this point: a live monitor for the appId answers a second Play before it gets here.
+    if (!fallbackEngine) {
+      await endPerGameBridgeBottleSessionWith(
+        steamGame.deps,
+        steamGame.appId,
+        settings.wineCrossoverBottle,
+        undefined,
         DRM_END_SESSION_TIMEOUT_MS
       )
     }

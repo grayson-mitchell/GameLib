@@ -15046,9 +15046,20 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         expect(usedSettings().wineVersion.bin).toBe('/stock/bin/wine')
         expect(cxEnvOf() ?? '').not.toContain('DYLD_INSERT_LIBRARIES')
         expect(notify).not.toHaveBeenCalled()
+        // debug gothic-remake-relaunch-after-qu: the stock engine probe's wineserver is stopped
+        // even with the overlay off (nothing to restore, so exactly the one stock stop).
         expect(
           bottleMod.endPerGameBridgeBottleSessionWith
-        ).not.toHaveBeenCalled()
+        ).toHaveBeenCalledTimes(1)
+        expect(
+          bottleMod.endPerGameBridgeBottleSessionWith
+        ).toHaveBeenCalledWith(
+          steamTestDeps,
+          id,
+          bottleFor(id),
+          undefined,
+          15000
+        )
       })
 
       it('overlay turned off after an overlay launch: ends the clone wineserver with the clone bin dir', async () => {
@@ -15064,13 +15075,28 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         expect(await new SteamGame(id, steamTestDeps).launch({} as never)).toBe(
           true
         )
+        // The clone's wineserver first (its own bin dir), then the stock engine probe's.
         expect(
           bottleMod.endPerGameBridgeBottleSessionWith
-        ).toHaveBeenCalledWith(
+        ).toHaveBeenCalledTimes(2)
+        expect(
+          bottleMod.endPerGameBridgeBottleSessionWith
+        ).toHaveBeenNthCalledWith(
+          1,
           steamTestDeps,
           id,
           bottleFor(id),
           '/ov/runner/CrossOver/bin',
+          15000
+        )
+        expect(
+          bottleMod.endPerGameBridgeBottleSessionWith
+        ).toHaveBeenNthCalledWith(
+          2,
+          steamTestDeps,
+          id,
+          bottleFor(id),
+          undefined,
           15000
         )
         expect(usedSettings().wineVersion.bin).toBe('/stock/bin/wine')
@@ -15878,14 +15904,56 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         expect(reread).not.toHaveBeenCalled()
       })
 
-      it('same overlay runner as before: no session end', async () => {
+      // debug gothic-remake-relaunch-after-qu: the engine pre-flight's `wine --demo-status` boots the
+      // bottle's STOCK wineserver without the launch's sync env on every launch, and a game client
+      // started with WINEMSYNC=1 that meets it exits at once. The overlay registry entry outlives the
+      // game, so a relaunch in the same boot sees an unchanged runner; the stop must still run, with
+      // the stock bin dir (the probe's server), never the clone's.
+      it('same overlay runner as before (a relaunch in one boot): still ends the probe-started stock wineserver, before the runner is registered and wine is spawned', async () => {
         const id = freshId()
         getDrmBridgeRunner.mockReturnValue({
           kind: 'overlay',
           runner: overlayRunner
         })
         __prepareOverlayLaunchMock.mockResolvedValue(okResult(id))
-        await new SteamGame(id, steamTestDeps).launch({} as never)
+        expect(await new SteamGame(id, steamTestDeps).launch({} as never)).toBe(
+          true
+        )
+        expect(
+          bottleMod.endPerGameBridgeBottleSessionWith
+        ).toHaveBeenCalledTimes(1)
+        expect(
+          bottleMod.endPerGameBridgeBottleSessionWith
+        ).toHaveBeenCalledWith(
+          steamTestDeps,
+          id,
+          bottleFor(id),
+          undefined,
+          15000
+        )
+        const endedAt = at(
+          bottleMod.endPerGameBridgeBottleSessionWith.mock.invocationCallOrder,
+          0
+        )
+        expect(endedAt).toBeLessThan(
+          at(bridgeBottleMod.setOverlayBridgeRunner.mock.invocationCallOrder, 0)
+        )
+        expect(endedAt).toBeLessThan(
+          at(runWineCommand.mock.invocationCallOrder, 0)
+        )
+      })
+
+      it('fallback engine with no previous runner: no CrossOver session end (the built-in engine never shared the probe server)', async () => {
+        const id = freshId()
+        pinStaging(id)
+        __prepareOverlayEnvMock.mockResolvedValue({
+          status: 'ok',
+          vars: envVarsFor(id)
+        })
+        await callPrepare(id, {
+          wineCrossoverBottle: bottleFor(id),
+          wineVersion: { bin: '/e/wine', name: 'e', type: 'wine' }
+        })
         expect(
           bottleMod.endPerGameBridgeBottleSessionWith
         ).not.toHaveBeenCalled()
