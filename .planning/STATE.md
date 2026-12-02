@@ -1641,6 +1641,11 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261203-7g0 | A failed Steam manifest or folder delete is reported as a failed uninstall, not Removed, and a retry finishes it | 2026-12-03 | ce410cec2 | — | .planning/quick/261203-7g0-fix-the-todo-at-planning-todos-pending-2026-11-28-steampoll |
 | 261203-7g1 | Two simultaneous cold starts give one primary (unix start lock); Windows reads a deep link whose sender already exited | 2026-12-03 | 7a3d4f0f3 | — | .planning/quick/261203-7g1-fix-the-todo-at-planning-todos-pending-2026-11-30-single-ins |
 | 261203-7fz | A Linux or Windows shortcut add refuses a same-named item GameLib cannot prove it wrote | 2026-12-03 | f7dab2eb3 | — | .planning/quick/261203-7fz-fix-the-todo-at-planning-todos-pending-2026-11-28-linux-and |
+| 261203-a4k | A late answer of a superseded Steam credential sign-in changes nothing, and a failed sign-in start leaves its state at error | 2026-12-03 | ade9a76b1 | — | .planning/quick/261203-a4k-fix-the-two-sign-in-state-todos-at-planning-todos-pending-20 |
+| 261203-a4l | A Steam sign-in whose token could not be stored is not completed, and a sign-out that could not delete the token says so | 2026-12-03 | 4898de806 | — | .planning/quick/261203-a4l-fix-the-two-token-store-todos-that-share-one-root-at-plannin |
+| 261203-a4m | A Steam uninstall keeps a folder that another manifest holds under a different spelling, and never deletes steamapps/common itself | 2026-12-03 | 47123f79e | — | .planning/quick/261203-a4m-fix-the-two-uninstall-guard-todos-at-planning-todos-pending |
+| 261203-a4n | A stopped Steam running poll writes no state and sends no frame, and a mid-tick retarget no longer loses the InstallApp outcome | 2026-12-03 | 8cf6e5062 | — | .planning/quick/261203-a4n-fix-the-two-poll-loop-todos-at-planning-todos-pending-2026-1 |
+| 261203-a4o | Amazon post-install commands reach PowerShell quoted, so actions with two or more arguments start and none run as script | 2026-12-03 | 3f40aab08 | — | .planning/quick/261203-a4o-fix-the-todo-at-planning-todos-pending-2026-11-29-nile-setup |
 
 ## Deferred Items
 
