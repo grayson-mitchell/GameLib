@@ -6,7 +6,9 @@
 //! the shell. It has no `tauri` and no `keyring` dependency and reads no environment variable: the secret
 //! store, the config document, the emitter and the process spawner are the ports in [`ports`].
 //!
-//! Shutdown contract (D-19): the crate holds no runtime of its own and spawns nothing. Every CM call is
+//! Shutdown contract (D-19): the crate holds no runtime of its own and spawns only the sign-in's detached work
+//! (the background finalise and the fire-and-forget flow cancels, see [`signin`]), each holding a shutdown
+//! registrant while in flight and stopping on the shutdown token. Every CM call is
 //! awaited through `gamelib_steamcm::asyncapi`, which runs on the steamcm runtime, so a native handler on
 //! a tokio thread never blocks a worker. The shell's rustInvoke handlers (plain worker threads) drive a
 //! services future with the steamcm facade's thread-side driver, never from this crate. Work that must finish before exit holds a
