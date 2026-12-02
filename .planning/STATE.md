@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-19-PLAN.md
-last_updated: "2026-12-02T04:50:30.597Z"
+stopped_at: Completed 91-16-PLAN.md
+last_updated: "2026-12-02T05:07:59.088Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: 829ffb2f614d1101b8f4abaa37e047ba54f16298
+state_head: 3c3a1642f6548dac1bbbc0c4df63ae164fa4815c
 progress:
   total_phases: 27
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 ## Current Position
 
 Phase: 91 (Epic (legendary) runner) — EXECUTING
-Plan: 16 of 20
+Plan: 17 of 20
 Status: Ready to execute
 Last activity: 2026-12-02 — Phase 91 execution started
 Progress: [████████████████░░░░] 204/257 plans ([█████████░] 85%)
@@ -613,6 +613,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P14 | 11min | 3 tasks | 22 files |
 | Phase 91 P15 | 13 min | 2 tasks | 21 files |
 | Phase 91 P19 | 17min | 3 tasks | 20 files |
+| Phase 91 P16 | 17 min | 2 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -1390,6 +1391,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: legendary_install and legendary_update are sidecar-only rustInvoke channels with no native channel; the parity test fails if a CLI-only op gains a wire name or arm before 91.1 (D-14, D-22)
 - [Phase 91]: The shell's LegendaryCtx is built over launch_ctx() and snap is read in one place; a snap with no XDG_CONFIG_HOME gets the plain layout
 - [Phase 91]: legendaryProgress is a strict shell-only frame with nullable speeds; ipcSchemaCoverage lists it as awaiting its listener until 91-20 registers it (the entry goes red when stale)
+- [Phase 91]: 91-16: the move-install mover lives in gamelib-launch and knows no runner (probe, spawn and safety delete behind a MoveSpawner seam); the old folder is removed through gamelib-safety (check_removal then remove_tree), a refusal or Unknown is one fixed warning and the move is still done (D-30); the robocopy inverted exit code and /MIR purge are copied and filed as todos
 
 ### Pending Todos
 
@@ -1698,8 +1700,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T04:50:25.048Z
-Stopped at: Completed 91-19-PLAN.md
+Last session: 2026-12-02T05:07:53.247Z
+Stopped at: Completed 91-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

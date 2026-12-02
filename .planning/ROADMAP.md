@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 16/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
+**Plans:** 17/20 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1)
 
 Plans:
 **Wave 1**
@@ -1303,7 +1303,7 @@ Plans:
 - [x] 91-19-PLAN.md — shell legendary context and the install/update rustInvoke channels (D-12 shell half)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 91-16-PLAN.md — shared move-install in gamelib-launch, old-folder delete through gamelib-safety (D-30)
+- [x] 91-16-PLAN.md — shared move-install in gamelib-launch, old-folder delete through gamelib-safety (D-30)
 - [ ] 91-20-PLAN.md — D-12 typed shims cut the download manager over to Rust; schedule test; full local suite
 
 **Wave 10** *(blocked on Wave 9 completion)*
