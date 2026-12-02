@@ -1268,10 +1268,50 @@ Plans:
   3. The `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TypeScript and their sidecar registrations are deleted in this phase
   4. Phase 90 closes on goldens and three-OS CI; no signed build checkpoint or live gate (D-03)
 
-**Plans:** 0 plans
+**Plans:** 20 plans in 11 waves; planned 2026-12-02 (decision P-02, how SC1 reads for Refresh, awaits user sign-off)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 90 to break down)
+**Wave 1**
+- [ ] 90-01-PLAN.md — steamServicesOracle harness; golden/token, golden/trigger, golden/probe from the TS
+- [ ] 90-02-PLAN.md — gamelib-steamsvc crate skeleton, steamcm async facade, ports, test loader, CI wiring
+- [ ] 90-03-PLAN.md — D-07 re-schedule: 89 survivor rows, store mirrors (steamConfigStore 96), 82 table, empty steamsvc schedule
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 90-04-PLAN.md — goldens: session policy, sign-out order, redeem
+- [ ] 90-05-PLAN.md — goldens: QR and credential/SteamGuard sign-in
+- [ ] 90-06-PLAN.md — goldens: Refresh orchestration and guided client setup
+- [ ] 90-07-PLAN.md — Rust token cache (no new Keychain prompt), Keychain source, auth trigger, boot probe
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 90-08-PLAN.md — Rust session policy and in-process configure gate
+- [ ] 90-09-PLAN.md — Rust guided Steam-client setup
+- [ ] 90-10-PLAN.md — StoreHost compare-and-set and Rust-built Refresh inputs
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 90-11-PLAN.md — Rust sign-in (QR, credentials, SteamGuard) and sign-out
+- [ ] 90-12-PLAN.md — Rust redeem
+- [ ] 90-13-PLAN.md — Rust Refresh orchestration
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 90-14-PLAN.md — shell installs the services: boot jobs in-process, steamsvc rustInvoke channels, sign-in frame, exit
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 90-15-PLAN.md — twelve Steam channels native; sidecar registrations and zod entries deleted; sign-in frame listener
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 90-16-PLAN.md — scheduled TS shim layer under steam/session/
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 90-17-PLAN.md — sidecar rewired onto the shims; session, sign-in, redeem, anon client and client setup TS deleted
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 90-18-PLAN.md — Refresh and auth trigger cut over to Rust; Refresh TS and authTrigger deleted; window closed
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 90-19-PLAN.md — cm/, userTypes, tokenStore relocated and deleted; token-carrying channels retired; port-complete gate
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 90-20-PLAN.md — full gate, README worked example, gate-item map, ROADMAP SC wording
 
 ### Phase 90.1: Steam install, update, uninstall and the depot path (INSERTED)
 
