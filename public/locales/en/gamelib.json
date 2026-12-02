@@ -675,6 +675,8 @@
         "logoutFailedTitle": "Sign-out incomplete",
         "steam_logout_failed_message": "Steam sign-out didn't finish in time. Please try again.",
         "steam_logout_failed_title": "Sign-out failed",
+        "steam_token_not_removed": "You're signed out of Steam in GameLib, but the saved sign-in couldn't be removed from this computer's password store (Keychain, Credential Manager or keyring). To remove it, sign in to Steam again, then sign out.",
+        "steam_token_not_saved": "Steam accepted the sign-in, but GameLib couldn't save it in this computer's password store (Keychain, Credential Manager or keyring), so the sign-in wasn't completed. Check that the password store is unlocked, then sign in again.",
         "steamReconnect": "Sign-in expired — Reconnect"
     },
     "pathSelectionBox": {

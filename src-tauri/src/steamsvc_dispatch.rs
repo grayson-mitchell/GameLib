@@ -115,8 +115,13 @@ impl SignInSink for ShellSignInSink {
         engine_dispatch::send_frame_to_sidecar(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
     }
 
-    fn token_notice(&self, _notice: TokenNotice) {
-        let _ = (&self.emitter, &self.catalog);
+    /// One `showDialog` push in the user's language. No acknowledgement id and no window raise: the user just
+    /// clicked in this window. The log line holds the fixed word of the notice and nothing else.
+    fn token_notice(&self, notice: TokenNotice) {
+        shell_eprintln!("[shell] steamsvc token notice: {}", notice.as_str());
+        let catalog = (self.catalog)();
+        self.emitter
+            .emit("showDialog", notice_frame(&catalog, notice));
     }
 }
 

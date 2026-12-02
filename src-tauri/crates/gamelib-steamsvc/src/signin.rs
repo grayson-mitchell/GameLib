@@ -12,7 +12,10 @@
 //! - the refresh token is written BEFORE the persona logon (79 D-06), so a failed logon never loses it;
 //! - it is memoised on the slot, so overlapping polls finalise once;
 //! - it captures the sign-out count and the slot identity: a superseded or signed-out finalise clears the token
-//!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out;
+//!   it stored, writes no `isLoggedIn` before the commit and no `userData` after a sign-out. A refused delete (the
+//!   sign-out's, or the superseded finalise's after a sign-out) never undoes the sign-out: the answer of
+//!   [`CachedToken::clear`] is acted on, and the user is told once, through [`SignInSink::token_notice`], that the
+//!   saved sign-in is still on this computer (quick 261203-a4l);
 //! - the sign-in is committed by `isLoggedIn`, `credentialsMissing` deleted, the epoch bump
 //!   ([`SessionPolicy::note_signed_in`], P-10) and one [`SignInChange::SignedIn`];
 //! - a QR or credential poll whose flow stopped being the live one during its status read (a newer start, a
@@ -47,9 +50,9 @@ use gamelib_store::json::{Json, Obj};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink};
+use crate::ports::{CmPort, ConfigPort, SignInChange, SignInSink, TokenNotice};
 use crate::session::{AcquireReply, SessionPolicy};
-use crate::token::CachedToken;
+use crate::token::{failure_word, CachedToken};
 use crate::trigger::AuthTriggerState;
 
 /// Poll cadence while a flow is waited on; the flow's own deadline (120 s / 180 s) ends it.
@@ -788,7 +791,17 @@ impl SignIn {
         self.token.write(&done.refresh_token).await;
         if !self.is_current(&slot) {
             // The sign-out's own clear may have run before this write landed.
-            self.token.clear().await;
+            if let Err(reason) = self.token.clear().await {
+                log::warn!(
+                    "Steam sign-in: the token of a superseded sign-in could not be removed ({})",
+                    failure_word(reason)
+                );
+                // Only after a sign-out is there a signed-out account whose token is still stored. After a newer
+                // start the newer attempt's own write replaces the slot, so there is nothing to tell.
+                if self.sign_out_count() != sign_outs {
+                    self.sink.token_notice(TokenNotice::NotRemoved);
+                }
+            }
             return Err(FinalizeError::Superseded);
         }
         // Committed: only a sign-out undoes it from here, a newer attempt does not.
@@ -1297,14 +1310,27 @@ impl SignIn {
         if self.cm.session_logout().await.is_err() {
             log::warn!("Steam: the Rust CM logout failed");
         }
-        // The token through the cache (invalidated first), then the session keys.
-        self.token.clear().await;
+        // The token through the cache (invalidated first), then the session keys. A refused delete does NOT undo
+        // the sign-out: keeping the account signed in because the Keychain refused would leave the user with no way
+        // out. The answer is kept and acted on once the sign-out is complete.
+        let cleared = self.token.clear().await;
         self.config_delete("isLoggedIn");
         self.config_delete("userData");
         // A signed-out session has no credential to be missing.
         self.config_delete("credentialsMissing");
         self.sink.changed(SignInChange::SignedOut);
         log::info!("Logging user out from Steam");
+        if let Err(reason) = cleared {
+            // The token left behind is never read or used while signed out: every reader (the session policy, the
+            // boot probe) asks `isLoggedIn` first, and only a sign-in whose own token write the store confirmed
+            // sets it again, and that write replaces the leftover. What remains is a live credential on this
+            // computer that the user was told is gone, so they are told.
+            log::warn!(
+                "Steam sign-out: the stored sign-in could not be removed ({})",
+                failure_word(reason)
+            );
+            self.sink.token_notice(TokenNotice::NotRemoved);
+        }
     }
 
     /// [`SignIn::sign_out`] as the `logoutSteam` send runs it (90-15, G-30-01: fire and forget): the work holds a
