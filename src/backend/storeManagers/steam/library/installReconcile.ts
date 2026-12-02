@@ -62,3 +62,15 @@ export async function reconcileInstallState(
     )
   }
 }
+
+/**
+ * The install-badge reconciliation (D-01/D-02): triggered by the shell's window-focus frame, not by polling, and
+ * flipped only after confirmed ACF data, never optimistically from a click. Since Phase 89 the diff is the owner's
+ * (`steamlib_reconcile`, mode `focus`): it reads the native libraries, the Phase 17 bottle and the bridge bottles
+ * (native wins, then the bottle, then a bridge copy; a bridge-eligible title consults the bridge alone), changes only
+ * the entries whose installed flag, version or install path differ, and pushes those. Here the focus pass is the one
+ * call, then the arch check for each native install it flipped (quick 261024-exo).
+ */
+export async function refreshInstallState(deps: ManagerDeps): Promise<void> {
+  await reconcileInstallState(deps, 'focus')
+}

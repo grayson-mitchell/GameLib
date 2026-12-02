@@ -10,8 +10,8 @@ import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import SteamGame from '../games'
 import { steamlibReconcile } from '../mirror/libraryShims'
-import { verifyFlippedNative } from './installReconcile'
-import { refresh, refreshInstallState } from './refresh'
+import { refreshThroughRust } from '../session/refreshShim'
+import { refreshInstallState, verifyFlippedNative } from './installReconcile'
 import { detectSteamUpdates, type SteamUpdateState } from '../updateDetection'
 import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
 import type { SteamLaunchWatchRegistry } from '../steamLaunchWatch'
@@ -69,7 +69,7 @@ export default class SteamLibraryManager implements LibraryManager {
   }
 
   async refresh(): Promise<ExecResult | null> {
-    return refresh(this.deps)
+    return refreshThroughRust(this.deps)
   }
 
   /**

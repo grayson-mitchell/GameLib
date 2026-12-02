@@ -223,7 +223,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcRefresh',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_REFRESH',
-    why: 'one whole Steam Refresh in Rust, reached through the manager shim (P-02). The cross-store refreshLibrary fan-out is its last caller and leaves with the shell cutover (98); 90-18 wires it',
+    why: 'one whole Steam Refresh in Rust, reached through the manager shim (P-02, wired in 90-18). The cross-store refreshLibrary fan-out is the last TS caller of the manager that calls it and leaves with the shell cutover (98)',
+    usedBy: [`${SESSION_DIR}/refreshShim.ts`],
+    deletedBy: 98
+  },
+  // 90-18 (SC1, P-02, P-03, P-04): the manager's side of a Refresh.
+  {
+    shape: 'survivor',
+    name: 'refreshThroughRust',
+    file: `${SESSION_DIR}/refreshShim.ts`,
+    why: 'the cross-store refreshLibrary fan-out is TS until the shell cutover (98); P-02. SteamLibraryManager.refresh() is the one caller: the roots and in-flight set only TS can compute, one steamsvc_refresh call, then the bridge launch-target backfill over an open-session lease',
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
   },
   {

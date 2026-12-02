@@ -38,7 +38,7 @@ import { logInfo, LogPrefix } from 'backend/logger'
 import type SteamGame from './games'
 import { isContainedWithin } from './bridge/bridgeScan'
 import { listSteamLibraryTargets } from './installLocation'
-import { refreshInstallState } from './library/refresh'
+import { refreshInstallState } from './library/installReconcile'
 import { readRunningAppId } from './library/runningPoll'
 import {
   createSteamInstallAppRun,
