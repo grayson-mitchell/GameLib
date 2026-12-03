@@ -17,10 +17,14 @@
 //! - A failed lookup logs nothing: the TS swallowed the error without a line (`.catch(() => [])`) and the
 //!   goldens record no event for it, and a hostname, address or answer must not reach `gamelib.log`
 //!   (prohibition 1).
+//! - The resolvers come from `/etc/resolv.conf` (a zone such as `fe80::1%en0` applied as the scope id)
+//!   or, on Windows, from `GetNetworkParams` (IPv4 only). With nothing configured, 127.0.0.1:53 is asked,
+//!   as the OS resolvers do. Resolvers that are listed but unusable answer [`TxtAnswer::Failed`] with no
+//!   query.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
@@ -54,7 +58,8 @@ pub enum TxtAnswer {
     /// no resolver would take. Asking again later would not change it.
     NoAnswer,
     /// No answer for a reason that may pass: every resolver failed or stayed silent, the bound was
-    /// reached, or the application is shutting down.
+    /// reached, the application is shutting down, or the configuration lists no resolver that can be
+    /// asked.
     Failed,
 }
 
@@ -249,32 +254,105 @@ pub fn parse_txt_response(packet: &[u8], query: &[u8]) -> Option<String> {
     }
 }
 
-/// The nameservers `/etc/resolv.conf` lists, in order, as the OS resolver reads them: `nameserver
-/// <address>` lines, `#` and `;` comments, an address with a zone (`fe80::1%en0`) skipped because a
-/// plain socket address cannot carry its scope.
-pub fn parse_resolv_conf(text: &str) -> Vec<IpAddr> {
-    text.lines()
-        .filter_map(|line| {
-            let line = line.split(['#', ';']).next().unwrap_or("");
-            let mut words = line.split_whitespace();
-            if words.next()? != "nameserver" {
-                return None;
+/// The system's DNS configuration, with "nothing configured" told apart from "configured, none usable".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Nameservers {
+    /// No nameserver is configured: no file, no `nameserver` line carrying an address, or no server
+    /// listed by Windows. The OS resolvers then use the local one.
+    Unconfigured,
+    /// At least one `nameserver` line carried an address, and none could be used.
+    Unusable,
+    /// The usable ones, in order, on port 53, with any scope applied.
+    Listed(Vec<SocketAddr>),
+}
+
+impl Nameservers {
+    /// The servers to ask, or `None` when the configuration names resolvers none of which can be asked.
+    pub fn into_servers(self) -> Option<Vec<SocketAddr>> {
+        match self {
+            // What the OS resolvers fall back to with no configuration.
+            Nameservers::Unconfigured => {
+                Some(vec![SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 53)])
             }
-            words.next()?.parse::<IpAddr>().ok()
-        })
-        .collect()
+            Nameservers::Unusable => None,
+            Nameservers::Listed(servers) => Some(servers),
+        }
+    }
+}
+
+/// One `nameserver` word as the address to ask, on port 53. A zone (`fe80::1%en0`, `fe80::1%2`) is
+/// allowed on IPv6 only: a zone of digits is the scope id as written, any other zone is looked up with
+/// `interface_index`. An empty zone, a scope of 0, an overflowing number or an unknown interface is
+/// `None`.
+fn nameserver_addr(
+    word: &str,
+    interface_index: &impl Fn(&str) -> Option<u32>,
+) -> Option<SocketAddr> {
+    let Some((ip, zone)) = word.split_once('%') else {
+        return word
+            .parse::<IpAddr>()
+            .ok()
+            .map(|ip| SocketAddr::new(ip, 53));
+    };
+    let ip = ip.parse::<Ipv6Addr>().ok()?;
+    if zone.is_empty() {
+        return None;
+    }
+    let scope = if zone.bytes().all(|b| b.is_ascii_digit()) {
+        zone.parse::<u32>().ok()?
+    } else {
+        interface_index(zone)?
+    };
+    if scope == 0 {
+        return None;
+    }
+    Some(SocketAddr::V6(SocketAddrV6::new(ip, 53, 0, scope)))
+}
+
+/// The nameservers `/etc/resolv.conf` lists, in order, as the OS resolver reads them: `nameserver
+/// <address>` lines, `#` and `;` comments. A zone (`fe80::1%en0`) is applied as the scope id: a numeric
+/// zone is the interface index as written, an interface name goes through `interface_index`.
+///
+/// [`Nameservers::Listed`] when any line gave a usable address, [`Nameservers::Unusable`] when lines
+/// carried addresses and none could be used, [`Nameservers::Unconfigured`] when no line carried one.
+pub fn parse_resolv_conf(text: &str, interface_index: impl Fn(&str) -> Option<u32>) -> Nameservers {
+    let mut listed = false;
+    let mut servers = Vec::new();
+    for line in text.lines() {
+        let line = line.split(['#', ';']).next().unwrap_or("");
+        let mut words = line.split_whitespace();
+        if words.next() != Some("nameserver") {
+            continue;
+        }
+        let Some(word) = words.next() else {
+            continue;
+        };
+        listed = true;
+        if let Some(addr) = nameserver_addr(word, &interface_index) {
+            servers.push(addr);
+        }
+    }
+    if !servers.is_empty() {
+        Nameservers::Listed(servers)
+    } else if listed {
+        Nameservers::Unusable
+    } else {
+        Nameservers::Unconfigured
+    }
 }
 
 #[cfg(not(windows))]
-fn system_nameservers() -> Vec<IpAddr> {
-    std::fs::read_to_string("/etc/resolv.conf")
-        .map(|text| parse_resolv_conf(&text))
-        .unwrap_or_default()
+fn system_nameservers() -> Nameservers {
+    match std::fs::read_to_string("/etc/resolv.conf") {
+        Ok(text) => parse_resolv_conf(&text, |_| None),
+        Err(_) => Nameservers::Unconfigured,
+    }
 }
 
-/// The IPv4 DNS servers Windows lists (`GetNetworkParams`).
+/// The IPv4 DNS servers Windows lists (`GetNetworkParams`). Windows lists IPv4 servers only, so no zone
+/// arises, and an empty list is [`Nameservers::Unconfigured`], as before.
 #[cfg(windows)]
-fn system_nameservers() -> Vec<IpAddr> {
+fn system_nameservers() -> Nameservers {
     use windows_sys::Win32::NetworkManagement::IpHelper::{GetNetworkParams, FIXED_INFO_W2KSP1};
 
     const ERROR_BUFFER_OVERFLOW: u32 = 111;
@@ -282,14 +360,14 @@ fn system_nameservers() -> Vec<IpAddr> {
     // SAFETY: a null buffer with a zero length only asks for the size needed.
     let first = unsafe { GetNetworkParams(std::ptr::null_mut(), &mut size) };
     if first != ERROR_BUFFER_OVERFLOW || size == 0 {
-        return Vec::new();
+        return Nameservers::Unconfigured;
     }
     // u64 elements: the structure wants 8-byte alignment.
     let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
     let info = buffer.as_mut_ptr().cast::<FIXED_INFO_W2KSP1>();
     // SAFETY: `info` points at `size` writable, suitably aligned bytes.
     if unsafe { GetNetworkParams(info, &mut size) } != 0 {
-        return Vec::new();
+        return Nameservers::Unconfigured;
     }
     let mut servers = Vec::new();
     // SAFETY: the call succeeded, so `info` holds a FIXED_INFO whose `DnsServerList` is the head of a
@@ -310,13 +388,17 @@ fn system_nameservers() -> Vec<IpAddr> {
                 .ok()
                 .and_then(|t| t.parse::<IpAddr>().ok())
             {
-                servers.push(addr);
+                servers.push(SocketAddr::new(addr, 53));
             }
             node = (*node).Next;
             walked += 1;
         }
     }
-    servers
+    if servers.is_empty() {
+        Nameservers::Unconfigured
+    } else {
+        Nameservers::Listed(servers)
+    }
 }
 
 /// A random message id. `RandomState` is seeded by the OS, so no extra crate is needed for it.
@@ -372,7 +454,8 @@ async fn resolve(servers: &[SocketAddr], name: &str) -> TxtAnswer {
 /// The production resolver: the system's nameservers, read when a lookup starts.
 pub struct SystemTxtResolver {
     shutdown: Shutdown,
-    servers: Option<Vec<SocketAddr>>,
+    /// `None`: the OS's list is read when a lookup starts.
+    servers: Option<Nameservers>,
 }
 
 impl SystemTxtResolver {
@@ -388,7 +471,15 @@ impl SystemTxtResolver {
     pub fn with_servers(shutdown: Shutdown, servers: Vec<SocketAddr>) -> SystemTxtResolver {
         SystemTxtResolver {
             shutdown,
-            servers: Some(servers),
+            servers: Some(Nameservers::Listed(servers)),
+        }
+    }
+
+    /// Asks what a parsed configuration names, as if the OS had listed it (tests).
+    pub fn with_nameservers(shutdown: Shutdown, nameservers: Nameservers) -> SystemTxtResolver {
+        SystemTxtResolver {
+            shutdown,
+            servers: Some(nameservers),
         }
     }
 }
@@ -415,17 +506,13 @@ impl TxtResolver for SystemTxtResolver {
             }
             // Held for exactly the time the lookup is in flight.
             let _registrant = shutdown.register("info-pciids-dns");
-            let servers = fixed.unwrap_or_else(|| {
-                let mut found: Vec<SocketAddr> = system_nameservers()
-                    .into_iter()
-                    .map(|ip| SocketAddr::new(ip, 53))
-                    .collect();
-                if found.is_empty() {
-                    // What the OS resolvers fall back to with no configuration.
-                    found.push(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 53));
-                }
-                found
-            });
+            let Some(servers) = fixed.unwrap_or_else(system_nameservers).into_servers() else {
+                // A configuration that lists resolvers, none of them usable, has nothing to ask, and the
+                // local resolver is not one it named. `Failed`, not `NoAnswer`: a network change can
+                // make the resolver usable, and pci_ids then marks the naming incomplete rather than
+                // recording a definite no-answer.
+                return TxtAnswer::Failed;
+            };
             tokio::select! {
                 _ = token.cancelled() => TxtAnswer::Failed,
                 found = tokio::time::timeout(LOOKUP_TIMEOUT, resolve(&servers, &name)) => {
@@ -702,14 +789,104 @@ mod tests {
     fn resolv_conf_lists_the_nameservers_in_order() {
         let text = "# generated\nsearch lan\nnameserver 192.168.1.1\nnameserver  2001:db8::53 # v6\n;nameserver 9.9.9.9\nnameserver fe80::1%en0\nnameserver\noptions edns0\nnameserver 8.8.8.8\n";
         assert_eq!(
-            parse_resolv_conf(text),
-            vec![
-                "192.168.1.1".parse::<IpAddr>().unwrap(),
-                "2001:db8::53".parse().unwrap(),
-                "8.8.8.8".parse().unwrap(),
-            ]
+            parse_resolv_conf(text, |name: &str| (name == "en0").then_some(4)),
+            Nameservers::Listed(vec![
+                "192.168.1.1:53".parse::<SocketAddr>().unwrap(),
+                "[2001:db8::53]:53".parse().unwrap(),
+                SocketAddrV6::new("fe80::1".parse().unwrap(), 53, 0, 4).into(),
+                "8.8.8.8:53".parse().unwrap(),
+            ])
         );
-        assert!(parse_resolv_conf("").is_empty());
+    }
+
+    /// An interface lookup a test expects never to be consulted.
+    fn no_lookup(name: &str) -> Option<u32> {
+        panic!("the interface lookup was consulted for {name:?}")
+    }
+
+    #[test]
+    fn a_file_with_no_nameserver_address_is_unconfigured() {
+        for text in [
+            "",
+            "# generated\nsearch lan\noptions edns0\n",
+            "nameserver\n",
+            ";nameserver 9.9.9.9\n",
+            "#nameserver fe80::1%en0\n",
+        ] {
+            assert_eq!(
+                parse_resolv_conf(text, no_lookup),
+                Nameservers::Unconfigured,
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_zone_becomes_the_scope_id() {
+        let fe80: Ipv6Addr = "fe80::1".parse().unwrap();
+        // A numeric zone is the index as written and never consults the lookup.
+        assert_eq!(
+            parse_resolv_conf("nameserver fe80::1%2\n", no_lookup),
+            Nameservers::Listed(vec![SocketAddrV6::new(fe80, 53, 0, 2).into()])
+        );
+        // An interface name goes through the lookup, which sees the name alone.
+        let seen = std::cell::RefCell::new(Vec::new());
+        let lookup = |name: &str| {
+            seen.borrow_mut().push(name.to_string());
+            (name == "en0").then_some(7)
+        };
+        assert_eq!(
+            parse_resolv_conf("nameserver fe80::1%en0 # router\n", lookup),
+            Nameservers::Listed(vec![SocketAddrV6::new(fe80, 53, 0, 7).into()])
+        );
+        assert_eq!(*seen.borrow(), vec!["en0".to_string()]);
+    }
+
+    #[test]
+    fn listed_nameservers_none_usable_are_unusable_not_unconfigured() {
+        let none = |_: &str| None;
+        let knows_en0 = |name: &str| (name == "en0").then_some(4);
+        let zero = |_: &str| Some(0);
+        type Lookup<'a> = &'a dyn Fn(&str) -> Option<u32>;
+        let cases: [(&str, Lookup); 7] = [
+            ("nameserver fe80::1%nosuch0\n", &none),
+            ("nameserver 192.168.1.1%en0\n", &knows_en0),
+            ("nameserver fe80::1%\n", &knows_en0),
+            ("nameserver fe80::1%0\n", &knows_en0),
+            ("nameserver fe80::1%4294967296\n", &knows_en0),
+            ("nameserver fe80::1%weird0\n", &zero),
+            ("nameserver not-an-address\n", &knows_en0),
+        ];
+        for (line, lookup) in cases {
+            assert_eq!(
+                parse_resolv_conf(line, lookup),
+                Nameservers::Unusable,
+                "{line:?}"
+            );
+            // A skipped line does not spoil a usable one after it.
+            assert_eq!(
+                parse_resolv_conf(&format!("{line}nameserver 9.9.9.9\n"), lookup),
+                Nameservers::Listed(vec!["9.9.9.9:53".parse().unwrap()]),
+                "{line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_an_unconfigured_system_falls_back_to_loopback() {
+        assert_eq!(
+            Nameservers::Unconfigured.into_servers(),
+            Some(vec!["127.0.0.1:53".parse().unwrap()])
+        );
+        assert_eq!(Nameservers::Unusable.into_servers(), None);
+        let listed: Vec<SocketAddr> = vec![
+            "[fe80::1%3]:53".parse().unwrap(),
+            "8.8.8.8:53".parse().unwrap(),
+        ];
+        assert_eq!(
+            Nameservers::Listed(listed.clone()).into_servers(),
+            Some(listed)
+        );
     }
 
     /// A one-shot UDP responder on loopback that answers the first query with `respond(query)`.
@@ -852,5 +1029,23 @@ mod tests {
         let took = started.elapsed();
         assert!(took >= Duration::from_millis(1_500), "{took:?}");
         assert!(took < LOOKUP_TIMEOUT, "{took:?}");
+    }
+
+    #[tokio::test]
+    async fn an_unusable_configuration_answers_failed_without_asking_anyone() {
+        let resolver = SystemTxtResolver::with_nameservers(Shutdown::new(), Nameservers::Unusable);
+        let started = std::time::Instant::now();
+        assert_eq!(resolver.lookup_answer(NAME).await, TxtAnswer::Failed);
+        assert_eq!(resolver.lookup(NAME).await, None);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        // A listed configuration is passed through to the servers it names.
+        let found =
+            responder(|q| vec![reply_to(q, OK, 1, &record(16, 1, &txt(&["i=Name"])))]).await;
+        let resolver =
+            SystemTxtResolver::with_nameservers(Shutdown::new(), Nameservers::Listed(vec![found]));
+        assert_eq!(
+            resolver.lookup_answer(NAME).await,
+            TxtAnswer::Found("Name".to_string())
+        );
     }
 }
