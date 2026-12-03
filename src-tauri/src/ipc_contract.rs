@@ -151,6 +151,7 @@ pub(crate) enum RustInvokeChannel {
     SteamsvcNoteAuthTrigger,
     SteamsvcNoteRefreshTrigger,
     SteamsvcRefresh,
+    SteaminstallInstall,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -381,6 +382,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
         RustInvokeChannel::SteamsvcNoteRefreshTrigger,
         RustInvokeChannel::SteamsvcRefresh,
+        RustInvokeChannel::SteaminstallInstall,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -611,6 +613,7 @@ impl RustInvokeChannel {
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
             "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
             "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
+            "steaminstall_install" => Some(RustInvokeChannel::SteaminstallInstall),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -843,6 +846,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
             RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
             RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
+            RustInvokeChannel::SteaminstallInstall => "steaminstall_install",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -3622,6 +3626,59 @@ impl SteamsvcRefreshArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamsvc_refresh:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamsvc_refresh:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallInstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) os: SteaminstallInstallArgsOs,
+    #[serde(rename = "targetSteamappsDirOverride")]
+    #[serde(default)]
+    pub(crate) target_steamapps_dir_override: Option<String>,
+    #[serde(rename = "pollerSource")]
+    #[serde(default)]
+    pub(crate) poller_source: Option<SteaminstallInstallArgsPollerSource>,
+    #[serde(rename = "installArgs")]
+    #[serde(default)]
+    pub(crate) install_args: Option<Value>,
+}
+
+impl std::fmt::Debug for SteaminstallInstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallInstallArgs")
+            .field("app_id", &self.app_id)
+            .field("os", &self.os)
+            .field("target_steamapps_dir_override", &"<redacted>")
+            .field("poller_source", &self.poller_source)
+            .field("install_args", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallInstallArgsOs {
+    #[serde(rename = "macos")]
+    Macos,
+    #[serde(rename = "windows")]
+    Windows,
+    #[serde(rename = "linux")]
+    Linux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallInstallArgsPollerSource {
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "bridge")]
+    Bridge,
+}
+
+impl SteaminstallInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_install:bad-args".to_string())
     }
 }
 

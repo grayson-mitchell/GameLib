@@ -970,6 +970,15 @@ export const RUST_STEAMSVC_NOTE_REFRESH_TRIGGER =
 export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
 
 /**
+ * Phase 90.1 (90.1-19): the Steam install, update, uninstall, verify and depot ops, answered in-process by the shell over
+ * `gamelib-steaminstall` (no Node round trip for any job). Each takes one strict object; none takes or returns a token, a
+ * depot key, a manifest request code or a CDN URL. Rust-side channel name: `steaminstall_install`. A native depot install
+ * (the setting-ON route). Args `{ appId, os, targetSteamappsDirOverride?, pollerSource?, installArgs? }`; answers
+ * `{ result, handoff? }`. Unbounded: it runs the whole download.
+ */
+export const RUST_STEAMINSTALL_INSTALL = 'steaminstall_install' as const
+
+/**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Phase 90 (P-11) retired every channel that carried session policy or a
  * token (acquire, ensure-connected, status, logout, shutdown, the licences, personas, redeem, owned-apps,
@@ -2139,6 +2148,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_REFRESH,
+  RUST_STEAMINSTALL_INSTALL,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2350,6 +2360,12 @@ export const RUST_STEAMSVC_CHANNELS = [
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN
 ] as const
+
+/**
+ * Phase 90.1: the Steam install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
+ * `gamelib_steaminstall::ops::OPS` (a shell test holds the two equal).
+ */
+export const RUST_STEAMINSTALL_CHANNELS = [RUST_STEAMINSTALL_INSTALL] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [

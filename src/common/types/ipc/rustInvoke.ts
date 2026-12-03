@@ -84,6 +84,7 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMINSTALL_INSTALL,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -312,6 +313,24 @@ const steamsvcReason = z.enum([
 ])
 const steamsvcText = (max: number) =>
   z.string().refine((v) => v.length <= max, `at most ${max} characters`)
+// Phase 90.1 (90.1-19): the Steam install ops. The bounds are the crate's (`gamelib_steaminstall::ops`): zod's `.length`
+// counts UTF-16 code units and so does the crate, so the two refuse alike (the 90 WR-04 class). An appId is bounded text,
+// not a digit pattern, because the crate answers an invalid id with the op's own refusal. A path is `x-secret`: the
+// generated Args prints `<redacted>` for it, so no path reaches a log through `Debug` (T-28-04).
+const STEAMINSTALL_PATH_MAX = 65536
+const steaminstallAppId = steamsvcText(64).meta({ title: 'appId' })
+const steaminstallPath = steamsvcText(STEAMINSTALL_PATH_MAX).meta({
+  'x-secret': true
+})
+// The meta goes on the outermost schema: on an inner one, `.nullish()` drops it from the JSON Schema.
+const steaminstallOptPath = steamsvcText(STEAMINSTALL_PATH_MAX)
+  .nullish()
+  .meta({ 'x-secret': true })
+// The TS `InstallArgs` the queue sends, passed through whole (the crate reads `path` and `steamOptInDlc`): opaque here and
+// in the generated Args, bounded by the crate. It can hold a path, so it is `x-secret` too.
+const steaminstallInstallArgs = z
+  .record(z.string(), z.unknown())
+  .meta({ title: 'installArgs', 'x-rust-value': true, 'x-secret': true })
 // One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
 // an opaque value in the generated Args: the owner truncates every string and strips what the schema
 // does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
@@ -964,6 +983,18 @@ export const rustInvokeArgs = {
           })
           .strict(),
         inFlight: steamlibAppIds.optional()
+      })
+      .strict()
+  ]),
+  // ---- Steam install ops (Phase 90.1, 90.1-19). One strict object each; the crate re-decodes strictly.
+  [RUST_STEAMINSTALL_INSTALL]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        os: z.enum(['macos', 'windows', 'linux']),
+        targetSteamappsDirOverride: steaminstallOptPath,
+        pollerSource: z.enum(['bottle', 'bridge']).nullish(),
+        installArgs: steaminstallInstallArgs.optional()
       })
       .strict()
   ]),

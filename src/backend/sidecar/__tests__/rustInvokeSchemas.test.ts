@@ -45,6 +45,8 @@ import {
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
+  RUST_STEAMINSTALL_CHANNELS,
+  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
@@ -128,7 +130,8 @@ describe('rustInvokeArgs', () => {
     // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
     // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
     // token (P-11).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(226)
+    // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(227)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -843,6 +846,88 @@ describe('rustInvokeArgs', () => {
       for (const bad of [[{}], ['x'], [null]]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }
+    })
+  })
+
+  describe('steam install ops (Phase 90.1 plan 19)', () => {
+    const inputSchema = (
+      channel: (typeof RUST_STEAMINSTALL_CHANNELS)[number]
+    ) =>
+      JSON.stringify(z.toJSONSchema(rustInvokeArgs[channel], { io: 'input' }))
+
+    it('lists its channels in RUST_INVOKE_CHANNELS, sorted', () => {
+      for (const channel of RUST_STEAMINSTALL_CHANNELS) {
+        expect(RUST_INVOKE_CHANNELS).toContain(channel)
+      }
+      expect([...RUST_STEAMINSTALL_CHANNELS]).toEqual(
+        [...RUST_STEAMINSTALL_CHANNELS].sort()
+      )
+    })
+
+    it('no channel names a token, a key or a request code', () => {
+      for (const channel of RUST_STEAMINSTALL_CHANNELS) {
+        expect(inputSchema(channel)).not.toMatch(
+          /token|depotKey|requestCode|cdnUrl|password/i
+        )
+      }
+    })
+
+    it('steaminstall_install takes the app, the OS and the optional target, source and install args', () => {
+      const schema = rustInvokeArgs[RUST_STEAMINSTALL_INSTALL]
+      expect(schema.safeParse([{ appId: '70', os: 'macos' }]).success).toBe(
+        true
+      )
+      expect(
+        schema.safeParse([
+          {
+            appId: '70',
+            os: 'windows',
+            targetSteamappsDirOverride: '/b/steamapps',
+            pollerSource: 'bottle',
+            installArgs: { path: '/lib', steamOptInDlc: ['71'] }
+          }
+        ]).success
+      ).toBe(true)
+      for (const bad of [
+        [],
+        [{}],
+        [{ appId: '70' }],
+        [{ appId: '70', os: 'amiga' }],
+        [{ appId: '70', os: 'macos', extra: 1 }],
+        [{ appId: '7'.repeat(65), os: 'macos' }],
+        [{ appId: '70', os: 'macos', pollerSource: 'native' }],
+        [
+          {
+            appId: '70',
+            os: 'macos',
+            targetSteamappsDirOverride: 'x'.repeat(65537)
+          }
+        ]
+      ]) {
+        expect(schema.safeParse(bad).success).toBe(false)
+      }
+    })
+
+    it('counts a bound in UTF-16 units, as the crate does', () => {
+      const schema = rustInvokeArgs[RUST_STEAMINSTALL_INSTALL]
+      // 32 astral characters are 64 UTF-16 units: at the appId bound. One more unit is over it.
+      const atBound = '\u{1F600}'.repeat(32)
+      expect(schema.safeParse([{ appId: atBound, os: 'macos' }]).success).toBe(
+        true
+      )
+      expect(
+        schema.safeParse([{ appId: `${atBound}x`, os: 'macos' }]).success
+      ).toBe(false)
+    })
+
+    it('marks every path member x-secret, so the generated Args redact it', () => {
+      const schema = inputSchema(RUST_STEAMINSTALL_INSTALL)
+      const json = JSON.parse(schema) as {
+        prefixItems: [{ properties: Record<string, Record<string, unknown>> }]
+      }
+      const props = json.prefixItems[0].properties
+      expect(props.targetSteamappsDirOverride?.['x-secret']).toBe(true)
+      expect(props.installArgs?.['x-secret']).toBe(true)
     })
   })
 

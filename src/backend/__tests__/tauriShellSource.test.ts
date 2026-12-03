@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 226 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 227 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -539,7 +539,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
     // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
     // token (P-11).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(226)
+    // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(227)
     expect(router).not.toContain('_ =>')
   })
 
@@ -908,6 +909,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamsvc_note_auth_trigger',
       'steamsvc_note_refresh_trigger',
       'steamsvc_refresh',
+      // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
+      // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
+      'steaminstall_install',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

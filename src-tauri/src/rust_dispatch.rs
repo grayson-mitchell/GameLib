@@ -162,6 +162,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
         RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
         RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
+        RustInvokeChannel::SteaminstallInstall => rpc_steaminstall_install(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),

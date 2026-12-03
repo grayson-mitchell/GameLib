@@ -152,6 +152,7 @@ mod steam_secrets;
 mod steam_window;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
+mod steaminstall_dispatch;
 mod steamlib_dispatch;
 mod steampoll_dispatch;
 mod steamsvc_dispatch;
@@ -185,6 +186,7 @@ use single_instance::*;
 use steam_window::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
+use steaminstall_dispatch::*;
 use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
@@ -1987,6 +1989,12 @@ fn run_setup(
             // thread of their own (D-19): setup does not wait for them.
             steamsvc_dispatch::start_steamsvc_boot_jobs();
         }
+        // Phase 90.1 (90.1-19, SC2): the one Steam install context, over the services, the owner, the poll and safety
+        // dispatch and the depot crate. Builds ports and installs them, nothing else: no file, no process, no wait.
+        steaminstall_dispatch::install_steaminstall(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        );
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2516,6 +2524,7 @@ mod tests {
         "depot_dispatch.rs",
         "scan_dispatch.rs",
         "steamfiles_dispatch.rs",
+        "steaminstall_dispatch.rs",
         "steamlib_dispatch.rs",
         "steam_secrets.rs",
         "steampoll_dispatch.rs",
@@ -2589,6 +2598,7 @@ mod tests {
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
+        include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
         include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),
