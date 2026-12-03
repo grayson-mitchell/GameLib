@@ -135,7 +135,7 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
   'src/backend/storeManagers/steam/updateDetection.ts',
   'src/backend/storeManagers/steam/updateBridge.ts',
-  'src/backend/storeManagers/steam/updateNative.ts',
+  // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
   'src/backend/storeManagers/steam/depotRust/updateEstimate.ts',
   'src/backend/storeManagers/steam/mirror/updateShims.ts'
 ]

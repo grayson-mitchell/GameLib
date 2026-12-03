@@ -1,7 +1,6 @@
 /** Phase 74 plan 10: SteamGame.update() dispatch by install kind. */
 import SteamGame from '../games'
 import { updateBridgeGame } from '../updateBridge'
-import { updateRegisteredSteamGame } from '../updateNative'
 import { findBridgeInstallBottle } from '../bridgeBottle'
 import { readAcfUpdateState } from '../library/acfUpdateState'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
@@ -18,7 +17,6 @@ jest.mock('i18next', () => ({
   default: { t: (_k: string, d: string) => d }
 }))
 jest.mock('../updateBridge', () => ({ updateBridgeGame: jest.fn() }))
-jest.mock('../updateNative', () => ({ updateRegisteredSteamGame: jest.fn() }))
 jest.mock('../library/acfUpdateState', () => ({
   readAcfUpdateState: jest.fn()
 }))
@@ -28,9 +26,16 @@ jest.mock('../bridgeBottle', () => ({
 }))
 
 const note = jest.fn()
+// 90.1-22: a Steam-registered update is Rust's (steaminstall_update_native); this records each call and answers done.
+const nativeUpdates: unknown[] = []
 const self = {
   appId: '12345',
   deps: {
+    requestRustInvoke: (channel: string, args: unknown[]) => {
+      if (channel === 'steaminstall_update_native') nativeUpdates.push(args[0])
+      return Promise.resolve({ status: 'done' })
+    },
+    config: { getSettings: () => ({}) },
     paths: {},
     steamInstallRuntime: createTestSteamInstallRuntime(),
     steamSession: {
@@ -45,7 +50,7 @@ const run = (o?: { unattended?: boolean; steamOptInDlc?: string[] }) =>
 describe('SteamGame.update dispatch', () => {
   beforeEach(() => {
     jest.mocked(updateBridgeGame).mockResolvedValue({ status: 'done' })
-    jest.mocked(updateRegisteredSteamGame).mockResolvedValue({ status: 'done' })
+    nativeUpdates.length = 0
     jest.mocked(findBridgeInstallBottle).mockReturnValue(null)
     jest.mocked(readAcfUpdateState).mockResolvedValue(null)
   })
@@ -57,13 +62,15 @@ describe('SteamGame.update dispatch', () => {
     await run()
     expect(note).toHaveBeenCalledWith('user-install')
     expect(updateBridgeGame).toHaveBeenCalledWith(self)
-    expect(updateRegisteredSteamGame).not.toHaveBeenCalled()
+    expect(nativeUpdates).toEqual([])
   })
 
   it('registered install goes to Steam and never runs the delta', async () => {
     jest.mocked(readAcfUpdateState).mockResolvedValue({ buildid: '1' } as never)
     await run()
-    expect(updateRegisteredSteamGame).toHaveBeenCalledWith(self)
+    expect(nativeUpdates).toEqual([
+      { appId: '12345', experimentalInstallApp: false }
+    ])
     expect(updateBridgeGame).not.toHaveBeenCalled()
   })
 
@@ -71,7 +78,7 @@ describe('SteamGame.update dispatch', () => {
     expect(await run()).toMatchObject({ status: 'error' })
     expect(note).toHaveBeenCalledWith('user-install')
     expect(updateBridgeGame).not.toHaveBeenCalled()
-    expect(updateRegisteredSteamGame).not.toHaveBeenCalled()
+    expect(nativeUpdates).toEqual([])
   })
 
   it('261122-rgi: steamOptInDlc on a bridge install calls updateBridgeGame with the digit-only ids', async () => {
@@ -95,7 +102,7 @@ describe('SteamGame.update dispatch', () => {
       status: 'error'
     })
     expect(updateBridgeGame).not.toHaveBeenCalled()
-    expect(updateRegisteredSteamGame).not.toHaveBeenCalled()
+    expect(nativeUpdates).toEqual([])
   })
 
   it('unattended bridge update skips the auth trigger and passes the flag', async () => {
@@ -118,6 +125,6 @@ describe('SteamGame.update dispatch', () => {
     jest.mocked(readAcfUpdateState).mockResolvedValue({ buildid: '1' } as never)
     expect(await run({ unattended: true })).toEqual({ status: 'abort' })
     expect(note).not.toHaveBeenCalled()
-    expect(updateRegisteredSteamGame).not.toHaveBeenCalled()
+    expect(nativeUpdates).toEqual([])
   })
 })

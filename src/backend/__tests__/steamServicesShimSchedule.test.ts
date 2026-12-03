@@ -353,7 +353,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseInstallResult',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows steaminstall_update_native's bare InstallResult, failing closed to the generic install error; games.ts (90.2) reads it",
-    wiredIn: '90.1-22',
+    usedBy: [`${STEAM_DIR}/games.ts`],
     deletedBy: 90.2
   },
   {

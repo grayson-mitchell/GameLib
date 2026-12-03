@@ -51,7 +51,9 @@ import {
   clearAutoUpdateAttempt,
   noteAutoUpdateAttempt
 } from './autoUpdateAttempts'
-import { updateRegisteredSteamGame } from './updateNative'
+import { isSteamExperimentalInstallAppEnabled } from './experimentalInstallAppSetting'
+import { steaminstallUpdateNative } from './session/installShims'
+import { parseInstallResult } from './session/installReplies'
 import { steamlibInstallClear } from './mirror/libraryShims'
 import { readAcfUpdateState } from './library/acfUpdateState'
 
@@ -515,7 +517,14 @@ export default class SteamGame implements Game {
         )
         return { status: 'abort' }
       }
-      return updateRegisteredSteamGame(this)
+      // 90.1-22: the hand-off to Steam (the running-game refusal, the already-current check, InstallApp or the
+      // steam:// details page, the update-aware poll) is Rust's; the setting is read here, its one reader.
+      return steaminstallUpdateNative(this.deps, {
+        appId: this.appId,
+        experimentalInstallApp: isSteamExperimentalInstallAppEnabled(
+          this.deps.config
+        )
+      }).then(parseInstallResult, parseInstallResult)
     }
     return {
       status: 'error',
