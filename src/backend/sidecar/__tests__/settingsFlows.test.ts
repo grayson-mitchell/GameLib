@@ -473,6 +473,50 @@ describe('sidecar settings WRITE flows (Phase 31 Plan 01 — setSetting/writeCon
     expect(response?.ok).toBe(true)
     expect(mockedGameConfigGet).not.toHaveBeenCalledWith('../../etc/passwd')
   })
+
+  // The per-game gate refuses an appName carrying a `..` run by name — the
+  // store's own rule (gamelib-store `plain_segment`, storeFrames.ts
+  // `isPlainAppName`) — and keeps the segment rule for containment. Each case
+  // warms requestAppSettings first, as the Game123 case does, so an appName
+  // that is NOT dropped really reaches gameConfigs.get().
+  it('setSetting (send) for an appName that begins with two dots is dropped by the name rule (quick 261204-9n7)', async () => {
+    const { input } = boot()
+    writeInvoke(input, 'warm-app-settings-dots-1', 'requestAppSettings', [])
+    await flush()
+
+    writeSend(input, 'set-setting-dots-1', 'setSetting', [
+      { appName: '..foo', key: 'language', value: 'fr' }
+    ])
+    await flush()
+
+    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('..foo')
+  })
+
+  it('setSetting (send) for an appName with a `..` run inside it is dropped at the gate (quick 261204-9n7)', async () => {
+    const { input } = boot()
+    writeInvoke(input, 'warm-app-settings-dots-2', 'requestAppSettings', [])
+    await flush()
+
+    writeSend(input, 'set-setting-dots-2', 'setSetting', [
+      { appName: 'a..b', key: 'language', value: 'fr' }
+    ])
+    await flush()
+
+    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('a..b')
+  })
+
+  it('setSetting (send) for an appName with single dots still reaches the per-game config (quick 261204-9n7)', async () => {
+    const { input } = boot()
+    writeInvoke(input, 'warm-app-settings-dots-3', 'requestAppSettings', [])
+    await flush()
+
+    writeSend(input, 'set-setting-dots-3', 'setSetting', [
+      { appName: 'amzn1.adg.product.x', key: 'language', value: 'fr' }
+    ])
+    await flush()
+
+    expect(mockedGameConfigGet).toHaveBeenCalledWith('amzn1.adg.product.x')
+  })
 })
 
 describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {

@@ -23,18 +23,25 @@
  * comes from in normal operation; see `34.6-VERIFICATION.md` CR-01 and this
  * gap plan's `<decision>` block for the full rationale.
  *
- * `assertContainedPath` mirrors `storeManagers/steam/depot.ts`'s own
+ * `assertContainedPath` mirrors `storeManagers/steam/depotPaths.ts`'s own
  * `resolveContainedPath` (`PathTraversalError`) algorithm exactly: normalize
  * backslashes to forward slashes BEFORE `resolve()`, then verify containment
  * via `relative()` -- never a bare `startsWith(root)` string check (a sibling
  * directory that shares a string prefix with the root, e.g. `Games-evil`
  * against a `Games` root, would wrongly pass a `startsWith` check but is
  * correctly rejected by `relative()` diverging at the first path segment).
+ * It refuses only when the first `relative()` segment is exactly `..` or the
+ * answer is absolute, so a name that only begins with two dots (`..foo`) is
+ * inside. `resolveContainedPath` took that rule in quick 261204-7jd, with its
+ * Rust owner gamelib-depot `is_contained`; this module followed in quick
+ * 261204-9n7. Between the two it refused more than this claim said.
  * Its production call sites are `protocol.ts`'s deep-link launch, which
- * contains a link-supplied `altExe` to the game's own install path, and
+ * contains a link-supplied `altExe` to the game's own install path,
  * `utils.ts`'s internal `removeFolder` helper, which contains the folder
- * name it deletes to its parent (`runWineCommandForGame` uses `assertCommandParts`, not this
- * primitive).
+ * name it deletes to its parent, and `shellFilesFlowRegistration.ts`'s
+ * `showConfigFileInFolder`, which contains `<appName>.json` to
+ * `gamesConfigPath` (`runWineCommandForGame` uses `assertCommandParts`, not
+ * this primitive).
  * The design question that once named it as a
  * future consumer ("what containment root is correct for a Wine prefix")
  * has been closed and answered NO-GATE-HERE — the identical setting is
@@ -52,7 +59,7 @@
  * is no character-class check anywhere in this module.
  */
 
-import { resolve, relative, isAbsolute } from 'node:path'
+import { resolve, relative, isAbsolute, sep } from 'node:path'
 
 /** Thrown when a renderer-supplied path resolves outside its declared root. */
 export class PathContainmentError extends Error {}
@@ -70,9 +77,9 @@ export class PathShapeError extends Error {}
  * non-traversing path segment on POSIX, which would silently defeat the
  * containment check if normalization ran after (or never).
  *
- * `context` is a caller-supplied label (e.g. `'moveInstall'`) surfaced in the
- * thrown error message so a rejection is distinguishable in logs across the
- * three call sites this module guards.
+ * `context` is a caller-supplied label (e.g. `'protocol altExe'`) surfaced in
+ * the thrown error message so a rejection is distinguishable in logs across
+ * the three call sites this module guards.
  *
  * Returns the resolved destination path on success -- callers use this
  * return value (not merely the absence of a throw) as the path they act on.
@@ -84,7 +91,7 @@ export function assertContainedPath(
 ): string {
   const dest = resolve(root, candidate.replace(/\\/g, '/'))
   const rel = relative(root, dest)
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
     throw new PathContainmentError(
       `${context}: rejected path "${candidate}" (escapes ${root})`
     )

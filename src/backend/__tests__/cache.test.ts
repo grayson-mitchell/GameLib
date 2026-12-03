@@ -382,4 +382,11 @@ describe('store path parity (Phase 35 D-04)', () => {
       translateStoreOptions({ cwd: 'store_cache', name: '../../evil' }, root)
     ).toThrow(/outside/)
   })
+
+  test('keeps a store name that only begins with two dots inside its cwd (quick 261204-9n7)', () => {
+    expect(
+      translateStoreOptions({ cwd: 'store_cache', name: '..foo' }, root)
+        .configName
+    ).toBe('..foo')
+  })
 })
