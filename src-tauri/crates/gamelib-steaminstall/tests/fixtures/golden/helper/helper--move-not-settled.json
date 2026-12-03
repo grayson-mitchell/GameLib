@@ -1,0 +1,77 @@
+{
+  "family": "helper",
+  "case": "helper--move-not-settled",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamMoveApp",
+      "input": {
+        "appId": "100",
+        "platform": "darwin",
+        "libraryPath": "/Volumes/Games Drive/SteamLibrary",
+        "wait": true
+      },
+      "result": {
+        "outcome": {
+          "kind": "not-settled",
+          "reason": "verify-pending",
+          "installState": 36,
+          "folderIndex": 1,
+          "nudged": true
+        },
+        "run": [
+          {
+            "timeoutMs": 21720000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": true
+          }
+        ],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: move not settled: verify-pending"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-moveapp",
+            "100",
+            "--library",
+            "/Volumes/Games Drive/SteamLibrary",
+            "--wait"
+          ],
+          "timeoutMs": 21720000,
+          "reply": {
+            "stdout": "{\"result\":\"not-settled\",\"reason\":\"verify-pending\",\"installState\":36,\"folderIndex\":1,\"nudged\":true}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

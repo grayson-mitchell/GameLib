@@ -1,0 +1,44 @@
+{
+  "family": "helper",
+  "case": "helper--install-helper-missing",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "requestSteamInstallApp",
+      "input": {
+        "appId": "100"
+      },
+      "result": {
+        "outcome": {
+          "kind": "unavailable",
+          "reason": "helper-missing"
+        },
+        "run": [],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: helper-missing"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
