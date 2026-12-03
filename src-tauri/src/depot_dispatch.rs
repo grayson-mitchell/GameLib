@@ -12,31 +12,6 @@ use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 /// Bound on the per-job event queue. A full queue drops progress, never blocks the job.
 const EVENT_QUEUE_BOUND: usize = 64;
 
-/// Rejects an install root that is not absolute, has a `.` or `..` segment, or has no `steamapps`
-/// component above its leaf (T-73-45). Segments are split on both separators by hand because
-/// `Path::components` silently drops interior `.` segments.
-pub(crate) fn guard_install_root(root: &str) -> Result<(), String> {
-    let bad = || "depot_job_run:bad-install-root".to_string();
-    if !std::path::Path::new(root).is_absolute() {
-        return Err(bad());
-    }
-    let segs: Vec<&str> = root.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
-    if segs.iter().any(|s| *s == "." || *s == "..") {
-        return Err(bad());
-    }
-    let Some((_leaf, ancestors)) = segs.split_last() else {
-        return Err(bad());
-    };
-    if ancestors
-        .iter()
-        .any(|s| s.eq_ignore_ascii_case("steamapps"))
-    {
-        Ok(())
-    } else {
-        Err(bad())
-    }
-}
-
 /// Resolves (and creates, 0700) the manifest cache dir. The shell owns this path; a job never
 /// supplies it.
 fn manifest_cache_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -227,7 +202,8 @@ pub(crate) fn rpc_depot_job_run(args: &[Value], app: &AppHandle) -> Result<Value
         .unwrap_or_default()
         .to_string();
     if let Some(root) = a.request.get("installRoot").and_then(Value::as_str) {
-        guard_install_root(root)?;
+        // T-73-45: the install-root guard lives in the crate (90.1-10); this arm retires in 90.1-27.
+        gamelib_steaminstall::host::guard_install_root(root)?;
     } else {
         return Err("depot_job_run:bad-args".to_string());
     }
@@ -364,50 +340,6 @@ mod tests {
         assert_eq!(
             reply_to_code(serde_json::json!({ "eresult": 15 })),
             Err("depot:bad-reply".to_string())
-        );
-    }
-
-    #[test]
-    fn install_root_guard_rejects_relative_dotdot_and_non_steamapps() {
-        for bad in [
-            "",
-            "relative/steamapps/common/Game",
-            "steamapps/common/Game",
-            "/lib/steamapps/common/../../../etc",
-            "/lib/./steamapps/common/Game",
-            "/lib/common/Game",
-            "/lib/steamapps",
-            "/steamapps",
-            "/",
-        ] {
-            assert_eq!(
-                guard_install_root(bad),
-                Err("depot_job_run:bad-install-root".to_string()),
-                "should reject {bad:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn install_root_guard_accepts_library_bridge_and_redist_roots() {
-        for ok in [
-            "/Users/me/Library/Application Support/Steam/steamapps/common/Game",
-            "/Volumes/Games/SteamLibrary/SteamApps/common/Game",
-            "/Users/me/bottle/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
-            "/Users/me/Library/Application Support/gamelib/sharedRedist/steamapps/common/Redist",
-        ] {
-            // A rootless `/x` is not absolute on Windows; drive-qualify it there.
-            let ok = if cfg!(windows) {
-                format!("C:{ok}")
-            } else {
-                ok.to_string()
-            };
-            assert_eq!(guard_install_root(&ok), Ok(()), "should accept {ok:?}");
-        }
-        #[cfg(windows)]
-        assert_eq!(
-            guard_install_root(r"D:\SteamLibrary\steamapps\common\Game"),
-            Ok(())
         );
     }
 
