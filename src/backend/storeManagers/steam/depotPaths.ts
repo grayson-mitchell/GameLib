@@ -4,7 +4,7 @@
 
 import { createReadStream } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { resolve, relative, isAbsolute } from 'path'
+import { resolve, relative, isAbsolute, sep } from 'path'
 
 /** Thrown when a decrypted filename resolves outside the target install root (T-21-01). */
 export class PathTraversalError extends Error {}
@@ -14,11 +14,15 @@ export class PathTraversalError extends Error {}
  * BEFORE any fs call — path.join alone is not containment (Phase 18 lesson).
  * A "../"-escaping filename never reaches open()/mkdir(). Backslashes are
  * normalized first so a Windows-style depot path is contained the same way.
+ * Since quick 261204-7jd it compares the first `relative()` segment, with its
+ * Rust owner `gamelib-depot` `post.rs` `is_contained`, so a file whose own name
+ * begins with two dots is inside, while `..`, a `..` segment and an absolute
+ * answer still throw.
  */
 export function resolveContainedPath(root: string, filename: string): string {
   const dest = resolve(root, filename.replace(/\\/g, '/'))
   const rel = relative(root, dest)
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
     throw new PathTraversalError(
       `downloadDepotFiles: rejected path-traversal filename "${filename}" (escapes ${root})`
     )

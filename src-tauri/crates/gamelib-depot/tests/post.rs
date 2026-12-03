@@ -393,8 +393,25 @@ mod contain {
             resolve_contained_path(root, "a/../b").unwrap(),
             Path::new("/install/root/b")
         );
-        // the TS `rel.startsWith('..')` quirk is preserved
-        assert!(resolve_contained_path(root, "..foo").is_err());
+        assert!(resolve_contained_path(root, "..").is_err());
+        // Under a root of `..` the dest parts are `["..", "..", "x"]`: the root prefix matches and
+        // the first part after it is exactly `..`, the one reachable input for that refusal.
+        assert!(resolve_contained_path(Path::new(".."), "../x").is_err());
+    }
+
+    // Quick 261204-7jd: a part that only begins with two dots is a name, not traversal.
+    #[test]
+    fn a_name_that_only_begins_with_two_dots_is_inside() {
+        let root = Path::new("/install/root");
+        assert_eq!(
+            resolve_contained_path(root, "..foo").unwrap(),
+            Path::new("/install/root/..foo")
+        );
+        assert_eq!(
+            resolve_contained_path(root, "a/..b").unwrap(),
+            Path::new("/install/root/a/..b")
+        );
+        assert!(check_symlink_target(Path::new("/r"), Path::new("/r/link"), "..foo").is_ok());
     }
 }
 

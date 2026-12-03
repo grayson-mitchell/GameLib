@@ -31,11 +31,18 @@ describe('resolveContainedPath', () => {
     expect(resolveContainedPath(root, 'a/../b.txt')).toBe(join(root, 'b.txt'))
   })
 
+  it('accepts a file whose name only begins with two dots (quick 261204-7jd)', () => {
+    expect(resolveContainedPath(root, '..foo')).toBe(join(root, '..foo'))
+    expect(resolveContainedPath(root, 'a/..b')).toBe(join(root, 'a', '..b'))
+  })
+
   it.each([
     '../escape.txt',
     'a/../../escape.txt',
     '..\\escape.txt',
-    '/etc/passwd'
+    '/etc/passwd',
+    '..',
+    '..\\..foo'
   ])('rejects %s with a PathTraversalError naming traversal', (name) => {
     expect(() => resolveContainedPath(root, name)).toThrow(PathTraversalError)
     expect(() => resolveContainedPath(root, name)).toThrow(/traversal/)
