@@ -255,6 +255,14 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
 // shows it: built and `show()`n on the main thread, awaited on a spawned thread, with
 // the plugin's default title (the package name). Single-button / no-`buttons` calls
 // keep the plugin's OK-only dialog.
+//
+// The message text reaches rfd's description verbatim on both paths: the custom-button
+// `AsyncMessageDialog` below, and the OK-only `app.dialog().message(..)`, whose plugin conversion
+// calls the same `set_description`. On Linux rfd's GTK3 backend shows it through
+// `gtk_message_dialog_format_secondary_text`. rfd 0.16.0 passed it as the printf format; 0.16.1
+// passes it through a "%s" format. Cargo.toml floors rfd there, and `cargoFeatures.test.ts` pins
+// the lockfile (quick 261204-djh). Do not percent-escape the text here: every backend shows it as
+// given, so an escape would show doubled percent signs.
 pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Value, String> {
     let opts = DialogMessageArgs::from_args(args)?;
     let message = opts.message.clone().unwrap_or_default();
