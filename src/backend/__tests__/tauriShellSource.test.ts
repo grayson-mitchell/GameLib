@@ -5761,6 +5761,51 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     )
   })
 
+  test('the sidecar EOF hook cancels every Steam install run beside the depot jobs (Phase 90.1, 90.1-19, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const jobs = src.indexOf('on_sidecar_eof_cancel_jobs();')
+    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    expect(jobs).toBeGreaterThan(-1)
+    // Right after the depot cancel and before the slow teardown, exactly once.
+    expect(installs).toBeGreaterThan(jobs)
+    expect(installs).toBeLessThan(teardown)
+    expect(src.match(/on_sidecar_eof_cancel_installs\(\)/g)).toHaveLength(1)
+    // The hook cancels the install runs and the cancellable ops, logs the count only and waits for nothing.
+    const dispatch = readTauriShellProductionFile('steaminstall_dispatch.rs')
+    const hook = readTopLevelFnBody(
+      dispatch,
+      'on_sidecar_eof_cancel_installs',
+      3
+    )
+    const cancel = readTopLevelFnBody(dispatch, 'cancel_install_runs', 1)
+    expect(hook).toContain('cancel_install_runs()')
+    expect(cancel).toContain('gamelib_steaminstall::install::cancel_all()')
+    expect(cancel).toContain('gamelib_steaminstall::ops::cancel_all_tracked()')
+    for (const body of [hook, cancel]) {
+      expect(body).not.toMatch(/sleep|recv_timeout|join\(|wait/)
+    }
+  })
+
+  test('handle_exit cancels the Steam install runs inside the depot drain, before its wait, adding no drain and no wait (Phase 90.1, 90.1-19, D-19)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const depot = body.indexOf('"depot"')
+    const runs = body.indexOf('cancel_install_runs()')
+    const wait = body.indexOf('cancel_all_and_wait(bound)')
+    const steamcm = body.indexOf('"steamcm"')
+    expect(depot).toBeGreaterThan(-1)
+    // Inside the depot drain's closure, before its one wait.
+    expect(runs).toBeGreaterThan(depot)
+    expect(runs).toBeLessThan(wait)
+    expect(wait).toBeLessThan(steamcm)
+    expect(body.match(/cancel_install_runs\(\)/g)).toHaveLength(1)
+    // No drain of its own and no wait of its own between the drain's start and the depot wait.
+    expect(body).not.toContain('"steaminstall"')
+    expect(body.slice(depot, wait)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
   test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {
     const src = readTauriShellProductionFile('sidecar.rs')
     const teardown = src.indexOf('sidecar_eof_teardown(\n')

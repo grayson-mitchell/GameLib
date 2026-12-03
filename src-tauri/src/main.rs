@@ -981,6 +981,9 @@ fn handle_exit(
         (
             "depot",
             Box::new(|bound| {
+                // Phase 90.1 (90.1-19, D-19): the Steam install runs and ops are cancelled first, inside this drain: a
+                // cancel and no wait, so the depot wait below covers their jobs and no drain stage is added.
+                cancel_install_runs();
                 if gamelib_depot::registry::cancel_all_and_wait(bound) > 0 {
                     hold_exit_drain_open();
                 }

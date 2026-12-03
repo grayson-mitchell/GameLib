@@ -500,6 +500,25 @@ pub(crate) fn install_steaminstall(app: &AppHandle, user_data: &Path) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Sidecar EOF and exit (D-19)
+// ---------------------------------------------------------------------------------------------
+
+/// Cancels every native install run and every cancellable steaminstall op in flight: a cancel and no
+/// wait. Each run then ends at its next check and drops its registrant; its depot job is the depot
+/// registry's, which the caller's own drain waits for. Answers how many it cancelled.
+pub(crate) fn cancel_install_runs() -> usize {
+    gamelib_steaminstall::install::cancel_all() + gamelib_steaminstall::ops::cancel_all_tracked()
+}
+
+/// Sidecar stdout ended: no caller remains for any steaminstall run, so every one is cancelled, beside
+/// `on_sidecar_eof_cancel_jobs`. Logs the count only.
+pub(crate) fn on_sidecar_eof_cancel_installs() -> usize {
+    let n = cancel_install_runs();
+    shell_log(&format!("steam install runs cancelled on sidecar EOF: {n}"));
+    n
+}
+
+// ---------------------------------------------------------------------------------------------
 // The handlers
 // ---------------------------------------------------------------------------------------------
 
@@ -1424,5 +1443,38 @@ mod tests {
             assert!(!line.contains(secret), "{line}");
             assert!(line.contains("<redacted>"), "{line}");
         }
+    }
+
+    #[test]
+    fn steaminstall_dispatch_eof_cancel_reaches_a_run_and_its_registrant_is_released() {
+        let _turn = turn();
+        let (entered_tx, entered_rx) = mpsc_channel();
+        let (release_tx, release_rx) = mpsc_channel();
+        let cm = Arc::new(FakeCm {
+            ready: json!({ "ready": true }),
+            entered: Mutex::new(Some(entered_tx)),
+            release: Mutex::new(Some(release_rx)),
+        });
+        let shutdown = Shutdown::new();
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, shutdown.clone())));
+        set_op_env(Some(fixed_env()));
+        let run = thread::spawn(|| {
+            rpc_steaminstall_install(&[json!({ "appId": "1970002", "os": "macos" })])
+        });
+        // The run is in flight: past its registry entry and its registrant, parked in the client check.
+        entered_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the run reached the client check");
+        assert!(gamelib_steaminstall::install::run_info("1970002").is_some());
+        assert_eq!(on_sidecar_eof_cancel_installs(), 1);
+        release_tx.send(()).expect("release the client check");
+        let answer = run.join().expect("the op thread");
+        assert_eq!(answer, Ok(json!({ "result": { "status": "abort" } })));
+        assert!(gamelib_steaminstall::install::run_info("1970002").is_none());
+        // The cancel came from the hook, not the shutdown token, and the run let its registrant go.
+        assert!(!shutdown.token().is_cancelled());
+        assert_eq!(shutdown.drain(Duration::ZERO), Vec::<&str>::new());
+        // Nothing left to cancel.
+        assert_eq!(cancel_install_runs(), 0);
     }
 }

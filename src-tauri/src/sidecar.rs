@@ -645,6 +645,8 @@ pub(crate) fn start_reader(
         // D-08: no consumer remains for any depot job's events or responses, so stop them all.
         // Runs for an intentional shutdown too; the exit path then waits for finalize.
         on_sidecar_eof_cancel_jobs();
+        // Phase 90.1 (90.1-19, D-19): no caller remains for a Steam install run or op either; cancel every one (no wait).
+        on_sidecar_eof_cancel_installs();
 
         // Leases never outlive a dead sidecar; owed goonline is paid (Pitfall 1, D-03).
         // D-01/D-02: an EOF outside an intentional shutdown means the sidecar died. Tell the user.
