@@ -12,6 +12,10 @@
 //!   submit), whose error arms and run-out wrote the shared credential state with no check at all.
 //! - A failed start (quick 261203-a4k, todo `2026-12-02-steam-sign-in-rejected-start-leaves-the-session-state-waiting`):
 //!   it leaves its family's state at `error`, unless a newer start or a sign-out has taken over.
+//! - A start that succeeds late (quick 261203-nwv, todo
+//!   `2026-12-03-steam-sign-in-start-answered-after-a-newer-start-takes-its-flow-slot`): the older attempt's start
+//!   is in flight, a newer start (of either kind) or a sign-out lands, and then the older start's reply opens with a
+//!   flow. It installs no slot, cancels that flow by its id and answers `error`.
 //!
 //! These tests hold the status read (or the start) in flight, land the newer start (or the sign-out), then open it
 //! with each answer it can bring. The late call must answer from the current state, leave the state, the
@@ -846,6 +850,222 @@ async fn a_start_that_fails_after_a_sign_out_leaves_the_reset_state_alone() {
         "the late failure undid the sign-out's reset"
     );
     let mut problems = Vec::new();
+    h.finish("sign-out", &mut problems);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// A start that succeeds late (quick 261203-nwv)
+// ---------------------------------------------------------------------------------------------
+
+/// One row of the late successful start table: start A is in flight when start B is made.
+struct LateStart {
+    name: &'static str,
+    a_kind: Kind,
+    a_entry: Value,
+    a_flow: &'static str,
+    b_kind: Kind,
+    b_entry: Value,
+    b_flow: &'static str,
+    /// B is itself still in flight when A's reply lands (A is released first, then B).
+    b_in_flight: bool,
+}
+
+fn start_channel(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Qr => "steamcm_signin_qr_start",
+        Kind::Cred => "steamcm_signin_credentials_start",
+    }
+}
+
+fn spawn_start(h: &Harness, kind: Kind) -> tokio::task::JoinHandle<Value> {
+    let signin = h.signin.clone();
+    tokio::spawn(async move {
+        match kind {
+            Kind::Qr => signin.start_qr().await.to_wire(),
+            Kind::Cred => signin.start_credentials(cred_args()).await.to_wire(),
+        }
+    })
+}
+
+/// A start whose reply opens with a usable flow, but lands after a newer start (of either kind) has moved the
+/// attempt number: it must install no slot, cancel the flow it brought, by id, and answer `error`.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_succeeds_after_a_newer_start_leaves_the_newer_attempt_alone() {
+    let rows = vec![
+        LateStart {
+            name: "QR after QR",
+            a_kind: Kind::Qr,
+            a_entry: qr_start("flow-qr-a", URL_A),
+            a_flow: "flow-qr-a",
+            b_kind: Kind::Qr,
+            b_entry: qr_start("flow-qr-b", URL_B),
+            b_flow: "flow-qr-b",
+            b_in_flight: false,
+        },
+        LateStart {
+            name: "credentials after credentials",
+            a_kind: Kind::Cred,
+            a_entry: cred_start_guard("flow-cred-a"),
+            a_flow: "flow-cred-a",
+            b_kind: Kind::Cred,
+            b_entry: cred_start_guard("flow-cred-b"),
+            b_flow: "flow-cred-b",
+            b_in_flight: false,
+        },
+        LateStart {
+            name: "credentials with no guard after credentials",
+            a_kind: Kind::Cred,
+            a_entry: cred_start_waiting("flow-cred-a"),
+            a_flow: "flow-cred-a",
+            b_kind: Kind::Cred,
+            b_entry: cred_start_guard("flow-cred-b"),
+            b_flow: "flow-cred-b",
+            b_in_flight: false,
+        },
+        LateStart {
+            name: "QR after credentials",
+            a_kind: Kind::Qr,
+            a_entry: qr_start("flow-qr-a", URL_A),
+            a_flow: "flow-qr-a",
+            b_kind: Kind::Cred,
+            b_entry: cred_start_guard("flow-cred-b"),
+            b_flow: "flow-cred-b",
+            b_in_flight: false,
+        },
+        LateStart {
+            name: "credentials after QR",
+            a_kind: Kind::Cred,
+            a_entry: cred_start_guard("flow-cred-a"),
+            a_flow: "flow-cred-a",
+            b_kind: Kind::Qr,
+            b_entry: qr_start("flow-qr-b", URL_B),
+            b_flow: "flow-qr-b",
+            b_in_flight: false,
+        },
+        LateStart {
+            name: "QR after QR still in flight",
+            a_kind: Kind::Qr,
+            a_entry: qr_start("flow-qr-a", URL_A),
+            a_flow: "flow-qr-a",
+            b_kind: Kind::Qr,
+            b_entry: qr_start("flow-qr-b", URL_B),
+            b_flow: "flow-qr-b",
+            b_in_flight: true,
+        },
+    ];
+    // Every row runs and reports, so a failing row does not hide the ones after it.
+    let mut problems: Vec<String> = Vec::new();
+    for row in rows {
+        let name = row.name;
+        let h = harness(
+            vec![
+                row.a_entry,
+                row.b_entry,
+                cancel(row.a_flow),
+                status(row.b_flow, waiting()),
+            ],
+            Vec::new(),
+        );
+        let gate_a = h.cm.hold(start_channel(row.a_kind));
+        let a = spawn_start(&h, row.a_kind);
+        settle().await;
+
+        let mut b_pending = None;
+        if row.b_in_flight {
+            let gate_b = h.cm.hold(start_channel(row.b_kind));
+            let b = spawn_start(&h, row.b_kind);
+            settle().await;
+            b_pending = Some((gate_b, b));
+        } else {
+            let b = start(&h, row.b_kind).await;
+            settle().await;
+            if b["status"] == "error" {
+                problems.push(format!("{name}: the newer start answered {b}"));
+            }
+        }
+        let before = h.signin.view();
+
+        gate_a.notify_one();
+        let own = a.await.expect("the late start finishes");
+        settle().await;
+        if own != json!({ "status": "error" }) {
+            problems.push(format!("{name}: the late start answered {own}"));
+        }
+        let after = h.signin.view();
+        if after != before {
+            problems.push(format!(
+                "{name}: the late start changed the newer attempt's state: {after:?}, was {before:?}"
+            ));
+        }
+
+        if let Some((gate_b, b)) = b_pending {
+            gate_b.notify_one();
+            let newer = b.await.expect("the newer start finishes");
+            settle().await;
+            if newer["status"] == "error" {
+                problems.push(format!("{name}: the newer start answered {newer}"));
+            }
+            let live = h.signin.view().session.map(|s| s.flow_id);
+            if live.as_deref() != Some(row.b_flow) {
+                problems.push(format!(
+                    "{name}: the live slot after the newer start is {live:?}"
+                ));
+            }
+        }
+
+        // The newer attempt reads its own flow from the CM and answers that.
+        h.order.take();
+        let next = poll(&h, row.b_kind).await;
+        settle().await;
+        if next != waiting() {
+            problems.push(format!("{name}: the newer attempt's poll answered {next}"));
+        }
+        let order = h.order.take();
+        if !order.iter().any(|e| e == "steamcm_signin_status") {
+            problems.push(format!(
+                "{name}: the newer poll made no status read: {order:?}"
+            ));
+        }
+        if !keyring_calls(&order).is_empty() {
+            problems.push(format!("{name}: a keyring call was made: {order:?}"));
+        }
+        h.finish(name, &mut problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A sign-out resets the sign-in state and drops the slot; a start that succeeds after it must not install a slot.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_succeeds_after_a_sign_out_leaves_the_reset_state_alone() {
+    let h = harness(
+        vec![qr_start("flow-qr-a", URL_A), logout(), cancel("flow-qr-a")],
+        vec![keyring_delete()],
+    );
+    let gate = h.cm.hold("steamcm_signin_qr_start");
+    let start = spawn_start(&h, Kind::Qr);
+    settle().await;
+
+    h.signin.sign_out().await;
+    settle().await;
+    let after_sign_out = h.signin.view();
+    assert!(after_sign_out.session.is_none());
+    assert_eq!(after_sign_out.qr.to_wire(), waiting());
+    assert_eq!(after_sign_out.sign_out_count, 1);
+
+    gate.notify_one();
+    let own = start.await.expect("the late start finishes");
+    settle().await;
+    let mut problems = Vec::new();
+    if own != json!({ "status": "error" }) {
+        problems.push(format!("the late start answered {own}"));
+    }
+    let after = h.signin.view();
+    if after != after_sign_out {
+        problems.push(format!(
+            "the late start undid the sign-out's reset: {after:?}, was {after_sign_out:?}"
+        ));
+    }
     h.finish("sign-out", &mut problems);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
