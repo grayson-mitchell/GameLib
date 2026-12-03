@@ -68,6 +68,15 @@ fn is_true(entry: &Option<Json>, key: &str) -> bool {
     entry.as_ref().and_then(|e| e.get(key)) == Some(&Json::Bool(true))
 }
 
+/// The check gate's metadata half: the arch is settled when it is verified, or is a Mach-O `'32'` (a
+/// curated known-fix `'32'` does not settle it: the Mach-O check keeps the last word). Shared by the gate
+/// and the verdict op, so the two cannot disagree.
+fn arch_settled(meta: &Option<Json>) -> bool {
+    let macho_32 = str_key(meta, "mac_arch") == Some("32")
+        && str_key(meta, "mac_arch_source") != Some("known-fix");
+    is_true(meta, "mac_arch_verified") || macho_32
+}
+
 impl Owner {
     /// `macArchCheckNeeded`: whether a Mach-O check is worth running for `app_id`. Only a native install on a
     /// Mac whose arch is not already verified, and is not already a Mach-O `'32'` (a curated known-fix `'32'`
@@ -81,18 +90,36 @@ impl Owner {
         if source != AcfSource::Native || platform != HostPlatform::Mac {
             return false;
         }
-        let meta = self.metadata_entry(app_id);
-        let macho_32 = str_key(&meta, "mac_arch") == Some("32")
-            && str_key(&meta, "mac_arch_source") != Some("known-fix");
-        !(is_true(&meta, "mac_arch_verified") || macho_32)
+        !arch_settled(&self.metadata_entry(app_id))
     }
 
     /// `applyMacArchVerdict`: the metadata write, then the entry write and its push, then the known-fix
     /// report (remove on a contradicted curated `'32'`, add on `'32'`), then the one-way frame the TS
     /// listener starts the i386 prompt from. An entry the library does not hold is not fabricated: the
     /// push is skipped and logged once per app, and the report and the frame still go out.
+    ///
+    /// A verdict for an arch already settled (verified, or a Mach-O `'32'`) is refused: nothing is written,
+    /// pushed, reported or framed, one line is logged, and the reply is the entry as held. The check gate
+    /// runs before the probe, so two probes for one app can race; the gate's metadata half is re-read here
+    /// under `mac_arch_op`, held from that read to the return (quick 261204-9na, the golden/poll_events
+    /// refusal delta). Its source/platform half is not re-read: a verdict carries no source, and the host
+    /// cannot change. The lock is still held while `edit_existing` delivers the effects, which is safe
+    /// because no host callback calls a Mac arch op.
     pub fn apply_mac_arch_verdict(&self, app_id: &str, verdict: MacArch) -> OpReply {
+        let _verdict_lock = self
+            .inner
+            .mac_arch_op
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let existing = self.metadata_entry(app_id);
+        if arch_settled(&existing) {
+            self.inner.host.log(&format!(
+                "app {app_id}: the Mach-O verdict '{}' was refused; steam_metadata already holds a settled mac_arch '{}'",
+                verdict.as_str(),
+                str_key(&existing, "mac_arch").unwrap_or("unknown")
+            ));
+            return self.current_reply(app_id);
+        }
         let was_known_fix_32 = str_key(&existing, "mac_arch_source") == Some("known-fix")
             && str_key(&existing, "mac_arch") == Some("32");
 

@@ -175,6 +175,10 @@ pub(crate) struct Inner {
     pub(crate) mirror: Arc<MirrorShared>,
     /// The runtime the owner was opened on: the async ops (`reconcile`) are driven from it.
     pub(crate) handle: Handle,
+    /// Held by a Mac arch verdict from its metadata read to its last write, so two verdicts for one app
+    /// cannot both find the arch unsettled (quick 261204-9na). Taken before `state`, never while `state`
+    /// is held.
+    pub(crate) mac_arch_op: Mutex<()>,
 }
 
 impl Inner {
@@ -371,6 +375,7 @@ impl Owner {
             shutdown: shutdown.clone(),
             mirror: mirror.clone(),
             handle: handle.clone(),
+            mac_arch_op: Mutex::new(()),
         });
         let writer_shutdown = shutdown.clone();
         let spawned = std::thread::Builder::new()
