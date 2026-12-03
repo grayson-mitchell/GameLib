@@ -684,7 +684,58 @@ mod tests {
                 scheduled_auto_update: 7
             })
         );
-        assert_eq!(d.pics_at, PicsAt::Keep, "PICS was not consulted");
+        assert_eq!(
+            d.pics_at,
+            PicsAt::Clear,
+            "the ACF's target is not a PICS answer, so no PICS time may stand beside it"
+        );
+    }
+
+    #[test]
+    fn a_pending_pass_between_two_answers_clears_the_pics_time_so_the_next_pass_asks_again() {
+        let mut cache = UpdateCache::new();
+        let first = decide_now(
+            None,
+            None,
+            &obs(UpdateKind::Registered, fields("100"), public(json!("200"))),
+        );
+        assert_eq!(first.state.target_build.as_deref(), Some("200"));
+        cache.set(first);
+        assert_eq!(cache.pics_fetched_at("1000"), Some(T0));
+
+        let mut f = fields("100");
+        f.target_build_id = Some("300".into());
+        let mut pending = obs(UpdateKind::Registered, f, PicsInput::NotAsked);
+        pending.now_ms = T0 + 500;
+        let d = decide(
+            cache.get("1000"),
+            cache.pics_fetched_at("1000"),
+            &pending,
+            TTL,
+        );
+        assert_eq!(d.state.target_build.as_deref(), Some("300"));
+        assert!(cache.set(d));
+        assert_eq!(
+            cache.pics_fetched_at("1000"),
+            None,
+            "the stored target is the ACF's, so the PICS time goes"
+        );
+
+        let mut next = obs(UpdateKind::Registered, fields("100"), public(json!("200")));
+        next.now_ms = T0 + 1_000;
+        assert!(
+            needs_pics(cache.get("1000"), cache.pics_fetched_at("1000"), &next, TTL),
+            "inside the TTL, but the target held is not a PICS answer"
+        );
+        let d = decide(cache.get("1000"), cache.pics_fetched_at("1000"), &next, TTL);
+        assert_eq!(d.state.state, UpdateStateValue::Stale);
+        assert_eq!(
+            d.state.target_build.as_deref(),
+            Some("200"),
+            "PICS's, not the ACF's 300"
+        );
+        assert_eq!(d.state.pending, None);
+        assert_eq!(d.pics_at, PicsAt::Set(T0 + 1_000));
     }
 
     #[test]

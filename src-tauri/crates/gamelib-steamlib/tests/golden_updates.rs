@@ -40,7 +40,9 @@ use std::collections::BTreeSet;
 
 use common::*;
 use gamelib_steamlib::owner::{HostPlatform, Owner};
-use gamelib_steamlib::updates::{PicsInput, UpdateEstimate, UpdateKind, UpdateObservation};
+use gamelib_steamlib::updates::{
+    PicsInput, UpdateEstimate, UpdateKind, UpdateObservation, UpdateStateValue,
+};
 use gamelib_steampoll::acf_state::AcfUpdateFields;
 use serde_json::{json, Value};
 use tokio::runtime::Handle;
@@ -350,4 +352,74 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
         let reason = deltas[id].as_str().unwrap_or_default();
         assert!(reason.len() > 100, "{id}: a delta carries its reason");
     }
+}
+
+/// One recorded case by id.
+fn recorded(id: &str) -> Value {
+    parse_file(&golden_dir("updates").join(format!("{id}.json"))).to_value()
+}
+
+/// The one observation of a recorded detect step.
+fn only_observation(step: &Value) -> UpdateObservation {
+    let mut all = observations(step);
+    assert_eq!(all.len(), 1, "the step observes one app");
+    all.remove(0)
+}
+
+/// Todo a (quick 261203-qaq): a pending pass between two PICS answers, composed from three recorded
+/// observations because the oracle cannot record a new case. The pending decision stores the ACF's
+/// target, so it must clear the PICS time; the next pass that is not pending, inside the TTL, must ask
+/// PICS again and take the answer's build instead of reusing the ACF's as if PICS had said it.
+#[tokio::test]
+async fn a_pending_pass_between_two_pics_answers_asks_pics_again() {
+    let stale = recorded("updates--registered-stale-build");
+    let pending = recorded("updates--acf-pending-target-differs");
+    let reuse = recorded("updates--ttl-reuse-registered");
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = fx.open(Handle::current());
+
+    // Pass 1: PICS answers 200 at T0.
+    let s0 = &stale["steps"][0];
+    let first = only_observation(s0);
+    let t0 = first.now_ms;
+    assert!(owner.update_needs_pics(&first));
+    owner.update_observe(&first);
+    assert_eq!(state_value(&owner, "1000"), s0["cacheAfter"]["1000"]);
+    assert_eq!(pics_at_value(&owner, "1000"), s0["picsAtAfter"]["1000"]);
+
+    // Pass 2: the ACF says an update to 300 is pending, at T0 + 500.
+    let mut second = only_observation(&pending["steps"][0]);
+    second.now_ms = t0 + 500;
+    assert!(
+        !owner.update_needs_pics(&second),
+        "a pending ACF is not asked about"
+    );
+    owner.update_observe(&second);
+    let held = owner.update_state("1000").expect("a state");
+    assert_eq!(held.state, UpdateStateValue::Stale);
+    assert_eq!(held.target_build.as_deref(), Some("300"));
+    assert!(held.pending.is_some(), "the pending counters");
+    assert_eq!(
+        owner.update_pics_at("1000"),
+        None,
+        "the target held is the ACF's, so no PICS time stands beside it"
+    );
+
+    // Pass 3: not pending, Steam not running, at T0 + 1000 (inside the TTL). PICS answers 200 again.
+    let mut third = only_observation(&reuse["steps"][1]);
+    assert_eq!(third.now_ms, t0 + 1_000);
+    third.pics = pics_of(&s0["observe"], "1000");
+    assert!(
+        owner.update_needs_pics(&third),
+        "the held target was never a PICS answer, so PICS is asked again"
+    );
+    let decided = owner.update_observe(&third).state.expect("a state");
+    assert_eq!(decided.state, UpdateStateValue::Stale);
+    assert_eq!(
+        decided.target_build.as_deref(),
+        Some("200"),
+        "the answer's build, not the ACF's 300"
+    );
+    assert_eq!(decided.pending, None);
+    assert_eq!(owner.update_pics_at("1000"), Some(t0 + 1_000));
 }
