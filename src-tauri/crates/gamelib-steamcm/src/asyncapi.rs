@@ -52,6 +52,27 @@ pub async fn configure(app_folder: String) -> Result<Value, String> {
     Ok(json!({}))
 }
 
+/// Run `f` on the steamcm runtime and wait for its output on the calling thread (Phase 90.1, A1).
+///
+/// Legal from a plain thread and from a `spawn_blocking` worker of any runtime, where
+/// [`block_on`] answers `steamcm:nested-runtime`: the future is spawned onto the steamcm runtime
+/// and the output comes back through a oneshot that the caller waits on with `blocking_recv`.
+/// It must never be called from inside an async task (a runtime worker): the wait would block that
+/// worker, and tokio panics rather than let it. A dropped sender (the task panicked or the runtime
+/// is shutting down) maps to the fixed `steamcm:join`. T-28-04: nothing is formatted.
+pub fn call_blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    runtime().spawn(async move {
+        // The receiver is gone only when the caller's thread died; there is no one left to tell.
+        let _ = tx.send(f.await);
+    });
+    rx.blocking_recv().map_err(|_| JOIN_FAILED.to_string())
+}
+
 /// `steamcm_session_acquire`. The refresh token is a secret: never logged (T-28-04).
 pub async fn session_acquire(
     refresh_token: String,
@@ -94,6 +115,22 @@ pub async fn session_status() -> Result<Value, String> {
 /// `steamcm_licenses`. T-28-04: no argument is logged.
 pub async fn licenses(lease: LeaseId) -> Result<Value, String> {
     on_runtime(async move { core().licenses(lease).await }).await
+}
+
+/// `steamcm_product_info` (signed-in PICS). Access tokens in the reply are secrets: nothing is
+/// logged or formatted (T-28-04).
+pub async fn product_info(
+    lease: LeaseId,
+    apps: Vec<u32>,
+    packages: Vec<u32>,
+    incl_tokens: bool,
+) -> Result<Value, String> {
+    on_runtime(async move {
+        core()
+            .product_info(lease, apps, packages, incl_tokens)
+            .await
+    })
+    .await
 }
 
 /// `steamcm_personas`. T-28-04: no argument is logged.

@@ -54,6 +54,10 @@ gamelib-steamlib = { path = "crates/gamelib-steamlib" }
 # Refresh, client setup). Sits above gamelib-steamcm and gamelib-steamlib; the shell is the only crate
 # that depends on it.
 gamelib-steamsvc = { path = "crates/gamelib-steamsvc" }
+# Phase 90.1: Tauri-free Steam install, update, uninstall, verify and depot orchestration. Sits above
+# gamelib-steamsvc, gamelib-steamcm, gamelib-depot, gamelib-steamlib and gamelib-steampoll; the shell is
+# the only crate that depends on it.
+gamelib-steaminstall = { path = "crates/gamelib-steaminstall" }
 gamelib-i18n = { path = "crates/gamelib-i18n" }
 # Phase 79: Tauri-free Rust Steam CM client (replaces steam-user / steam-session).
 gamelib-steamcm = { path = "crates/gamelib-steamcm" }
@@ -507,6 +511,7 @@ members = [
   "crates/gamelib-steampoll-cli",
   "crates/gamelib-steamlib",
   "crates/gamelib-steamsvc",
+  "crates/gamelib-steaminstall",
   "crates/gamelib-i18n",
   "crates/gamelib-safety",
   "crates/gamelib-testutil",
