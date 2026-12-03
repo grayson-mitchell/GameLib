@@ -148,6 +148,346 @@ const SCHEDULE: readonly ScheduleRow[] = [
     wiredIn: '90.1-22',
     deletedBy: 95
   },
+  // 90.1-21 Task 2: the other 21 shims. 90.2 is the phase of the interim route shells (installRouteShell.ts,
+  // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts, gameMaintenance.ts and steamLaunchedDeps.ts.
+  {
+    shape: 'shim',
+    name: 'steaminstallHandoff',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_HANDOFF',
+    why: "the setting-OFF hand-off to Steam (steam://install or InstallApp, then the delegated poll); the install route shell's steam://install branch (installRouteShell.ts, 90.2) is the one caller",
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallResume',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_RESUME',
+    why: "resumes an interrupted native install; the install route shell's resume pre-step (installRouteShell.ts, 90.2) is the one caller (library/resume.ts goes in 90.1)",
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallDeleteCancelled',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_DELETE_CANCELLED',
+    why: "deletes a cancelled download's partial install (S1); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93",
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
+    deletedBy: 93
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallQueueHeadInstalled',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED',
+    why: 'whether the queue head is already a current full install (S2); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93',
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
+    deletedBy: 93
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallDetectUpdates',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_DETECT_UPDATES',
+    why: 'one update-detection pass (S3); the Steam library manager (library/index.ts) is the one caller and ports with the manager class in 98',
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
+    deletedBy: 98
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallUpdateNative',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_UPDATE_NATIVE',
+    why: "a Steam-registered game's update through the native client (S17); games.ts is the one caller (90.2)",
+    usedBy: [`${STEAM_DIR}/games.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallUpdatePromptPlan',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
+    why: "the pre-launch update prompt's decision (S18, user ruling 2); gameLaunch.ts keeps the dialog and the queue add and is the one caller (90.2)",
+    usedBy: [`${STEAM_DIR}/gameLaunch.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallUpdatePromptAnswer',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
+    why: "records the update prompt's answer (S18, user ruling 2); gameLaunch.ts is the one caller (90.2)",
+    usedBy: [`${STEAM_DIR}/gameLaunch.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallUninstallNative',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
+    why: 'the native uninstall terminals (gamelib, direct, delegate); the uninstall route shell (uninstallRouteShell.ts, 90.2, user ruling 1) is the one caller',
+    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallValidate',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_VALIDATE',
+    why: 'a Steam-registered verify (S19); gameMaintenance.ts is the one caller and is imported only by games.ts, which goes in 90.2 (90.1-03 difference 3)',
+    usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallHelperRequest',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_HELPER_REQUEST',
+    why: "InstallApp and MoveApp through the helper (S21, S22): the install route shell's adoption tail (kind install, 90.2) and moveNative.ts (kind move). Phase 101 replaces moveNative.ts, but this window admits 90..99 and its only importer gameMaintenance.ts hangs off games.ts (90.2), so 90.2 (90.1-03 difference 3)",
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`, `${STEAM_DIR}/moveNative.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallLibraryTargets',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_LIBRARY_TARGETS',
+    why: "the registered Steam libraries (S21, S23): moveNative.ts and the sidecar's verdict-coupled install-form channels (installFlowRegistration.ts, kept until 90.2). Not 101 for moveNative.ts, for the same reason as steaminstallHelperRequest (90.1-03 difference 3)",
+    usedBy: [
+      `${STEAM_DIR}/moveNative.ts`,
+      'src/backend/sidecar/installFlowRegistration.ts'
+    ],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallReadAcfInstalldir',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_READ_ACF_INSTALLDIR',
+    why: "the ACF installdir read (S10); steamLaunchedDeps.ts's readAcfInstalldir dep is the one caller (90.2)",
+    usedBy: [`${STEAM_DIR}/steamLaunchedDeps.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallReadAcfInstalledDepots',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS',
+    why: 'the ACF installed-depots read (S8); verifyBridge.ts (the bridge verify, 95) is the one caller',
+    usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallDownloadDepots',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
+    why: "the bridge's depot download and update (S7); updateBridge.ts (95) is the one caller",
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallVerify',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_VERIFY',
+    why: 'the bridge verify job (S8); verifyBridge.ts (95) is the one caller',
+    usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallSelectFiles',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_SELECT_FILES',
+    why: "the original-file restore's selected-file download (S12); bridge/originalRestore.ts is the one caller, imported only by the DRM files (97, 90.1-03 difference 2)",
+    usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallPrescreen',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_PRESCREEN',
+    why: "the bridge steam_api prescreen (S13); its one caller is the install routing in the install route shell (installRouteShell.ts, 90.2), not the bridge install, so 90.2 rather than the bridge ops' 95",
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallSharedRedist',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_SHARED_REDIST',
+    why: 'the shared redist download (S11); bridge/sharedRedistInstall.ts is the one caller, inside the TS shared-redist lock that flips to Rust in 95',
+    usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallEstimateUpdate',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
+    why: "a bridge update's estimate (S7); updateBridge.ts (95) is the one caller",
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallBridgeUpdateContext',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT',
+    why: 'where a bridge install lives (S7, S8); updateBridge.ts and verifyBridge.ts (95) are the callers',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
+  // first caller, which then drops `wiredIn` for `usedBy`.
+  {
+    shape: 'survivor',
+    name: 'parseInstallResult',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_update_native's bare InstallResult, failing closed to the generic install error; games.ts (90.2) reads it",
+    wiredIn: '90.1-22',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBooleanReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_queue_head_installed (the download queue, 93) and steaminstall_cancel (SteamGame.stop() and the bridge install's cancel, 95) to a boolean; anything but true is false",
+    wiredIn: '90.1-25',
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseCancelDeleteReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_delete_cancelled, failing closed to a refusal that keeps every file; the download queue (93) reads it',
+    wiredIn: '90.1-25',
+    deletedBy: 93
+  },
+  {
+    shape: 'survivor',
+    name: 'parseUpdateStates',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_detect_updates to SteamUpdateState[], failing closed to none; the Steam library manager (library/index.ts, 98) reads it',
+    wiredIn: '90.1-25',
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseUpdatePromptPlan',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); gameLaunch.ts (90.2) reads it",
+    wiredIn: '90.1-25',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseUpdatePromptAnswer',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_update_prompt_answer to launch or queue-update; gameLaunch.ts (90.2) reads it',
+    wiredIn: '90.1-25',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseExecReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_uninstall_native (uninstallRouteShell.ts, 90.1-24) and steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed; both callers go in 90.2',
+    wiredIn: '90.1-24',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseInstallAppOutcome',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows an InstallApp helper request, failing to unavailable; the install route shell's adoption tail (90.2) reads it",
+    wiredIn: '90.1-22',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseMoveAppOutcome',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows a MoveApp helper request, failing to unavailable; moveNative.ts reads it (90.2, see steaminstallHelperRequest)',
+    wiredIn: '90.1-25',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseLibraryTargets',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_library_targets, whole or none; moveNative.ts and the sidecar's install-form channels (90.2) read it",
+    wiredIn: '90.1-25',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseAcfInstalldir',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_read_acf_installdir to a string or null; steamLaunchedDeps.ts (90.2) reads it',
+    wiredIn: '90.1-25',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseAcfInstalledDepotsReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_read_acf_installed_depots, failing to null (the full-download path); verifyBridge.ts (95) reads it',
+    wiredIn: '90.1-23',
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseDepotOutcome',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts and verifyBridge.ts (95) read it',
+    wiredIn: '90.1-23',
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseSelectFilesReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
+    wiredIn: '90.1-23',
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parsePrescreenReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_prescreen's verdict, failing to unknown; the install route shell (90.2) reads it",
+    wiredIn: '90.1-22',
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'parseSharedRedistReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_shared_redist, failing to offline (deferred, ledger unsettled); bridge/sharedRedistInstall.ts (95) reads it',
+    wiredIn: '90.1-23',
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseEstimateReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts (95) reads it',
+    wiredIn: '90.1-23',
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeUpdateContext',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts and verifyBridge.ts (95) read it',
+    wiredIn: '90.1-23',
+    deletedBy: 95
+  },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
     shape: 'shim',
@@ -869,6 +1209,37 @@ describe('steamServicesShimSchedule', () => {
       acquireOpenAuthenticated: 97,
       isPublicOnlyEntry: 97,
       RawContentServer: 97
+    })
+  })
+
+  it("every steaminstall shim carries its last caller's phase from the 90.1-03 census (90.1-21, D-07)", () => {
+    const rows = SCHEDULE.filter(
+      (r) => r.shape === 'shim' && r.channel?.startsWith('RUST_STEAMINSTALL_')
+    )
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
+      steaminstallInstall: 95,
+      steaminstallCancel: 95,
+      steaminstallHandoff: 90.2,
+      steaminstallResume: 90.2,
+      steaminstallDeleteCancelled: 93,
+      steaminstallQueueHeadInstalled: 93,
+      steaminstallDetectUpdates: 98,
+      steaminstallUpdateNative: 90.2,
+      steaminstallUpdatePromptPlan: 90.2,
+      steaminstallUpdatePromptAnswer: 90.2,
+      steaminstallUninstallNative: 90.2,
+      steaminstallValidate: 90.2,
+      steaminstallHelperRequest: 90.2,
+      steaminstallLibraryTargets: 90.2,
+      steaminstallReadAcfInstalldir: 90.2,
+      steaminstallReadAcfInstalledDepots: 95,
+      steaminstallDownloadDepots: 95,
+      steaminstallVerify: 95,
+      steaminstallSelectFiles: 97,
+      steaminstallPrescreen: 90.2,
+      steaminstallSharedRedist: 95,
+      steaminstallEstimateUpdate: 95,
+      steaminstallBridgeUpdateContext: 95
     })
   })
 })
