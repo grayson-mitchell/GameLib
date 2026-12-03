@@ -133,6 +133,42 @@ pub async fn product_info(
     .await
 }
 
+/// `steamcm_depot_key`. The key in the reply is a secret: nothing is logged or formatted (T-28-04).
+pub async fn depot_key(lease: LeaseId, app_id: u32, depot_id: u32) -> Result<Value, String> {
+    on_runtime(async move { core().depot_key(lease, app_id, depot_id).await }).await
+}
+
+/// `steamcm_manifest_request_code`. The request code in the reply is a secret: nothing is logged or
+/// formatted (T-28-04).
+pub async fn manifest_request_code(
+    lease: LeaseId,
+    app_id: u32,
+    depot_id: u32,
+    manifest_id: String,
+    branch: String,
+) -> Result<Value, String> {
+    on_runtime(async move {
+        core()
+            .manifest_request_code(lease, app_id, depot_id, manifest_id, branch)
+            .await
+    })
+    .await
+}
+
+/// `steamcm_content_servers`. CDN hosts are never logged (T-28-04).
+pub async fn content_servers(lease: LeaseId, app_id: Option<u32>) -> Result<Value, String> {
+    on_runtime(async move { core().content_servers(lease, app_id).await }).await
+}
+
+/// `steamcm_anon_product_info` (anonymous PICS). T-28-04: no argument is logged.
+pub async fn anon_product_info(
+    apps: Vec<u32>,
+    packages: Vec<u32>,
+    incl_tokens: bool,
+) -> Result<Value, String> {
+    on_runtime(async move { core().anon_product_info(apps, packages, incl_tokens).await }).await
+}
+
 /// `steamcm_personas`. T-28-04: no argument is logged.
 pub async fn personas(lease: LeaseId, steam_ids: Vec<u64>) -> Result<Value, String> {
     on_runtime(async move { core().personas(lease, steam_ids).await }).await

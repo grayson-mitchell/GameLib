@@ -1,1 +1,178 @@
-//! The ports every op runs against and the `InstallCtx` that bundles them. Filled by 90.1-02; declared by 90.1-02 so no later plan edits `lib.rs`.
+//! The seams every 90.1 Rust plan fills against, and the [`InstallCtx`] that bundles them (90.1-02).
+//!
+//! Every method is synchronous: an op runs on a plain thread or a `spawn_blocking` worker, never inside
+//! an async task (the crate's sync-entry rule, `lib.rs`). One method per recorded rustInvoke channel, so
+//! a scripted port (`tests/common`) maps a call to a recorded `rust` entry 1:1.
+//!
+//! What implements them: `prod.rs` holds the Tauri-free production impls ([`InstallCm`], [`LibOwner`],
+//! [`PollOps`], [`SafetyOps`], [`JobRunner`], [`Sleeper`]); the shell (90.1-19) implements
+//! [`Frontend`], [`Opener`], [`HelperRun`] and [`PromptAcks`] and fills [`InstallPaths`]. The tests use
+//! `Scripted`, which implements all of them from a golden.
+//!
+//! Secret hygiene (T-28-04): no trait here derives `Debug`, and no method's argument or reply (a depot
+//! key, an access token, a manifest request code, a CDN URL) is ever formatted into a log line or an
+//! error.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gamelib_core::clock::Clock;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_depot::JobHost;
+use gamelib_i18n::Catalog;
+use serde_json::Value;
+
+/// The `Err` a read with a timeout answers when the timeout passes: the TS `withTimeout` rejection.
+pub const TIMEOUT: &str = "timeout";
+
+/// The answer to a signed-in session acquire (`steamsvc_session_acquire`).
+#[derive(Clone, PartialEq, Eq)]
+pub enum Acquired {
+    /// A lease is held until [`InstallCm::release`]. `steam_id` is the account's SteamID64.
+    Granted { lease_id: u32, steam_id: String },
+    /// No lease: the TS `AuthSessionRefusal` word (`not-signed-in`, `client-not-ready`, ...).
+    Refused { refusal: String },
+}
+
+/// The CM client and the Steam services, as the install path uses them. Reads answer the facade's
+/// `Value` (a CM failure is a typed `{ok:false, kind}`, never an `Err`); an `Err` is an infrastructure
+/// refusal (`steamcm:join`, `steamsvc:not-ready`) or [`TIMEOUT`].
+pub trait InstallCm: Send + Sync + 'static {
+    /// `steamsvc_session_acquire`: a signed-in lease through the session policy.
+    fn acquire(&self, reason: &str) -> Acquired;
+    /// `steamsvc_session_acquire_open`: a lease on the session already open, or `None`.
+    fn acquire_open(&self, reason: &str) -> Option<u32>;
+    /// `steamcm_session_release`, through the session policy.
+    fn release(&self, lease_id: u32);
+    /// `steamcm_licenses`.
+    fn licenses(&self, lease_id: u32) -> Result<Value, String>;
+    /// `steamcm_product_info` (signed-in PICS). The reply's access tokens are secrets.
+    fn product_info(
+        &self,
+        lease_id: u32,
+        apps: Vec<u32>,
+        packages: Vec<u32>,
+        incl_tokens: bool,
+        timeout: Option<Duration>,
+    ) -> Result<Value, String>;
+    /// `steamcm_depot_key`. The key in the reply is a secret.
+    fn depot_key(&self, lease_id: u32, app_id: u32, depot_id: u32) -> Result<Value, String>;
+    /// `steamcm_manifest_request_code`. The code in the reply is a secret.
+    fn manifest_request_code(
+        &self,
+        lease_id: u32,
+        app_id: u32,
+        depot_id: u32,
+        manifest_id: String,
+        branch: String,
+    ) -> Result<Value, String>;
+    /// `steamcm_content_servers`.
+    fn content_servers(&self, lease_id: u32, app_id: Option<u32>) -> Result<Value, String>;
+    /// `steamcm_anon_product_info` (anonymous PICS).
+    fn anon_product_info(
+        &self,
+        apps: Vec<u32>,
+        packages: Vec<u32>,
+        incl_tokens: bool,
+        timeout: Option<Duration>,
+    ) -> Result<Value, String>;
+    /// `steamsvc_ensure_client_ready`: the `{status, ready, error?}` wire object.
+    fn ensure_client_ready(&self, app_id: &str) -> Value;
+    /// The signed-in account's SteamID64 from the config document. A config read, not a channel.
+    fn persisted_steam_id64(&self) -> Option<String>;
+}
+
+/// The 89 owner (`steamlib_*`).
+pub trait LibOwner: Send + Sync + 'static {
+    /// Run `op` (a `steamlib_*` channel) with its one argument object.
+    fn op(&self, op: &str, args: Value) -> Result<Value, String>;
+    /// The library entry for `app_id`, or `None`. Seeded from `seed.library` in tests.
+    fn entry(&self, app_id: &str) -> Option<Value>;
+}
+
+/// The poll crate (`steampoll_*`).
+pub trait PollOps: Send + Sync + 'static {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String>;
+}
+
+/// The destructive-path guards (`safety_*`).
+pub trait SafetyOps: Send + Sync + 'static {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String>;
+}
+
+/// The depot crate (`depot_*`). `run` blocks for the length of the job.
+pub trait JobRunner: Send + Sync + 'static {
+    fn run(&self, op: &str, request: &Value, host: Arc<dyn JobHost>) -> Result<Value, String>;
+    /// Cancel one job. False if it is not running.
+    fn cancel(&self, job_id: &str) -> bool;
+}
+
+/// What the renderer and the rest of the app see: the sidecar frame and the `appRuntime.events` bus.
+pub trait Frontend: Send + Sync + 'static {
+    /// A frontend message on `channel` (the TS `sendFrontendMessage`).
+    fn emit(&self, channel: &str, payload: Value);
+    /// An app-runtime event (the TS `appRuntime.events.emit`).
+    fn bus(&self, event: &str, payload: Value);
+}
+
+/// Opens a URL with the OS handler (`steam://...`).
+pub trait Opener: Send + Sync + 'static {
+    fn open(&self, url: &str) -> Result<(), String>;
+}
+
+/// What a helper run answered. `code` is `None` when the helper was killed or timed out.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct HelperOutput {
+    pub stdout: String,
+    pub stderr: String,
+    pub code: Option<i32>,
+}
+
+/// Runs a helper to completion within `timeout` (the shell spawns it through `gamelib-proc`).
+pub trait HelperRun: Send + Sync + 'static {
+    fn run(&self, argv: Vec<String>, timeout: Duration) -> HelperOutput;
+}
+
+/// The `steam_update_prompt_ack` store document: the build each app's update prompt was acknowledged at.
+pub trait PromptAcks: Send + Sync + 'static {
+    fn get(&self, app_id: &str) -> Option<String>;
+    fn set(&self, app_id: &str, target_build: &str) -> Result<(), String>;
+}
+
+/// Waits. Production sleeps; a scripted port records and returns at once.
+pub trait Sleeper: Send + Sync + 'static {
+    fn sleep(&self, duration: Duration);
+}
+
+/// The paths an op needs. Plain data the shell fills (90.1-19); a test fills it from its fake HOME.
+#[derive(Clone, PartialEq, Eq)]
+pub struct InstallPaths {
+    pub home: PathBuf,
+    pub user_data: PathBuf,
+    pub manifest_cache_dir: PathBuf,
+    pub locales_dir: PathBuf,
+}
+
+/// Everything one op runs against. The shell builds one with the production impls and
+/// `gamelib_core::shutdown::global().clone()`; a test builds one per case with its own `Shutdown`, so a
+/// test cancelling never cancels the process-wide token (the 90-13 precedent).
+#[derive(Clone)]
+pub struct InstallCtx {
+    pub cm: Arc<dyn InstallCm>,
+    pub owner: Arc<dyn LibOwner>,
+    pub poll: Arc<dyn PollOps>,
+    pub safety: Arc<dyn SafetyOps>,
+    pub jobs: Arc<dyn JobRunner>,
+    pub frontend: Arc<dyn Frontend>,
+    pub opener: Arc<dyn Opener>,
+    pub helper: Arc<dyn HelperRun>,
+    pub acks: Arc<dyn PromptAcks>,
+    pub sleeper: Arc<dyn Sleeper>,
+    pub clock: Arc<dyn Clock>,
+    pub paths: InstallPaths,
+    pub catalog: Arc<Catalog>,
+    /// `darwin`, `linux` or `win32`: the TS `process.platform` the op branches on.
+    pub platform: &'static str,
+    pub shutdown: Shutdown,
+}
