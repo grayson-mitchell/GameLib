@@ -136,7 +136,9 @@ pub enum PicsAt {
     Keep,
     /// Record this time as the app's PICS answer.
     Set(u64),
-    /// Remove the recorded time: the new state was not produced by a PICS answer.
+    /// Remove the recorded time: the new state was not produced by a PICS answer (a pending ACF's target,
+    /// or an ACF that did not read). Left in place, the time would let the next pass inside the TTL reuse
+    /// the state's target as if PICS had said it.
     Clear,
 }
 
@@ -270,7 +272,9 @@ fn resolve_build(branches: Option<&Value>, branch: &str) -> Option<String> {
 ///
 /// 0. a bridge app whose ACF did not read (no candidate) is `unknown`/`acf-unreadable`, and its PICS time
 ///    is cleared (see [`unreadable`]);
-/// 1. a Steam-registered app whose ACF says an update is pending is `stale` from the ACF alone;
+/// 1. a Steam-registered app whose ACF says an update is pending is `stale` from the ACF alone. The
+///    target is the ACF's, so the app's PICS time is cleared, and the next pass that is not pending asks
+///    PICS again instead of reusing a build PICS never said (quick 261203-qaq);
 /// 2. a build to reuse (inside the TTL, same branch and kind, not forced) is the target;
 /// 3. an app PICS was asked about takes the build for its branch from the answer, and an answer that
 ///    cannot be read is `branch-unresolved`; a timeout or a failure is `pics-timeout` or `pics-failed`;
@@ -310,6 +314,8 @@ pub fn decide(
     let mut pics_at = PicsAt::Keep;
 
     let mut next = if obs.kind == UpdateKind::Registered && is_acf_update_pending(c) {
+        // The ACF's `TargetBuildID` is not a PICS answer: no PICS time may stand beside it.
+        pics_at = PicsAt::Clear;
         UpdateState {
             state: UpdateStateValue::Stale,
             target_build: c

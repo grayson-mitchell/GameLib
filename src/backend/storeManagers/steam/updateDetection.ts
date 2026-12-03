@@ -13,7 +13,8 @@
  * observation per app (`steamlibUpdateObserve`) and the state it answers is applied to the mirror, which is where every
  * reader (`getLastKnownSteamUpdateState`, the update badge's pull, D-31) reads it. A PICS failure never turns a known
  * state into 'stale' or 'current', except that a registered game whose ACF reached the known target build is
- * 'current'; with no prior knowledge a registered game falls back to its ACF. The owner decides all of that.
+ * 'current'; with no prior knowledge a failed PICS read leaves the game 'unknown' with its reason, and a bridge app
+ * whose ACF cannot be read is sent with no candidate and is 'unknown'/'acf-unreadable'. The owner decides all of that.
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamLibrariesDeps } from 'backend/utils'
