@@ -1,26 +1,15 @@
 import type { SteamLibrariesDeps } from 'backend/utils'
 import type { FrontendMessageDeps } from '../../../host/frontendMessage'
 import type { NotifyDeps } from '../../../dialog/dialog'
-import {
-  type AcfSource,
-  type PollOptions,
-  type SteamStoresDeps,
-  isBridgeAuthoritativeForInstallState
-} from './installRoot'
+import type { AcfSource, SteamStoresDeps } from './installRoot'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import type { BottleSettingsDeps } from '../bottle'
-import type { ManagerDeps } from 'backend/services/types'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import {
-  RUST_STEAMPOLL_UNINSTALL_START,
-  RUST_STEAMPOLL_UNINSTALL_STOP
-} from 'common/types/sidecarTransport'
-import {
-  invokeSteamPoll,
-  pollRootsFor,
-  titleFor
-} from '../pollRust/rustSteamPoll'
 import { steamlibUninstallObserve } from '../mirror/libraryShims'
+
+// 90.1-24: `startUninstallPolling` and its companion `stopUninstallPolling` are deleted with their last caller
+// (`gameUninstall.ts`): the poll start after a `steam://uninstall` hand-off is Rust's (`uninstall.rs`). The poll itself
+// was already Rust's (Phase 80 D-01).
 
 /** The stores plus the config and notification slices the uninstall poll reads. */
 export type UninstallPollDeps = SteamStoresDeps &
@@ -46,40 +35,4 @@ export async function pollUninstallOnce(
   source: AcfSource = 'native'
 ): Promise<void> {
   await steamlibUninstallObserve(deps, appId, source)
-}
-
-/**
- * Starts the Rust uninstall poll for an in-progress uninstall (Phase 80 D-01: the loop is Rust).
- * Idempotent on the Rust side. The second parameter is either a plain intervalMs number or a
- * `{ intervalMs?, source? }` options object; `source: 'bottle'` polls the dedicated CrossOver
- * bottle's steamapps root instead of the native one.
- */
-export async function startUninstallPolling(
-  deps: UninstallPollDeps,
-  appId: string,
-  intervalMsOrOptions: number | PollOptions = 3000
-): Promise<void> {
-  // D-16: Rust owns the poll; no TS timer. Resolves once Rust registered it.
-  const full = deps as unknown as ManagerDeps
-  const opts =
-    typeof intervalMsOrOptions === 'number'
-      ? { intervalMs: intervalMsOrOptions }
-      : intervalMsOrOptions
-  const source: AcfSource = opts.source ?? 'native'
-  await invokeSteamPoll(full, RUST_STEAMPOLL_UNINSTALL_START, {
-    appId,
-    title: titleFor(full, appId),
-    roots: pollRootsFor(full, appId, source),
-    source,
-    intervalMs: opts.intervalMs ?? 3000,
-    bridgeAuthoritative: isBridgeAuthoritativeForInstallState(deps, appId)
-  })
-}
-
-/** Stops the Rust uninstall poll for appId. Safe to call when no poll is active (no-op). */
-export async function stopUninstallPolling(
-  deps: Pick<ManagerDeps, 'requestRustInvoke'>,
-  appId: string
-): Promise<void> {
-  await invokeSteamPoll(deps, RUST_STEAMPOLL_UNINSTALL_STOP, { appId })
 }

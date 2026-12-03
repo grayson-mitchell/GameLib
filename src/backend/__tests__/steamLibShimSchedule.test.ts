@@ -379,20 +379,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // `steam://uninstall` delegate that called it is ported to Rust (90.1-08), so 90.1-24 retires the export. `readRunningAppId`
   // keeps 90.2: `moveNative.ts`, its one caller outside 90.1 and 90.2 lists, is imported only by `gameMaintenance.ts`, which
   // only `games.ts` (90.2) imports.
+  // 90.1-24 (2026-12-04): `startUninstallPolling` (and its companion `stopUninstallPolling`) is deleted with its last
+  // caller, `gameUninstall.ts`, and its row with it: the one way this schedule's row count legitimately falls.
   {
     name: 'startInstallPolling',
     file: 'src/backend/storeManagers/steam/library/installPolling.ts',
     shape: 'survivor',
     why: D30,
     deletedBy: 90.2
-  },
-  {
-    name: 'startUninstallPolling',
-    file: 'src/backend/storeManagers/steam/library/uninstallPolling.ts',
-    shape: 'survivor',
-    companions: ['stopUninstallPolling'],
-    why: D30,
-    deletedBy: 90.1
   },
   {
     name: 'readRunningAppId',
@@ -774,7 +768,9 @@ describe('steamLibShimSchedule', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 
-  it('holds the ten rows 89-15 schedules: the mirror, two listeners, three join tables and four poll controls', () => {
+  // 90.1-24 (2026-12-04): 89-15 scheduled four poll controls; `startUninstallPolling` is deleted with its last caller, so
+  // three remain and the floor is nine.
+  it('holds the rows 89-15 schedules: the mirror, two listeners, three join tables and the three surviving poll controls', () => {
     const count = (shape: Shape) =>
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
@@ -782,8 +778,8 @@ describe('steamLibShimSchedule', () => {
     expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
-    ).toHaveLength(4)
-    expect(SCHEDULE.length).toBeGreaterThanOrEqual(10)
+    ).toHaveLength(3)
+    expect(SCHEDULE.length).toBeGreaterThanOrEqual(9)
   })
 
   // One loop per check rather than `it.each`, so an empty list does not trip jest's empty-table refusal.
@@ -898,13 +894,12 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('the four poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03, D-07)', () => {
+  it('the three surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03, D-07; startUninstallPolling deleted 90.1-24)', () => {
     const rows = SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       invokeSteamPoll: 95,
       readRunningAppId: 90.2,
-      startInstallPolling: 90.2,
-      startUninstallPolling: 90.1
+      startInstallPolling: 90.2
     })
   })
 

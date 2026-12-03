@@ -1,10 +1,6 @@
 import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import * as logger from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
-import {
-  startUninstallPolling,
-  stopUninstallPolling
-} from '../library/uninstallPolling'
 import { noticeSeq } from '../noticeSeq'
 import {
   readMacRunningAppId,
@@ -45,46 +41,8 @@ function makeDeps(result: unknown = null) {
 }
 
 describe('uninstall API', () => {
-  beforeEach(() => {
-    jest.useFakeTimers()
-  })
-  afterEach(() => {
-    jest.useRealTimers()
-  })
-
-  it('rust: start sends steampoll_uninstall_start and creates no TS timer', async () => {
-    const { deps, calls } = makeDeps()
-    await startUninstallPolling(deps, '10', { source: 'native' })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.channel).toBe('steampoll_uninstall_start')
-    expect(calls[0]?.args[0]).toMatchObject({
-      appId: '10',
-      title: 'Ten',
-      roots: { steamRoot: '/steam' },
-      source: 'native',
-      intervalMs: 3000,
-      bridgeAuthoritative: false
-    })
-    expect(jest.getTimerCount()).toBe(0)
-  })
-
-  it('rust: a bare number is the interval', async () => {
-    const { deps, calls } = makeDeps()
-    await startUninstallPolling(deps, '10', 500)
-    expect(calls[0]?.args[0]).toMatchObject({
-      intervalMs: 500,
-      source: 'native'
-    })
-  })
-
-  it('rust: stop sends steampoll_uninstall_stop', async () => {
-    const { deps, calls } = makeDeps()
-    await stopUninstallPolling(deps, '10')
-    expect(calls).toEqual([
-      { channel: 'steampoll_uninstall_stop', args: [{ appId: '10' }] }
-    ])
-  })
-
+  // 90.1-24: startUninstallPolling and stopUninstallPolling are retired with their last caller (gameUninstall.ts); the
+  // uninstall poll start after a hand-off is Rust's (`uninstall.rs`, golden uninstall--delegate-*).
   it('rust: the notice seq comes from steampoll_next_notice_seq', async () => {
     const { deps, calls } = makeDeps(42)
     expect(await noticeSeq({ deps } as never)).toBe(42)

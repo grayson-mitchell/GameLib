@@ -541,9 +541,12 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     disposition: 'survivor',
     rows: ['startInstallPolling']
   },
+  // 90.1-24 (2026-12-04): `startUninstallPolling` is deleted with its last caller (`gameUninstall.ts`); what is left is
+  // `pollUninstallOnce`, one tick through the owner's `steamlibUninstallObserve` shim (its row, 96, is the shim's).
   [`${LIB}/uninstallPolling.ts`]: {
-    disposition: 'survivor',
-    rows: ['startUninstallPolling']
+    disposition: 'phase90-helper',
+    reason:
+      "pollUninstallOnce: one uninstall tick through the owner's steamlib_uninstall_observe shim; no TS poll state"
   },
   [`${LIB}/runningPoll.ts`]: {
     disposition: 'survivor',
@@ -633,9 +636,10 @@ const ADJACENT: Readonly<Record<string, string>> = {
 const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
 
 /**
- * The four poll controls D-30 keeps for TS callers: file -> the schedule row and the phase that deletes it. D-30 named
+ * The poll controls D-30 keeps for TS callers: file -> the schedule row and the phase that deletes it. D-30 named
  * Phase 90; Phase 90's D-07 re-scheduled each row to the phase of its last TS caller (90-03, P-12), so the phase is
- * 90.1 (uninstall), 90.2 (install, running poll) and 95 (the transport helper).
+ * 90.2 (install, running poll) and 95 (the transport helper). The fourth, `startUninstallPolling` (90.1), is deleted
+ * with its last caller (90.1-24, 2026-12-04).
  */
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { name: string; deletedBy: number }>
@@ -643,10 +647,6 @@ const D30_POLL_CONTROLS: Readonly<
   [`${LIB}/installPolling.ts`]: {
     name: 'startInstallPolling',
     deletedBy: 90.2
-  },
-  [`${LIB}/uninstallPolling.ts`]: {
-    name: 'startUninstallPolling',
-    deletedBy: 90.1
   },
   [`${LIB}/runningPoll.ts`]: { name: 'readRunningAppId', deletedBy: 90.2 },
   [`${STEAM}/pollRust/rustSteamPoll.ts`]: {
@@ -839,8 +839,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     }
   })
 
-  it("D-30: each of the four poll controls is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07)", () => {
-    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(4)
+  it("D-30: each of the three surviving poll controls is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07)", () => {
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(3)
     for (const [file, { name, deletedBy }] of Object.entries(
       D30_POLL_CONTROLS
     )) {
