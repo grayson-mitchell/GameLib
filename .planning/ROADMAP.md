@@ -1325,7 +1325,7 @@ Plans:
   3. The Steamworks Common Redistributables (228980) download is a Rust depot job that the bridge reaches through a shim deleted in 95; `sharedRedistLocks.ts` moves to `bridge/` (D-09)
   4. `depot/`, `depotRust/` and the install, update and uninstall TypeScript and their sidecar registrations are deleted in this phase; it closes on goldens and three-OS CI (D-03)
 
-**Plans:** 9/28 plans executed
+**Plans:** 10/28 plans executed
 
 Plans:
 - [x] 90.1-01-PLAN.md
@@ -1337,7 +1337,7 @@ Plans:
 - [x] 90.1-07-PLAN.md
 - [x] 90.1-08-PLAN.md
 - [x] 90.1-09-PLAN.md
-- [ ] 90.1-10-PLAN.md
+- [x] 90.1-10-PLAN.md
 - [ ] 90.1-11-PLAN.md
 - [ ] 90.1-12-PLAN.md
 - [ ] 90.1-13-PLAN.md
