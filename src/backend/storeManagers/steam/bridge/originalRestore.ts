@@ -9,16 +9,78 @@
  * next time it runs and rescans (see shimGenerate.ts).
  *
  * Never throws: every failure is a named per-file outcome.
+ *
+ * 90.1-23: the select-files download is Rust's (`steaminstall_select_files`, 90.1-18; Rust refuses an outside-root
+ * path before any job), reached through its shim and narrowed fail-closed. `normalizeDepotPath`, `resolveContainedPath`
+ * and `sha1File` are relocated verbatim below as private helpers (this file was their last TS user), so the bridge
+ * keeps its own containment and sha1 checks over the staged files (T-90.1-70).
  */
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync
+} from 'node:fs'
+import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
+import type { RUST_STEAMINSTALL_SELECT_FILES } from 'common/types/sidecarTransport'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import { downloadSelectedDepotFiles, normalizeDepotPath } from '../depot'
-import type { DownloadSteamDepotsOpts } from '../depot/planModel'
-import { resolveContainedPath, sha1File } from '../depotPaths'
+import {
+  steaminstallCancel,
+  steaminstallSelectFiles
+} from '../session/installShims'
+import { parseSelectFilesReply } from '../session/installReplies'
 import { findRuntimeLoadedSteamApiDlls, isContainedWithin } from './bridgeScan'
 import { isGameLibShimBytes, probeOriginalBackup } from './shimOriginals'
+
+/** The select-files shim's args (`steaminstall_select_files`); `opts` carries what the TS `DownloadSteamDepotsOpts` did. */
+export type SelectFilesArgs = RustInvokeArgsOf<
+  typeof RUST_STEAMINSTALL_SELECT_FILES
+>[0]
+
+/**
+ * Normalised depot path used to select files: backslashes to slashes, leading slashes stripped,
+ * lowercased. Shared with bridge/originalRestore.ts; Rust's normalize_depot_path is its port.
+ */
+function normalizeDepotPath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()
+}
+
+/** Thrown when a decrypted filename resolves outside the target install root (T-21-01). */
+class PathTraversalError extends Error {}
+
+/**
+ * Resolve `filename` against `root` and verify containment via relative()
+ * BEFORE any fs call — path.join alone is not containment (Phase 18 lesson).
+ * A "../"-escaping filename never reaches open()/mkdir(). Backslashes are
+ * normalized first so a Windows-style depot path is contained the same way.
+ */
+function resolveContainedPath(root: string, filename: string): string {
+  const dest = resolve(root, filename.replace(/\\/g, '/'))
+  const rel = relative(root, dest)
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    throw new PathTraversalError(
+      `downloadDepotFiles: rejected path-traversal filename "${filename}" (escapes ${root})`
+    )
+  }
+  return dest
+}
+
+/** Streaming whole-file SHA1: a ReadStream piped through createHash, never a
+ *  whole-file Buffer read. */
+function sha1File(path: string): Promise<string> {
+  return new Promise((resolvePromise, reject) => {
+    const hash = createHash('sha1')
+    const stream = createReadStream(path)
+    stream.on('error', reject)
+    stream.on('data', (chunk: string | Buffer) => hash.update(chunk))
+    stream.on('end', () => resolvePromise(hash.digest('hex')))
+  })
+}
 
 const BACKUP_SUFFIX = '.gamelib-orig'
 
@@ -37,10 +99,20 @@ interface RestoreOutcome {
   detail?: string
 }
 
+/**
+ * The one setting the select-files plan reads (`defaultSteamPath`, the localconfig.vdf beta-key read, as the TS plan
+ * read it), typed by the select-files shim's args. Read when the job is sent, never before.
+ */
+export interface RestoreConfig {
+  getSettings(): {
+    defaultSteamPath?: SelectFilesArgs['opts']['defaultSteamPath']
+  }
+}
+
 interface RestoreInput {
-  installRuntime: DownloadSteamDepotsOpts['installRuntime']
-  steamUser: DownloadSteamDepotsOpts['steamUser']
-  config: DownloadSteamDepotsOpts['config']
+  /** The rustInvoke transport the select-files shim sends on. */
+  rust: RustInvokeDeps
+  config: RestoreConfig
   appId: string
   bottleDir: string
   installRoot: string
@@ -54,7 +126,6 @@ interface RestoreResult {
 }
 
 interface RestoreDeps {
-  downloadSelected?: typeof downloadSelectedDepotFiles
   findDlls?: typeof findRuntimeLoadedSteamApiDlls
 }
 
@@ -77,7 +148,6 @@ export async function restoreBridgeSteamApiOriginals(
   if (!/^\d+$/.test(appId) || !isContainedWithin(bottleDir, installRoot)) {
     return { status: 'error', outcomes: [] }
   }
-  const downloadSelected = deps.downloadSelected ?? downloadSelectedDepotFiles
   const findDlls = deps.findDlls ?? findRuntimeLoadedSteamApiDlls
   const stagingRoot = join(bottleDir, '.gamelib-restore', appId)
   const outcomes: RestoreOutcome[] = []
@@ -124,16 +194,28 @@ export async function restoreBridgeSteamApiOriginals(
       wanted.set(normalizeDepotPath(relative(installRoot, path)), path)
     }
     const stagingSteamapps = join(stagingRoot, 'steamapps')
-    const dl = await downloadSelected(appId, {
-      installRuntime: input.installRuntime,
-      steamUser: input.steamUser,
-      config: input.config,
-      targetSteamappsDir: stagingSteamapps,
-      installdir,
-      os: 'windows',
-      signal,
-      selectPaths: [...wanted.keys()]
-    })
+    // An abort sends `steaminstall_cancel`'s tracked-op cancel for the app; the restore settles on Rust's answer.
+    const onAbort = () => {
+      void steaminstallCancel(input.rust, appId).catch(() => undefined)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    let dl: ReturnType<typeof parseSelectFilesReply>
+    try {
+      dl = signal?.aborted
+        ? { status: 'cancelled', files: [] }
+        : await steaminstallSelectFiles(input.rust, {
+            appId,
+            opts: {
+              os: 'windows',
+              targetSteamappsDir: stagingSteamapps,
+              installdir,
+              defaultSteamPath: input.config.getSettings().defaultSteamPath
+            },
+            selectPaths: [...wanted.keys()]
+          }).then(parseSelectFilesReply, parseSelectFilesReply)
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
 
     if (dl.status !== 'done') {
       const detail =

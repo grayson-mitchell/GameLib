@@ -12,7 +12,7 @@ import { createAppinfoOrder, type AppinfoOrder } from './depot/appinfoOrder'
 import {
   createSharedRedistLocks,
   type SharedRedistLocks
-} from './depot/sharedRedistLocks'
+} from './bridge/sharedRedistLocks'
 import {
   createDepotJobRegistry,
   type DepotJobRegistry,

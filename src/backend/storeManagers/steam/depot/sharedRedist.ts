@@ -25,7 +25,7 @@ import {
 } from './plan'
 import type { DepotSteamUser } from './planModel'
 import type { DepotRuntime } from '../steamInstallRuntime'
-import type { SharedRedistLocks } from './sharedRedistLocks'
+import type { SharedRedistLocks } from '../bridge/sharedRedistLocks'
 import { resolveContainedPath } from '../depotPaths'
 import {
   downloadSharedRedistDepotsRust,
@@ -49,7 +49,7 @@ import {
 // does NOT use selectDepots / downloadSteamDepots: no ACF is wanted for 228980.
 
 /** One downloaded shared redist depot, ready for the bottle runner. */
-export interface SharedRedistDepot {
+interface SharedRedistDepot {
   depotId: string
   gid: string
   kind: SharedRedistKind

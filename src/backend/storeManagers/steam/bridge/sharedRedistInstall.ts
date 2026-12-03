@@ -4,7 +4,7 @@
  * Steam installs the Steamworks Common Redistributables a game declares (VC++, DirectX, ...)
  * before its first launch by running each depot's installscript.vdf. The bridge never ran that
  * step, so its `GameLibSteamBridge-<appId>` bottles lacked the runtimes. This does it: download
- * the declared depots into one shared cache (`downloadSharedRedistDepots`), then run each
+ * the declared depots into one shared cache (`steaminstall_shared_redist`, Rust since 90.1-23), then run each
  * installscript `Run Process` entry inside the bottle under the `redist` Play-button status.
  *
  * The ledger carries a top-level `version` (quick 261109-uv4) and Rust decides whether it may be
@@ -70,7 +70,7 @@ import {
   rm,
   readdir
 } from 'node:fs/promises'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
 import type { GameSettings } from 'common/types'
 import { readKnownFixProfile } from 'backend/launchrust/knownFixTwins'
 import { sendGameStatusUpdate } from 'backend/utils'
@@ -104,6 +104,11 @@ import {
   sharedRedistLedgerKey,
   toBottleWindowsPath
 } from './sharedRedists'
+import {
+  steaminstallCancel,
+  steaminstallSharedRedist
+} from '../session/installShims'
+import { parseSharedRedistReply } from '../session/installReplies'
 
 /** Per installer process. DXSETUP is slow under CrossOver (RESEARCH A2, assumed). */
 export const REDIST_PROCESS_TIMEOUT_MS = 300_000
@@ -656,28 +661,34 @@ async function run(
     await writeLedger(state, ledgerPath, bottleDir, ledger)
   }
 
-  const { downloadSharedRedistDepots } = await import('../depot')
-
-  const result = await downloadSharedRedistDepots(appId, {
-    installRuntime: deps.steamInstallRuntime,
-    steamUser: deps.steamUser,
-    cacheSteamappsDir: join(
-      deps.paths.steamSupportPath,
-      'sharedRedist',
-      'steamapps'
-    ),
-    optInDepotIds: optIn,
-    signal,
-    rust: deps,
-    allowLogon: opts?.allowLogon,
-    onComponent: (label) =>
-      sendGameStatusUpdate(deps, {
-        appName: appId,
-        runner: 'steam',
-        status: 'redist',
-        context: label
-      })
-  })
+  // 90.1-23 (D-09): Rust downloads (`steaminstall_shared_redist`) under the TS index lock the bridge keeps until 95; a
+  // reply is narrowed fail-closed, a rejection reaches the caller's warning, an abort sends `steaminstall_cancel`.
+  const cacheSteamappsDir = join(
+    deps.paths.steamSupportPath,
+    'sharedRedist',
+    'steamapps'
+  )
+  if (signal?.aborted) return // as the TS download failed every depot: nothing runs or settles
+  const onAbort = () => {
+    void steaminstallCancel(deps, appId).catch(() => undefined)
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
+  let result: ReturnType<typeof parseSharedRedistReply>
+  try {
+    result =
+      await deps.steamInstallRuntime.sharedRedistLocks.withSharedRedistLock(
+        `index:${resolve(cacheSteamappsDir)}`,
+        () =>
+          steaminstallSharedRedist(deps, {
+            gameAppId: appId,
+            cacheSteamappsDir,
+            optInDepotIds: optIn,
+            allowLogon: opts?.allowLogon
+          }).then(parseSharedRedistReply)
+      )
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+  }
   if (result.status === 'offline') {
     logInfo(
       `Steam ${appId}: Steam client offline or no Steam session at Play, shared redists deferred to next launch`,

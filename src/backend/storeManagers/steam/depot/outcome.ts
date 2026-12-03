@@ -70,16 +70,8 @@ export function formatDownloadFailureSummary(
   )
 }
 
-/**
- * Normalised depot path used to select files: backslashes to slashes, leading slashes stripped,
- * lowercased. Shared with bridge/originalRestore.ts; Rust's normalize_depot_path is its port.
- */
-export function normalizeDepotPath(p: string): string {
-  return p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()
-}
-
 export interface DownloadSelectedDepotFilesOpts extends DownloadSteamDepotsOpts {
-  /** Files to fetch, in the {@link normalizeDepotPath} form, sent to Rust as-is (D-02). */
+  /** Files to fetch, in the normalised depot-path form (bridge/originalRestore.ts), sent to Rust as-is (D-02). */
   selectPaths: string[]
 }
 

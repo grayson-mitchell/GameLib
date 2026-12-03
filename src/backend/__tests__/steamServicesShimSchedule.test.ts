@@ -133,14 +133,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallCancel',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_CANCEL',
-    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last; updateBridge.ts's and verifyBridge.ts's abort listeners send it for the bridge update's estimate and delta job and the bridge verify (90.1-23, 95)",
+    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last; the bridge's abort listeners (updateBridge.ts, verifyBridge.ts, bridge/sharedRedistInstall.ts, 95; bridge/originalRestore.ts, 97) send it for the update's estimate and delta job, the verify, the redist download and the select-files restore (90.1-23). originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
     usedBy: [
       `${STEAM_DIR}/installFlight.ts`,
       `${STEAM_DIR}/gameInstallBridge.ts`,
       `${STEAM_DIR}/updateBridge.ts`,
-      `${STEAM_DIR}/verifyBridge.ts`
+      `${STEAM_DIR}/verifyBridge.ts`,
+      `${STEAM_DIR}/bridge/sharedRedistInstall.ts`,
+      `${STEAM_DIR}/bridge/originalRestore.ts`
     ],
-    deletedBy: 95
+    deletedBy: 97
   },
   {
     shape: 'survivor',
@@ -459,7 +461,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseSelectFilesReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
-    wiredIn: '90.1-23',
+    usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
     deletedBy: 97
   },
   {
@@ -475,7 +477,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseSharedRedistReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_shared_redist, failing to offline (deferred, ledger unsettled); bridge/sharedRedistInstall.ts (95) reads it',
-    wiredIn: '90.1-23',
+    usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
     deletedBy: 95
   },
   {
@@ -1273,7 +1275,8 @@ describe('steamServicesShimSchedule', () => {
     )
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steaminstallInstall: 95,
-      steaminstallCancel: 95,
+      // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
+      steaminstallCancel: 97,
       steaminstallHandoff: 90.2,
       steaminstallResume: 90.2,
       steaminstallDeleteCancelled: 93,

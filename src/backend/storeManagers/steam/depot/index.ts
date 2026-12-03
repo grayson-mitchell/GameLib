@@ -8,7 +8,6 @@ export { reduceContentServers } from './contentServers'
 export {
   selectPrimaryDepotFailure,
   formatDownloadFailureSummary,
-  normalizeDepotPath,
   downloadSelectedDepotFiles,
   downloadSteamDepots
 } from './outcome'
@@ -16,7 +15,5 @@ export { PLAN_BUILD_MAX_ATTEMPTS, prescreenBridgeDepots } from './plan'
 export { describeDepotFailure } from './planModel'
 export type { DepotDownloadFailure, RawContentServer } from './planModel'
 export { downloadSharedRedistDepots } from './sharedRedist'
-export type {
-  SharedRedistDepot,
-  SharedRedistDownloadResult
-} from './sharedRedist'
+// 90.1-23: SharedRedistDepot, SharedRedistDownloadResult and normalizeDepotPath lost their last outside user (the
+// bridge now reaches the shared redist and select-files downloads through the steaminstall shims).
