@@ -278,3 +278,41 @@ fn the_setting_on_delete_runs_in_rust_through_the_guarded_removal() {
     let problems = replay(case);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+#[test]
+fn every_uninstall_case_does_what_the_typescript_did() {
+    host_guard();
+    let (cases, manifest) = load_family("uninstall").expect("golden/uninstall loads");
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        assert_eq!(case.family(), "uninstall");
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(compared, manifest.count, "every manifest case ran");
+    report("uninstall", compared, manifest.floor);
+}
+
+#[test]
+fn every_refusal_keeps_the_install_and_removes_nothing() {
+    host_guard();
+    let (cases, _) = load_family("uninstall").expect("golden/uninstall loads");
+    let mut refusals = 0;
+    for case in &cases {
+        for step in case.steps() {
+            if step.result()["result"]["refused"] != json!(true) {
+                continue;
+            }
+            refusals += 1;
+            assert!(
+                step.files_removed().is_empty()
+                    || case.id == "uninstall--gamelib-remove-failed-part-way",
+                "{}: a refusal recorded a removal",
+                case.id
+            );
+        }
+    }
+    assert!(refusals >= 14, "only {refusals} refusal steps");
+}
