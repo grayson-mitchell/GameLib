@@ -404,7 +404,7 @@ pub fn copy_install_root(install_path: &str) -> Option<(String, String)> {
 
 /// The protected roots for a request: the shell's list, then any of `<home>`, `Desktop`, `Documents`,
 /// `Downloads` and `Applications` it lacks (`protectedRootsFor`'s home-derived floor), de-duplicated.
-fn protected_roots(ctx: &InstallCtx, inputs: &RemovalInputs) -> Vec<String> {
+fn protected_roots(ctx: &InstallCtx, given: &[String]) -> Vec<String> {
     let home = ctx.paths.home.to_string_lossy().into_owned();
     let mut roots: Vec<String> = Vec::new();
     let floor = std::iter::once(home.clone()).chain(
@@ -412,7 +412,7 @@ fn protected_roots(ctx: &InstallCtx, inputs: &RemovalInputs) -> Vec<String> {
             .iter()
             .map(|name| ctx.paths.home.join(name).to_string_lossy().into_owned()),
     );
-    for root in inputs.protected_roots.iter().cloned().chain(floor) {
+    for root in given.iter().cloned().chain(floor) {
         if !root.is_empty() && !roots.contains(&root) {
             roots.push(root);
         }
@@ -428,8 +428,26 @@ pub fn steam_safety_request(
     inputs: &RemovalInputs,
     targets: Value,
 ) -> Value {
+    safety_request(
+        ctx,
+        app_id,
+        inputs.known_installs.as_deref(),
+        &inputs.protected_roots,
+        targets,
+    )
+}
+
+/// [`steam_safety_request`] over its parts: `known: None` is "could not be read" (sent as `null`,
+/// which gamelib-safety answers `unknown`). The cancel-delete op (90.1-16) builds its requests here.
+pub(crate) fn safety_request(
+    ctx: &InstallCtx,
+    app_id: &str,
+    known: Option<&[KnownInstall]>,
+    protected: &[String],
+    targets: Value,
+) -> Value {
     let self_key = format!("steam:{app_id}");
-    let known = inputs.known_installs.as_ref().map(|known| {
+    let known = known.map(|known| {
         known
             .iter()
             .filter(|k| k.key != self_key)
@@ -440,7 +458,7 @@ pub fn steam_safety_request(
         "targets": targets,
         "knownInstalls": known,
         "selfKey": self_key,
-        "protectedRoots": protected_roots(ctx, inputs),
+        "protectedRoots": protected_roots(ctx, protected),
     })
 }
 

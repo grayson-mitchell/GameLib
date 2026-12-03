@@ -5,9 +5,17 @@
 //! The replay dispatches on each step's `op`:
 //! - `resumeInterruptedSteamInstall`: `resume::resume_interrupted_install_with`, answering `null`.
 //! - `getSteamResumeBreadcrumbAppIds`: `resume::resume_breadcrumb_app_ids`.
+//! - `deleteCancelledSteamInstall`: `cancel_delete::delete_cancelled_install`, with the known installs
+//!   and protected roots the shell would send for the case (the seeded library's installs, no other
+//!   store's, no extra protected root).
 //!
 //! Every port call is compared through `Scripted`; the files the step removed and created are read
 //! from the fake HOME before and after it and compared with the recording's `files`.
+//!
+//! One call is not in the recording: `safety_remove_tree`. The TS deleted the partial with `rmSync`
+//! after its own check; the Rust deletes through the guard (T-90.1-44), which re-checks every target.
+//! The replay's safety port answers that one op with the real gamelib-safety against the fake HOME,
+//! so the deletion's effect is the recording's `files.removed`, and a refusal must make no such call.
 //!
 //! Unix only, like golden_install_flow: every case is darwin-recorded with `/` paths.
 #![cfg(unix)]
@@ -19,7 +27,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use gamelib_steaminstall::ports::LibOwner;
+use gamelib_steaminstall::cancel_delete::{delete_cancelled_install, CancelDeleteArgs};
+use gamelib_steaminstall::ports::{LibOwner, SafetyOps};
 use gamelib_steaminstall::resume::{
     resume_breadcrumb_app_ids, resume_interrupted_install_with, ResumeArgs,
 };
@@ -44,7 +53,7 @@ struct SeedOwner {
 
 impl LibOwner for SeedOwner {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
-        self.inner.op(op, args)
+        LibOwner::op(&*self.inner, op, args)
     }
     fn entry(&self, app_id: &str) -> Option<Value> {
         self.inner.entry(app_id)
@@ -63,6 +72,54 @@ fn seed_ids(case: &Case) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// `Scripted`'s safety port, with `safety_remove_tree` run by the real guard and counted.
+struct GuardedSafety {
+    inner: Arc<Scripted>,
+    removals: Mutex<Vec<Value>>,
+}
+
+impl SafetyOps for GuardedSafety {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        if op == "safety_remove_tree" {
+            self.removals
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(args.clone());
+            return gamelib_safety::dispatch(op, &[args]);
+        }
+        SafetyOps::op(&*self.inner, op, args)
+    }
+}
+
+/// `collectKnownInstalls` over the seeded Steam library, with titles: an installed entry's
+/// `install_path`, and (IN-04) an in-progress native install's breadcrumb folder, or a pending
+/// entry's `install_path`. The shell sends this list; the op drops its own key.
+fn known_installs(case: &Case, home: &FakeHome) -> Vec<Value> {
+    let Some(Value::Object(by_id)) = case.seed_library().map(|l| home.expand(l)) else {
+        return Vec::new();
+    };
+    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    by_id
+        .iter()
+        .filter_map(|(app_id, game)| {
+            let install = &game["install"];
+            let path = if game["is_installed"] == json!(true) {
+                text(&install["install_path"])
+            } else if let (Some(target), Some(dir)) = (
+                text(&install["steamResumeTargetSteamappsDir"]),
+                text(&install["steamResumeInstalldir"]),
+            ) {
+                Some(format!("{target}/common/{dir}"))
+            } else if install["steamResumePending"] == json!(true) {
+                text(&install["install_path"])
+            } else {
+                None
+            }?;
+            Some(json!({ "key": format!("steam:{app_id}"), "path": path, "title": game["title"] }))
+        })
+        .collect()
 }
 
 /// The settings the shell reads: `defaultSteamPath` from the seed, and the oracle's Steam bottle.
@@ -102,10 +159,12 @@ fn files_under(root: &Path) -> BTreeSet<String> {
     out
 }
 
-/// The recorded `files.created` / `files.removed` as a set.
+/// The recorded `files.created` / `files.removed` as a set of `<HOME>`-relative paths.
 fn recorded_set(list: Vec<Value>) -> BTreeSet<String> {
+    let prefix = format!("{HOME_TOKEN}/");
     list.iter()
-        .filter_map(|v| v.as_str().map(str::to_string))
+        .filter_map(|v| v.as_str())
+        .map(|p| p.strip_prefix(&prefix).unwrap_or(p).to_string())
         .collect()
 }
 
@@ -114,12 +173,14 @@ fn run_step(
     step: &Step,
     scripted: &Arc<Scripted>,
     home: &FakeHome,
+    safety: &Arc<GuardedSafety>,
 ) -> Result<Value, String> {
     let mut ctx = build_ctx(case, scripted, home);
     ctx.owner = Arc::new(SeedOwner {
         inner: scripted.clone(),
         ids: seed_ids(case),
     });
+    ctx.safety = safety.clone();
     let settings = settings_for(case, home);
     match step.op() {
         "resumeInterruptedSteamInstall" => {
@@ -130,6 +191,20 @@ fn run_step(
             )))
         }
         "getSteamResumeBreadcrumbAppIds" => Ok(json!(resume_breadcrumb_app_ids(&ctx))),
+        "deleteCancelledSteamInstall" => {
+            let mut input = step.input().clone();
+            input["knownInstalls"] = json!(known_installs(case, home));
+            let args = CancelDeleteArgs::decode(&input).map_err(|e| format!("input: {e}"))?;
+            let got = delete_cancelled_install(&ctx, &settings, &args);
+            let removals = safety.removals.lock().unwrap_or_else(|e| e.into_inner());
+            if got["status"] == "refused" && !removals.is_empty() {
+                return Err(format!(
+                    "a refusal ({}) asked the guard to delete",
+                    got["reason"]
+                ));
+            }
+            Ok(got)
+        }
         other => Err(format!("unknown op {other}")),
     }
 }
@@ -140,8 +215,12 @@ fn replay(case: &Case) -> Vec<String> {
     let mut problems = Vec::new();
     for (i, step) in case.steps().iter().enumerate() {
         scripted.begin(step);
+        let safety = Arc::new(GuardedSafety {
+            inner: scripted.clone(),
+            removals: Mutex::new(Vec::new()),
+        });
         let before = files_under(home.path());
-        match run_step(case, step, &scripted, &home) {
+        match run_step(case, step, &scripted, &home, &safety) {
             Ok(got) if &got == step.result() => {}
             Ok(got) => problems.push(format!(
                 "step {i} {}: result differs\n  recorded {}\n  rust     {}",
@@ -218,4 +297,39 @@ fn every_resume_case_does_what_the_typescript_did() {
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
     assert_eq!(compared, 6, "five resume cases and the breadcrumb listing");
+}
+
+#[test]
+fn every_cancel_delete_case_does_what_the_typescript_did() {
+    let (cases, _) = load_family("resume_cancel").expect("golden/resume_cancel loads");
+    let mut failed = Vec::new();
+    let mut compared = 0;
+    let mut refusals = 0;
+    for case in cases.iter().filter(|c| {
+        c.steps()
+            .iter()
+            .all(|s| s.op() == "deleteCancelledSteamInstall")
+    }) {
+        compared += 1;
+        let refused = case
+            .steps()
+            .iter()
+            .any(|s| s.result()["status"] == "refused");
+        if refused {
+            refusals += 1;
+            // Pitfall 5: a refusal is recorded keeping every seeded file.
+            assert!(
+                case.steps().iter().all(|s| s.files_removed().is_empty()),
+                "{} removes files",
+                case.id
+            );
+        }
+        let problems = replay(case);
+        if !problems.is_empty() {
+            failed.push(format!("{}:\n  {}", case.id, problems.join("\n  ")));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    assert_eq!(compared, 20, "three deletes and seventeen refusals");
+    assert_eq!(refusals, 17);
 }
