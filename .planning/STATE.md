@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-16-PLAN.md
-last_updated: "2026-12-03T14:59:18.159Z"
+stopped_at: Completed 90.1-17-PLAN.md
+last_updated: "2026-12-03T15:47:51.466Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 7822de12c9641c4ae5f2b93c1416cc71dd091fba
+state_head: dc664295fe4ad0d0f6f7291dfcc215e41d72609e
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 17 of 28
+Plan: 18 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -655,6 +655,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P14 | 19 min | 3 tasks | 6 files |
 | Phase 90.1 P15 | 1h 23m | 3 tasks | 7 files |
 | Phase 90.1 P16 | 1h 30m | 3 tasks | 9 files |
+| Phase 90.1 P17 | 42min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -1535,6 +1536,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-16: cancel-delete removes the partial root, the manifest .tmp and the manifest in one safety_remove_tree (the guard re-checks every target, D-14) instead of the TS rmSync; no file is removed directly in the crate (T-90.1-44)
 - [Phase 90.1]: 90.1-16: CancelDeleteArgs takes the shell's cross-store knownInstalls (with titles) and protectedRoots, as an uninstall's RemovalInputs does; an absent list is unreadable and refuses unknown
 - [Phase 90.1]: 90.1-16: the resume locates its target from the ACF in a registered library (the TS locateDownloadingTarget), not from the breadcrumb, as recorded; resume, cancel-delete and queue-head take UpdateSettings like install, and resume holds a shutdown registrant and watch that cancels its verify job (D-19)
+- [Phase 90.1]: 90.1-17: the owner's cached update state is a port read (LibOwner::update_state from the steamlib snapshot), not a channel; the opt-in ownership read takes the open grant's licences through InstallCm::acquire_open_licensed
+- [Phase 90.1]: 90.1-17: the update estimate takes the full signed-in acquire the recording holds; only the opt-in read and the info read without computeSize are acquire-free (T-90.1-46)
+- [Phase 90.1]: 90.1-17: free bytes are the TS getDiskInfo probe (df / Get-CimInstance) through HelperRun in update_info.rs; OptInArgs carries an optional isNative the shell passes in 90.1-20
 
 ### Pending Todos
 
@@ -1896,8 +1900,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T14:58:31.277Z
-Stopped at: Completed 90.1-16-PLAN.md
+Last session: 2026-12-03T15:47:34.605Z
+Stopped at: Completed 90.1-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
