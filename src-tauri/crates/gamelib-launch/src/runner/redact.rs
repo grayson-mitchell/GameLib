@@ -449,12 +449,22 @@ mod tests {
     }
 
     #[test]
-    fn the_powershell_pattern_tries_the_next_opening_when_the_first_cannot_complete() {
-        let first = "'\"--code\"','\"a\nb";
-        let second = "'\"--code\"','\"s3cret\"'";
-        let got = redact_wrapped(&format!("{first} {second}"), &["--code"]);
-        assert!(got.contains("<redacted>"), "{got}");
-        assert!(!got.contains("s3cret"), "{got}");
+    fn an_unclosed_powershell_value_is_redacted_only_up_to_the_next_closing_text() {
+        // `powershell_command` closes every word, so an unclosed value arises only on a member it did not build;
+        // nothing is redacted to the end of a member.
+        let unclosed = "'\"--code\"','\"abc\ndef";
+        assert_eq!(redact_wrapped(unclosed, &["--code"]), unclosed);
+        // A multibyte character next to a terminator: char boundaries hold.
+        let multibyte = "'\"--code\"','\"caf\u{e9}\u{2028}x";
+        assert_eq!(redact_wrapped(multibyte, &["--code"]), multibyte);
+        // The unclosed value runs only to the next closing text, and the second value is still redacted.
+        assert_eq!(
+            redact_wrapped(
+                "'\"--code\"','\"a\nb '\"--code\"','\"s3cret\"'",
+                &["--code"]
+            ),
+            "'\"--code\"','\"<redacted>\"','\"<redacted>\"'"
+        );
     }
 
     #[test]
@@ -799,8 +809,9 @@ mod tests {
     fn every_occurrence_a_flag_in_a_value_slot_redacts_its_own_value_too_in_the_argument_list_as_in_the_argv(
     ) {
         // Trailing-flag argv are excluded: the argv branch grows the list by one element, and the wrapped
-        // shape has no following element to match.
-        let cases: [&[&str]; 6] = [
+        // shape has no following element to match. A value holding a line terminator agrees with the argv branch
+        // too (quick 261204-7jf), and the word after it is kept.
+        let cases: [&[&str]; 9] = [
             &["--code", "--token", "x-synth"],
             &["--token", "--code", "x-synth"],
             &["--code", "--code", "x-synth"],
@@ -816,6 +827,9 @@ mod tests {
                 "--code",
                 "c2-synth",
             ],
+            &["--code", "a\nb", "--keep", "next-plain"],
+            &["--token", "l1\r\nl2", "--password", "p\u{2028}q", "x-plain"],
+            &["--client-id=c\u{2029}d", "--keep"],
         ];
         for input in cases {
             let expected: Vec<String> = redact_parts(&argv(input));
