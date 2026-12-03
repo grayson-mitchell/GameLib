@@ -727,7 +727,7 @@ export function assertHarOutsideRepo(
   root: string = repoRoot
 ): void {
   const refusal = new Error(
-    'refusing a HAR path inside the repository: the raw HAR must stay outside it. Export it somewhere else (for example ~/Downloads) and point GAMELIB_HUMBLE_HAR_PATH there'
+    'refusing a HAR path inside the repository: the raw HAR must stay outside it. Export it somewhere else (for example ~/Downloads) and point the HAR path variable there'
   )
   const written = resolve(harPath)
   if (isInside(resolve(root), written)) throw refusal
