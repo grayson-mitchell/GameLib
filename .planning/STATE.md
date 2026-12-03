@@ -1651,6 +1651,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261203-chz | Steam installs: a rejected native in-flight End is sent once more, so the app does not stay in flight | 2026-12-03 | 63b19f40e | — | .planning/quick/261203-chz-fix-the-todo-at-planning-todos-pending-2026-11-29-steam-nati |
 | 261203-ci0 | Steam uninstall keeps a folder that a manifest with no appid names, and the macOS running scan matches other Unicode spellings | 2026-12-03 | f25cdf9e6 | — | .planning/quick/261203-ci0-fix-the-two-installdir-compare-todos-at-planning-todos-pendi |
 | 261203-chy | Steam library: resume markers and enriched details are written to disk, and boot clears a resume marker nothing backs | 2026-12-03 | 103571be0 | — | .planning/quick/261203-chy-fix-the-three-push-without-persist-todos-at-planning-todos-p |
+| fast | Humble test gates: the fixture scan accepts placeholder action ids, and the HAR importer no longer spells the forbidden flag text | 2026-12-03 | eb7299eea | — | — |
 
 ## Deferred Items
 
