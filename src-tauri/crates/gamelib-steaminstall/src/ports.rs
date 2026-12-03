@@ -141,8 +141,31 @@ pub struct HelperOutput {
 }
 
 /// Runs a helper to completion within `timeout` (the shell spawns it through `gamelib-proc`).
+///
+/// The contract the callers read (90.1-13): `code` is `None` for a spawn failure, a timeout, a kill
+/// or a stdout over the 64 KiB cap, and a spawn failure answers empty output. The callers never read
+/// `code` for a decision (the TS `callHelper` did not): they parse the last non-empty stdout line.
 pub trait HelperRun: Send + Sync + 'static {
     fn run(&self, argv: Vec<String>, timeout: Duration) -> HelperOutput;
+
+    /// The bundled `steam-bridge-helper`, or `None` when this build has none. Only the shell knows it
+    /// (no channel carries a helper path, T-90.1-54). The default answers `None`, so a port that does
+    /// not override it reads as "helper missing".
+    fn helper_path(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// [`HelperRun::run`] that also ends the child when `cancel` fires (the TS `AbortSignal` on a
+    /// `--wait` request). The default ignores `cancel`; the shell's port overrides it.
+    fn run_cancellable(
+        &self,
+        argv: Vec<String>,
+        timeout: Duration,
+        cancel: &crate::plan::CancelToken,
+    ) -> HelperOutput {
+        let _ = cancel;
+        self.run(argv, timeout)
+    }
 }
 
 /// The `steam_update_prompt_ack` store document: the build each app's update prompt was acknowledged at.
