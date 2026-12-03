@@ -5,7 +5,7 @@ import type { ManagerDeps } from 'backend/services/types'
 import { getSteamLibraries, sendGameStatusUpdate } from 'backend/utils'
 
 import { readAcfInstalldir } from './acfInstalldir'
-import { sanitizeInstalldir } from './installLocation'
+import { sanitizeInstalldir } from './installdirShape'
 import { readRunningAppId } from './library/runningPoll'
 import {
   RUST_STEAMPOLL_RUNNING_HOLD,
