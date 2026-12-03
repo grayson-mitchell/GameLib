@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-05-PLAN.md
-last_updated: "2026-12-03T08:12:20.184Z"
+stopped_at: Completed 90.1-06-PLAN.md
+last_updated: "2026-12-03T08:26:11.326Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 5eaccf12597169edaa091dd5a70b79f46785acae
+state_head: 4d6f958c00e85a4b809556c289fb0f41e9b779a7
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 6 of 28
+Plan: 7 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -644,6 +644,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P03 | 9 min | 3 tasks | 20 files |
 | Phase 90.1 P04 | 13min | 3 tasks | 56 files |
 | Phase 90.1 P05 | 16min | 3 tasks | 67 files |
+| Phase 90.1 P06 | 11min | 3 tasks | 103 files |
 
 ## Accumulated Context
 
@@ -1494,6 +1495,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-05: install_flow records the steamlib_session_native begin/aborted/end pushes as production sends them; the Rust single-flight registry owns the equivalent
 - [Phase 90.1]: 90.1-05: the two-call single-flight cases are op installConcurrent and the hand-off route is op handoffInstall ({ appId, experimentalInstallApp }, { result })
 - [Phase 90.1]: 90.1-05: cancel-delete reaches only safety_check_removal (its delete is rmSync in the Phase 75 critical section); golden/resume_cancel scripts it per case
+- [Phase 90.1]: 90.1-06: golden/progress bus keeps only progressUpdate-<appName> (gameStatusUpdate mirror asserted equal to its emit, then dropped; A4), so the Rust frame count equals the progressUpdate emit count
+- [Phase 90.1]: 90.1-06: golden/errors classify answers are { key, default, params, rendered, action, classifiedKey, message }: key is the i18next lookup key, classifiedKey the classifier's semantic key, rendered the no-catalog return of t
+- [Phase 90.1]: 90.1-06: the over-long library path is pinned in moveRegisteredSteamGame (moveNative.ts), where the TS refuses it; requestSteamMoveApp has no length check. TS callHelper ignores code:null while the Rust install twin answers helper-failed (D-18, medium): helper.rs must copy or record a delta
 
 ### Pending Todos
 
@@ -1855,8 +1859,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T08:12:11.956Z
-Stopped at: Completed 90.1-05-PLAN.md
+Last session: 2026-12-03T08:26:03.318Z
+Stopped at: Completed 90.1-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
