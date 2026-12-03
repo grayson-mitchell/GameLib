@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-15-PLAN.md
-last_updated: "2026-12-03T13:16:57.554Z"
+stopped_at: Completed 90.1-16-PLAN.md
+last_updated: "2026-12-03T14:59:18.159Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: a4b8365a3ae715690aa5decd50ebcb02ebc638d0
+state_head: 7822de12c9641c4ae5f2b93c1416cc71dd091fba
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 16 of 28
+Plan: 17 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -654,6 +654,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P13 | 18min | 3 tasks | 9 files |
 | Phase 90.1 P14 | 19 min | 3 tasks | 6 files |
 | Phase 90.1 P15 | 1h 23m | 3 tasks | 7 files |
+| Phase 90.1 P16 | 1h 30m | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1531,6 +1532,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-15: the native run's steamlib_session_native begin/aborted/end pushes go through LibOwner::op with a per-boot token; begin follows the client gate as recorded, and a cancel before begin is pushed right after it
 - [Phase 90.1]: 90.1-15: the install single-flight registry is process-wide (cancel(app_id), cancel_all(), run_info); a caller waiting out a teardown looks again and joins a run another waiter started, so two fresh runs never overlap
 - [Phase 90.1]: 90.1-15: a failed owner write (markStarted, clear, markIncomplete) or bottle/bridge poll start ends the install with an error; a target override is accepted only as a GameLib bottle's steamapps, checked before any port call (T-90.1-39)
+- [Phase 90.1]: 90.1-16: cancel-delete removes the partial root, the manifest .tmp and the manifest in one safety_remove_tree (the guard re-checks every target, D-14) instead of the TS rmSync; no file is removed directly in the crate (T-90.1-44)
+- [Phase 90.1]: 90.1-16: CancelDeleteArgs takes the shell's cross-store knownInstalls (with titles) and protectedRoots, as an uninstall's RemovalInputs does; an absent list is unreadable and refuses unknown
+- [Phase 90.1]: 90.1-16: the resume locates its target from the ACF in a registered library (the TS locateDownloadingTarget), not from the breadcrumb, as recorded; resume, cancel-delete and queue-head take UpdateSettings like install, and resume holds a shutdown registrant and watch that cancels its verify job (D-19)
 
 ### Pending Todos
 
@@ -1892,8 +1896,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T13:16:49.965Z
-Stopped at: Completed 90.1-15-PLAN.md
+Last session: 2026-12-03T14:58:31.277Z
+Stopped at: Completed 90.1-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
