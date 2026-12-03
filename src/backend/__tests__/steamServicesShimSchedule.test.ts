@@ -6,6 +6,10 @@
  * unscheduled and cannot outlive its row. It is `steamLibShimSchedule.test.ts`'s shape (89-15), pointed at the session
  * directory and the `RUST_STEAMSVC_*` channels.
  *
+ * Amended 90.1-03 (D-23): the 90.1 survivors (install, update, uninstall and the depot path) reach Rust through scheduled
+ * shims in the same session directory on the `RUST_STEAMINSTALL_*` channels, so this one schedule covers both prefixes and
+ * stays the single both-direction gate over the directory (no second schedule competes for it).
+ *
  * It starts with ZERO rows. Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19);
  * until then the directory does not exist and no `RUST_STEAMSVC_*` call exists, so the discovery test passes because
  * there is nothing to discover. The planted fixtures below keep each detector proven rather than vacuous (82 D-05), so an
@@ -28,7 +32,7 @@
  *
  * Discovery, in both directions against the rows (by file and name): every exported value binding under
  * `src/backend/storeManagers/steam/session/`, and every function holding a `requestRustInvoke(RUST_STEAMSVC_*` call
- * outside that directory. A `register*` helper is covered by a row in the same file naming it in `wiring`; a boot pull
+ * outside that directory (and of `requestRustInvoke(RUST_STEAMINSTALL_*`, from 90.1). A `register*` helper is covered by a row in the same file naming it in `wiring`; a boot pull
  * and its bound are covered by `companions`. Survivor rows outside that directory are checked by file and name instead.
  *
  * Floor: the walk reads the non-test .ts/.tsx files under src/backend, as the steamLib schedule's does (611 when
@@ -59,7 +63,8 @@ const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [SESSION_DIR] as const
-const CHANNEL_PREFIXES = ['RUST_STEAMSVC_'] as const
+/** 90.1-03 (D-23): the steaminstall shims live in the session directory too, so this schedule gates both prefixes. */
+const CHANNEL_PREFIXES = ['RUST_STEAMSVC_', 'RUST_STEAMINSTALL_'] as const
 
 type Shape = 'shim' | 'listener' | 'survivor' | 'relocated'
 
@@ -69,7 +74,7 @@ interface ScheduleRow {
   name: string
   /** Repo-relative file holding it. */
   file: string
-  /** Shims: the `RUST_STEAMSVC_*` constant its one typed call sends. */
+  /** Shims: the `RUST_STEAMSVC_*` or `RUST_STEAMINSTALL_*` constant its one typed call sends. */
   channel?: string
   /** `register*` helpers in `file` that only install this row's listeners; covered by being named here. */
   wiring?: readonly string[]
@@ -398,6 +403,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/cm/steamCmTypes.ts`,
     member: true,
     why: 'the wire envelope and result types of the lease-bound and anonymous CM channels; the lease client and the depot and metadata TS that read them (the bridge, 97, is last)',
+    deletedBy: 97
+  },
+  // 90.1-03 (Research Wave 0): the content-server shape the steamcm_content_servers result and the lease client type, moved
+  // out of depot/planModel.ts (90.1 deletes depot/) so nothing in session/ imports from a file this phase deletes.
+  {
+    shape: 'relocated',
+    name: 'RawContentServer',
+    file: `${SESSION_DIR}/steamCmTypes.ts`,
+    from: `${STEAM_DIR}/depot/planModel.ts`,
+    member: true,
+    why: 'the per-server shape of the steamcm_content_servers result; the lease client types its content-server callback with it, and goes with the session shim object and the other CM result types (97)',
     deletedBy: 97
   },
   {
@@ -830,9 +846,17 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       }
     })
 
-    it('a typed RUST_STEAMSVC_ call outside the session directory is discovered, one on another prefix is not', () => {
+    it('a typed RUST_STEAMSVC_ or RUST_STEAMINSTALL_ call outside the session directory is discovered, one on another prefix is not', () => {
       expect(
         discover([planted('src/backend/storeManagers/steam/x.ts', SHIM)])
+      ).toEqual(['src/backend/storeManagers/steam/x.ts#f'])
+      expect(
+        discover([
+          planted(
+            'src/backend/storeManagers/steam/x.ts',
+            SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMINSTALL_X')
+          )
+        ])
       ).toEqual(['src/backend/storeManagers/steam/x.ts#f'])
       for (const other of ['RUST_STEAMLIB_X', 'RUST_INFO_X']) {
         expect(
@@ -840,6 +864,31 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
             planted('src/backend/x.ts', SHIM.replace('RUST_STEAMSVC_X', other))
           ])
         ).toEqual([])
+      }
+    })
+
+    it('a planted RUST_STEAMINSTALL_ shim in an unscheduled session file fails set equality with one problem (D-23)', () => {
+      const dir = dirOf()
+      try {
+        mkdirSync(join(dir, SESSION_DIR), { recursive: true })
+        writeFileSync(
+          join(dir, SESSION_DIR, 'installShims.ts'),
+          SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMINSTALL_X')
+        )
+        const walk = walkStripped(['src/backend'], {
+          base: dir,
+          ext: /\.tsx?$/
+        })
+        expect(walk.count).toBe(1)
+        expect(
+          findRustCalls(walk.files, CHANNEL_PREFIXES).map((c) => c.constant)
+        ).toEqual(['RUST_STEAMINSTALL_X'])
+        expect(diff(discover(walk.files), [])).toEqual({
+          unscheduled: [`${SESSION_DIR}/installShims.ts#f`],
+          orphaned: []
+        })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
       }
     })
 
@@ -938,6 +987,12 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
     it('a conforming shim has no problems and a shim with two typed calls fails with one problem', () => {
       const shim = row({ shape: 'shim', name: 'f', channel: 'RUST_STEAMSVC_X' })
       expect(shimProblems(SHIM, shim)).toEqual([])
+      expect(
+        shimProblems(SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMINSTALL_X'), {
+          ...shim,
+          channel: 'RUST_STEAMINSTALL_X'
+        })
+      ).toEqual([])
       const two =
         'export async function f(deps, a) { await deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]); return deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]) }'
       expect(shimProblems(two, shim)).toHaveLength(1)

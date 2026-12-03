@@ -18,7 +18,43 @@ import type {
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { SteamGameInfo } from 'common/types/steam'
 import type { SteamMetadataCacheEntry } from '../stores'
-import type { RawContentServer } from '../depot/planModel'
+
+/* Moved verbatim from the depot plan model, planModel.ts (90.1-03, Wave 0): the session layer outlives depot/,
+ * which 90.1 deletes. */
+/** Raw per-server shape client.getContentServers resolves with — the full
+ *  field set steam-user's cdn.js actually returns (confirmed by reading
+ *  source, widened in diagnostic cycle 4 from a Host/vhost-only declaration).
+ *  `usetokenauth` added cycle 7 (steam-install-slow-start): steam-user's own
+ *  cdn.js `getContentServers` reduction has this field HARD-CODED commented
+ *  out (`//usetokenauth: '1'`) in the installed steam-user@5.3.0 source — so
+ *  in practice it is always absent/undefined from every real directory
+ *  response observed so far — but is declared as a real field (not assumed
+ *  always-false) so a future steam-user version that DOES populate it is
+ *  honored automatically by `reduceContentServers`'s `usetokenauth === 1`
+ *  check below, matching steam-user's own `contentServer.usetokenauth == 1`
+ *  gate exactly.
+ *  Named + exported so `reduceContentServers` (depot/contentServers.ts) is directly testable
+ *  against fixture data without a live CM round-trip. */
+export interface RawContentServer {
+  Host?: string
+  vhost?: string
+  type?: string
+  sourceid?: number
+  cell?: number
+  // Debug/steam-install-slow-start (cycle 8): the directory's REAL response
+  // returns `load`/`weightedload` as STRINGS (confirmed via the cycle-4/5
+  // RAW JSON dump, e.g. `"weightedload": "130"`), not numbers — widened from
+  // `number` to `number | string` to match what steam-user's cdn.js actually
+  // hands back. `reduceContentServers` (depot/contentServers.ts) coerces via `Number(...)`
+  // (NaN-guarded) before storing into `weightedLoads`.
+  load?: number | string
+  weightedload?: number | string
+  preferred_server?: boolean
+  NumEntriesInClientList?: number
+  https_support?: string
+  usetokenauth?: number
+  allowed_app_ids?: number[]
+}
 
 /** The channels a lease-bound or anonymous CM client calls (session, sign-in and token ops are not here). */
 export type RustSteamCmClientChannel =
