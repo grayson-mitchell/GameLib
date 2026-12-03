@@ -1,6 +1,8 @@
 //! Redeeming a product key over [`crate::ports::CmPort`] (Phase 90, STM-02, D-11): a port of `userRedeem.ts`
-//! (`redeemKey`, `classifyPurchaseResult`) and the handler boundary of `redeemSteamKey`
-//! (`steamAuthFlowRegistration.ts`), replayed against `tests/fixtures/golden/redeem`.
+//! (`redeemKey`, `classifyPurchaseResult`), replayed against `tests/fixtures/golden/redeem`. The payload boundary is
+//! the inbound schema alone, [`RedeemPayload::validate`], applied once by the native channel's `decode_redeem`
+//! (`src-tauri/src/steamsvc_dispatch.rs`); quick 261203-nwy dropped the TS handler's repeat check
+//! (`redeem/deltas.json` records the four cases it answered).
 //!
 //! The key is a one-shot credential. It is never logged, never in an error and never in a `Debug` line
 //! (T-28-04, Pitfall 7): [`RedeemPayload`] redacts it, and every log line here names the store, the outcome
@@ -136,7 +138,8 @@ impl RedeemPayload {
 
     /// The inbound schema (`redeemSteamKey` in `src/common/types/ipc/steamAuth.ts`): a strict object
     /// `{ store: 'steam', key: non-empty string of at most 64 characters }`. A refusal names the failing paths and
-    /// zod's issue codes, never a value, so a rejected key is not echoed. 90-15's Args struct sits on this.
+    /// zod's issue codes, never a value, so a rejected key is not echoed. Its one caller on the wire is
+    /// `decode_redeem` in `src-tauri/src/steamsvc_dispatch.rs`, which answers a refusal with `IPC_INVALID_ARGS`.
     pub fn validate(args0: &Value) -> Result<RedeemPayload, PayloadRejection> {
         let Some(object) = args0.as_object() else {
             return Err(PayloadRejection {
@@ -167,15 +170,6 @@ impl RedeemPayload {
             Some(key) if rejection.paths.is_empty() => Ok(RedeemPayload::new(key.clone())),
             _ => Err(rejection),
         }
-    }
-
-    /// The handler's own check (`redeemSteamKey` in `steamAuthFlowRegistration.ts`, WR-03): a payload whose
-    /// `store` is not the string `steam`, or whose `key` is not a non-empty string, is refused. No length check
-    /// (the zod schema's, [`RedeemPayload::validate`]). Reads the value without echoing any of it.
-    pub fn from_untrusted(args0: &Value) -> Option<RedeemPayload> {
-        let store = args0.get("store")?.as_str()?;
-        let key = args0.get("key")?.as_str()?;
-        (store == "steam" && !key.is_empty()).then(|| RedeemPayload::new(key.to_string()))
     }
 
     fn into_key(self) -> String {
@@ -390,19 +384,6 @@ pub async fn verify_ambiguous(policy: &SessionPolicy, before: Option<HashSet<u32
                 .map(|id| (id.to_string(), String::new()))
                 .collect(),
         ),
-    }
-}
-
-/// The handler: the boundary check, then [`redeem`]. A payload that fails the check answers `invalid-request`
-/// before any acquire.
-pub async fn redeem_untrusted(
-    policy: &SessionPolicy,
-    cm: &dyn CmPort,
-    args0: &Value,
-) -> RedeemReply {
-    match RedeemPayload::from_untrusted(args0) {
-        Some(payload) => redeem(policy, cm, payload).await,
-        None => RedeemReply::error("invalid-request"),
     }
 }
 
