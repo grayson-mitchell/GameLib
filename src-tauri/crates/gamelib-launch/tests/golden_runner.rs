@@ -47,6 +47,14 @@
 //! child wrote it, whatever the reads, so the same oracle answers the whole printed stream per pipe (the TS kept
 //! the last 50 chunks). Every recorded stream is checked to be under the cap, so no cut is derived here, and
 //! `BYTE_WINDOW_RESULT_STRINGS` pins how many recorded strings the window changes beyond the trim-once delta.
+//!
+//! Under the `app-name-from-filtered-parts` delta (quick 261204-9n9) the runner reads a call's app name from its
+//! non-empty command parts, so a nile call with a trailing empty part names its app (the TS named the empty string
+//! and fell back to the random id). The TS recorders were deleted in 88.2-24 and the change moves one call in one
+//! case, so `runner-appname-nile-trailing-empty` was re-recorded by hand: its `calls.json`, `spawns.json` and
+//! `logFrames.json` take the values `runner-appname-nile-install` recorded for the same runner and app.
+//! `the_filtered_app_name_delta_moves_one_recorded_call` re-derives the moved call through a test-local finder
+//! that calls no `gamelib_launch` function, pins the count and checks the hand edit against it.
 
 mod chunk_oracle;
 mod log_oracle;
@@ -1721,6 +1729,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "general-log-launch-form",
         "result-trimmed-once",
         "result-window-bytes",
+        "app-name-from-filtered-parts",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");
@@ -1990,5 +1999,87 @@ fn the_byte_window_delta_changes_the_recorded_results() {
             .chain(&errors)
             .all(|id| id.starts_with("runner-transcript-legendary-install-progress")),
         "{results:?} {errors:?}"
+    );
+}
+
+/// The TS finder's rules, written out here so the pin below calls no `gamelib_launch` function: gog takes
+/// `launch` +2, else the first of `download|repair|update` +1; legendary the first of `launch|install|repair|update`
+/// +1; nile, when any of `launch|install|update|verify` is present, the last part; sideload and steam none. An index
+/// past the end, or no index, answers the empty string.
+fn oracle_app_name(parts: &[&str], runner: RunnerName) -> String {
+    let find = |words: &[&str]| parts.iter().position(|p| words.contains(p));
+    let index = match runner {
+        RunnerName::Gog => find(&["launch"])
+            .map(|i| i + 2)
+            .or_else(|| find(&["download", "repair", "update"]).map(|i| i + 1)),
+        RunnerName::Legendary => find(&["launch", "install", "repair", "update"]).map(|i| i + 1),
+        RunnerName::Nile => {
+            find(&["launch", "install", "update", "verify"]).map(|_| parts.len().saturating_sub(1))
+        }
+        RunnerName::Sideload | RunnerName::Steam => None,
+    };
+    index
+        .and_then(|i| parts.get(i))
+        .map(|p| (*p).to_owned())
+        .unwrap_or_default()
+}
+
+/// The recorded calls the `app-name-from-filtered-parts` delta moves (pinned: a different count means the oracle's
+/// rules or the recordings moved). Measured when the delta landed: 1 call in 1 case, the trailing empty part of
+/// `runner-appname-nile-trailing-empty`, whose name moves from the empty string to `app-nile`. The hand re-record
+/// of that case's three files is then checked against the filtered name.
+#[test]
+fn the_filtered_app_name_delta_moves_one_recorded_call() {
+    let mut moved: Vec<(String, String, String)> = Vec::new();
+    for case in load_cases() {
+        for call in &case.calls {
+            let recorded: Vec<&str> = call.command_parts.iter().map(String::as_str).collect();
+            let filtered: Vec<&str> = recorded.iter().copied().filter(|p| !p.is_empty()).collect();
+            let was = oracle_app_name(&recorded, call.runner.name);
+            let now = oracle_app_name(&filtered, call.runner.name);
+            if was != now {
+                moved.push((case.id.clone(), was, now));
+            }
+        }
+    }
+    assert_eq!(
+        moved,
+        vec![(
+            "runner-appname-nile-trailing-empty".to_owned(),
+            String::new(),
+            "app-nile".to_owned()
+        )],
+        "the recorded calls the delta moves"
+    );
+
+    let (id, _, name) = &moved[0];
+    let dir = fixtures().join("golden/runner/expected").join(id);
+    let calls = read_json(&dir.join("calls.json"));
+    let calls = calls.as_array().expect("calls.json is an array");
+    let mut seen = 0;
+    for call in calls {
+        match call["seam"].as_str() {
+            Some("abort.create" | "abort.remove") => {
+                assert_eq!(call["id"].as_str(), Some(name.as_str()), "{call}");
+                seen += 1;
+            }
+            Some("errorHandler") => {
+                assert_eq!(call["appName"].as_str(), Some(name.as_str()), "{call}");
+                seen += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(seen, 3, "both abort ids and the error handler's appName");
+    let spawns = read_json(&dir.join("spawns.json"));
+    assert_eq!(spawns[0]["track"]["key"].as_str(), Some(name.as_str()));
+    let frames = read_json(&dir.join("logFrames.json"));
+    assert!(
+        frames
+            .as_array()
+            .expect("logFrames.json is an array")
+            .iter()
+            .any(|f| f["line"]["message"] == "Game Output:"),
+        "{frames}"
     );
 }

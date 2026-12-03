@@ -210,8 +210,14 @@ fn app_name_index(parts: &[String], runner: RunnerName) -> Option<usize> {
 }
 
 /// `appNameFromCommandParts`: the app name, or the empty string.
+///
+/// The name is read from the non-empty parts, the argv the runner spawns: empty parts are skipped because the
+/// runner drops them before the spawn, so a trailing empty part no longer names the empty string for nile, and an
+/// empty part between the command word and the name no longer hides it (quick 261204-9n9,
+/// `app-name-from-filtered-parts` in `golden/runner/deltas.json`).
 pub fn app_name_from_command_parts(parts: &[String], runner: RunnerName) -> String {
-    app_name_index(parts, runner)
+    let parts: Vec<String> = parts.iter().filter(|p| !p.is_empty()).cloned().collect();
+    app_name_index(&parts, runner)
         .and_then(|i| parts.get(i))
         .cloned()
         .unwrap_or_default()
@@ -866,6 +872,7 @@ pub async fn call_runner(
 ) -> ExecResult {
     let runner = args.runner.name;
     let windows = ctx.engine.platform == Platform::Windows;
+    // Read from the non-empty parts: the function skips empty parts itself (quick 261204-9n9).
     let app_name = app_name_from_command_parts(&args.command_parts, runner);
     let log_prefix = Prefix::from_value(&args.runner.log_prefix).unwrap_or(Prefix::General);
 
@@ -1311,6 +1318,30 @@ mod tests {
         assert_eq!(
             app_name_from_command_parts(&parts(&["launch"]), Legendary),
             ""
+        );
+    }
+
+    /// The app name is read from the non-empty parts, the argv the runner spawns (quick 261204-9n9,
+    /// `app-name-from-filtered-parts`): an empty part neither names the app nor shifts the index past it.
+    #[test]
+    fn the_app_name_is_read_from_the_non_empty_parts() {
+        use RunnerName::*;
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["install", "app-nile", ""]), Nile),
+            "app-nile"
+        );
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["install", "", "app-legendary"]), Legendary),
+            "app-legendary"
+        );
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["launch", "", "id", "app-gog"]), Gog),
+            "app-gog"
+        );
+        // The recorded leading-empty case: the finder indexes from the word, so this never moved.
+        assert_eq!(
+            app_name_from_command_parts(&parts(&["", "launch", "app-legendary"]), Legendary),
+            "app-legendary"
         );
     }
 
