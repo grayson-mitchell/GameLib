@@ -1,0 +1,82 @@
+{
+  "family": "update_estimate",
+  "case": "update_estimate--estimate-no-bridge-install",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "440": {
+        "app_name": "440",
+        "art_cover": "https://oracle.invalid/440/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 440",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "440": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      },
+      "steamUpdateOwner": {
+        "440": {
+          "state": {
+            "appId": "440",
+            "kind": "bridge",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953540000
+          },
+          "picsAt": 1795953540000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "estimateBridgeUpdate",
+      "input": {
+        "appId": "440",
+        "opts": {},
+        "timeoutMs": 60000
+      },
+      "result": {
+        "result": {
+          "error": "No bridge install found"
+        },
+        "mirror": {
+          "appId": "440",
+          "kind": "bridge",
+          "state": "stale",
+          "installedBuild": "100",
+          "targetBuild": "200",
+          "branch": "public",
+          "checkedAt": 1795953540000
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
