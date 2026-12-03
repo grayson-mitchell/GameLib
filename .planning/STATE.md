@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-01-PLAN.md
-last_updated: "2026-12-03T07:02:11.146Z"
+stopped_at: Completed 90.1-02-PLAN.md
+last_updated: "2026-12-03T07:25:00.809Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 185473d7856b96bbb9547a119ba21b1298ea624d
+state_head: fedf1bf0b933a678b22c6c08f52b6b711f8b33ba
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 2 of 28
+Plan: 3 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -640,6 +640,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P18 | 20 min | 3 tasks | 46 files |
 | Phase 90 P19 | 31min | 3 tasks | 58 files |
 | Phase 90.1 P01 | 11 min | 3 tasks | 94 files |
+| Phase 90.1 P02 | 20min | 3 tasks | 41 files |
 
 ## Accumulated Context
 
@@ -1476,6 +1477,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-19: SidecarKeyringTokenStore and the dev vault's Steam token member are deleted; keyring tests run the generic slot store over a stand-in slot, electronUntouched re-pinned
 - [Phase 90.1]: 90.1-01: the steaminstall oracle harness answers steamfiles_* from the seeded fake HOME (fsBackedSteamFiles plus a localconfig hex reader); goldens never record steamfiles_* in rust
 - [Phase 90.1]: 90.1-01: install_location refuses a host where /usr/share/steam exists (getSteamLibraries reads it unconditionally); 7 D-18 candidates listed in 90.1-01-SUMMARY for the Rust plans to file
+- [Phase 90.1]: 90.1-02: asyncapi::call_blocking (oneshot blocking_recv on the steamcm runtime) is legal from a spawn_blocking worker of another runtime, where block_on refuses with steamcm:nested-runtime (A1 answered; no mpsc fallback needed)
+- [Phase 90.1]: 90.1-02: InstallCm::acquire carries appName (every TS install caller sends it to steamsvc_session_acquire), so a recorded acquire maps 1:1; production ignores it
+- [Phase 90.1]: 90.1-02: the in-process SafetyWire refuses an app-data removal (safety_remove_tree:app-data-via-shell), since it skips the shell's store pause and eviction
 
 ### Pending Todos
 
@@ -1837,8 +1841,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T07:02:04.390Z
-Stopped at: Completed 90.1-01-PLAN.md
+Last session: 2026-12-03T07:24:53.506Z
+Stopped at: Completed 90.1-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
