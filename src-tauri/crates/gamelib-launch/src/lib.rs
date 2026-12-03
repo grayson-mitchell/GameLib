@@ -330,7 +330,9 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         }
         // `spawnAsync` (88.2-14). Arguments `[args]`: the call (`SpawnAsyncArgs`: stream id, command, argv, cwd, the
         // whole env when one is passed, `timeoutMs`, `windowsHide` and whether the caller watches the stream). Answers
-        // `{ code, stdout, stderr, timedOut, aborted }` (the last 4 MiB of each stream, joined raw); a timeout answers
+        // `{ code, stdout, stderr, timedOut, aborted }` (the last 4 MiB of each stream, joined raw, for plain text, and
+        // less for output heavy in control bytes, quotes or backslashes, so the reply fits the sidecar's 10 MiB line:
+        // quick 261204-5kx); a timeout answers
         // `timedOut: true` and a `launch_runner_kill` on the stream id `aborted: true`, both with a `null` code. A
         // program that could not be started is an `Err` carrying the OS's text. A spawnAsync caller runs installers
         // and archive moves for hours, so its shim lists the channel as unbounded (the app shutdown still ends it).
