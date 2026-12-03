@@ -45,6 +45,14 @@
             "message": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can remove it and install the Windows version instead, which runs through your Wine or CrossOver setup.",
             "title": "32-bit macOS build detected"
         },
+        "nile": {
+            "setupFailed": {
+                "keep": "Install anyway",
+                "message": "GameLib couldn't finish setting up {{title}}: one or more of its setup programs didn't start or reported an error, so the game may not run. If Windows asked for permission, choose Try again and then Yes. Install anyway finishes the install without them. Cancel stops the install and keeps the downloaded files, so installing it again runs the setup again.",
+                "retry": "Try again",
+                "title": "Setup didn't finish"
+            }
+        },
         "protocol": {
             "launch": {
                 "accept": "Launch",

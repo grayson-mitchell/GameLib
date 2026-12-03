@@ -272,3 +272,60 @@ export async function runPostInstallActions(
   }
   return { failed }
 }
+
+/**
+ * Runs the actions, and while any failed asks Try again / Install anyway / Cancel (quick
+ * 261203-nwx). Try again runs only the failed actions again, in their order: the same action
+ * objects, so each argv is rebuilt from identical input and comes out byte-identical. Install
+ * anyway keeps the game, with the failures left counted as accepted; Cancel reports them as
+ * blocking. The loop is bounded only by the user's answers, as GOG's is. A rejected spawn
+ * propagates and asks nothing. The question is injected, so this file holds no UI.
+ */
+export async function runPostInstallActionsWithRetry(
+  deps: { spawnAsync: SpawnAsync },
+  actions: readonly FuelPostInstallAction[],
+  gameFolder: string,
+  askRetry: () => Promise<'retry' | 'keep' | 'cancel'>
+): Promise<{
+  blockingFailures: number
+  acceptedFailures: number
+  attempts: number
+}> {
+  if (actions.length === 0) {
+    return { blockingFailures: 0, acceptedFailures: 0, attempts: 0 }
+  }
+  let pending: readonly FuelPostInstallAction[] = actions
+  let attempts = 0
+  for (;;) {
+    const { failed } = await runPostInstallActions(deps, pending, gameFolder)
+    attempts++
+    if (failed.length === 0) {
+      return { blockingFailures: 0, acceptedFailures: 0, attempts }
+    }
+    logWarning(
+      [
+        'Setup:',
+        failed.length,
+        'post-install program(s) did not finish, asking whether to retry'
+      ],
+      LogPrefix.Nile
+    )
+    const answer = await askRetry()
+    if (answer === 'retry') {
+      pending = failed
+      continue
+    }
+    if (answer === 'keep') {
+      logWarning(
+        [
+          'Setup: the user chose to install anyway, accepting',
+          failed.length,
+          'failed post-install program(s)'
+        ],
+        LogPrefix.Nile
+      )
+      return { blockingFailures: 0, acceptedFailures: failed.length, attempts }
+    }
+    return { blockingFailures: failed.length, acceptedFailures: 0, attempts }
+  }
+}
