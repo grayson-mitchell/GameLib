@@ -277,3 +277,230 @@ pub fn request_uninstall_app(ctx: &InstallCtx, app_id: &str) -> UninstallAppOutc
     warn(app_id, "helper-failed (unrecognised result line)", &stderr);
     unavailable("helper-failed")
 }
+
+fn flag(parsed: &Map<String, Value>, key: &str) -> bool {
+    parsed.get(key) == Some(&Value::Bool(true))
+}
+
+/// `addedLibrary: true` when the helper says so, else absent.
+fn added_library(parsed: &Map<String, Value>) -> Option<bool> {
+    flag(parsed, "addedLibrary").then_some(true)
+}
+
+/// `requestSteamInstallApp`: ask running Steam to InstallApp `app_id`, optionally into the library at
+/// `library_path`. Ported from the TS rather than delegated to the `gamelib-steampoll` twin
+/// (`request_steam_install_app`): the twin answers `helper-failed` when the run has no exit code even
+/// after a complete result line, where the TS answers from the line (golden
+/// `helper--install-timeout-with-result-line`), and it is async over the poll crate's own runner.
+pub fn request_install_app(
+    ctx: &InstallCtx,
+    app_id: &str,
+    library_path: Option<&str>,
+) -> InstallAppOutcome {
+    let unavailable = |reason: &str| InstallAppOutcome::Unavailable {
+        reason: reason.to_string(),
+    };
+    if !is_helper_app_id(app_id) {
+        return unavailable("bad-appid");
+    }
+    let Some(helper) = helper_or_missing(ctx, app_id) else {
+        return unavailable("helper-missing");
+    };
+    let mut args = vec!["--steam-installapp".to_string(), app_id.to_string()];
+    if let Some(path) = library_path {
+        // One argv element (T-80-38); no shell is involved.
+        args.push("--library".to_string());
+        args.push(path.to_string());
+    }
+    let Ok((parsed, stderr)) = call_helper(ctx, app_id, &helper, args, HELPER_TIMEOUT_MS, None)
+    else {
+        return unavailable("helper-failed");
+    };
+    if result_is(&parsed, "ok") {
+        let folder_index = parsed
+            .get("folderIndex")
+            .filter(|v| v.is_number())
+            .and_then(|v| int(Some(v)))
+            .unwrap_or(0);
+        return InstallAppOutcome::Ok { folder_index };
+    }
+    if result_is(&parsed, "unavailable") {
+        if let Some(reason) = text(&parsed, "reason") {
+            warn(app_id, &format!("unavailable: {reason}"), &stderr);
+            return InstallAppOutcome::Unavailable { reason };
+        }
+    }
+    if result_is(&parsed, "error") {
+        if let Some(code) = parsed.get("eAppUpdateError").filter(|v| v.is_number()) {
+            let code = int(Some(code)).unwrap_or(0);
+            warn(app_id, &format!("EAppUpdateError {code}"), &stderr);
+            return InstallAppOutcome::Error { code };
+        }
+    }
+    warn(app_id, "helper-failed (unrecognised result line)", &stderr);
+    unavailable("helper-failed")
+}
+
+/// `requestSteamValidateApp`: ask running, signed-in Mac Steam to StartValidatingApp (Verify). With
+/// `wait` the helper holds until Steam's app state says the validation finished, bounded by
+/// [`VALIDATE_WAIT_TIMEOUT_MS`] and by `cancel`. macOS only.
+pub fn request_validate_app(
+    ctx: &InstallCtx,
+    app_id: &str,
+    wait: bool,
+    cancel: Option<&CancelToken>,
+) -> ValidateAppOutcome {
+    let unavailable = |reason: &str| ValidateAppOutcome::Unavailable {
+        reason: reason.to_string(),
+    };
+    if !is_helper_app_id(app_id) {
+        return unavailable("bad-appid");
+    }
+    if ctx.platform != "darwin" {
+        return unavailable("unsupported-platform");
+    }
+    let Some(helper) = helper_or_missing(ctx, app_id) else {
+        return unavailable("helper-missing");
+    };
+    let mut args = vec!["--steam-validateapp".to_string(), app_id.to_string()];
+    if wait {
+        args.push("--wait".to_string());
+    }
+    let (timeout_ms, cancel) = if wait {
+        (VALIDATE_WAIT_TIMEOUT_MS, cancel)
+    } else {
+        (HELPER_TIMEOUT_MS, None)
+    };
+    let Ok((parsed, stderr)) = call_helper(ctx, app_id, &helper, args, timeout_ms, cancel) else {
+        return unavailable("helper-failed");
+    };
+    if result_is(&parsed, "ok") {
+        return ValidateAppOutcome::Ok {
+            tracked: flag(&parsed, "tracked"),
+            finished: flag(&parsed, "finished"),
+            install_state: parsed
+                .get("installState")
+                .filter(|v| v.is_number())
+                .and_then(|v| int(Some(v))),
+            reason: text(&parsed, "reason"),
+        };
+    }
+    if result_is(&parsed, "refused") {
+        warn(app_id, "StartValidatingApp refused", &stderr);
+        return ValidateAppOutcome::Refused;
+    }
+    if result_is(&parsed, "unavailable") {
+        if let Some(reason) = text(&parsed, "reason") {
+            warn(app_id, &format!("validate unavailable: {reason}"), &stderr);
+            return ValidateAppOutcome::Unavailable { reason };
+        }
+    }
+    warn(app_id, "helper-failed (unrecognised result line)", &stderr);
+    unavailable("helper-failed")
+}
+
+/// `requestSteamMoveApp`: ask running, signed-in Mac Steam to CanMoveApp then MoveApp into the
+/// library at `opts.library_path` (with `add_library`, registering it first). A library path over
+/// [`STEAM_LIBRARY_PATH_MAX_BYTES`] is refused ([`PATH_TOO_LONG`]) before any spawn: Steam would
+/// register a truncated, different folder. macOS only.
+pub fn request_move_app(
+    ctx: &InstallCtx,
+    app_id: &str,
+    opts: &MoveAppOpts,
+    cancel: Option<&CancelToken>,
+) -> MoveAppOutcome {
+    let unavailable = |reason: &str| MoveAppOutcome::Unavailable {
+        reason: reason.to_string(),
+    };
+    if !is_helper_app_id(app_id) {
+        return unavailable("bad-appid");
+    }
+    if ctx.platform != "darwin" {
+        return unavailable("unsupported-platform");
+    }
+    if opts.library_path.len() > STEAM_LIBRARY_PATH_MAX_BYTES {
+        log::info!(
+            "Steam InstallApp helper for {app_id}: library path is {} bytes, over {STEAM_LIBRARY_PATH_MAX_BYTES}; not moving",
+            opts.library_path.len()
+        );
+        return unavailable(PATH_TOO_LONG);
+    }
+    let Some(helper) = helper_or_missing(ctx, app_id) else {
+        return unavailable("helper-missing");
+    };
+    let mut args = vec![
+        "--steam-moveapp".to_string(),
+        app_id.to_string(),
+        "--library".to_string(),
+        opts.library_path.clone(),
+    ];
+    if opts.add_library {
+        args.push("--add-library".to_string());
+    }
+    if opts.wait {
+        args.push("--wait".to_string());
+    }
+    let (timeout_ms, cancel) = if opts.wait {
+        (MOVE_WAIT_TIMEOUT_MS, cancel)
+    } else {
+        (HELPER_TIMEOUT_MS, None)
+    };
+    let Ok((parsed, stderr)) = call_helper(ctx, app_id, &helper, args, timeout_ms, cancel) else {
+        return unavailable("helper-failed");
+    };
+    let number = |key: &str| {
+        parsed
+            .get(key)
+            .filter(|v| v.is_number())
+            .and_then(|v| int(Some(v)))
+    };
+    if result_is(&parsed, "ok") {
+        return MoveAppOutcome::Ok {
+            tracked: flag(&parsed, "tracked"),
+            finished: flag(&parsed, "finished"),
+            install_state: number("installState"),
+            folder_index: number("folderIndex"),
+            reason: text(&parsed, "reason"),
+            added_library: added_library(&parsed),
+        };
+    }
+    if result_is(&parsed, "not-settled") {
+        let reason = text(&parsed, "reason").unwrap_or_else(|| "verify-pending".to_string());
+        warn(app_id, &format!("move not settled: {reason}"), &stderr);
+        return MoveAppOutcome::NotSettled {
+            reason,
+            install_state: number("installState"),
+            folder_index: number("folderIndex"),
+            nudged: flag(&parsed, "nudged"),
+            added_library: added_library(&parsed),
+        };
+    }
+    if result_is(&parsed, "refused") {
+        if let Some(reason) = text(&parsed, "reason") {
+            warn(app_id, &format!("MoveApp refused: {reason}"), &stderr);
+            return MoveAppOutcome::Refused { reason };
+        }
+    }
+    if result_is(&parsed, "error") {
+        if let (Some(stage), Some(code)) = (
+            text(&parsed, "stage"),
+            parsed.get("eAppUpdateError").filter(|v| v.is_number()),
+        ) {
+            let code = int(Some(code)).unwrap_or(0);
+            warn(app_id, &format!("{stage} EAppUpdateError {code}"), &stderr);
+            return MoveAppOutcome::Error {
+                stage,
+                code,
+                added_library: added_library(&parsed),
+            };
+        }
+    }
+    if result_is(&parsed, "unavailable") {
+        if let Some(reason) = text(&parsed, "reason") {
+            warn(app_id, &format!("move unavailable: {reason}"), &stderr);
+            return MoveAppOutcome::Unavailable { reason };
+        }
+    }
+    warn(app_id, "helper-failed (unrecognised result line)", &stderr);
+    unavailable("helper-failed")
+}
