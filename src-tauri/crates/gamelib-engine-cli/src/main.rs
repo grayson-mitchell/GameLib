@@ -12,6 +12,8 @@
 //!     (`exchanges.json` and its body files) instead of the network, and fails the run (exit 2) on a
 //!     request the case does not hold or an exchange left unrequested. The context has no UI, no
 //!     log, no DXVK installer, and spawns through `gamelib-proc`.
+//!     `--replay` exists only in a build with the `replay` feature: on under `cargo test`, and by
+//!     hand with `--features replay`. A default build refuses it with exit 2.
 //! anything else: usage on stderr (exit 64); bad input (a bad number, arguments that are not a JSON
 //! array) exits 2.
 
@@ -22,11 +24,21 @@ use std::sync::Arc;
 use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+#[cfg(feature = "replay")]
 use gamelib_engine::fetch::{Fetch, Replay};
-use gamelib_engine::testing::FixedClock;
 use gamelib_store::host::StoreHost;
 
 const USAGE: &str = "usage: gamelib-engine-cli ops\n       gamelib-engine-cli op <name> <json-args> --user-data <dir> [--home <dir>] [--replay <case-dir>] [--now-ms <ms>]";
+
+/// The clock `--now-ms` pins: always the same millisecond. It is the CLI's own, on the public `Clock`, so the
+/// binary links none of gamelib-engine's test-only surface (quick 261204-bju).
+struct FixedClock(u64);
+
+impl Clock for FixedClock {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -79,7 +91,7 @@ fn run_op(args: &[String]) {
     };
     let clock: Arc<dyn Clock> = match opt_flag(rest, "--now-ms") {
         Some(ms) => {
-            Arc::new(FixedClock::new(ms.parse().unwrap_or_else(|_| {
+            Arc::new(FixedClock(ms.parse().unwrap_or_else(|_| {
                 bad("--now-ms must be a whole number of milliseconds")
             })))
         }
@@ -89,14 +101,21 @@ fn run_op(args: &[String]) {
         Some(dir) => PathBuf::from(dir),
         None => user_data.join("home"),
     };
+    // `--replay` exists only in a build with the `replay` feature (quick 261204-bju). A default build refuses the
+    // flag rather than ignoring it, so a run meant to replay never reaches the network.
+    #[cfg(not(feature = "replay"))]
+    if opt_flag(rest, "--replay").is_some() {
+        bad("--replay needs a build with the replay feature: cargo build -p gamelib-engine-cli --features replay")
+    }
     // `--replay`: every request is served from a recorded case, and `finish` below fails the run on
     // drift. Otherwise the real network seam (built lazily: nothing connects unless an op fetches).
+    #[cfg(feature = "replay")]
     let replay =
         opt_flag(rest, "--replay").map(|dir| match Replay::from_case(&PathBuf::from(dir)) {
             Ok(replay) => Arc::new(replay.with_clock(clock.clone())),
             Err(e) => bad(&e),
         });
-    let mut ctx = EngineCtx::new(
+    let ctx = EngineCtx::new(
         Arc::new(StoreHost::new()),
         clock,
         platform(),
@@ -109,13 +128,18 @@ fn run_op(args: &[String]) {
         },
         Shutdown::new(),
     );
-    if let Some(replay) = &replay {
-        let fetch: Arc<dyn Fetch> = replay.clone();
-        ctx = ctx.with_fetch(fetch);
-    }
+    #[cfg(feature = "replay")]
+    let ctx = match &replay {
+        Some(replay) => {
+            let fetch: Arc<dyn Fetch> = replay.clone();
+            ctx.with_fetch(fetch)
+        }
+        None => ctx,
+    };
     let result = gamelib_engine::dispatch_sync(name, &op_args, &ctx);
     match result {
         Ok(value) => {
+            #[cfg(feature = "replay")]
             if let Some(Err(drift)) = replay.as_ref().map(|r| r.finish()) {
                 bad(&drift);
             }
@@ -124,6 +148,7 @@ fn run_op(args: &[String]) {
         Err(e) => {
             // An op that failed on a request the case does not hold says only a category; the
             // replay's report names the request.
+            #[cfg(feature = "replay")]
             if let Some(Err(drift)) = replay.as_ref().map(|r| r.finish()) {
                 eprintln!("{drift}");
             }

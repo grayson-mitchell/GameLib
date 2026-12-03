@@ -1680,6 +1680,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-engine",
+ "gamelib-engine-cli",
  "gamelib-store",
  "gamelib-testutil",
  "serde_json",
@@ -2151,6 +2152,7 @@ dependencies = [
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",
+ "gamelib-wine-cli",
  "serde_json",
  "tempfile",
 ]
