@@ -64,3 +64,21 @@ Out-of-scope discoveries logged during execution (not fixed: they predate the pl
   `depot/sharedRedist.ts`, `depotRust/verify.ts` (installLocation) and `validateNative.ts` (steamInstallApp). None is
   reached from a 90.1-25 caller any more.
 - **`valveClient` "rejects a symlink entry" and the two Humble gates** still fail as in 90.1-22; unchanged.
+
+## 90.1-26
+
+- **`iconGeometry.oracle.test.ts` fails on this Mac: every `icon_geometry` golden is missing.** The darwin-only suite
+  (`testUtils/shortcutsIconGeometry`, `/usr/bin/sips`) compares against
+  `src-tauri/crates/gamelib-shortcuts/tests/fixtures/golden/icon_geometry/`, which has never been committed (no
+  `icon_geometry` path in `git ls-files`). Phase 94's lane; nothing 90.1-26 touched reaches it.
+- **`getClient` on the session shim has no production caller.** Its last caller, `depot/plan.ts`, is deleted here. The
+  member and `createLiveLeaseClient` stay because the Phase 90 lease-table goldens (`session--two-leases-latest-wins`,
+  `session--no-lease-unknown`) replay through it in `sessionShim.test.ts`; the row is re-scheduled 90.1 -> 97 with the
+  session shim object (`lastCallerDeletedIn: '90.1-26'`). Deleting it means retiring those goldens' TS replay first.
+- **`steamsvcEnsureClientReady` (deletedBy 90.1) still exists with no caller** (90.1-22 left it, `usedBy: []`). Not this
+  plan's file; it and its RUST_STEAMSVC_ENSURE_CLIENT_READY shim want the same sweep before the phase closes.
+- **The rustInvoke channels of the four deleted steamlib shims stay registered** (`steamlib_resume`,
+  `steamlib_update_needs_pics`, `steamlib_update_observe`, `steamlib_update_set_estimate`): TS constants, zod and the
+  generated contract. Rust calls the owner in-process now; retiring the channels is a contract change like 90.1-27's.
+- **`.dependency-cruiser.cjs`'s `no-depot-parent-back-edge` rule names a directory that no longer exists** (its
+  synthetic test in `meta/__tests__/boundaryGates.test.ts` still passes). Harmless; drop it with the depot gates.
