@@ -1,0 +1,66 @@
+{
+  "family": "errors",
+  "case": "errors--classify-unsafe-path",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "path traversal rejected: ../../etc/passwd"
+      },
+      "result": {
+        "key": "steam.download.error.unsafePath",
+        "default": "The download contained an unsafe file path and was stopped.",
+        "params": null,
+        "rendered": "steam.download.error.unsafePath",
+        "action": "none",
+        "classifiedKey": "steam.download.error.unsafePath",
+        "message": "steam.download.error.unsafePath"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "string",
+        "text": "Traversal"
+      },
+      "result": {
+        "key": "steam.download.error.unsafePath",
+        "default": "The download contained an unsafe file path and was stopped.",
+        "params": null,
+        "rendered": "steam.download.error.unsafePath",
+        "action": "none",
+        "classifiedKey": "steam.download.error.unsafePath",
+        "message": "steam.download.error.unsafePath"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

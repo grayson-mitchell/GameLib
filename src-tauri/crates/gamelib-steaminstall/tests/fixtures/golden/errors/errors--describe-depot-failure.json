@@ -1,0 +1,229 @@
+{
+  "family": "errors",
+  "case": "errors--describe-depot-failure",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "string",
+        "text": "plain string failure"
+      },
+      "result": "plain string failure",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "value",
+        "value": 42
+      },
+      "result": "42",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "value",
+        "value": null
+      },
+      "result": "null",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "undefined"
+      },
+      "result": "undefined",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "error",
+        "message": "CDN 503"
+      },
+      "result": "CDN 503",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "error",
+        "message": ""
+      },
+      "result": "Error",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "error",
+        "message": "",
+        "props": {
+          "code": "unknown_container"
+        }
+      },
+      "result": "Error code=unknown_container",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101 (owner app 100): Blocked",
+        "props": {
+          "eresult": 40,
+          "code": "E40"
+        }
+      },
+      "result": "couldn't get decryption key for depot 101 (owner app 100): Blocked code=E40 eresult=40",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": {
+            "nested": true
+          },
+          "eresult": [
+            40
+          ]
+        }
+      },
+      "result": "x",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "object",
+        "value": {
+          "message": "not an Error",
+          "eresult": 9
+        }
+      },
+      "result": "not an Error eresult=9",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "describeDepotFailure",
+      "input": {
+        "form": "object",
+        "value": {}
+      },
+      "result": "[non-Error value thrown]",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

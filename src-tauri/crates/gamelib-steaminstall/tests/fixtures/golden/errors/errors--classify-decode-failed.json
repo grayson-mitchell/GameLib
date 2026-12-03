@@ -1,0 +1,159 @@
+{
+  "family": "errors",
+  "case": "errors--classify-decode-failed",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "fetchChunk failed after 8 attempts: ECONNRESET",
+        "props": {
+          "code": "bad_footer_magic"
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.decodeFailed",
+        "default": "Downloaded game data could not be unpacked. This is not a network problem.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.decodeFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.decodeFailed",
+        "message": "gamelib:steam.download.error.decodeFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "fetchChunk failed after 8 attempts: ECONNRESET",
+        "props": {
+          "code": "unknown_container"
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.decodeFailed",
+        "default": "Downloaded game data could not be unpacked. This is not a network problem.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.decodeFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.decodeFailed",
+        "message": "gamelib:steam.download.error.decodeFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "fetchChunk failed after 8 attempts: ECONNRESET",
+        "props": {
+          "code": "sha1_mismatch"
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.decodeFailed",
+        "default": "Downloaded game data could not be unpacked. This is not a network problem.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.decodeFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.decodeFailed",
+        "message": "gamelib:steam.download.error.decodeFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "fetchChunk failed after 8 attempts: ECONNRESET",
+        "props": {
+          "code": "size_mismatch"
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.decodeFailed",
+        "default": "Downloaded game data could not be unpacked. This is not a network problem.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.decodeFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.decodeFailed",
+        "message": "gamelib:steam.download.error.decodeFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "fetchChunk failed after 8 attempts: ECONNRESET",
+        "props": {
+          "code": "decode_failed"
+        }
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.decodeFailed",
+        "default": "Downloaded game data could not be unpacked. This is not a network problem.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.decodeFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.decodeFailed",
+        "message": "gamelib:steam.download.error.decodeFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

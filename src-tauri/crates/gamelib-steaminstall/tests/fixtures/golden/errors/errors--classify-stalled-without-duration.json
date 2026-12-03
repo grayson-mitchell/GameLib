@@ -1,0 +1,46 @@
+{
+  "family": "errors",
+  "case": "errors--classify-stalled-without-duration",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "download stalled: no forward progress for 480000ms across the whole run — giving up with 3 file(s) unattempted",
+        "props": {
+          "isStall": true
+        }
+      },
+      "result": {
+        "key": "gamelib:box.error.install.stalled",
+        "default": "No download progress for {{count}} minutes — the install was stopped",
+        "params": {
+          "count": null,
+          "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+        },
+        "rendered": "gamelib:box.error.install.stalled",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.stalled",
+        "message": "gamelib:box.error.install.stalled"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

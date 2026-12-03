@@ -1,0 +1,43 @@
+{
+  "family": "errors",
+  "case": "errors--classify-depot-blocked-wins-over-network-text",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "ECONNRESET while fetching depot key",
+        "props": {
+          "eresult": 40
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotBlocked",
+        "default": "This depot appears to be blocked for your account or region right now. The game may still be installable directly through the Steam client.",
+        "params": null,
+        "rendered": "steam.download.error.depotBlocked",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotBlocked",
+        "message": "steam.download.error.depotBlocked (ECONNRESET while fetching depot key)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

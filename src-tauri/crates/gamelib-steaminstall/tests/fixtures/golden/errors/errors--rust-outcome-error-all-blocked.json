@@ -1,0 +1,88 @@
+{
+  "family": "errors",
+  "case": "errors--rust-outcome-error-all-blocked",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustOutcomeToDepotOutcome",
+      "input": {
+        "outcome": {
+          "jobId": "job-100",
+          "status": "error",
+          "failures": [
+            {
+              "file": null,
+              "kind": "manifest_unavailable",
+              "message": "every selected depot was skipped (Blocked)",
+              "code": null,
+              "eresult": 40,
+              "httpStatus": null,
+              "scope": null,
+              "msSinceProgress": null
+            }
+          ],
+          "allFilesVerified": false,
+          "allModesApplied": false,
+          "attemptedDepots": [],
+          "skippedDepots": [],
+          "acf": null,
+          "missing": null,
+          "files": null,
+          "stats": {
+            "bytesFetched": 0,
+            "chunksFetched": 0,
+            "containers": {
+              "vz": 0,
+              "vsza": 0,
+              "pk": 0
+            },
+            "machoExecApplied": 0,
+            "shebangExecApplied": 0,
+            "pathCollisions": 0,
+            "elapsedMs": 0
+          }
+        },
+        "skippedDepots": [
+          "101",
+          "102"
+        ]
+      },
+      "result": {
+        "outcome": {
+          "status": "error",
+          "error": "steam.download.error.depotBlocked (every selected depot was skipped (Blocked))",
+          "errorAction": "none",
+          "skippedDepots": [
+            "101",
+            "102"
+          ]
+        },
+        "copies": [
+          {
+            "key": "steam.download.error.depotBlocked",
+            "default": "This depot appears to be blocked for your account or region right now. The game may still be installable directly through the Steam client.",
+            "params": null,
+            "rendered": "steam.download.error.depotBlocked"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

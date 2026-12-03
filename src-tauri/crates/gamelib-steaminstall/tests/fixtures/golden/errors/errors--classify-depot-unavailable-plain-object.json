@@ -1,0 +1,70 @@
+{
+  "family": "errors",
+  "case": "errors--classify-depot-unavailable-plain-object",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "object",
+        "value": {
+          "eresult": 9
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable ([object Object])"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "object",
+        "value": {
+          "eresult": 40
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotBlocked",
+        "default": "This depot appears to be blocked for your account or region right now. The game may still be installable directly through the Steam client.",
+        "params": null,
+        "rendered": "steam.download.error.depotBlocked",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotBlocked",
+        "message": "steam.download.error.depotBlocked ([object Object])"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

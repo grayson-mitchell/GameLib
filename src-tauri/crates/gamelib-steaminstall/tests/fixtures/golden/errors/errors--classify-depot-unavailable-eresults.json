@@ -1,0 +1,188 @@
+{
+  "family": "errors",
+  "case": "errors--classify-depot-unavailable-eresults",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101: eresult 8",
+        "props": {
+          "eresult": 8
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (couldn't get decryption key for depot 101: eresult 8)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101: eresult 9",
+        "props": {
+          "eresult": 9
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (couldn't get decryption key for depot 101: eresult 9)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101: eresult 15",
+        "props": {
+          "eresult": 15
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (couldn't get decryption key for depot 101: eresult 15)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101: eresult 17",
+        "props": {
+          "eresult": 17
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (couldn't get decryption key for depot 101: eresult 17)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101: eresult 42",
+        "props": {
+          "eresult": 42
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (couldn't get decryption key for depot 101: eresult 42)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "couldn't get decryption key for depot 101: eresult 43",
+        "props": {
+          "eresult": 43
+        }
+      },
+      "result": {
+        "key": "steam.download.error.depotUnavailable",
+        "default": "This game's content isn't available to download right now.",
+        "params": null,
+        "rendered": "steam.download.error.depotUnavailable",
+        "action": "none",
+        "classifiedKey": "steam.download.error.depotUnavailable",
+        "message": "steam.download.error.depotUnavailable (couldn't get decryption key for depot 101: eresult 43)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

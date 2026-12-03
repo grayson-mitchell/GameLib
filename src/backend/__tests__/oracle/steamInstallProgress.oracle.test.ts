@@ -46,7 +46,7 @@ const MODE = steamInstallGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const PROGRESS_FLOOR = 1
+export const PROGRESS_FLOOR = 12
 
 const FAMILY = 'progress'
 
@@ -142,6 +142,181 @@ const CASES: ProgressCase[] = [
       }),
       // The final event: every byte done.
       at(2000, progress(TOTAL, TOTAL + 65536, TOTAL, 2000))
+    ]
+  },
+
+  // The update run (Phase 74 D-10, WR-07): the planning context, cleared to a plain `updating` on
+  // `planned`, transfer progress (still `installing`), then the committing context.
+  {
+    id: 'progress--update-sequence',
+    tag: 'update-badge',
+    appName: '100',
+    opts: { update: true },
+    events: [
+      at(0, { kind: 'stage', stage: 'delta_planning' }),
+      at(50, planned(64 * MIB)),
+      at(100, progress(0, 0, 64 * MIB, 50)),
+      at(700, progress(16 * MIB, 8 * MIB, 64 * MIB, 650)),
+      at(1500, progress(64 * MIB, 20 * MIB, 64 * MIB, 1450)),
+      at(1600, { kind: 'stage', stage: 'delta_committing' })
+    ]
+  },
+
+  // The repair run (quick 261120-p2j, bridge Verify): `repairing` on `planned` and on every
+  // progress payload, never `installing` or `updating`.
+  {
+    id: 'progress--repair-sequence',
+    tag: 'none',
+    appName: '730',
+    opts: { repair: true },
+    events: [
+      at(0, planned(10 * MIB)),
+      at(10, progress(0, 0, 10 * MIB, 0)),
+      at(400, progress(5 * MIB, 0, 10 * MIB, 390)),
+      at(900, progress(10 * MIB, 1 * MIB, 10 * MIB, 890))
+    ]
+  },
+
+  // `repair` wins over `update` when a caller passes both.
+  {
+    id: 'progress--repair-wins-over-update',
+    tag: 'none',
+    appName: '100',
+    opts: { update: true, repair: true },
+    events: [
+      at(0, planned(10 * MIB)),
+      at(0, progress(1 * MIB, 1 * MIB, 10 * MIB, 0)),
+      at(300, { kind: 'stage', stage: 'delta_planning' })
+    ]
+  },
+
+  // No timers in the bridge: the Rust heartbeat re-sends unchanged counters, and the payload goes
+  // out again once the time throttle has passed, with both speeds at 0.
+  {
+    id: 'progress--unchanged-counter-resend',
+    tag: 'refresh-during-install',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, planned(TOTAL)),
+      at(0, progress(10 * MIB, 10 * MIB, TOTAL, 0)),
+      at(200, progress(10 * MIB, 10 * MIB, TOTAL, 200)),
+      at(499, progress(10 * MIB, 10 * MIB, TOTAL, 499)),
+      at(500, progress(10 * MIB, 10 * MIB, TOTAL, 500)),
+      at(1100, progress(10 * MIB, 10 * MIB, TOTAL, 1100)),
+      at(1150, progress(10 * MIB, 10 * MIB, TOTAL, 1150))
+    ]
+  },
+
+  // `percent` is capped at 100 when done passes the total, and the ETA is empty with nothing left.
+  {
+    id: 'progress--percent-cap',
+    tag: 'none',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, planned(100 * MIB)),
+      at(0, progress(0, 0, 0, 0)),
+      at(600, progress(99 * MIB, 99 * MIB, 0, 600)),
+      at(1200, progress(120 * MIB, 121 * MIB, 0, 1200))
+    ]
+  },
+
+  // The rolling rate and the ETA over a varied byte stream: a fast window, a slow one, a window
+  // with no network bytes (disk only), a percent-forced emit 20 ms after the last one (under the
+  // 50 ms rate window, so both speeds are reused), and a stall.
+  {
+    id: 'progress--rate-and-eta-varied',
+    tag: 'refresh-during-install',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, planned(1000 * MIB)),
+      at(0, progress(0, 0, 1000 * MIB, 0)),
+      at(1000, progress(50 * MIB, 52 * MIB, 1000 * MIB, 1000)),
+      at(3000, progress(60 * MIB, 62 * MIB, 1000 * MIB, 3000)),
+      at(3600, progress(70 * MIB, 62 * MIB, 1000 * MIB, 3600)),
+      at(3620, progress(90 * MIB, 63 * MIB, 1000 * MIB, 3620)),
+      at(4500, progress(90 * MIB, 63 * MIB, 1000 * MIB, 4500)),
+      at(5000, progress(91 * MIB, 64 * MIB, 1000 * MIB, 5000)),
+      at(65000, progress(95 * MIB, 68 * MIB, 1000 * MIB, 65000))
+    ]
+  },
+
+  // A long, slow download: the ETA crosses an hour (`HH:MM:SS`).
+  {
+    id: 'progress--eta-over-an-hour',
+    tag: 'none',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, planned(50000 * MIB)),
+      at(0, progress(0, 0, 50000 * MIB, 0)),
+      at(10000, progress(40 * MIB, 40 * MIB, 50000 * MIB, 10000)),
+      at(20000, progress(85 * MIB, 85 * MIB, 50000 * MIB, 20000))
+    ]
+  },
+
+  // No total at all (no `planned`, progress totals 0): percent 0, no percent throttle, only time.
+  {
+    id: 'progress--zero-total',
+    tag: 'none',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, progress(0, 0, 0, 0)),
+      at(100, progress(5 * MIB, 5 * MIB, 0, 100)),
+      at(600, progress(6 * MIB, 6 * MIB, 0, 600))
+    ]
+  },
+
+  // A progress event's own non-zero total replaces the planned one; a zero keeps the last.
+  {
+    id: 'progress--progress-total-overrides-planned',
+    tag: 'none',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, planned(100 * MIB)),
+      at(0, progress(10 * MIB, 10 * MIB, 0, 0)),
+      at(600, progress(20 * MIB, 20 * MIB, 50 * MIB, 600)),
+      at(1200, progress(30 * MIB, 30 * MIB, 0, 1200))
+    ]
+  },
+
+  // Two progress events in the first event's millisecond both go out (`t === tStart` bypasses
+  // the throttle), and bytes that go backwards give a 0 rate, never a negative one.
+  {
+    id: 'progress--first-ms-and-bytes-backwards',
+    tag: 'none',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, planned(TOTAL)),
+      at(0, progress(1 * MIB, 1 * MIB, TOTAL, 0)),
+      at(0, progress(1 * MIB + 10, 1 * MIB + 10, TOTAL, 0)),
+      at(600, progress(30 * MIB, 30 * MIB, TOTAL, 600)),
+      at(1200, progress(2 * MIB, 2 * MIB, TOTAL, 1200))
+    ]
+  },
+
+  // The log-only events: a warning seen once (no `(xN)`), and a host summary with fewer than three
+  // hosts and a failure tie (the sort is stable, so the input order breaks the tie).
+  {
+    id: 'progress--log-only-events',
+    tag: 'none',
+    appName: '100',
+    opts: {},
+    events: [
+      at(0, { kind: 'warning', message: 'manifest retry', count: 1 }),
+      at(10, {
+        kind: 'hostSummary',
+        hosts: [
+          { host: 'b', bytes: 10, chunks: 2, failures: 1 },
+          { host: 'a', bytes: 20, chunks: 4, failures: 1 }
+        ]
+      }),
+      at(20, { kind: 'hostSummary', hosts: [] })
     ]
   }
 ]
