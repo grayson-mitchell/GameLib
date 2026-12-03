@@ -1,0 +1,34 @@
+{
+  "family": "install_location",
+  "case": "install_location--acf-installdir-blank",
+  "tag": "crash-boot-reconcile",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"  \"\n\t\"buildid\"\t\t\"8812345\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "readAcfInstalldir",
+      "input": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "appId": "440"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

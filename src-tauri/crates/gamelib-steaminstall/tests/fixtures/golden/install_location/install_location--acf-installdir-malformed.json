@@ -1,0 +1,52 @@
+{
+  "family": "install_location",
+  "case": "install_location--acf-installdir-malformed",
+  "tag": "crash-boot-reconcile",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_440.acf": "\"NotAppState\"\n{\n\t\"installdir\"\t\t\"Team Fortress 2\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "readAcfInstalldir",
+      "input": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "appId": "440"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readAcfInstalldir",
+      "input": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "appId": "441"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
