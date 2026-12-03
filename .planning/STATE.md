@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-22-PLAN.md
-last_updated: "2026-12-03T18:52:00.936Z"
+stopped_at: Completed 90.1-23-PLAN.md
+last_updated: "2026-12-03T19:18:51.707Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 37649f1650cfe5d2f52273cee50e832937ca3c80
+state_head: 0790c728889bc7172faee23b6096db79cb691f14
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 23 of 28
+Plan: 24 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -661,6 +661,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P20 | 16min | 3 tasks | 17 files |
 | Phase 90.1 P21 | 13min | 3 tasks | 5 files |
 | Phase 90.1 P22 | 31min | 3 tasks | 31 files |
+| Phase 90.1 P23 | 24min | 3 tasks | 29 files |
 
 ## Accumulated Context
 
@@ -1558,6 +1559,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-22: installFlight.ts keeps the TS in-flight join and abort registration in front of steaminstall_install; the abort sends steaminstall_cancel fire-and-forget and the caller's tail runs inside the joined promise
 - [Phase 90.1]: 90.1-22: installRouteShell.ts (deletedBy 90.2) is install() lifted verbatim plus the adoption tail; resume, prescreen, hand-off and the tail's InstallApp go through the steaminstall shims
 - [Phase 90.1]: 90.1-22: routing specs needing module-mocked host flags stay in games.test.ts, re-scripted onto a channel-level steaminstall double (a new test file may not add jest.mock)
+- [Phase 90.1]: 90.1-23: the bridge ops (update, verify, shared redist, original restore) reach Rust through the steaminstall shims; each keeps its TS abort registration, whose listener sends steaminstall_cancel fire-and-forget
+- [Phase 90.1]: 90.1-23: relocated helpers keep one definition: updateDetection.ts re-exports getLastKnownSteamUpdateState (survivor row, deletedBy 98 for autoUpdateAttempts.ts) and installLocation.ts re-exports the sync installdir twin now in installdirShape.ts, until 90.1-26 deletes them
+- [Phase 90.1]: 90.1-23: the shared-redist lock moved to bridge/ byte-identical (D-09) and wraps steaminstall_shared_redist on the TS index key; steaminstallCancel is deletedBy 97 (originalRestore.ts sends it)
 
 ### Pending Todos
 
@@ -1919,8 +1923,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T18:51:53.498Z
-Stopped at: Completed 90.1-22-PLAN.md
+Last session: 2026-12-03T19:18:44.124Z
+Stopped at: Completed 90.1-23-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
