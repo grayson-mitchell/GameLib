@@ -1,0 +1,98 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--collect-branch-depot-list-incomplete",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "collectBranchDepotList",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "10": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000010",
+                  "size": 1
+                }
+              }
+            }
+          },
+          "extended": {
+            "listofdlc": "200,300"
+          }
+        },
+        "dlcInfos": {
+          "200": {
+            "depots": {
+              "20": {
+                "manifests": {
+                  "public": {
+                    "gid": "9000000000000000020",
+                    "size": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "branch": "public"
+      },
+      "result": {
+        "branchDepotIds": [
+          "10",
+          "20"
+        ],
+        "fetchedDlcAppIds": [
+          "200"
+        ],
+        "branchDepotListComplete": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "collectBranchDepotList",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "branches": {
+              "public": {}
+            }
+          }
+        },
+        "dlcInfos": {},
+        "branch": "public"
+      },
+      "result": {
+        "branchDepotIds": [],
+        "fetchedDlcAppIds": [],
+        "branchDepotListComplete": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

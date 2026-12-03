@@ -1,0 +1,34 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--beta-key-absent-is-public",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolveUserBetaKey",
+      "input": {
+        "appId": "333300",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "steamRoot": "<HOME>/Library/Application Support/Steam",
+        "steamId64": "76561197995867096"
+      },
+      "result": "public",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

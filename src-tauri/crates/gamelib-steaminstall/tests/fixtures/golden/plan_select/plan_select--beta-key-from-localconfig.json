@@ -1,0 +1,55 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--beta-key-from-localconfig",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_333300.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"333300\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"InstalledDepots\"\n\t{\n\t}\n\t\"UserConfig\"\n\t{\n\t\t\"language\"\t\t\"english\"\n\t}\n}\n",
+      "Library/Application Support/Steam/userdata/35601368/config/localconfig.vdf": "\"UserLocalConfigStore\"\n{\n\t\"UserAppConfig\"\n\t{\n\t\t\"333300\"\t\t\"0055736572436f6e66696700016c616e677561676500656e676c6973680001426574614b65790066726f6d2d6c6f63616c000808\"\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveUserBetaKey",
+      "input": {
+        "appId": "333300",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "steamRoot": "<HOME>/Library/Application Support/Steam",
+        "steamId64": "76561197995867096"
+      },
+      "result": "from-local",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveUserBetaKey",
+      "input": {
+        "appId": "333300",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "public",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
