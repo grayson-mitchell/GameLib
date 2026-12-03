@@ -110,6 +110,18 @@ export async function steamlibUpdateInvalidate(
   return callAndApplyUpdate(deps, RUST_STEAMLIB_UPDATE_INVALIDATE, [{ appId }])
 }
 
+/**
+ * The state Rust holds for `appId`, read from the mirror it answers into (D-31: the badge's pull reads this).
+ * Relocated verbatim from `updateDetection.ts` (90.1-23, S6), which re-exports it for its remaining importers until
+ * that file is deleted; a mirror read, not a shim, scheduled with its last TS caller in `steamLibShimSchedule.test.ts`.
+ */
+export function getLastKnownSteamUpdateState(
+  deps: SteamLibraryStateDeps,
+  appId: string
+): SteamUpdateState | undefined {
+  return deps.steamSession.libraryState.library.updateState(appId)
+}
+
 /** Attaches a computed size estimate to the app's update state; an app with no state keeps none. */
 export async function steamlibUpdateSetEstimate(
   deps: ShimDeps,

@@ -133,10 +133,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallCancel',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_CANCEL',
-    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last",
+    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last; updateBridge.ts's abort listener sends it for the bridge update's estimate and delta job (90.1-23, 95)",
     usedBy: [
       `${STEAM_DIR}/installFlight.ts`,
-      `${STEAM_DIR}/gameInstallBridge.ts`
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/updateBridge.ts`
     ],
     deletedBy: 95
   },
@@ -449,7 +450,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseDepotOutcome',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts and verifyBridge.ts (95) read it',
-    wiredIn: '90.1-23',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
     deletedBy: 95
   },
   {
@@ -481,7 +482,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseEstimateReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts (95) reads it',
-    wiredIn: '90.1-23',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
     deletedBy: 95
   },
   {
@@ -489,7 +490,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseBridgeUpdateContext',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts and verifyBridge.ts (95) read it',
-    wiredIn: '90.1-23',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
     deletedBy: 95
   },
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session

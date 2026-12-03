@@ -293,10 +293,25 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'apply-shim',
     helper: 'callAndApplyUpdate',
     channel: 'RUST_STEAMLIB_UPDATE_INVALIDATE',
-    usedBy: [UPDATE_DETECTION],
+    // 90.1-23: `updateBridge.ts` calls the shim directly (its `invalidateSteamUpdateState` was this call and a logged swallow,
+    // which the bridge keeps inline); `updateDetection.ts` still calls it until the file is deleted.
+    usedBy: [
+      UPDATE_DETECTION,
+      'src/backend/storeManagers/steam/updateBridge.ts'
+    ],
     // 90.1-03 (D-07, S6): 90.1 -> 95. `updateBridge.ts` (bridge update, 95) calls `invalidateSteamUpdateState`, which
     // 90.1-23 rewires onto this shim when `updateDetection.ts` is deleted, so the bridge update is its last TS caller.
     deletedBy: 95
+  },
+  // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (which re-exports it until it is deleted).
+  // Its callers are `updateBridge.ts` (bridge update, 95) and `autoUpdateAttempts.ts` (S4, read by `library/index.ts`,
+  // 98), so it is deleted with the later one (D-07): 98, not the 95 the plan named for the bridge caller alone.
+  {
+    name: 'getLastKnownSteamUpdateState',
+    file: UPDATE_SHIMS,
+    shape: 'survivor',
+    why: 'a mirror read of the update state Rust holds; the bridge update (95) and the auto-update marker (98) read it',
+    deletedBy: 98
   },
   {
     name: 'steamlibUpdateSetEstimate',

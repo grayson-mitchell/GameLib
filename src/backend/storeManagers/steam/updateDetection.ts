@@ -42,7 +42,6 @@ import {
   type AcfUpdateFields
 } from './library/acfUpdateState'
 
-export const STEAM_UPDATE_PICS_TTL_MS = 600_000
 export const STEAM_UPDATE_REFRESH_TIMEOUT_MS = 20_000
 export const STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS = 3_000
 
@@ -64,13 +63,9 @@ interface Candidate {
 
 type PicsBuilds = Map<string, unknown>
 
-/** The state Rust holds for `appId`, read from the mirror it answers into (D-31: the badge's pull reads this). */
-export function getLastKnownSteamUpdateState(
-  deps: SteamLibraryStateDeps,
-  appId: string
-): SteamUpdateState | undefined {
-  return deps.steamSession.libraryState.library.updateState(appId)
-}
+// 90.1-23 (S6): relocated into the mirror (`mirror/updateShims.ts`); re-exported for this file's remaining importers
+// (`updateInfo.ts`, `autoUpdateAttempts.ts` and the specs that module-mock this file) until this file is deleted.
+export { getLastKnownSteamUpdateState } from './mirror/updateShims'
 
 /**
  * Forgets the owner's state for `appId`, awaited so the mirror no longer holds it when this resolves. A failure is
