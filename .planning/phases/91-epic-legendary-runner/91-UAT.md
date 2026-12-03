@@ -1,9 +1,9 @@
 ---
-status: partial
+status: diagnosed
 phase: 91-epic-legendary-runner
 source: [91-VERIFICATION.md]
 started: 2026-12-03T04:10:00Z
-updated: 2026-12-03T05:18:49.472Z
+updated: 2026-12-03T05:24:56Z
 ---
 
 ## Current Test
@@ -54,7 +54,25 @@ blocked: 2
   reason: "User reported: CI run 47034003952 red on all three legs — 1 lib test on macOS/Linux (progress.rs:389 regex assertion), 9 targets / 26 tests on Windows (path separator in move Done, stub-start timeouts, golden_move, shortcuts golden_windows)"
   severity: major
   test: 3
-  root_cause: ""
-  artifacts: []
-  missing: []
-  debug_session: ""
+  root_cause: "Four independent causes. G1 (all OSes): progress.rs:389 asserts Regex::new(r\"\\d\").is_err(), true only when gamelib-legendary builds alone; CI's single multi -p cargo test unifies regex features, and gamelib-humble/gamelib-shortcuts enable unicode-gencat, which admits \\d (verified locally: -p gamelib-legendary passes, adding -p gamelib-humble fails at 389:9). G2 (Windows, 9 tests): move_install destination_of joins with Path::join, so the host separator gives /new\\app; goldens and unit tests were recorded with POSIX /. G3 (Windows, 15 tests): stub rigs pin EnginePlatform::Linux, so call_runner spawns relative ./gamelib-legendary-stub.exe with current_dir set; Windows CreateProcessW resolves a relative program against the parent cwd, not current_dir, so the stub never spawns (os error 2). G4 (Windows, 1 test): gamelib-shortcuts golden_windows PowerShell 30 s timeout is a pre-existing runner flake (same failure on main run 46124286666; no phase-91 change reaches that crate)."
+  artifacts:
+    - path: "src-tauri/crates/gamelib-legendary/src/parse/progress.rs"
+      issue: "G1: regex-negative test (387-392) asserts a guarantee feature unification breaks"
+    - path: "src-tauri/crates/gamelib-legendary/Cargo.toml"
+      issue: "G1: comment (35-39) claims the build enforces no class shorthands"
+    - path: "src-tauri/crates/gamelib-launch/src/move_install.rs"
+      issue: "G2: destination_of (161-168) joins with the host separator, not the target platform's"
+    - path: "src-tauri/crates/gamelib-legendary/tests/golden_move.rs"
+      issue: "G2: robocopy (move--windows--*) expectations written in POSIX form"
+    - path: "src-tauri/crates/gamelib-proc/src/spec.rs"
+      issue: "G3: relative program + current_dir not resolved before Command::new on Windows (310-317)"
+    - path: "src-tauri/crates/gamelib-launch/src/runner/call_runner.rs"
+      issue: "G3: non-Windows branch (776-779) emits ./bin with dir set; Run::execute spawns it as-is"
+    - path: "src-tauri/crates/gamelib-shortcuts/src/windows/lnk.rs"
+      issue: "G4 (pre-existing, not phase 91): 30 s WRITE_SHORTCUT_TIMEOUT tight against 18-25 s CI runs"
+  missing:
+    - "G1: drop the \\d assertion or replace it with a source scan of the pattern literals; correct the Cargo.toml and progress.rs comments"
+    - "G2: join for the target platform (join_path(false) in move_on_unix, join_path(true) in move_on_windows, platform-aware basename); update the robocopy unit test and move--windows--* golden expectations to win32 form"
+    - "G3: at spawn time, resolve a relative program containing a separator against current_dir (Windows) before Command::new, keeping the ./bin text the runner goldens pin; do not switch the rigs to the host platform"
+    - "G4: rerun the job; optionally file a todo to widen the real-PowerShell test's headroom (outside phase 91)"
+  debug_session: ".planning/debug/phase-91-rust-test-ci-red-three-os.md"
