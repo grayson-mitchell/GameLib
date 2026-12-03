@@ -24,10 +24,13 @@ use crate::install::start_install_poll;
 use crate::location::resolve_steam_library_root;
 use crate::ports::InstallCtx;
 use crate::select::js;
-use crate::update::{read_acf_update_state, AcfSource, UpdateSettings};
+use crate::update::{invalidate_update_state, read_acf_update_state, AcfSource, UpdateSettings};
 
 /// What an update payload that does not decode answers.
 pub const INVALID_ARGS: &str = "invalid-args";
+
+/// StateFlags bit 4: "fully installed".
+const STATE_FLAG_FULLY_INSTALLED: i64 = 0x4;
 
 /// The `updateRegisteredSteamGame` op's input. `experimental_install_app` is the
 /// `steamExperimentalInstallApp` setting the shell read.
@@ -153,6 +156,27 @@ pub fn update_registered_game(
     let pics_says_newer = known_target.is_some() && known_target.as_deref() != buildid;
     let acf_pending = acf.as_ref().is_some_and(is_acf_update_pending);
 
+    if let Some(fields) = &acf {
+        let fully_installed =
+            js::to_number(fields.get("stateFlags")) as i64 & STATE_FLAG_FULLY_INSTALLED != 0;
+        if !acf_pending && fully_installed && !pics_says_newer {
+            log::info!(
+                "SteamGame: appId {app_id} is already current (build {}); nothing to hand to Steam",
+                buildid.unwrap_or_default()
+            );
+            // A refusal is logged by `update.rs`; the game is current either way.
+            let _ = invalidate_update_state(ctx, app_id);
+            return json!({ "status": "done" });
+        }
+        if !acf_pending && pics_says_newer {
+            log::info!(
+                "SteamGame: appId {app_id} ACF says current (build {}) but Steam has build {}; handing the update to Steam",
+                buildid.unwrap_or_default(),
+                known_target.as_deref().unwrap_or_default()
+            );
+        }
+    }
+
     let from_build = buildid.unwrap_or_default().to_string();
     // UAT 19: with Steam closed the ACF's TargetBuildID equals buildid until Steam itself sees the
     // update, so on the ACF-says-current path the PICS target is the only real one. WR-02: a target
@@ -174,13 +198,38 @@ pub fn update_registered_game(
 
     if args.experimental_install_app {
         let library = resolve_steam_library_root(&settings.default_steam_path, None);
-        if let InstallAppOutcome::Ok { .. } = request_install_app(ctx, app_id, library.as_deref()) {
-            log::info!("SteamGame: Steam is updating appId {app_id} via InstallApp");
-            return handed_off(start_update_poll(ctx, settings, app_id, &awaiting));
+        match request_install_app(ctx, app_id, library.as_deref()) {
+            InstallAppOutcome::Ok { .. } => {
+                log::info!("SteamGame: Steam is updating appId {app_id} via InstallApp");
+                return handed_off(start_update_poll(ctx, settings, app_id, &awaiting));
+            }
+            InstallAppOutcome::Error { code } => {
+                log::error!(
+                    "SteamGame: Steam refused InstallApp update for appId {app_id} (EAppUpdateError {code})"
+                );
+                return error_result(format!(
+                    "Steam refused the update of {app_id} (EAppUpdateError {code})"
+                ));
+            }
+            InstallAppOutcome::Unavailable { reason } => {
+                log::info!(
+                    "SteamGame: InstallApp unavailable for appId {app_id} ({reason}); handing the update off to the Steam client"
+                );
+                // UAT 19 minor: Steam was closed, so the poll retries InstallApp once it is up.
+                let mut retry = json!({ "attempts": 0 });
+                if let Some(library) = library {
+                    retry["libraryPath"] = json!(library);
+                }
+                awaiting["installAppRetry"] = retry;
+            }
         }
     }
 
     log::info!("SteamGame: delegating update for appId {app_id} via {url}");
-    let _ = ctx.opener.open(&url);
+    if ctx.opener.open(&url).is_err() {
+        // No poll: the TS rejected here, before any poll started (no Steam is behind the update).
+        log::warn!("SteamGame: the steam:// link for the update of appId {app_id} did not open");
+        return error_result(format!("Could not hand the update of {app_id} to Steam"));
+    }
     handed_off(start_update_poll(ctx, settings, app_id, &awaiting))
 }

@@ -159,6 +159,22 @@ fn the_pics_newer_installapp_ok_case_does_what_the_typescript_did() {
 }
 
 #[test]
+fn every_update_native_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family("update_native").expect("golden/update_native loads");
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        assert_eq!(case.family(), "update_native");
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(compared > 0, "no case ran");
+    assert_eq!(compared, manifest.count, "every manifest case ran");
+    report("update_native", compared, manifest.floor);
+}
+
+#[test]
 fn a_malformed_update_payload_does_not_decode() {
     assert!(UpdateNativeArgs::decode(&json!({ "appId": "730" })).is_ok());
     for bad in [
