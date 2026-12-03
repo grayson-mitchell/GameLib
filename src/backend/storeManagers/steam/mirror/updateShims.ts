@@ -11,7 +11,7 @@ import {
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
-import type { SteamUpdateEstimate, SteamUpdateState } from '../updateDetection'
+import type { SteamUpdateEstimate, SteamUpdateState } from './updateTypes'
 
 /**
  * The typed async shims over the owner's update-state cache (`gamelib-steamlib` `updates.rs`, Phase 89, D-03 group 3,

@@ -7,7 +7,7 @@ import { RUST_STEAMLIB_SNAPSHOT } from 'common/types/sidecarTransport'
 import { logInfo, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
-import type { SteamUpdateState } from '../updateDetection'
+import type { SteamUpdateState } from './updateTypes'
 
 /**
  * The sidecar's Steam library is a read-only mirror of Rust's owner (`gamelib-steamlib`, Phase 89, D-01, D-02).

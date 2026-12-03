@@ -26,9 +26,9 @@ import {
   detectSteamUpdates,
   getLastKnownSteamUpdateState,
   STEAM_UPDATE_REFRESH_TIMEOUT_MS,
-  type SteamUpdateDeps,
-  type SteamUpdateState
+  type SteamUpdateDeps
 } from './updateDetection'
+import type { SteamUpdateState } from './mirror/updateTypes'
 
 export async function getSteamUpdateInfo(
   deps: ManagerDeps,

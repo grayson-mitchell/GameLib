@@ -9,10 +9,8 @@
  */
 import { logInfo, LogPrefix } from 'backend/logger'
 import type { ManagerDeps, SteamLibraryStateDeps } from 'backend/services/types'
-import {
-  getLastKnownSteamUpdateState,
-  type SteamUpdateState
-} from './updateDetection'
+import { getLastKnownSteamUpdateState } from './updateDetection'
+import type { SteamUpdateState } from './mirror/updateTypes'
 
 /** Recorded when the attempt had no known target build; matches any target until cleared. */
 const AUTO_UPDATE_ANY_BUILD = '*'

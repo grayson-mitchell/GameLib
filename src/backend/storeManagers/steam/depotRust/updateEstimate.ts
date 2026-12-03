@@ -21,10 +21,8 @@ import { readAcfInstalledDepots } from '../acfInstalledDepots'
 import { findBridgeInstallBottle } from '../bridgeBottle'
 import { getBottleSteamappsDir } from '../bottle'
 import type SteamGame from '../games'
-import {
-  recordSteamUpdateEstimate,
-  type SteamUpdateEstimate
-} from '../updateDetection'
+import { recordSteamUpdateEstimate } from '../updateDetection'
+import type { SteamUpdateEstimate } from '../mirror/updateTypes'
 import { requestCodeRefresher } from './install'
 import type { RustDeltaEstimate } from './types'
 import { toRustDepotRefs, toRustHosts } from './jobBuilder'

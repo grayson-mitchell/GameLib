@@ -13,7 +13,7 @@ import {
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import * as logger from 'backend/logger'
 import { createSteamLibraryState } from '../../state'
-import type { SteamUpdateState } from '../../updateDetection'
+import type { SteamUpdateState } from '../updateTypes'
 import {
   steamlibUpdateInvalidate,
   steamlibUpdateNeedsPics,

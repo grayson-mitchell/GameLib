@@ -30,9 +30,9 @@ import {
   getLastKnownSteamUpdateState,
   invalidateSteamUpdateState,
   recordSteamUpdateEstimate,
-  type SteamUpdateDeps,
-  type SteamUpdateState
+  type SteamUpdateDeps
 } from '../updateDetection'
+import type { SteamUpdateState } from '../mirror/updateTypes'
 import type { SteamUpdateObservation } from '../mirror/updateShims'
 import { fsBackedSteamFiles } from '../localFiles/__tests__/fixtures/stubRustSteamFiles'
 import { findBridgeInstallBottle } from '../bridgeBottle'

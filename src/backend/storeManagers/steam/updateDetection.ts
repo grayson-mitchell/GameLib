@@ -31,43 +31,16 @@ import {
   steamlibUpdateSetEstimate,
   type SteamUpdateObservation
 } from './mirror/updateShims'
+import type {
+  SteamUpdateKind,
+  SteamUpdateEstimate,
+  SteamUpdateState
+} from './mirror/updateTypes'
 import {
   readAcfUpdateFieldsFromDir,
   readAcfUpdateState,
   type AcfUpdateFields
 } from './library/acfUpdateState'
-
-export type SteamUpdateKind = 'bridge' | 'registered'
-export type SteamUpdateStateValue = 'stale' | 'current' | 'unknown'
-
-export interface SteamUpdateEstimate {
-  targetBuild: string
-  downloadBytes: number
-  peakBytes: number
-  oldManifestAvailable: boolean
-  computedAt: number
-}
-
-export interface SteamUpdateState {
-  appId: string
-  kind: SteamUpdateKind
-  state: SteamUpdateStateValue
-  installedBuild: string
-  targetBuild?: string
-  branch: string
-  reason?:
-    | 'branch-unresolved'
-    | 'pics-timeout'
-    | 'pics-failed'
-    | 'acf-unreadable'
-  checkedAt: number
-  pending?: {
-    bytesToDownload: number
-    bytesDownloaded: number
-    scheduledAutoUpdate: number
-  }
-  estimate?: SteamUpdateEstimate
-}
 
 export const STEAM_UPDATE_PICS_TTL_MS = 600_000
 export const STEAM_UPDATE_REFRESH_TIMEOUT_MS = 20_000

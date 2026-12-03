@@ -32,9 +32,9 @@ import {
 import {
   getLastKnownSteamUpdateState,
   invalidateSteamUpdateState,
-  STEAM_UPDATE_PICS_TTL_MS,
-  type SteamUpdateEstimate
+  STEAM_UPDATE_PICS_TTL_MS
 } from './updateDetection'
+import type { SteamUpdateEstimate } from './mirror/updateTypes'
 
 /** True while the bridge game's bottle runs it or a bridge launch is in flight (one source for update and verify). */
 export function isBridgeGameRunning(steamGame: SteamGame): boolean {
