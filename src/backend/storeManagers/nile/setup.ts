@@ -19,7 +19,7 @@ import {
   launchSettingsFor,
   runLaunchEngineStep
 } from 'backend/launchEngineStep'
-import { postInstallPowerShellArgs } from './windowsPostInstall'
+import { runPostInstallActions } from './windowsPostInstall'
 
 type NileSetupDeps = StatusUpdateDeps &
   RustInvokeDeps &
@@ -44,17 +44,28 @@ type NileSetupDeps = StatusUpdateDeps &
   > & { stores: Pick<ManagerDeps['stores'], 'kvs'> }
 
 /**
+ * What a setup run left unfinished (quick 261203-nwx). `blockingFailures` counts the Windows
+ * post-install programs that did not start or reported an error; install() withdraws the game when
+ * it is above 0. Every path that runs no Windows program resolves 0.
+ */
+export interface NileSetupResult {
+  blockingFailures: number
+}
+
+const NO_FAILURES: NileSetupResult = Object.freeze({ blockingFailures: 0 })
+
+/**
  * Handles installing dependencies for games that include PostInstall scripts
  */
 export default async function setup(
   deps: NileSetupDeps,
   appName: string,
   installedPath?: string
-): Promise<void> {
+): Promise<NileSetupResult> {
   const gameInfo = deps.libraryManagers.nile.getGameInfo(appName)
   if (!gameInfo) {
     logError([`Could not find game info for ${appName}. Skipping setup`])
-    return
+    return NO_FAILURES
   }
 
   const basePath = installedPath ?? gameInfo?.install.install_path
@@ -64,7 +75,7 @@ export default async function setup(
         gameInfo?.title ?? appName
       }. Skipping setup`
     ])
-    return
+    return NO_FAILURES
   }
 
   const fuel = deps.libraryManagers.nile.fetchFuelJSON(appName, basePath)
@@ -77,7 +88,7 @@ export default async function setup(
       ],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
 
   if (!fuel.PostInstall.length) {
@@ -85,7 +96,7 @@ export default async function setup(
       ['No PostInstall instructions for', gameInfo?.title ?? appName],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
 
   logWarning(
@@ -124,7 +135,7 @@ export default async function setup(
       ],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
   if (step.kind === 'use') {
     try {
@@ -154,7 +165,7 @@ export default async function setup(
       ['Was not possible to run setup using', stored.wineVersion.name],
       LogPrefix.Nile
     )
-    return
+    return NO_FAILURES
   }
   return runNileSetup(deps, appName, basePath, fuel.PostInstall, stored)
 }
@@ -165,7 +176,7 @@ async function runNileSetup(
   basePath: string,
   postInstall: FuelSchema['PostInstall'],
   gameSettings: GameSettings
-): Promise<void> {
+): Promise<NileSetupResult> {
   // Make sure prefix is initialized correctly
   if (!isWindows) await deps.launcher.verifyWinePrefix(gameSettings)
 
@@ -178,22 +189,15 @@ async function runNileSetup(
     context: 'AMAZON'
   })
 
+  // Windows: each program is waited for and judged by its exit code (quick 261203-nwx).
+  if (isWindows) {
+    const { failed } = await runPostInstallActions(deps, postInstall, basePath)
+    return { blockingFailures: failed.length }
+  }
+
   // Actual setup logic
   for (const action of postInstall) {
     const exeArguments = action.Args ?? []
-
-    if (isWindows) {
-      const command = postInstallPowerShellArgs(
-        action.Command,
-        exeArguments,
-        basePath
-      )
-      logInfo(['Setup: Executing', command.join(' ')], LogPrefix.Nile)
-      await deps.spawnAsync('powershell', command, {
-        cwd: basePath
-      })
-      continue
-    }
 
     logInfo(
       ['Setup: Executing', [action.Command, ...exeArguments].join(' ')],
@@ -209,4 +213,5 @@ async function runNileSetup(
       startFolder: basePath
     })
   }
+  return NO_FAILURES
 }

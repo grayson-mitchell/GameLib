@@ -164,6 +164,7 @@ winDescribe(
       actions: Action[]
     ): Promise<string[]> {
       summaries = []
+      dialogCalls = 0
       const deps = {
         libraryManagers: {
           nile: {
@@ -483,8 +484,10 @@ winDescribe(
       ])
 
       expect(result).toEqual({ blockingFailures: 1 })
+      // Cancel ends the run: the program is tried once and asked about at most once.
       expect(summaries).toHaveLength(1)
       expect(summaries[0]).toMatch(/^code 1: /)
+      expect(dialogCalls).toBeLessThanOrEqual(1)
     })
 
     it('does not wait for a background process the program leaves behind', async () => {

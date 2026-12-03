@@ -10,6 +10,8 @@ import { initHeadless } from 'backend/logger'
 import type { SpawnAsync } from 'backend/spawnAsync'
 import {
   DEFAULT_VALID_RETURNS,
+  POST_INSTALL_EXIT_MARKER,
+  POST_INSTALL_NONE_MARKER,
   parsePostInstallResult,
   postInstallActionWorked,
   postInstallPowerShellArgs,
@@ -254,8 +256,13 @@ describe('261203-a4o postInstallPowerShellArgs', () => {
 })
 
 describe('261203-nwx parsePostInstallResult', () => {
-  const EXIT = 'GAMELIB-POSTINSTALL-EXIT:'
-  const NONE = 'GAMELIB-POSTINSTALL-NONE'
+  const EXIT = POST_INSTALL_EXIT_MARKER
+  const NONE = POST_INSTALL_NONE_MARKER
+
+  it('uses the marker text the statement writes', () => {
+    expect(EXIT).toBe('GAMELIB-POSTINSTALL-EXIT:')
+    expect(NONE).toBe('GAMELIB-POSTINSTALL-NONE')
+  })
 
   it('reads the exit code from the marker line', () => {
     expect(

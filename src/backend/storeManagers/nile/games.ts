@@ -51,6 +51,41 @@ import type LogWriter from 'backend/logger/targetWriter'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 
+/**
+ * An install whose Windows setup did not finish (a post-install program did not start or reported
+ * an error, and the user chose Cancel) is not an installed game. Takes its entry back out of nile's
+ * installed.json, reads the other installed games back (the removal clears the whole in-memory
+ * map), drops the cached install info and refreshes the library. The downloaded files stay on
+ * disk, so Install again runs the setup again (quick 261203-nwx, modelled on GOG's
+ * withdrawInstallAfterSetupFailure).
+ */
+export function withdrawNileInstallAfterSetupFailure(
+  deps: Pick<ManagerDeps, 'libraryManagers' | 'sendFrontendMessage'>,
+  appName: string,
+  title: string,
+  blockingFailures: number
+): { status: 'error'; error: string } {
+  const library = deps.libraryManagers.nile
+  library.removeFromInstalledConfig(appName)
+  library.refreshInstalled()
+  library.installState(appName, false)
+  deps.sendFrontendMessage('refreshLibrary', 'nile')
+  logWarning(
+    [
+      'Amazon setup did not finish for',
+      title,
+      `failedPrograms=${blockingFailures}`,
+      'so it is not marked installed; its downloaded files were left in place'
+    ],
+    LogPrefix.Nile
+  )
+  return {
+    status: 'error',
+    error:
+      'Amazon setup did not finish (a setup program did not start or reported an error)'
+  }
+}
+
 export default class NileGameManager implements Game {
   private readonly id: string
 
@@ -304,18 +339,32 @@ export default class NileGameManager implements Game {
       }
       return { status: 'error', error: res.error }
     }
+    this.deps.libraryManagers.nile.installState(this.id, true)
+    const metadata = this.deps.libraryManagers.nile.getInstallMetadata(this.id)
+
+    if (isWindows) {
+      const { blockingFailures } = await setup(
+        this.deps,
+        this.id,
+        metadata?.path
+      )
+      if (blockingFailures > 0) {
+        return withdrawNileInstallAfterSetupFailure(
+          this.deps,
+          this.id,
+          this.getGameInfo().title ?? this.id,
+          blockingFailures
+        )
+      }
+    }
+
+    // After the setup check, so a withdrawn install creates no shortcut.
     void this.addShortcuts().catch((error) =>
       logWarning(
         ['Could not add shortcuts for', this.id, error],
         LogPrefix.Nile
       )
     )
-    this.deps.libraryManagers.nile.installState(this.id, true)
-    const metadata = this.deps.libraryManagers.nile.getInstallMetadata(this.id)
-
-    if (isWindows) {
-      await setup(this.deps, this.id, metadata?.path)
-    }
 
     return { status: 'done' }
   }

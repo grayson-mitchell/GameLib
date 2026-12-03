@@ -21,19 +21,63 @@
  *    that is a file in the game folder is handed over as that file's absolute path in a path
  *    literal, and any other Command is handed over as fuel.json wrote it.
  *
- * The statement has no `-Verb RunAs` and no `-Wait` on purpose. Windows asks for elevation when the
- * program's own manifest does, and the behaviour of waiting for the programs and of reporting a
- * failed start is unchanged here: the open todo
- * 2026-12-03-nile-setup-does-not-wait-for-its-post-install-programs-and-ignores-a-failed-start owns it.
+ * The statement has no `-Verb RunAs` on purpose: Windows asks for elevation when the program's own
+ * manifest does.
+ *
+ * Waiting and results (quick 261203-nwx, 2026-12-03):
+ *  - the statement waits for the PROGRAM, not for what it leaves behind: `-PassThru` and the
+ *    returned process's `WaitForExit()`, never Start-Process's own `-Wait`. Measured on this host
+ *    with Windows PowerShell 5.1.26100 and a program that leaves a detached child sleeping 20 s and
+ *    exits at once: `-Wait` returned after 21559 ms and 21524 ms (the child had finished), while
+ *    `-PassThru` with `WaitForExit()` returned after 692 ms and 715 ms (the child still running).
+ *    The actions run one after another;
+ *  - `$p.Handle` is read before the wait, because Windows PowerShell 5.1 can report an empty
+ *    ExitCode for a process whose handle was not held before it ended;
+ *  - one of three outcomes is reported: the program's exit code (a marker line on stdout); no
+ *    process to wait for (Start-Process returned nothing, because the shell handed the file to a
+ *    running program), which is logged and not counted; or a failure (Start-Process or the wait
+ *    threw: a missing program, a declined permission prompt), written to stderr with exit 1. A
+ *    failure has no exit code, so it fails whatever ValidReturns says;
+ *  - an exit code is judged against the action's own ValidReturns when it lists at least one
+ *    integer, and otherwise against 0, 1638, 1641 and 3010 (Windows Installer: success, another
+ *    version already installed, success with a restart started, success with a restart required);
+ *  - `HideWindow: true` (the boolean only) adds `-WindowStyle Hidden`; powershell.exe itself is
+ *    spawned with `windowsHide`, as it now lives for as long as the program runs.
+ * Only this module's own fixed text sits outside a literal: no fuel.json value is interpolated
+ * anywhere but inside the literals above.
  */
 import { statSync } from 'graceful-fs'
 import { win32 } from 'path'
+import { LogPrefix, logInfo, logWarning } from 'backend/logger'
+import type { SpawnAsync } from 'backend/spawnAsync'
+import type { FuelSchema } from 'common/types/nile'
 import {
   powershellCommandArgs,
   toPowerShellLiteral,
   toPowerShellPathLiteral,
   toStartProcessArgumentList
 } from 'backend/utils/powershellLiteral'
+
+/** One fuel.json PostInstall entry. */
+export type FuelPostInstallAction = FuelSchema['PostInstall'][number]
+
+/** The stdout line that carries the program's exit code, followed by the code. */
+export const POST_INSTALL_EXIT_MARKER = 'GAMELIB-POSTINSTALL-EXIT:'
+/** The stdout line written when Start-Process returned no process to wait for. */
+export const POST_INSTALL_NONE_MARKER = 'GAMELIB-POSTINSTALL-NONE'
+
+/**
+ * The exit codes that count as success when an action lists no integer ValidReturns: Windows
+ * Installer's success, already installed, restart started and restart required.
+ */
+export const DEFAULT_VALID_RETURNS: readonly number[] = Object.freeze([
+  0, 1638, 1641, 3010
+])
+
+export type PostInstallResult =
+  | { kind: 'exited'; exitCode: number }
+  | { kind: 'not-waited' }
+  | { kind: 'failed'; reason: string }
 
 function isFileOnDisk(path: string): boolean {
   try {
@@ -63,17 +107,168 @@ function filePathLiteral(
   return toPowerShellLiteral(command)
 }
 
-/** The powershell.exe argv that starts one post-install action, from the game folder. */
+/**
+ * The powershell.exe argv that starts one post-install action from the game folder, waits for the
+ * program (not for what it leaves behind) and reports one outcome: see the header.
+ */
 export function postInstallPowerShellArgs(
   command: string,
   args: readonly string[],
   gameFolder: string,
-  isFile: (path: string) => boolean = isFileOnDisk
+  isFile: (path: string) => boolean = isFileOnDisk,
+  opts: { hidden?: boolean } = {}
 ): string[] {
-  let statement = `Start-Process -FilePath ${filePathLiteral(command, gameFolder, isFile)}`
+  let start = `Start-Process -FilePath ${filePathLiteral(command, gameFolder, isFile)}`
   if (args.length > 0) {
-    statement += ` -ArgumentList ${toStartProcessArgumentList(args)}`
+    start += ` -ArgumentList ${toStartProcessArgumentList(args)}`
   }
-  statement += ` -WorkingDirectory ${toPowerShellPathLiteral(gameFolder)}`
+  start += ` -WorkingDirectory ${toPowerShellPathLiteral(gameFolder)} -PassThru`
+  if (opts.hidden === true) start += ' -WindowStyle Hidden'
+  const exitMarker = toPowerShellLiteral(POST_INSTALL_EXIT_MARKER)
+  const noneMarker = toPowerShellLiteral(POST_INSTALL_NONE_MARKER)
+  const statement =
+    `$ErrorActionPreference = 'Stop'; try { $p = ${start}; ` +
+    `if ($null -eq $p) { Write-Output ${noneMarker} } ` +
+    `else { $null = $p.Handle; $p.WaitForExit(); Write-Output (${exitMarker} + $p.ExitCode) } } ` +
+    'catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }'
   return powershellCommandArgs(statement)
+}
+
+function firstLine(text: string): string {
+  return (
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? ''
+  )
+}
+
+/**
+ * Reads the statement's outcome from powershell.exe's result. A marker counts only when
+ * powershell.exe exited 0; a missing or malformed marker is a failure, never a success.
+ */
+export function parsePostInstallResult(result: {
+  code: number | null
+  stdout: string
+  stderr: string
+}): PostInstallResult {
+  if (result.code === null) {
+    return {
+      kind: 'failed',
+      reason: 'powershell.exe did not exit (killed or timed out)'
+    }
+  }
+  if (result.code !== 0) {
+    return {
+      kind: 'failed',
+      reason: firstLine(result.stderr) || `powershell.exe exited ${result.code}`
+    }
+  }
+  const markers = result.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line === POST_INSTALL_NONE_MARKER ||
+        line.startsWith(POST_INSTALL_EXIT_MARKER)
+    )
+  const last = markers.at(-1)
+  if (last === POST_INSTALL_NONE_MARKER) return { kind: 'not-waited' }
+  if (last !== undefined) {
+    const code = last.slice(POST_INSTALL_EXIT_MARKER.length)
+    if (/^-?\d+$/.test(code)) {
+      return { kind: 'exited', exitCode: Number.parseInt(code, 10) }
+    }
+  }
+  return { kind: 'failed', reason: 'no result reported' }
+}
+
+/** The exit codes an action's ValidReturns allows: its integers, or the defaults when it has none. */
+function validReturnsFor(validReturns: unknown): readonly number[] {
+  const listed = Array.isArray(validReturns)
+    ? validReturns.filter((value): value is number => Number.isInteger(value))
+    : []
+  return listed.length > 0 ? listed : DEFAULT_VALID_RETURNS
+}
+
+/**
+ * Whether an action worked. A program that did not start fails whatever ValidReturns lists; one
+ * with no process to wait for cannot be judged and is not counted as a failure.
+ */
+export function postInstallActionWorked(
+  result: PostInstallResult,
+  validReturns: unknown
+): boolean {
+  if (result.kind === 'failed') return false
+  if (result.kind === 'not-waited') return true
+  return validReturnsFor(validReturns).includes(result.exitCode)
+}
+
+/**
+ * Runs the actions one after another from the game folder, waiting for each program, and returns
+ * the ones that failed, in order. No failure skips a later action. A rejected spawn (powershell.exe
+ * missing) is not caught.
+ */
+export async function runPostInstallActions(
+  deps: { spawnAsync: SpawnAsync },
+  actions: readonly FuelPostInstallAction[],
+  gameFolder: string
+): Promise<{ failed: FuelPostInstallAction[] }> {
+  const failed: FuelPostInstallAction[] = []
+  for (const action of actions) {
+    const argv = postInstallPowerShellArgs(
+      action.Command,
+      action.Args ?? [],
+      gameFolder,
+      isFileOnDisk,
+      { hidden: action.HideWindow === true }
+    )
+    logInfo(['Setup: Executing', argv.join(' ')], LogPrefix.Nile)
+    const result = parsePostInstallResult(
+      await deps.spawnAsync('powershell', argv, {
+        cwd: gameFolder,
+        windowsHide: true
+      })
+    )
+    const worked = postInstallActionWorked(result, action.ValidReturns)
+    if (result.kind === 'exited') {
+      if (worked) {
+        logInfo(
+          ['Setup:', action.Command, `exited ${result.exitCode}`],
+          LogPrefix.Nile
+        )
+      } else {
+        logWarning(
+          [
+            'Setup:',
+            action.Command,
+            `exited ${result.exitCode}, which is not one of`,
+            `[${validReturnsFor(action.ValidReturns).join(', ')}]`
+          ],
+          LogPrefix.Nile
+        )
+      }
+    } else if (result.kind === 'failed') {
+      logWarning(
+        [
+          'Setup:',
+          action.Command,
+          'did not run:',
+          firstLine(result.reason).slice(0, 300)
+        ],
+        LogPrefix.Nile
+      )
+    } else {
+      logWarning(
+        [
+          'Setup:',
+          action.Command,
+          'started no process to wait for, so its result is unknown'
+        ],
+        LogPrefix.Nile
+      )
+    }
+    if (!worked) failed.push(action)
+  }
+  return { failed }
 }
