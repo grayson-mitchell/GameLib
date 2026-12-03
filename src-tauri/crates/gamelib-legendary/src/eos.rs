@@ -22,7 +22,7 @@
 //! D-28: nothing here is run against a real `eos-overlay`: the replays use the scripted runner and the stub binary.
 //!
 //! Quirks copied as the TypeScript has them (91-10 "D-20 candidates"; todos in `.planning/todos/pending`):
-//! - a declined prefix is silent (no log, no run), and the TS `FIXME` to tell the user is not acted on;
+//! - a declined prefix is silent (no log, no run), and the TS carries an unacted note to tell the user;
 //! - the probe's size in bytes and the install run's own MiB figure share one `current_download_size`;
 //! - the enabled probe is a per-chunk substring test, so a `Yes` on another line of the same chunk answers true;
 //! - a cancelled or failed install still ends `done`;
@@ -255,7 +255,7 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
 pub async fn latest_version(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Value, EosError> {
     let version_file = &ctx.paths.overlay_version_json;
     if !version_file.exists() {
-        // HACK (TS): `overlay_version.json` isn't created when the overlay isn't installed.
+        // Carried from the TS: `overlay_version.json` isn't created when the overlay isn't installed.
         if !is_installed(ctx) {
             return Ok(Value::String(String::new()));
         }
@@ -380,7 +380,8 @@ pub async fn enable(
         return Ok(json!({ "wasEnabled": false, "installNow": true }));
     }
     let prefix = wine_prefix(ctx, Some(app_name))?;
-    // Can't enable the overlay if we don't have a valid prefix (the TS FIXME: notify the user).
+    // Can't enable the overlay if we don't have a valid prefix. The TS carries an unacted note to tell the user;
+    // todo 2026-12-02-legendary-eos-declined-prefix-is-silent-and-a-game-without-a-wine-version-throws records it.
     if prefix == Prefix::Invalid {
         return Ok(json!({ "wasEnabled": false }));
     }

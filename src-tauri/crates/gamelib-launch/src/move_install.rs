@@ -554,7 +554,8 @@ pub async fn move_on_windows(
         Arc::new(move |data: &str| {
             let mut file = current_file.lock().unwrap_or_else(|e| e.into_inner());
             let (percent, file) = parse_robocopy_chunk(data, &mut file);
-            // FIXME carried from the TS: robocopy does not report bytes moved or an ETA, so those stay blank.
+            // Carried from the TS for parity (D-15): robocopy does not report bytes moved or an ETA, so those stay
+            // blank. Todo: 2026-12-03-move-install-robocopy-progress-has-no-bytes-or-eta.
             sink.progress(json!({
                 "appName": app_name,
                 "runner": runner,

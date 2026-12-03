@@ -678,8 +678,8 @@ const CASES: EosCase[] = [
     gameSettings: wineSettings,
     setup: invalidWinePrefix,
     notes: [
-      'A prefix folder with no `user.reg` is declined silently: no runner call, `wasEnabled: false` (a FIXME in the TS ' +
-        'says to tell the user).'
+      'A prefix folder with no `user.reg` is declined silently: no runner call, `wasEnabled: false` (the TS carries an ' +
+        'unacted note to tell the user).'
     ],
     run: call(`enable(${APP})`, enable)
   },
