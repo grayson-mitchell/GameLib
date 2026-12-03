@@ -637,6 +637,21 @@ async fn the_mac_arch_ops_check_judge_and_seed() {
         json!("64"),
         "no hint retracts nothing that was not seeded"
     );
+
+    let hinted = call(
+        "steamlib_mac_arch",
+        json!({ "appId": "100", "op": "seedKnownFix", "saysMac32": true }),
+    );
+    assert_eq!(
+        hinted["entry"]["mac_arch"],
+        json!("64"),
+        "a known-fix seed for a verified arch is refused"
+    );
+    assert_eq!(
+        rev(&hinted),
+        rev(&verdict),
+        "a known-fix seed for a verified arch is refused"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

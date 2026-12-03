@@ -625,3 +625,192 @@ async fn racing_verdicts_for_one_app_apply_exactly_once_under_the_verdict_lock()
         "the seven losers were refused"
     );
 }
+
+/// Quick 261204-bjv: a known-fix hint for an arch already verified is refused.
+#[tokio::test]
+async fn a_known_fix_seed_for_a_verified_arch_is_refused() {
+    let base = r#""art_cover":"","art_square":"","extra":{"reqs":[]}"#;
+    let refused = [
+        r#","mac_arch":"64","mac_arch_source":"macho","mac_arch_verified":true"#,
+        r#","mac_arch":"32","mac_arch_source":"macho","mac_arch_verified":true"#,
+        // The shape this bug left behind: the verified check runs before the seeded check.
+        r#","mac_arch":"32","mac_arch_source":"known-fix","mac_arch_verified":true"#,
+    ];
+    for (row, meta) in refused.into_iter().enumerate() {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        fx.seed_metadata(&[("1000".to_string(), parse_text(&format!("{{{base}{meta}}}")))]);
+        let owner = fx.open(tokio::runtime::Handle::current());
+        assert!(owner.flush(Duration::from_secs(10)));
+        let rev_before = owner.rev();
+        let writes_before = owner.persist_writes();
+        let library_before = fx.file_text("steam_library");
+        let metadata_before = fx.file_text("steam_metadata");
+
+        let reply = owner.seed_known_fix("1000", true);
+        assert!(owner.flush(Duration::from_secs(10)));
+
+        let entry = reply.entry.expect("the entry is held");
+        assert_eq!(Some(&entry), owner.get("1000").as_ref(), "row {row}: entry");
+        assert_eq!(
+            entry.get("mac_arch"),
+            None,
+            "row {row}: mac_arch not pushed"
+        );
+        assert_eq!(reply.rev, rev_before, "row {row}: rev");
+        assert_eq!(fx.recording.take_emits(), vec![], "row {row}: emits");
+        assert_eq!(fx.recording.take_frames(), vec![], "row {row}: frames");
+        assert!(fx.recording.take_reports().is_empty(), "row {row}: reports");
+        assert_eq!(owner.persist_writes(), writes_before, "row {row}: writes");
+        assert_eq!(
+            fx.file_text("steam_library"),
+            library_before,
+            "row {row}: library bytes"
+        );
+        assert_eq!(
+            fx.file_text("steam_metadata"),
+            metadata_before,
+            "row {row}: metadata bytes"
+        );
+        assert_eq!(
+            fx.recording
+                .log_lines()
+                .iter()
+                .filter(|l| l.contains("known-fix seed was refused"))
+                .count(),
+            1,
+            "row {row}: one refusal line"
+        );
+    }
+
+    // Control: with no metadata entry the hint seeds.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let reply = owner.seed_known_fix("1000", true);
+    assert!(owner.flush(Duration::from_secs(10)));
+    let pushes = fx
+        .recording
+        .take_emits()
+        .into_iter()
+        .filter(|(c, _)| c == "pushGameToLibrary")
+        .count();
+    assert_eq!(pushes, 1, "control: one push");
+    assert_eq!(
+        reply.entry.expect("the entry is held").get("mac_arch"),
+        Some(&Json::Str("32".to_string())),
+        "control: the hint seeded the entry"
+    );
+    let meta = owner.metadata_entry("1000").expect("the metadata entry");
+    assert_eq!(
+        meta.get("mac_arch").and_then(Json::as_str),
+        Some("32"),
+        "control: metadata mac_arch"
+    );
+    assert_eq!(
+        meta.get("mac_arch_source").and_then(Json::as_str),
+        Some("known-fix"),
+        "control: metadata source"
+    );
+    assert_eq!(
+        meta.get("mac_arch_verified"),
+        None,
+        "control: a seed never verifies"
+    );
+    assert!(
+        !fx.recording
+            .log_lines()
+            .iter()
+            .any(|l| l.contains("was refused")),
+        "control: nothing refused"
+    );
+
+    // Control: no hint over a verified arch retracts nothing.
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    fx.seed_metadata(&[(
+        "1000".to_string(),
+        parse_text(&format!(
+            r#"{{{base},"mac_arch":"64","mac_arch_source":"macho","mac_arch_verified":true}}"#
+        )),
+    )]);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let reply = owner.seed_known_fix("1000", false);
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(
+        reply.entry.expect("the entry is held").get("mac_arch"),
+        None,
+        "control: nothing retracted"
+    );
+    assert!(
+        !fx.recording
+            .log_lines()
+            .iter()
+            .any(|l| l.contains("was refused")),
+        "control: nothing refused"
+    );
+}
+
+/// Quick 261204-bjv: a seed (hint or retraction) and a `64` verdict for one app, released together, always
+/// end on the verdict's arch.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seed_and_a_verdict_released_together_end_on_the_verdicts_arch() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    for round in 0..64 {
+        for key in ["mac_arch_verified", "mac_arch", "mac_arch_source"] {
+            owner
+                .remove_metadata_subkey("1000", key)
+                .expect("reset the arch");
+        }
+        // Even rounds race a hint; odd rounds plant a known-fix '32' first, then race its retraction.
+        let hint = round % 2 == 0;
+        if !hint {
+            owner.seed_known_fix("1000", true);
+            let planted = owner.metadata_entry("1000").expect("the metadata entry");
+            assert_eq!(
+                (
+                    planted.get("mac_arch").and_then(Json::as_str),
+                    planted.get("mac_arch_source").and_then(Json::as_str)
+                ),
+                (Some("32"), Some("known-fix")),
+                "round {round}: the seed is planted"
+            );
+        }
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            let owner = &owner;
+            let barrier = &barrier;
+            s.spawn(move || {
+                barrier.wait();
+                owner.seed_known_fix("1000", hint);
+            });
+            s.spawn(move || {
+                barrier.wait();
+                owner.apply_mac_arch_verdict("1000", MacArch::Bit64);
+            });
+        });
+
+        let meta = owner.metadata_entry("1000").expect("the metadata entry");
+        assert!(
+            meta.get("mac_arch").and_then(Json::as_str) == Some("64")
+                && meta.get("mac_arch_source").and_then(Json::as_str) == Some("macho")
+                && meta.get("mac_arch_verified") == Some(&Json::Bool(true)),
+            "round {round}: the seed and the verdict ended on {meta:?}"
+        );
+        assert_eq!(
+            owner
+                .get("1000")
+                .expect("the entry is held")
+                .get("mac_arch")
+                .and_then(Json::as_str),
+            Some("64"),
+            "round {round}: the seed and the verdict ended on {meta:?}"
+        );
+        fx.recording.take_emits();
+        fx.recording.take_frames();
+        fx.recording.take_reports();
+    }
+    assert!(owner.flush(Duration::from_secs(10)));
+}
