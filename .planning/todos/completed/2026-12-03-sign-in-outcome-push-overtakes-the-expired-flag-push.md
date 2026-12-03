@@ -73,3 +73,43 @@ Whichever is chosen, correct the module doc of `signInInputs.ts`.
 
 A run in the app: let a Steam credential expire (or empty its Keychain slot on a signed-in account) and watch whether
 the Library sign-in row appears at once or only after the next redraw.
+
+## Resolution (2026-12-03)
+
+Fixed in quick 261203-qar. The RED test is `30060fc53`, the follower fix `3b3ff3119`, and the Library fix `367fd599d`
+(its gate and RED proof are in the same commit).
+
+Fix 1 was chosen. The renderer now follows the four flags (`legendaryConfigStore.expired`, `gogConfigStore.expired`,
+`nileConfigStore.expired`, `steamConfigStore.credentialsMissing`), as `registerLibraryStoreFollowers` follows the library
+stores. Fix 2 was not used: the follower works whatever order the frames arrive in, and it also covers a flag that changes
+with no outcome push at all (a credential latched during a Refresh, or an `invalidated` re-fetch); fix 2 would change the
+Rust stdout reader for one frame kind, and the sign-in probe owner leaves the sidecar in Phase 94.
+
+- The watcher is `followSignInExpiryFlags` in `signInInputs.ts`, so that module stays the only renderer code that names the
+  four keys. It compares the four values as booleans with the last ones seen and calls back only when one differs, so
+  other writes to the same stores (tokens, `userData`) and a repeated value do nothing.
+- When a flag changes, the auth store re-publishes the outcome map as a fresh object with the same entries
+  (`applySignInFlagChange`) and then re-arms. Every surface already redraws on that map and reads the flags at render, so
+  the Library sign-in row, the Login tiles, the Steam install dialog and the store WebView needed no change, and a flag
+  that lands re-arms a dismissed notice as the outcome push does.
+- `registerSignInFlagFollower` (authState.ts) is registered once at boot in `initStateSubscriptions`, after the snapshot is
+  hydrated, next to `registerLibraryStoreFollowers`, and is never disposed.
+- The Library's Steam sync notice now reads the verdict through
+  `collectSignInInputs({ steamUsername }, signInProbeOutcomes).steam.expiredFlag`, with `signInProbeOutcomes` from
+  `useAuthState`, so it hides on the same redraw that shows the expired row. That removed the last renderer read of a flag
+  key outside `signInInputs.ts`.
+- The module doc of `signInInputs.ts` and the comment over the outcome listener in `registerAuthListeners` now say the
+  outcome push can reach the renderer before its flag.
+
+Humble is not followed: its flag reaches the renderer on `source` from auth state, in its own push.
+
+Evidence (run on Windows). Before the fix, the new `signInFlagFollower.test.ts` had the control case passing (the snapshot
+holds the flag and the outcome map is never re-committed) and the other eight cases failing with
+"registerSignInFlagFollower is not a function". G6 in `librarySyncNoticeSource.test.ts` failed against the real file with
+"G6 FAILED: steamCredentialsMissing is not read as collectSignInInputs({...}, signInProbeOutcomes).steam.expiredFlag".
+After: `signInFlagFollower` 9 passed; with the five sign-in and follower suites beside it 81 passed (72 before, all
+passing); the six boot-wiring suites 121 passed (121 before); the 23 Library suites 480 passed (478 before, the two new
+ones being G6 and RED 5). `pnpm codecheck` and `pnpm find-deadcode` exit 0.
+
+Owed, not run: the live check, on any OS. Let a Steam credential expire (or empty its Keychain slot on a signed-in account)
+and watch the Library sign-in row appear at once, without a Refresh. An Epic, GOG or Amazon expiry is the same check.
