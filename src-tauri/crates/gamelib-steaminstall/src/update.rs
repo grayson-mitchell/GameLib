@@ -477,3 +477,47 @@ fn run_pass(
     }
     outcome
 }
+
+/// One owner op that answers `{ rev, appId, state }`: the state it left (`None` when it holds none, its
+/// reply does not match, or it refused). A refusal is logged by op and swallowed: the callers run these
+/// after the work is done, and a state left behind only costs one more detection pass.
+fn update_op(ctx: &InstallCtx, op: &str, args: Value, app_id: &str) -> Option<Value> {
+    match ctx.owner.op(op, args) {
+        Ok(reply) => match update_reply_state(&reply) {
+            Some(Value::Null) => None,
+            Some(state) => Some(state),
+            None => {
+                log::warn!(
+                    "steam library shim: {op} answered a reply that is not {{ rev, appId, state }}"
+                );
+                None
+            }
+        },
+        Err(_) => {
+            log::warn!("Steam: {op} refused for appId {app_id}");
+            None
+        }
+    }
+}
+
+/// `invalidateSteamUpdateState`: the owner forgets `app_id`'s update state and the time PICS last
+/// answered for it (after a committed update, or a game found already current).
+pub fn invalidate_update_state(ctx: &InstallCtx, app_id: &str) -> Option<Value> {
+    update_op(
+        ctx,
+        "steamlib_update_invalidate",
+        json!({ "appId": app_id }),
+        app_id,
+    )
+}
+
+/// `recordSteamUpdateEstimate`: attaches a computed size estimate to `app_id`'s update state. An app
+/// with no state keeps none; the caller still has the estimate it computed.
+pub fn record_update_estimate(ctx: &InstallCtx, app_id: &str, estimate: &Value) -> Option<Value> {
+    update_op(
+        ctx,
+        "steamlib_update_set_estimate",
+        json!({ "appId": app_id, "estimate": estimate }),
+        app_id,
+    )
+}

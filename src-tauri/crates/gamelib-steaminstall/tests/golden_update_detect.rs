@@ -33,8 +33,8 @@ use gamelib_steaminstall::ports::{
     Acquired, HelperOutput, HelperRun, InstallCm, LibOwner, TIMEOUT,
 };
 use gamelib_steaminstall::update::{
-    detect_updates, DetectArgs, UpdateSettings, STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS,
-    STEAM_UPDATE_REFRESH_TIMEOUT_MS,
+    detect_updates, invalidate_update_state, record_update_estimate, DetectArgs, UpdateSettings,
+    STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS, STEAM_UPDATE_REFRESH_TIMEOUT_MS,
 };
 use serde_json::{json, Value};
 
@@ -45,8 +45,8 @@ const PINNED_NOW_MS: u64 = 1_795_953_600_000;
 /// The Steam bottle the update world's `getSteamBottleSettings` answered.
 const STEAM_BOTTLE: &str = "GameLibSteam";
 
-/// The cases this replay runs: the tracer first (90.1-14 Task 1).
-const ONLY: Option<&[&str]> = Some(&["update_detect--registered-stale"]);
+/// Whether the prompt cases (`gateBridgeLaunchOnUpdate`) run yet (90.1-14 Task 3).
+const PROMPTS: bool = false;
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -285,6 +285,27 @@ fn replay(case: &Case) -> Vec<String> {
                     ));
                 }
             }
+            "invalidateSteamUpdateState" | "recordSteamUpdateEstimate" => {
+                let app_id = input["appId"].as_str().unwrap_or_default();
+                let state = if step.op() == "invalidateSteamUpdateState" {
+                    invalidate_update_state(&ctx, app_id)
+                } else {
+                    record_update_estimate(&ctx, app_id, &input["estimate"])
+                };
+                let state = state.map(|s| home.normalise(&s)).unwrap_or(Value::Null);
+                // A refused op leaves the TS mirror's prior in place, and the Rust answers no state.
+                let refused = step.rust().iter().any(|e| e.get("reject").is_some());
+                let want = if refused {
+                    Value::Null
+                } else {
+                    step.result()["mirror"][app_id].clone()
+                };
+                if state != want {
+                    problems.push(format!(
+                        "{at}: the Rust answered {state}, the recording's owner left {want}"
+                    ));
+                }
+            }
             other => {
                 problems.push(format!("{at}: an op this replay does not know ({other})"));
                 let _ = scripted.finish();
@@ -321,7 +342,11 @@ fn every_update_detect_case_does_what_the_typescript_did() {
     let mut compared = 0;
     for case in &cases {
         assert_eq!(case.family(), "update_detect");
-        if ONLY.is_some_and(|only| !only.contains(&case.id.as_str())) {
+        let is_prompt = case
+            .steps()
+            .iter()
+            .any(|s| s.op() == "gateBridgeLaunchOnUpdate");
+        if is_prompt && !PROMPTS {
             continue;
         }
         problems.extend(replay(case));
@@ -329,8 +354,12 @@ fn every_update_detect_case_does_what_the_typescript_did() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(compared > 0, "no case ran");
-    if ONLY.is_none() {
+    if PROMPTS {
         assert_eq!(compared, manifest.count, "every manifest case ran");
         report("update_detect", compared, manifest.floor);
+    } else {
+        print_line(&format!(
+            "golden update_detect detection: compared {compared}"
+        ));
     }
 }
