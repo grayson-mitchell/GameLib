@@ -338,6 +338,99 @@ async fn a_transport_error_text_is_never_logged() {
     }
 }
 
+/// The session recordings a refused `redeem` lease is driven from (quick 261203-nwy), each with the word its
+/// remedy gives: signing in for a missing or refused credential, retrying for a failed read or a client that is
+/// not ready. Each recording's step 0 is one `acquireAuthenticated` (`reason: user-install`) refused with the
+/// refusal word in `result.reason`; the replay sends that word through the map, never a word written here alone.
+const REFUSED_LEASES: &[&str] = &[
+    "session--token-absent-sets-credentials-missing",
+    "session--logon-rejected-credential",
+    "session--token-unreadable-timeout",
+    "session--acquire-rejects-client-not-ready",
+];
+
+/// The answer's `message` for a recorded refusal word (D-01 of quick 261203-nwy).
+fn message_for_recorded_refusal(word: &str) -> &'static str {
+    match word {
+        "token-absent" | "logon-rejected" => "sign-in-expired",
+        "token-unreadable" | "client-not-ready" => "session-unavailable",
+        other => panic!("no recording of this test refuses with {other}"),
+    }
+}
+
+/// Quick 261203-nwy: a refused `redeem` lease answers the word of its remedy, not `not-connected` for every
+/// refusal. Each case is the session recording's step 0 alone (its seed, keyring and CM calls), driven through a
+/// real [`SessionPolicy`] by `redeem`: the acquire's `reason` is the only difference, and the scripted CM rewrites
+/// it back to the recorded `user-install` before comparing. No redeem reaches the CM, and no log line holds the
+/// key or the token.
+#[tokio::test(start_paused = true)]
+async fn a_refused_lease_answers_the_cause_and_never_the_key() {
+    captured();
+    let (cases, _) = load_family("session").expect("golden/session loads");
+    let mut problems = Vec::new();
+    for id in REFUSED_LEASES {
+        let case = cases
+            .iter()
+            .find(|c| c.id == *id)
+            .unwrap_or_else(|| panic!("golden/session has no case {id}"));
+        let steps = case.steps();
+        let step = &steps[0];
+        assert_eq!(step.op(), "acquireAuthenticated", "{id}: step 0");
+        assert_eq!(step.input()["reason"], "user-install", "{id}: step 0 input");
+        assert_eq!(step.result()["ok"], false, "{id}: step 0 was refused");
+        let word = step.result()["reason"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: step 0 names no refusal"));
+
+        let start = tokio::time::Instant::now();
+        let cm = Arc::new(ScriptedCm::new(step.rust_main()).with_arg_map(|mut arg| {
+            if arg.get("refreshToken").is_some() && arg["reason"] == "redeem" {
+                arg["reason"] = json!("user-install");
+            }
+            arg
+        }));
+        let source = Arc::new(ScriptedTokenSource::new(step.keyring(), start));
+        let policy = SessionPolicy::new(
+            cm.clone(),
+            Arc::new(RecordingConfig::seeded(case.seed_config())),
+            Arc::new(CachedToken::new(
+                source.clone(),
+                Arc::new(PausedClock { start }),
+            )),
+            Arc::new(AuthTriggerState::new()),
+            Arc::new(RecordingSink::new()),
+        );
+        let reply = redeem(&policy, &*cm, RedeemPayload::new(KEY.to_string())).await;
+        let want = json!({
+            "store": "steam",
+            "outcome": "error",
+            "message": message_for_recorded_refusal(word)
+        });
+        if reply.to_wire() != want {
+            problems.push(format!(
+                "{id} ({word}): the answer was {}, expected {want}",
+                reply.to_wire()
+            ));
+        }
+        if let Err(left) = cm.finish() {
+            problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+        }
+        if let Err(left) = source.finish() {
+            problems.extend(left.into_iter().map(|p| format!("{id}: {p}")));
+        }
+        let refused_line = format!("session refused ({word})");
+        if !captured().iter().any(|line| line.contains(&refused_line)) {
+            problems.push(format!("{id}: no log line names `{refused_line}`"));
+        }
+    }
+    for line in captured() {
+        if line.contains(KEY) || line.contains(SYNTHETIC_TOKEN_MARK) {
+            problems.push(format!("a log line holds a secret: {line}"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
 /// Every purchase result outside the four named buckets is `invalid`; the three named ones are not.
 #[test]
 fn every_purchase_result_has_the_bucket_the_typescript_gave_it() {
