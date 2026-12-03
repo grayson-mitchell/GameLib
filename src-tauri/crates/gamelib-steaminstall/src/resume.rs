@@ -53,7 +53,7 @@ impl ResumeArgs {
 }
 
 /// JS truthiness of a library field: a non-empty string, `true`, or a non-zero number.
-fn truthy(v: Option<&Value>) -> bool {
+pub(crate) fn truthy(v: Option<&Value>) -> bool {
     match v {
         Some(Value::String(s)) => !s.is_empty(),
         Some(Value::Bool(b)) => *b,

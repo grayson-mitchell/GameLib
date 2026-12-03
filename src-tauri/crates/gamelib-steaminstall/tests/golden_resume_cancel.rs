@@ -8,6 +8,7 @@
 //! - `deleteCancelledSteamInstall`: `cancel_delete::delete_cancelled_install`, with the known installs
 //!   and protected roots the shell would send for the case (the seeded library's installs, no other
 //!   store's, no extra protected root).
+//! - `steamQueueHeadAlreadyInstalled`: `queue_head::queue_head_already_installed`.
 //!
 //! Every port call is compared through `Scripted`; the files the step removed and created are read
 //! from the fake HOME before and after it and compared with the recording's `files`.
@@ -29,6 +30,7 @@ use std::sync::{Arc, Mutex};
 
 use gamelib_steaminstall::cancel_delete::{delete_cancelled_install, CancelDeleteArgs};
 use gamelib_steaminstall::ports::{LibOwner, SafetyOps};
+use gamelib_steaminstall::queue_head::{queue_head_already_installed, QueueHeadArgs};
 use gamelib_steaminstall::resume::{
     resume_breadcrumb_app_ids, resume_interrupted_install_with, ResumeArgs,
 };
@@ -205,6 +207,11 @@ fn run_step(
             }
             Ok(got)
         }
+        "steamQueueHeadAlreadyInstalled" => {
+            let args = QueueHeadArgs::decode(&home.expand(step.input()))
+                .map_err(|e| format!("input: {e}"))?;
+            Ok(queue_head_already_installed(&ctx, &settings, &args))
+        }
         other => Err(format!("unknown op {other}")),
     }
 }
@@ -332,4 +339,119 @@ fn every_cancel_delete_case_does_what_the_typescript_did() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
     assert_eq!(compared, 20, "three deletes and seventeen refusals");
     assert_eq!(refusals, 17);
+}
+
+#[test]
+fn every_queue_head_case_does_what_the_typescript_did() {
+    let (cases, _) = load_family("resume_cancel").expect("golden/resume_cancel loads");
+    let mut failed = Vec::new();
+    let mut answers = Vec::new();
+    for case in cases.iter().filter(|c| {
+        c.steps()
+            .iter()
+            .all(|s| s.op() == "steamQueueHeadAlreadyInstalled")
+    }) {
+        answers.push(case.steps()[0].result().clone());
+        let problems = replay(case);
+        if !problems.is_empty() {
+            failed.push(format!("{}:\n  {}", case.id, problems.join("\n  ")));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    // true, false and the unreadable-manifest answer (false) are each recorded.
+    assert_eq!(answers.len(), 6);
+    assert!(answers.contains(&json!(true)) && answers.contains(&json!(false)));
+}
+
+#[test]
+fn every_resume_cancel_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family("resume_cancel").expect("golden/resume_cancel loads");
+    let mut failed = Vec::new();
+    for case in &cases {
+        let problems = replay(case);
+        if !problems.is_empty() {
+            failed.push(format!("{}:\n  {}", case.id, problems.join("\n  ")));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    assert!(cases.len() >= manifest.floor);
+    report("resume_cancel", cases.len(), manifest.floor);
+}
+
+#[test]
+fn a_malformed_payload_is_invalid_args() {
+    assert!(ResumeArgs::decode(&json!({ "appId": "100", "extra": 1 })).is_err());
+    assert!(ResumeArgs::decode(&json!({ "appId": 100 })).is_err());
+    assert!(CancelDeleteArgs::decode(&json!({ "appId": "100", "nope": true })).is_err());
+    assert!(QueueHeadArgs::decode(&json!({ "appId": "100", "params": {}, "x": 1 })).is_err());
+    // The queue's whole InstallArgs object rides in params.
+    assert!(QueueHeadArgs::decode(
+        &json!({ "appId": "100", "params": { "platformToInstall": "Mac" } })
+    )
+    .is_ok());
+}
+
+#[test]
+fn a_cancel_delete_with_unreadable_known_installs_refuses_and_keeps_the_tree() {
+    // `knownInstalls: None` is "could not be read": the guard must answer unknown, never "none".
+    let (cases, _) = load_family("resume_cancel").expect("golden/resume_cancel loads");
+    let case = case(&cases, "resume_cancel--cancel-delete-partial");
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let step = &case.steps()[0];
+    let mut ctx = build_ctx(case, &scripted, &home);
+    struct RealSafety;
+    impl SafetyOps for RealSafety {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            gamelib_safety::dispatch(op, &[args])
+        }
+    }
+    ctx.safety = Arc::new(RealSafety);
+    struct Scan;
+    impl gamelib_steaminstall::ports::PollOps for Scan {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Ok(json!([]))
+        }
+    }
+    ctx.poll = Arc::new(Scan);
+    let settings = settings_for(case, &home);
+    let before = files_under(home.path());
+    let args = CancelDeleteArgs::decode(step.input()).expect("decodes");
+    let got = delete_cancelled_install(&ctx, &settings, &args);
+    assert_eq!(
+        got,
+        json!({ "status": "refused", "reason": "safety check answered unknown: known-installs-unreadable" })
+    );
+    assert_eq!(files_under(home.path()), before);
+}
+
+#[test]
+fn an_installed_manifest_under_an_unregistered_path_never_drops_the_head() {
+    // The recorded unregistered-path case has no manifest there, so it cannot tell the library check
+    // from a missing file. Here the unregistered folder holds a current full install.
+    let (cases, _) = load_family("resume_cancel").expect("golden/resume_cancel loads");
+    let case = case(&cases, "resume_cancel--queue-head-registered-path");
+    let home = FakeHome::for_case(case);
+    let seeded = std::fs::read_to_string(
+        home.path()
+            .join("Library/Application Support/Steam/steamapps/appmanifest_100.acf"),
+    )
+    .expect("the seeded manifest");
+    let elsewhere = home.path().join("Elsewhere/steamapps");
+    std::fs::create_dir_all(&elsewhere).expect("create the folder");
+    std::fs::write(elsewhere.join("appmanifest_100.acf"), seeded).expect("write the manifest");
+    let scripted = Scripted::new(case, &home);
+    let ctx = build_ctx(case, &scripted, &home);
+    let settings = settings_for(case, &home);
+    let args = QueueHeadArgs::decode(&json!({
+        "appId": "100",
+        "params": { "path": format!("{}/Elsewhere", home.text()) },
+    }))
+    .expect("decodes");
+    assert_eq!(
+        queue_head_already_installed(&ctx, &settings, &args),
+        json!(false)
+    );
+    // No breadcrumb clear was asked for: nothing is loaded, so any port call is a problem.
+    assert!(scripted.problems().is_empty(), "{:?}", scripted.problems());
 }
