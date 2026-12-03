@@ -1,7 +1,8 @@
 /**
  * Dedicated Steam CrossOver bottle provisioning (Phase 17, 17-04), split out of
- * bottle.ts in Phase 65 (65-07). Creates the bottle, fetches SteamSetup.exe
- * once and runs it non-silently so the user clicks through the real installer.
+ * bottle.ts in Phase 65 (65-07). Creates the bottle, downloads SteamSetup.exe
+ * unless this run already downloaded it whole, and runs it non-silently so the
+ * user clicks through the real installer.
  */
 import type { AppRuntimeSlice } from 'backend/appRuntime'
 import type { SendFrontendMessage } from '../../host/frontendMessage'
@@ -153,8 +154,8 @@ export async function killBottleWineServer(
 
 /**
  * Creates the dedicated Steam CrossOver bottle (via the 17-01 LOCKED
- * mechanism), fetches the official SteamSetup.exe once, and runs it
- * NON-SILENTLY inside the bottle so the user clicks through the real
+ * mechanism), downloads the official SteamSetup.exe unless this run already
+ * downloaded it whole, and runs it NON-SILENTLY inside the bottle so the user clicks through the real
  * installer window (guided click-through provisioning, D-02).
  *
  * Idempotent: if the bottle already exists (isBottleProvisioned() true),
@@ -179,7 +180,7 @@ export async function provisionBottle(
         AppPaths,
         'userHome' | 'steamSupportPath' | 'toolsPath' | 'configPath'
       >
-      steamLaunchRuntime: Pick<SteamLaunchRuntime, 'raiser'>
+      steamLaunchRuntime: Pick<SteamLaunchRuntime, 'raiser' | 'setupPayload'>
       config: Pick<
         GlobalConfigSlice,
         'getSettings' | 'getAlternativeWine' | 'setSetting'
@@ -398,28 +399,34 @@ export async function provisionBottle(
     )
   }
 
-  // (5) Download the official SteamSetup.exe (HTTPS only — T-17-02), reusing
-  // a cached copy on re-provision. mkdirSync the redist dir first (recursive
-  // is idempotent, no throw if it already exists) — closes the ENOENT that
-  // caused "Failed to download SteamSetup.exe" per the debug root cause.
+  // (5) Download the official SteamSetup.exe (HTTPS only — T-17-02). Only an
+  // installer this boot downloaded whole is run: anything else in redist (a
+  // copy cut by a kill or a full disk while downloadFile joined its chunks in
+  // place, or one an older build left) is downloaded again first, and nothing
+  // runs when that download fails (quick 261203-nww, the rule of 261203-7fy).
+  // mkdirSync the redist dir first (recursive is idempotent, no throw if it
+  // already exists) — closes the ENOENT that caused "Failed to download
+  // SteamSetup.exe" per the debug root cause.
   const steamSetupDir = join(deps.paths.steamSupportPath, 'redist')
   const steamSetupExePath = join(steamSetupDir, 'SteamSetup.exe')
   mkdirSync(steamSetupDir, { recursive: true })
-  if (!existsSync(steamSetupExePath)) {
-    try {
-      await downloadSetupPayload(deps, 'steam-bottle', {
-        url: STEAM_SETUP_EXE_URL,
-        dest: steamSetupExePath
-      })
-    } catch (error) {
-      logError(
-        ['provisionBottle: failed to download SteamSetup.exe', error],
-        LogPrefix.Steam
-      )
-      return {
-        status: 'error',
-        error: `Failed to download SteamSetup.exe: ${String(error)}`
-      }
+  try {
+    await deps.steamLaunchRuntime.setupPayload.fetchWhole(
+      steamSetupExePath,
+      () =>
+        downloadSetupPayload(deps, 'steam-bottle', {
+          url: STEAM_SETUP_EXE_URL,
+          dest: steamSetupExePath
+        })
+    )
+  } catch (error) {
+    logError(
+      ['provisionBottle: failed to download SteamSetup.exe', error],
+      LogPrefix.Steam
+    )
+    return {
+      status: 'error',
+      error: `Failed to download SteamSetup.exe: ${String(error)}`
     }
   }
 

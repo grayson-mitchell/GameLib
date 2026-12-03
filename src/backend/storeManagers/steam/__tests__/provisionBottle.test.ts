@@ -27,6 +27,7 @@ import { getBottleDir } from 'backend/enginewine/twin'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
 import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
 import { provisionBottle } from '../provisionBottle'
+import { createSetupPayloadMemory } from '../setupPayloadMemory'
 import { createTestStores } from 'backend/testUtils/testServices'
 import { STEAM_SETUP_EXE_URL } from '../constants'
 import type { WineInstallation, GameSettings } from 'common/types'
@@ -41,7 +42,8 @@ jest.mock('graceful-fs', () => ({
   mkdirSync: jest.fn(),
   readdirSync: jest.fn(),
   readFileSync: jest.fn(),
-  rmSync: jest.fn()
+  rmSync: jest.fn(),
+  statSync: jest.fn()
 }))
 
 jest.mock('../stores', () => ({
@@ -758,6 +760,87 @@ describe('bottle.ts', () => {
         String(c[0]).endsWith('/bin/wineserver')
       )
       expect(killCall).toBeUndefined()
+    })
+
+    // quick 261203-nww: only a SteamSetup.exe this boot downloaded whole is run in the bottle. Each test
+    // gets its own memory over a one-file fake disk (the shared raiser stays, so afterEach still
+    // cancels its raise loops).
+    describe('261203-nww: SteamSetup.exe already in redist', () => {
+      const WHOLE = 1_000_000
+      const CUT = 4096
+      function depsWithDisk(disk: { size: number | undefined }) {
+        const sizeOf = (path: string) =>
+          path.endsWith('SteamSetup.exe') ? disk.size : undefined
+        return {
+          ...provisionDeps,
+          steamLaunchRuntime: {
+            ...steamLaunchRuntime,
+            setupPayload: createSetupPayloadMemory({ sizeOf })
+          }
+        } as unknown as Parameters<typeof provisionBottle>[0]
+      }
+
+      test('261203-nww: a cut SteamSetup.exe already in redist is downloaded again before it runs', async () => {
+        mockedGetNodefault.mockReturnValue(undefined)
+        setBottleFs({ conf: true, steamExe: false, steamSetupExe: true })
+        const disk: { size: number | undefined } = { size: CUT }
+        mockedDownloadFile.mockImplementation(() => {
+          disk.size = WHOLE
+          return Promise.resolve()
+        })
+
+        const result = await provisionBottle(depsWithDisk(disk), {
+          bottleName: 'GameLibSteam'
+        })
+
+        expect(result).toEqual({ status: 'done' })
+        expect(mockedDownloadFile).toHaveBeenCalledTimes(1)
+        expect(mockedDownloadFile).toHaveBeenCalledWith(
+          expect.objectContaining({ url: STEAM_SETUP_EXE_URL })
+        )
+        expect(mockedRunWineCommand).toHaveBeenCalledTimes(1)
+        expect(at(mockedDownloadFile.mock.invocationCallOrder, 0)).toBeLessThan(
+          at(mockedRunWineCommand.mock.invocationCallOrder, 0)
+        )
+      })
+
+      test('261203-nww: when the download fails nothing runs in the bottle, whatever is in redist', async () => {
+        mockedGetNodefault.mockReturnValue(undefined)
+        setBottleFs({ conf: true, steamExe: false, steamSetupExe: true })
+        const disk: { size: number | undefined } = { size: CUT }
+        mockedDownloadFile.mockRejectedValue(new Error('ENOSPC'))
+
+        const result = await provisionBottle(depsWithDisk(disk), {
+          bottleName: 'GameLibSteam'
+        })
+
+        expect(result.status).toBe('error')
+        expect(result.error).toMatch(/^Failed to download SteamSetup\.exe/)
+        expect(mockedRunWineCommand).not.toHaveBeenCalled()
+      })
+
+      test('261203-nww: a re-provision reuses the whole download and re-downloads a file cut since', async () => {
+        mockedGetNodefault.mockReturnValue(undefined)
+        setBottleFs({ conf: true, steamExe: false, steamSetupExe: true })
+        const disk: { size: number | undefined } = { size: CUT }
+        mockedDownloadFile.mockImplementation(() => {
+          disk.size = WHOLE
+          return Promise.resolve()
+        })
+        const deps = depsWithDisk(disk)
+        const opts = { bottleName: 'GameLibSteam' }
+
+        expect(await provisionBottle(deps, opts)).toEqual({ status: 'done' })
+        expect(mockedDownloadFile).toHaveBeenCalledTimes(1)
+
+        expect(await provisionBottle(deps, opts)).toEqual({ status: 'done' })
+        expect(mockedDownloadFile).toHaveBeenCalledTimes(1)
+
+        disk.size = CUT
+        expect(await provisionBottle(deps, opts)).toEqual({ status: 'done' })
+        expect(mockedDownloadFile).toHaveBeenCalledTimes(2)
+        expect(mockedRunWineCommand).toHaveBeenCalledTimes(3)
+      })
     })
   })
 })
