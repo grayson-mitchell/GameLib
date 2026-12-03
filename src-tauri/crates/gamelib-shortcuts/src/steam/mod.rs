@@ -10,8 +10,11 @@
 //!
 //! Outcomes (D-17): an add raises `notify.finished.add.steam.{success,corrupt}` or the error dialog
 //! `box.error.add.steam.*`, a removal `notify.finished.remove.steam.{success,corrupt}`, through the shell's
-//! UI and the catalog (`t_unescaped` for the dialog text, which the TS rendered with `escapeValue: false`; a
-//! game title in a notification is escaped as i18next escapes it).
+//! UI and the catalog. Escaping is chosen per surface (quick 261204-7je), the opposite of the TS on both: the
+//! error dialog is an `ERROR` frame that MessageBoxModal's `decodeHTML` decodes, so its text is escaped
+//! (`Catalog::t`; the TS passed `escapeValue: false`, so an `&`-sequence in an error was rewritten by the
+//! decode), and a notification is plain text, so its `{{game}}` is placed as written (`t_unescaped`; the TS
+//! escaped it).
 //!
 //! Choices the TS did not make:
 //! - an unset or empty `defaultSteamPath` is the "userdata does not exist" outcome without touching the
@@ -103,8 +106,9 @@ fn fill(template: &str, params: &Map<String, Value>, escape: bool) -> String {
     out
 }
 
-/// A catalog text with the TS call's English default. `escape` is i18next's `escapeValue` (the TS passed
-/// `false` only for the error dialog).
+/// A catalog text with the TS call's English default. `escape` is i18next's `escapeValue`, chosen by the
+/// surface: on for the `ERROR` frame ([`show_error`]), off for a notification ([`notify_frontend`]) (quick
+/// 261204-7je).
 fn text(
     ctx: &ShortcutsCtx,
     key: &str,
@@ -130,7 +134,7 @@ fn show_error(ctx: &ShortcutsCtx, game_title: &str, error: &str) {
         "box.error.add.steam.body",
         "Adding {{game}} to Steam failed with:{{newLine}} {{error}}",
         &[("game", game_title), ("newLine", "\n"), ("error", error)],
-        false,
+        true,
     );
     let title = text(
         ctx,
@@ -142,18 +146,20 @@ fn show_error(ctx: &ShortcutsCtx, game_title: &str, error: &str) {
     ui.show_dialog(&title, &message, "ERROR");
 }
 
-/// The result notification (`notifyFrontend`): `message` under the added or removed title.
-fn notify_frontend(ctx: &ShortcutsCtx, message: &str, adding: bool) {
+/// The result notification (`notifyFrontend`): the `key` text (its English `default`) for `game_title`,
+/// under the added or removed title.
+fn notify_frontend(ctx: &ShortcutsCtx, key: &str, default: &str, game_title: &str, adding: bool) {
     let Some(ui) = &ctx.ui else {
         return;
     };
+    let message = text(ctx, key, default, &[("game", game_title)], false);
     let title = if adding {
         text(
             ctx,
             "notify.finished.add.steam.title",
             "Added to Steam",
             &[],
-            true,
+            false,
         )
     } else {
         text(
@@ -161,10 +167,10 @@ fn notify_frontend(ctx: &ShortcutsCtx, message: &str, adding: bool) {
             "notify.finished.remove.steam.title",
             "Removed from Steam",
             &[],
-            true,
+            false,
         )
     };
-    ui.notify(&title, message);
+    ui.notify(&title, &message);
 }
 
 // ------------------------------------------------------------ the folders
@@ -422,24 +428,22 @@ pub async fn steam_add(
         return false;
     }
     if errors.is_empty() {
-        let message = text(
+        notify_frontend(
             ctx,
             "notify.finished.add.steam.success",
             "{{game}} was successfully added to Steam. A restart of Steam is required for changes to take effect.",
-            &[("game", &game.title)],
+            &game.title,
             true,
         );
-        notify_frontend(ctx, &message, true);
     } else {
         ctx.note("shortcuts steam: the game could not be added to all Steam users");
-        let message = text(
+        notify_frontend(
             ctx,
             "notify.finished.add.steam.corrupt",
             "{{game}} could not be added to all found Steam users. See logs for more info. A restart of Steam is required for changes to take effect.",
-            &[("game", &game.title)],
+            &game.title,
             true,
         );
-        notify_frontend(ctx, &message, true);
     }
     true
 }
@@ -523,24 +527,22 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
         if !removed {
             return;
         }
-        let message = text(
+        notify_frontend(
             ctx,
             "notify.finished.remove.steam.success",
             "{{game}} was successfully removed from Steam. A restart of Steam is required for changes to take effect.",
-            &[("game", &game.title)],
-            true,
+            &game.title,
+            false,
         );
-        notify_frontend(ctx, &message, false);
     } else {
         ctx.note("shortcuts steam: the game could not be removed from all Steam users");
-        let message = text(
+        notify_frontend(
             ctx,
             "notify.finished.remove.steam.corrupt",
             "{{game}} could not be removed from all found Steam users. See logs for more info. A restart of Steam is required for changes to take effect.",
-            &[("game", &game.title)],
-            true,
+            &game.title,
+            false,
         );
-        notify_frontend(ctx, &message, false);
     }
 }
 
@@ -613,6 +615,73 @@ mod tests {
         let p = params(&[("game", "A & \"B\"")]);
         assert_eq!(fill("{{game}}!", &p, true), "A &amp; &quot;B&quot;!");
         assert_eq!(fill("{{game}}!", &p, false), "A & \"B\"!");
+    }
+
+    const PLAIN_TITLE: &str = "Baldur's Gate 3 / Director's Cut";
+
+    /// `(no catalog, the shipped English catalog)`, each recording its UI.
+    fn surface_ctxs() -> [(ShortcutsCtx, std::sync::Arc<crate::testing::RecordingUi>); 2] {
+        use std::sync::Arc;
+        let bare_ui = Arc::new(crate::testing::RecordingUi::default());
+        let bare = proof_ctx(crate::ctx::Platform::Linux).with_ui(bare_ui.clone());
+        let en_ui = Arc::new(crate::testing::RecordingUi::default());
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
+        let en = proof_ctx(crate::ctx::Platform::Linux)
+            .with_ui(en_ui.clone())
+            .with_catalog(Arc::new(gamelib_i18n::Catalog::load(&locales, "en")));
+        [(bare, bare_ui), (en, en_ui)]
+    }
+
+    #[test]
+    fn the_error_dialog_text_is_escaped_for_the_renderer_to_decode() {
+        let message = "Adding Baldur&#39;s Gate 3 &#x2F; Director&#39;s Cut to Steam failed with:\n can&#39;t parse &#x2F;x&#x2F;shortcuts.vdf?region=us&amp;copy=2";
+        for ((ctx, ui), title) in surface_ctxs()
+            .into_iter()
+            .zip(["Error Adding Game to Steam", "Adding Error"])
+        {
+            show_error(
+                &ctx,
+                PLAIN_TITLE,
+                "can't parse /x/shortcuts.vdf?region=us&copy=2",
+            );
+            assert_eq!(
+                ui.dialogs(),
+                [(title.to_string(), message.to_string(), "ERROR".to_string())]
+            );
+        }
+    }
+
+    #[test]
+    fn a_notification_is_plain_text() {
+        for (ctx, ui) in surface_ctxs() {
+            notify_frontend(
+                &ctx,
+                "notify.finished.remove.steam.success",
+                "{{game}} was successfully removed from Steam. A restart of Steam is required for changes to take effect.",
+                PLAIN_TITLE,
+                false,
+            );
+            notify_frontend(
+                &ctx,
+                "notify.finished.add.steam.corrupt",
+                "{{game}} could not be added to all found Steam users. See logs for more info. A restart of Steam is required for changes to take effect.",
+                PLAIN_TITLE,
+                true,
+            );
+            assert_eq!(
+                ui.notices(),
+                [
+                    (
+                        "Removed from Steam".to_string(),
+                        "Baldur's Gate 3 / Director's Cut was successfully removed from Steam. A restart of Steam is required for changes to take effect.".to_string()
+                    ),
+                    (
+                        "Added to Steam".to_string(),
+                        "Baldur's Gate 3 / Director's Cut could not be added to all found Steam users. See logs for more info. A restart of Steam is required for changes to take effect.".to_string()
+                    ),
+                ]
+            );
+        }
     }
 
     #[test]
