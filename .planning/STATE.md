@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-13-PLAN.md
-last_updated: "2026-12-03T10:54:30.662Z"
+stopped_at: Completed 90.1-14-PLAN.md
+last_updated: "2026-12-03T11:18:24.304Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: c6e5dd77ee8924c5a960c1e1b52fc1a20ca3dd69
+state_head: 013ac17e06e38e73c5b47ea558f1639733428276
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 14 of 28
+Plan: 15 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -652,6 +652,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P11 | 15min | 3 tasks | 10 files |
 | Phase 90.1 P12 | 18min | 3 tasks | 12 files |
 | Phase 90.1 P13 | 18min | 3 tasks | 9 files |
+| Phase 90.1 P14 | 19 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1522,6 +1523,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-12: download_steam_depots (the Rust downloadSteamDepotsRust) lives in job.rs for 90.1-15/18; the retry pause goes through the Sleeper port, so a cancel during it is honoured within 500 ms (todo filed)
 - [Phase 90.1]: 90.1-13: steaminstall_uninstall_native args carry the shell's RemovalInputs (poll roots, bridgeAuthoritative, knownInstalls with titles, protectedRoots; absent knownInstalls fails closed, home-derived protected roots always added); the reply carries clearPendingAdoption: true where the TS cleared the record, and Rust already did steampoll_adoption_unwatch, so the 90.1-24 shell clears the record and pushes status without unwatching
 - [Phase 90.1]: 90.1-13: helper requests are ported from the TS and ignore the exit code (not delegated to the steampoll twin, which answers helper-failed on a missing code); the helper path reaches Rust only via HelperRun::helper_path, and the 90.1-19 HelperRun port must also admit /bin/ps under a fake HOME and override run_cancellable
+- [Phase 90.1]: 90.1-14: detect_updates and update_prompt_plan take an UpdateSettings { default_steam_path, steam_bottle } beside their arg structs (InstallCtx carries no settings); the library a full pass walks comes from the new LibOwner::app_ids (prod reads steamlib_snapshot)
+- [Phase 90.1]: 90.1-14: the update prompt plan answers abort-notice { messageKey, title, body } / launch / ask { messageKey, title, message, targetBuild }; update_prompt_answer takes play-anyway | update-now | dont-ask-again, writes the ack only for dont-ask-again and answers queue-update for Update now (dialog and queue add stay TS, ruling 2)
+- [Phase 90.1]: 90.1-14: the Steam-not-running probe runs pgrep/tasklist through ctx.helper (HelperRun), the delete.rs ps precedent; Windows uses the fixed C:\Windows\System32\tasklist.exe (no environment reads)
 
 ### Pending Todos
 
@@ -1883,8 +1887,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T10:54:22.821Z
-Stopped at: Completed 90.1-13-PLAN.md
+Last session: 2026-12-03T11:18:16.739Z
+Stopped at: Completed 90.1-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
