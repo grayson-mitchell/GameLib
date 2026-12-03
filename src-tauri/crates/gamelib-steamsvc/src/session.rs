@@ -280,6 +280,12 @@ impl SessionPolicy {
         if token_override.is_none() && !is_logged_in(&*self.config) {
             return AcquireReply::Refused(AcquireRefusal::NotSignedIn);
         }
+        // Captured BEFORE the token read: a sign-out during that await bumps the generation, and the fence
+        // below must see it (WR-01). Capturing after the read let that sign-out through with the old token.
+        let (epoch_at_start, generation) = {
+            let st = locked(&self.state);
+            (st.epoch, st.generation)
+        };
         let token = match token_override {
             Some(token) => token,
             None => match self.token.read(self.trigger.current_label()).await {
@@ -301,11 +307,14 @@ impl SessionPolicy {
             },
         };
 
-        let (epoch_at_start, generation) = {
+        {
             let mut st = locked(&self.state);
+            if st.generation != generation {
+                // Signed out while the token read was in flight: never log on with the pre-sign-out token.
+                return AcquireReply::Refused(AcquireRefusal::NotSignedIn);
+            }
             st.logon_failure = None;
-            (st.epoch, st.generation)
-        };
+        }
         if !self.admitted("steamcm_session_acquire").await {
             return AcquireReply::Refused(AcquireRefusal::ClientNotReady);
         }
@@ -487,7 +496,7 @@ impl SessionPolicy {
     }
 
     /// `SteamUser.sessionGeneration++` plus the rest of what a sign-out fences: bumps the generation (a logon
-    /// already in flight keeps no lease, T-90-21), moves the sign-in epoch (a verdict from before the sign-out
+    /// already in flight, or still reading its token, keeps no lease and never logs on, T-90-21, WR-01), moves the sign-in epoch (a verdict from before the sign-out
     /// is stale, P-10) and forgets the last logon failure. Sign-out (90-11) calls it FIRST, before any await.
     /// Leases already handed out stay releasable: the TS `logout` dropped its table, not the Rust session's
     /// leases, and a later release still reached the CM.
