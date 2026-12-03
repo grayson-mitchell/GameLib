@@ -1,0 +1,133 @@
+{
+  "family": "redist",
+  "case": "redist--offline-no-open-session",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam/sharedRedist/steamapps"
+    },
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "4000": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "depots": {
+                "4001": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000004001",
+                      "size": 4096
+                    }
+                  }
+                },
+                "228986": {
+                  "depotfromapp": 228980
+                },
+                "228990": {
+                  "depotfromapp": "228980",
+                  "sharedinstall": "1"
+                },
+                "230000": {
+                  "depotfromapp": "1007"
+                }
+              }
+            }
+          },
+          "228980": {
+            "appinfo": {
+              "common": {
+                "name": "Steamworks Common Redistributables"
+              },
+              "config": {
+                "installdir": "Steamworks Shared"
+              },
+              "depots": {
+                "228986": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000228986",
+                      "size": 100
+                    }
+                  }
+                },
+                "228990": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000228990",
+                      "size": 100
+                    }
+                  }
+                },
+                "229004": {
+                  "manifests": {
+                    "public": "9000000000000229004"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "packages": {
+          "0": {
+            "appids": [
+              228980
+            ],
+            "depotids": []
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "downloadSharedRedistDepots",
+      "input": {
+        "gameAppId": "4000",
+        "optInDepotIds": [],
+        "allowLogon": false,
+        "aborted": false
+      },
+      "result": {
+        "result": {
+          "status": "offline",
+          "depots": [],
+          "failed": [],
+          "skipped": []
+        },
+        "components": [],
+        "jobs": [],
+        "index": null,
+        "indexWrites": []
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire_open",
+          "args": [
+            {
+              "reason": "shared-redist"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
