@@ -90,14 +90,16 @@ describe('depot channel parity (D-03)', () => {
     ).toBeGreaterThanOrEqual(4)
   })
 
-  it('the shell-caller channels Rust invokes exist in sidecarInternal', () => {
+  // 2026-12-04 (90.1-26): the Node half of the depot callback round trip is deleted
+  // (depotHostRegistration.ts and its three schemas). The shell's callers of these channels are
+  // retired with the rustInvoke `depot_*` channels in 90.1-27, so only the Node side is pinned here.
+  it('the shell-caller depot channels are gone from sidecarInternal', () => {
     for (const c of [
       'depotCdnToken',
       'depotManifestRequestCode',
       'depotJobEvent'
     ]) {
-      expect(Object.keys(sidecarInternalCallers)).toContain(c)
-      expect(shellSource).toContain(`"${c}"`)
+      expect(Object.keys(sidecarInternalCallers)).not.toContain(c)
     }
   })
 })

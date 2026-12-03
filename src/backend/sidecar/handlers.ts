@@ -108,7 +108,6 @@ import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerEosOverlayFlows } from './eosOverlayFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
-import { registerDepotHostFlows } from './depotHostRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import type { GameCommandSource } from '../services/gameCommandFacts'
@@ -502,14 +501,6 @@ export function registerHandlers(deps: {
     ipc,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     storeEmbed: deps.shellState.storeEmbed
-  })
-  // Phase 73 Plan 11 (D-03, D-06): the shell-originated channels the Rust depot job uses for CDN
-  // tokens, manifest request codes and progress events — no ordering constraint relative to the
-  // other calls above (own channel names, backed by the boot-owned job registry), placed before
-  // `registerStoreWriteHandlers()`.
-  registerDepotHostFlows({
-    ipc,
-    depotJobs: deps.services.steamInstallRuntime.depotJobs
   })
   // The store layer last: the root's change channel bound to the one renderer push site and the
   // shell's mirror-event answers routed to the root's cells (85-21: the renderer's writes are

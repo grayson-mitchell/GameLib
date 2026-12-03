@@ -1,6 +1,5 @@
 {
   "jestMock": {
-    "src/backend/sidecar/__tests__/depotHostChannels.test.ts": 1,
     "src/backend/sidecar/__tests__/dismissedSignInNoticesSetting.test.ts": 4,
     "src/backend/sidecar/__tests__/electronUntouched.test.ts": 1,
     "src/backend/sidecar/__tests__/engineOverrideWriteGuard.test.ts": 5,

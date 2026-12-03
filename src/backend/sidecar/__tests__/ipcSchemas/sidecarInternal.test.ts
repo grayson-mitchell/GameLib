@@ -65,46 +65,6 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
     valid: [['gamelib://launch/steam/220']],
     invalid: [[], [''], [1], ['gamelib://x'.padEnd(9000, 'x')]]
   },
-  // 73-11: gamelib-depot callbacks, one strict object each
-  depotCdnToken: {
-    valid: [
-      [{ jobId: 'j1', appId: '480', depotId: '481', host: 'a.b', force: false }]
-    ],
-    invalid: [
-      [],
-      [
-        { jobId: 'j1', appId: '48x', depotId: '481', host: 'a.b', force: false }
-      ],
-      [{ jobId: 'j1', appId: '480', depotId: '481', host: 'a.b' }],
-      [
-        {
-          jobId: 'j1',
-          appId: '480',
-          depotId: '481',
-          host: 'x'.repeat(254),
-          force: true
-        }
-      ],
-      [
-        {
-          jobId: 'j1',
-          appId: '480',
-          depotId: '481',
-          host: 'a',
-          force: true,
-          x: 1
-        }
-      ]
-    ]
-  },
-  depotManifestRequestCode: {
-    valid: [[{ jobId: 'j1', appId: '480', depotId: '481', manifestId: '123' }]],
-    invalid: [
-      [],
-      [{ jobId: 'j1', appId: '480', depotId: '481', manifestId: 'abc' }],
-      [{ jobId: '', appId: '480', depotId: '481', manifestId: '1' }]
-    ]
-  },
   // 88.2-18 / 88.2-20 / 88.3-08: the shell's ManagerHooks call, `[op, payload]`: 88.2's two ops carry `{ runner, appName }`,
   // each of the eight funnel ops (88.3-06) its own strict payload
   launchManagerCall: {
@@ -498,58 +458,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ streamId: 's', pid: 4242, extra: 1 }]
     ]
   },
-  // 73-11: Rust depot job events (flattened kind tag)
-  depotJobEvent: {
-    valid: [
-      [{ jobId: 'j', seq: 1, kind: 'warning', message: 'm', count: 2 }],
-      [
-        {
-          jobId: 'j',
-          seq: 2,
-          kind: 'progress',
-          doneBytes: 1,
-          netBytes: 1,
-          totalBytes: 2,
-          filesDone: 0,
-          filesTotal: 1,
-          host: null,
-          elapsedMs: 5
-        }
-      ],
-      [{ jobId: 'j', seq: 3, kind: 'hostSummary', hosts: [] }],
-      [{ jobId: 'j', seq: 3, kind: 'stage', stage: 'delta_planning' }],
-      [{ jobId: 'j', seq: 4, kind: 'stage', stage: 'delta_committing' }],
-      [
-        {
-          jobId: 'j',
-          seq: 0,
-          kind: 'planned',
-          totalBytes: 1,
-          totalFiles: 1,
-          depots: [{ depotId: '1', gid: '2', size: 3 }]
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      [{ jobId: 'j', seq: -1, kind: 'warning', message: 'm', count: 2 }],
-      [{ jobId: 'j', seq: 1, kind: 'warning', message: '', count: 2 }],
-      [{ jobId: 'j', seq: 1, kind: 'nope' }],
-      [{ jobId: 'j', seq: 1, kind: 'stage', stage: 'something_else' }],
-      [{ jobId: 'j', seq: 1, kind: 'stage' }],
-      [{ jobId: 'j', seq: 1, kind: 'stage', stage: 'delta_planning', x: 1 }],
-      [
-        {
-          jobId: 'j',
-          seq: 1,
-          kind: 'planned',
-          totalBytes: 1,
-          totalFiles: 1,
-          depots: [{ depotId: 'x', gid: '2', size: 3 }]
-        }
-      ]
-    ]
-  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -617,15 +525,12 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the nineteen channels with the right kind and caller', () => {
+  it('registers the sixteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
       'handleProtocolUrl',
       'shellWindowFocused',
-      'depotCdnToken',
-      'depotManifestRequestCode',
-      'depotJobEvent',
       'storeMirrorEvent',
       'launchManagerCall',
       'engineSelectionChanged',
@@ -650,9 +555,11 @@ describe('sidecarInternal schemas', () => {
         shell.includes(k) ? 'shell' : 'renderer'
       )
     }
+    // 2026-12-04 (90.1-26): 19 -> 16, the three depot callback channels (depotCdnToken,
+    // depotManifestRequestCode, depotJobEvent) are deleted with depotHostRegistration.ts.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(19)
+    ).toBe(16)
   })
 })

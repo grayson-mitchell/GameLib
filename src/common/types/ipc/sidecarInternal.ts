@@ -2,7 +2,7 @@
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
  * These are shell-originated (`health`, `trayResolveRunner`, `shellWindowFocused`,
- * `handleProtocolUrl`, the depot and steam-poll callbacks, `storeMirrorEvent`), and the
+ * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`), and the
  * DEV-ONLY `devSweepEpicCookieDomain` (deliberately not on the preload surface; see
  * devEpicCookieSweepRegistration.ts). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
@@ -16,83 +16,6 @@ import { z } from 'zod'
 
 import { steamGameInfoSchema } from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
-
-// Phase 73 (73-11): the Rust depot job calls back into Node. Every id is a decimal string
-// (64-bit ids never cross as JS numbers); every payload is a single strict object.
-const numericId = z.string().regex(/^\d+$/).max(20)
-const jobId = nonEmptyString(64)
-const count = z.number().nonnegative().finite()
-
-const depotCdnTokenRequest = z.strictObject({
-  jobId,
-  appId: numericId,
-  depotId: numericId,
-  host: nonEmptyString(253),
-  force: z.boolean()
-})
-
-const depotManifestRequestCodeRequest = z.strictObject({
-  jobId,
-  appId: numericId,
-  depotId: numericId,
-  manifestId: numericId
-})
-
-const depotJobEvent = z.discriminatedUnion('kind', [
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('planned'),
-    totalBytes: count,
-    totalFiles: count,
-    depots: z
-      .array(
-        z.strictObject({ depotId: numericId, gid: numericId, size: count })
-      )
-      .max(512)
-  }),
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('progress'),
-    doneBytes: count,
-    netBytes: count,
-    totalBytes: count,
-    filesDone: count,
-    filesTotal: count,
-    host: z.string().max(253).nullable(),
-    elapsedMs: count
-  }),
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('warning'),
-    message: nonEmptyString(512),
-    count
-  }),
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('hostSummary'),
-    hosts: z
-      .array(
-        z.strictObject({
-          host: z.string().max(253),
-          bytes: count,
-          chunks: count,
-          failures: count
-        })
-      )
-      .max(256)
-  }),
-  // Phase 74: Rust JobEventBody::Stage (delta_planning / delta_committing); keep in lockstep with RustJobEvent.
-  z.strictObject({
-    jobId,
-    seq: count,
-    kind: z.literal('stage'),
-    stage: z.enum(['delta_planning', 'delta_committing'])
-  })
-])
 
 // Phase 85 (FND-06): what the shell tells the sidecar's mirror about a Rust-owned store, in the
 // host's rev order. Keep in lockstep with `store_dispatch.rs` (`reply`, `mirror_event_for`).
@@ -473,9 +396,6 @@ export const sidecarInternalInvokeArgs = {
   trayResolveRunner: z.tuple([nonEmptyString(256)]),
   // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
   handleProtocolUrl: z.tuple([nonEmptyString(8192)]),
-  // Shell-originated: the Rust depot job asks Node for a CDN token / manifest request code.
-  depotCdnToken: z.tuple([depotCdnTokenRequest]),
-  depotManifestRequestCode: z.tuple([depotManifestRequestCodeRequest]),
   // Shell-originated: the Rust launch crate asks a TS manager for a game's title, to remove a game (88.2-18, 88.2-20, D-26) or
   // one of the funnel's eight hook ops (88.3-06, 88.3-08).
   launchManagerCall
@@ -483,8 +403,6 @@ export const sidecarInternalInvokeArgs = {
 
 export const sidecarInternalSendArgs = {
   shellWindowFocused: noArgs,
-  // Shell-originated: Rust depot job progress events.
-  depotJobEvent: z.tuple([depotJobEvent]),
   // Shell-originated: the answer to one sidecar store frame (Phase 85).
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: Rust's engine registry changed by itself (87-42). Never renderer-reachable.
@@ -512,9 +430,6 @@ export const sidecarInternalCallers = {
   trayResolveRunner: 'shell',
   handleProtocolUrl: 'shell',
   shellWindowFocused: 'shell',
-  depotCdnToken: 'shell',
-  depotManifestRequestCode: 'shell',
-  depotJobEvent: 'shell',
   storeMirrorEvent: 'shell',
   launchManagerCall: 'shell',
   engineSelectionChanged: 'shell',
