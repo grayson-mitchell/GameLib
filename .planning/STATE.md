@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-14-PLAN.md
-last_updated: "2026-12-03T11:18:24.304Z"
+stopped_at: Completed 90.1-15-PLAN.md
+last_updated: "2026-12-03T13:16:57.554Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 013ac17e06e38e73c5b47ea558f1639733428276
+state_head: a4b8365a3ae715690aa5decd50ebcb02ebc638d0
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 15 of 28
+Plan: 16 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -653,6 +653,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P12 | 18min | 3 tasks | 12 files |
 | Phase 90.1 P13 | 18min | 3 tasks | 9 files |
 | Phase 90.1 P14 | 19 min | 3 tasks | 6 files |
+| Phase 90.1 P15 | 1h 23m | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -1526,6 +1527,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-14: detect_updates and update_prompt_plan take an UpdateSettings { default_steam_path, steam_bottle } beside their arg structs (InstallCtx carries no settings); the library a full pass walks comes from the new LibOwner::app_ids (prod reads steamlib_snapshot)
 - [Phase 90.1]: 90.1-14: the update prompt plan answers abort-notice { messageKey, title, body } / launch / ask { messageKey, title, message, targetBuild }; update_prompt_answer takes play-anyway | update-now | dont-ask-again, writes the ack only for dont-ask-again and answers queue-update for Update now (dialog and queue add stay TS, ruling 2)
 - [Phase 90.1]: 90.1-14: the Steam-not-running probe runs pgrep/tasklist through ctx.helper (HelperRun), the delete.rs ps precedent; Windows uses the fixed C:\Windows\System32\tasklist.exe (no environment reads)
+- [Phase 90.1]: 90.1-15: install(ctx, settings, args) and handoff_install(ctx, settings, args) take UpdateSettings (defaultSteamPath, the Steam bottle); install_with adds the job-id namer a replay needs
+- [Phase 90.1]: 90.1-15: the native run's steamlib_session_native begin/aborted/end pushes go through LibOwner::op with a per-boot token; begin follows the client gate as recorded, and a cancel before begin is pushed right after it
+- [Phase 90.1]: 90.1-15: the install single-flight registry is process-wide (cancel(app_id), cancel_all(), run_info); a caller waiting out a teardown looks again and joins a run another waiter started, so two fresh runs never overlap
+- [Phase 90.1]: 90.1-15: a failed owner write (markStarted, clear, markIncomplete) or bottle/bridge poll start ends the install with an error; a target override is accepted only as a GameLib bottle's steamapps, checked before any port call (T-90.1-39)
 
 ### Pending Todos
 
@@ -1887,8 +1892,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T11:18:16.739Z
-Stopped at: Completed 90.1-14-PLAN.md
+Last session: 2026-12-03T13:16:49.965Z
+Stopped at: Completed 90.1-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
