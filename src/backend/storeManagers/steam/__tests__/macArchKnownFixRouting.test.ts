@@ -121,11 +121,6 @@ jest.mock('../bottledSteam', () => ({
   tellBottledSteamToUninstall: jest.fn()
 }))
 
-// ── depot mock ─────────────────────────────────────────────────────────────────
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
 // ── backend/launcher mock ─────────────────────────────────────────────────────
 
 // ── bridge/* mocks ─────────────────────────────────────────────────────────────
@@ -186,7 +181,6 @@ jest.mock('backend/launchrust/knownFixTwins', () => ({
 import { existsSync, readdirSync } from 'graceful-fs'
 import { getSteamLibraries } from 'backend/utils'
 import { readKnownFixes } from 'backend/launchrust/knownFixTwins'
-import { downloadSteamDepots } from '../depot'
 import SteamGame from '../games'
 import { checkBottleEligibility } from '../gameEligibility'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
@@ -328,7 +322,6 @@ describe('known-fix macArch 32 routing', () => {
     expect(stored?.mac_arch).toBe('32')
     expect(stored?.mac_arch_source).toBe('known-fix')
     expect(stored?.mac_arch_verified).not.toBe(true)
-    expect(downloadSteamDepots).not.toHaveBeenCalled()
     const urls = shell.openExternal.mock.calls.map((c) => String(c[0]))
     expect(urls.some((u) => u.startsWith('steam://install'))).toBe(false)
     expect(steamInstallCalls).toEqual([])

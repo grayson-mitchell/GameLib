@@ -210,12 +210,6 @@ jest.mock('../bridgeBottle', () => ({
   resolveBridgeBottleName: jest.fn()
 }))
 
-// ── depot mock — downloadSteamDepots
-// (must NEVER be invoked from startup resume — Pitfall 4, no silent re-download) ─
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
 // ── backend/launcher mock — runWineCommand (D-05 no-auto-drive regression) ────
 
 // ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────

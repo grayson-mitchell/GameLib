@@ -24,6 +24,8 @@
  *   naming: its word is shared with every other class (`getClient`, `isLoggedIn`), so each `usedBy` file must name it
  *   but others may. A survivor no file calls yet carries `wiredIn` (the plan that wires it) instead of `usedBy`, and no
  *   other file may name an export until that plan lands and drops `wiredIn` (a member's word is shared, so it is exempt).
+ *   A survivor whose last caller a deletion plan removed, kept for the reason its `why` states, carries
+ *   `lastCallerDeletedIn` (that plan) and an empty `usedBy` instead (90.1-26).
  * - relocated: a type or helper moved out of a file SC3 deletes by name (`from`), so its importers keep compiling
  *   until they port.
  *
@@ -88,6 +90,11 @@ interface ScheduleRow {
   usedBy?: readonly string[]
   /** Survivors no file calls yet: the plan that wires it. `usedBy` stays empty, and no file names an export, until that plan drops this. */
   wiredIn?: string
+  /**
+   * Survivors whose last production caller was deleted (the plan that deleted it) but that stay for a reason `why` states
+   * until `deletedBy`. `usedBy` stays empty, and no file names an export (a member's word is shared, so it is exempt).
+   */
+  lastCallerDeletedIn?: string
   /** Relocated: the repo-relative file SC3 deletes that the type or helper moved out of. */
   from?: string
   /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
@@ -634,14 +641,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'acquireAuthenticated',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the 90.1 depot and install files and the bridge install (gameInstallBridge.ts, 95), which is last',
+    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the install route shell and the bridge install (gameInstallBridge.ts, 95), which is last',
     usedBy: [
-      `${STEAM_DIR}/depot/plan.ts`,
-      `${STEAM_DIR}/depot/sharedRedist.ts`,
-      `${STEAM_DIR}/depotRust/install.ts`,
-      `${STEAM_DIR}/depotRust/secondary.ts`,
-      `${STEAM_DIR}/depotRust/updateEstimate.ts`,
-      `${STEAM_DIR}/depotRust/verify.ts`,
+      // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and depotRust/{install,secondary,updateEstimate,verify}.ts
+      // are deleted with depot/ and depotRust/.
       `${STEAM_DIR}/gameInstallBridge.ts`,
       // 90.1-22: the route shell's prescreen lease (gameInstall.ts and gameInstallDepot.ts are deleted).
       `${STEAM_DIR}/installRouteShell.ts`
@@ -653,10 +656,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'getClient',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'the live client over the latest held lease (79 C1/CR-01); its one surviving caller is the depot plan (depot/plan.ts, 90.1)',
-    usedBy: [`${STEAM_DIR}/depot/plan.ts`],
-    // 90.1-03 census: depot/ is deleted in 90.1 and no other file calls it, so 90.1 holds.
-    deletedBy: 90.1
+    why: 'the live client over the latest held lease (79 C1/CR-01). Its one production caller, depot/plan.ts, is deleted; the member stays because the Phase 90 lease-table goldens (session--two-leases-latest-wins, session--no-lease-unknown) replay through it, so it goes with the session shim object and createLiveLeaseClient (97)',
+    usedBy: [],
+    // 90.1-26 (2026-12-04): re-scheduled 90.1 -> 97. The 90.1-03 census held 90.1 because depot/ was its only caller;
+    // deleting the member would retire those goldens' TS replay, which is not this phase's to do.
+    lastCallerDeletedIn: '90.1-26',
+    deletedBy: 97
   },
   // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
   // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
@@ -769,28 +774,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'one steamsvc_session_acquire_open; the launch-path and DLC files reuse an install session and never open one. The bridge DRM files and originalRestore.ts reach it through DownloadSteamDepotsOpts[steamUser] (95 to 97), which is last',
     usedBy: [
+      // 90.1-26 (2026-12-04): depot/sharedRedist.ts and optInDlc.ts are deleted.
       `${STEAM_DIR}/bridge/launchTarget.ts`,
-      `${STEAM_DIR}/depot/sharedRedist.ts`,
-      `${STEAM_DIR}/installLocation.ts`,
-      `${STEAM_DIR}/optInDlc.ts`
+      `${STEAM_DIR}/installLocation.ts`
     ],
     deletedBy: 97
   },
-  {
-    shape: 'survivor',
-    name: 'getPersistedSteamId64',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'the config mirror userData.steamId, which stays until 96 (R2). Every caller is a 90.1 depot or install file',
-    // 90.1-03 census: depot/, depotRust/ and library/resume.ts are deleted in 90.1, so 90.1 holds.
-    usedBy: [
-      `${STEAM_DIR}/depot/plan.ts`,
-      `${STEAM_DIR}/depotRust/install.ts`,
-      `${STEAM_DIR}/depotRust/secondary.ts`,
-      `${STEAM_DIR}/depotRust/verify.ts`
-    ],
-    deletedBy: 90.1
-  },
+  // 90.1-26 (2026-12-04): the getPersistedSteamId64 member is deleted with its last callers (depot/plan.ts and
+  // depotRust/{install,secondary,verify}.ts), as the 90.1-03 census scheduled.
   {
     shape: 'survivor',
     name: 'isLoggedIn',
@@ -847,8 +838,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [
       `${STEAM_DIR}/bridge/launchTarget.ts`,
       `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
-      `${STEAM_DIR}/installLocation.ts`,
-      `${STEAM_DIR}/optInDlc.ts`
+      `${STEAM_DIR}/installLocation.ts`
+      // 90.1-26 (2026-12-04): optInDlc.ts is deleted.
     ],
     deletedBy: 97
   },
@@ -1158,6 +1149,19 @@ function survivorProblems(
   if ((row.why ?? '').length === 0) problems.push(`${label}: no why`)
   const usedBy = [...(row.usedBy ?? [])].sort()
   const actual = namedBy(files, row)
+  if (row.lastCallerDeletedIn !== undefined) {
+    if (usedBy.length > 0) {
+      problems.push(
+        `${label}: last caller deleted in '${row.lastCallerDeletedIn}' but usedBy is not empty`
+      )
+    }
+    if (actual.length > 0 && !row.member) {
+      problems.push(
+        `${label}: last caller deleted in '${row.lastCallerDeletedIn}' but named by [${actual.join(', ')}]`
+      )
+    }
+    return problems
+  }
   if (row.wiredIn !== undefined) {
     if (usedBy.length > 0) {
       problems.push(
@@ -1300,7 +1304,6 @@ describe('steamServicesShimSchedule', () => {
     const touched = [
       'getClient',
       'steamsvcEnsureClientReady',
-      'getPersistedSteamId64',
       'steamsvcNoteAuthTrigger',
       'noteSteamAuthTrigger',
       'acquireAuthenticated',
@@ -1311,9 +1314,9 @@ describe('steamServicesShimSchedule', () => {
     ]
     const rows = SCHEDULE.filter((r) => touched.includes(r.name))
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      getClient: 90.1,
+      // 90.1-26 (2026-12-04): getClient re-scheduled 90.1 -> 97 (its row says why); getPersistedSteamId64 is deleted.
+      getClient: 97,
       steamsvcEnsureClientReady: 90.1,
-      getPersistedSteamId64: 90.1,
       steamsvcNoteAuthTrigger: 98,
       noteSteamAuthTrigger: 98,
       acquireAuthenticated: 95,

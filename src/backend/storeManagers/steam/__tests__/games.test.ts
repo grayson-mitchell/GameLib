@@ -1152,15 +1152,6 @@ jest.mock('../experimentalInstallAppSetting', () => ({
   isSteamExperimentalInstallAppEnabled: jest.fn()
 }))
 
-// ── depot.ts mock — downloadSteamDepots + prescreenBridgeDepots (D-51-06,
-// Plan 17) are the only two games.ts needs; depot.ts itself pulls in
-// steam-user's heavy internal manifest parser, which games.test.ts has no
-// reason to exercise.
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn(),
-  prescreenBridgeDepots: jest.fn()
-}))
-
 // ── Plan 09/10 seam mocks — clientSetup.ts / installLocation.ts. Plan 07
 // wires these as call-order seams; their real (Plan 09/10) implementations
 // are out of this plan's scope, so games.test.ts controls their resolved

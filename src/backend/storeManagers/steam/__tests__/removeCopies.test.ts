@@ -185,11 +185,6 @@ jest.mock('../bottledSteam', () => ({
   tellBottledSteamToUninstall: jest.fn()
 }))
 
-// ── depot mock ─────────────────────────────────────────────────────────────────
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
 // ── backend/launcher mock ─────────────────────────────────────────────────────
 
 // ── bridge/* mocks ─────────────────────────────────────────────────────────────

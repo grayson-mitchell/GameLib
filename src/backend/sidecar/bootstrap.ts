@@ -1930,20 +1930,14 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-install-runtime',
-      // Builds the one Steam install runtime of this boot (D-05, 66.4-09): the depot appinfo order tap,
-      // the CDN auth schema cache, the shared-redist lock table, the Rust depot job registry, the install
-      // and uninstall poll registries and the restart-hold bookkeeping. Construction allocates empty maps,
-      // sets and counters only: no I/O, no timer, no handle, so the sidecar exit contract holds. After
-      // 'steam-bridge-runtime' and before 'store-managers' so ManagerDeps carries it. Depot jobs and poll
-      // timers are released at stdin EOF by the install AbortControllers and the poll's own unref'd interval.
+      // Builds the one Steam install runtime of this boot (D-05, 66.4-09): the shared-redist lock table,
+      // the unattended-update marker, the notice seq and the adoption push state (S29; the depot appinfo
+      // order tap and the Rust depot job registry left with depot/ and depotRust/ in 90.1-26). Construction
+      // allocates empty maps and counters only: no I/O, no timer, no handle, so the sidecar exit contract
+      // holds. After 'steam-bridge-runtime' and before 'store-managers' so ManagerDeps carries it.
       run: (_ctx, _io, state) => {
         state.services.steamInstallRuntime =
-          prebuilt.steamInstallRuntime ??
-          createSteamInstallRuntime({
-            requestRustInvoke: requireHost(state).requestRustInvoke,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage,
-            appRuntime: requireAppRuntime(state)
-          })
+          prebuilt.steamInstallRuntime ?? createSteamInstallRuntime()
       }
     },
     {

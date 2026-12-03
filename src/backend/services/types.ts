@@ -228,7 +228,6 @@ export type SteamUserSlice = Pick<
   | 'acquireAuthenticated'
   | 'acquireOpenAuthenticated'
   | 'getClient'
-  | 'getPersistedSteamId64'
   | 'isLoggedIn'
   | 'dropLeases'
 >

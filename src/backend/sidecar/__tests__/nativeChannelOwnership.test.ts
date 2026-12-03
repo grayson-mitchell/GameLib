@@ -48,8 +48,12 @@ const RENDERER_CHANNELS_FLOOR = 231
  * 567 -> 540 at Phase 87 plan 87-56c (2026-11-24): the plan deleted exactly 27 files this walk read (the 24 modules of
  * `src/backend/engine`, `services/engineServices.ts`, `enginewine/intraPhase.ts` and `testUtils/testEngineState.ts`),
  * leaving 561. The floor tracks the tree that plan shrank; it is not lowered to turn a run green.
+ *
+ * 540 -> 516 at Phase 90.1 plan 90.1-26 (2026-12-04): the plan's first two tasks deleted exactly 24 files this walk
+ * read (`sidecar/depotHostRegistration.ts`, the 9 modules of `steam/depot`, the 12 of `steam/depotRust`, and
+ * `steam/optInDlc.ts` and `steam/updateInfo.ts`), leaving 531.
  */
-const BACKEND_FILES_FLOOR = 540
+const BACKEND_FILES_FLOOR = 516
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

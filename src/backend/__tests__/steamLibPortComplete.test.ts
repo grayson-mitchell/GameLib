@@ -140,7 +140,7 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/updateDetection.ts',
   'src/backend/storeManagers/steam/updateBridge.ts',
   // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
-  'src/backend/storeManagers/steam/depotRust/updateEstimate.ts',
+  // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
   'src/backend/storeManagers/steam/mirror/updateShims.ts'
 ]
 

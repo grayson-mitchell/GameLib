@@ -66,24 +66,9 @@ const SESSION_SHIM = `${S}session/sessionShim.ts`
 
 const ACQUIRE_AUTH_ALLOW = [
   SESSION_SHIM,
-  // depot/plan.ts keeps only withPlanBuildRetry's reconnect lease. depot/outcome.ts left this
-  // list in 73-19: it delegates to depotRust/ and holds no lease of its own.
-  `${S}depot/plan.ts`,
-  `${S}depot/sharedRedist.ts`,
-  // Phase 73 plans 13/14: the Rust-pipeline entry points take the same authenticated lease
-  // depot/plan.ts does, for the CM half (appinfo, keys, request codes) before handing CDN work
-  // to Rust.
-  `${S}depotRust/install.ts`,
-  `${S}depotRust/secondary.ts`,
-  // Phase 74 plan 10 (D-09/D-14): the bridge update size estimate takes the same depot lease for
-  // its CM half (appinfo, request codes) before a manifest-to-manifest summary in Rust. It runs
-  // only from an explicit "Show update size" click or from updateBridgeGame itself, never on
-  // refresh or page open (updateInfo.ts gates it on computeSize).
-  `${S}depotRust/updateEstimate.ts`,
-  // quick 261120-p2j: the bridge Verify job takes the same depot lease for its CM half (appinfo,
-  // keys for installed depots, request codes) before the chunk-level repair in Rust. It runs only
-  // from an explicit Verify click (verifyBridge.ts), never on refresh or page open.
-  `${S}depotRust/verify.ts`,
+  // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
+  // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
+  // (gamelib-steaminstall).
   INSTALL_BRIDGE,
   INSTALL_ROUTE_SHELL
 ]
@@ -91,11 +76,9 @@ const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
   // 90-18: the bridge launch-target backfill after a Refresh leases the session the Refresh left open (P-03).
   `${S}session/refreshShim.ts`,
-  `${S}depot/sharedRedist.ts`,
   `${S}installLocation.ts`,
-  `${S}bridge/launchTarget.ts`,
-  // quick 261122-rgi: opt-in DLC listing reads an ALREADY-open session, never logs on.
-  `${S}optInDlc.ts`
+  `${S}bridge/launchTarget.ts`
+  // 90.1-26 (2026-12-04): depot/sharedRedist.ts and optInDlc.ts (quick 261122-rgi's opt-in DLC listing) are deleted.
 ]
 const LAUNCH_PATH = [
   `${S}installLocation.ts`,

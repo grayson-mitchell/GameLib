@@ -43,8 +43,6 @@ import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
-import { downloadSteamDepots } from '../depot'
-import { resumeVerifyRust } from '../depotRust/secondary'
 import { join } from 'path'
 import { bridgeAllowlist } from '../bridge/allowlist'
 import type { Stores } from 'backend/services/types'
@@ -176,20 +174,6 @@ jest.mock('../bridgeBottle', () => ({
   getBridgeBottleSettings: jest.fn(),
   listReadyBridgeBottleNames: jest.fn(),
   resolveBridgeBottleName: jest.fn()
-}))
-
-// ── depot mock — downloadSteamDepots
-// (must NEVER be invoked from startup resume — Pitfall 4, no silent re-download).
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
-// ── depotRust/secondary mock — resumeVerifyRust, the one Rust verify_only job
-// startup resume runs since 73-19 (D-13). Its job shape and Outcome mapping are
-// covered over the rustInvoke stub in depotRust/__tests__/rustSecondary.test.ts;
-// this suite pins the TS policy around it.
-jest.mock('../depotRust/secondary', () => ({
-  resumeVerifyRust: jest.fn()
 }))
 
 // ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────
@@ -405,8 +389,6 @@ describe('SteamLibraryManager', () => {
         expect(bootCalls()).toHaveLength(1)
         // Nothing heavy may run on boot for a detected interrupted install.
         expect(setIntervalSpy).not.toHaveBeenCalled()
-        expect(resumeVerifyRust).not.toHaveBeenCalled()
-        expect(downloadSteamDepots).not.toHaveBeenCalled()
         expect(steamMetadataStore.set).not.toHaveBeenCalled()
         expect(sendFrontendMessage).not.toHaveBeenCalled()
         expect(notify).not.toHaveBeenCalled()

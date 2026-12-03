@@ -1,17 +1,9 @@
 /**
- * 66.4-09: the Steam install runtime holds per-instance state. Two runtimes share no app order,
- * lock or job entry; construction arms no timer.
+ * 66.4-09: the Steam install runtime holds per-instance state. Two runtimes share no lock; construction
+ * arms no timer. The appinfo order tap and the depot job registry left with depot/ and depotRust/ (90.1-26).
  */
 import * as logger from 'backend/logger'
-import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { createSteamInstallRuntime } from '../steamInstallRuntime'
-import { createTestHostServices } from '../../../testUtils/testHostServices'
-import type { RustJobEvent } from '../depotRust/types'
-
-const transport = () => ({
-  ...createTestHostServices(),
-  appRuntime: createTestAppRuntime()
-})
 
 describe('createSteamInstallRuntime', () => {
   beforeEach(() => {
@@ -23,26 +15,16 @@ describe('createSteamInstallRuntime', () => {
   it('arms no timer at construction', () => {
     jest.useFakeTimers()
     try {
-      createSteamInstallRuntime(transport())
+      createSteamInstallRuntime()
       expect(jest.getTimerCount()).toBe(0)
     } finally {
       jest.useRealTimers()
     }
   })
 
-  it('two runtimes share no appinfo order', async () => {
-    const a = createSteamInstallRuntime(transport())
-    const b = createSteamInstallRuntime(transport())
-    await a.appinfoOrder.withAppInfoOrderCapture({}, () =>
-      Promise.resolve({ apps: { 10: { depotOrder: ['3', '2', '1'] } } })
-    )
-    expect(a.appinfoOrder.getAppInfoDepotOrder('10')).toEqual(['3', '2', '1'])
-    expect(b.appinfoOrder.getAppInfoDepotOrder('10')).toBeUndefined()
-  })
-
   it('two runtimes share no shared-redist lock and the temp sequence is per instance', async () => {
-    const a = createSteamInstallRuntime(transport())
-    const b = createSteamInstallRuntime(transport())
+    const a = createSteamInstallRuntime()
+    const b = createSteamInstallRuntime()
     expect([
       a.sharedRedistLocks.nextTmpSeq(),
       a.sharedRedistLocks.nextTmpSeq()
@@ -75,31 +57,5 @@ describe('createSteamInstallRuntime', () => {
       'first-end',
       'second'
     ])
-  })
-
-  it('depot job registries are independent and drop stale or foreign events', () => {
-    const a = createSteamInstallRuntime(transport())
-    const b = createSteamInstallRuntime(transport())
-    const seen: number[] = []
-    const dispose = a.depotJobs.registerActiveDepotJob('j', {
-      appId: '1',
-      refreshRequestCode: () => Promise.resolve(null),
-      onEvent: (ev) => seen.push(ev.seq)
-    })
-    const ev = (seq: number): RustJobEvent =>
-      ({
-        jobId: 'j',
-        seq,
-        kind: 'warning',
-        message: 'm',
-        count: 1
-      }) as RustJobEvent
-    expect(a.depotJobs.dispatchDepotJobEvent(ev(0))).toBe(true)
-    expect(a.depotJobs.dispatchDepotJobEvent(ev(0))).toBe(false)
-    expect(b.depotJobs.dispatchDepotJobEvent(ev(1))).toBe(false)
-    expect(b.depotJobs.lookupActiveDepotJob('j')).toBeUndefined()
-    expect(seen).toEqual([0])
-    dispose()
-    expect(a.depotJobs.lookupActiveDepotJob('j')).toBeUndefined()
   })
 })

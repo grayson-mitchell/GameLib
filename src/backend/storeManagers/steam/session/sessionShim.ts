@@ -51,8 +51,6 @@ export interface SteamSessionShim {
   ): Promise<OpenAuthenticatedLease | null>
   /** The live client over the latest held lease, or null when none is held. */
   getClient(): SteamCmClient | null
-  /** configStore `userData.steamId` when it is a numeric SteamID64 string. */
-  getPersistedSteamId64(): string | undefined
   /** The config mirror's `isLoggedIn`. */
   isLoggedIn(): boolean
   /** The boot sign-in probe verdict; Rust reads the keyring. One `steamsvc_probe_credential`. */
@@ -200,14 +198,6 @@ export function createSteamSessionShim(
     },
 
     getClient: () => (leases.size > 0 ? live : null),
-
-    getPersistedSteamId64() {
-      const steamId =
-        stores.steam.configStore.get_nodefault('userData')?.steamId
-      return typeof steamId === 'string' && /^\d+$/.test(steamId)
-        ? steamId
-        : undefined
-    },
 
     isLoggedIn: () =>
       Boolean(stores.steam.configStore.get_nodefault('isLoggedIn')),

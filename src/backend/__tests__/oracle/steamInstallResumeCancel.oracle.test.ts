@@ -23,491 +23,89 @@
  *
  * Every case drives the real code over the installing world of `steamInstallFlowWorld.ts` in a fresh
  * fake HOME (D-20); `safety_*` is scripted, never real (T-90.1-14), and the only files removed are
- * the profile's. `GAMELIB_WRITE_STEAMINSTALL_GOLDEN=1` records, the default compares.
+ * the profile's.
+ *
+ * RETIRED (90.1-26): `cancelDelete.ts`, `queueHeadRevalidation.ts` and `library/resumeBreadcrumbs.ts` are deleted
+ * (D-08; the route shell sends the steaminstall ops since 90.1-22 and 90.1-25), and the installing world this runner
+ * drove them over is deleted with `depot/`, so every remaining case is retired through `retiredCases`. The committed
+ * goldens and the MANIFEST stay: `gamelib-steaminstall/tests/golden_resume_cancel.rs` replays them against the Rust
+ * ops, and this test keeps the manifest, the floor and the folder in step with the case list. The case table and the
+ * runner that produced the goldens are not kept: to re-record, restore this file (and `steamInstallFlowWorld.ts`,
+ * `steamInstallCm.ts`) from the commit before 90.1-26.
  */
-import { existsSync } from 'fs'
-import { join } from 'path'
-import type { SteamGameInfo } from 'common/types/steam'
-import type { SafetyRequest } from 'common/types/safety'
-import { getSteamResumeBreadcrumbAppIds } from 'backend/storeManagers/steam/library/resumeBreadcrumbs'
-import { deleteCancelledSteamInstall } from 'backend/storeManagers/steam/cancelDelete'
-import { steamQueueHeadAlreadyInstalled } from 'backend/storeManagers/steam/queueHeadRevalidation'
 import {
   assertManifest,
   expectEmptyCasesToFail,
-  goldenCase,
-  recordStep,
   retiredCases,
   steamInstallGoldenMode,
-  syncManifest,
-  withSteamInstallOracleProfile,
-  writeOrCompareGolden,
-  type GateTag,
-  type GoldenSeed,
-  type GoldenStep,
-  type SteamInstallOracleProfile
+  syncManifest
 } from 'backend/testUtils/steamInstallOracle/harness'
-import { createUuidNamer, STEAMAPPS, thrown } from './steamInstallCm'
-import {
-  abs,
-  ACF_PATH,
-  acf,
-  APP_ID,
-  flowWorld,
-  libraryEntry,
-  STEAM_ROOT,
-  type FlowOpts,
-  type FlowWorld
-} from './steamInstallFlowWorld'
 
 const MODE = steamInstallGoldenMode()
 
-/**
- * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
- * recorded count is the floor.
- */
-export const RESUME_CANCEL_FLOOR = 32
+/** The floor the test itself carries (82 D-05); the recorded count is the floor. */
+const RESUME_CANCEL_FLOOR = 32
 
-const FAMILY = 'resume_cancel'
-
-/** The partial tree a cancelled run leaves, `<HOME>`-relative. */
-const PARTIAL = `${STEAMAPPS}/common/Oracle Game`
-
-// ---------------------------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------------------------
-
-/** What a cancelled run leaves: the partial tree, the 1026 manifest and its `.tmp`. */
-const residue = (manifest: string = acf('1026')): Record<string, string> => ({
-  [`${PARTIAL}/bin/game`]: 'partial bytes\n',
-  [`${PARTIAL}/data/pak0`]: 'partial bytes\n',
-  [ACF_PATH]: manifest,
-  [`${ACF_PATH}.tmp`]: 'tmp\n'
-})
-
-/** The breadcrumb a cancelled run left on the library entry (`markStarted` then `markIncomplete`). */
-const breadcrumbEntry = (
-  p: SteamInstallOracleProfile,
-  install: Record<string, unknown> = {}
-): SteamGameInfo =>
-  libraryEntry({
-    steamResumePending: true,
-    steamResumeTargetSteamappsDir: abs(p, STEAMAPPS),
-    steamResumeInstalldir: 'Oracle Game',
-    steamResumeInstalledAtStart: false,
-    ...install
-  })
-
-/**
- * A scripted `safety_check_removal`: one item per target with `verdict` and `reason`. `absent` is
- * the target's real state unless the case forces it.
- */
-function safetyReply(
-  verdict: 'yes' | 'no' | 'unknown',
-  reason: string,
-  extra: { otherKey?: string; absent?: boolean } = {}
-) {
-  return (args: unknown[]) => {
-    const req = args[0] as SafetyRequest
-    return {
-      overall: verdict,
-      items: req.targets.map((t) => ({
-        id: t.id,
-        verdict,
-        reason,
-        ...(extra.otherKey ? { otherKey: extra.otherKey } : {}),
-        isLink: false,
-        absent: extra.absent ?? !existsSync(t.path)
-      }))
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Steps
-// ---------------------------------------------------------------------------------------------
-
-/** Lets the fire-and-forget releases and pushes land in their step. */
-const settleSends = (): Promise<void> => new Promise((r) => setImmediate(r))
-
-async function stepCancelDelete(
-  p: SteamInstallOracleProfile,
-  w: FlowWorld,
-  appId = APP_ID
-): Promise<GoldenStep> {
-  let result: unknown
-  try {
-    result = await deleteCancelledSteamInstall(w.deps as never, appId)
-  } catch (err) {
-    result = thrown(err)
-  }
-  await settleSends()
-  return recordStep(p, 'deleteCancelledSteamInstall', { appId }, result)
-}
-
-async function stepQueueHead(
-  p: SteamInstallOracleProfile,
-  w: FlowWorld,
-  path: string | null
-): Promise<GoldenStep> {
-  const params = path === null ? {} : { path }
-  let result: unknown
-  try {
-    result = await steamQueueHeadAlreadyInstalled(
-      w.deps as never,
-      APP_ID,
-      params
-    )
-  } catch (err) {
-    result = thrown(err)
-  }
-  await settleSends()
-  return recordStep(
-    p,
-    'steamQueueHeadAlreadyInstalled',
-    { appId: APP_ID, params },
-    result
-  )
-}
-
-// ---------------------------------------------------------------------------------------------
-// Cases
-// ---------------------------------------------------------------------------------------------
-
-interface CaseRun {
-  seed?: Partial<GoldenSeed>
-  steps: GoldenStep[]
-}
-
-interface OracleCase {
-  id: string
-  tag: GateTag
-  run(p: SteamInstallOracleProfile): Promise<CaseRun>
-}
-
-type Opts = (p: SteamInstallOracleProfile) => FlowOpts
-
-/** Scripts the channels every case here may reach beyond the install world's. */
-function scriptExtras(
-  p: SteamInstallOracleProfile,
-  extras: {
-    others?: unknown
-    safety?: unknown
-    finalize?: (req: Record<string, unknown>) => unknown
-  }
-): void {
-  p.scriptRust('steampoll_acf_find_other_manifests', extras.others ?? [])
-  p.scriptRust(
-    'safety_check_removal',
-    extras.safety ?? safetyReply('yes', 'ok')
-  )
-  p.scriptRust('depot_finalize', (args: unknown[]) => {
-    const req = args[0] as Record<string, unknown>
-    if (extras.finalize) return extras.finalize(req)
-    const spec = req.finalize as { steamappsDir: string }
-    return {
-      acf: {
-        path: join(spec.steamappsDir, `appmanifest_${APP_ID}.acf`),
-        stateFlags: 1026,
-        sizeOnDisk: '0'
-      }
-    }
-  })
-}
-
-const cancelCase = (
-  id: string,
-  opts: Opts,
-  extras: { others?: unknown; safety?: unknown; appId?: string } = {}
-): OracleCase => ({
-  id,
-  tag: 'crash-boot-reconcile',
-  run: async (p) => {
-    const w = flowWorld(p, opts(p))
-    scriptExtras(p, extras)
-    return { seed: w.seed, steps: [await stepCancelDelete(p, w, extras.appId)] }
-  }
-})
-
-const queueHeadCase = (
-  id: string,
-  opts: Opts,
-  path: (p: SteamInstallOracleProfile) => string | null
-): OracleCase => ({
-  id,
-  tag: 'crash-boot-reconcile',
-  run: async (p) => {
-    const w = flowWorld(p, opts(p))
-    scriptExtras(p, {})
-    return { seed: w.seed, steps: [await stepQueueHead(p, w, path(p))] }
-  }
-})
-
-/** A cancelled run's residue and its breadcrumb, with `install` over the breadcrumb fields. */
-const cancelled =
-  (
-    install: Record<string, unknown> = {},
-    manifest?: string,
-    extraFiles: Record<string, string> = {}
-  ): Opts =>
-  (p) => ({
-    entry: breadcrumbEntry(p, install),
-    files: { ...residue(manifest), ...extraFiles }
-  })
-
-/**
- * `cancelled()` plus app 200, an installed game ("Other Game") whose folder sits inside the partial
- * tree: the known install a nested or inside refusal names.
- */
-const cancelledBesideOther: Opts = (p) => ({
-  ...cancelled()(p),
-  others: [
-    [
-      '200',
-      {
-        ...libraryEntry(
-          { install_path: abs(p, `${PARTIAL}/Other Game`) },
-          true
-        ),
-        app_name: '200',
-        title: 'Other Game'
-      } as SteamGameInfo
-    ]
-  ]
-})
-
-/** The resume cases 90.1-22 retired with `library/resume.ts`; their goldens stay for the Rust replay. */
-const RETIRED_RESUME_IDS: readonly string[] = [
-  'resume_cancel--resume-verify-and-finalize',
+/** Every case id the resume_cancel family recorded. Each one is retired. */
+const RESUME_CANCEL_CASE_IDS: readonly string[] = [
+  'resume_cancel--breadcrumb-app-ids',
+  'resume_cancel--cancel-delete-conflict-check-failed-keeps-tree',
+  'resume_cancel--cancel-delete-partial',
+  'resume_cancel--cancel-delete-shared-installdir-keeps-tree',
+  'resume_cancel--cancel-refuses-breadcrumb-incomplete',
+  'resume_cancel--cancel-refuses-changed-since-check',
+  'resume_cancel--cancel-refuses-installed-at-start',
+  'resume_cancel--cancel-refuses-invalid-appid',
+  'resume_cancel--cancel-refuses-manifest-installed',
+  'resume_cancel--cancel-refuses-manifest-unparseable',
+  'resume_cancel--cancel-refuses-not-pending',
+  'resume_cancel--cancel-refuses-root-outside-allowed',
+  'resume_cancel--cancel-refuses-unsafe-installdir',
+  'resume_cancel--cancel-safety-malformed-reply',
+  'resume_cancel--cancel-safety-no-inside-known-install',
+  'resume_cancel--cancel-safety-no-is-protected-root',
+  'resume_cancel--cancel-safety-no-nested-known-install',
+  'resume_cancel--cancel-safety-no-outside-trust-root',
+  'resume_cancel--cancel-safety-rejected',
+  'resume_cancel--cancel-safety-unknown-canonicalize-failed',
+  'resume_cancel--cancel-safety-unknown-known-installs-unreadable',
+  'resume_cancel--queue-head-installed-clears-breadcrumb',
+  'resume_cancel--queue-head-not-installed',
+  'resume_cancel--queue-head-registered-path',
+  'resume_cancel--queue-head-unreadable-manifest',
+  'resume_cancel--queue-head-unregistered-path',
+  'resume_cancel--queue-head-update-required',
+  'resume_cancel--resume-finalize-preserves-installed',
   'resume_cancel--resume-missing-target',
   'resume_cancel--resume-unsafe-installdir',
-  'resume_cancel--resume-verify-failed-honest-finalize',
-  'resume_cancel--resume-finalize-preserves-installed'
+  'resume_cancel--resume-verify-and-finalize',
+  'resume_cancel--resume-verify-failed-honest-finalize'
 ]
 
-const CASES: OracleCase[] = [
-  // --- cancel-delete: the one deleting case
+describe(`steam install oracle: resume_cancel`, () => {
+  const retired = retiredCases('resume_cancel', RESUME_CANCEL_CASE_IDS, MODE)
 
-  cancelCase('resume_cancel--cancel-delete-partial', cancelled()),
-  cancelCase(
-    'resume_cancel--cancel-delete-shared-installdir-keeps-tree',
-    cancelled(),
-    { others: ['200'] }
-  ),
-
-  // --- cancel-delete refusals (Pitfall 5): nothing removed, the breadcrumb kept
-
-  cancelCase(
-    'resume_cancel--cancel-refuses-installed-at-start',
-    cancelled({ steamResumeInstalledAtStart: true })
-  ),
-  cancelCase(
-    'resume_cancel--cancel-refuses-manifest-installed',
-    cancelled({}, acf('4'))
-  ),
-  cancelCase(
-    'resume_cancel--cancel-refuses-manifest-unparseable',
-    cancelled({}, '}{ not an appmanifest\n')
-  ),
-  cancelCase('resume_cancel--cancel-refuses-changed-since-check', cancelled(), {
-    safety: safetyReply('yes', 'ok', { absent: true })
-  }),
-  cancelCase('resume_cancel--cancel-refuses-root-outside-allowed', (p) => ({
-    entry: breadcrumbEntry(p, {
-      steamResumeTargetSteamappsDir: abs(p, 'Elsewhere/steamapps')
-    }),
-    files: {
-      ...residue(),
-      'Elsewhere/steamapps/common/Oracle Game/bin/game': 'bytes\n'
-    }
-  })),
-  cancelCase(
-    'resume_cancel--cancel-refuses-unsafe-installdir',
-    cancelled({ steamResumeInstalldir: '../Oracle Game' })
-  ),
-  cancelCase(
-    'resume_cancel--cancel-refuses-breadcrumb-incomplete',
-    cancelled({ steamResumeInstalldir: '   ' })
-  ),
-  cancelCase(
-    'resume_cancel--cancel-refuses-not-pending',
-    cancelled({ steamResumePending: false })
-  ),
-  cancelCase('resume_cancel--cancel-refuses-invalid-appid', cancelled(), {
-    appId: '../100'
-  }),
-  cancelCase(
-    'resume_cancel--cancel-delete-conflict-check-failed-keeps-tree',
-    cancelled(),
-    {
-      others: () => {
-        throw new Error('steampoll unavailable')
-      }
-    }
-  ),
-
-  // --- every safety_check_removal refusal reply
-
-  cancelCase(
-    'resume_cancel--cancel-safety-no-nested-known-install',
-    cancelledBesideOther,
-    {
-      safety: safetyReply('no', 'nested-known-install', {
-        otherKey: 'steam:200'
-      })
-    }
-  ),
-  cancelCase(
-    'resume_cancel--cancel-safety-no-inside-known-install',
-    cancelledBesideOther,
-    {
-      safety: safetyReply('no', 'inside-known-install', {
-        otherKey: 'steam:200'
-      })
-    }
-  ),
-  cancelCase(
-    'resume_cancel--cancel-safety-no-outside-trust-root',
-    cancelled(),
-    {
-      safety: safetyReply('no', 'outside-trust-root')
-    }
-  ),
-  cancelCase('resume_cancel--cancel-safety-no-is-protected-root', cancelled(), {
-    safety: safetyReply('no', 'is-protected-root')
-  }),
-  cancelCase(
-    'resume_cancel--cancel-safety-unknown-canonicalize-failed',
-    cancelled(),
-    { safety: safetyReply('unknown', 'canonicalize-failed') }
-  ),
-  cancelCase(
-    'resume_cancel--cancel-safety-unknown-known-installs-unreadable',
-    cancelled(),
-    { safety: safetyReply('unknown', 'known-installs-unreadable') }
-  ),
-  cancelCase('resume_cancel--cancel-safety-rejected', cancelled(), {
-    safety: () => {
-      throw new Error('safety unavailable')
-    }
-  }),
-  cancelCase('resume_cancel--cancel-safety-malformed-reply', cancelled(), {
-    safety: { overall: 'yes' }
-  }),
-
-  // --- queue-head revalidation (layer 1 of the stale queue-head todo)
-
-  queueHeadCase(
-    'resume_cancel--queue-head-installed-clears-breadcrumb',
-    (p) => ({ entry: breadcrumbEntry(p), files: { [ACF_PATH]: acf('4') } }),
-    () => null
-  ),
-  queueHeadCase(
-    'resume_cancel--queue-head-not-installed',
-    (p) => ({ entry: breadcrumbEntry(p), files: { [ACF_PATH]: acf('1026') } }),
-    () => null
-  ),
-  queueHeadCase(
-    'resume_cancel--queue-head-update-required',
-    (p) => ({ entry: breadcrumbEntry(p), files: { [ACF_PATH]: acf('6') } }),
-    () => null
-  ),
-  queueHeadCase(
-    'resume_cancel--queue-head-unreadable-manifest',
-    (p) => ({
-      entry: breadcrumbEntry(p),
-      files: { [ACF_PATH]: '}{ not an appmanifest\n' }
-    }),
-    () => null
-  ),
-  queueHeadCase(
-    'resume_cancel--queue-head-registered-path',
-    () => ({ files: { [ACF_PATH]: acf('4') } }),
-    (p) => abs(p, STEAM_ROOT)
-  ),
-  queueHeadCase(
-    'resume_cancel--queue-head-unregistered-path',
-    () => ({ files: { [ACF_PATH]: acf('4') } }),
-    (p) => abs(p, 'Elsewhere')
-  ),
-
-  // --- the breadcrumb listing the boot surface unions with the ACF scan
-
-  {
-    id: 'resume_cancel--breadcrumb-app-ids',
-    tag: 'crash-boot-reconcile',
-    run: (p) => {
-      const half = libraryEntry({
-        steamResumePending: true,
-        steamResumeInstalldir: 'Half'
-      })
-      const w = flowWorld(p, {
-        entry: breadcrumbEntry(p),
-        others: [
-          ['200', { ...libraryEntry(), app_name: '200' } as SteamGameInfo],
-          ['300', { ...half, app_name: '300' } as SteamGameInfo],
-          [
-            '400',
-            {
-              ...breadcrumbEntry(p, { steamResumePending: false }),
-              app_name: '400'
-            } as SteamGameInfo
-          ]
-        ]
-      })
-      const step = recordStep(
-        p,
-        'getSteamResumeBreadcrumbAppIds',
-        {},
-        getSteamResumeBreadcrumbAppIds(w.deps)
-      )
-      return Promise.resolve({ seed: w.seed, steps: [step] })
-    }
-  }
-]
-
-// ---------------------------------------------------------------------------------------------
-// Runner
-// ---------------------------------------------------------------------------------------------
-
-afterEach(() => {
-  jest.restoreAllMocks()
-})
-
-describe(`steam install oracle: ${FAMILY}`, () => {
-  const caseIds = [...RETIRED_RESUME_IDS, ...CASES.map((c) => c.id)]
-  const retired = retiredCases(FAMILY, RETIRED_RESUME_IDS, MODE)
-
-  it.each(CASES.filter((c) => !retired.has(c.id)).map((c) => [c.id, c]))(
-    '%s',
-    async (_id, c) => {
-      await withSteamInstallOracleProfile(async (p) => {
-        const name = createUuidNamer()
-        const { seed, steps } = await c.run(p)
-        writeOrCompareGolden(
-          FAMILY,
-          c.id,
-          name(
-            goldenCase(p, {
-              family: FAMILY,
-              case: c.id,
-              tag: c.tag,
-              seed,
-              steps
-            })
-          ),
-          MODE
-        )
-      })
-    }
-  )
+  it('retires every case: its golden stays committed for the Rust replay', () => {
+    expect(retired.size).toBe(RESUME_CANCEL_CASE_IDS.length)
+    expect(retired.size).toBeGreaterThanOrEqual(RESUME_CANCEL_FLOOR)
+  })
 
   it('keeps the manifest, the floor and the folder in step with the case list', () => {
-    syncManifest(FAMILY, caseIds, RESUME_CANCEL_FLOOR, MODE)
-    assertManifest(FAMILY, caseIds, RESUME_CANCEL_FLOOR, MODE)
+    syncManifest(
+      'resume_cancel',
+      RESUME_CANCEL_CASE_IDS,
+      RESUME_CANCEL_FLOOR,
+      MODE
+    )
+    assertManifest(
+      'resume_cancel',
+      RESUME_CANCEL_CASE_IDS,
+      RESUME_CANCEL_FLOOR,
+      MODE
+    )
   })
 
   it('fails the floor guard on an empty case list', () => {
-    expectEmptyCasesToFail(FAMILY, RESUME_CANCEL_FLOOR)
+    expectEmptyCasesToFail('resume_cancel', RESUME_CANCEL_FLOOR)
   })
 })
