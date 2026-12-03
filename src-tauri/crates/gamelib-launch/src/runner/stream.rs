@@ -2,7 +2,8 @@
 //! writers, as typed targets), the log sink they go through, the output sink a caller that watches the
 //! stream is given, and the byte window a result is built from (88.2-07, D-02, D-30 interim): the last bytes of
 //! each stream as written, whatever the pipe's reads. callRunner keeps [`WINDOW_BYTES`] (quick 261129-adt);
-//! spawnAsync and runWineCommand keep [`WIDE_WINDOW_BYTES`] (quick 261128-spr).
+//! spawnAsync and runWineCommand keep [`WIDE_WINDOW_BYTES`] (quick 261128-spr) and answer
+//! [`ByteWindow::reply_text`], the tail whose JSON-escaped form fits that cap (quick 261204-5kx).
 //!
 //! Every log entry here is a `gamelib_log` entry for a typed target, never a path; the sink is the one
 //! seam, so the app writes through `gamelib-log` and a test records.
@@ -198,16 +199,21 @@ impl OutputSink for UiOutputSink {
 /// most 6 MiB, which fits (50 reads of 64 KiB per stream did not).
 pub const WINDOW_BYTES: usize = 512 * 1024;
 
-/// How many bytes of each stream a spawnAsync or runWineCommand result keeps: 4 MiB, just above 50 reads of
-/// 64 KiB (the old chunk window's worst case, about 3.2 MiB), so a reply that window held whole is not cut
-/// (quick 261128-spr).
+/// How many bytes of each stream a spawnAsync or runWineCommand result keeps, raw, and also each stream's
+/// escaped budget in that reply, because the answer is [`ByteWindow::reply_text`]: the tail whose JSON string
+/// form is at most 4 MiB. Two streams come to at most 8 MiB plus the `{ id, ok, result }` envelope, under the
+/// sidecar's 10 MiB `MAX_LINE_LENGTH` on these unbounded channels (a bound in UTF-8 bytes is also a bound in
+/// the sidecar's UTF-16 units). Text with nothing to escape keeps its last 4 MiB, as since quick 261128-spr
+/// (just above 50 reads of 64 KiB, the old chunk window's worst case); a control byte costs six characters
+/// and a quote, backslash or LF two, so escape-heavy output keeps less (quick 261204-5kx).
 pub const WIDE_WINDOW_BYTES: usize = 4 * 1024 * 1024;
 
 /// What a result is built from: the last bytes (the cap) of a stream exactly as the child wrote
 /// it, whatever the pipe's read boundaries (quick 261129-adt). The tail starts at the first UTF-8 character
 /// boundary at or after `len - cap`, so a character is never split, and it does not snap to a line start, so
-/// the same text always gives the same window. Nothing is inserted between reads. A result trims the tail
-/// once ([`ByteWindow::trimmed_text`]).
+/// the same text always gives the same window. Nothing is inserted between reads. A callRunner result trims
+/// the tail once ([`ByteWindow::trimmed_text`]); a spawnAsync or runWineCommand result answers
+/// [`ByteWindow::reply_text`], cut further until its JSON-escaped form fits the cap (quick 261204-5kx).
 #[derive(Debug)]
 pub struct ByteWindow {
     buf: String,
@@ -256,6 +262,22 @@ impl ByteWindow {
         &self.buf[self.tail_start()..]
     }
 
+    /// The text a reply carries: [`ByteWindow::text`] cut further from the front, at a character boundary,
+    /// until its JSON-escaped form (serde_json's escaping, without the quotes) is at most the cap. Equal to
+    /// [`ByteWindow::text`] for text with nothing to escape. A character never costs less than its UTF-8
+    /// length, so this is always a tail of [`ByteWindow::text`] (quick 261204-5kx).
+    pub fn reply_text(&self) -> &str {
+        let text = self.text();
+        let mut total = 0;
+        for (at, c) in text.char_indices().rev() {
+            total += json_escaped_len(c);
+            if total > self.cap {
+                return &text[at + c.len_utf8()..];
+            }
+        }
+        text
+    }
+
     /// [`ByteWindow::text`] trimmed once at both ends by the whitespace JavaScript's `trim` strips: a
     /// result's text (quick 261129-adr).
     pub fn trimmed_text(&self) -> String {
@@ -267,9 +289,62 @@ impl ByteWindow {
     }
 }
 
+/// How many bytes serde_json writes for `c` inside a JSON string: `"` and `\` two; backspace, tab, LF, form
+/// feed and CR two; every other character below U+0020 six (`\u00XX`); everything else, DEL and non-ASCII
+/// included, raw at its UTF-8 length.
+fn json_escaped_len(c: char) -> usize {
+    match c {
+        '"' | '\\' | '\u{8}' | '\t' | '\n' | '\u{c}' | '\r' => 2,
+        '\u{0}'..='\u{1f}' => 6,
+        _ => c.len_utf8(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_escape_cost_of_every_ascii_character_is_what_serde_json_writes() {
+        let others = ['\u{e9}', '\u{20ac}', '\u{1f600}', '\u{2028}'];
+        for c in (0u8..=0x7f).map(char::from).chain(others) {
+            let want = serde_json::to_string(&c.to_string()).unwrap().len() - 2;
+            assert_eq!(json_escaped_len(c), want, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn the_reply_text_keeps_plain_text_and_cuts_escapes_to_the_cap() {
+        let escaped = |text: &str| serde_json::to_string(text).unwrap().len() - 2;
+
+        let mut plain = ByteWindow::with_cap(64);
+        plain.push(&"plain words ".repeat(20));
+        assert_eq!(plain.text().len(), 64);
+        assert_eq!(plain.reply_text(), plain.text());
+
+        let mut many = ByteWindow::with_cap(64);
+        many.push(&"\u{1b}".repeat(100));
+        assert_eq!(many.reply_text(), "\u{1b}".repeat(10));
+
+        // Raw 20 is under the cap; escaped 120 is over it.
+        let mut few = ByteWindow::with_cap(64);
+        few.push(&"\u{1b}".repeat(20));
+        assert_eq!(few.text().len(), 20);
+        assert_eq!(few.reply_text(), "\u{1b}".repeat(10));
+
+        let mut mixed = ByteWindow::with_cap(16);
+        mixed.push("\"q\" \\path\\ line\n\u{1}x\u{e9}\"\\\n\u{1}\u{e9}\u{e9}\"");
+        let (text, reply) = (mixed.text(), mixed.reply_text());
+        assert!(text.ends_with(reply));
+        assert!(escaped(reply) <= 16, "{reply:?}");
+        assert!(reply.len() < text.len(), "the mixed text is cut further");
+        let cut = text.len() - reply.len();
+        let previous = (0..cut).rev().find(|i| text.is_char_boundary(*i)).unwrap();
+        assert!(
+            escaped(&text[previous..]) > 16,
+            "the reply is the longest that fits"
+        );
+    }
 
     #[test]
     fn the_byte_window_cap_is_512_kib() {
