@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-25-PLAN.md
-last_updated: "2026-12-03T20:18:06.261Z"
+stopped_at: Completed 90.1-26-PLAN.md
+last_updated: "2026-12-03T20:56:43.691Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 85171da0457105c798de16617cae7decf9d7785a
+state_head: a056a0d220b0d38647aacfc1fbfdea27ce49c5ad
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 26 of 28
+Plan: 27 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -664,6 +664,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P23 | 24min | 3 tasks | 29 files |
 | Phase 90.1 P24 | 22min | 3 tasks | 25 files |
 | Phase 90.1 P25 | 31min | 3 tasks | 23 files |
+| Phase 90.1 P26 | 34min | 3 tasks | 144 files |
 
 ## Accumulated Context
 
@@ -1570,6 +1571,11 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-25: the update prompt follows Rust's answer reply; a rejected or malformed answer launches and queues nothing, even after Update now (parseUpdatePromptAnswer's failure answer)
 - [Phase 90.1]: 90.1-25: createSteamInstallAppRun lives in bridge/otherSessionPlaying.ts (deletedBy 96); steamInstallApp.ts re-exports it for its own importers until 90.1-26 deletes it
 - [Phase 90.1]: 90.1-25: a Mac-native move's abort sends steaminstall_cancel fire-and-forget, ending the Rust helper wait; moveNative's library-list rejection still refuses the move
+- [Phase 90.1]: 90.1-26: the runtime shrink moved to Task 2 and optInDlc.ts, updateInfo.ts and the runners over steamInstallCm.ts were deleted or retired with depot/ and depotRust/, so each task commit compiles
+- [Phase 90.1]: 90.1-26: getPersistedSteamId64 deleted with its last callers; getClient re-scheduled 90.1 -> 97 (the Phase 90 lease-table goldens replay through it), its row carrying lastCallerDeletedIn
+- [Phase 90.1]: 90.1-26: the four steamlib shims whose last callers were deleted here (steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve, steamlibUpdateSetEstimate) left with them; their rustInvoke channels stay registered
+- [Phase 90.1]: 90.1-26: the steam_update_prompt_ack TS mirror cell deleted (storeMirrorSchedule DELETED_IN_PHASE_90_1); its storeTable row stays for the Rust host
+- [Phase 90.1]: 90.1-26: depotPortComplete moved depot/select, appinfoOrder and contentServers from KEPT to DELETED already (90.1-27 had planned it)
 
 ### Pending Todos
 
@@ -1931,8 +1937,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T20:17:58.304Z
-Stopped at: Completed 90.1-25-PLAN.md
+Last session: 2026-12-03T20:56:35.682Z
+Stopped at: Completed 90.1-26-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
