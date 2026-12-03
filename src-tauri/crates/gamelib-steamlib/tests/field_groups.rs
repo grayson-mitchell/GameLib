@@ -453,6 +453,17 @@ async fn refresh_and_enrichment_touch_only_owner_meta_on_existing_entries() {
     assert!(owner.flush(Duration::from_secs(10)));
 }
 
+/// An independent reference for a settled Mac arch (not the code under test): verified, or a Mach-O `'32'`.
+fn arch_settled(meta: &Option<Json>) -> bool {
+    let Some(meta) = meta else {
+        return false;
+    };
+    let verified = meta.get("mac_arch_verified") == Some(&Json::Bool(true));
+    let macho_32 = meta.get("mac_arch").and_then(Json::as_str) == Some("32")
+        && meta.get("mac_arch_source").and_then(Json::as_str) != Some("known-fix");
+    verified || macho_32
+}
+
 #[tokio::test]
 async fn mac_arch_ops_touch_only_mac_arch_key() {
     let fx = Fixture::new(HostPlatform::Mac);
@@ -462,6 +473,16 @@ async fn mac_arch_ops_touch_only_mac_arch_key() {
         let before = random_entry(&mut rng, "1000");
         load(&owner, std::slice::from_ref(&before));
         let op_no = rng.below(4);
+        // Reopen the arch on half the rounds, so a verdict meets both a settled and an unsettled arch
+        // (the metadata store outlives a round: after the first verdict the arch stays verified).
+        if rng.below(2) == 0 {
+            for key in ["mac_arch_verified", "mac_arch"] {
+                owner
+                    .remove_metadata_subkey("1000", key)
+                    .expect("reopen the arch");
+            }
+        }
+        let settled = arch_settled(&owner.metadata_entry("1000"));
         let reply = match op_no {
             0 => owner.apply_mac_arch_verdict("1000", MacArch::Bit32),
             1 => owner.apply_mac_arch_verdict("1000", MacArch::Bit64),
@@ -483,6 +504,12 @@ async fn mac_arch_ops_touch_only_mac_arch_key() {
         }
         let got = obj(&after).get(MAC_ARCH_KEY);
         match op_no {
+            // A verdict for a settled arch is refused (quick 261204-9na): `mac_arch` is the loaded entry's.
+            0 | 1 if settled => assert_eq!(
+                got,
+                obj(&before).get(MAC_ARCH_KEY),
+                "round {round} op {op_no}: a verdict for a settled arch changed mac_arch"
+            ),
             0 => assert_eq!(got, Some(&Json::Str("32".to_string()))),
             1 => assert_eq!(got, Some(&Json::Str("64".to_string()))),
             // An app already seeded in `steam_metadata` is left alone: nothing is written.

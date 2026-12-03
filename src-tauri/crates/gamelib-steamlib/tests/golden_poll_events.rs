@@ -20,6 +20,12 @@
 //!   library does not hold. The expectation comes from the recording's `entryAfter`, an independent
 //!   reference, never from the owner. A case whose expected reply differs from its recording is exactly a
 //!   case in `REPLY_DELTAS`.
+//! - Quick 261204-9na: an applied `macArchVerdict` step whose recorded metadata before it is settled
+//!   (verified, or a Mach-O `'32'`, by this file's own `settled` reference) is refused: it expects the
+//!   recorded entry before the step, no emits, no frames, no reports, the same `rev` and persist count, and
+//!   the library and metadata bytes as they were before it. The before-state comes from the recording (the
+//!   seed, then each previous step's `entryAfter` and `files.steam_metadata`), never from the owner. A case
+//!   has a refused step exactly when it is in `REFUSAL_DELTAS`.
 //!
 //! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
 //! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
@@ -58,6 +64,44 @@ const TRUNCATION_DELTAS: [&str; 2] = [
 
 /// The reply deltas: an `installed` step with no entry after it expects no Mach-O check (quick 261204-5kw).
 const REPLY_DELTAS: [&str; 1] = ["poll_events--installed-native-no-entry"];
+
+/// The refusal deltas: a verdict over an arch already settled changes nothing (quick 261204-9na).
+const REFUSAL_DELTAS: [&str; 1] = ["poll_events--macArchVerdict-32-already-verified"];
+
+/// An independent reference for a settled Mac arch (not the code under test): verified, or a Mach-O `'32'`.
+fn settled(meta: Option<&Json>) -> bool {
+    let Some(meta) = meta else {
+        return false;
+    };
+    let verified = meta.get("mac_arch_verified") == Some(&Json::Bool(true));
+    let macho_32 = meta.get("mac_arch").and_then(Json::as_str) == Some("32")
+        && meta.get("mac_arch_source").and_then(Json::as_str) != Some("known-fix");
+    verified || macho_32
+}
+
+/// A step's recorded `steam_metadata`, without the store's `__` keys (empty when the file was absent).
+fn recorded_metadata(step: &Json) -> HashMap<String, Json> {
+    let files = step.get("files").expect("files");
+    match files.get("steam_metadata").expect("files.steam_metadata") {
+        Json::Obj(o) => o
+            .iter()
+            .filter(|(k, _)| !k.starts_with("__"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        Json::Null => HashMap::new(),
+        other => panic!("files.steam_metadata is neither an object nor null: {other:?}"),
+    }
+}
+
+/// What one case's replay found.
+struct Replayed {
+    /// Steps compared.
+    compared: usize,
+    /// Whether any applied step's expected reply differed from the recording.
+    reply_differs: bool,
+    /// Whether any applied step was a verdict over a settled arch.
+    refused: bool,
+}
 
 /// An independent reference for the D-08 truncation (not the code under test).
 fn truncated(value: &Json) -> Json {
@@ -128,14 +172,13 @@ fn expected_frames(input: &Json) -> Vec<(String, Vec<Value>)> {
     }
 }
 
-/// Replays one case through the trait. Returns the number of steps compared, and whether any applied step's
-/// expected reply differed from the recording.
+/// Replays one case through the trait.
 async fn replay_case(
     id: &str,
     case: &Json,
     truncation: bool,
     handle: tokio::runtime::Handle,
-) -> (usize, bool) {
+) -> Replayed {
     let platform = if id.contains("linux-host") {
         HostPlatform::Linux
     } else {
@@ -146,9 +189,16 @@ async fn replay_case(
     fx.seed(&library, synced_at);
     fx.seed_metadata(&seed_metadata_of(case));
     let owner = fx.open(handle);
+    // The recorded state before each step: the seed, then each previous step's recording.
+    let mut recorded_entries: HashMap<String, Json> = library
+        .iter()
+        .map(|e| (jstr(e, "app_name").to_string(), e.clone()))
+        .collect();
+    let mut recorded_meta: HashMap<String, Json> = seed_metadata_of(case).into_iter().collect();
     let mut last_seq: HashMap<String, u64> = HashMap::new();
     let mut compared = 0;
     let mut differs = false;
+    let mut any_refused = false;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
@@ -156,6 +206,18 @@ async fn replay_case(
         let key = guard_key(input);
         let stale = last_seq.get(&key).is_some_and(|l| seq <= *l);
         let reply = step.get("reply").expect("reply");
+
+        let refused = !stale
+            && jstr(input, "kind") == "macArchVerdict"
+            && MacArch::parse(jstr(input, "verdict")).is_some()
+            && settled(recorded_meta.get(app_id));
+        any_refused |= refused;
+        let texts_before: Vec<Option<String>> = ["steam_library", "steam_sync", "steam_metadata"]
+            .iter()
+            .map(|name| fx.file_text(name))
+            .collect();
+        let rev_before = owner.rev();
+        let writes_before = owner.persist_writes();
 
         let mut frames = Vec::new();
         if stale {
@@ -190,7 +252,9 @@ async fn replay_case(
         );
 
         let after = step.get("entryAfter").expect("entryAfter");
-        let want_after = if truncation {
+        let want_after = if refused {
+            recorded_entries.get(app_id).cloned().unwrap_or(Json::Null)
+        } else if truncation {
             truncated(after)
         } else {
             after.clone()
@@ -203,6 +267,7 @@ async fn replay_case(
 
         let want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
             .into_iter()
+            .filter(|_| !refused)
             .filter(|(channel, _)| !TS_ONLY_CHANNELS.contains(&channel.as_str()))
             .map(|(channel, args)| {
                 let args = if truncation {
@@ -232,8 +297,13 @@ async fn replay_case(
             golden_dialogs, frames_32,
             "{id}: step {n}: the TS opened the prompt exactly for a 32 verdict"
         );
-        assert_eq!(fx.recording.take_frames(), frames, "{id}: step {n}: frames");
-        let want_reports = if stale {
+        let want_frames = if refused { Vec::new() } else { frames };
+        assert_eq!(
+            fx.recording.take_frames(),
+            want_frames,
+            "{id}: step {n}: frames"
+        );
+        let want_reports = if stale || refused {
             Vec::new()
         } else {
             golden_reports(step)
@@ -245,10 +315,23 @@ async fn replay_case(
         );
 
         let sha = step.get("fileSha256").expect("fileSha256");
-        for name in ["steam_library", "steam_sync", "steam_metadata"] {
+        for (name, before) in ["steam_library", "steam_sync", "steam_metadata"]
+            .into_iter()
+            .zip(&texts_before)
+        {
             let want = jopt_str(sha, name).map(str::to_string);
-            let got = fx.file_text(name).map(|t| sha256_hex(&t));
-            if truncation && name == "steam_library" {
+            let text = fx.file_text(name);
+            let got = text.as_deref().map(sha256_hex);
+            if refused && name != "steam_sync" {
+                assert_eq!(
+                    &text, before,
+                    "{id}: step {n}: a refused verdict leaves {name} as it was"
+                );
+                assert_ne!(
+                    got, want,
+                    "{id}: step {n}: a refusal delta must differ in bytes of {name}"
+                );
+            } else if truncation && name == "steam_library" {
                 assert_ne!(
                     got, want,
                     "{id}: step {n}: a named delta must differ in bytes"
@@ -257,9 +340,35 @@ async fn replay_case(
                 assert_eq!(got, want, "{id}: step {n}: bytes of {name}");
             }
         }
+        if refused {
+            assert_eq!(
+                owner.rev(),
+                rev_before,
+                "{id}: step {n}: a refused verdict leaves rev alone"
+            );
+            assert_eq!(
+                owner.persist_writes(),
+                writes_before,
+                "{id}: step {n}: a refused verdict persists nothing"
+            );
+        }
+
+        match after {
+            Json::Null => {
+                recorded_entries.remove(app_id);
+            }
+            entry => {
+                recorded_entries.insert(app_id.to_string(), entry.clone());
+            }
+        }
+        recorded_meta = recorded_metadata(step);
         compared += 1;
     }
-    (compared, differs)
+    Replayed {
+        compared,
+        reply_differs: differs,
+        refused: any_refused,
+    }
 }
 
 #[tokio::test]
@@ -299,15 +408,19 @@ async fn golden_poll_events_replay_through_the_state_sink() {
             kinds_seen.insert(jstr(step.get("input").expect("input"), "kind").to_string());
         }
         let truncation = TRUNCATION_DELTAS.contains(&id.as_str());
-        let (steps, differs) =
-            replay_case(id, case, truncation, tokio::runtime::Handle::current()).await;
+        let replayed = replay_case(id, case, truncation, tokio::runtime::Handle::current()).await;
         assert_eq!(
-            steps,
+            replayed.compared,
             jarr(case, "steps").len(),
             "{id}: every step compared"
         );
         assert_eq!(
-            differs,
+            replayed.refused,
+            REFUSAL_DELTAS.contains(&id.as_str()),
+            "{id}: a verdict is refused exactly when deltas.json names the case as a refusal delta"
+        );
+        assert_eq!(
+            replayed.reply_differs,
             REPLY_DELTAS.contains(&id.as_str()),
             "{id}: the expected reply differs from the recording exactly when deltas.json names the case as a reply delta"
         );
@@ -339,8 +452,14 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
     let want: BTreeSet<String> = TRUNCATION_DELTAS
         .iter()
         .chain(REPLY_DELTAS.iter())
+        .chain(REFUSAL_DELTAS.iter())
         .map(|s| s.to_string())
         .collect();
+    assert_eq!(
+        want.len(),
+        TRUNCATION_DELTAS.len() + REPLY_DELTAS.len() + REFUSAL_DELTAS.len(),
+        "no delta is in two lists"
+    );
     assert_eq!(delta_ids("poll_events"), want);
     let cases: BTreeSet<String> = slice_cases("poll_events")
         .into_iter()
@@ -349,7 +468,11 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
     let path = golden_dir("poll_events").join("deltas.json");
     let deltas: Value =
         serde_json::from_slice(&std::fs::read(&path).expect("read deltas.json")).expect("parse");
-    for id in TRUNCATION_DELTAS.iter().chain(REPLY_DELTAS.iter()) {
+    for id in TRUNCATION_DELTAS
+        .iter()
+        .chain(REPLY_DELTAS.iter())
+        .chain(REFUSAL_DELTAS.iter())
+    {
         assert!(
             cases.contains(*id),
             "deltas.json names a case that does not exist: {id}"
