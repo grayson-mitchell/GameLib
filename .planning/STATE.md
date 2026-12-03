@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 90
-current_phase_name: Steam services and TypeScript depot path
+current_phase: "90.1"
+current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90-19-PLAN.md
-last_updated: "2026-12-02T10:57:04.274Z"
-last_activity: 2026-12-02
-last_activity_desc: Phase 90 execution started
-state_head: fad925e457ea0c438352f2c80573a4785163bf16
+stopped_at: Completed 90.1-01-PLAN.md
+last_updated: "2026-12-03T07:02:11.146Z"
+last_activity: 2026-12-03
+last_activity_desc: Phase 90.1 execution started
+state_head: 185473d7856b96bbb9547a119ba21b1298ea624d
 progress:
   total_phases: 26
   completed_phases: 23
-  total_plans: 364
+  total_plans: 392
   completed_plans: 531
   percent: 88
 ---
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90 — Steam services and TypeScript depot path
+**Current focus:** Phase 90.1 — Steam install, update, uninstall and the depot path
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 20 of 20
+Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
+Plan: 2 of 28
 Status: Ready to execute
-Last activity: 2026-12-02 — Phase 90 execution started
+Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -639,6 +639,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P17 | 23 min | 3 tasks | 79 files |
 | Phase 90 P18 | 20 min | 3 tasks | 46 files |
 | Phase 90 P19 | 31min | 3 tasks | 58 files |
+| Phase 90.1 P01 | 11 min | 3 tasks | 94 files |
 
 ## Accumulated Context
 
@@ -1473,6 +1474,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-19: no rustInvoke channel accepts or returns a Steam refresh token: 20 steamcm_* channels and steamlib_apply_refresh are unregistered, the crate ops stay for the CLI and in-process callers
 - [Phase 90]: 90-19: the bundled-helper guard guards the in-process Refresh host (guarded_helper_path in steamsvc_dispatch.rs); steamsvc args carry no helper path, so TS cannot name one
 - [Phase 90]: 90-19: SidecarKeyringTokenStore and the dev vault's Steam token member are deleted; keyring tests run the generic slot store over a stand-in slot, electronUntouched re-pinned
+- [Phase 90.1]: 90.1-01: the steaminstall oracle harness answers steamfiles_* from the seeded fake HOME (fsBackedSteamFiles plus a localconfig hex reader); goldens never record steamfiles_* in rust
+- [Phase 90.1]: 90.1-01: install_location refuses a host where /usr/share/steam exists (getSteamLibraries reads it unconditionally); 7 D-18 candidates listed in 90.1-01-SUMMARY for the Rust plans to file
 
 ### Pending Todos
 
@@ -1834,8 +1837,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T10:56:57.653Z
-Stopped at: Completed 90-19-PLAN.md
+Last session: 2026-12-03T07:02:04.390Z
+Stopped at: Completed 90.1-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
