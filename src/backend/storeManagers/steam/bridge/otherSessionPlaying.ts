@@ -33,6 +33,7 @@ import { existsSync } from 'node:fs'
 
 import { LogPrefix, logInfo, logWarning } from 'backend/logger'
 import type { AppPaths } from 'backend/process/context'
+import type { ProcessRunner } from 'backend/process/types'
 
 export type OtherSessionVerdict =
   /** A signed-in Mac Steam says another session of the account is playing. */
@@ -311,5 +312,49 @@ export function createOtherSessionGuard(
       )
     }
     return verdict
+  }
+}
+
+/** What the helper-run seam answers (relocated with it from steamInstallApp.ts, 90.1-25). */
+export interface SteamInstallAppRunResult {
+  stdout: string
+  stderr: string
+  code: number | null
+}
+
+/*
+ * 90.1-25 (S20): relocated verbatim from steamInstallApp.ts, which 90.1-26 deletes. It is a generic bounded helper-run
+ * seam, not an install request: this guard's `run` (`playHere.ts`, `gameBridgeLaunch.ts`) is its last user, so it goes
+ * with the bridge's other-session guard (deletedBy 96).
+ */
+/**
+ * The helper-run seam over the process runner. Helper truncation, timeout and
+ * spawn failure all map to `code: null` (callers read that as helper-failed).
+ */
+export function createSteamInstallAppRun(deps: {
+  runner: Pick<ProcessRunner, 'run'>
+}): (
+  file: string,
+  args: string[],
+  timeoutMs: number,
+  signal?: AbortSignal
+) => Promise<SteamInstallAppRunResult> {
+  return async (file, args, timeoutMs, signal) => {
+    try {
+      const r = await deps.runner.run(file, args, {
+        timeoutMs,
+        maxBufferBytes: 64 * 1024,
+        windowsHide: true,
+        stdin: '',
+        ...(signal ? { signal } : {})
+      })
+      return {
+        stdout: r.stdout,
+        stderr: r.stderr,
+        code: r.truncated || r.timedOut ? null : r.code
+      }
+    } catch {
+      return { stdout: '', stderr: '', code: null }
+    }
   }
 }

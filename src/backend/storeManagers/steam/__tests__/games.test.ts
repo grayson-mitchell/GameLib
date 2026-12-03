@@ -1145,16 +1145,11 @@ jest.mock('../nativeInstallSetting', () => ({
   isSteamNativeDeleteEnabled: jest.fn()
 }))
 
-// quick 261105-ord: experimental InstallApp accessor + helper caller. Plain
-// jest.fn()s: resetMocks makes the accessor return undefined (OFF) unless a
-// test sets it, so every pre-existing test is unaffected.
+// quick 261105-ord: experimental InstallApp accessor. A plain jest.fn(): resetMocks makes the accessor
+// return undefined (OFF) unless a test sets it, so every pre-existing test is unaffected. 90.1-25: the
+// steamInstallApp.ts mock is gone; nothing games.ts reaches imports that file any more.
 jest.mock('../experimentalInstallAppSetting', () => ({
   isSteamExperimentalInstallAppEnabled: jest.fn()
-}))
-jest.mock('../steamInstallApp', () => ({
-  requestSteamInstallApp: jest.fn(),
-  // The runner-backed helper seam (66.2-06): an opaque function here; only its presence is asserted.
-  createSteamInstallAppRun: () => 'install-app-run'
 }))
 
 // ── depot.ts mock — downloadSteamDepots + prescreenBridgeDepots (D-51-06,

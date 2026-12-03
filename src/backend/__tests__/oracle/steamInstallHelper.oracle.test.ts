@@ -440,10 +440,11 @@ async function call(
         deps: { paths: deps.paths, runner: world.runner },
         getGameInfo: () => ({ title: 'Oracle Game', install: {} })
       } as unknown as SteamGame
+      // 90.1-25: moveNative's MoveApp request is the Rust shim now; the over-long folder is refused before it is
+      // reached, so the request answers nothing here.
       return moveRegisteredSteamGame(game, picked, {
-        requestMove: requestSteamMoveApp,
+        requestMove: () => Promise.reject(new Error('the helper is not asked')),
         readRunningApp: () => Promise.resolve(0),
-        createRun: createSteamInstallAppRun,
         listLibraries: () => Promise.resolve([]),
         reconcile: () => Promise.resolve(),
         platform: r.platform as NodeJS.Platform

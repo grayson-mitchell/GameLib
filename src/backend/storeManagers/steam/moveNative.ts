@@ -24,6 +24,11 @@
  * Exit contract: this module creates no timers or handles. The helper child is bounded by its own
  * 6 h cap plus a finite runner timeout, and runs under a `deps.aborts` signal that stdin-EOF
  * release aborts. Aborting the child does not stop a move Steam already started.
+ *
+ * 90.1-25 (D-23): the MoveApp request and the library list are Rust's (`steaminstall_helper_request`
+ * of kind `move`, `steaminstall_library_targets`), which spawns the helper and re-checks the path
+ * bound before any spawn (T-90.1-76). An abort of the signal sends `steaminstall_cancel`, which ends
+ * the helper wait, without awaiting it.
  */
 import {
   accessSync,
@@ -36,35 +41,88 @@ import { basename, join, resolve } from 'node:path'
 import type { InstallResult } from 'common/types/game_manager'
 import { logInfo, LogPrefix } from 'backend/logger'
 import type SteamGame from './games'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { isContainedWithin } from './bridge/bridgeScan'
-import { listSteamLibraryTargets } from './installLocation'
 import { refreshInstallState } from './library/installReconcile'
 import { readRunningAppId } from './library/runningPoll'
 import {
-  createSteamInstallAppRun,
-  requestSteamMoveApp,
-  STEAM_LIBRARY_PATH_MAX_BYTES
-} from './steamInstallApp'
+  steaminstallCancel,
+  steaminstallHelperRequest,
+  steaminstallLibraryTargets
+} from './session/installShims'
+import {
+  parseLibraryTargets,
+  parseMoveAppOutcome
+} from './session/installReplies'
 
 // EAppState bits that mean Steam still reports a problem with the files.
 const STATE_FILES_MISSING = 0x20
 const STATE_FILES_CORRUPT = 0x80
 
+/**
+ * quick 261122-n4q: the longest picked-folder path (bytes) GameLib hands to AddLibraryFolder.
+ * Must track GL_IA_ADD_PATH_MAX in gamelib_installapp.h. Steam's C-string writer for that call caps
+ * at 255 (spike 094), so a longer path would register a truncated, different folder. Copied from
+ * steamInstallApp.ts (90.1-25), which 90.1-26 deletes; Rust checks the same bound again.
+ */
+const STEAM_LIBRARY_PATH_MAX_BYTES = 254
+
+type SteamMoveAppOutcome = ReturnType<typeof parseMoveAppOutcome>
+type SteamLibraryTarget = ReturnType<typeof parseLibraryTargets>[number]
+
+/**
+ * MoveApp (with AddLibraryFolder first when `addLibrary`) through the helper, in Rust. A rejection or a malformed
+ * reply is `unavailable` (no move is claimed). An abort of `signal` sends `steaminstall_cancel` without awaiting it.
+ */
+export async function requestSteamMoveThroughRust(
+  appId: string,
+  opts: {
+    libraryPath: string
+    wait: boolean
+    signal?: AbortSignal
+    addLibrary?: boolean
+  },
+  rust: RustInvokeDeps
+): Promise<SteamMoveAppOutcome> {
+  const { signal, ...request } = opts
+  const onAbort = () => {
+    steaminstallCancel(rust, appId).catch(() => undefined)
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await steaminstallHelperRequest(rust, {
+      kind: 'move',
+      appId,
+      ...request
+    }).then(parseMoveAppOutcome, parseMoveAppOutcome)
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+/**
+ * Steam's registered libraries, in Rust. A malformed reply is no libraries; a rejection propagates, so the move refuses
+ * with "couldn't read Steam's library list" as before.
+ */
+export async function listSteamLibrariesThroughRust(
+  rust: RustInvokeDeps
+): Promise<SteamLibraryTarget[]> {
+  return steaminstallLibraryTargets(rust).then(parseLibraryTargets)
+}
+
 /** The collaborators a move reaches; a test passes fakes instead of mocking the modules. */
 interface MoveNativeCollaborators {
-  requestMove: typeof requestSteamMoveApp
+  requestMove: typeof requestSteamMoveThroughRust
   readRunningApp: typeof readRunningAppId
-  createRun: typeof createSteamInstallAppRun
-  listLibraries: typeof listSteamLibraryTargets
+  listLibraries: typeof listSteamLibrariesThroughRust
   reconcile: typeof refreshInstallState
   platform: NodeJS.Platform
 }
 
 const defaultCollaborators: MoveNativeCollaborators = {
-  requestMove: requestSteamMoveApp,
+  requestMove: requestSteamMoveThroughRust,
   readRunningApp: readRunningAppId,
-  createRun: createSteamInstallAppRun,
-  listLibraries: listSteamLibraryTargets,
+  listLibraries: listSteamLibrariesThroughRust,
   reconcile: refreshInstallState,
   platform: process.platform
 }
@@ -163,7 +221,7 @@ export async function moveRegisteredSteamGame(
     return fail(`Quit ${title} before moving it.`)
   }
 
-  let libraries: Awaited<ReturnType<typeof listSteamLibraryTargets>> = []
+  let libraries: SteamLibraryTarget[] = []
   try {
     libraries = await collab.listLibraries(deps)
   } catch {
@@ -227,7 +285,7 @@ export async function moveRegisteredSteamGame(
         signal,
         ...(addLibrary ? { addLibrary: true } : {})
       },
-      { paths: deps.paths, run: collab.createRun({ runner: deps.runner }) }
+      deps
     )
 
     if (outcome.kind === 'ok' && outcome.tracked && outcome.finished) {

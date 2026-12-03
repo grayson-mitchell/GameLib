@@ -14,18 +14,12 @@ import { existsSync } from 'node:fs'
 
 import type { AppPaths } from 'backend/process/context'
 import { LogPrefix, logWarning } from 'backend/logger'
-import type { ProcessRunner } from 'backend/process/types'
+import type { SteamInstallAppRunResult } from './bridge/otherSessionPlaying'
 
 type SteamInstallAppOutcome =
   | { kind: 'ok'; folderIndex: number }
   | { kind: 'unavailable'; reason: string }
   | { kind: 'error'; code: number }
-
-interface SteamInstallAppRunResult {
-  stdout: string
-  stderr: string
-  code: number | null
-}
 
 export type SteamUninstallAppOutcome =
   | { kind: 'ok' }
@@ -101,37 +95,9 @@ export type SteamMoveAppOutcome =
   | { kind: 'error'; stage: string; code: number; addedLibrary?: true }
   | { kind: 'unavailable'; reason: string }
 
-/**
- * The helper-run seam over the process runner. Helper truncation, timeout and
- * spawn failure all map to `code: null` (callers read that as helper-failed).
- */
-export function createSteamInstallAppRun(deps: {
-  runner: Pick<ProcessRunner, 'run'>
-}): (
-  file: string,
-  args: string[],
-  timeoutMs: number,
-  signal?: AbortSignal
-) => Promise<SteamInstallAppRunResult> {
-  return async (file, args, timeoutMs, signal) => {
-    try {
-      const r = await deps.runner.run(file, args, {
-        timeoutMs,
-        maxBufferBytes: 64 * 1024,
-        windowsHide: true,
-        stdin: '',
-        ...(signal ? { signal } : {})
-      })
-      return {
-        stdout: r.stdout,
-        stderr: r.stderr,
-        code: r.truncated || r.timedOut ? null : r.code
-      }
-    } catch {
-      return { stdout: '', stderr: '', code: null }
-    }
-  }
-}
+// 90.1-25 (S20): the helper-run seam lives with its remaining users in bridge/otherSessionPlaying.ts
+// (deletedBy 96). Re-exported for this file's own importers until 90.1-26 deletes it.
+export { createSteamInstallAppRun } from './bridge/otherSessionPlaying'
 
 function warn(appId: string, detail: string, stderr = ''): void {
   const tail = stderr.trim().slice(-300)

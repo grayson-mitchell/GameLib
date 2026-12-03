@@ -26,8 +26,10 @@ import {
 } from './bridge/drm/steamclientLayerMode'
 import { resolveBridgeLaunchExe } from './bridge/launchTarget'
 import { ensureBridgeHelperReady } from './bridge/helperProcess'
-import { createOtherSessionGuard } from './bridge/otherSessionPlaying'
-import { createSteamInstallAppRun } from './steamInstallApp'
+import {
+  createOtherSessionGuard,
+  createSteamInstallAppRun
+} from './bridge/otherSessionPlaying'
 import { createBridgeWaitNotice } from './bridgeWaitNotice'
 import { writeBridgeConfig } from './bridge/bridgeConfig'
 import {

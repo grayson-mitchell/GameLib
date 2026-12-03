@@ -140,7 +140,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/updateBridge.ts`,
       `${STEAM_DIR}/verifyBridge.ts`,
       `${STEAM_DIR}/bridge/sharedRedistInstall.ts`,
-      `${STEAM_DIR}/bridge/originalRestore.ts`
+      `${STEAM_DIR}/bridge/originalRestore.ts`,
+      // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
+      `${STEAM_DIR}/moveNative.ts`
     ],
     deletedBy: 97
   },
@@ -427,7 +429,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseMoveAppOutcome',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows a MoveApp helper request, failing to unavailable; moveNative.ts reads it (90.2, see steaminstallHelperRequest)',
-    wiredIn: '90.1-25',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
     deletedBy: 90.2
   },
   {
@@ -435,7 +437,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseLibraryTargets',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows steaminstall_library_targets, whole or none; moveNative.ts and the sidecar's install-form channels (90.2) read it",
-    usedBy: ['src/backend/sidecar/installFlowRegistration.ts'],
+    usedBy: [
+      `${STEAM_DIR}/moveNative.ts`,
+      'src/backend/sidecar/installFlowRegistration.ts'
+    ],
     deletedBy: 90.2
   },
   {

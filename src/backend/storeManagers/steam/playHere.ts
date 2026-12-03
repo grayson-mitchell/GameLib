@@ -14,10 +14,10 @@
  */
 import { logWarning, LogPrefix } from 'backend/logger'
 import {
+  createSteamInstallAppRun,
   kickOtherSession,
   type OtherSessionDeps
 } from './bridge/otherSessionPlaying'
-import { createSteamInstallAppRun } from './steamInstallApp'
 import type SteamGame from './games'
 
 /** A Steam appId argument from the renderer: one to ten digits, as the zod tuple requires. */
