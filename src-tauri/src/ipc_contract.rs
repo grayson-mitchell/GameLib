@@ -76,10 +76,6 @@ pub(crate) enum RustInvokeChannel {
     StoreVersionGate,
     StoreBackupFile,
     StoreReadOnlyNotice,
-    DepotFinalize,
-    DepotJobCancel,
-    DepotJobRun,
-    DepotManifestSummary,
     SteamfilesFindAcf,
     SteamfilesParseValveManifest,
     SteamfilesReadAcf,
@@ -329,10 +325,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::StoreVersionGate,
         RustInvokeChannel::StoreBackupFile,
         RustInvokeChannel::StoreReadOnlyNotice,
-        RustInvokeChannel::DepotFinalize,
-        RustInvokeChannel::DepotJobCancel,
-        RustInvokeChannel::DepotJobRun,
-        RustInvokeChannel::DepotManifestSummary,
         RustInvokeChannel::SteamfilesFindAcf,
         RustInvokeChannel::SteamfilesParseValveManifest,
         RustInvokeChannel::SteamfilesReadAcf,
@@ -582,10 +574,6 @@ impl RustInvokeChannel {
             "store_version_gate" => Some(RustInvokeChannel::StoreVersionGate),
             "store_backup_file" => Some(RustInvokeChannel::StoreBackupFile),
             "store_read_only_notice" => Some(RustInvokeChannel::StoreReadOnlyNotice),
-            "depot_finalize" => Some(RustInvokeChannel::DepotFinalize),
-            "depot_job_cancel" => Some(RustInvokeChannel::DepotJobCancel),
-            "depot_job_run" => Some(RustInvokeChannel::DepotJobRun),
-            "depot_manifest_summary" => Some(RustInvokeChannel::DepotManifestSummary),
             "steamfiles_find_acf" => Some(RustInvokeChannel::SteamfilesFindAcf),
             "steamfiles_parse_valve_manifest" => Some(RustInvokeChannel::SteamfilesParseValveManifest),
             "steamfiles_read_acf" => Some(RustInvokeChannel::SteamfilesReadAcf),
@@ -837,10 +825,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::StoreVersionGate => "store_version_gate",
             RustInvokeChannel::StoreBackupFile => "store_backup_file",
             RustInvokeChannel::StoreReadOnlyNotice => "store_read_only_notice",
-            RustInvokeChannel::DepotFinalize => "depot_finalize",
-            RustInvokeChannel::DepotJobCancel => "depot_job_cancel",
-            RustInvokeChannel::DepotJobRun => "depot_job_run",
-            RustInvokeChannel::DepotManifestSummary => "depot_manifest_summary",
             RustInvokeChannel::SteamfilesFindAcf => "steamfiles_find_acf",
             RustInvokeChannel::SteamfilesParseValveManifest => "steamfiles_parse_valve_manifest",
             RustInvokeChannel::SteamfilesReadAcf => "steamfiles_read_acf",
@@ -2223,55 +2207,6 @@ impl StoreReadOnlyNoticeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "store_read_only_notice:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "store_read_only_notice:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct DepotFinalizeArgs {
-    pub(crate) request: Value,
-}
-
-impl DepotFinalizeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "depot_finalize:bad-args".to_string())?.clone()).map_err(|_| "depot_finalize:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct DepotJobCancelArgs {
-    #[serde(rename = "jobId")]
-    pub(crate) job_id: String,
-}
-
-impl DepotJobCancelArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "depot_job_cancel:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "depot_job_cancel:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct DepotJobRunArgs {
-    pub(crate) request: Value,
-}
-
-impl DepotJobRunArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "depot_job_run:bad-args".to_string())?.clone()).map_err(|_| "depot_job_run:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct DepotManifestSummaryArgs {
-    pub(crate) request: Value,
-}
-
-impl DepotManifestSummaryArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "depot_manifest_summary:bad-args".to_string())?.clone()).map_err(|_| "depot_manifest_summary:bad-args".to_string())?;
-        Ok(Self { request })
     }
 }
 

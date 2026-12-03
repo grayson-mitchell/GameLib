@@ -29,10 +29,6 @@ import {
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAM_WINDOW_RAISE,
   RUST_NOTIFICATION_SHOW,
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_CANCEL,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_MANIFEST_SUMMARY,
   RUST_STEAMPOLL_ACF_ENUMERATE_COPIES,
   RUST_STEAMPOLL_ACF_FIND_OTHER_MANIFESTS,
   RUST_STEAMPOLL_ACF_READ_STATE,
@@ -292,11 +288,6 @@ const bounds = {
 // here, strictly typed (serde deny_unknown_fields) in `gamelib-steamcm`.
 const opaque = (title: string) =>
   z.unknown().meta({ title, 'x-rust-value': true })
-// Depot job / summary envelope: the nested body is validated in-crate (serde deny_unknown_fields),
-// so this stays an opaque value and the generated Args carries it as a `serde_json::Value`.
-const depotValueArg = z.tuple([
-  z.unknown().meta({ title: 'request', 'x-rust-value': true })
-])
 // ---- Steam polling (Phase 80). Mirrors the gamelib-steampoll op args; the crate re-validates with
 // deny_unknown_fields. appId stays a string here (the crate enforces the numeric constraint).
 const pollRoots = z
@@ -490,7 +481,8 @@ const dirsAppArg = z.tuple([
   z.object({ steamappsDirs: z.array(z.string()), appId: z.string() }).strict()
 ])
 // shortcuts_apply: the mutation (op add/update/remove over string/int32 entry fields) is an
-// opaque value validated in-crate with deny_unknown_fields, the depotValueArg precedent.
+// opaque value validated in-crate with deny_unknown_fields (the precedent was the depot job envelope, retired in
+// 90.1-27).
 const applyArg = z.tuple([
   z
     .object({
@@ -1239,12 +1231,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT]: steaminstallAppArg,
-  // ---- Steam depot jobs (Phase 73). The job body is validated in-crate (deny_unknown_fields),
-  // so the envelope only names the identifying strings and the rest is an opaque Value.
-  [RUST_DEPOT_FINALIZE]: depotValueArg,
-  [RUST_DEPOT_JOB_CANCEL]: z.tuple([z.object({ jobId: z.string() })]),
-  [RUST_DEPOT_JOB_RUN]: depotValueArg,
-  [RUST_DEPOT_MANIFEST_SUMMARY]: depotValueArg,
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
     z

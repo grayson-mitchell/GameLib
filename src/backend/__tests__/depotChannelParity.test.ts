@@ -1,24 +1,28 @@
 /**
- * Phase 73 (D-03): the gamelib-depot OPS, the RUST_DEPOT_* channel constants and the shell match
- * arms must not drift. Static reads only, no spawn.
+ * Phase 73 (D-03), amended by Phase 90.1 (SC2, 90.1-27, 2026-12-04): the gamelib-depot OPS and the
+ * shell's rustInvoke surface. The crate still has all four ops (the CLI and gamelib-steaminstall's
+ * in-process host use them); none of them is a rustInvoke channel any more. Each is retired from the
+ * transport: no constant, no zod schema, no allowlist entry, no generated contract name and no shell
+ * arm or handler, so no depot job (and no depot key in its job JSON) crosses the sidecar boundary.
+ * The retirement is proven from the generated contract as well as the hand-written lists (90 P-11
+ * lesson). Static reads only, no spawn.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defined } from 'backend/testUtils/indexed'
 import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
-import {
-  RUST_DEPOT_CHANNELS,
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_CANCEL,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_MANIFEST_SUMMARY,
-  RUST_INVOKE_CHANNELS
-} from '../../common/types/sidecarTransport'
+import * as sidecarTransport from '../../common/types/sidecarTransport'
+import { RUST_INVOKE_CHANNELS } from '../../common/types/sidecarTransport'
+import { rustInvokeArgs } from '../../common/types/ipc/rustInvoke'
 import { sidecarInternalCallers } from '../../common/types/ipc/sidecarInternal'
 
 const ROOT = join(__dirname, '..', '..', '..')
 const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-depot/src/lib.rs'),
+  'utf8'
+)
+const contractRs = readFileSync(
+  join(ROOT, 'src-tauri/src/ipc_contract.rs'),
   'utf8'
 )
 const shellSource = readTauriShellProductionSource()
@@ -35,6 +39,10 @@ function extractConst(source: string, name: string): string[] {
 
 const OPS = extractConst(libRs, 'OPS')
 
+/** The depot ops that stay rustInvoke channels. None since 90.1-27. */
+const KEPT_OPS: readonly string[] = []
+const RETIRED_OPS = OPS.filter((op) => !KEPT_OPS.includes(op))
+
 function snakeToPascal(s: string): string {
   return s
     .split('_')
@@ -42,64 +50,83 @@ function snakeToPascal(s: string): string {
     .join('')
 }
 
-describe('depot channel parity (D-03)', () => {
-  it('anti-vacuity: OPS extraction found the ops and the extractor rejects a missing name', () => {
-    expect(OPS).toHaveLength(4)
+function constantName(op: string): string {
+  return `RUST_${op.toUpperCase()}`
+}
+
+describe('depot channel parity (D-03, SC2)', () => {
+  it('anti-vacuity: OPS extraction found the four ops, all retired, and the extractor rejects a missing name', () => {
+    expect([...OPS].sort()).toEqual([
+      'depot_finalize',
+      'depot_job_cancel',
+      'depot_job_run',
+      'depot_manifest_summary'
+    ])
+    expect(RETIRED_OPS).toHaveLength(4)
     expect(() => extractConst(libRs, 'NO_SUCH_CONST')).toThrow('not found')
   })
 
-  it('RUST_DEPOT_CHANNELS equals the crate OPS', () => {
-    expect([...RUST_DEPOT_CHANNELS].sort()).toEqual([...OPS].sort())
-    expect(
-      [
-        RUST_DEPOT_FINALIZE,
-        RUST_DEPOT_JOB_CANCEL,
-        RUST_DEPOT_JOB_RUN,
-        RUST_DEPOT_MANIFEST_SUMMARY
-      ].sort()
-    ).toEqual([...OPS].sort())
-  })
-
-  it('every depot channel is on the rustInvoke allowlist', () => {
-    for (const c of RUST_DEPOT_CHANNELS) {
-      expect(RUST_INVOKE_CHANNELS as readonly string[]).toContain(c)
+  it('no retired op has a transport constant, a channel group or an allowlist entry', () => {
+    const exported = Object.keys(sidecarTransport)
+    for (const op of RETIRED_OPS) {
+      expect(exported).not.toContain(constantName(op))
+      expect(RUST_INVOKE_CHANNELS as readonly string[]).not.toContain(op)
     }
+    expect(exported).not.toContain('RUST_DEPOT_CHANNELS')
+    // The positive control: a kept neighbour IS found by the same reads.
+    expect(exported).toContain('RUST_STEAM_API_PIN_RESOLVE')
+    expect(RUST_INVOKE_CHANNELS as readonly string[]).toContain(
+      'steam_api_pin_resolve'
+    )
   })
 
-  it('every op has exactly one shell arm calling its rpc handler', () => {
-    for (const op of OPS) {
+  it('no retired op has a zod schema', () => {
+    const keys = Object.keys(rustInvokeArgs)
+    for (const op of RETIRED_OPS) expect(keys).not.toContain(op)
+    expect(keys).toContain('steam_api_pin_resolve')
+  })
+
+  it('the generated contract names no retired op (90 P-11: proven from the contract)', () => {
+    for (const op of RETIRED_OPS) {
+      expect(contractRs).not.toContain(`"${op}"`)
+      expect(contractRs).not.toContain(
+        `RustInvokeChannel::${snakeToPascal(op)}`
+      )
+      expect(contractRs).not.toContain(`${snakeToPascal(op)}Args`)
+    }
+    // Positive control over the same file: the kept neighbour is in it.
+    expect(contractRs).toContain('"steam_api_pin_resolve"')
+  })
+
+  it('no retired op has a shell arm or an rpc handler, and the shell has no depot job host', () => {
+    for (const op of RETIRED_OPS) {
       const arm = new RegExp(
-        `^ {8}RustInvokeChannel::${snakeToPascal(op)} => rpc_${op}\\(args(, app)?\\),$`,
+        `^ {8}RustInvokeChannel::${snakeToPascal(op)} =>`,
         'gm'
       )
-      expect(shellSource.match(arm) ?? []).toHaveLength(1)
+      expect(shellSource.match(arm) ?? []).toHaveLength(0)
+      expect(shellSource).not.toContain(`fn rpc_${op}(`)
     }
-  })
-
-  it('every rpc handler passes through gamelib_depot::dispatch with its own op name', () => {
-    for (const op of OPS) {
-      const start = shellSource.indexOf(`pub(crate) fn rpc_${op}(`)
-      expect(start).toBeGreaterThan(-1)
-      const next = shellSource.indexOf('\npub(crate) fn ', start + 10)
-      const body = shellSource.slice(start, next === -1 ? undefined : next)
-      expect(body).toContain(`gamelib_depot::dispatch(`)
-      expect(body).toContain(`"${op}"`)
-    }
+    expect(shellSource).not.toMatch(/gamelib_depot::dispatch\(/)
+    expect(shellSource).not.toMatch(/\bShellJobHost\b/)
+    // The kept arm, through the same reader.
     expect(
-      shellSource.match(/gamelib_depot::dispatch\(/g)?.length
-    ).toBeGreaterThanOrEqual(4)
+      shellSource.match(
+        /^ {8}RustInvokeChannel::SteamApiPinResolve => rpc_steam_api_pin_resolve\(args\),$/gm
+      ) ?? []
+    ).toHaveLength(1)
   })
 
   // 2026-12-04 (90.1-26): the Node half of the depot callback round trip is deleted
-  // (depotHostRegistration.ts and its three schemas). The shell's callers of these channels are
-  // retired with the rustInvoke `depot_*` channels in 90.1-27, so only the Node side is pinned here.
-  it('the shell-caller depot channels are gone from sidecarInternal', () => {
+  // (depotHostRegistration.ts and its three schemas); 90.1-27 deleted the shell half with ShellJobHost.
+  it('the shell-caller depot channels are gone from sidecarInternal and from the shell', () => {
     for (const c of [
       'depotCdnToken',
       'depotManifestRequestCode',
       'depotJobEvent'
     ]) {
       expect(Object.keys(sidecarInternalCallers)).not.toContain(c)
+      expect(shellSource).not.toContain(`"${c}"`)
     }
   })
 })

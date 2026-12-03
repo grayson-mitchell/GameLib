@@ -37,8 +37,6 @@ import type { Readable, Writable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
   OPEN_EXTERNAL,
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_RUN,
   RUST_STEAMCM_PRODUCT_INFO,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
@@ -160,12 +158,10 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * person in front of it deliberates, so no wall-clock value is ever correct for them.
  *
  * Second membership rule (Phase 73, D-06/D-08): a long machine job whose completion is
- * outcome-driven rather than clock-driven. `depot_job_run` streams a whole game install and
- * resolves with its Outcome whenever the job ends, which can be hours. The shell cancels every
- * depot job when the sidecar's stdout ends, so an unanswered entry cannot outlive its owner.
- * The entry holds no timer, so it is not an event-loop handle and cannot delay sidecar exit.
- * `depot_finalize` (Phase 75, D-03) joins for the same reason as the job's own finalize: it walks the
- * whole install tree to measure SizeOnDisk, which scales with the game, not with a clock.
+ * outcome-driven rather than clock-driven. The entry holds no timer, so it is not an event-loop
+ * handle and cannot delay sidecar exit. Its first members, the depot job and finalize channels,
+ * were retired in Phase 90.1 (90.1-27): depot jobs run in process in `gamelib-steaminstall`, and the
+ * steaminstall ops that replaced them are the thirtieth entry below.
  *
  * Third (Phase 79): the Rust CM channels. Rust bounds these (COMMAND_DEADLINE 120 s, LOGON_BOUND
  * 35 s, wrap 5 s + 15 s spacing); the generic 60 s cap would cut a reconnect short.
@@ -304,8 +300,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
   RUST_DIALOG_MESSAGE,
   RUST_DIALOG_SAVE,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_FINALIZE,
   RUST_STEAMCM_PRODUCT_INFO,
   RUST_STEAMCM_DEPOT_KEY,
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,

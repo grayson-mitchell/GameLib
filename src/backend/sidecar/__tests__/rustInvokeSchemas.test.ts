@@ -154,7 +154,9 @@ describe('rustInvokeArgs', () => {
     // token (P-11).
     // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
     // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(249)
+    // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
+    // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(245)
   })
 
   it('parses the store-embed wire fixtures', () => {

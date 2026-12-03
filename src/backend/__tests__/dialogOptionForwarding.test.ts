@@ -186,13 +186,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_DIALOG_OPEN',
     'RUST_DIALOG_MESSAGE',
     'RUST_DIALOG_SAVE',
-    // Phase 73 plan 12 (D-06): a depot download job runs for minutes to hours, so it is
-    // deliberately unbounded too. Not a dialog channel; listed here so EXTENSION stays a
-    // reviewed decision.
-    'RUST_DEPOT_JOB_RUN',
-    // Phase 75 plan 19 (D-03): the no-download finalize walks the whole install tree to
-    // measure SizeOnDisk, which scales with the game, not a clock. Also not a dialog channel.
-    'RUST_DEPOT_FINALIZE',
+    // Phase 73 plan 12 (D-06) and Phase 75 plan 19 (D-03) listed the depot job and finalize channels
+    // here (RUST_DEPOT_JOB_RUN, RUST_DEPOT_FINALIZE). Phase 90.1 plan 27 (2026-12-04, SC2) retired both
+    // channels: depot jobs run in process in gamelib-steaminstall, and the steaminstall entries below
+    // are their successors.
     // Phase 79 plan 15: the Rust CM lease-bound reads bound themselves (COMMAND_DEADLINE 120 s); the
     // generic 60 s cap would cut a reconnect short. Not dialog channels either. (The session, sign-in and
     // wrap ops left the list in Phase 90, P-11: they are `steamsvc_*` or the shell's own.)

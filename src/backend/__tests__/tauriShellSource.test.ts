@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 249 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 245 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -541,7 +541,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // token (P-11).
     // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
     // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(249)
+    // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
+    // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(245)
     expect(router).not.toContain('_ =>')
   })
 
@@ -810,15 +812,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // rust-mode case for the sidecar side. NOT ATTEMPTED here: a live sidecar round trip.
       'store_read_only_notice',
 
-      // Phase 73 plan 12 (D-03, D-06, D-08) -- three pass-through arms into the Tauri-free
-      // `gamelib-depot` crate, one per RUST_DEPOT_* channel. PROVEN: `depotChannelParity.test.ts`
-      // pins arms == crate OPS == RUST_DEPOT_CHANNELS, and the shell tests in depot_dispatch.rs
-      // cover the install-root guard and the sidecar-EOF cancel. NOT ATTEMPTED here: a live
-      // job round trip; that is the live gate in plans 17/18.
-      'depot_finalize',
-      'depot_job_cancel',
-      'depot_job_run',
-      'depot_manifest_summary',
+      // Phase 73 plan 12 (D-03, D-06, D-08) added four pass-through arms into `gamelib-depot`
+      // (depot_finalize, depot_job_cancel, depot_job_run, depot_manifest_summary). Phase 90.1 plan 27
+      // (2026-12-04, SC2) retired all four: gamelib-steaminstall runs depot jobs in process, and
+      // `depotChannelParity.test.ts` pins that no constant, allowlist entry or arm remains.
 
       // Phase 75 plan 12 (P75-F) -- ten pass-through arms into the Tauri-free `gamelib-steamfiles`
       // crate. PROVEN: `steamFilesChannelParity.test.ts` pins arms == crate OPS minus CLI-only ==

@@ -541,45 +541,10 @@ export const RUST_STORE_BACKUP_FILE = 'store_backup_file' as const
  */
 export const RUST_STORE_READ_ONLY_NOTICE = 'store_read_only_notice' as const
 
-/**
- * Rust-side channel name: Phase 75 (D-03) Steam depot `depot_finalize`, a no-download ACF finalize
- * (zero-depot install, failed resume verify) through the depot crate's own finalize rules.
- * Takes ONE object arg `{ appId, finalize, depots, outcome }` (validated in-crate with
- * `deny_unknown_fields`; `outcome` is "completed" | "cancelled" | null). Resolves
- * `{ acf: { path, stateFlags, sizeOnDisk } }`, `{ preserved: true, stateFlags }` or
- * `{ error: Failure }`. Bad args reject `depot_finalize:bad-args`.
- *
- * Long-running: listed in the sidecar's `UNBOUNDED_RUST_CHANNELS`, like `depot_job_run`'s own
- * finalize it walks the whole install tree to measure SizeOnDisk.
- */
-export const RUST_DEPOT_FINALIZE = 'depot_finalize' as const
-
-/**
- * Rust-side channel name: Phase 73 (D-03) Steam depot job `depot_job_cancel`, a pass-through to
- * the Tauri-free `gamelib-depot` crate. Takes ONE object arg (`{ jobId }`). Resolves
- * `{ cancelled: boolean }` (false when the job is not registered). Bad args reject
- * `depot_job_cancel:bad-args`.
- */
-export const RUST_DEPOT_JOB_CANCEL = 'depot_job_cancel' as const
-
-/**
- * Rust-side channel name: Phase 73 (D-03) Steam depot job `depot_job_run`. Takes ONE object arg,
- * the `DepotJob` (validated in-crate with `deny_unknown_fields`); the shell adds the manifest
- * cache dir and rejects an install root with no `steamapps` ancestor. Resolves an `Outcome`
- * (a failed download is `status: 'error'`, not a rejection). Bad args reject
- * `depot_job_run:bad-args`, a bad install root `depot_job_run:bad-install-root`.
- *
- * Long-running: listed in the sidecar's `UNBOUNDED_RUST_CHANNELS` (D-06). Progress arrives as
- * `depotJobEvent` frames, not through this response.
- */
-export const RUST_DEPOT_JOB_RUN = 'depot_job_run' as const
-
-/**
- * Rust-side channel name: Phase 73 (D-02) Steam depot `depot_manifest_summary`. Takes ONE object
- * arg (`SummarizeRequest`). Resolves `{ depots }` or `{ error: Failure }`. Bad args reject
- * `depot_manifest_summary:bad-args`.
- */
-export const RUST_DEPOT_MANIFEST_SUMMARY = 'depot_manifest_summary' as const
+// 2026-12-04 (90.1-27, SC2): the four Steam depot job channels (`depot_job_run`, `depot_job_cancel`,
+// `depot_finalize`, `depot_manifest_summary`) are retired. `gamelib-steaminstall` runs depot jobs in
+// process through its own host, so no depot job crosses the sidecar boundary; the `gamelib-depot`
+// ops stay for the CLI and that host. `depotChannelParity.test.ts` names them as retired.
 
 /**
  * Rust-side channel name: Phase 75 steamfiles op `steamfiles_find_acf`, a pass-through to the
@@ -2155,10 +2120,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STORE_VERSION_GATE,
   RUST_STORE_BACKUP_FILE,
   RUST_STORE_READ_ONLY_NOTICE,
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_CANCEL,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_MANIFEST_SUMMARY,
   RUST_STEAMFILES_FIND_ACF,
   RUST_STEAMFILES_PARSE_VALVE_MANIFEST,
   RUST_STEAMFILES_READ_ACF,
@@ -2389,14 +2350,6 @@ export const RUST_STEAMFILES_CHANNELS = [
 ] as const
 
 export type RustSteamFilesChannel = (typeof RUST_STEAMFILES_CHANNELS)[number]
-
-/** Phase 73 (D-03): the depot channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
-export const RUST_DEPOT_CHANNELS = [
-  RUST_DEPOT_FINALIZE,
-  RUST_DEPOT_JOB_CANCEL,
-  RUST_DEPOT_JOB_RUN,
-  RUST_DEPOT_MANIFEST_SUMMARY
-] as const
 
 /** Phase 80: the steampoll channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMPOLL_CHANNELS = [
