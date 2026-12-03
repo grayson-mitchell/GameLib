@@ -293,14 +293,19 @@ impl ClientSetup {
     }
 
     /// Downloads `url` to `dest` with the running / error / done progress frames of `setupDownloads.ts`.
-    /// A URL that is not `https://` is refused before the first frame and before any request.
+    /// A URL that is not `https://` is refused before the first frame and before any request. The error
+    /// frame carries the bytes and the percent of the last running frame (quick 261203-qas; 0 and 0 when
+    /// no progress came), so it repeats what was last on the wire.
     async fn download_payload(&self, url: &str, dest: &Path) -> Result<(), String> {
         require_https(url)?;
         let last_bytes = AtomicU64::new(0);
+        let last_percent = AtomicU64::new(0);
         self.progress("running", 0, 0);
         let on_progress = |received: u64, total: Option<u64>| {
+            let percent = percent_of(received, total);
             last_bytes.store(received, Ordering::SeqCst);
-            self.progress("running", received, percent_of(received, total));
+            last_percent.store(percent, Ordering::SeqCst);
+            self.progress("running", received, percent);
         };
         match self.spawn.download(url, dest, &on_progress).await {
             Ok(()) => {
@@ -308,7 +313,11 @@ impl ClientSetup {
                 Ok(())
             }
             Err(error) => {
-                self.progress("error", last_bytes.load(Ordering::SeqCst), 0);
+                self.progress(
+                    "error",
+                    last_bytes.load(Ordering::SeqCst),
+                    last_percent.load(Ordering::SeqCst),
+                );
                 Err(error)
             }
         }

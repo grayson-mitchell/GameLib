@@ -18,7 +18,14 @@
 //! `already-downloaded` ones. The TypeScript launched any file found at the payload path; the Rust launches
 //! only an installer the running process downloaded, so it downloads again first. Those two seed the file as
 //! the recording did, but their steps are taken from the recording of the twin case that seeds none
-//! ([`DELTA_TWINS`]), never authored by hand. No recorded case file is edited.
+//! ([`DELTA_TWINS`]), never authored by hand.
+//!
+//! One case is replayed as a second kind of documented delta (quick 261203-qas, the same file):
+//! `client_setup--guided-download-fails`. The TypeScript sent its download error frame with percent 0 after
+//! running frames that carried a real percent; the Rust keeps the percent of the last running frame there,
+//! the state the error frame's bytes already came from. Its expectation is derived from the recording by
+//! one rule, [`error_frame_keeps_last_percent`], applied to every case ([`ERROR_PERCENT_DELTAS`] names the
+//! cases it changes). No recorded case file is edited.
 //!
 //! The recorded download ticks are the oracle's `[bytes, speed, percent]`. The port reports
 //! `(received, total)`, so each case scripts the pair whose computed percent is the recorded one (a negative
@@ -125,11 +132,49 @@ const DELTA_TWINS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The case the replay runs: the case itself, except for a delta case, which keeps its own seed and takes
-/// the steps of its twin's recording.
+/// The cases [`error_frame_keeps_last_percent`] changes (quick 261203-qas, `client_setup/deltas.json`).
+/// `client_setup--guided-darwin-download-fails` is absent: its only running frame carried 0, so the rule
+/// leaves it as recorded.
+const ERROR_PERCENT_DELTAS: &[&str] = &["client_setup--guided-download-fails"];
+
+/// Quick 261203-qas. The recorded TypeScript sent a failed download's `steamSetupDownloadProgress` error
+/// frame with percent 0, after running frames that carried a real percent; the Rust keeps the percent of
+/// the last running frame, as it already kept its bytes. The expectation is derived from the recording by
+/// this one rule, never by hand: within a step, the `percent` of an `error` frame becomes the `percent` of
+/// the last `running` frame before it in that step. Nothing else moves (the bytes already match).
+fn error_frame_keeps_last_percent(case: &Case) -> Case {
+    let mut derived = case.clone();
+    if let Some(steps) = derived.value["steps"].as_array_mut() {
+        for step in steps {
+            let Some(emits) = step["emits"].as_array_mut() else {
+                continue;
+            };
+            let mut last_running: Option<Value> = None;
+            for emit in emits {
+                if emit["channel"] != "steamSetupDownloadProgress" {
+                    continue;
+                }
+                let frame = &mut emit["args"][0];
+                match frame["state"].as_str() {
+                    Some("running") => last_running = Some(frame["percent"].clone()),
+                    Some("error") => {
+                        if let Some(percent) = &last_running {
+                            frame["percent"] = percent.clone();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    derived
+}
+
+/// The case the replay runs: the case itself, except for a twin delta case, which keeps its own seed and
+/// takes the steps of its twin's recording; then, for every case, [`error_frame_keeps_last_percent`].
 fn replayed_case(case: &Case, all: &[Case]) -> Case {
     let Some((_, twin)) = DELTA_TWINS.iter().find(|(id, _)| *id == case.id) else {
-        return case.clone();
+        return error_frame_keeps_last_percent(case);
     };
     let twin = all
         .iter()
@@ -137,7 +182,7 @@ fn replayed_case(case: &Case, all: &[Case]) -> Case {
         .expect("the recording the delta case borrows its steps from");
     let mut derived = case.clone();
     derived.value["steps"] = twin.value["steps"].clone();
-    derived
+    error_frame_keeps_last_percent(&derived)
 }
 
 /// A [`SpawnPort`] that records every call and executes none.
@@ -424,11 +469,17 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     let documented: BTreeSet<&str> = deltas.keys().map(String::as_str).collect();
 
-    let treated: BTreeSet<&str> = DELTA_TWINS.iter().map(|(id, _)| *id).collect();
+    let twins: BTreeSet<&str> = DELTA_TWINS.iter().map(|(id, _)| *id).collect();
+    let error_percent: BTreeSet<&str> = ERROR_PERCENT_DELTAS.iter().copied().collect();
+    assert!(
+        twins.is_disjoint(&error_percent),
+        "a case is one kind of delta"
+    );
+    let treated: BTreeSet<&str> = twins.union(&error_percent).copied().collect();
     assert_eq!(documented, treated, "deltas.json names the replay's deltas");
 
-    // A delta is exactly a case that seeds a file under `redist`: the Rust no longer trusts such a file, so
-    // every one of them would otherwise replay against a recording that launched it as it was.
+    // A twin delta is exactly a case that seeds a file under `redist`: the Rust no longer trusts such a
+    // file, so every one of them would otherwise replay against a recording that launched it as it was.
     let (cases, _) = load_family("client_setup").expect("golden/client_setup loads");
     let seeds_a_payload: BTreeSet<&str> = cases
         .iter()
@@ -440,16 +491,21 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
         .map(|c| c.id.as_str())
         .collect();
     assert_eq!(
-        documented, seeds_a_payload,
-        "every case that seeds a payload is a documented delta, and only those"
+        twins, seeds_a_payload,
+        "every case that seeds a payload is a documented twin delta, and only those"
     );
 
     for (key, why) in deltas {
         let why = why.as_str().unwrap_or_default();
+        let quick = if twins.contains(key.as_str()) {
+            "261203-7fy"
+        } else {
+            "261203-qas"
+        };
         assert!(why.len() > 150, "{key}: the reason is too short to be one");
         assert!(
-            why.contains("261203-7fy"),
-            "{key}: the reason names no quick"
+            why.contains(quick),
+            "{key}: the reason does not name quick {quick}"
         );
         assert!(
             !why.contains("/Users/"),
@@ -459,7 +515,7 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
 
     // The derived case keeps the delta case's seed and runs the same operations; only what it expects
     // differs, and it differs from the recording (not vacuous).
-    for case in cases.iter().filter(|c| documented.contains(c.id.as_str())) {
+    for case in cases.iter().filter(|c| twins.contains(c.id.as_str())) {
         let derived = replayed_case(case, &cases);
         assert_eq!(derived.seed_files(), case.seed_files(), "{}", case.id);
         let (own, taken) = (case.steps(), derived.steps());
@@ -473,5 +529,54 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
             "{}: the delta changes what is expected",
             case.id
         );
+    }
+
+    // The error-frame rule, applied to every case of the family, changes exactly the error-percent deltas,
+    // and in each of them only the percent of one error frame in step 0, to the last running percent.
+    let changed: BTreeSet<&str> = cases
+        .iter()
+        .filter(|c| error_frame_keeps_last_percent(c).value != c.value)
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        changed, error_percent,
+        "the error-frame rule changes exactly the documented error-percent deltas"
+    );
+    for case in cases
+        .iter()
+        .filter(|c| error_percent.contains(c.id.as_str()))
+    {
+        let id = &case.id;
+        let derived = error_frame_keeps_last_percent(case);
+        assert_eq!(derived.seed_files(), case.seed_files(), "{id}");
+        assert_eq!(derived.value["seed"], case.value["seed"], "{id}");
+        let (own, taken) = (case.steps(), derived.steps());
+        assert_eq!(own.len(), taken.len(), "{id}: the step counts");
+        for (index, (own, taken)) in own.iter().zip(&taken).enumerate() {
+            assert_eq!(own.op(), taken.op(), "{id} step {index}");
+            assert_eq!(own.input(), taken.input(), "{id} step {index}");
+            assert_eq!(own.result(), taken.result(), "{id} step {index}");
+            assert_eq!(own.outcomes(), taken.outcomes(), "{id} step {index}");
+            let (own_emits, taken_emits) = (own.emits(), taken.emits());
+            assert_eq!(own_emits.len(), taken_emits.len(), "{id} step {index}");
+            let differing: Vec<(&Value, &Value)> = own_emits
+                .iter()
+                .zip(&taken_emits)
+                .filter(|(a, b)| a != b)
+                .collect();
+            if index != 0 {
+                assert!(differing.is_empty(), "{id} step {index}: only step 0 moves");
+                continue;
+            }
+            assert_eq!(differing.len(), 1, "{id}: exactly one frame moves");
+            let (recorded, expected) = differing[0];
+            assert_eq!(recorded["channel"], "steamSetupDownloadProgress", "{id}");
+            assert_eq!(recorded["args"][0]["state"], "error", "{id}");
+            let mut unmoved = expected.clone();
+            unmoved["args"][0]["percent"] = recorded["args"][0]["percent"].clone();
+            assert_eq!(&unmoved, recorded, "{id}: only the percent moves");
+            assert_eq!(recorded["args"][0]["percent"], 0, "{id}: recorded percent");
+            assert_eq!(expected["args"][0]["percent"], 25, "{id}: derived percent");
+        }
     }
 }
