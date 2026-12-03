@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-24-PLAN.md
-last_updated: "2026-12-03T19:43:53.930Z"
+stopped_at: Completed 90.1-25-PLAN.md
+last_updated: "2026-12-03T20:18:06.261Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 4c7652a5eb88313a0864ffd1bbab2dc053928c0c
+state_head: 85171da0457105c798de16617cae7decf9d7785a
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 25 of 28
+Plan: 26 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -663,6 +663,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P22 | 31min | 3 tasks | 31 files |
 | Phase 90.1 P23 | 24min | 3 tasks | 29 files |
 | Phase 90.1 P24 | 22min | 3 tasks | 25 files |
+| Phase 90.1 P25 | 31min | 3 tasks | 23 files |
 
 ## Accumulated Context
 
@@ -1565,6 +1566,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-23: the shared-redist lock moved to bridge/ byte-identical (D-09) and wraps steaminstall_shared_redist on the TS index key; steaminstallCancel is deletedBy 97 (originalRestore.ts sends it)
 - [Phase 90.1]: 90.1-24: the uninstall route shell (deletedBy 90.2) sends steaminstall_uninstall_native in mode gamelib, direct or delegate with the TS-only RemovalInputs; on clearPendingAdoption it deletes the record and pushes the status and does not unwatch (Rust did)
 - [Phase 90.1]: 90.1-24: startUninstallPolling and stopUninstallPolling deleted with their last caller; library/uninstallPolling.ts is a D-25 phase90-helper and the D-30 poll controls are three
+- [Phase 90.1]: 90.1-25: the update prompt's TS half (notice, dialog, queue add) is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the 1,000-line steam/ ceiling; it goes with gameLaunch.ts in 90.2
+- [Phase 90.1]: 90.1-25: the update prompt follows Rust's answer reply; a rejected or malformed answer launches and queues nothing, even after Update now (parseUpdatePromptAnswer's failure answer)
+- [Phase 90.1]: 90.1-25: createSteamInstallAppRun lives in bridge/otherSessionPlaying.ts (deletedBy 96); steamInstallApp.ts re-exports it for its own importers until 90.1-26 deletes it
+- [Phase 90.1]: 90.1-25: a Mac-native move's abort sends steaminstall_cancel fire-and-forget, ending the Rust helper wait; moveNative's library-list rejection still refuses the move
 
 ### Pending Todos
 
@@ -1926,8 +1931,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T19:43:45.798Z
-Stopped at: Completed 90.1-24-PLAN.md
+Last session: 2026-12-03T20:17:58.304Z
+Stopped at: Completed 90.1-25-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
