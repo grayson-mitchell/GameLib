@@ -119,6 +119,10 @@ pub async fn error_handler(ctx: &LaunchCtx, error: &str, app_name: &str, runner:
         let mut params = Map::new();
         params.insert("error".to_string(), Value::String(error.to_string()));
         params.insert("newline".to_string(), Value::String("\n".to_string()));
+        // The escaping `t` is deliberate: the renderer's MessageBoxModal shows this ERROR frame, and its decodeHTML
+        // turns the entities back into text, so escape then decode shows the error exactly. `t_unescaped` would let
+        // that decode rewrite an error holding `&amp;` or a query string such as `&region=`. Pinned by the
+        // `*-with-markup` goldens and MessageBoxModal/__tests__/errorFrameDecode.test.tsx (quick 261204-5ky).
         let message = i18n.t(
             "box.error.legendary.generic",
             "An error has occurred! Try to Logout and Login on your Epic account. {{newline}}  {{error}}",
