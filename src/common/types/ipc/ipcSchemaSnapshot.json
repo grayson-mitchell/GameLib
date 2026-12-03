@@ -1842,39 +1842,23 @@
     {
       "channel": "getSteamOptInDlc",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "windowsBuild": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "windowsBuild"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ windowsBuild?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamOptInDlcInfo | null"
     },
     {
       "channel": "getSteamSyncedAt",

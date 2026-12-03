@@ -74,11 +74,8 @@ const table: FixtureTable<typeof installAsyncArgs> = {
     valid: [['220'], [undefined]],
     invalid: [[true], ['220', 'extra']]
   },
-  // 90.1-20: getSteamUpdateInfo went native (the `steaminstall` slice); its vectors live in nativeChannels.json.
-  getSteamOptInDlc: {
-    valid: [['570'], ['570', { windowsBuild: true }], ['570', undefined]],
-    invalid: [[''], ['570', { windowsBuild: 'yes' }], ['570', { extra: 1 }]]
-  },
+  // 90.1-20: getSteamUpdateInfo and getSteamOptInDlc went native (the `steaminstall` slice); their vectors live in
+  // nativeChannels.json.
   install: {
     valid: [
       ...perRunner.map((g) => [installArg(g)]),

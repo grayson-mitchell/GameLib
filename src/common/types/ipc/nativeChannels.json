@@ -2310,6 +2310,44 @@
         ["570", { "computeSize": true, "extra": 1 }],
         ["570", null, null]
       ]
+    },
+    "getSteamOptInDlc": {
+      "kind": "invoke",
+      "slice": "steaminstall",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ windowsBuild?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamOptInDlcInfo | null",
+      "valid": [
+        ["570"],
+        ["570", null],
+        ["570", {}],
+        ["570", { "windowsBuild": true }],
+        ["not-an-app-id"]
+      ],
+      "invalid": [
+        [],
+        [""],
+        [570],
+        [null],
+        ["570", "extra"],
+        ["570", { "windowsBuild": "yes" }],
+        ["570", { "windowsBuild": true, "extra": 1 }],
+        ["570", { "computeSize": true }],
+        ["570", null, null]
+      ]
     }
   }
 }

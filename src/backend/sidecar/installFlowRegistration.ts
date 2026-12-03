@@ -36,8 +36,8 @@
  *     duplicate Steam toast (GAME-03) — no reshaping needed.
  *   - `getSteamUpdateInfo`: native Rust since Phase 90.1 (90.1-20, D-06), the
  *     `steaminstall` slice (`nativeChannels.json`); not registered here.
- *   - `getSteamOptInDlc` -> `getSteamOptInDlc()` (quick 261122-rgi): the owned opt-in
- *     DLC of one Steam game, never opening a signed-in session.
+ *   - `getSteamOptInDlc`: native Rust since Phase 90.1 (90.1-20, D-06), the same
+ *     `steaminstall` slice; not registered here.
  *   - `checkGameUpdates` -> the shared `checkGameUpdates` function
  *     (`backend/utils/checkGameUpdates.ts`) reused UNCHANGED, all runners
  *     (D-12, follows D-05b).
@@ -148,7 +148,6 @@ import {
   type UninstallerDeps
 } from '../utils/uninstaller'
 import { checkGameUpdates } from '../utils/checkGameUpdates'
-import { getSteamOptInDlc } from '../storeManagers/steam/optInDlc'
 import { listSteamLibraryTargets } from '../storeManagers/steam/installLocation'
 import {
   isSteamNativeDeleteEnabled,
@@ -228,7 +227,7 @@ function statusDeps(
 }
 
 /**
- * Registers the ten install-slice invoke handlers. Called once from
+ * Registers the nine install-slice invoke handlers. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
  * imports above; the caller decides when registration onto the handler
  * registry happens.
@@ -329,23 +328,9 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
     }
   )
 
-  // Phase 90.1 (90.1-20, D-06, D-15): `getSteamUpdateInfo` is a native invoke of the Rust `steaminstall` slice
-  // (`nativeChannels.json`, `steaminstall_dispatch.rs`), with the same reply. The sidecar does not register it, so the
-  // channel has one owner (no fallback).
-
-  // Quick 261122-rgi: opt-in DLC for the install dialog and the Install tab. Read-only; the
-  // module asks for an already-open session and never logs on.
-  deps.ipc.handle(
-    'getSteamOptInDlc',
-    async (_event: unknown, ...args: unknown[]) => {
-      const appId = args[0]
-      const opts = args[1] as { windowsBuild?: boolean } | undefined
-      if (typeof appId !== 'string' || !/^\d+$/.test(appId)) return null
-      return getSteamOptInDlc(managerDepsFromServices(deps), appId, {
-        windowsBuild: opts?.windowsBuild === true
-      })
-    }
-  )
+  // Phase 90.1 (90.1-20, D-06, D-15): `getSteamUpdateInfo` and `getSteamOptInDlc` are native invokes of the Rust
+  // `steaminstall` slice (`nativeChannels.json`, `steaminstall_dispatch.rs`), with the same replies. The sidecar
+  // registers neither, so each channel has one owner (no fallback).
 
   deps.ipc.handle('checkGameUpdates', async () =>
     checkGameUpdates({ managers: deps.managers, config: deps.config })

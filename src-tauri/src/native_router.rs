@@ -635,6 +635,11 @@ impl NativeRouter {
             "getSteamUpdateInfo",
             steaminstall_dispatch::get_steam_update_info,
         );
+        // The install dialog's and the Install tab's opt-in DLC, the same slice. It never logs on.
+        invoke.insert(
+            "getSteamOptInDlc",
+            steaminstall_dispatch::get_steam_opt_in_dlc,
+        );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -1215,7 +1220,7 @@ mod tests {
     }
 
     /// 90.1-20 (D-06): the Steam install path's renderer reads, invoke-only on the `steaminstall` slice.
-    const STEAMINSTALL_CHANNELS: &[&str] = &["getSteamUpdateInfo"];
+    const STEAMINSTALL_CHANNELS: &[&str] = &["getSteamUpdateInfo", "getSteamOptInDlc"];
 
     #[test]
     fn native_manifest_steaminstall_channels_are_registered_in_the_steaminstall_slice() {

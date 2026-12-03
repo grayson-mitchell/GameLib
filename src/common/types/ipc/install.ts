@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 import type { StatusPromise } from '../../types'
-import type { SteamOptInDlcInfo } from '../steam'
 
 import { gameInfoSchema, installPlatform } from './gameInfoSchema'
 import {
@@ -45,10 +44,6 @@ export const installAsyncArgs = {
   listSteamLibraryTargets: z.tuple([optionalArg(z.string().max(64))]),
   getSteamDeleteRoute: z.tuple([optionalArg(z.string().max(64))]),
   getSteamInstallAppTargets: z.tuple([optionalArg(z.string().max(64))]),
-  getSteamOptInDlc: z.tuple([
-    nonEmptyString(),
-    optionalArg(z.strictObject({ windowsBuild: z.boolean() }))
-  ]),
   install: z.tuple([z.strictObject(installFields)]),
   uninstall: z.tuple([plainNameArg(), runnerArg(), z.boolean(), z.boolean()]),
   // `path` is a bounded string, deliberately NOT absolutePathArg(): the handler's
@@ -101,7 +96,6 @@ interface InstallAsyncReturns {
     installAppRoute: boolean
     libraries: SteamLibraryTarget[]
   }>
-  getSteamOptInDlc: Promise<SteamOptInDlcInfo | null>
   install: Promise<void>
   uninstall: Promise<void>
   moveInstall: Promise<void>

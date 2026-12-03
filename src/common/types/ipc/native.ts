@@ -19,7 +19,12 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
-import type { RedeemKeyResult, SteamUpdateInfo, SteamUserData } from '../steam'
+import type {
+  RedeemKeyResult,
+  SteamOptInDlcInfo,
+  SteamUpdateInfo,
+  SteamUserData
+} from '../steam'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
@@ -319,6 +324,13 @@ export interface NativeAsync {
     appId: string,
     opts?: { computeSize?: boolean } | null
   ) => Promise<SteamUpdateInfo | null>
+  // The owned opt-in DLC of one Steam game for the install dialog and the Install tab, the same slice (D-15: the reply
+  // is byte-equal to the TypeScript's). It never logs on. `opts` is absent, `null` or strictly
+  // `{ windowsBuild?: boolean }`; a non-digit `appId` answers `null`.
+  getSteamOptInDlc: (
+    appId: string,
+    opts?: { windowsBuild?: boolean } | null
+  ) => Promise<SteamOptInDlcInfo | null>
 }
 
 export interface NativeSync {
