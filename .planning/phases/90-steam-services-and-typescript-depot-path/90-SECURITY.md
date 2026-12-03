@@ -107,7 +107,7 @@ These come from `90-REVIEW.md` and are tracked there; none was accepted here.
 
 | ID | Touches | Note |
 |----|---------|------|
-| WR-01 | T-90-11, T-90-21, T-90-32 | `session.rs:285` reads the token before `(epoch, generation)` is captured at `:304-307`, so a sign-out during the read passes the fence and the logon proceeds with the pre-sign-out token. One-line fix: capture before the read. **Needs a decision: fix, or record as an accepted risk.** If treated as defeating T-90-21/T-90-11, the verdict becomes OPEN_THREATS. |
+| WR-01 | T-90-11, T-90-21, T-90-32 | FIXED: generation and epoch are now captured before the token read, and acquire refuses before logon if a sign-out moved the generation. Test `tests/session_signout_during_token_read.rs`. |
 | WR-02 | T-90-25, T-90-44 | An existing `redist/SteamSetup.exe` / `steam.dmg` is launched without size/hash/signature check; fixed `.part` name not serialised. Todo filed. |
 | WR-03 | T-90-19 (adjacent) | dev-only vault non-atomic write / symlink follow. |
 | WR-05 | — | shutdown mid `sign_out` can leave Keychain token in place. |
