@@ -469,6 +469,7 @@ async fn mac_arch_ops_touch_only_mac_arch_key() {
     let fx = Fixture::new(HostPlatform::Mac);
     let owner = open_owner(&fx);
     let mut rng = Rng(0x51_7CC1_B727_220A);
+    let mut seeds_over_verified = 0;
     for round in 0..600 {
         let before = random_entry(&mut rng, "1000");
         load(&owner, std::slice::from_ref(&before));
@@ -482,7 +483,10 @@ async fn mac_arch_ops_touch_only_mac_arch_key() {
                     .expect("reopen the arch");
             }
         }
-        let settled = arch_settled(&owner.metadata_entry("1000"));
+        let meta = owner.metadata_entry("1000");
+        let settled = arch_settled(&meta);
+        let verified =
+            meta.as_ref().and_then(|m| m.get("mac_arch_verified")) == Some(&Json::Bool(true));
         let reply = match op_no {
             0 => owner.apply_mac_arch_verdict("1000", MacArch::Bit32),
             1 => owner.apply_mac_arch_verdict("1000", MacArch::Bit64),
@@ -512,6 +516,15 @@ async fn mac_arch_ops_touch_only_mac_arch_key() {
             ),
             0 => assert_eq!(got, Some(&Json::Str("32".to_string()))),
             1 => assert_eq!(got, Some(&Json::Str("64".to_string()))),
+            // A hint for a verified arch is refused (quick 261204-bjv): `mac_arch` is the loaded entry's.
+            2 if verified => {
+                seeds_over_verified += 1;
+                assert_eq!(
+                    got,
+                    obj(&before).get(MAC_ARCH_KEY),
+                    "round {round} op {op_no}: a seed over a verified arch changed mac_arch"
+                );
+            }
             // An app already seeded in `steam_metadata` is left alone: nothing is written.
             2 => assert!(
                 got == Some(&Json::Str("32".to_string())) || got == obj(&before).get(MAC_ARCH_KEY),
@@ -525,6 +538,10 @@ async fn mac_arch_ops_touch_only_mac_arch_key() {
             ),
         }
     }
+    assert!(
+        seeds_over_verified > 0,
+        "the seed arm never met a verified arch"
+    );
     assert!(owner.flush(Duration::from_secs(10)));
 }
 

@@ -12,9 +12,15 @@
 //!   golden's `enabled` flag is not Rust's to compare; the appId, key, op and detector are.
 //! - `verifyMacArchGroundTruth` is the TS's glue between the check and the probe; here it is the check, the
 //!   probe's recorded reply, and the verdict apply.
+//!
+//! Every case is also replayed a second time with the known-fix seed's answer taken from a read that
+//! predates the metadata it meets, as if a verdict landed between the TS's read and the op. The op must
+//! still answer as recorded (quick 261204-bjv); `STALE_SEED_CASES` names the cases where that answer
+//! differs from a fresh one.
 
 mod common;
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,6 +35,9 @@ use serde_json::{json, Value};
 
 /// A shrunken corpus fails the test. Equal to the manifest's floor (golden/mac_arch/MANIFEST.json).
 const MAC_ARCH_FLOOR: usize = 31;
+
+/// The cases whose seed answer, read before a verdict landed, differs from a fresh read (quick 261204-bjv).
+const STALE_SEED_CASES: [&str; 1] = ["mac_arch--seed-known-fix-verified-no-write"];
 
 const META: CacheParams = CacheParams {
     store: "steam_metadata",
@@ -69,6 +78,10 @@ struct Replay<'a> {
     owner: &'a Owner,
     view: &'a CacheView,
     platform: HostPlatform,
+    /// The seed's answer leaves out the verified term, as a TS read taken before a verdict would.
+    stale_seed_read: bool,
+    /// Set when a seed step's stale answer differed from the fresh one.
+    raced: Cell<bool>,
 }
 
 impl Replay<'_> {
@@ -116,10 +129,14 @@ impl Replay<'_> {
             "seedMacArchFromKnownFix" => {
                 // `knownFixSaysMac32`: Apple silicon, not already Mach-O verified, and the curated fix
                 // says 32. The TS reads the catalogue; the case records the answer in `knownFix32`.
+                // A stale read predates any verdict, so its answer has no verified term.
                 let meta = self.owner.metadata_entry(app_id);
-                let says = flag(case, "appleSilicon")
-                    && flag(case, "knownFix32")
-                    && !meta_flag(&meta, "mac_arch_verified");
+                let stale = flag(case, "appleSilicon") && flag(case, "knownFix32");
+                let fresh = stale && !meta_flag(&meta, "mac_arch_verified");
+                if stale != fresh {
+                    self.raced.set(true);
+                }
+                let says = if self.stale_seed_read { stale } else { fresh };
                 self.owner.seed_known_fix(app_id, says);
                 (Json::Null, Vec::new())
             }
@@ -149,8 +166,20 @@ fn set_forced(entry: &mut Json) {
     }
 }
 
-/// Replays one case. Returns the number of steps compared.
-async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> usize {
+/// Replays one case. Returns the number of steps compared, and whether a seed step's stale answer
+/// differed from the fresh one. `stale_seed_read` replays the seed from a read taken before a verdict.
+async fn replay_case(
+    id: &str,
+    case: &Json,
+    handle: tokio::runtime::Handle,
+    stale_seed_read: bool,
+) -> (usize, bool) {
+    let label = if stale_seed_read {
+        format!("{id} (stale seed read)")
+    } else {
+        id.to_string()
+    };
+    let id = label.as_str();
     let platform = platform_of(case);
     let fx = Fixture::new(platform);
     let (library, synced_at) = seed_of(case);
@@ -163,6 +192,8 @@ async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> u
         owner: &owner,
         view: &view,
         platform,
+        stale_seed_read,
+        raced: Cell::new(false),
     };
     // Every case is about app 1000; the `absent-library-entry` cases seed no library entry for it.
     let app_id = "1000".to_string();
@@ -242,7 +273,7 @@ async fn replay_case(id: &str, case: &Json, handle: tokio::runtime::Handle) -> u
         }
         compared += 1;
     }
-    compared
+    (compared, replay.raced.get())
 }
 
 #[tokio::test]
@@ -258,7 +289,7 @@ async fn golden_mac_arch_replays_every_case() {
     );
     let mut compared = 0;
     for (id, case) in &cases {
-        let steps = replay_case(id, case, tokio::runtime::Handle::current()).await;
+        let (steps, _) = replay_case(id, case, tokio::runtime::Handle::current(), false).await;
         assert_eq!(
             steps,
             jarr(case, "steps").len(),
@@ -269,6 +300,35 @@ async fn golden_mac_arch_replays_every_case() {
     assert_eq!(compared, cases.len());
     report(&format!(
         "golden mac_arch: compared {compared} floor {MAC_ARCH_FLOOR}"
+    ));
+}
+
+/// Quick 261204-bjv: a seed whose answer predates a verdict still answers every case as recorded.
+#[tokio::test]
+async fn golden_mac_arch_replays_a_seed_from_a_stale_read_as_recorded() {
+    let cases = slice_cases("mac_arch");
+    let mut compared = 0;
+    let mut raced = Vec::new();
+    for (id, case) in &cases {
+        let (steps, case_raced) =
+            replay_case(id, case, tokio::runtime::Handle::current(), true).await;
+        assert_eq!(
+            steps,
+            jarr(case, "steps").len(),
+            "{id} (stale seed read): every step compared"
+        );
+        if case_raced {
+            raced.push(id.to_string());
+        }
+        compared += 1;
+    }
+    assert_eq!(
+        raced, STALE_SEED_CASES,
+        "a stale seed read differs from a fresh one exactly in the cases STALE_SEED_CASES names"
+    );
+    report(&format!(
+        "golden mac_arch stale seed read: compared {compared}, raced {}",
+        raced.len()
     ));
 }
 
