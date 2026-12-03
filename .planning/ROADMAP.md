@@ -1324,6 +1324,7 @@ Plans:
 **Requirements**: STO-01 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21, which also governs 91.1)
 **Depends on:** Phase 91
 **Success Criteria**: 91's SC1 sign-in half, SC2 launch half and SC4 (deletions) are proven here; the live gate (`91-HUMAN-UAT.md`) stays at the end of 91.1 (D-09).
+**Carried from 91** (91-VERIFICATION.md, 91-22): the `getLaunchOptions` cut-over must first wire the uncached-title runner path (`legendary_launch_options` answers `install-info-not-cached` where the TS runs `legendary info`; todo `2026-12-03-legendary-launch-options-uncached-title-answers-install-info-not-cached`); the `(91.1)` rows of `91-VALIDATION.md` belong to 91.1; STO-01's traceability row stays `Phase 91 | Pending` until this phase's live gate passes, so completing Phase 91 does not complete STO-01.
 **Plans:** 0 plans
 
 Plans:
