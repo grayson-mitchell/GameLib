@@ -687,6 +687,14 @@
         "steam_token_not_saved": "Steam accepted the sign-in, but GameLib couldn't save it in this computer's password store (Keychain, Credential Manager or keyring), so the sign-in wasn't completed. Check that the password store is unlocked, then sign in again.",
         "steamReconnect": "Sign-in expired — Reconnect"
     },
+    "notify": {
+        "gog": {
+            "setupElevation": {
+                "body": "GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.",
+                "title": "Windows will ask for permission"
+            }
+        }
+    },
     "pathSelectionBox": {
         "saved": "Saved",
         "unsaved": "Not saved yet — press Enter"

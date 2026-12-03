@@ -12,7 +12,11 @@ import { initHeadless } from 'backend/logger'
 jest.unmock('i18next')
 
 import i18next from 'i18next'
-import setup, { askSetupElevationRetry, type SetupDeps } from '../setup'
+import setup, {
+  announceSetupElevation,
+  askSetupElevationRetry,
+  type SetupDeps
+} from '../setup'
 import { withdrawInstallAfterSetupFailure } from '../games'
 import type { GOGManagerDeps } from '../library'
 
@@ -164,5 +168,39 @@ describe('261129-21q askSetupElevationRetry', () => {
     await expect(
       askSetupElevationRetry(build(new Error('no shell')).deps, 'G')
     ).resolves.toBe(false)
+  })
+})
+
+describe('261204-bjw announceSetupElevation', () => {
+  it('sends one plain-text notice naming the game, with the title unescaped', () => {
+    const shown: { title?: string; body?: string }[] = []
+    const deps = {
+      notifications: {
+        show: (options: { title?: string; body?: string }) => {
+          shown.push(options)
+        }
+      }
+    } as unknown as Parameters<typeof announceSetupElevation>[0]
+
+    announceSetupElevation(deps, "Tom & Jerry's Game")
+
+    expect(shown).toHaveLength(1)
+    expect(shown[0]?.title).toBe('Windows will ask for permission')
+    expect(shown[0]?.body).toContain("Tom & Jerry's Game")
+    expect(shown[0]?.body).toContain('Windows PowerShell')
+    expect(shown[0]?.body).not.toContain('&amp;')
+    expect(shown[0]?.body).not.toContain('&#39;')
+  })
+
+  it('swallows a throwing notifications service', () => {
+    const deps = {
+      notifications: {
+        show: () => {
+          throw new Error('no host')
+        }
+      }
+    } as unknown as Parameters<typeof announceSetupElevation>[0]
+
+    expect(() => announceSetupElevation(deps, 'G')).not.toThrow()
   })
 })
