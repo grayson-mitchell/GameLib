@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-03-PLAN.md
-last_updated: "2026-12-03T07:37:25.779Z"
+stopped_at: Completed 90.1-04-PLAN.md
+last_updated: "2026-12-03T07:53:54.275Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: fd67f3729fa01351b14dd6ab528bfede7409e4e5
+state_head: d5b34fb8a88dec07c071ada0ad765b121f03d170
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 4 of 28
+Plan: 5 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -642,6 +642,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P01 | 11 min | 3 tasks | 94 files |
 | Phase 90.1 P02 | 20min | 3 tasks | 41 files |
 | Phase 90.1 P03 | 9 min | 3 tasks | 20 files |
+| Phase 90.1 P04 | 13min | 3 tasks | 56 files |
 
 ## Accumulated Context
 
@@ -1484,6 +1485,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-03: steam_update_prompt_ack's TS mirror is deleted in 90.1 (its only readers updatePromptAck.ts and updateLaunchPrompt.ts leave in 90.1, ruling 2); steamlibUninstallObserve is 96 and steamlibUpdateInvalidate 95 (their callers outlive 90.1)
 - [Phase 90.1]: 90.1-03: noteSteamAuthTrigger and steamsvcNoteAuthTrigger are 98, not 90.2: library/index.ts notes 'startup' through them until the shell cutover
 - [Phase 90.1]: 90.1-03: S21 shim rows cannot use deletedBy 101 (the session schedule accepts 90..99): moveNative.ts and gameMaintenance.ts hang off games.ts (90.2); findImporters misses installFlowRegistration.ts imports, so censuses need a raw-text pass
+- [Phase 90.1]: 90.1-04: golden/plan_build's planBuild step is the CM half of downloadSteamDepotsRust up to the job (appId guard, abort check, user-install lease, abort check, buildDepotRefs, content servers when a depot is kept, abort check, release), driven through the exported pieces in production order
+- [Phase 90.1]: 90.1-04: there is no steamcm_licenses call since Phase 90; the licence list arrives in the steamsvc_session_acquire reply, so plan_build records that reply and the package product_info read in its place
+- [Phase 90.1]: 90.1-04: install_job/bridge_job error strings are the TS rendering with no i18n catalog (the i18next key, or key plus detail), the same rendered form golden/errors records; 90.1-12 compares against errors.rs with no catalog
+- [Phase 90.1]: 90.1-04: the zero-depot cancelled finalize is reachable in TS only by an abort after the plan's last check; the case injects it with a spy on buildDepotRefs, the window a Rust cancel token can hit
 
 ### Pending Todos
 
@@ -1845,8 +1850,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T07:37:17.712Z
-Stopped at: Completed 90.1-03-PLAN.md
+Last session: 2026-12-03T07:53:46.188Z
+Stopped at: Completed 90.1-04-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
