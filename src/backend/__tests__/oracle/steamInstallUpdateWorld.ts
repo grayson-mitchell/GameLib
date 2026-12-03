@@ -152,7 +152,7 @@ export function libraryEntry(
 ): Record<string, unknown> {
   return {
     app_name: appId,
-    art_cover: '',
+    art_cover: `https://oracle.invalid/${appId}/header.jpg`,
     art_square: '',
     install,
     is_installed: isInstalled,
@@ -522,6 +522,8 @@ export interface UpdateWorld {
   owner: UpdateOwner
   depot: DepotWorld
   libraryState: ReturnType<typeof createTestSteamLibraryState>
+  /** The host probe answers; a case may change them between steps. */
+  probes: HostProbes
   /** The golden's seed. */
   seed: {
     config: Record<string, unknown>
@@ -543,13 +545,27 @@ export function updateWorld(
     defaultSteamPath: abs(p, STEAM_ROOT),
     ...(opts.settings ?? {})
   }
+  const entries: Array<[string, Record<string, unknown>]> = opts.library.map(
+    (e) => (typeof e === 'string' ? [e, libraryEntry(e)] : e)
+  )
+  // Every entry's store metadata is already captured, so `SteamGame.getGameInfo` starts no
+  // background metadata fetch (`steamcm_store_enrich`): that fetch is not part of an update op.
+  const metadata = Object.fromEntries(
+    entries.map(([id]) => [
+      id,
+      { platformsCaptured: true, is_windows_native: true }
+    ])
+  )
+  const metadataStore = p.stores.steam.steamMetadataStore as unknown as {
+    set(key: string, value: unknown): void
+  }
+  for (const [id, value] of Object.entries(metadata))
+    metadataStore.set(id, value)
+  // The store writes above are the seed, not a step's file change: the baseline starts after them.
   const files = seedFiles(p, {
     [`${STEAMAPPS}/libraryfolders.vdf`]: libraryFoldersVdf(),
     ...(opts.files ?? {})
   })
-  const entries: Array<[string, Record<string, unknown>]> = opts.library.map(
-    (e) => (typeof e === 'string' ? [e, libraryEntry(e)] : e)
-  )
   const libraryState = createTestSteamLibraryState(entries as never)
   for (const prior of Object.values(opts.priors ?? {})) {
     seedSteamUpdateState(libraryState, compact(prior.state))
@@ -570,6 +586,9 @@ export function updateWorld(
   }
 
   const depot = depotWorld(p)
+  const probes: HostProbes = {
+    steamPids: opts.steamPids === undefined ? [4242] : opts.steamPids
+  }
   const steamSession = {
     ...createTestSteamSession(),
     libraryState,
@@ -586,9 +605,7 @@ export function updateWorld(
     anonymousClient: createAnonymousPicsSource({
       requestRustInvoke: p.requestRustInvoke
     }),
-    runner: hostRunner(p, {
-      steamPids: opts.steamPids === undefined ? [4242] : opts.steamPids
-    }),
+    runner: hostRunner(p, probes),
     steamBottle: {
       getSteamBottleSettings: () => ({ wineCrossoverBottle: 'GameLibSteam' }),
       resolveCrossoverWine: () => undefined,
@@ -611,13 +628,55 @@ export function updateWorld(
     owner,
     depot,
     libraryState,
+    probes,
     seed: {
       config: settings,
       library: Object.fromEntries(entries),
-      stores: Object.keys(opts.priors ?? {}).length
-        ? { steamUpdateOwner: opts.priors }
-        : {},
+      stores: {
+        steamMetadata: metadata,
+        ...(Object.keys(opts.priors ?? {}).length
+          ? { steamUpdateOwner: opts.priors }
+          : {})
+      },
       files
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Bounds driven from the fake clock
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Runs `fn` with every `setTimeout` of one of the `bounds` lengths fired on the next macrotask (after
+ * every settled reply's microtasks), advancing the clock by its length when it fires, so a hung call
+ * times out in the run at the time the bound says. A cleared timer advances nothing. Other timers stay
+ * real.
+ */
+export async function withBounds<T>(
+  p: SteamInstallOracleProfile,
+  bounds: readonly number[],
+  fn: () => Promise<T>
+): Promise<T> {
+  const real = global.setTimeout
+  const driven = new Set(bounds)
+  const spy = jest.spyOn(global, 'setTimeout').mockImplementation(((
+    cb: (...a: unknown[]) => void,
+    ms?: number,
+    ...rest: unknown[]
+  ) => {
+    if (ms === undefined || !driven.has(ms)) return real(cb, ms, ...rest)
+    return real(() => {
+      p.advance(ms)
+      cb(...rest)
+    }, 0)
+  }) as unknown as typeof setTimeout)
+  try {
+    return await fn()
+  } finally {
+    spy.mockRestore()
+  }
+}
+
+/** A reply that never settles: the call hangs until a bound fires. */
+export const hang = (): Promise<never> => new Promise<never>(() => {})

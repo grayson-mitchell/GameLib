@@ -1,0 +1,328 @@
+{
+  "family": "update_detect",
+  "case": "update_detect--steam-running-then-not",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "730": {
+        "app_name": "730",
+        "art_cover": "https://oracle.invalid/730/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 730",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "730": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_730.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "detectSteamUpdates",
+      "input": {
+        "steamPids": [
+          4242
+        ]
+      },
+      "result": {
+        "states": [
+          {
+            "appId": "730",
+            "kind": "registered",
+            "state": "current",
+            "installedBuild": "100",
+            "branch": "public",
+            "checkedAt": 1795953600000
+          }
+        ],
+        "mirror": {
+          "730": {
+            "appId": "730",
+            "kind": "registered",
+            "state": "current",
+            "installedBuild": "100",
+            "branch": "public",
+            "checkedAt": 1795953600000
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        },
+        {
+          "channel": "steamlib_update_needs_pics",
+          "args": [
+            {
+              "appId": "730",
+              "kind": "registered",
+              "candidate": {
+                "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+                "buildid": "100",
+                "stateFlags": 4,
+                "bytesToDownload": 0,
+                "bytesDownloaded": 0,
+                "scheduledAutoUpdate": 0
+              },
+              "pics": {
+                "outcome": "notAsked"
+              },
+              "steamNotRunning": false,
+              "force": false,
+              "nowMs": 1795953600000
+            }
+          ],
+          "reply": {
+            "needsPics": false
+          }
+        },
+        {
+          "channel": "steamlib_update_observe",
+          "args": [
+            {
+              "appId": "730",
+              "kind": "registered",
+              "candidate": {
+                "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+                "buildid": "100",
+                "stateFlags": 4,
+                "bytesToDownload": 0,
+                "bytesDownloaded": 0,
+                "scheduledAutoUpdate": 0
+              },
+              "pics": {
+                "outcome": "notAsked"
+              },
+              "steamNotRunning": false,
+              "force": false,
+              "nowMs": 1795953600000
+            }
+          ],
+          "reply": {
+            "rev": 1001,
+            "appId": "730",
+            "state": {
+              "appId": "730",
+              "kind": "registered",
+              "state": "current",
+              "installedBuild": "100",
+              "branch": "public",
+              "checkedAt": 1795953600000
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "detectSteamUpdates",
+      "input": {
+        "steamPids": []
+      },
+      "result": {
+        "states": [
+          {
+            "appId": "730",
+            "kind": "registered",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953600000
+          }
+        ],
+        "mirror": {
+          "730": {
+            "appId": "730",
+            "kind": "registered",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953600000
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        },
+        {
+          "channel": "steamlib_update_needs_pics",
+          "args": [
+            {
+              "appId": "730",
+              "kind": "registered",
+              "candidate": {
+                "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+                "buildid": "100",
+                "stateFlags": 4,
+                "bytesToDownload": 0,
+                "bytesDownloaded": 0,
+                "scheduledAutoUpdate": 0
+              },
+              "pics": {
+                "outcome": "notAsked"
+              },
+              "steamNotRunning": true,
+              "force": false,
+              "nowMs": 1795953600000
+            }
+          ],
+          "reply": {
+            "needsPics": true
+          }
+        },
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                730
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "730": {
+                  "appinfo": {
+                    "depots": {
+                      "branches": {
+                        "public": {
+                          "buildid": "200"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamlib_update_observe",
+          "args": [
+            {
+              "appId": "730",
+              "kind": "registered",
+              "candidate": {
+                "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+                "buildid": "100",
+                "stateFlags": 4,
+                "bytesToDownload": 0,
+                "bytesDownloaded": 0,
+                "scheduledAutoUpdate": 0
+              },
+              "pics": {
+                "outcome": "answer",
+                "branches": {
+                  "public": {
+                    "buildid": "200"
+                  }
+                }
+              },
+              "steamNotRunning": true,
+              "force": false,
+              "nowMs": 1795953600000
+            }
+          ],
+          "reply": {
+            "rev": 1002,
+            "appId": "730",
+            "state": {
+              "appId": "730",
+              "kind": "registered",
+              "state": "stale",
+              "installedBuild": "100",
+              "branch": "public",
+              "checkedAt": 1795953600000,
+              "targetBuild": "200"
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
