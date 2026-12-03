@@ -541,6 +541,262 @@ pub fn select_all_depots(
     all
 }
 
+/// `dlcAppIds`: the DLC app ids `extended.listofdlc` declares, as `Number()` reads each non-empty
+/// comma-separated token. A token that is not a number is `NaN` (recorded as `null`, a D-18 quirk);
+/// [`js::number_value`] writes the list as JSON.
+pub fn dlc_app_ids(appinfo: Option<&Value>) -> Vec<f64> {
+    let listofdlc = js::defined(js::prop(js::prop(appinfo, "extended"), "listofdlc"));
+    let text = listofdlc.map_or_else(String::new, |v| js::to_string(Some(v)));
+    text.split(',')
+        .filter(|token| !token.is_empty())
+        .map(js::string_to_number)
+        .collect()
+}
+
+/// `config.optionaldlc` of a depot, as `String()` reads it, when it is not undefined, null or `""`.
+fn opt_in_dlc_of(depot: Option<&Value>) -> Option<String> {
+    let dlc = js::defined(js::prop(js::prop(depot, "config"), "optionaldlc"))?;
+    (dlc != &Value::String(String::new())).then(|| js::to_string(Some(dlc)))
+}
+
+/// `optInDlcOfInstalledDepots`: the DLC app ids named by the `config.optionaldlc` of each installed
+/// depot, looked up in the base app's depots and in every DLC app's own. Digit-only depot ids only;
+/// in first-seen order without repeats (the TypeScript `Set`).
+pub fn opt_in_dlc_of_installed_depots(
+    appinfo: &Value,
+    dlc_infos: Option<&Value>,
+    installed_depot_ids: &[String],
+) -> Vec<String> {
+    let apps: Vec<&Value> = std::iter::once(appinfo)
+        .chain(js::entries(dlc_infos).into_iter().map(|(_, dlc)| dlc))
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    for id in installed_depot_ids {
+        if !js::is_digits(id) {
+            continue;
+        }
+        for app in &apps {
+            if let Some(dlc) = opt_in_dlc_of(js::prop(js::prop(Some(app), "depots"), id)) {
+                if !out.contains(&dlc) {
+                    out.push(dlc);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// One depot of an opt-in DLC (`optInDepotsOfDlc`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptInDepot {
+    pub depot_id: String,
+    pub owner_app_id: String,
+    pub dlc_app_id: String,
+}
+
+/// `optInDepotsOfDlc`: the depots whose `config.optionaldlc` names a DLC in `dlc_ids`, from the base
+/// app's depots (owner `base_app_id`) and then each DLC app's own (owner that DLC). Digit-only ids,
+/// the first owner of a depot id wins.
+pub fn opt_in_depots_of_dlc(
+    appinfo: &Value,
+    dlc_infos: Option<&Value>,
+    base_app_id: &str,
+    dlc_ids: &BTreeSet<String>,
+) -> Vec<OptInDepot> {
+    let mut out = Vec::new();
+    if dlc_ids.is_empty() {
+        return out;
+    }
+    let mut seen = HashSet::new();
+    let owners = std::iter::once((base_app_id.to_string(), appinfo)).chain(js::entries(dlc_infos));
+    for (owner_app_id, app) in owners {
+        for (depot_id, depot) in js::entries(js::prop(Some(app), "depots")) {
+            if !js::is_digits(&depot_id) || seen.contains(&depot_id) {
+                continue;
+            }
+            let Some(dlc_app_id) = opt_in_dlc_of(Some(depot)) else {
+                continue;
+            };
+            if !dlc_ids.contains(&dlc_app_id) {
+                continue;
+            }
+            seen.insert(depot_id.clone());
+            out.push(OptInDepot {
+                depot_id,
+                owner_app_id: owner_app_id.clone(),
+                dlc_app_id,
+            });
+        }
+    }
+    out
+}
+
+/// One opt-in DLC a user could enable (`listOptInDlc`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptInDlc {
+    pub app_id: String,
+    pub name: String,
+    /// The sum of its depots' manifest sizes.
+    #[serde(serialize_with = "js::ser_number", deserialize_with = "js::de_number")]
+    pub bytes: f64,
+    pub depot_ids: Vec<String>,
+}
+
+/// `listOptInDlc`: the opt-in DLC (own `extended.optionaldlc` `"1"`) a user could enable for `os` on
+/// `branch` (default `public`), with each one's name, byte total and depot ids. A depot counts only
+/// with a manifest on the branch (or public) and an `oslist` that is absent or lists `os`; a DLC with
+/// no such depot is not listed. Pure and silent.
+pub fn list_opt_in_dlc(
+    appinfo: &Value,
+    dlc_infos: Option<&Value>,
+    base_app_id: &str,
+    os: &str,
+    branch: Option<&str>,
+) -> Vec<OptInDlc> {
+    let branch = branch.unwrap_or("public");
+    let mut out = Vec::new();
+    for (dlc_app_id, dlc) in js::entries(dlc_infos) {
+        if js::to_string(js::prop(js::prop(Some(dlc), "extended"), "optionaldlc")) != "1" {
+            continue;
+        }
+        let mut bytes = 0.0;
+        let mut depot_ids = Vec::new();
+        let only = BTreeSet::from([dlc_app_id.clone()]);
+        for found in opt_in_depots_of_dlc(appinfo, dlc_infos, base_app_id, &only) {
+            let owner = if found.owner_app_id == base_app_id {
+                Some(appinfo)
+            } else {
+                js::prop(dlc_infos, &found.owner_app_id)
+            };
+            let Some(depot) = js::prop(js::prop(owner, "depots"), &found.depot_id) else {
+                continue;
+            };
+            if !js::truthy(branch_manifest_gid(Some(depot), branch)) {
+                continue;
+            }
+            let oslist = js::prop(js::prop(Some(depot), "config"), "oslist");
+            if js::truthy(oslist) && !list_includes(oslist, os) {
+                continue;
+            }
+            let size = entry_size(manifest_entry(depot, branch));
+            bytes += if size.is_nan() { 0.0 } else { size };
+            depot_ids.push(found.depot_id);
+        }
+        if depot_ids.is_empty() {
+            continue;
+        }
+        let name = js::prop(js::prop(Some(dlc), "common"), "name")
+            .and_then(Value::as_str)
+            .map(js::trim)
+            .filter(|name| !name.is_empty())
+            .map_or_else(|| format!("DLC {dlc_app_id}"), str::to_string);
+        out.push(OptInDlc {
+            app_id: dlc_app_id,
+            name,
+            bytes,
+            depot_ids,
+        });
+    }
+    out
+}
+
+/// The unfiltered branch depot list and whether it is complete (`collectBranchDepotList`, WR-01).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchDepotList {
+    /// Every digit-only depot id with a manifest on the branch (or public), base app first, then each
+    /// fetched DLC app, without repeats and with no ownership or config filter.
+    pub branch_depot_ids: Vec<String>,
+    /// The DLC app ids whose appinfo was fetched (the keys of `dlc_infos`).
+    pub fetched_dlc_app_ids: Vec<String>,
+    /// False when the base app has no digit-only depot, or a listed DLC app was not fetched. A retire
+    /// decision needs this true.
+    pub branch_depot_list_complete: bool,
+}
+
+/// `collectBranchDepotList`. Pure.
+pub fn collect_branch_depot_list(
+    appinfo: &Value,
+    dlc_infos: Option<&Value>,
+    branch: &str,
+) -> BranchDepotList {
+    let mut seen = HashSet::new();
+    let mut branch_depot_ids = Vec::new();
+    let fetched = js::entries(dlc_infos);
+    let infos = std::iter::once(appinfo).chain(fetched.iter().map(|(_, dlc)| *dlc));
+    for info in infos {
+        for (id, depot) in js::entries(js::prop(Some(info), "depots")) {
+            if !js::is_digits(&id) || !js::truthy(branch_manifest_gid(Some(depot), branch)) {
+                continue;
+            }
+            if seen.insert(id.clone()) {
+                branch_depot_ids.push(id);
+            }
+        }
+    }
+    let base_has_depots = js::entries(js::prop(Some(appinfo), "depots"))
+        .iter()
+        .any(|(id, _)| js::is_digits(id));
+    let fetched_dlc_app_ids: Vec<String> = fetched.into_iter().map(|(id, _)| id).collect();
+    let missing_dlc = dlc_app_ids(Some(appinfo))
+        .into_iter()
+        .any(|id| !fetched_dlc_app_ids.contains(&js::number_to_string(id)));
+    BranchDepotList {
+        branch_depot_ids,
+        fetched_dlc_app_ids,
+        branch_depot_list_complete: base_has_depots && !missing_dlc,
+    }
+}
+
+/// The raw appinfo depot order per app (`appinfoOrder.ts`): the steamcm product-info result's
+/// `apps[id].depotOrder`, the ids of the numeric `depots` blocks in VDF text order. Recorded, never
+/// substituted: an app with no recorded order answers `None`, and the caller treats its order as
+/// unknown. Selection does not read it (the TypeScript did not either).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AppinfoOrder {
+    by_app: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// `toOrder`: depot ids as strings when `value` is an array of numeric ids (a number or a digit
+/// string); anything else, or any element that is not one, is `None`.
+fn to_order(value: Option<&Value>) -> Option<Vec<String>> {
+    value?
+        .as_array()?
+        .iter()
+        .map(|id| {
+            let id = match id {
+                Value::Number(_) => js::to_string(Some(id)),
+                Value::String(s) => s.clone(),
+                _ => return None,
+            };
+            js::is_digits(&id).then_some(id)
+        })
+        .collect()
+}
+
+impl AppinfoOrder {
+    pub fn new() -> AppinfoOrder {
+        AppinfoOrder::default()
+    }
+
+    /// `recordDepotOrder`: records `apps[id].depotOrder` from a product-info result; any other shape
+    /// records nothing.
+    pub fn record(&mut self, result: &Value) {
+        for (app_id, entry) in js::entries(js::prop(Some(result), "apps")) {
+            if let Some(order) = to_order(js::prop(Some(entry), "depotOrder")) {
+                self.by_app.insert(app_id, order);
+            }
+        }
+    }
+
+    /// `getAppInfoDepotOrder`: the depot ids of `app_id` in raw appinfo order, `None` when never seen.
+    pub fn depot_order(&self, app_id: &str) -> Option<&[String]> {
+        self.by_app.get(app_id).map(Vec::as_slice)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
