@@ -51,3 +51,16 @@ Out-of-scope discoveries logged during execution (not fixed: they predate the pl
   verify over `steam/__tests__`; nothing it imports changed in 90.1-23. Fix: build the rejected promise lazily (a
   thunk in the table). Out of scope here.
 - **`valveClient` "rejects a symlink entry"** still fails on this Mac (host `unzip`, see 90.1-22); unchanged.
+
+## 90.1-25
+
+- **`autoUpdateAttempts.ts` still imports `getLastKnownSteamUpdateState` from `updateDetection.ts`.** It is a
+  scheduled straggler that 90.1-26 keeps, while 90.1-26 deletes `updateDetection.ts`. That read was not in 90.1-25's
+  callers (only `library/index.ts`'s detection pass was), so 90.1-26 must repoint it (the mirror read relocated to
+  `mirror/updateShims.ts` in 90.1-23 is the likely target) before the deletion. `library.updates.test.ts` still mocks
+  it through `../updateDetection`.
+- **The other non-test importers of the 90.1-26 deletions are themselves on 90.1-26's list:** `updateInfo.ts`,
+  `updateLaunchPrompt.ts`, `depotRust/updateEstimate.ts` (updateDetection, acfInstalldir), `cancelDelete.ts`,
+  `depot/sharedRedist.ts`, `depotRust/verify.ts` (installLocation) and `validateNative.ts` (steamInstallApp). None is
+  reached from a 90.1-25 caller any more.
+- **`valveClient` "rejects a symlink entry" and the two Humble gates** still fail as in 90.1-22; unchanged.
