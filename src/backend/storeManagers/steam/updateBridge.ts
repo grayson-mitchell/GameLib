@@ -67,12 +67,13 @@ export async function updateBridgeGame(
   const title = steamGame.getGameInfo().title || appId
 
   if (isBridgeGameRunning(steamGame)) {
+    // A value, read in a log line and the update result, so rendered unescaped (quick 261204-bjt).
     return {
       status: 'error',
       error: i18next.t(
         'gamelib:steam.update.refusedRunning',
         'Quit {{title}} before updating it.',
-        { title }
+        { title, interpolation: { escapeValue: false } }
       )
     }
   }
@@ -142,7 +143,7 @@ async function runBridgeUpdate(
     const error = i18next.t(
       'gamelib:steam.update.branchUnknown',
       "GameLib can't see the {{branch}} branch of {{title}}, so it can't update it.",
-      { branch: ctx.branch, title }
+      { branch: ctx.branch, title, interpolation: { escapeValue: false } }
     )
     logUnattendedFailure('not started', error)
     return { status: 'error', error }
@@ -191,7 +192,8 @@ async function runBridgeUpdate(
         {
           title,
           needed: getFileSize(estimate.peakBytes),
-          available: getFileSize(disk.freeSpace)
+          available: getFileSize(disk.freeSpace),
+          interpolation: { escapeValue: false }
         }
       )
       logUnattendedFailure('not started', error)

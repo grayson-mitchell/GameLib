@@ -62,12 +62,13 @@ export async function gateBridgeLaunchOnUpdate(
 
     const acf = await readAcfUpdateState(deps, appId, 'bridge')
     if (acf && (acf.stateFlags & STATE_FLAG_FULLY_INSTALLED) === 0) {
+      // notify and the native message box show plain text, so values are placed unescaped (quick 261204-bjt).
       notify(deps, {
         title,
         body: i18next.t(
           'gamelib:steam.update.prompt.finishFirst',
           'Finish updating {{title}} before you play. Resume it from Downloads.',
-          { title }
+          { title, interpolation: { escapeValue: false } }
         )
       })
       return 'abort'
@@ -81,7 +82,7 @@ export async function gateBridgeLaunchOnUpdate(
         body: i18next.t(
           'gamelib:steam.update.prompt.updating',
           '{{title}} is updating. Play it when the update finishes, or pause the update in Downloads.',
-          { title }
+          { title, interpolation: { escapeValue: false } }
         )
       })
       return 'abort'
@@ -96,7 +97,7 @@ export async function gateBridgeLaunchOnUpdate(
         body: i18next.t(
           'gamelib:steam.update.prompt.queued',
           'An update for {{title}} is waiting in Downloads. Play after it finishes, or remove it from the queue.',
-          { title }
+          { title, interpolation: { escapeValue: false } }
         )
       })
       return 'abort'
@@ -117,12 +118,12 @@ export async function gateBridgeLaunchOnUpdate(
       ? i18next.t(
           'gamelib:steam.update.prompt.messagePartial',
           '{{title}} has a partly downloaded update (build {{targetBuild}}). Update now to resume it, or play the build you have?',
-          { title, targetBuild }
+          { title, targetBuild, interpolation: { escapeValue: false } }
         )
       : i18next.t(
           'gamelib:steam.update.prompt.message',
           '{{title}} has an update (build {{targetBuild}}). Update now, or play the build you have?',
-          { title, targetBuild }
+          { title, targetBuild, interpolation: { escapeValue: false } }
         )
 
     const { response } = await deps.dialogs.showMessageBox({

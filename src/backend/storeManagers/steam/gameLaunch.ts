@@ -333,11 +333,13 @@ export function maybeNotifyDrmModeFailed(
     'gamelib:steam.bridge.drm.title',
     'This game could not start'
   )
+  // Plain text (notify plus a MESSAGE frame, or showEngineDialog), so values render unescaped (quick 261204-bjt).
   const body =
     drmStepNoticeText(step) +
     ' ' +
     i18next.t('gamelib:steam.bridge.drm.detail', 'Details: {{cause}}', {
-      cause
+      cause,
+      interpolation: { escapeValue: false }
     })
   notify(steamGame.deps, { title, body })
   // The failure usually lands while the game is in front. Bring GameLib up first, or the
@@ -408,12 +410,12 @@ export function notifyCrossoverRequired(
       ? i18next.t(
           'gamelib:steam.engine.crossoverRequired.drm',
           'This game uses Steam DRM support that needs CrossOver ({{reason}}). Install or renew CrossOver, then try again.',
-          { reason }
+          { reason, interpolation: { escapeValue: false } }
         )
       : i18next.t(
           'gamelib:steam.engine.crossoverRequired.bottled',
           'This game runs through Windows Steam, which needs CrossOver ({{reason}}). Install or renew CrossOver, then try again.',
-          { reason }
+          { reason, interpolation: { escapeValue: false } }
         )
   showEngineDialog(
     steamGame,
@@ -499,7 +501,7 @@ export async function selectLaunchEngine(
         i18next.t(
           'gamelib:steam.engine.downloadFailed',
           "GameLib couldn't download its built-in engine ({{reason}}). Check your connection and try again.",
-          { reason: 'offline' }
+          { reason: 'offline', interpolation: { escapeValue: false } }
         ),
         'engine-download-failed'
       )
@@ -526,7 +528,7 @@ export async function selectLaunchEngine(
       i18next.t(
         'gamelib:steam.engine.overrideUnavailable',
         'The engine chosen for this game in Wine settings is not available ({{detail}}). Choose Automatic or install it.',
-        { detail: decision.detail }
+        { detail: decision.detail, interpolation: { escapeValue: false } }
       ),
       'override-unavailable'
     )
@@ -561,7 +563,10 @@ export async function selectLaunchEngine(
       i18next.t(
         'gamelib:steam.engine.selectionRejected',
         "GameLib couldn't set up {{engine}} for this game, so it did not start. Check the launch log (Settings > Logs).",
-        { engine: sel.kind === 'crossover' ? 'CrossOver' : sel.label }
+        {
+          engine: sel.kind === 'crossover' ? 'CrossOver' : sel.label,
+          interpolation: { escapeValue: false }
+        }
       ),
       'engine-selection-rejected'
     )
@@ -608,7 +613,7 @@ export async function selectLaunchEngine(
         i18next.t(
           'gamelib:steam.engine.restoreFailed',
           "GameLib couldn't finish switching {{title}} back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.",
-          { title }
+          { title, interpolation: { escapeValue: false } }
         ),
         'engine-restore-failed'
       )
@@ -637,7 +642,7 @@ export async function selectLaunchEngine(
         i18next.t(
           'gamelib:steam.engine.sharedBottle',
           "{{title}} is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
-          { title }
+          { title, interpolation: { escapeValue: false } }
         ),
         'engine-shared-bottle'
       )
@@ -655,7 +660,7 @@ export async function selectLaunchEngine(
         i18next.t(
           'gamelib:steam.engine.markerNewer',
           "{{title}}'s game files were last set up by a newer version of GameLib, so this version won't change its engine. Launch it with the engine it already uses, or update GameLib.",
-          { title }
+          { title, interpolation: { escapeValue: false } }
         ),
         'engine-marker-newer'
       )
@@ -767,7 +772,8 @@ export async function onBridgeLaunchDeadline(
       "{{title}} did not start within {{seconds}} seconds, so GameLib stopped it. Check the launch log (Settings > Logs) and this game's known fixes.",
       {
         title: steamGame.getGameInfo().title,
-        seconds: LAUNCH_DEADLINE_MS / 1000
+        seconds: LAUNCH_DEADLINE_MS / 1000,
+        interpolation: { escapeValue: false }
       }
     ),
     'didnt-start'

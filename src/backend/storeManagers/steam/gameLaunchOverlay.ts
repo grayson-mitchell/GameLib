@@ -118,6 +118,7 @@ export async function notifyOverlaySetupFailed(
     `SteamGame: appId ${steamGame.appId} overlay notice surface=in-app pushed=${pushed === true}`,
     LogPrefix.Steam
   )
+  // An OS notification shows plain text, so the step sentence is placed unescaped (quick 261204-bjt).
   notify(steamGame.deps, {
     title: i18next.t(
       'gamelib:steam.overlay.toast.title',
@@ -130,7 +131,8 @@ export async function notifyOverlaySetupFailed(
         step: i18next.t(
           'gamelib:' + OVERLAY_STEP_TEXT[step].key,
           OVERLAY_STEP_TEXT[step].en
-        )
+        ),
+        interpolation: { escapeValue: false }
       }
     )
   })
