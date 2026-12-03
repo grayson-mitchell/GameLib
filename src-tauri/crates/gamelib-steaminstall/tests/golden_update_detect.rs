@@ -19,6 +19,16 @@
 //! `recordSteamUpdateEstimate` the state the owner answered against `result.mirror` (none when the
 //! owner rejected; the TS mirror then kept its prior). `result.mirror` is otherwise the sidecar's copy
 //! and is not Rust's.
+//!
+//! `gateBridgeLaunchOnUpdate` (ruling 2): the step's `input` queue facts become [`PromptArgs`]
+//! (`inFlight` is "present and not aborted"), decoded strictly, and `update_prompt_plan` answers the
+//! decision. Compared against `result.decision`: the kind, the message key, the target build and the
+//! game title, and each rendered string against the copy the TS asked i18next for (`result.copies`,
+//! its default with its params; the oracle's i18next answered keys, the replay's empty catalog answers
+//! defaults). A recorded `result.dialog.answer` is then reported to `update_prompt_answer`, whose
+//! answer must match `result.returned` (and `result.queueAdd` for Update now). The ack document after
+//! the step must equal `result.ack` (its electron-store `__timestamp` aside). The dialog and the queue
+//! add themselves are the TS caller's and are not compared.
 
 #![cfg(unix)]
 
@@ -33,7 +43,8 @@ use gamelib_steaminstall::ports::{
     Acquired, HelperOutput, HelperRun, InstallCm, LibOwner, TIMEOUT,
 };
 use gamelib_steaminstall::update::{
-    detect_updates, invalidate_update_state, record_update_estimate, DetectArgs, UpdateSettings,
+    detect_updates, invalidate_update_state, record_update_estimate, update_prompt_answer,
+    update_prompt_plan, AnswerArgs, DetectArgs, PromptArgs, UpdateSettings, INVALID_ARGS,
     STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS, STEAM_UPDATE_REFRESH_TIMEOUT_MS,
 };
 use serde_json::{json, Value};
@@ -44,9 +55,6 @@ const PINNED_NOW_MS: u64 = 1_795_953_600_000;
 
 /// The Steam bottle the update world's `getSteamBottleSettings` answered.
 const STEAM_BOTTLE: &str = "GameLibSteam";
-
-/// Whether the prompt cases (`gateBridgeLaunchOnUpdate`) run yet (90.1-14 Task 3).
-const PROMPTS: bool = false;
 
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -306,6 +314,9 @@ fn replay(case: &Case) -> Vec<String> {
                     ));
                 }
             }
+            "gateBridgeLaunchOnUpdate" => {
+                problems.extend(replay_prompt(&ctx, &settings, step, &at));
+            }
             other => {
                 problems.push(format!("{at}: an op this replay does not know ({other})"));
                 let _ = scripted.finish();
@@ -315,6 +326,15 @@ fn replay(case: &Case) -> Vec<String> {
 
         if let Err(lines) = scripted.finish() {
             problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
+        }
+        if step.op() == "gateBridgeLaunchOnUpdate" {
+            let acks = without_timestamps(&Value::Object(scripted.acks()));
+            let want = without_timestamps(&step.result()["ack"]);
+            if acks != want {
+                problems.push(format!(
+                    "{at}: the ack document is {acks} after the step, the recording's is {want}"
+                ));
+            }
         }
         for bound_seen in locked(&cm.bounds).iter() {
             if *bound_seen != Some(Duration::from_millis(bound)) {
@@ -342,24 +362,214 @@ fn every_update_detect_case_does_what_the_typescript_did() {
     let mut compared = 0;
     for case in &cases {
         assert_eq!(case.family(), "update_detect");
-        let is_prompt = case
-            .steps()
-            .iter()
-            .any(|s| s.op() == "gateBridgeLaunchOnUpdate");
-        if is_prompt && !PROMPTS {
-            continue;
-        }
         problems.extend(replay(case));
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(compared > 0, "no case ran");
-    if PROMPTS {
-        assert_eq!(compared, manifest.count, "every manifest case ran");
-        report("update_detect", compared, manifest.floor);
-    } else {
-        print_line(&format!(
-            "golden update_detect detection: compared {compared}"
+    assert_eq!(compared, manifest.count, "every manifest case ran");
+    report("update_detect", compared, manifest.floor);
+}
+
+/// The ack document without electron-store's `__timestamp` member.
+fn without_timestamps(doc: &Value) -> Value {
+    let mut doc = doc.as_object().cloned().unwrap_or_default();
+    doc.remove("__timestamp");
+    Value::Object(doc)
+}
+
+/// The string the TS asked i18next for under `key`: the recorded copy's default with its params put in.
+fn rendered_copy(step: &Step, key: &str) -> Option<String> {
+    let copy = step.result()["copies"]
+        .as_array()?
+        .iter()
+        .find(|c| c["key"] == json!(key))?;
+    let mut text = copy["default"].as_str()?.to_string();
+    if let Some(params) = copy["params"].as_object() {
+        for (name, value) in params {
+            let value = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string);
+            text = text.replace(&format!("{{{{{name}}}}}"), &value);
+        }
+    }
+    Some(text)
+}
+
+fn prompt_args(input: &Value) -> Value {
+    let in_flight = input["inFlight"].is_object() && input["inFlight"]["aborted"] != json!(true);
+    json!({
+        "appId": input["appId"],
+        "inFlight": in_flight,
+        "queuedUpdate": input["queuedUpdate"],
+        "queueRunning": input["queueRunning"],
+    })
+}
+
+fn replay_prompt(
+    ctx: &gamelib_steaminstall::ports::InstallCtx,
+    settings: &UpdateSettings,
+    step: &Step,
+    at: &str,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let input = step.input();
+    let want = &step.result()["decision"];
+    let args = match PromptArgs::decode(&prompt_args(input)) {
+        Ok(args) => args,
+        Err(why) => return vec![format!("{at}: the queue facts did not decode ({why})")],
+    };
+    let plan = update_prompt_plan(ctx, settings, &args);
+    let kind = plan["kind"].as_str().unwrap_or_default();
+    if plan["kind"] != want["kind"] {
+        return vec![format!(
+            "{at}: the Rust planned {plan}, the recording decided {want}"
+        )];
+    }
+    let mut check = |what: &str, got: &Value, expected: Option<Value>| {
+        if Some(got) != expected.as_ref() {
+            problems.push(format!(
+                "{at}: the plan's {what} is {got}, the recording's is {}",
+                expected.unwrap_or(Value::Null)
+            ));
+        }
+    };
+    let message_key = want["messageKey"].as_str().unwrap_or_default();
+    let mut keys: Vec<&str> = vec!["kind"];
+    match kind {
+        "launch" => {}
+        "abort-notice" => {
+            keys.extend(["messageKey", "title", "body"]);
+            check(
+                "messageKey",
+                &plan["messageKey"],
+                Some(want["messageKey"].clone()),
+            );
+            check("title", &plan["title"], Some(want["title"].clone()));
+            check(
+                "body",
+                &plan["body"],
+                rendered_copy(step, message_key).map(Value::from),
+            );
+        }
+        "ask" => {
+            keys.extend(["messageKey", "title", "message", "targetBuild"]);
+            check(
+                "messageKey",
+                &plan["messageKey"],
+                Some(want["messageKey"].clone()),
+            );
+            check(
+                "targetBuild",
+                &plan["targetBuild"],
+                Some(want["targetBuild"].clone()),
+            );
+            check(
+                "title",
+                &plan["title"],
+                rendered_copy(step, "gamelib:steam.update.prompt.title").map(Value::from),
+            );
+            check(
+                "message",
+                &plan["message"],
+                rendered_copy(step, message_key).map(Value::from),
+            );
+        }
+        other => problems.push(format!(
+            "{at}: a plan kind outside the closed set ({other})"
+        )),
+    }
+    let mut got_keys: Vec<&str> = plan
+        .as_object()
+        .map(|o| o.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    got_keys.sort_unstable();
+    keys.sort_unstable();
+    if got_keys != keys {
+        problems.push(format!(
+            "{at}: the plan carries {got_keys:?}, the closed shape is {keys:?}"
         ));
+    }
+
+    let returned = step.result()["returned"].as_str().unwrap_or_default();
+    let answer = step.result()["dialog"]["answer"].as_u64();
+    let next = match (kind, answer) {
+        ("ask", Some(answer)) => {
+            let word = match answer {
+                1 => "update-now",
+                2 => "dont-ask-again",
+                _ => "play-anyway",
+            };
+            let payload = json!({
+                "appId": args.app_id,
+                "targetBuild": plan["targetBuild"],
+                "answer": word,
+            });
+            match AnswerArgs::decode(&payload) {
+                Ok(answer) => update_prompt_answer(ctx, &answer)["kind"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                Err(why) => {
+                    problems.push(format!("{at}: the answer did not decode ({why})"));
+                    String::new()
+                }
+            }
+        }
+        ("ask", None) => {
+            problems.push(format!("{at}: an ask plan with no recorded dialog answer"));
+            String::new()
+        }
+        ("abort-notice", _) => "abort".to_string(),
+        _ => "launch".to_string(),
+    };
+    let expected = match returned {
+        "abort" if kind == "ask" => "queue-update",
+        other => other,
+    };
+    if next != expected {
+        problems.push(format!(
+            "{at}: the Rust's next step is {next}, the TS returned {returned}"
+        ));
+    }
+    if next == "queue-update" && step.result()["queueAdd"].is_null() {
+        problems.push(format!(
+            "{at}: Update now, but the TS added nothing to its queue"
+        ));
+    }
+    problems
+}
+
+#[test]
+fn a_malformed_prompt_payload_is_invalid_args_and_writes_no_ack() {
+    let good =
+        json!({ "appId": "440", "inFlight": false, "queuedUpdate": false, "queueRunning": false });
+    assert!(PromptArgs::decode(&good).is_ok());
+    let bad = [
+        json!({ "appId": "440", "inFlight": false, "queuedUpdate": false, "queueRunning": false, "queueState": "idle" }),
+        json!({ "appId": "440", "inFlight": "yes", "queuedUpdate": false, "queueRunning": false }),
+        json!({ "appId": "../440", "inFlight": false, "queuedUpdate": false, "queueRunning": false }),
+        json!({ "appId": 440, "inFlight": false, "queuedUpdate": false, "queueRunning": false }),
+        json!({ "appId": "440", "queuedUpdate": false, "queueRunning": false }),
+    ];
+    for payload in bad {
+        assert_eq!(
+            PromptArgs::decode(&payload).err().as_deref(),
+            Some(INVALID_ARGS),
+            "{payload}"
+        );
+    }
+    let answers = [
+        json!({ "appId": "440", "targetBuild": "200x", "answer": "dont-ask-again" }),
+        json!({ "appId": "440", "targetBuild": "200", "answer": 2 }),
+        json!({ "appId": "440", "targetBuild": "200", "answer": "maybe" }),
+        json!({ "appId": "440", "targetBuild": "200", "answer": "play-anyway", "extra": true }),
+    ];
+    for payload in answers {
+        assert_eq!(
+            AnswerArgs::decode(&payload).err().as_deref(),
+            Some(INVALID_ARGS),
+            "{payload}"
+        );
     }
 }

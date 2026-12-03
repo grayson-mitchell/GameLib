@@ -521,3 +521,237 @@ pub fn record_update_estimate(ctx: &InstallCtx, app_id: &str, estimate: &Value) 
         app_id,
     )
 }
+
+// ---------------------------------------------------------------------------------------------
+// The pre-launch update prompt (user ruling 2): the decision and the ack are Rust's; the dialog and
+// the queue add stay with the TS caller (90.2).
+// ---------------------------------------------------------------------------------------------
+
+/// What a prompt payload that does not decode answers. No ack is written for it (T-90.1-36).
+pub const INVALID_ARGS: &str = "invalid-args";
+
+/// StateFlags bit 4: "fully installed". A bridge ACF without it is an interrupted update commit.
+const STATE_FLAG_FULLY_INSTALLED: i64 = 4;
+
+/// `updatePromptAck.ts` `NUMERIC`: an app id or build id the ack document holds.
+fn is_ack_number(s: &str) -> bool {
+    js::is_digits(s) && s.len() <= 20
+}
+
+/// The facts the TS caller holds about its own download queue and in-flight installs. Strict: an
+/// unknown member, a non-boolean fact or a non-numeric app id does not decode.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PromptArgs {
+    pub app_id: String,
+    /// A bridge install or update of this app is downloading or committing (and was not aborted).
+    pub in_flight: bool,
+    /// An `update` element for this app waits in the download queue.
+    pub queued_update: bool,
+    /// The download queue is running (not paused or idle).
+    pub queue_running: bool,
+}
+
+impl PromptArgs {
+    /// Decodes a shell payload; `Err(`[`INVALID_ARGS`]`)` for anything malformed.
+    pub fn decode(payload: &Value) -> Result<PromptArgs, String> {
+        let args: PromptArgs =
+            serde_json::from_value(payload.clone()).map_err(|_| INVALID_ARGS.to_string())?;
+        if !is_numeric_app_id(&args.app_id) {
+            return Err(INVALID_ARGS.to_string());
+        }
+        Ok(args)
+    }
+}
+
+/// The dialog answer the TS caller reports back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PromptAnswer {
+    /// Button 0, a dismissal or an OK-only fallback: launch the build installed.
+    PlayAnyway,
+    /// Button 1: the caller queues the update and does not launch.
+    UpdateNow,
+    /// Button 2: launch, and do not ask again for this target build.
+    DontAskAgain,
+}
+
+/// [`update_prompt_answer`]'s arguments. Strict, like [`PromptArgs`].
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AnswerArgs {
+    pub app_id: String,
+    pub target_build: String,
+    pub answer: PromptAnswer,
+}
+
+impl AnswerArgs {
+    /// Decodes a shell payload; `Err(`[`INVALID_ARGS`]`)` for anything malformed.
+    pub fn decode(payload: &Value) -> Result<AnswerArgs, String> {
+        let args: AnswerArgs =
+            serde_json::from_value(payload.clone()).map_err(|_| INVALID_ARGS.to_string())?;
+        if !is_numeric_app_id(&args.app_id) || !is_ack_number(&args.target_build) {
+            return Err(INVALID_ARGS.to_string());
+        }
+        Ok(args)
+    }
+}
+
+fn copy(ctx: &InstallCtx, key: &str, default: &str, params: Value) -> String {
+    let params = params.as_object().cloned().unwrap_or_default();
+    ctx.catalog.t(key, default, &params)
+}
+
+/// `{ kind: 'abort-notice', messageKey, title, body }`: the notice the caller shows instead of
+/// launching. `title` is the game's title, `body` the rendered message.
+fn abort_notice(ctx: &InstallCtx, title: &str, key: &str, default: &str) -> Value {
+    json!({
+        "kind": "abort-notice",
+        "messageKey": key,
+        "title": title,
+        "body": copy(ctx, key, default, json!({ "title": title })),
+    })
+}
+
+/// `readUpdatePromptAck`: the build `app_id`'s prompt was acknowledged at, when both are numeric.
+fn read_ack(ctx: &InstallCtx, app_id: &str) -> Option<String> {
+    if !is_ack_number(app_id) {
+        return None;
+    }
+    ctx.acks.get(app_id).filter(|build| is_ack_number(build))
+}
+
+/// `hasPartialUpdate`: the depot crate's delta temps ledger for `app_id` survives in `steamapps_dir`
+/// (written only when a paused run kept SHA-verified temps). Any failure reads as "no ledger".
+fn has_partial_update(steamapps_dir: Option<&str>, app_id: &str) -> bool {
+    steamapps_dir.is_some_and(|dir| {
+        Path::new(dir)
+            .join("gamelib-delta")
+            .join(format!("{app_id}.temps.json"))
+            .exists()
+    })
+}
+
+/// `gateBridgeLaunchOnUpdate`'s decision, branch for branch, from the facts the caller passes. Never
+/// touches the download queue and shows nothing. Answers one of:
+///
+/// - `{ kind: 'abort-notice', messageKey, title, body }`: an interrupted update commit (ACF bit 4
+///   clear), an update in flight, or an update queued with the queue running;
+/// - `{ kind: 'launch' }`: no update known (including any PICS failure or timeout within the 3 s
+///   pre-launch bound), or the user already acknowledged this target build;
+/// - `{ kind: 'ask', messageKey, title, message, targetBuild }`: the caller shows the three-button
+///   dialog and reports the answer to [`update_prompt_answer`];
+/// - `{ kind: 'invalid-args' }` for a non-numeric app id.
+///
+/// Steam-registered games never reach this (D-07): the caller asks only for bridge launches.
+pub fn update_prompt_plan(ctx: &InstallCtx, settings: &UpdateSettings, args: &PromptArgs) -> Value {
+    let app_id = args.app_id.as_str();
+    if !is_numeric_app_id(app_id) {
+        return json!({ "kind": INVALID_ARGS });
+    }
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title").and_then(Value::as_str).map(str::to_string))
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| app_id.to_string());
+
+    let acf = read_acf_update_state(ctx, settings, app_id, AcfSource::Bridge);
+    if let Some(fields) = &acf {
+        let flags = js::to_number(fields.get("stateFlags")) as i64;
+        if flags & STATE_FLAG_FULLY_INSTALLED == 0 {
+            return abort_notice(
+                ctx,
+                &title,
+                "gamelib:steam.update.prompt.finishFirst",
+                "Finish updating {{title}} before you play. Resume it from Downloads.",
+            );
+        }
+    }
+    if args.in_flight {
+        return abort_notice(
+            ctx,
+            &title,
+            "gamelib:steam.update.prompt.updating",
+            "{{title}} is updating. Play it when the update finishes, or pause the update in Downloads.",
+        );
+    }
+    if args.queued_update && args.queue_running {
+        return abort_notice(
+            ctx,
+            &title,
+            "gamelib:steam.update.prompt.queued",
+            "An update for {{title}} is waiting in Downloads. Play after it finishes, or remove it from the queue.",
+        );
+    }
+
+    let states = detect_updates(
+        ctx,
+        settings,
+        &DetectArgs {
+            app_ids: Some(vec![app_id.to_string()]),
+            force: true,
+            timeout_ms: Some(STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS),
+        },
+    );
+    let state = states.as_array().and_then(|s| s.first());
+    let target_build = match state {
+        Some(s) if s.get("state").and_then(Value::as_str) == Some("stale") => {
+            match s.get("targetBuild").and_then(Value::as_str) {
+                Some(build) if !build.is_empty() => build.to_string(),
+                _ => return json!({ "kind": "launch" }),
+            }
+        }
+        _ => return json!({ "kind": "launch" }),
+    };
+    if read_ack(ctx, app_id).as_deref() == Some(target_build.as_str()) {
+        return json!({ "kind": "launch" });
+    }
+
+    let steamapps_dir = acf
+        .as_ref()
+        .and_then(|f| f.get("steamappsDir"))
+        .and_then(Value::as_str);
+    let params = json!({ "title": title, "targetBuild": target_build });
+    let (key, default) = if has_partial_update(steamapps_dir, app_id) {
+        (
+            "gamelib:steam.update.prompt.messagePartial",
+            "{{title}} has a partly downloaded update (build {{targetBuild}}). Update now to resume it, or play the build you have?",
+        )
+    } else {
+        (
+            "gamelib:steam.update.prompt.message",
+            "{{title}} has an update (build {{targetBuild}}). Update now, or play the build you have?",
+        )
+    };
+    json!({
+        "kind": "ask",
+        "messageKey": key,
+        "title": copy(ctx, "gamelib:steam.update.prompt.title", "Update available", Value::Null),
+        "message": copy(ctx, key, default, params),
+        "targetBuild": target_build,
+    })
+}
+
+/// The answer to an `ask` plan. `dont-ask-again` records the ack for `target_build` through
+/// [`PromptAcks`] (only when both ids are numeric; a failed write only means the prompt shows again)
+/// and launches; `play-anyway` launches; `update-now` answers `{ kind: 'queue-update' }`: the caller
+/// adds the update to its queue and does not launch.
+///
+/// [`PromptAcks`]: crate::ports::PromptAcks
+pub fn update_prompt_answer(ctx: &InstallCtx, args: &AnswerArgs) -> Value {
+    match args.answer {
+        PromptAnswer::UpdateNow => json!({ "kind": "queue-update" }),
+        PromptAnswer::PlayAnyway => json!({ "kind": "launch" }),
+        PromptAnswer::DontAskAgain => {
+            let numeric = is_ack_number(&args.app_id) && is_ack_number(&args.target_build);
+            if numeric && ctx.acks.set(&args.app_id, &args.target_build).is_err() {
+                log::warn!(
+                    "Steam: could not record the update prompt ack for appId {}",
+                    args.app_id
+                );
+            }
+            json!({ "kind": "launch" })
+        }
+    }
+}
