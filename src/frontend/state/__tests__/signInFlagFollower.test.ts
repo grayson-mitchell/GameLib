@@ -181,9 +181,9 @@ describe('an expiry flag that lands after its outcome push (quick 261203-qar)', 
       pushFromShell(configStore, key, true)
 
       expect(commits).toHaveLength(1)
-      expect(commits[0].map).not.toBe(before)
-      expect(commits[0].map).toEqual(before)
-      expect(commits[0].states[store]).toBe('expired')
+      expect(commits[0]?.map).not.toBe(before)
+      expect(commits[0]?.map).toEqual(before)
+      expect(commits[0]?.states[store]).toBe('expired')
     }
   )
 
@@ -198,7 +198,7 @@ describe('an expiry flag that lands after its outcome push (quick 261203-qar)', 
     pushFromShell('steamConfigStore', 'credentialsMissing', false)
 
     expect(commits).toHaveLength(1)
-    expect(commits[0].states.steam).toBe('connected')
+    expect(commits[0]?.states.steam).toBe('connected')
   })
 
   it('a push of another key to a followed store, or the same flag value again, commits nothing', () => {
