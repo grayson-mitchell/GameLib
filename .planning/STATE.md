@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-12-PLAN.md
-last_updated: "2026-12-03T10:28:38.605Z"
+stopped_at: Completed 90.1-13-PLAN.md
+last_updated: "2026-12-03T10:54:30.662Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: f751b51115f461f9efcf70a9b4d0c7df9b63208e
+state_head: c6e5dd77ee8924c5a960c1e1b52fc1a20ca3dd69
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 13 of 28
+Plan: 14 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -651,6 +651,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P10 | 21min | 3 tasks | 3 files |
 | Phase 90.1 P11 | 15min | 3 tasks | 10 files |
 | Phase 90.1 P12 | 18min | 3 tasks | 12 files |
+| Phase 90.1 P13 | 18min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1519,6 +1520,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-12: Acquired::Granted carries the acquire reply's licence list and build_depot_refs takes a PlanLease {lease_id, licenses}; since Phase 90 there is no steamcm_licenses call on the install path
 - [Phase 90.1]: 90.1-12: job ids are injected (JobArgs.job_id, a new_id function on download_steam_depots and prescreen_bridge_depots; production passes job::random_job_id) and build_depot_job returns a DepotJobRequest whose Debug redacts the keys
 - [Phase 90.1]: 90.1-12: download_steam_depots (the Rust downloadSteamDepotsRust) lives in job.rs for 90.1-15/18; the retry pause goes through the Sleeper port, so a cancel during it is honoured within 500 ms (todo filed)
+- [Phase 90.1]: 90.1-13: steaminstall_uninstall_native args carry the shell's RemovalInputs (poll roots, bridgeAuthoritative, knownInstalls with titles, protectedRoots; absent knownInstalls fails closed, home-derived protected roots always added); the reply carries clearPendingAdoption: true where the TS cleared the record, and Rust already did steampoll_adoption_unwatch, so the 90.1-24 shell clears the record and pushes status without unwatching
+- [Phase 90.1]: 90.1-13: helper requests are ported from the TS and ignore the exit code (not delegated to the steampoll twin, which answers helper-failed on a missing code); the helper path reaches Rust only via HelperRun::helper_path, and the 90.1-19 HelperRun port must also admit /bin/ps under a fake HOME and override run_cancellable
 
 ### Pending Todos
 
@@ -1880,8 +1883,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T10:28:31.312Z
-Stopped at: Completed 90.1-12-PLAN.md
+Last session: 2026-12-03T10:54:22.821Z
+Stopped at: Completed 90.1-13-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
