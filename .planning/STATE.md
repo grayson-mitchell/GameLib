@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-02-PLAN.md
-last_updated: "2026-12-03T07:25:00.809Z"
+stopped_at: Completed 90.1-03-PLAN.md
+last_updated: "2026-12-03T07:37:25.779Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: fedf1bf0b933a678b22c6c08f52b6b711f8b33ba
+state_head: fd67f3729fa01351b14dd6ab528bfede7409e4e5
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 3 of 28
+Plan: 4 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -641,6 +641,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P19 | 31min | 3 tasks | 58 files |
 | Phase 90.1 P01 | 11 min | 3 tasks | 94 files |
 | Phase 90.1 P02 | 20min | 3 tasks | 41 files |
+| Phase 90.1 P03 | 9 min | 3 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -1480,6 +1481,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-02: asyncapi::call_blocking (oneshot blocking_recv on the steamcm runtime) is legal from a spawn_blocking worker of another runtime, where block_on refuses with steamcm:nested-runtime (A1 answered; no mpsc fallback needed)
 - [Phase 90.1]: 90.1-02: InstallCm::acquire carries appName (every TS install caller sends it to steamsvc_session_acquire), so a recorded acquire maps 1:1; production ignores it
 - [Phase 90.1]: 90.1-02: the in-process SafetyWire refuses an app-data removal (safety_remove_tree:app-data-via-shell), since it skips the shell's store pause and eviction
+- [Phase 90.1]: 90.1-03: steam_update_prompt_ack's TS mirror is deleted in 90.1 (its only readers updatePromptAck.ts and updateLaunchPrompt.ts leave in 90.1, ruling 2); steamlibUninstallObserve is 96 and steamlibUpdateInvalidate 95 (their callers outlive 90.1)
+- [Phase 90.1]: 90.1-03: noteSteamAuthTrigger and steamsvcNoteAuthTrigger are 98, not 90.2: library/index.ts notes 'startup' through them until the shell cutover
+- [Phase 90.1]: 90.1-03: S21 shim rows cannot use deletedBy 101 (the session schedule accepts 90..99): moveNative.ts and gameMaintenance.ts hang off games.ts (90.2); findImporters misses installFlowRegistration.ts imports, so censuses need a raw-text pass
 
 ### Pending Todos
 
@@ -1841,8 +1845,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T07:24:53.506Z
-Stopped at: Completed 90.1-02-PLAN.md
+Last session: 2026-12-03T07:37:17.712Z
+Stopped at: Completed 90.1-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
