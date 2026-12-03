@@ -17,7 +17,9 @@
 //!
 //! Both write the `Wine Command: <bin> <parts>\n\nGame Log:\n` header to each of the caller's log writers
 //! before any output, then every chunk (raw, never sanitised or trimmed) to the writers and the observer, and
-//! answer the last 4 MiB of each stream, raw (the TS `runWineCommand` kept 50 reads; the window counts bytes since quick 261128-spr). A spawn that
+//! answer the last 4 MiB of each stream as serialised (the TS `runWineCommand` kept 50 reads; the window counts
+//! bytes since quick 261128-spr): plain text keeps its last 4 MiB, and escape-heavy output is cut further so the
+//! reply fits the sidecar's line (quick 261204-5kx, [`ByteWindow::reply_text`]). A spawn that
 //! fails is logged as `Wine command failed to run:` and answered as an empty result, and the waited
 //! `wineserver --wait` is a Helper capped at 30 minutes. The three lines this module writes to the general
 //! log (`Running Wine command:`, `Wine command failed to run:` and the `wineserver --wait` warning) carry no
@@ -137,7 +139,8 @@ impl LaunchWineCommandArgs {
     }
 }
 
-/// `WineCommandResult` as the launch variant answers it: the last 4 MiB of each stream, raw,
+/// `WineCommandResult` as the launch variant answers it: the last 4 MiB of each stream as serialised (plain
+/// text unchanged, escape-heavy output cut further so the reply fits the sidecar's line, quick 261204-5kx),
 /// the exit code (`null` for a spawn that failed or a child a signal ended), and no code at all when nothing
 /// ran (an invalid wine).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -237,8 +240,8 @@ impl Shared {
 
     fn answer(&self, code: Option<i32>) -> WineLaunchResult {
         WineLaunchResult {
-            stdout: lock(&self.stdout).text().to_string(),
-            stderr: lock(&self.stderr).text().to_string(),
+            stdout: lock(&self.stdout).reply_text().to_string(),
+            stderr: lock(&self.stderr).reply_text().to_string(),
             code,
             ran: true,
         }
@@ -620,6 +623,67 @@ mod tests {
             json!({ "commandParts": [], "shell": "sh -c" }),
         );
         assert!(bad.is_err());
+    }
+
+    /// A log sink that drops everything.
+    struct NoLog;
+
+    impl LaunchLogSink for NoLog {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<gamelib_log::TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, _msg: &str) {}
+    }
+
+    /// The answer goes back to the sidecar as one `{ id, ok, result }` JSON line on `launch_wine_command`, an
+    /// unbounded channel (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH`
+    /// (10 MiB) is dropped with no answer. serde_json writes a control byte as six characters.
+    #[test]
+    fn a_wine_answer_of_two_full_windows_of_control_bytes_fits_one_sidecar_reply() {
+        const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
+        let reply = |answer: &WineLaunchResult| {
+            let line = json!({ "id": "i".repeat(64), "ok": true, "result": answer.to_json() });
+            serde_json::to_string(&line).unwrap().len()
+        };
+        let fed = |unit: &str| {
+            let shared = Shared {
+                log: Arc::new(NoLog),
+                targets: Mutex::new(LogTargets::resolve(Vec::new())),
+                header: Mutex::new(None),
+                output: Arc::new(super::super::stream::NullSink),
+                stdout: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
+                stderr: Mutex::new(ByteWindow::with_cap(WIDE_WINDOW_BYTES)),
+            };
+            let piece = unit.repeat(64 * 1024);
+            for _ in 0..80 {
+                shared.chunk(Pipe::Stdout, &piece);
+                shared.chunk(Pipe::Stderr, &piece);
+            }
+            shared
+        };
+
+        let shared = fed("\u{1b}");
+        let answer = shared.answer(Some(0));
+        assert_eq!(answer.stdout.len(), 699_050);
+        assert_eq!(answer.stderr.len(), 699_050);
+        assert!(reply(&answer) < MAX_LINE_LENGTH, "{}", reply(&answer));
+        // The answer before quick 261204-5kx, the raw 4 MiB of each window, did not fit.
+        let raw = WineLaunchResult {
+            stdout: lock(&shared.stdout).text().to_string(),
+            stderr: lock(&shared.stderr).text().to_string(),
+            code: Some(0),
+            ran: true,
+        };
+        assert!(reply(&raw) > MAX_LINE_LENGTH);
+
+        let shared = fed("a");
+        let answer = shared.answer(Some(0));
+        assert_eq!(answer.stdout.len(), WIDE_WINDOW_BYTES);
+        assert_eq!(answer.stderr.len(), WIDE_WINDOW_BYTES);
+        assert_eq!(answer.stdout, lock(&shared.stdout).text());
+        assert_eq!(answer.stderr, lock(&shared.stderr).text());
+        assert!(reply(&answer) < MAX_LINE_LENGTH);
     }
 
     #[test]
