@@ -219,7 +219,9 @@ function narrowEstimate(raw: unknown): SteamUpdateEstimate | null {
   }
 }
 
-const UPDATE_REASONS: ReadonlySet<unknown> = new Set([
+// A frozen array, not a module-level Set: the module-state census (moduleStateCensus.test.ts) counts every top-level
+// `new Set`, and an unmutated array literal holds no state.
+const UPDATE_REASONS: readonly unknown[] = Object.freeze([
   'branch-unresolved',
   'pics-timeout',
   'pics-failed',
@@ -240,7 +242,7 @@ function narrowUpdateState(raw: unknown): SteamUpdateState | null {
     !isString(raw.branch) ||
     !isNumber(raw.checkedAt) ||
     !optional(raw.targetBuild, isString) ||
-    !optional(raw.reason, (r) => UPDATE_REASONS.has(r))
+    !optional(raw.reason, (r) => UPDATE_REASONS.includes(r))
   ) {
     return null
   }
