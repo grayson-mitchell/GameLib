@@ -3298,7 +3298,7 @@ pub(crate) struct SteamlibUpdateNeedsPicsArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
     pub(crate) kind: SteamlibUpdateNeedsPicsArgsKind,
-    pub(crate) candidate: SteamlibUpdateNeedsPicsArgsCandidate,
+    pub(crate) candidate: Option<SteamlibUpdateNeedsPicsArgsCandidate>,
     pub(crate) pics: SteamlibUpdateNeedsPicsArgsPics,
     #[serde(rename = "steamNotRunning")]
     pub(crate) steam_not_running: bool,
@@ -3367,7 +3367,7 @@ pub(crate) struct SteamlibUpdateObserveArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
     pub(crate) kind: SteamlibUpdateObserveArgsKind,
-    pub(crate) candidate: SteamlibUpdateObserveArgsCandidate,
+    pub(crate) candidate: Option<SteamlibUpdateObserveArgsCandidate>,
     pub(crate) pics: SteamlibUpdateObserveArgsPics,
     #[serde(rename = "steamNotRunning")]
     pub(crate) steam_not_running: bool,

@@ -82,11 +82,11 @@ export type SteamUpdateDeps = SteamLibraryStateDeps &
 
 type PicsOutcome = 'ok' | 'timeout' | 'failed'
 
+/** One app of a pass. `fields` is null only for a bridge app whose bottle holds it and whose ACF did not read. */
 interface Candidate {
   appId: string
   kind: SteamUpdateKind
-  fields: AcfUpdateFields
-  branch: string
+  fields: AcfUpdateFields | null
 }
 
 type PicsBuilds = Map<string, unknown>
@@ -145,20 +145,13 @@ async function classify(
       getBottleSteamappsDir(deps.paths, bridgeBottle),
       appId
     )
-    // Present at findBridgeInstallBottle time; unreadable now is reported as unknown by the caller.
-    return fields
-      ? { appId, kind: 'bridge', fields, branch: fields.betaKey ?? 'public' }
-      : null
+    // Present at findBridgeInstallBottle time but unreadable now: still a candidate, observed with no ACF fields
+    // (`candidate: null`), and the owner reports it unknown/acf-unreadable. PICS is never asked about it.
+    return { appId, kind: 'bridge', fields: fields ?? null }
   }
+  // A native read that answers nothing means no Steam-registered install was found: not a candidate.
   const fields = await readAcfUpdateState(deps, appId, 'native')
-  return fields
-    ? {
-        appId,
-        kind: 'registered',
-        fields,
-        branch: fields.betaKey ?? 'public'
-      }
-    : null
+  return fields ? { appId, kind: 'registered', fields } : null
 }
 
 /** The observation the owner decodes for one candidate, before its PICS outcome is known. */
@@ -169,7 +162,7 @@ function observationOf(
   return {
     appId: c.appId,
     kind: c.kind,
-    candidate: {
+    candidate: c.fields && {
       steamappsDir: c.fields.steamappsDir,
       buildid: c.fields.buildid,
       targetBuildId: c.fields.targetBuildId,
@@ -208,10 +201,13 @@ export async function detectSteamUpdates(
     const steamNotRunning = Array.isArray(steamPids) && steamPids.length === 0
     const pass = { now, steamNotRunning, force: opts.force === true }
 
-    // The owner holds the cache, so it says which candidates the one batched PICS call has to name.
+    // The owner holds the cache, so it says which candidates the one batched PICS call has to name. An app with no
+    // ACF fields is never asked about (the owner's answer would be false), and `asks` stays aligned with `candidates`.
     const asks = await Promise.all(
-      candidates.map((c) =>
-        steamlibUpdateNeedsPics(deps, observationOf(c, pass))
+      candidates.map(async (c) =>
+        c.fields === null
+          ? false
+          : steamlibUpdateNeedsPics(deps, observationOf(c, pass))
       )
     )
     const needPics = candidates.filter((_c, i) => asks[i] === true)

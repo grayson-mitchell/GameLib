@@ -235,6 +235,15 @@ fn lists_and_strings_are_bounded() {
     let mut long_build = observation();
     long_build["candidate"]["buildid"] = json!("b".repeat(257));
     bad("steamlib_update_observe", long_build);
+    // `candidate` is the ACF's fields or `null` (quick 261203-qaq), never anything else, and never absent.
+    for op in ["steamlib_update_observe", "steamlib_update_needs_pics"] {
+        let mut text_candidate = observation();
+        text_candidate["candidate"] = json!("x");
+        bad(op, text_candidate);
+        let mut no_candidate = observation();
+        no_candidate.as_object_mut().unwrap().remove("candidate");
+        bad(op, no_candidate);
+    }
 }
 
 #[tokio::test]
@@ -545,6 +554,32 @@ async fn the_update_ops_decide_estimate_and_forget() {
     let forgotten = call("steamlib_update_invalidate", json!({ "appId": "100" }));
     assert_eq!(forgotten["state"], json!(null));
     assert!(rev(&forgotten) > rev(&estimated));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_null_candidate_is_an_unreadable_bridge_acf_and_is_decided_unknown() {
+    let (_fx, _owner, _guard) = opened(&["100"]);
+    let mut unreadable = observation();
+    unreadable["kind"] = json!("bridge");
+    unreadable["candidate"] = json!(null);
+
+    let needs = call("steamlib_update_needs_pics", unreadable.clone());
+    assert_eq!(needs, json!({ "needsPics": false }));
+
+    let observed = call("steamlib_update_observe", unreadable);
+    assert_eq!(observed["appId"], json!("100"));
+    assert_eq!(
+        observed["state"],
+        json!({
+            "appId": "100",
+            "kind": "bridge",
+            "state": "unknown",
+            "installedBuild": "",
+            "branch": "public",
+            "reason": "acf-unreadable",
+            "checkedAt": 1,
+        })
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -320,6 +320,8 @@ const steamlibGame = steamGameInfoSchema.meta({
   'x-rust-value': true
 })
 // One candidate of an update detection pass, as `gamelib-steamlib`'s `UpdateObservation` decodes it.
+// `candidate: null` is a bridge app whose bridge bottle holds it and whose ACF did not read: the owner
+// decides it `unknown`/`acf-unreadable` (quick 261203-qaq). The key stays required.
 const steamlibObservation = z
   .object({
     appId: steamlibAppId,
@@ -335,7 +337,8 @@ const steamlibObservation = z
         scheduledAutoUpdate: steamlibCount,
         betaKey: steamlibText(256).nullish()
       })
-      .strict(),
+      .strict()
+      .nullable(),
     pics: z
       .object({
         outcome: z.enum(['notAsked', 'answer', 'failed', 'timeout']),

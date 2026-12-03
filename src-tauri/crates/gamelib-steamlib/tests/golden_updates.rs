@@ -52,7 +52,7 @@ fn observations(observe: &Value) -> Vec<UpdateObservation> {
                 pics: pics_of(observe, &app_id),
                 app_id,
                 kind: kind_of(&c["kind"]),
-                candidate,
+                candidate: Some(candidate),
                 steam_not_running: observe["steamNotRunning"]
                     .as_bool()
                     .expect("steamNotRunning"),

@@ -519,6 +519,8 @@ describe('rustInvokeArgs', () => {
       force: false,
       nowMs: 1
     }
+    const unreadable = { ...observation, kind: 'bridge', candidate: null }
+    const { candidate: _omitted, ...noCandidate } = observation
     const game = {
       runner: 'steam',
       app_name: '730',
@@ -613,19 +615,25 @@ describe('rustInvokeArgs', () => {
         bad: [[{ appId: '12a' }], [{}]]
       },
       [RUST_STEAMLIB_UPDATE_NEEDS_PICS]: {
-        ok: [observation],
+        // A null candidate is a bridge app whose ACF did not read (quick 261203-qaq); the key stays required.
+        ok: [observation, unreadable],
         bad: [
           [{ ...observation, kind: 'native' }],
-          [{ ...observation, force: 1 }]
+          [{ ...observation, force: 1 }],
+          [{ ...observation, candidate: 'x' }],
+          [noCandidate]
         ]
       },
       [RUST_STEAMLIB_UPDATE_OBSERVE]: {
         ok: [
           observation,
-          { ...observation, pics: { outcome: 'answer', branches: {} } }
+          { ...observation, pics: { outcome: 'answer', branches: {} } },
+          unreadable
         ],
         bad: [
           [{ ...observation, pics: { outcome: 'maybe' } }],
+          [{ ...observation, candidate: 'x' }],
+          [noCandidate],
           [{ ...observation, candidate: { ...candidate, stateFlags: -1 } }],
           [
             {
