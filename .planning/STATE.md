@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-08-PLAN.md
-last_updated: "2026-12-03T08:59:12.806Z"
+stopped_at: Completed 90.1-09-PLAN.md
+last_updated: "2026-12-03T09:20:13.541Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 66290ef873db901266884157e66662b4b24c8871
+state_head: bba383679f5347d6c1b23da3c40b239616da4e0e
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 9 of 28
+Plan: 10 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -647,6 +647,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P06 | 11min | 3 tasks | 103 files |
 | Phase 90.1 P07 | 12min | 3 tasks | 81 files |
 | Phase 90.1 P08 | 15 min | 3 tasks | 73 files |
+| Phase 90.1 P09 | 18 min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -1504,6 +1505,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-07: the update oracles script the owner's steamlib_update_* cache with a TS port of updates.rs, and answer the host probes (pgrep/tasklist, df/powershell) off the record so every CI host records the same goldens
 - [Phase 90.1]: 90.1-08: uninstall goldens record input { appId, mode } (gamelib | direct | delegate); the route shell's calls (the known-fix steamlib_mac_arch seed, and for direct the pending-adoption reads) are kept out of rust, and the guarded removal records safety_check_removal then steampoll_acf_remove_copy (Rust deletes) then steamlib_uninstall_observe
 - [Phase 90.1]: 90.1-08: redist step results are { result, components, jobs, index, indexWrites }; the FIFO property is asserted on depot_job_run order (the locked section), since depot_manifest_summary runs before the lock in TS
+- [Phase 90.1]: 90.1-09: depot selection enumerates integer-like keys numerically (Object.entries order) and never reads depotOrder; the recorded TS selected 7, 45, 123 for a depotOrder of 123, 7, 45, so depotOrder stays a recorded fact (AppinfoOrder)
+- [Phase 90.1]: 90.1-09: resolve_steam_install_target takes defaultSteamPath as an argument and reaches the open-session installdir fallback only through InstallCm::acquire_open, never a new logon
+- [Phase 90.1]: 90.1-09: sanitize_installdir containment is 'exactly one plain path component equal to the candidate' (platform-independent) and returns the TS UnsafeInstalldirError text verbatim
 
 ### Pending Todos
 
@@ -1865,8 +1869,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T08:59:04.980Z
-Stopped at: Completed 90.1-08-PLAN.md
+Last session: 2026-12-03T09:20:05.653Z
+Stopped at: Completed 90.1-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
