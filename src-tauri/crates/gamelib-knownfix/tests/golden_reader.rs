@@ -17,6 +17,13 @@
 //! TS read `<appName>-undefined.json` for a runner with no store word and the Rust readers answer `None`
 //! without opening anything. The recorded JSON stays as the TS wrote it; `sideload_has_no_fix_file`
 //! derives the want side, and a test pins how many cases it changes.
+//!
+//! The third documented difference is `two-dot-name-is-inside-the-layer` (`deltas.json`, quick
+//! 261204-5kv): the readers compare path segments, so a layer file whose name only begins with two dots
+//! is inside and is read, where the TS text test refused it with a warning. `two_dot_name_is_inside`
+//! derives the want side with an explicit host flag (POSIX, where a backslash is a filename character,
+//! or Windows, where it is a separator), and a pin test runs both arms on any host: on POSIX it changes
+//! traversal-backslash only, on Windows nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -382,6 +389,47 @@ fn sideload_has_no_fix_file(case: &Value, result: &Value, events: &Value) -> (Va
     (derived, Value::Array(kept), changed)
 }
 
+/// The text every containment refusal ends with.
+const OUTSIDE_THE_LAYER: &str = "resolved outside the known-fixes directory, ignoring.";
+
+/// The delta `two-dot-name-is-inside-the-layer` (`deltas.json`, quick 261204-5kv), derived on the want
+/// side with no production call: a `read` step whose `appName` begins with two dots and holds no `/`
+/// (and, unless `posix`, no backslash, which is a separator on Windows) names a file inside the layer, so
+/// its containment warnings are dropped. The answers are left alone: the one such recorded case seeds
+/// nothing, so null is also what the segment rule reads (the pin asserts that). Returns the derived pair
+/// and whether the event count changed.
+fn two_dot_name_is_inside(
+    case: &Value,
+    result: &Value,
+    events: &Value,
+    posix: bool,
+) -> (Value, Value, bool) {
+    let mut kept: Vec<Value> = events.as_array().cloned().unwrap_or_default();
+    let events_before = kept.len();
+    for (index, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+        if step["op"] != "read" {
+            continue;
+        }
+        let Some(app_name) = step["appName"].as_str() else {
+            continue;
+        };
+        let inside = app_name.starts_with("..")
+            && !app_name.contains('/')
+            && (posix || !app_name.contains('\\'));
+        if !inside {
+            continue;
+        }
+        kept.retain(|e| {
+            e["step"].as_u64() != Some(index as u64)
+                || !e["text"]
+                    .as_str()
+                    .is_some_and(|text| text.ends_with(OUTSIDE_THE_LAYER))
+        });
+    }
+    let changed = kept.len() != events_before;
+    (result.clone(), Value::Array(kept), changed)
+}
+
 fn load_cases() -> (Vec<Value>, Vec<JsValue>) {
     let path = golden_dir().join("cases.json");
     let ordered = JsValue::parse(&read_text(&path)).unwrap_or_else(|e| panic!("{path:?}: {e}"));
@@ -403,6 +451,12 @@ fn every_reader_golden_replays() {
             .is_some_and(|reason| !reason.is_empty()),
         "the sideload derivation needs its documented delta"
     );
+    assert!(
+        deltas["two-dot-name-is-inside-the-layer"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty()),
+        "the two-dot derivation needs its documented delta"
+    );
     let mut compared = 0usize;
     let mut failing = std::collections::BTreeSet::new();
     let mut failures = Vec::new();
@@ -410,11 +464,13 @@ fn every_reader_golden_replays() {
         let id = case["id"].as_str().unwrap();
         let dir = golden_dir().join("expected").join(id);
         let (result, events) = run_case(case, ordered);
-        let (want_result, want_events, _) = sideload_has_no_fix_file(
+        let (sideload_result, sideload_events, _) = sideload_has_no_fix_file(
             case,
             &read_json(&dir.join("result.json")),
             &read_json(&dir.join("events.json")),
         );
+        let (want_result, want_events, _) =
+            two_dot_name_is_inside(case, &sideload_result, &sideload_events, !cfg!(windows));
         if result != want_result {
             failing.insert(id.to_string());
             failures.push(format!(
@@ -481,6 +537,51 @@ fn the_sideload_delta_changes_the_recorded_results() {
         !changed.contains("knownFixesGamelibStatus--readgamelibfixstatus-sideload-null"),
         "the status case was already all-null"
     );
+}
+
+#[test]
+fn the_two_dot_delta_changes_traversal_backslash_on_posix_only() {
+    let (cases, _) = load_cases();
+    for posix in [true, false] {
+        let mut changed = std::collections::BTreeSet::new();
+        for case in &cases {
+            let id = case["id"].as_str().unwrap();
+            let dir = golden_dir().join("expected").join(id);
+            let recorded_result = read_json(&dir.join("result.json"));
+            let recorded_events = read_json(&dir.join("events.json"));
+            let (derived_result, derived_events, did_change) =
+                two_dot_name_is_inside(case, &recorded_result, &recorded_events, posix);
+            assert_eq!(
+                derived_result, recorded_result,
+                "{id}: answers are untouched"
+            );
+            if !did_change {
+                assert_eq!(derived_events, recorded_events, "{id}");
+                continue;
+            }
+            changed.insert(id.to_string());
+            // The changed case: 12 recorded warnings derive to none, every answer was already null,
+            // and its one step seeds nothing.
+            assert_eq!(recorded_events.as_array().unwrap().len(), 12, "{id}");
+            assert_eq!(derived_events, json!([]), "{id}");
+            let steps = case["steps"].as_array().unwrap();
+            assert_eq!(steps.len(), 1, "{id}");
+            assert!(steps[0].get("seed").is_none(), "{id} seeds nothing");
+            for answer in recorded_result["steps"][0]["answers"]
+                .as_object()
+                .unwrap()
+                .values()
+            {
+                assert_eq!(answer, &Value::Null, "{id}");
+            }
+        }
+        let want: std::collections::BTreeSet<String> = if posix {
+            ["traversal-backslash".to_string()].into_iter().collect()
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        assert_eq!(changed, want, "posix = {posix}");
+    }
 }
 
 #[test]
