@@ -213,6 +213,16 @@ impl LibOwner for SteamlibOwner {
             })
             .unwrap_or_default()
     }
+
+    fn update_state(&self, app_id: &str) -> Option<Value> {
+        let snapshot = gamelib_steamlib::dispatch::dispatch("steamlib_snapshot", &[]).ok()?;
+        snapshot
+            .get("updates")?
+            .as_array()?
+            .iter()
+            .find(|state| state.get("appId").and_then(Value::as_str) == Some(app_id))
+            .cloned()
+    }
 }
 
 /// [`PollOps`] over the steampoll op dispatcher the shell's poll arms call.

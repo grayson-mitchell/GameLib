@@ -106,6 +106,13 @@ pub trait LibOwner: Send + Sync + 'static {
     fn app_ids(&self) -> Vec<String> {
         Vec::new()
     }
+    /// The update state the owner holds for `app_id` (its `SteamUpdateState` wire object), or `None`:
+    /// the TS `getLastKnownSteamUpdateState` mirror read (90.1-17). A read, not a recorded channel;
+    /// the default answers none, the production owner reads its snapshot.
+    fn update_state(&self, app_id: &str) -> Option<Value> {
+        let _ = app_id;
+        None
+    }
 }
 
 /// The poll crate (`steampoll_*`).
