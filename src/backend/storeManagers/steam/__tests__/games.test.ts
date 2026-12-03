@@ -162,7 +162,6 @@ import {
   isSteamNativeDeleteEnabled,
   isSteamNativeInstallEnabled
 } from '../nativeInstallSetting'
-import { decideSteamNativeDelete } from '../nativeDelete'
 import {
   installdirShape,
   rawInstalldirFromInstallPath
@@ -392,6 +391,9 @@ function defaultSteamInstallReply(channel: string): unknown {
       return 'unknown'
     case 'steaminstall_helper_request':
       return { kind: 'unavailable', reason: 'not-scripted' }
+    // 90.1-24: the native uninstall terminals; `delegate` and a clean removal answer the flag that clears the record.
+    case 'steaminstall_uninstall_native':
+      return { stdout: '', stderr: '', clearPendingAdoption: true }
     default:
       return null
   }
@@ -436,6 +438,10 @@ function steamInstallCalls(channel: string): Array<Record<string, unknown>> {
   return mockSteamInstall.mock.calls
     .filter((c) => c[0] === channel)
     .map((c) => c[1] as Record<string, unknown>)
+}
+/** 90.1-24: the mode of every native uninstall terminal the route shell sent to Rust, in order. */
+function nativeUninstallModes(): unknown[] {
+  return steamInstallCalls('steaminstall_uninstall_native').map((a) => a.mode)
 }
 const getEngineSelection = (k: string) => engineSelectionView.get(k)
 const clearEngineSelection = (k: string) => engineSelectionView.clear(k)
@@ -1138,7 +1144,6 @@ jest.mock('../nativeInstallSetting', () => ({
   // quick 261106-s3n: undefined (OFF) unless a test sets it.
   isSteamNativeDeleteEnabled: jest.fn()
 }))
-jest.mock('../nativeDelete', () => ({ decideSteamNativeDelete: jest.fn() }))
 
 // quick 261105-ord: experimental InstallApp accessor + helper caller. Plain
 // jest.fn()s: resetMocks makes the accessor return undefined (OFF) unless a
@@ -8102,7 +8107,6 @@ describe('SteamGame.install() — D-17 Windows-via-bottle override (34.13-06)', 
 
 describe('SteamGame — D-17 forced-verdict durability (34.13-14)', () => {
   let shellOpenExternal: jest.Mock
-  let startUninstallPollingSpy: jest.SpyInstance
 
   let envMock: any
 
@@ -8157,9 +8161,6 @@ describe('SteamGame — D-17 forced-verdict durability (34.13-14)', () => {
     const { shell } = hostFakes
     shellOpenExternal = shell.openExternal
     shellOpenExternal.mockResolvedValue(undefined)
-    startUninstallPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
     // Routing axes for this block — reset explicitly per spec rather than
     // relying on resetMocks' implicit undefined/false default.
     isBottleReady.mockReset()
@@ -8169,9 +8170,7 @@ describe('SteamGame — D-17 forced-verdict durability (34.13-14)', () => {
     ;(bridgeAllowlist.has as jest.Mock).mockReset().mockReturnValue(false)
   })
 
-  afterEach(() => {
-    startUninstallPollingSpy.mockRestore()
-  })
+  afterEach(() => {})
 
   // ── D1-D6: durability discriminators, all against forcedMeta() ──────────
 
@@ -8432,7 +8431,7 @@ describe('SteamGame — D-17 forced-verdict durability (34.13-14)', () => {
     )
     // The delegated path's own bottle-scoped poller is never started —
     // direct deletion completes synchronously via pollUninstallOnce above.
-    expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
 
     readAcfStateSpy.mockRestore()
     pollUninstallOnceSpy.mockRestore()
@@ -8578,9 +8577,7 @@ describe('SteamGame — D-17 forced-verdict durability (34.13-14)', () => {
 
     shellOpenExternal.mockClear()
     await game.uninstall({} as any)
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
+    expect(nativeUninstallModes()).toEqual(['delegate'])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
   })
 
@@ -9305,7 +9302,6 @@ describe('SteamGame.uninstall() — GAME-03', () => {
   let shellOpenExternal: jest.Mock
   let notifyMock: jest.Mock
   let showDialogBoxModalAutoMock: jest.Mock
-  let startUninstallPollingSpy: jest.SpyInstance
 
   beforeEach(() => {
     library.clear()
@@ -9325,60 +9321,52 @@ describe('SteamGame.uninstall() — GAME-03', () => {
       })
     )
     ;(getSteamLibraries as jest.Mock).mockResolvedValue([NATIVE_LIBRARY_ROOT])
-    // Spy on startUninstallPolling so uninstall() can call it without running the real poller
-    startUninstallPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
   })
 
-  afterEach(() => {
-    startUninstallPollingSpy.mockRestore()
-  })
-
-  it('GAME-03: uninstall() calls shell.openExternal with steam://uninstall/{appId}', async () => {
+  // 90.1-24: the steam://uninstall open and the poll start (D-07, C-WR-03) are Rust's: `uninstall.rs` mode `delegate`,
+  // golden uninstall--delegate-steam-uninstall and --delegate-poll-start-rejected. The route shell sends the mode and
+  // the removal inputs, and opens nothing itself.
+  it('GAME-03: setting OFF with no pending record sends steaminstall_uninstall_native in mode delegate, with the removal inputs', async () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledTimes(1)
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
+    expect(nativeUninstallModes()).toEqual(['delegate'])
+    expect(steamInstallCalls('steaminstall_uninstall_native')[0]).toEqual(
+      expect.objectContaining({
+        appId: APP_ID,
+        roots: expect.objectContaining({ steamRoot: expect.any(String) }),
+        protectedRoots: expect.any(Array)
+      })
     )
+    expect(shellOpenExternal).not.toHaveBeenCalled()
   })
 
-  it('C-WR-03: a rejected poll start after the steam://uninstall hand-off is not a failure', async () => {
-    startUninstallPollingSpy.mockImplementation(() =>
+  it('GAME-03: uninstall() resolves the ExecResult Rust answered, without the record flag', async () => {
+    const game = new SteamGame(APP_ID, steamTestDeps)
+    const result = await game.uninstall({} as any)
+
+    expect(result).toEqual({ stdout: '', stderr: '' })
+  })
+
+  it('a rejected native uninstall call is failed, never a clean removal', async () => {
+    scriptSteamInstall('steaminstall_uninstall_native', () =>
       Promise.reject(new Error('rustInvoke timeout'))
     )
     const game = new SteamGame(APP_ID, steamTestDeps)
     const result = await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
-    expect(result).toEqual({ stdout: '', stderr: '' })
+    expect(result.failed).toBe(true)
+    expect(result.refused).toBeUndefined()
   })
 
-  it('GAME-03: uninstall() resolves an ExecResult { stdout, stderr }', async () => {
-    const game = new SteamGame(APP_ID, steamTestDeps)
-    const result = await game.uninstall({} as any)
-
-    expect(result).toEqual(expect.objectContaining({ stdout: '', stderr: '' }))
-  })
-
-  it('D-07: uninstall() calls startUninstallPolling with this.appId after successful openExternal', async () => {
-    const game = new SteamGame(APP_ID, steamTestDeps)
-    await game.uninstall({} as any)
-    expect(startUninstallPollingSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID)
-  })
-
-  it('D-07: uninstall() does NOT call startUninstallPolling when appId is non-numeric (T-03-01 guard)', async () => {
+  it('T-03-01: a non-numeric appId is refused before anything reaches Rust', async () => {
     const badGame = new SteamGame('abc', steamTestDeps)
     library.set(
       'abc',
       makeEntry({ app_name: 'abc', title: 'BadGame', is_installed: true })
     )
     await badGame.uninstall({} as any)
-    expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
   })
 
   it('uninstall() does NOT show a hand-off toast (toast feature removed)', async () => {
@@ -9412,13 +9400,13 @@ describe('SteamGame.uninstall() — GAME-03', () => {
 
 // ── quick 261029-l9w: unadopted Mac native install is removed directly ───────
 
+// 90.1-24: the adoption read and the decision stay TS in the route shell, so these stay here; the removal leg is
+// Rust's mode `direct` (golden uninstall--direct-*) and the hand-off mode `delegate`. A spec reads which mode the shell
+// sent; what each mode does inside is pinned by the goldens.
 describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native install', () => {
   let envMock: any
   let shellOpenExternal: jest.Mock
-  let startPollingSpy: jest.SpyInstance
   let readAcfStateSpy: jest.SpyInstance
-  let removeCopySpy: jest.SpyInstance
-  let pollOnceSpy: jest.SpyInstance
   let readAdoptionSpy: jest.SpyInstance
   const adoption = () =>
     jest.mocked(
@@ -9452,24 +9440,11 @@ describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native insta
       })
     )
     ;(getSteamLibraries as jest.Mock).mockResolvedValue([NATIVE_LIBRARY_ROOT])
-    startPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
     readAcfStateSpy = jest.spyOn(acfState, 'readAcfState').mockResolvedValue({
       state: 'installed',
       installPath: NATIVE_INSTALL_PATH,
       stateFlags: 4
     } as any)
-    removeCopySpy = jest
-      .spyOn(acfState, 'removeSteamInstallCopy')
-      .mockResolvedValue({
-        status: 'removed',
-        source: 'native',
-        manifestOnly: false
-      } as any)
-    pollOnceSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
     // Phase 81 D-10: the Rust adoption read is unavailable here, so the decision runs on today's
     // rules (pid and ACF). The reading-driven arms below override this spy.
     readAdoptionSpy = jest
@@ -9494,51 +9469,26 @@ describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native insta
 
   afterEach(() => {
     envMock.isMac = false
-    startPollingSpy.mockRestore()
     readAcfStateSpy.mockRestore()
-    removeCopySpy.mockRestore()
-    pollOnceSpy.mockRestore()
     readAdoptionSpy.mockRestore()
   })
 
   const expectDelegated = () => {
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
-    expect(startPollingSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID)
-    expect(removeCopySpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual(['delegate'])
   }
 
-  it('direct arm: removes via removeSteamInstallCopy then pollUninstallOnce, no steam://uninstall', async () => {
+  it('direct arm: sends mode direct, never delegate, and clears the record on the reply flag', async () => {
     const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
       {} as any
     )
 
+    expect(nativeUninstallModes()).toEqual(['direct'])
     expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startPollingSpy).not.toHaveBeenCalled()
-    expect(removeCopySpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
     expect(adoption().clearPendingAdoption).toHaveBeenCalledWith(
       APP_ID,
       mockAdoptionStore
-    )
-    expect(pollOnceSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
-    expect(at(removeCopySpy.mock.invocationCallOrder, 0)).toBeLessThan(
-      at(pollOnceSpy.mock.invocationCallOrder, 0)
     )
     expect(result).toEqual({ stdout: '', stderr: '' })
-  })
-
-  it('direct arm, absent race: still clears the record and completes via pollUninstallOnce', async () => {
-    removeCopySpy.mockResolvedValue({ status: 'absent', source: 'native' })
-
-    await new SteamGame(APP_ID, steamTestDeps).uninstall({} as any)
-
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(adoption().clearPendingAdoption).toHaveBeenCalledWith(
-      APP_ID,
-      mockAdoptionStore
-    )
-    expect(pollOnceSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
   })
 
   describe.each<['linux' | 'win32']>([['linux'], ['win32']])(
@@ -9558,27 +9508,17 @@ describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native insta
         ...over
       })
 
-      it('a running Steam that has not adopted the install: removed directly, no steam://uninstall', async () => {
+      it('a running Steam that has not adopted the install: mode direct, no delegate', async () => {
         readAdoptionSpy.mockResolvedValue(reading())
 
         const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
           {} as any
         )
 
-        expect(shellOpenExternal).not.toHaveBeenCalled()
-        expect(removeCopySpy).toHaveBeenCalledWith(
-          steamTestDeps,
-          APP_ID,
-          'native'
-        )
+        expect(nativeUninstallModes()).toEqual(['direct'])
         expect(adoption().clearPendingAdoption).toHaveBeenCalledWith(
           APP_ID,
           mockAdoptionStore
-        )
-        expect(pollOnceSpy).toHaveBeenCalledWith(
-          steamTestDeps,
-          APP_ID,
-          'native'
         )
         expect(result).toEqual({ stdout: '', stderr: '' })
       })
@@ -9588,8 +9528,7 @@ describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native insta
 
         await new SteamGame(APP_ID, steamTestDeps).uninstall({} as any)
 
-        expect(shellOpenExternal).not.toHaveBeenCalled()
-        expect(removeCopySpy).toHaveBeenCalled()
+        expect(nativeUninstallModes()).toEqual(['direct'])
       })
 
       it('delegates when the reading says Steam adopted the install', async () => {
@@ -9607,8 +9546,7 @@ describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native insta
       it('no Rust reading and a different pid still removes directly (a pid change is not evidence off macOS)', async () => {
         adoption().probeSteamPid.mockResolvedValue(99999)
         await new SteamGame(APP_ID, steamTestDeps).uninstall({} as any)
-        expect(removeCopySpy).toHaveBeenCalled()
-        expect(shellOpenExternal).not.toHaveBeenCalled()
+        expect(nativeUninstallModes()).toEqual(['direct'])
       })
     }
   )
@@ -9672,68 +9610,51 @@ describe('SteamGame.uninstall() — quick 261029-l9w: unadopted Mac native insta
     expect(adoption().probeSteamPid).not.toHaveBeenCalled()
   })
 
-  it('refusal arm: deletes nothing, no delegation, keeps record, clears status, stderr set', async () => {
-    removeCopySpy.mockResolvedValue({
-      status: 'refused',
-      source: 'native',
-      reason: 'install path outside common/'
+  it('a refusal reply keeps the record and passes through (the refusal itself is golden uninstall--direct-refused-*)', async () => {
+    scriptSteamInstall('steaminstall_uninstall_native', {
+      stdout: '',
+      stderr: `Refused to uninstall: install path outside common/ for appId ${APP_ID}`,
+      refused: true
     })
 
     const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
       {} as any
     )
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual(['direct'])
     expect(adoption().clearPendingAdoption).not.toHaveBeenCalled()
-    expect(pollOnceSpy).not.toHaveBeenCalled()
-    expect(sendFrontendMessage).toHaveBeenCalledWith('gameStatusUpdate', {
-      appName: APP_ID,
-      runner: 'steam',
-      status: 'done'
-    })
+    expect(result.refused).toBe(true)
     expect(result.stderr).toContain('Refused')
   })
 
-  it('throw arm: never throws out of uninstall(); returns failed (quick 261108-anw: the callback owns done)', async () => {
-    removeCopySpy.mockRejectedValue(new Error('EACCES'))
+  it('a rejected call is failed and keeps the record; uninstall() never throws', async () => {
+    scriptSteamInstall('steaminstall_uninstall_native', () =>
+      Promise.reject(new Error('EACCES'))
+    )
 
     const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
       {} as any
     )
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startPollingSpy).not.toHaveBeenCalled()
     expect(adoption().clearPendingAdoption).not.toHaveBeenCalled()
-    expect(pollOnceSpy).not.toHaveBeenCalled()
-    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
-      'gameStatusUpdate',
-      expect.anything()
-    )
     expect(result.failed).toBe(true)
-    expect(result.stderr).toContain('EACCES')
   })
 })
 
 // ── quick 261106-s3n: delete in GameLib (setting ON) ─────────────────────────
 
+// 90.1-24: the setting-ON route is Rust's mode `gamelib` (`uninstall.rs` over `delete.rs`, golden uninstall--gamelib-*):
+// the running refusal, the decision table, Steam's UninstallApp, the guarded fallback delete and every notice. What
+// stays here is the routing: the setting picks the mode, and the adoption record is not read.
 describe('SteamGame.uninstall() — quick 261106-s3n: delete in GameLib (ON)', () => {
   let envMock: any
   let shellOpenExternal: jest.Mock
-  let startPollingSpy: jest.SpyInstance
-  let removeCopySpy: jest.SpyInstance
-  let pollOnceSpy: jest.SpyInstance
   const adoption = () =>
     jest.mocked(
       jest.requireMock<typeof import('../macSteamAdoption')>(
         '../macSteamAdoption'
       )
     )
-  const done = {
-    appName: APP_ID,
-    runner: 'steam',
-    status: 'done'
-  }
 
   beforeEach(() => {
     library.clear()
@@ -9753,19 +9674,6 @@ describe('SteamGame.uninstall() — quick 261106-s3n: delete in GameLib (ON)', (
     )
     ;(getSteamLibraries as jest.Mock).mockResolvedValue([NATIVE_LIBRARY_ROOT])
     ;(isSteamNativeDeleteEnabled as jest.Mock).mockReturnValue(true)
-    startPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
-    removeCopySpy = jest
-      .spyOn(acfState, 'removeSteamInstallCopy')
-      .mockResolvedValue({
-        status: 'removed',
-        source: 'native',
-        manifestOnly: false
-      } as any)
-    pollOnceSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
     getSteamBottleSettings.mockReturnValue({
       wineCrossoverBottle: 'Steam'
     })
@@ -9776,210 +9684,67 @@ describe('SteamGame.uninstall() — quick 261106-s3n: delete in GameLib (ON)', (
 
   afterEach(() => {
     envMock.isMac = false
-    startPollingSpy.mockRestore()
-    removeCopySpy.mockRestore()
-    pollOnceSpy.mockRestore()
   })
 
-  it('steam-uninstalled: polls the ACF, opens no steam:// URL, deletes nothing', async () => {
-    ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue({
-      route: 'steam-uninstalled'
-    })
-
+  it('ON: sends mode gamelib once, runs no unadopted-install gate and opens no steam:// URL', async () => {
     const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
       {} as any
     )
 
-    expect(decideSteamNativeDelete).toHaveBeenCalledWith(
-      APP_ID,
-      NATIVE_INSTALL_PATH,
-      {
-        readRunningAppId: expect.any(Function),
-        isProcessRunningFromFolder: expect.any(Function),
-        requestSteamUninstallApp: expect.any(Function)
-      }
-    )
+    expect(nativeUninstallModes()).toEqual(['gamelib'])
+    // The unadopted-install gate never runs (its pid probe and decision); the one record read is the page-status push
+    // after the reply's clearPendingAdoption.
+    expect(adoption().probeSteamPid).not.toHaveBeenCalled()
+    expect(adoption().decidePlayAdoption).not.toHaveBeenCalled()
     expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startPollingSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID)
+    expect(result).toEqual({ stdout: '', stderr: '' })
+  })
+
+  it('ON: a cleared-record reply (steam-uninstalled, or a removed copy) deletes the record', async () => {
+    await new SteamGame(APP_ID, steamTestDeps).uninstall({} as any)
+
     expect(adoption().clearPendingAdoption).toHaveBeenCalledWith(
       APP_ID,
       mockAdoptionStore
     )
-    expect(removeCopySpy).not.toHaveBeenCalled()
-    expect(result).toEqual({ stdout: '', stderr: '' })
   })
 
-  it('fallback: removeSteamInstallCopy(native) then pollUninstallOnce, no steam:// URL', async () => {
-    ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue({
-      route: 'fallback',
-      why: 'signed-out'
+  it('ON: a refusal reply passes through and keeps the record', async () => {
+    scriptSteamInstall('steaminstall_uninstall_native', {
+      stdout: '',
+      stderr: `Refused to uninstall: ${APP_ID} is running`,
+      refused: true
     })
 
     const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
       {} as any
     )
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startPollingSpy).not.toHaveBeenCalled()
-    expect(removeCopySpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
-    expect(pollOnceSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
-    expect(at(removeCopySpy.mock.invocationCallOrder, 0)).toBeLessThan(
-      at(pollOnceSpy.mock.invocationCallOrder, 0)
-    )
-    expect(result).toEqual({ stdout: '', stderr: '' })
+    expect(result).toEqual({
+      stdout: '',
+      stderr: `Refused to uninstall: ${APP_ID} is running`,
+      refused: true
+    })
+    expect(adoption().clearPendingAdoption).not.toHaveBeenCalled()
   })
 
-  it('fallback with a refused copy: nothing polled, status cleared, stderr set', async () => {
-    ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue({
-      route: 'fallback',
-      why: 'steam-not-running'
-    })
-    removeCopySpy.mockResolvedValue({
-      status: 'refused',
-      source: 'native',
-      reason: 'install path outside common/'
-    })
-
-    const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
-      {} as any
-    )
-
-    expect(pollOnceSpy).not.toHaveBeenCalled()
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(sendFrontendMessage).toHaveBeenCalledWith('gameStatusUpdate', done)
-    expect(result.stderr).toContain('Refused')
-    expect(result.refused).toBe(true)
-  })
-
-  it('Phase 82 D-13/D-16: a copy refused by gamelib-safety pushes the generic removal notice and sends done once', async () => {
-    ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue({
-      route: 'fallback',
-      why: 'steam-not-running'
-    })
-    removeCopySpy.mockResolvedValue({
-      status: 'refused',
-      source: 'native',
-      reason: 'nested-known-install',
-      safety: { reason: 'nested-known-install' }
-    })
-
-    const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
-      {} as any
-    )
-
-    expect(pollOnceSpy).not.toHaveBeenCalled()
-    expect(result.refused).toBe(true)
-    expect(sendFrontendMessage).toHaveBeenCalledWith('removalRefusedNotice', {
-      kind: 'uninstall',
-      outcome: 'refused',
-      reason: 'nested-known-install',
-      title: 'Dota 2',
-      appName: APP_ID,
-      runner: 'steam'
-    })
-    expect(
-      sendFrontendMessage.mock.calls.filter(
-        ([name, payload]) =>
-          name === 'gameStatusUpdate' && payload.status === 'done'
-      )
-    ).toHaveLength(1)
-  })
-
-  it('quick 261108-anw: fallback with a caught rm error returns failed, notices once, sends no route-level done', async () => {
-    ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue({
-      route: 'fallback',
-      why: 'signed-out'
-    })
-    removeCopySpy.mockRejectedValue(new Error('EACCES'))
-
-    const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
-      {} as any
-    )
-
-    expect(pollOnceSpy).not.toHaveBeenCalled()
-    expect(result.failed).toBe(true)
-    expect(result.refused).toBeUndefined()
-    expect(result.stderr).toContain('Failed to remove native install')
-    expect(sendFrontendMessage).not.toHaveBeenCalledWith(
-      'gameStatusUpdate',
-      done
-    )
-    expect(notify).not.toHaveBeenCalled()
-    expectOneFailedNotice('Dota 2')
-  })
-
-  it.each([
-    [{ route: 'refused-running' }, 'running'],
-    [{ route: 'steam-error', code: 2 }, 'error 2'],
-    [{ route: 'refused', reason: 'running-check-failed' }, 'running-check']
-  ])(
-    '%j: deletes nothing, clears status, sets stderr',
-    async (decision, text) => {
-      ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue(decision)
-
-      const result = await new SteamGame(APP_ID, steamTestDeps).uninstall(
-        {} as any
-      )
-
-      expect(removeCopySpy).not.toHaveBeenCalled()
-      expect(pollOnceSpy).not.toHaveBeenCalled()
-      expect(startPollingSpy).not.toHaveBeenCalled()
-      expect(shellOpenExternal).not.toHaveBeenCalled()
-      expect(sendFrontendMessage).toHaveBeenCalledWith('gameStatusUpdate', done)
-      expect(result.stderr).toContain(text)
-      expect(result.refused).toBe(true)
-      expect(notify).not.toHaveBeenCalled()
-    }
-  )
-
-  it.each([
-    [{ route: 'refused-running' }, { kind: 'uninstall-refused-running' }],
-    [
-      { route: 'steam-error', code: 2 },
-      { kind: 'uninstall-steam-error', code: 2 }
-    ],
-    [
-      { route: 'refused', reason: 'running-check-failed' },
-      { kind: 'uninstall-check-failed' }
-    ]
-  ])(
-    '%j pushes an in-app steamRequestNotice under the game title',
-    async (decision, expected) => {
-      ;(decideSteamNativeDelete as jest.Mock).mockResolvedValue(decision)
-      await new SteamGame(APP_ID, steamTestDeps).uninstall({} as any)
-      expect(sendFrontendMessage).toHaveBeenCalledWith(
-        'steamRequestNotice',
-        expect.objectContaining({ appId: APP_ID, title: 'Dota 2', ...expected })
-      )
-    }
-  )
-
-  it('OFF: the decision is never consulted and steam://uninstall is used', async () => {
+  it('OFF: mode delegate is sent instead', async () => {
     ;(isSteamNativeDeleteEnabled as jest.Mock).mockReturnValue(false)
 
     await new SteamGame(APP_ID, steamTestDeps).uninstall({} as any)
 
-    expect(decideSteamNativeDelete).not.toHaveBeenCalled()
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
+    expect(nativeUninstallModes()).toEqual(['delegate'])
   })
 })
 
 // ── Phase 17 (D-10/D-11): SteamGame.uninstall() bottle routing ──────────────
 
 describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => {
-  let shellOpenExternal: jest.Mock
-  let startUninstallPollingSpy: jest.SpyInstance
-
   let envMock: any
 
   beforeEach(() => {
     library.clear()
     pendingFetches.clear()
-    const { shell } = hostFakes
-    shellOpenExternal = shell.openExternal
-    shellOpenExternal.mockResolvedValue(undefined)
     library.set(
       APP_ID,
       makeEntry({
@@ -9989,9 +9754,6 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
       })
     )
     ;(getSteamLibraries as jest.Mock).mockResolvedValue([NATIVE_LIBRARY_ROOT])
-    startUninstallPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
     envMock = jest.requireMock('backend/constants/environment')
     envMock.isMac = true
     envMock.isWindows = false
@@ -10012,9 +9774,7 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
     )
   })
 
-  afterEach(() => {
-    startUninstallPollingSpy.mockRestore()
-  })
+  afterEach(() => {})
 
   // NOTE (debug/steam-bottle-uninstall-reverts FINAL): the former
   // "bottle-eligible + provisioned: uninstall() calls
@@ -10035,7 +9795,7 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
     expect(sendFrontendMessage).toHaveBeenCalledWith(
       'steamBottleSetupRequired',
@@ -10052,9 +9812,7 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
+    expect(nativeUninstallModes()).toEqual(['delegate'])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
   })
 
@@ -10067,9 +9825,7 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
+    expect(nativeUninstallModes()).toEqual(['delegate'])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
   })
 
@@ -10083,9 +9839,7 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
+    expect(nativeUninstallModes()).toEqual(['delegate'])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
   })
 })
@@ -10102,8 +9856,6 @@ describe('SteamGame.uninstall() — Phase 17 bottle routing (D-10/D-11)', () => 
 // metadata).
 
 describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titles (debug/steam-bottle-uninstall-reverts FINAL)', () => {
-  let shellOpenExternal: jest.Mock
-  let startUninstallPollingSpy: jest.SpyInstance
   let readAcfStateSpy: jest.SpyInstance
   let pollUninstallOnceSpy: jest.SpyInstance
 
@@ -10118,9 +9870,6 @@ describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titl
   beforeEach(() => {
     library.clear()
     pendingFetches.clear()
-    const { shell } = hostFakes
-    shellOpenExternal = shell.openExternal
-    shellOpenExternal.mockResolvedValue(undefined)
     // debug/steam-bottle-uninstall-reverts (routing fix): uninstall() now
     // routes off the library entry's own install.install_path (never title
     // attributes) — give it one that resolves inside the bottle root by
@@ -10136,9 +9885,6 @@ describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titl
         install: { install_path: INSTALL_PATH }
       })
     )
-    startUninstallPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
     readAcfStateSpy = jest.spyOn(acfState, 'readAcfState')
     pollUninstallOnceSpy = jest
       .spyOn(uninstallPollingModule, 'pollUninstallOnce')
@@ -10159,7 +9905,6 @@ describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titl
   })
 
   afterEach(() => {
-    startUninstallPollingSpy.mockRestore()
     readAcfStateSpy.mockRestore()
     pollUninstallOnceSpy.mockRestore()
   })
@@ -10179,8 +9924,7 @@ describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titl
     const result = await game.uninstall({} as any)
 
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(readAcfStateSpy).toHaveBeenCalledWith(
       expect.anything(),
       APP_ID,
@@ -10403,7 +10147,7 @@ describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titl
       await game.uninstall({} as any)
 
       expect(pollUninstallOnceSpy).not.toHaveBeenCalled()
-      expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+      expect(nativeUninstallModes()).toEqual([])
     })
 
     it('A10b: reports a real error rather than an empty-stderr success', async () => {
@@ -10447,7 +10191,7 @@ describe('SteamGame.uninstall() — direct deletion for ALL bottle-eligible titl
 
       expect(result.stderr).toContain('could not be read')
       expect(pollUninstallOnceSpy).not.toHaveBeenCalled()
-      expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+      expect(nativeUninstallModes()).toEqual([])
       const statusFrames = sendFrontendMessage.mock.calls
         .filter(([channel]) => channel === 'gameStatusUpdate')
         .map(([, payload]) => payload.status)
@@ -10819,9 +10563,6 @@ describe('80-REVIEW C/EXTRA-01: installdirShape and rawInstalldirFromInstallPath
 // called) that the pre-fix, attribute-only routing would NOT have satisfied.
 
 describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bottle-uninstall-reverts, OPERATOR DECISION LOCKED)', () => {
-  let shellOpenExternal: jest.Mock
-  let startUninstallPollingSpy: jest.SpyInstance
-
   let envMock: any
   const BOTTLE_INSTALL_PATH = mockNativePath(
     '/mock/bottle/steamapps/common/SomeGame'
@@ -10830,12 +10571,6 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
   beforeEach(() => {
     library.clear()
     pendingFetches.clear()
-    const { shell } = hostFakes
-    shellOpenExternal = shell.openExternal
-    shellOpenExternal.mockResolvedValue(undefined)
-    startUninstallPollingSpy = jest
-      .spyOn(uninstallPollingModule, 'startUninstallPolling')
-      .mockImplementation(() => Promise.resolve())
     envMock = jest.requireMock('backend/constants/environment')
     envMock.isMac = true
     envMock.isWindows = false
@@ -10851,9 +10586,7 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
     )
   })
 
-  afterEach(() => {
-    startUninstallPollingSpy.mockRestore()
-  })
+  afterEach(() => {})
 
   it('native-only: a title with a valid native install_path routes native and deletes correctly, regardless of any bottle-eligibility metadata', async () => {
     // Metadata says bottle-ineligible (ordinary case) — install_path in a
@@ -10875,10 +10608,7 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
     const game = new SteamGame(APP_ID, steamTestDeps)
     const result = await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
-    expect(startUninstallPollingSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID)
+    expect(nativeUninstallModes()).toEqual(['delegate'])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
     expect(result).toEqual({ stdout: '', stderr: '' })
   })
@@ -10905,9 +10635,7 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
     const game = new SteamGame(APP_ID, steamTestDeps)
     const result = await game.uninstall({} as any)
 
-    expect(shellOpenExternal).toHaveBeenCalledWith(
-      `steam://uninstall/${APP_ID}`
-    )
+    expect(nativeUninstallModes()).toEqual(['delegate'])
     // The bottle-scoped ACF is never even consulted — routing never reached
     // uninstallBottleGameDirectly() despite bottle-eligible metadata.
     expect(readAcfStateSpy).not.toHaveBeenCalled()
@@ -10946,8 +10674,7 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
     const game = new SteamGame(APP_ID, steamTestDeps)
     const result = await game.uninstall({} as any)
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
-    expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(tellBottledSteamToUninstall).not.toHaveBeenCalled()
     expect(readAcfStateSpy).toHaveBeenCalledWith(
       expect.anything(),
@@ -11001,7 +10728,7 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
       APP_ID,
       'bottle'
     )
-    expect(shellOpenExternal).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(result).toEqual({ stdout: '', stderr: '' })
 
     readAcfStateSpy.mockRestore()
@@ -11060,7 +10787,7 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
       APP_ID,
       'bottle'
     )
-    expect(shellOpenExternal).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
 
     readAcfStateSpy.mockRestore()
     pollUninstallOnceSpy.mockRestore()
@@ -11078,9 +10805,9 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
     const game = new SteamGame(APP_ID, steamTestDeps)
     const result = await game.uninstall({} as any)
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(readAcfStateSpy).not.toHaveBeenCalled()
-    expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(result.stderr).toContain('Refused to uninstall')
     expect(result.stdout).toBe('')
 
@@ -11108,9 +10835,9 @@ describe('SteamGame.uninstall() — install_path-driven routing (debug/steam-bot
     const game = new SteamGame(APP_ID, steamTestDeps)
     const result = await game.uninstall({} as any)
 
-    expect(shellOpenExternal).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(readAcfStateSpy).not.toHaveBeenCalled()
-    expect(startUninstallPollingSpy).not.toHaveBeenCalled()
+    expect(nativeUninstallModes()).toEqual([])
     expect(result.stderr).toContain('Refused to uninstall')
     expect(result.stdout).toBe('')
 

@@ -45,7 +45,7 @@ import { stopSteamLaunchedGame } from './stopSteamLaunchedGame'
 import { cancelSteamLaunchWatch } from './steamLaunchWatch'
 import { steamLaunchedStopDeps } from './steamLaunchedDeps'
 import { moveInstall, repair, syncSaves } from './gameMaintenance'
-import { uninstall } from './gameUninstall'
+import { uninstall } from './uninstallRouteShell'
 import { updateBridgeGame } from './updateBridge'
 import {
   clearAutoUpdateAttempt,

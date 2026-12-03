@@ -405,7 +405,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseExecReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_uninstall_native (uninstallRouteShell.ts, 90.1-24) and steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed; both callers go in 90.2',
-    wiredIn: '90.1-24',
+    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
     deletedBy: 90.2
   },
   {
@@ -538,6 +538,50 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/gameInstall.ts`,
     why: 'the built-in engine an install or launch needs, through Rust; games.ts, gameLaunch.ts and the bridge install call it, and it goes with the bridge install (95)',
     deletedBy: 95
+  },
+  // 90.1-24 (user ruling 1, D-08): the TS that survives the uninstall cut. gameUninstall.ts, removeAllCopies.ts and
+  // nativeDelete.ts are deleted; the native terminals are Rust's (steaminstall_uninstall_native).
+  {
+    shape: 'survivor',
+    name: 'uninstall',
+    file: `${STEAM_DIR}/uninstallRouteShell.ts`,
+    // Like `install`: `uninstall` is every store manager's Game-interface member, so it is checked as a member.
+    member: true,
+    why: 'the interim uninstall route shell (user ruling 1): the bridge, bottle and native routing and the pending-adoption read that picks the native mode stay TS until 90.2; SteamGame.uninstall() in games.ts delegates to it',
+    usedBy: [`${STEAM_DIR}/games.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'uninstallBridgeGame',
+    file: `${STEAM_DIR}/uninstallBridge.ts`,
+    why: "the bridge half of the uninstall (the per-game bridge bottle or the legacy shared bottle's install root and manifest), moved unchanged; the route shell calls it, and it goes with the bridge (95)",
+    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'uninstallBottleGameDirectly',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: 'the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged; the route shell calls it, and it goes with the bottle (96)',
+    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'failUninstall',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge half and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
+    usedBy: [`${STEAM_DIR}/uninstallBridge.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'removeAllSteamInstallCopies',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: 'the steamRemoveAllCopies sweep, relocated unchanged out of removeAllCopies.ts; its sweep removes the per-game bridge bottle through bridgeBottleLifecycle.ts (96), so it stays sidecar-registered until 96',
+    usedBy: ['src/backend/sidecar/steamAuthFlowRegistration.ts'],
+    deletedBy: 96
   },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {

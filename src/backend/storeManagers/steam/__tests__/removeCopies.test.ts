@@ -37,7 +37,7 @@ import type { AcfSource } from '../library/installRoot'
 import SteamGame from '../games'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
-import { removeAllSteamInstallCopies } from '../removeAllCopies'
+import { removeAllSteamInstallCopies } from '../uninstallBottle'
 import type { Stores } from 'backend/services/types'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -214,7 +214,6 @@ jest.mock('../nativeInstallSetting', () => ({
   isSteamNativeInstallEnabled: jest.fn(),
   isSteamNativeDeleteEnabled: jest.fn()
 }))
-jest.mock('../nativeDelete', () => ({ decideSteamNativeDelete: jest.fn() }))
 
 // ── clientSetup / installLocation mocks (Plan 09/10 seams) ──────────────────
 jest.mock('../session/steamsvcShims', () => ({

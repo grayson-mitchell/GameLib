@@ -17,14 +17,17 @@ const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** Repo-relative, so the gate reads the same on every checkout. */
 const GUARDED_FILES = [
-  'src/backend/storeManagers/steam/gameUninstall.ts',
+  // 90.1-24: gameUninstall.ts was split into the route shell, the bridge half and the bottle half.
+  'src/backend/storeManagers/steam/uninstallRouteShell.ts',
+  'src/backend/storeManagers/steam/uninstallBridge.ts',
+  'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/cancelDelete.ts',
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/library/acfState.ts'
 ]
 
-/** Four files are scanned; fewer means the list was emptied or a file moved. */
-const FLOOR = 4
+/** Six files are scanned; fewer means the list was emptied or a file moved. */
+const FLOOR = 6
 
 interface Allowed {
   file: string

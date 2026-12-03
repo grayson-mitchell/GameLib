@@ -1,7 +1,7 @@
 /**
  * Phase 82 (FND-02; D-10, D-11, D-12, D-13, D-15, D-16): the Steam bridge's destructive paths ask
  * the Rust guard before anything is deleted. These suites drive the real `uninstall` entry
- * (gameUninstall.ts) and the real `removePerGameBridgeBottle` over real tmp bottle trees, with
+ * (uninstallRouteShell.ts, into uninstallBridge.ts since 90.1-24) and the real `removePerGameBridgeBottle` over real tmp bottle trees, with
  * `fakeSafetyRustInvoke` answering the two safety channels. No module is mocked.
  */
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
@@ -42,7 +42,7 @@ import { createTestEngineTransport } from 'backend/testUtils/testEngineTransport
 import { getBottleDir } from 'backend/enginewine/twin'
 import { setBridgeLaunchTarget } from '../bridge/bridgeVerdict'
 import { DEFAULT_BRIDGE_BOTTLE_NAME, getBottleSteamappsDir } from '../bottle'
-import { uninstall } from '../gameUninstall'
+import { uninstall } from '../uninstallRouteShell'
 import { removePerGameBridgeBottle } from '../bridgeBottleLifecycle'
 import * as uninstallPollingModule from '../library/uninstallPolling'
 import type SteamGame from '../games'

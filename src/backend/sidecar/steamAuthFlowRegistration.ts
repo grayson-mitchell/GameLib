@@ -128,7 +128,7 @@ import {
   persistInstallFormWineVersion,
   handleSetSteamBridgeUserRoute
 } from '../storeManagers/steam/installFormIpc'
-import { removeAllSteamInstallCopies } from '../storeManagers/steam/removeAllCopies'
+import { removeAllSteamInstallCopies } from '../storeManagers/steam/uninstallBottle'
 
 /**
  * Registers the QR-login trio, the credential/SteamGuard/TOTP login trio,

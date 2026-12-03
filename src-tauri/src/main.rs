@@ -346,7 +346,7 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // the Location row while the runner was still rewriting the install record. Added on shape,
     // not timed.
     "changeInstallPath",
-    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/removeAllCopies.ts`)
+    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/uninstallBottle.ts`)
     // deletes every recorded install root in turn and then polls once. That is the `uninstall`
     // shape (deleting a large directory) multiplied by the number of roots. The danger zone gains
     // an inline failure for it in plan 100-14, and a 60s rejection there would be false. Added on

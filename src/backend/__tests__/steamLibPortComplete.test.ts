@@ -118,8 +118,12 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/library/uninstallPolling.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
   'src/backend/storeManagers/steam/gameInstallBridge.ts',
-  'src/backend/storeManagers/steam/gameUninstall.ts',
-  'src/backend/storeManagers/steam/removeAllCopies.ts',
+  // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
+  // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
+  // no library either.
+  'src/backend/storeManagers/steam/uninstallRouteShell.ts',
+  'src/backend/storeManagers/steam/uninstallBridge.ts',
+  'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/cancelDelete.ts',
   'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',

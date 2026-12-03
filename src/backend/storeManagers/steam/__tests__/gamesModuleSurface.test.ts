@@ -53,7 +53,11 @@ const LIFTED_OWNERS = [
   'gameEngineDialogs.ts',
   'gameLaunch.ts',
   'gameMaintenance.ts',
-  'gameUninstall.ts',
+  // 90.1-24: gameUninstall.ts is deleted; its survivors are the uninstall route shell (90.2), the bridge half (95)
+  // and the bottle half (96). The native terminals are Rust's.
+  'uninstallRouteShell.ts',
+  'uninstallBridge.ts',
+  'uninstallBottle.ts',
   'gameMetadata.ts'
 ]
 
@@ -115,9 +119,10 @@ describe('steam/games.ts module surface (D-05)', () => {
 
   it('lifted modules import siblings forward only, bar the named cycle edges', () => {
     // gameEligibility/gameLaunchOverlay -> installRouteShell -> gameLaunch ->
-    // gameBridgeLaunch; gameUninstall and gameMaintenance sit beside them
-    // and nothing imports those two (installRouteShell replaced gameInstall,
-    // 90.1-22).
+    // gameBridgeLaunch; the uninstall route shell, its bridge and bottle
+    // halves, and gameMaintenance sit beside them, and nothing game* imports
+    // them (installRouteShell replaced gameInstall, 90.1-22;
+    // uninstallRouteShell replaced gameUninstall, 90.1-24).
     // gameMetadata (65-13) is a leaf beneath gameEligibility, which calls it.
     // gameEngineDialogs (78-05) sits below gameLaunch and gameBridgeLaunch,
     // which both import it; it imports no game* sibling.
@@ -134,7 +139,9 @@ describe('steam/games.ts module surface (D-05)', () => {
       gameBridgeLaunch: 3,
       gameBridgeLaunchGate: 3,
       gameBridgeWineLaunch: 4,
-      gameUninstall: 4,
+      uninstallRouteShell: 4,
+      uninstallBridge: 4,
+      uninstallBottle: 4,
       gameMaintenance: 4
     }
     // Edges that point against the order above. Every use is inside a function
