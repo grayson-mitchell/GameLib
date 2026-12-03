@@ -613,6 +613,21 @@ async fn the_mac_arch_ops_check_judge_and_seed() {
         "a verified arch is not checked again"
     );
 
+    let late = call(
+        "steamlib_mac_arch",
+        json!({ "appId": "100", "op": "verdict", "verdict": "32" }),
+    );
+    assert_eq!(
+        late["entry"]["mac_arch"],
+        json!("64"),
+        "a verdict for a verified arch is refused"
+    );
+    assert_eq!(
+        rev(&late),
+        rev(&verdict),
+        "a verdict for a verified arch is refused"
+    );
+
     let seeded = call(
         "steamlib_mac_arch",
         json!({ "appId": "100", "op": "seedKnownFix", "saysMac32": false }),
