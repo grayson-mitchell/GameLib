@@ -1,19 +1,14 @@
-import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
-import { createTestStoreRoot } from '../../../../testUtils/testStoreRoot'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
-import {
-  createTestManagerDeps,
-  createTestStores
-} from 'backend/testUtils/testServices'
 /* eslint-disable @typescript-eslint/unbound-method */
 /**
- * Phase 73 Plan 14: the prescreen, selected-files fetch and startup-resume verify on the Rust
+ * Phase 73 Plan 14: the prescreen and selected-files fetch (the startup-resume verify left with library/resume.ts in
+ * 90.1-22) on the Rust
  * pipeline (the only one since 73-19), over a stubbed rustInvoke leaf and a fake steam-user
  * client.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 const requestRustInvoke = jest.fn()
@@ -27,27 +22,9 @@ import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
 import { mockLeaseOk } from '../../__tests__/depotLeaseMocks'
 import { selectAllDepots } from '../../depot/select'
-import { getSteamLibraries } from 'backend/utils'
-import { resumeInterruptedSteamInstall } from '../../library/resume'
-import { fsBackedSteamFiles } from '../../localFiles/__tests__/fixtures/stubRustSteamFiles'
-import { startInstallPolling } from '../../library/installPolling'
 import { RUST_DEPOT_MANIFEST_SUMMARY } from 'common/types/sidecarTransport'
 import { classifyDepotError } from '../../depotErrors'
 import { createStubRustDepot } from './fixtures/stubRustDepot'
-import { createStoreRegistry } from 'backend/stores/storeRegistry'
-import { createSteamStores } from '../../stores'
-
-const steamStoresModule = createSteamStores({
-  registry: createStoreRegistry(),
-  root: createTestStoreRoot()
-})
-
-const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke,
-  steamInstallRuntime: createTestSteamInstallRuntime(depotTransport),
-  steamUser,
-  stores: createTestStores({ steam: steamStoresModule })
-})
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -365,159 +342,5 @@ describe('downloadSelectedDepotFiles on the rust pipeline', () => {
   })
 })
 
-// The resume reads the on-disk manifest over the steamfiles channels (75-30: the TS reader is gone);
-// the depot stub owns every other channel.
-const steamFilesBacking = fsBackedSteamFiles()
-// Phase 89 (89-16): the resume's pending-flag clear is a `steamlib_resume` call to the owner; the fake records it.
-const steamLibFake = createSteamLibShimFake()
-const withSteamFiles =
-  (depotInvoke: (channel: string, args: unknown[]) => Promise<unknown>) =>
-  (channel: string, args: unknown[]) =>
-    channel.startsWith('steamfiles_')
-      ? steamFilesBacking.requestRustInvoke(channel, args)
-      : channel.startsWith('steamlib_')
-        ? steamLibFake.requestRustInvoke(channel, args)
-        : depotInvoke(channel, args)
-
-/** The fallback finalize is one Rust depot_finalize: no depots, never full ownership. */
-function expectHonestEmptyFinalize(
-  stub: ReturnType<typeof createStubRustDepot>,
-  steamappsDir: string
-) {
-  const finalizes = stub.calls.filter((c) => c.channel === 'depot_finalize')
-  expect(finalizes).toHaveLength(1)
-  expect(finalizes[0]?.args[0]).toMatchObject({
-    appId: APP_ID,
-    finalize: {
-      steamappsDir,
-      installdir: 'SomeGame',
-      allowFullOwnership: false
-    },
-    depots: []
-  })
-}
-
-describe('startup resume on the rust pipeline', () => {
-  it('runs one verify_only job with the finalize policy and still starts the poller', async () => {
-    // getSteamLibraries gives a library root; resume joins `steamapps` onto it.
-    const lib = mkdtempSync(join(tmpdir(), 'rustresume-'))
-    const sa = join(lib, 'steamapps')
-    mkdirSync(sa)
-    writeFileSync(
-      join(sa, `appmanifest_${APP_ID}.acf`),
-      `"AppState"\n{\n\t"appid"\t"${APP_ID}"\n\t"installdir"\t"SomeGame"\n}\n`
-    )
-    jest.mocked(getSteamLibraries).mockResolvedValue([lib])
-    const stub = createStubRustDepot({
-      outcome: { missing: ['bin/a.dll'], allFilesVerified: false }
-    })
-    invokeMock.mockImplementation(withSteamFiles(stub.invoke))
-    steamLibFake.calls.length = 0
-
-    await resumeInterruptedSteamInstall(steamTestDeps, APP_ID)
-
-    // The pending flag is cleared by the owner before the verify job runs.
-    expect(steamLibFake.calls).toEqual([
-      {
-        channel: 'steamlib_resume',
-        args: [{ appId: APP_ID, op: 'clearPending' }]
-      }
-    ])
-    expect(stub.jobs).toHaveLength(1)
-    const job = stub.jobs[0]
-    expect(job?.mode).toBe('verify_only')
-    expect(job?.finalize).toEqual({
-      steamappsDir: sa,
-      installdir: 'SomeGame',
-      name: 'SomeGame',
-      buildid: '321',
-      lastOwner: '76561198012345678',
-      allowFullOwnership: true
-    })
-    expect(client.getRawManifest).not.toHaveBeenCalled()
-    expect(startInstallPolling).toHaveBeenCalledWith(steamTestDeps, APP_ID)
-    // The TS finalize does not run on top of the ACF Rust wrote (the stub wrote none).
-    expect(
-      readFileSync(join(sa, `appmanifest_${APP_ID}.acf`), 'utf8')
-    ).not.toContain('StateFlags')
-    rmSync(lib, { recursive: true, force: true })
-  })
-
-  it('a skipped (blocked) depot does not change the resume: Rust wrote the ACF, TS finalizes nothing', async () => {
-    const lib = mkdtempSync(join(tmpdir(), 'rustresume-'))
-    const sa = join(lib, 'steamapps')
-    mkdirSync(sa)
-    writeFileSync(
-      join(sa, `appmanifest_${APP_ID}.acf`),
-      `"AppState"\n{\n\t"appid"\t"${APP_ID}"\n\t"installdir"\t"SomeGame"\n}\n`
-    )
-    jest.mocked(getSteamLibraries).mockResolvedValue([lib])
-    const stub = createStubRustDepot({ outcome: { skippedDepots: ['222'] } })
-    invokeMock.mockImplementation(withSteamFiles(stub.invoke))
-
-    await resumeInterruptedSteamInstall(steamTestDeps, APP_ID)
-
-    expect(stub.jobs).toHaveLength(1)
-    expect(startInstallPolling).toHaveBeenCalledWith(steamTestDeps, APP_ID)
-    expect(
-      readFileSync(join(sa, `appmanifest_${APP_ID}.acf`), 'utf8')
-    ).not.toContain('StateFlags')
-    rmSync(lib, { recursive: true, force: true })
-  })
-
-  it('every depot blocked falls back to the honest-empty 1026 finalize', async () => {
-    const lib = mkdtempSync(join(tmpdir(), 'rustresume-'))
-    const sa = join(lib, 'steamapps')
-    mkdirSync(sa)
-    writeFileSync(
-      join(sa, `appmanifest_${APP_ID}.acf`),
-      `"AppState"\n{\n\t"appid"\t"${APP_ID}"\n\t"installdir"\t"SomeGame"\n}\n`
-    )
-    jest.mocked(getSteamLibraries).mockResolvedValue([lib])
-    const stub = createStubRustDepot({
-      outcome: {
-        status: 'error',
-        acf: null,
-        skippedDepots: ['111'],
-        failures: [
-          {
-            file: null,
-            kind: 'manifest_unavailable',
-            message: ALL_BLOCKED_MSG,
-            code: null,
-            eresult: 40,
-            httpStatus: null,
-            scope: 'run',
-            msSinceProgress: null
-          }
-        ]
-      }
-    })
-    invokeMock.mockImplementation(withSteamFiles(stub.invoke))
-
-    await resumeInterruptedSteamInstall(steamTestDeps, APP_ID)
-
-    expect(startInstallPolling).toHaveBeenCalledWith(steamTestDeps, APP_ID)
-    expectHonestEmptyFinalize(stub, sa)
-    rmSync(lib, { recursive: true, force: true })
-  })
-
-  it('falls back to the honest-empty finalize and still polls when the job cannot run', async () => {
-    const lib = mkdtempSync(join(tmpdir(), 'rustresume-'))
-    const sa = join(lib, 'steamapps')
-    mkdirSync(sa)
-    writeFileSync(
-      join(sa, `appmanifest_${APP_ID}.acf`),
-      `"AppState"\n{\n\t"appid"\t"${APP_ID}"\n\t"installdir"\t"SomeGame"\n}\n`
-    )
-    jest.mocked(getSteamLibraries).mockResolvedValue([lib])
-    const stub = createStubRustDepot({ outcome: { status: 'cancelled' } })
-    invokeMock.mockImplementation(withSteamFiles(stub.invoke))
-
-    await resumeInterruptedSteamInstall(steamTestDeps, APP_ID)
-
-    expect(startInstallPolling).toHaveBeenCalledWith(steamTestDeps, APP_ID)
-    expectHonestEmptyFinalize(stub, sa)
-    rmSync(lib, { recursive: true, force: true })
-  })
-})
+// 90.1-22: the startup-resume block (resumeInterruptedSteamInstall over the rust pipeline) is deleted with
+// library/resume.ts. The resume is Rust's (steaminstall_resume), held to the golden/resume_cancel resume cases by resume.rs.

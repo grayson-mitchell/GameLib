@@ -75,7 +75,7 @@ module.exports = {
       comment:
         'Modules split out of steam/games.ts must not runtime-import games.ts.',
       from: {
-        path: `${STEAM}(game(Constants|SessionState|Requirements|ProtocolUrl|DrmLaunch|Eligibility|Install|Launch|LaunchOverlay|BridgeLaunch|Maintenance|Uninstall|InstallBridge|InstallDepot|BridgeWineLaunch|BridgeLaunchGate|Metadata)|bridgeInstallState)\\.ts$`
+        path: `${STEAM}(game(Constants|SessionState|Requirements|ProtocolUrl|DrmLaunch|Eligibility|Launch|LaunchOverlay|BridgeLaunch|Maintenance|Uninstall|InstallBridge|BridgeWineLaunch|BridgeLaunchGate|Metadata)|bridgeInstallState|installRouteShell|installFlight)\\.ts$`
       },
       to: {
         path: `${STEAM}games\\.ts$`,

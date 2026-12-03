@@ -40,9 +40,11 @@ const MOVED_OWNERS = [
 // They may reference the class only via `import type SteamGame from './games'`.
 const LIFTED_OWNERS = [
   'gameEligibility.ts',
-  'gameInstall.ts',
   'bridgeInstallState.ts',
-  'gameInstallDepot.ts',
+  // 90.1-22: gameInstall.ts and gameInstallDepot.ts are deleted; their survivors are the install route shell and the
+  // in-flight join over the Rust install op.
+  'installRouteShell.ts',
+  'installFlight.ts',
   'gameInstallBridge.ts',
   'gameLaunchOverlay.ts',
   'gameBridgeLaunch.ts',
@@ -112,9 +114,10 @@ describe('steam/games.ts module surface (D-05)', () => {
   })
 
   it('lifted modules import siblings forward only, bar the named cycle edges', () => {
-    // gameEligibility/gameLaunchOverlay -> gameInstall -> gameLaunch ->
+    // gameEligibility/gameLaunchOverlay -> installRouteShell -> gameLaunch ->
     // gameBridgeLaunch; gameUninstall and gameMaintenance sit beside them
-    // and nothing imports those two.
+    // and nothing imports those two (installRouteShell replaced gameInstall,
+    // 90.1-22).
     // gameMetadata (65-13) is a leaf beneath gameEligibility, which calls it.
     // gameEngineDialogs (78-05) sits below gameLaunch and gameBridgeLaunch,
     // which both import it; it imports no game* sibling.
@@ -123,8 +126,8 @@ describe('steam/games.ts module surface (D-05)', () => {
       gameEligibility: 0,
       gameLaunchOverlay: 0,
       bridgeInstallState: 0,
-      gameInstallDepot: 0,
-      gameInstall: 1,
+      installFlight: 0,
+      installRouteShell: 1,
       gameInstallBridge: 2,
       gameEngineDialogs: 1,
       gameLaunch: 2,
@@ -137,8 +140,11 @@ describe('steam/games.ts module surface (D-05)', () => {
     // Edges that point against the order above. Every use is inside a function
     // body, so the CJS cycle resolves by call time (checked in quick-261108-ca6).
     const CYCLE_EDGES = new Set<string>([
-      'gameInstall->gameInstallBridge',
+      'installRouteShell->gameInstallBridge',
       'gameInstallBridge->gameLaunch',
+      // 90.1-22: ensureBuiltInEngineForInstall moved from gameInstall.ts into gameInstallBridge.ts; gameLaunch calls it
+      // inside a function body only.
+      'gameLaunch->gameInstallBridge',
       'gameLaunch->gameBridgeLaunchGate',
       'gameLaunch->gameBridgeWineLaunch',
       'gameBridgeLaunch->gameBridgeWineLaunch',

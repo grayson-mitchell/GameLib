@@ -25,3 +25,17 @@ Out-of-scope discoveries logged during execution (not fixed: they predate the pl
   which the sandbox may stall. Not confirmed outside the sandbox. The shell binary unifies the same features, so the
   first depot job per app launch may pay this too; worth one live timing before 90.1-27 retires the TS path. The
   test passes either way; only its wall time is affected.
+
+## 90.1-22
+
+- **`moduleStateCensus.test.ts` fails at HEAD on `session/installReplies.ts:222` (`UPDATE_REASONS new Set`).** The
+  module-level `new Set` came in with 90.1-21 (`d8c6c1a8b`); the census allows module state only in its sanctioned list,
+  and 90.1-21 ran only the session suites, so it was not seen. Not caused by 90.1-22 and `installReplies.ts` is not in
+  this plan's files. The fix is one line (an array `includes`, or a function-local set) or a sanctioned entry; whichever
+  plan next touches `installReplies.ts` (90.1-23..25) should take it.
+- **`bridge/drm/__tests__/valveClient.test.ts` "rejects a symlink entry" fails on this Mac** (`unzip extraction
+  failed` instead of the `regular file` refusal). It drives the real system `unzip` (Apple's UnZip 6.00 build); nothing
+  it imports changed in 90.1-22. Environment-dependent, pre-existing.
+- **`humbleFixtureRedaction.test.ts` and `humblePortComplete.test.ts` (`noRollbackFlag`) fail** over Phase 94 files:
+  the untracked `gamelib-humble/tests/fixtures/recorded/real/` capture (another actor's, uncommitted) and
+  `testUtils/humbleOracle/harImport.ts` (94-10). Unrelated to the Steam install path.

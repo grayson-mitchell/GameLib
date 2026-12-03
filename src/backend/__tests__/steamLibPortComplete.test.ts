@@ -111,13 +111,14 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
  */
 const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
-  'src/backend/storeManagers/steam/library/resume.ts',
+  // 90.1-22 (2026-12-03): library/resume.ts, gameInstallDepot.ts and gameInstall.ts are deleted (the install terminal and
+  // the resume are Rust's); their survivors, installRouteShell.ts and installFlight.ts, write no library either.
+  'src/backend/storeManagers/steam/installRouteShell.ts',
+  'src/backend/storeManagers/steam/installFlight.ts',
   'src/backend/storeManagers/steam/library/uninstallPolling.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
-  'src/backend/storeManagers/steam/gameInstallDepot.ts',
   'src/backend/storeManagers/steam/gameInstallBridge.ts',
   'src/backend/storeManagers/steam/gameUninstall.ts',
-  'src/backend/storeManagers/steam/gameInstall.ts',
   'src/backend/storeManagers/steam/removeAllCopies.ts',
   'src/backend/storeManagers/steam/cancelDelete.ts',
   'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
@@ -568,11 +569,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     reason:
       'SteamLibraryManager, the LibraryManager facade the Phase 90 Steam services replace; every write goes through a shim'
   },
-  [`${LIB}/resume.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'resumes an interrupted install through the TS install flow (Phase 90) and writes through steamlibResume'
-  },
+  // Deleted in 90.1-22: the resume is Rust's (`steaminstall_resume`, gamelib-steaminstall resume.rs).
+  [`${LIB}/resume.ts`]: { disposition: 'deleted' },
   [`${LIB}/installRoot.ts`]: {
     disposition: 'phase90-helper',
     reason:

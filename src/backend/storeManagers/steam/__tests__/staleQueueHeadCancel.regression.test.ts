@@ -20,30 +20,22 @@ import {
  * queued, started, cancelled with Delete Files, must leave the tree and the
  * manifest in place.
  *
- * Real: resumeBreadcrumbs, cancelDelete, runNativeDepotDownloadLeased,
- * queueHeadRevalidation. Mocked: boundaries only. downloadSteamDepots is
- * mocked to rewrite the ACF to 1026 and report cancelled, simulating a
- * finalize that bypassed layer 3, so layer 2 alone is what saves the tree.
+ * Real: resumeBreadcrumbs, queueHeadRevalidation. Mocked: boundaries only.
+ *
+ * 90.1-22: the two layer-2 tests (start then cancel with Delete Files, and a first-time cancel) drove
+ * runNativeDepotDownloadLeased, which is deleted with gameInstallDepot.ts. The install start's
+ * installedAtStart breadcrumb is Rust's (install.rs, golden install_flow--installed-at-start) and so is the
+ * cancel-delete refusal (cancel_delete.rs, golden resume_cancel--cancel-refuses-installed-at-start), so those
+ * tests are deleted; layer 1 (the queue-head revalidation, still TS until 93) stays.
  */
-import {
-  mkdirSync,
-  mkdtempSync,
-  existsSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getSteamLibraries } from 'backend/utils'
-import { downloadSteamDepots } from '../depot'
-import { resolveSteamInstallTarget } from '../installLocation'
 import { getBottleSteamappsDir } from '../bottle'
 import { getBridgeBottleSteamappsRoot } from '../library/installRoot'
 import { findOtherManifestsWithInstalldir } from '../library/acfState'
-import { runNativeDepotDownloadLeased } from '../gameInstallDepot'
-import { deleteCancelledSteamInstall } from '../cancelDelete'
 import { steamQueueHeadAlreadyInstalled } from '../queueHeadRevalidation'
-import type SteamGame from '../games'
 import type { Stores } from 'backend/services/types'
 
 const steamStoresModule = jest.requireMock<Stores['steam']>('../stores')
@@ -144,11 +136,6 @@ jest.mock('backend/constants/environment', () => ({
   isLinux: true
 }))
 jest.mock('../stores', () => ({}))
-jest.mock('../depot', () => ({ downloadSteamDepots: jest.fn() }))
-jest.mock('../installLocation', () => ({
-  ...jest.requireActual('../installLocation'),
-  resolveSteamInstallTarget: jest.fn()
-}))
 jest.mock('../bottle', () => ({
   getBottleSteamappsDir: jest.fn()
 }))
@@ -157,20 +144,6 @@ jest.mock('../library/installRoot', () => ({
 }))
 jest.mock('../library/acfState', () => ({
   findOtherManifestsWithInstalldir: jest.fn()
-}))
-jest.mock('../library/installPolling', () => ({
-  startInstallPolling: jest.fn()
-}))
-jest.mock('../macSteamAdoption')
-jest.mock('../session/steamsvcShims')
-jest.mock('../experimentalInstallAppSetting')
-jest.mock('../steamInstallApp')
-jest.mock('../gameRequirements')
-jest.mock('../withTimeout', () => ({
-  // Plain function: resetMocks would wipe a jest.fn implementation.
-  withTimeout: (p: Promise<unknown>) => p,
-  STEAM_PICS_TIMEOUT_MS: 1,
-  STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS: 1
 }))
 
 const APP_ID = '108600'
@@ -217,10 +190,6 @@ describe('stale queue head cancel regression (73-18)', () => {
     jest
       .mocked(getSteamBottleSettings)
       .mockReturnValue({ wineCrossoverBottle: 'b' } as never)
-    jest.mocked(resolveSteamInstallTarget).mockResolvedValue({
-      targetSteamappsDir: steamapps,
-      installdir: 'ProjectZomboid'
-    } as never)
     // Steam finishes the download itself while the head is queued.
     writeFileSync(acfPath(), acfText('4'))
   })
@@ -237,67 +206,5 @@ describe('stale queue head cancel regression (73-18)', () => {
     expect(steamLibFake.callsOn('steamlib_resume').map((c) => c.args)).toEqual([
       [{ appId: APP_ID, op: 'clear' }]
     ])
-  })
-
-  it('start then cancel with Delete Files leaves the tree and manifest in place (layer 2 alone)', async () => {
-    jest.mocked(downloadSteamDepots).mockImplementation(async () => {
-      // A finalize that bypassed layer 3 downgrades Steam's manifest.
-      writeFileSync(acfPath(), acfText('1026'))
-      return { status: 'cancelled' } as never
-    })
-    const controller = new AbortController()
-    createAbortController.mockReturnValue(controller)
-
-    const result = await runNativeDepotDownloadLeased(
-      { appId: APP_ID, deps: steamTestDeps } as unknown as SteamGame,
-      {} as never,
-      { os: 'linux' },
-      controller as never,
-      Date.now(),
-      {}
-    )
-    expect(result.status).toBe('abort')
-    // The install start told the owner the title was already installed (StateFlags 4), and the mirror holds its answer.
-    expect(steamLibFake.callsOn('steamlib_resume')[0]?.args[0]).toMatchObject({
-      op: 'markStarted',
-      installedAtStart: true
-    })
-    expect(library.get(APP_ID)?.install?.steamResumeInstalledAtStart).toBe(true)
-
-    const r = await deleteCancelledSteamInstall(steamTestDeps, APP_ID, {
-      pollMs: 1
-    })
-    expect(r.status).toBe('refused')
-    expect(existsSync(treeFile())).toBe(true)
-    expect(existsSync(acfPath())).toBe(true)
-  })
-
-  it('a first-time install cancel still deletes its partial tree', async () => {
-    writeFileSync(acfPath(), acfText('1026')) // never installed
-    jest.mocked(downloadSteamDepots).mockResolvedValue({
-      status: 'cancelled'
-    } as never)
-    const controller = new AbortController()
-
-    await runNativeDepotDownloadLeased(
-      { appId: APP_ID, deps: steamTestDeps } as unknown as SteamGame,
-      {} as never,
-      { os: 'linux' },
-      controller as never,
-      Date.now(),
-      {}
-    )
-    expect(steamLibFake.callsOn('steamlib_resume')[0]?.args[0]).toMatchObject({
-      op: 'markStarted',
-      installedAtStart: false
-    })
-    expect(library.get(APP_ID)?.install?.steamResumeInstalledAtStart).toBe(
-      false
-    )
-    const r = await deleteCancelledSteamInstall(steamTestDeps, APP_ID, {
-      pollMs: 1
-    })
-    expect(r).toEqual({ status: 'deleted' })
-    expect(existsSync(treeFile())).toBe(false)
   })
 })

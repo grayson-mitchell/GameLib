@@ -202,11 +202,25 @@ const isBottleReady = jest.fn()
 // The steam:// hand-off goes through deps.openExternal; this recording fake is what it calls.
 const shell = { openExternal: jest.fn() }
 const owner = createSteamLibShimFake()
+const ownerRoute = routeSteamLib(owner, mockedFsSteamFiles().requestRustInvoke)
+// 90.1-22: the install terminals are Rust's (steaminstall_*). Each call is recorded; the hand-off answers as Rust does
+// when it hands the install to Steam.
+const steamInstallCalls: string[] = []
 const steamTestDeps = createTestManagerDeps({
-  requestRustInvoke: routeSteamLib(
-    owner,
-    mockedFsSteamFiles().requestRustInvoke
-  ),
+  requestRustInvoke: ((channel: string, args: unknown[]) => {
+    if (!channel.startsWith('steaminstall_')) {
+      return (ownerRoute as (c: string, a: unknown[]) => Promise<unknown>)(
+        channel,
+        args
+      )
+    }
+    steamInstallCalls.push(channel)
+    return Promise.resolve(
+      channel === 'steaminstall_handoff'
+        ? { result: { status: 'done', handedOffToSteam: true } }
+        : null
+    )
+  }) as never,
   steamUser,
   steamBottle: {
     isCrossoverInstalled: () => Promise.resolve(true),
@@ -301,6 +315,7 @@ beforeEach(() => {
     .requireMock<{ bridgeAllowlist: { has: jest.Mock } }>('../bridge/allowlist')
     .bridgeAllowlist.has.mockReturnValue(false)
   isBottleReady.mockReturnValue(false)
+  steamInstallCalls.length = 0
 })
 
 describe('known-fix macArch 32 routing', () => {
@@ -316,6 +331,7 @@ describe('known-fix macArch 32 routing', () => {
     expect(downloadSteamDepots).not.toHaveBeenCalled()
     const urls = shell.openExternal.mock.calls.map((c) => String(c[0]))
     expect(urls.some((u) => u.startsWith('steam://install'))).toBe(false)
+    expect(steamInstallCalls).toEqual([])
   })
 
   it('Intel: never seeds and does not take the bottle-branch result', async () => {
@@ -327,7 +343,7 @@ describe('known-fix macArch 32 routing', () => {
       result = e
     }
     expect(result).not.toEqual({ status: 'done', deferredToSetup: true })
-    expect(shell.openExternal).toHaveBeenCalledWith(`steam://install/${APP_ID}`)
+    expect(steamInstallCalls).toEqual(['steaminstall_handoff'])
     expect(store.get(APP_ID)?.mac_arch_source).not.toBe('known-fix')
     expect(store.get(APP_ID)?.mac_arch).toBe('unknown')
   })

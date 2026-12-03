@@ -17,11 +17,8 @@ import {
 
 // ── Imports ───────────────────────────────────────────────────────────────────
 import SteamLibraryManager from '../library'
-import { stopInstallPolling } from '../library/installStop'
 import { buildInstalledMap } from '../library/installedMap'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
-import { mkdirSync as realMkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import {
   vdf,
   mockedFsSteamFiles
@@ -45,13 +42,11 @@ import { t as i18nextT } from 'i18next'
 import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
-import { getBottleSteamappsDir } from '../bottle'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
 import { downloadSteamDepots } from '../depot'
 import { resumeVerifyRust } from '../depotRust/secondary'
 import { join } from 'path'
 import { bridgeAllowlist } from '../bridge/allowlist'
-import { resumeInterruptedSteamInstall } from '../library/resume'
 import type { Stores } from 'backend/services/types'
 
 import { createTestAnonymousClient } from 'backend/testUtils/testAnonymousClient'
@@ -196,9 +191,6 @@ jest.mock('../depot', () => ({
 jest.mock('../depotRust/secondary', () => ({
   resumeVerifyRust: jest.fn()
 }))
-
-// 66.1-24: the legacy launcher runWineCommand is gone; the D-05 guard watches this stand-in.
-const runWineCommand = jest.fn()
 
 // ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────
 // Defaulted to false in the shared beforeEach below so EVERY pre-existing
@@ -473,263 +465,6 @@ describe('SteamLibraryManager', () => {
       expect(logWarning).toHaveBeenCalledTimes(1)
     })
   })
-
-  // ── D-05 / steam-startup-resume-crash (2026-07-18): resumeInterruptedSteamInstall()
-  // finalizes to 1026 THEN watches (folded todo) — this logic used to run
-  // automatically from init(); it is now invoked ONLY by the user's own
-  // Install click (games.ts), so these regression tests call it directly. ──
-
-  it('D-05: resumeInterruptedSteamInstall() never dispatches to Steam/CrossOver (shell.openExternal / runWineCommand — folded-todo regression guard)', async () => {
-    jest.useFakeTimers()
-    library.clear()
-    library.set('730', {
-      runner: 'steam',
-      app_name: '730',
-      title: 'CS:GO',
-      is_installed: false,
-      install: {},
-      art_cover: '',
-      art_square: '',
-      extra: { reqs: [] },
-      canRunOffline: true,
-      installable: true
-    } as any)
-
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/steam'])
-    ;(existsSync as jest.Mock).mockReturnValue(true)
-    ;(readdirSync as jest.Mock).mockReturnValue(['appmanifest_730.acf'])
-    ;(readFileSync as jest.Mock).mockReturnValue('content')
-    vdf.parse.mockReturnValue({
-      AppState: {
-        appid: '730',
-        StateFlags: '2',
-        installdir: 'csgo',
-        SizeOnDisk: '0'
-      }
-    })
-
-    await resumeInterruptedSteamInstall(steamTestDeps, '730')
-
-    expect(shell.openExternal).not.toHaveBeenCalled()
-    expect(runWineCommand).not.toHaveBeenCalled()
-    // Phase 23 (23-03, D-04) regression: rebuilding a real DepotPlan for
-    // reconciliation must NEVER scan the bottle steamapps root — the resume
-    // path stays native-only end to end.
-    expect(getBottleSteamappsDir).not.toHaveBeenCalled()
-
-    await stopInstallPolling(steamTestDeps, '730')
-    jest.useRealTimers()
-  })
-
-  // ── Phase 23 (D-04) / 73 (D-13): startup resume verifies through one Rust job ─
-  describe('startup resume reconciliation (D-04)', () => {
-    let tmp: string
-
-    beforeEach(() => {
-      tmp = mkdtempSync(join(tmpdir(), 'gamelib-library-resume-test-'))
-    })
-
-    afterEach(() => {
-      rmSync(tmp, { recursive: true, force: true })
-    })
-
-    function setupDownloadingFixture(appId: string, installdir: string) {
-      realMkdirSync(join(tmp, 'steamapps'), { recursive: true })
-
-      library.set(appId, {
-        runner: 'steam',
-        app_name: appId,
-        title: installdir,
-        is_installed: false,
-        install: {},
-        art_cover: '',
-        art_square: '',
-        extra: { reqs: [] },
-        canRunOffline: true,
-        installable: true
-      } as any)
-
-      jest.mocked(getSteamLibraries).mockResolvedValue([tmp])
-      ;(existsSync as jest.Mock).mockReturnValue(true)
-      ;(readdirSync as jest.Mock).mockReturnValue([`appmanifest_${appId}.acf`])
-      ;(readFileSync as jest.Mock).mockReturnValue('content')
-      vdf.parse.mockReturnValue({
-        AppState: { appid: appId, StateFlags: '2', installdir, SizeOnDisk: '0' }
-      })
-    }
-
-    it('runs one verify job over the sanitized install target and finalizes nothing in TS (Rust wrote the ACF)', async () => {
-      jest.useFakeTimers()
-      library.clear()
-      setupDownloadingFixture('730', 'csgo')
-      jest.mocked(resumeVerifyRust).mockResolvedValue({
-        missing: [],
-        allFilesVerified: true,
-        allModesHealed: true,
-        acf: { stateFlags: '4' }
-      })
-
-      await resumeInterruptedSteamInstall(steamTestDeps, '730')
-
-      expect(resumeVerifyRust).toHaveBeenCalledTimes(1)
-      expect(resumeVerifyRust).toHaveBeenCalledWith('730', {
-        installRuntime: steamTestDeps.steamInstallRuntime,
-        steamUser: expect.anything(),
-        config: expect.anything(),
-        targetSteamappsDir: join(tmp, 'steamapps'),
-        installdir: 'csgo',
-        name: 'csgo',
-        // backend/constants/environment is mocked to Linux in this suite.
-        os: 'linux'
-      })
-      expect(downloadSteamDepots).not.toHaveBeenCalled()
-
-      await stopInstallPolling(steamTestDeps, '730')
-      jest.useRealTimers()
-    })
-
-    it('a verify that finds missing files is still final: TS does not overwrite the 1026 ACF Rust wrote (T-23-09)', async () => {
-      jest.useFakeTimers()
-      library.clear()
-      setupDownloadingFixture('730', 'csgo')
-      jest.mocked(resumeVerifyRust).mockResolvedValue({
-        missing: ['missing.bin'],
-        allFilesVerified: false,
-        allModesHealed: false,
-        acf: { stateFlags: '1026' }
-      })
-
-      await expect(
-        resumeInterruptedSteamInstall(steamTestDeps, '730')
-      ).resolves.toBeUndefined()
-
-      expect(downloadSteamDepots).not.toHaveBeenCalled()
-
-      await stopInstallPolling(steamTestDeps, '730')
-      jest.useRealTimers()
-    })
-
-    describe('finalize through depot_finalize (75-23)', () => {
-      let acfInstalldir = 'csgo'
-      let invoke: jest.Mock
-      let spies: jest.SpyInstance[]
-      beforeEach(() => {
-        acfInstalldir = 'csgo'
-        // The ACF read goes through the deps' own transport, the finalize through the install
-        // runtime's; one router serves both.
-        invoke = jest.fn((channel: string, _args: unknown[]) => {
-          if (channel === 'steamfiles_read_acf') {
-            return Promise.resolve({ record: { installdir: acfInstalldir } })
-          }
-          return Promise.resolve({
-            acf: { path: '/x', stateFlags: 1026, sizeOnDisk: '0' }
-          })
-        })
-        spies = [
-          jest
-            .spyOn(steamTestDeps, 'requestRustInvoke')
-            .mockImplementation(invoke as never),
-          jest
-            .spyOn(
-              steamTestDeps.steamInstallRuntime.depotJobs.transport,
-              'requestRustInvoke'
-            )
-            .mockImplementation(invoke as never)
-        ]
-      })
-      afterEach(() => {
-        spies.forEach((x) => x.mockRestore())
-      })
-
-      it('a failed verify sends outcome null with the sanitised installdir and no TS finalize', async () => {
-        jest.useFakeTimers()
-        library.clear()
-        setupDownloadingFixture('730', 'csgo')
-        jest
-          .mocked(resumeVerifyRust)
-          .mockRejectedValue(new Error('no authenticated Steam CM connection'))
-
-        await resumeInterruptedSteamInstall(steamTestDeps, '730')
-
-        expect(invoke).toHaveBeenCalledWith('depot_finalize', [
-          {
-            appId: '730',
-            finalize: expect.objectContaining({
-              steamappsDir: join(tmp, 'steamapps'),
-              installdir: 'csgo',
-              allowFullOwnership: false
-            }),
-            depots: [],
-            outcome: null
-          }
-        ])
-        await stopInstallPolling(steamTestDeps, '730')
-        jest.useRealTimers()
-      })
-
-      it('finalizes (depot_finalize) BEFORE it starts watching (finalize-then-startInstallPolling ordering)', async () => {
-        jest.useFakeTimers()
-        library.clear()
-        setupDownloadingFixture('730', 'csgo')
-        jest.mocked(resumeVerifyRust).mockRejectedValue(new Error('offline'))
-        const order: string[] = []
-        invoke.mockImplementation((channel: string) => {
-          if (channel === 'depot_finalize') order.push('finalize')
-          // The watch is a Rust poll now; its start is the point after finalize.
-          if (channel === 'steampoll_install_start') order.push('watch')
-          return Promise.resolve(
-            channel === 'steamfiles_read_acf'
-              ? { record: { installdir: 'csgo' } }
-              : { acf: { path: '/x', stateFlags: 1026, sizeOnDisk: '0' } }
-          )
-        })
-
-        await resumeInterruptedSteamInstall(steamTestDeps, '730')
-
-        expect(order).toEqual(['finalize', 'watch'])
-        await stopInstallPolling(steamTestDeps, '730')
-        jest.useRealTimers()
-      })
-
-      it('a hostile installdir finalizes the fallback installdir', async () => {
-        jest.useFakeTimers()
-        library.clear()
-        setupDownloadingFixture('730', '../evil')
-        acfInstalldir = '../evil'
-
-        await resumeInterruptedSteamInstall(steamTestDeps, '730')
-
-        expect(resumeVerifyRust).not.toHaveBeenCalled()
-        const arg = (
-          invoke.mock.calls.find((c) => c[0] === 'depot_finalize')?.[1] as any[]
-        )[0]
-        expect(arg.finalize.installdir).toBe('app_730')
-        await stopInstallPolling(steamTestDeps, '730')
-        jest.useRealTimers()
-      })
-
-      it('an error result is logged and swallowed', async () => {
-        jest.useFakeTimers()
-        library.clear()
-        setupDownloadingFixture('730', 'csgo')
-        jest.mocked(resumeVerifyRust).mockRejectedValue(new Error('offline'))
-        invoke.mockImplementation((channel: string) =>
-          Promise.resolve(
-            channel === 'steamfiles_read_acf'
-              ? { record: { installdir: 'csgo' } }
-              : { error: { message: 'boom' } }
-          )
-        )
-
-        await expect(
-          resumeInterruptedSteamInstall(steamTestDeps, '730')
-        ).resolves.toBeUndefined()
-        expect(
-          invoke.mock.calls.filter((c) => c[0] === 'depot_finalize')
-        ).toHaveLength(1)
-        await stopInstallPolling(steamTestDeps, '730')
-        jest.useRealTimers()
-      })
-    })
-  })
+  // 90.1-22: the startup-resume tests of resumeInterruptedSteamInstall (D-05, D-04) are deleted with library/resume.ts:
+  // the resume is Rust's (steaminstall_resume), held to the golden/resume_cancel resume cases by resume.rs.
 })

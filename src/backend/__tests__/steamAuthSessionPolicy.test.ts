@@ -47,10 +47,8 @@ const S = 'src/backend/storeManagers/steam/'
 // session is Rust's; the one TS face of it is the shim below, and the anonymous PICS view lives in session/anonPics.ts.
 const ANON = `${S}session/anonPics.ts`
 const GAMES = `${S}games.ts`
-// 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts.
-const INSTALL = `${S}gameInstall.ts`
-// 65-11: gameInstall was split; the depot engine holds an acquireAuthenticated( call.
-const INSTALL_DEPOT = `${S}gameInstallDepot.ts`
+// 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
+// gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
 const INSTALL_BRIDGE = `${S}gameInstallBridge.ts`
 // 90.1-22: the install route shell keeps the bridge prescreen's own `prescreen` lease (user ruling 1).
 const INSTALL_ROUTE_SHELL = `${S}installRouteShell.ts`
@@ -86,8 +84,6 @@ const ACQUIRE_AUTH_ALLOW = [
   // keys for installed depots, request codes) before the chunk-level repair in Rust. It runs only
   // from an explicit Verify click (verifyBridge.ts), never on refresh or page open.
   `${S}depotRust/verify.ts`,
-  INSTALL,
-  INSTALL_DEPOT,
   INSTALL_BRIDGE,
   INSTALL_ROUTE_SHELL
 ]

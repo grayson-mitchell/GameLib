@@ -69,7 +69,7 @@ import {
   ensurePlatformsCaptured,
   isBottleEligible
 } from './gameEligibility'
-import { ensureBuiltInEngineForInstall } from './gameInstall'
+import { ensureBuiltInEngineForInstall } from './gameInstallBridge'
 import { pinnedEngineReader } from './engine/pinnedEngine'
 import { launchBridgeGame } from './gameBridgeLaunchGate'
 import { fireBridgeWineLaunch } from './gameBridgeWineLaunch'

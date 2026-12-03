@@ -7,6 +7,11 @@
  *    cleared, the target located from the on-disk ACF, one `verify_only` job (never a re-download)
  *    that writes the ACF itself, or the honest-empty `depot_finalize` when the installdir is unsafe
  *    or the verify fails, then the install poll. A missing target skips straight to the poll.
+ *    RETIRED (90.1-22): `library/resume.ts` is deleted (D-08); the install route shell's resume
+ *    pre-step sends `steaminstall_resume`. Its five cases are retired through `retiredCases`: their
+ *    goldens stay committed for the Rust replay (`resume.rs`), and the manifest still counts them.
+ *    The runner step and case builder that recorded them are not kept: to re-record, restore this
+ *    file from the commit before 90.1-22.
  *  - op `deleteCancelledSteamInstall` (`cancelDelete.ts`), input `{ appId }`: the partial tree, the
  *    manifest and its `.tmp` removed (recorded under `files.removed`), the breadcrumb cleared and the
  *    progress zeroed; and every refusal (Pitfall 5, T-90.1-13), each with an empty `files.removed`:
@@ -24,7 +29,6 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import type { SteamGameInfo } from 'common/types/steam'
 import type { SafetyRequest } from 'common/types/safety'
-import { resumeInterruptedSteamInstall } from 'backend/storeManagers/steam/library/resume'
 import { getSteamResumeBreadcrumbAppIds } from 'backend/storeManagers/steam/library/resumeBreadcrumbs'
 import { deleteCancelledSteamInstall } from 'backend/storeManagers/steam/cancelDelete'
 import { steamQueueHeadAlreadyInstalled } from 'backend/storeManagers/steam/queueHeadRevalidation'
@@ -43,12 +47,7 @@ import {
   type GoldenStep,
   type SteamInstallOracleProfile
 } from 'backend/testUtils/steamInstallOracle/harness'
-import {
-  createUuidNamer,
-  STEAMAPPS,
-  thrown,
-  withPlanTimers
-} from './steamInstallCm'
+import { createUuidNamer, STEAMAPPS, thrown } from './steamInstallCm'
 import {
   abs,
   ACF_PATH,
@@ -56,7 +55,6 @@ import {
   APP_ID,
   flowWorld,
   libraryEntry,
-  outcome,
   STEAM_ROOT,
   type FlowOpts,
   type FlowWorld
@@ -78,13 +76,6 @@ const PARTIAL = `${STEAMAPPS}/common/Oracle Game`
 // ---------------------------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------------------------
-
-/** An appmanifest for app 100 naming `installdir`. */
-const acfNaming = (installdir: string, stateFlags = '1026'): string =>
-  acf(stateFlags).replace(
-    '\t"installdir"\t\t"Oracle Game"',
-    `\t"installdir"\t\t"${installdir}"`
-  )
 
 /** What a cancelled run leaves: the partial tree, the 1026 manifest and its `.tmp`. */
 const residue = (manifest: string = acf('1026')): Record<string, string> => ({
@@ -138,26 +129,6 @@ function safetyReply(
 
 /** Lets the fire-and-forget releases and pushes land in their step. */
 const settleSends = (): Promise<void> => new Promise((r) => setImmediate(r))
-
-async function stepResume(
-  p: SteamInstallOracleProfile,
-  w: FlowWorld
-): Promise<GoldenStep> {
-  const result = await withPlanTimers(p, {}, async () => {
-    try {
-      return (await resumeInterruptedSteamInstall(w.deps, APP_ID)) ?? null
-    } catch (err) {
-      return thrown(err)
-    }
-  })
-  await settleSends()
-  return recordStep(
-    p,
-    'resumeInterruptedSteamInstall',
-    { appId: APP_ID },
-    result
-  )
-}
 
 async function stepCancelDelete(
   p: SteamInstallOracleProfile,
@@ -244,20 +215,6 @@ function scriptExtras(
   })
 }
 
-const resumeCase = (
-  id: string,
-  opts: Opts,
-  finalize?: (req: Record<string, unknown>) => unknown
-): OracleCase => ({
-  id,
-  tag: 'crash-boot-reconcile',
-  run: async (p) => {
-    const w = flowWorld(p, opts(p))
-    scriptExtras(p, { finalize })
-    return { seed: w.seed, steps: [await stepResume(p, w)] }
-  }
-})
-
 const cancelCase = (
   id: string,
   opts: Opts,
@@ -319,44 +276,16 @@ const cancelledBesideOther: Opts = (p) => ({
   ]
 })
 
-/** One verified depot of the resumed install. */
-const verifyDone = (job: { jobId: string }) =>
-  outcome(job.jobId, 'completed', {
-    missing: [],
-    acf: { stateFlags: '4', sizeOnDisk: '2030' }
-  })
+/** The resume cases 90.1-22 retired with `library/resume.ts`; their goldens stay for the Rust replay. */
+const RETIRED_RESUME_IDS: readonly string[] = [
+  'resume_cancel--resume-verify-and-finalize',
+  'resume_cancel--resume-missing-target',
+  'resume_cancel--resume-unsafe-installdir',
+  'resume_cancel--resume-verify-failed-honest-finalize',
+  'resume_cancel--resume-finalize-preserves-installed'
+]
 
 const CASES: OracleCase[] = [
-  // --- resume: verify-and-finalize, never a re-download
-
-  resumeCase('resume_cancel--resume-verify-and-finalize', (p) => ({
-    entry: breadcrumbEntry(p),
-    files: residue(),
-    job: verifyDone
-  })),
-  resumeCase('resume_cancel--resume-missing-target', (p) => ({
-    entry: breadcrumbEntry(p),
-    files: {}
-  })),
-  resumeCase('resume_cancel--resume-unsafe-installdir', (p) => ({
-    entry: breadcrumbEntry(p),
-    files: { [ACF_PATH]: acfNaming('../../escape') }
-  })),
-  resumeCase('resume_cancel--resume-verify-failed-honest-finalize', (p) => ({
-    entry: breadcrumbEntry(p),
-    files: residue(),
-    job: (job) => outcome(job.jobId, 'error', { acf: null })
-  })),
-  resumeCase(
-    'resume_cancel--resume-finalize-preserves-installed',
-    (p) => ({
-      entry: breadcrumbEntry(p),
-      files: residue(),
-      job: (job) => outcome(job.jobId, 'error', { acf: null })
-    }),
-    () => ({ preserved: true, stateFlags: 4 })
-  ),
-
   // --- cancel-delete: the one deleting case
 
   cancelCase('resume_cancel--cancel-delete-partial', cancelled()),
@@ -546,8 +475,8 @@ afterEach(() => {
 })
 
 describe(`steam install oracle: ${FAMILY}`, () => {
-  const caseIds = CASES.map((c) => c.id)
-  const retired = retiredCases(FAMILY, [], MODE)
+  const caseIds = [...RETIRED_RESUME_IDS, ...CASES.map((c) => c.id)]
+  const retired = retiredCases(FAMILY, RETIRED_RESUME_IDS, MODE)
 
   it.each(CASES.filter((c) => !retired.has(c.id)).map((c) => [c.id, c]))(
     '%s',

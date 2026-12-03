@@ -156,11 +156,13 @@ describe('installRouteShell.install', () => {
       .mockReturnValue(true)
     jest.spyOn(macSteamAdoption, 'probeSteamPid').mockResolvedValue(4242)
     const rust = scriptedRust({
-      steaminstall_install: async () => ({
-        result: { status: 'done' },
-        handoff: { manifestPath: MANIFEST, skippedDepots: [] }
-      }),
-      steaminstall_helper_request: async () => ({ kind: 'ok', folderIndex: 0 })
+      steaminstall_install: () =>
+        Promise.resolve({
+          result: { status: 'done' },
+          handoff: { manifestPath: MANIFEST, skippedDepots: [] }
+        }),
+      steaminstall_helper_request: () =>
+        Promise.resolve({ kind: 'ok', folderIndex: 0 })
     })
     const game = gameOver(rust)
 
@@ -180,9 +182,10 @@ describe('installRouteShell.install', () => {
 
   it('a failed native install runs no adoption step', async () => {
     const rust = scriptedRust({
-      steaminstall_install: async () => ({
-        result: { status: 'error', error: 'The Steam download failed.' }
-      })
+      steaminstall_install: () =>
+        Promise.resolve({
+          result: { status: 'error', error: 'The Steam download failed.' }
+        })
     })
     const game = gameOver(rust)
     await expect(install(game, ARGS)).resolves.toEqual({
@@ -195,9 +198,10 @@ describe('installRouteShell.install', () => {
 
   it('with native install OFF the install is handed to Steam through steaminstall_handoff', async () => {
     const rust = scriptedRust({
-      steaminstall_handoff: async () => ({
-        result: { status: 'done', handedOffToSteam: true }
-      })
+      steaminstall_handoff: () =>
+        Promise.resolve({
+          result: { status: 'done', handedOffToSteam: true }
+        })
     })
     const game = gameOver(rust, { nativeInstall: false })
     await expect(install(game, ARGS)).resolves.toEqual({
@@ -221,10 +225,21 @@ describe('installRouteShell.install', () => {
     expect(result.errorAction).toBe('retry')
   })
 
+  it('no pending resume sends no steaminstall_resume (a normal fresh install)', async () => {
+    const rust = scriptedRust({
+      steaminstall_install: () =>
+        Promise.resolve({ result: { status: 'done' } })
+    })
+    const game = gameOver(rust)
+    await expect(install(game, ARGS)).resolves.toEqual({ status: 'done' })
+    expect(channels(rust.calls)).toEqual(['steaminstall_install'])
+  })
+
   it('a pending resume sends steaminstall_resume first, and its failure does not block the install', async () => {
     const rust = scriptedRust({
       steaminstall_resume: () => Promise.reject(new Error('resume failed')),
-      steaminstall_install: async () => ({ result: { status: 'done' } })
+      steaminstall_install: () =>
+        Promise.resolve({ result: { status: 'done' } })
     })
     const game = gameOver(rust, { resumePending: true })
     await expect(install(game, ARGS)).resolves.toEqual({ status: 'done' })

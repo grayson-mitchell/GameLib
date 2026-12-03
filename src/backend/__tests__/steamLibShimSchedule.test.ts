@@ -173,10 +173,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: LIBRARY_SHIMS,
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_RESUME',
-    usedBy: [
-      'src/backend/storeManagers/steam/library/resume.ts',
-      'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts'
-    ],
+    // 90.1-22: library/resume.ts is deleted (the install route shell sends steaminstall_resume).
+    usedBy: ['src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts'],
     deletedBy: 90.1
   },
   {

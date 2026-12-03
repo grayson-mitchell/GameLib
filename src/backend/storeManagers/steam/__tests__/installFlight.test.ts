@@ -72,8 +72,9 @@ describe('installFlight.installDepotDownload', () => {
     const rust = scriptedRust()
     const game = gameOver(rust)
     const tails: InstallFlightReply[] = []
-    const afterRun = async (reply: InstallFlightReply): Promise<void> => {
+    const afterRun = (reply: InstallFlightReply): Promise<void> => {
       tails.push(reply)
+      return Promise.resolve()
     }
 
     const first = installDepotDownload(game, ARGS, { os: 'macos', afterRun })
@@ -161,6 +162,72 @@ describe('installFlight.installDepotDownload', () => {
     expect(of(rust.calls, 'steaminstall_cancel')).toEqual([])
   })
 
+  it('the guard is per appId: installs of two apps both run (T-23-12)', async () => {
+    const calls: Call[] = []
+    const requestRustInvoke = (
+      channel: string,
+      args: unknown[]
+    ): Promise<unknown> => {
+      calls.push({ channel, args })
+      return Promise.resolve({ result: { status: 'done' } })
+    }
+    const deps = {
+      requestRustInvoke,
+      aborts: createTestAbortRegistry(),
+      steamSession: { gameSession: createSteamGameSessionState() }
+    }
+    const a = { appId: '100', deps } as unknown as SteamGame
+    const b = { appId: '200', deps } as unknown as SteamGame
+    await Promise.all([
+      installDepotDownload(a, ARGS, { os: 'macos' }),
+      installDepotDownload(b, ARGS, { os: 'macos' })
+    ])
+    expect(
+      of(calls, 'steaminstall_install').map(
+        (c) => (c.args[0] as { appId: string }).appId
+      )
+    ).toEqual(['100', '200'])
+  })
+
+  it('a rejected install call or a throwing tail still releases the table, so a later install runs again (T-23-13)', async () => {
+    let attempt = 0
+    const calls: Call[] = []
+    const requestRustInvoke = (
+      channel: string,
+      args: unknown[]
+    ): Promise<unknown> => {
+      calls.push({ channel, args })
+      attempt += 1
+      return attempt === 1
+        ? Promise.reject(new Error('steaminstall:not-ready'))
+        : Promise.resolve({ result: { status: 'done' } })
+    }
+    const deps = {
+      requestRustInvoke,
+      aborts: createTestAbortRegistry(),
+      steamSession: { gameSession: createSteamGameSessionState() }
+    }
+    const game = { appId: APP_ID, deps } as unknown as SteamGame
+
+    // A rejection is narrowed to the generic install error, not thrown.
+    const first = await installDepotDownload(game, ARGS, { os: 'macos' })
+    expect(first.status).toBe('error')
+    expect(deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)).toBe(
+      false
+    )
+    await expect(
+      installDepotDownload(game, ARGS, {
+        os: 'macos',
+        afterRun: () => Promise.reject(new Error('tail failed'))
+      })
+    ).rejects.toThrow('tail failed')
+    expect(deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)).toBe(
+      false
+    )
+    expect(deps.aborts.getSignal(APP_ID)).toBeUndefined()
+    expect(of(calls, 'steaminstall_install')).toHaveLength(2)
+  })
+
   it('an already-aborted signal starts nothing', async () => {
     const rust = scriptedRust()
     const game = gameOver(rust)
@@ -217,8 +284,9 @@ describe('installFlight.installDepotDownload', () => {
     const tails: InstallFlightReply[] = []
     const run = installDepotDownload(game, ARGS, {
       os: 'macos',
-      afterRun: async (reply) => {
+      afterRun: (reply) => {
         tails.push(reply)
+        return Promise.resolve()
       }
     })
     rust.release({ result: { status: 'maybe' } })

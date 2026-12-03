@@ -492,6 +492,49 @@ const SCHEDULE: readonly ScheduleRow[] = [
     wiredIn: '90.1-23',
     deletedBy: 95
   },
+  // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
+  // directory, and the engine helper relocated out of the deleted gameInstall.ts.
+  {
+    shape: 'survivor',
+    name: 'install',
+    file: `${STEAM_DIR}/installRouteShell.ts`,
+    // The word `install` is every store manager's Game-interface member, so it is checked as a member (each usedBy file
+    // names it, others may): an exact usedBy over a word that common is not expressible.
+    member: true,
+    why: 'the interim install route shell (user ruling 1): the bridge, bottle and native routing, the prescreen and notice, and the Mac Steam adoption tail stay TS until 90.2; SteamGame.install() in games.ts delegates to it',
+    usedBy: [`${STEAM_DIR}/games.ts`],
+    deletedBy: 90.2
+  },
+  {
+    shape: 'survivor',
+    name: 'installDepotDownload',
+    file: `${STEAM_DIR}/installFlight.ts`,
+    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; the install route shell's native and bottle-native terminals and the bridge install's depot leg call it, and the bridge install (95) is last",
+    usedBy: [
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/installRouteShell.ts`
+    ],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'installResultForRefusal',
+    file: `${STEAM_DIR}/installFlight.ts`,
+    why: 'maps a refused lease to the not-signed-in install error; the route shell (the prescreen lease) and the bridge install (its user-install lease, 95, last) call it',
+    usedBy: [
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/installRouteShell.ts`
+    ],
+    deletedBy: 95
+  },
+  {
+    shape: 'relocated',
+    name: 'ensureBuiltInEngineForInstall',
+    file: `${STEAM_DIR}/gameInstallBridge.ts`,
+    from: `${STEAM_DIR}/gameInstall.ts`,
+    why: 'the built-in engine an install or launch needs, through Rust; games.ts, gameLaunch.ts and the bridge install call it, and it goes with the bridge install (95)',
+    deletedBy: 95
+  },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
     shape: 'shim',
@@ -540,9 +583,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/depotRust/secondary.ts`,
       `${STEAM_DIR}/depotRust/updateEstimate.ts`,
       `${STEAM_DIR}/depotRust/verify.ts`,
-      `${STEAM_DIR}/gameInstall.ts`,
       `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/gameInstallDepot.ts`
+      // 90.1-22: the route shell's prescreen lease (gameInstall.ts and gameInstallDepot.ts are deleted).
+      `${STEAM_DIR}/installRouteShell.ts`
     ],
     deletedBy: 95
   },
@@ -581,8 +624,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcEnsureClientReady',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_ENSURE_CLIENT_READY',
-    why: 'the install-time native-client gate. Its callers are gameInstall.ts and gameInstallDepot.ts, both 90.1 (wired in 90-17)',
-    usedBy: [`${STEAM_DIR}/gameInstall.ts`, `${STEAM_DIR}/gameInstallDepot.ts`],
+    why: 'the install-time native-client gate. Its callers were gameInstall.ts and gameInstallDepot.ts, both deleted in 90.1-22 (the gate is in steaminstall_install and steaminstall_handoff now)',
+    usedBy: [],
     // 90.1-03 census: both callers are deleted in 90.1 (the native client gate is ported), so 90.1 holds.
     deletedBy: 90.1
   },
@@ -633,9 +676,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it; the install and play files port in 90.1 and 90.2, the library manager (startup) in the shell cutover (98)',
     usedBy: [
-      `${STEAM_DIR}/gameInstall.ts`,
       `${STEAM_DIR}/gameLaunch.ts`,
       `${STEAM_DIR}/games.ts`,
+      `${STEAM_DIR}/installRouteShell.ts`,
       `${STEAM_DIR}/library/index.ts`
     ],
     // 90.1-03 (D-07): 90.2 -> 98. The deciding caller is `library/index.ts` (the manager class, ported in 98), which
@@ -685,8 +728,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/depot/plan.ts`,
       `${STEAM_DIR}/depotRust/install.ts`,
       `${STEAM_DIR}/depotRust/secondary.ts`,
-      `${STEAM_DIR}/depotRust/verify.ts`,
-      `${STEAM_DIR}/library/resume.ts`
+      `${STEAM_DIR}/depotRust/verify.ts`
     ],
     deletedBy: 90.1
   },
@@ -823,7 +865,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/sessionTypes.ts`,
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
-    why: 'why an acquire was refused; the session shim and gameInstallDepot.ts (90.1) name it, the bridge install (97) is last',
+    why: 'why an acquire was refused; the session shim and installFlight.ts (95) name it, the bridge install (97) is last',
     deletedBy: 97
   },
   {
@@ -911,7 +953,14 @@ function discover(files: readonly StrippedFile[]): string[] {
 function scheduledKeys(schedule: readonly ScheduleRow[]): string[] {
   const keys = new Set<string>()
   for (const row of schedule) {
-    if (row.shape === 'survivor' && !inShimDir(row.file)) continue
+    // A survivor or relocated row outside the shim directories is checked by file and name (existenceProblems), not
+    // discovered: discovery reads exports only inside them (90.1-22 relocated the first helper outside them).
+    if (
+      (row.shape === 'survivor' || row.shape === 'relocated') &&
+      !inShimDir(row.file)
+    ) {
+      continue
+    }
     // A member is not an export value, so discovery cannot find it: existenceProblems checks it instead.
     if (row.member) continue
     keys.add(key(row.file, row.name))
