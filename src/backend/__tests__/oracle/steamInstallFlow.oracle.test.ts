@@ -42,6 +42,8 @@ import type { SteamGameInfo } from 'common/types/steam'
 import type { ManagerDeps } from 'backend/services/types'
 import SteamGame from 'backend/storeManagers/steam/games'
 import { installDepotDownload } from 'backend/storeManagers/steam/gameInstallDepot'
+import { install as steamInstall } from 'backend/storeManagers/steam/gameInstall'
+import { getBottleSteamappsDir } from 'backend/storeManagers/steam/bottle'
 import * as adoption from 'backend/storeManagers/steam/macSteamAdoption'
 import { createSteamGameSessionState } from 'backend/storeManagers/steam/gameSessionState'
 import { createAnonymousPicsSource } from 'backend/storeManagers/steam/session/anonPics'
@@ -75,6 +77,7 @@ import {
   depotWorld,
   gid,
   scriptCm,
+  STEAMAPPS,
   thrown,
   withPlanTimers,
   type CmSpec,
@@ -87,7 +90,7 @@ const MODE = steamInstallGoldenMode()
  * The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The
  * recorded count is the floor.
  */
-export const INSTALL_FLOW_FLOOR = 1
+export const INSTALL_FLOW_FLOOR = 30
 
 const FAMILY = 'install_flow'
 const APP_ID = '100'
@@ -125,16 +128,32 @@ function libraryFoldersVdf(): string {
   ].join('\n')
 }
 
-/** macOS depots 101 and 102 on a public branch at build 9001, both owned. */
-const appSpec = (extra: Partial<CmSpec> = {}): CmSpec => ({
+/** An appmanifest for app 100 with the given StateFlags. */
+const acf = (stateFlags: string): string =>
+  [
+    '"AppState"',
+    '{',
+    `\t"appid"\t\t"${APP_ID}"`,
+    '\t"name"\t\t"Oracle Game"',
+    `\t"StateFlags"\t\t"${stateFlags}"`,
+    '\t"installdir"\t\t"Oracle Game"',
+    '\t"buildid"\t\t"9001"',
+    '}',
+    ''
+  ].join('\n')
+
+const ACF_PATH = `${STEAMAPPS}/appmanifest_${APP_ID}.acf`
+
+/** Depots 101 and 102 for `os` on a public branch at build 9001, both owned. */
+const appSpec = (extra: Partial<CmSpec> = {}, os = 'macos'): CmSpec => ({
   apps: {
     [APP_ID]: {
       appinfo: {
         common: { name: 'Oracle Game' },
         config: { installdir: 'Oracle Game' },
         depots: {
-          '101': depot(gid(101), 1010, { config: { oslist: 'macos' } }),
-          '102': depot(gid(102), 1020, { config: { oslist: 'macos' } }),
+          '101': depot(gid(101), 1010, { config: { oslist: os } }),
+          '102': depot(gid(102), 1020, { config: { oslist: os } }),
           branches: { public: { buildid: '9001' } }
         }
       },
@@ -143,6 +162,36 @@ const appSpec = (extra: Partial<CmSpec> = {}): CmSpec => ({
   },
   packages: { '1000': { appids: [100], depotids: [101, 102] } },
   ...extra
+})
+
+/**
+ * Base 100 lists DLC 500 (an opt-in soundtrack whose depot 501 the base app declares with
+ * `optionaldlc`) beside an ordinary depot 502 (the golden/plan_build opt-in spec).
+ */
+const OPT_IN_SPEC = (): CmSpec => ({
+  apps: {
+    [APP_ID]: {
+      appinfo: {
+        common: { name: 'Oracle Game' },
+        extended: { listofdlc: '500' },
+        depots: {
+          '501': depot(gid(501), 5010, { config: { optionaldlc: '500' } }),
+          '502': depot(gid(502), 5020),
+          branches: { public: { buildid: '9001' } }
+        }
+      },
+      depotOrder: ['501', '502']
+    },
+    '500': {
+      appinfo: {
+        common: { name: 'Soundtrack' },
+        extended: { optionaldlc: '1' },
+        depots: {}
+      },
+      depotOrder: []
+    }
+  },
+  packages: { '1000': { appids: [100, 500], depotids: [501, 502] } }
 })
 
 /** The anonymous PICS answer naming the installdir (or none, or a public-only entry). */
@@ -259,6 +308,10 @@ function scriptOwner(
   >()
   p.scriptRust('steamlib_session_native', (args: unknown[]) => {
     const a = args[0] as { appId: string; token: number; op: string }
+    // The owner refuses a non-numeric appId (dispatch.rs `numeric_app_id`).
+    if (!/^\d+$/.test(a.appId)) {
+      throw new Error(`steamlib_session_native: bad args`)
+    }
     const cur = native.get(a.appId)
     let changed = false
     if (a.op === 'begin') {
@@ -319,14 +372,19 @@ function outcome(
   }
 }
 
-/** What a scripted job may do while it "runs". */
-interface JobCtx {
-  /** `SteamGame.stop()` on the installing game (the queue's cancel). */
+/** What a scripted job (or a scripted client gate or PICS read) may do while it "runs". */
+interface FlowCtx {
+  /** `SteamGame.stop()` on the installing game (the queue's cancel, the pause). */
   stop(): Promise<void>
+  /** Starts the second install call of an `installConcurrent` step. */
+  startSecond(): void
 }
 
-/** The `depot_job_run` reply, from the job and the run context. Default: completed. */
-type JobRun = (job: RustDepotJob, ctx: JobCtx) => unknown
+/** The `depot_job_run` reply, from the job, the context and the run's 1-based number. */
+type JobRun = (job: RustDepotJob, ctx: FlowCtx, n: number) => unknown
+
+/** A scripted reply that may act first: a value, or a function of the context. */
+type CtxReply = unknown
 
 // ---------------------------------------------------------------------------------------------
 // The installing world: a SteamGame over test deps
@@ -335,11 +393,11 @@ type JobRun = (job: RustDepotJob, ctx: JobCtx) => unknown
 interface FlowOpts {
   /** The CM the plan reads (default: `appSpec()`). */
   cm?: CmSpec
-  /** The `steamsvc_ensure_client_ready` reply, or a function of the run context. */
-  clientReady?: unknown
-  /** The `steamcm_anon_product_info` reply (default: the installdir `Oracle Game`). */
-  anonPics?: unknown
-  /** The `steamsvc_session_acquire_open` reply (only read when the anonymous answer is public-only). */
+  /** The `steamsvc_ensure_client_ready` reply (default ready), or a function of the context. */
+  clientReady?: CtxReply
+  /** The `steamcm_anon_product_info` reply (default: the installdir `Oracle Game`), or a function. */
+  anonPics?: CtxReply
+  /** The `steamsvc_session_acquire_open` reply (only read when the anonymous answer has no installdir). */
   acquireOpen?: unknown
   /** The `depot_job_run` reply. */
   job?: JobRun
@@ -349,6 +407,15 @@ interface FlowOpts {
   entry?: SteamGameInfo
   /** Extra files seeded beside `libraryfolders.vdf`. */
   files?: Record<string, string>
+  /** The Steam metadata cache entry for app 100 (the hand-off route's routing reads it). */
+  metadata?: Record<string, unknown>
+  /** Queued helper-run replies (the InstallApp route). */
+  spawns?: unknown[]
+  /**
+   * The hand-off route: every Rust call before the first `steamsvc_ensure_client_ready` is
+   * `install()`'s prelude (routing, not `handoff_install`) and goes to the side recorder.
+   */
+  prelude?: boolean
 }
 
 interface FlowWorld {
@@ -359,23 +426,33 @@ interface FlowWorld {
   side: RecordedRust[]
   /** What the adoption tail was handed. */
   tail: { manifestPath: string | null; pollOptions: unknown }
+  /** The second call of an `installConcurrent` step, set by the step. */
+  second: { start: (() => void) | null }
   seed: Partial<GoldenSeed>
 }
 
+const replyOf = (reply: CtxReply, ctx: FlowCtx): unknown =>
+  typeof reply === 'function'
+    ? () => (reply as (c: FlowCtx) => unknown)(ctx)
+    : reply
+
 /**
  * Builds the SteamGame for a case: seeds the library files, scripts the CM, the owner, the client
- * gate, PICS and the job, and wires the adoption-tail stop. The side recorder takes every Rust call
- * while `routeToSide()` says so.
+ * gate, PICS and the job, and wires the adoption-tail stop.
  */
-function flowWorld(
-  p: SteamInstallOracleProfile,
-  opts: FlowOpts,
-  routeToSide: () => boolean = () => false
-): FlowWorld {
+function flowWorld(p: SteamInstallOracleProfile, opts: FlowOpts): FlowWorld {
   const settings = {
     defaultSteamPath: abs(p, STEAM_ROOT),
     ...(opts.settings ?? {})
   }
+  if (opts.metadata) {
+    ;(
+      p.stores.steam.steamMetadataStore as unknown as {
+        set(key: string, value: unknown): void
+      }
+    ).set(APP_ID, opts.metadata)
+  }
+  // The store write above is the seed, not a step's file change: the baseline starts after it.
   const files = seedFiles(p, {
     [`${STEAM_ROOT}/steamapps/libraryfolders.vdf`]: libraryFoldersVdf(),
     ...(opts.files ?? {})
@@ -386,31 +463,34 @@ function flowWorld(
   scriptOwner(p, { [APP_ID]: entry })
   p.scriptRust('steampoll_install_start', false)
   p.scriptRust('depot_job_cancel', { cancelled: true })
-  p.scriptRust(
-    'steamcm_anon_product_info',
-    opts.anonPics ?? anonPics('Oracle Game')
-  )
   if (opts.acquireOpen !== undefined) {
     p.scriptRust('steamsvc_session_acquire_open', opts.acquireOpen)
   }
+  for (const reply of opts.spawns ?? []) p.scriptSpawn(reply)
 
   const side: RecordedRust[] = []
   const tail: FlowWorld['tail'] = { manifestPath: null, pollOptions: null }
   let tailStarted = false
-  const toSide = (): boolean => tailStarted || routeToSide()
+  let preludeOpen = opts.prelude === true
   const sideInvoke = (channel: string, args: unknown[]): Promise<unknown> => {
     side.push({ channel, args: JSON.parse(JSON.stringify(args)) as unknown[] })
     if (channel === 'steampoll_install_start') {
       tail.pollOptions = (args[0] as { options: unknown }).options
       return Promise.resolve(false)
     }
-    if (channel === 'steampoll_adoption_unwatch') return Promise.resolve(null)
     return Promise.resolve({})
   }
-  const requestRustInvoke = ((channel: string, args: unknown[]) =>
-    toSide() && !channel.startsWith('steamfiles_')
+  const requestRustInvoke = ((channel: string, args: unknown[]) => {
+    if (channel.startsWith('steamfiles_')) {
+      return p.requestRustInvoke(channel as never, args as never)
+    }
+    if (preludeOpen && channel === 'steamsvc_ensure_client_ready') {
+      preludeOpen = false
+    }
+    return tailStarted || preludeOpen
       ? sideInvoke(channel, args)
-      : p.requestRustInvoke(channel as never, args as never)) as never
+      : p.requestRustInvoke(channel as never, args as never)
+  }) as never
 
   const world = depotWorld(p)
   const steamSession = {
@@ -462,21 +542,29 @@ function flowWorld(
   } as unknown as ManagerDeps
   const game = new SteamGame(APP_ID, deps)
 
-  const ctx: JobCtx = { stop: () => game.stop() }
-  if (opts.clientReady !== undefined) {
-    const reply = opts.clientReady
-    p.scriptRust(
-      'steamsvc_ensure_client_ready',
-      typeof reply === 'function'
-        ? () => (reply as (c: JobCtx) => unknown)(ctx)
-        : reply
-    )
-  } else {
-    p.scriptRust('steamsvc_ensure_client_ready', { ready: true })
+  const second: FlowWorld['second'] = { start: null }
+  const ctx: FlowCtx = {
+    stop: () => game.stop(),
+    startSecond: () => {
+      if (!second.start) throw new Error('no second call to start')
+      second.start()
+    }
   }
+  p.scriptRust(
+    'steamsvc_ensure_client_ready',
+    replyOf(opts.clientReady ?? { ready: true }, ctx)
+  )
+  p.scriptRust(
+    'steamcm_anon_product_info',
+    replyOf(opts.anonPics ?? anonPics('Oracle Game'), ctx)
+  )
+  let jobs = 0
   p.scriptRust('depot_job_run', async (args: unknown[]) => {
     const job = args[0] as RustDepotJob
-    return opts.job ? await opts.job(job, ctx) : outcome(job.jobId, 'completed')
+    jobs++
+    return opts.job
+      ? await opts.job(job, ctx, jobs)
+      : outcome(job.jobId, 'completed')
   })
 
   // The adoption tail starts with the Steam pid probe: from here every Rust call is the tail's.
@@ -495,10 +583,14 @@ function flowWorld(
     world,
     side,
     tail,
+    second,
     seed: {
       config: settings,
       library: { [APP_ID]: entry },
-      stores: { cm },
+      stores: {
+        cm,
+        ...(opts.metadata ? { steamMetadata: { [APP_ID]: opts.metadata } } : {})
+      },
       files
     }
   }
@@ -508,32 +600,40 @@ function flowWorld(
 // Steps
 // ---------------------------------------------------------------------------------------------
 
-/** The `install` op's input, as the Rust op takes it. Paths are `<HOME>`-relative here. */
+/** The `install` op's input, as the Rust op takes it. A string path is `<HOME>`-relative. */
 interface InstallInput {
   appId?: string
   os: string
-  targetSteamappsDirOverride?: string | null
+  targetSteamappsDirOverride?:
+    | string
+    | ((p: SteamInstallOracleProfile) => string)
+    | null
   pollerSource?: 'bottle' | 'bridge' | null
   installArgs?: Partial<InstallArgs> & { steamOptInDlc?: string[] }
 }
 
-function realInput(
-  p: SteamInstallOracleProfile,
-  input: InstallInput
-): {
+interface RealInstallInput {
   appId: string
   os: string
   targetSteamappsDirOverride: string | null
   pollerSource: 'bottle' | 'bridge' | null
   installArgs: InstallArgs
-} {
+}
+
+function realInput(
+  p: SteamInstallOracleProfile,
+  input: InstallInput
+): RealInstallInput {
+  const override = input.targetSteamappsDirOverride
   return {
     appId: input.appId ?? APP_ID,
     os: input.os,
     targetSteamappsDirOverride:
-      input.targetSteamappsDirOverride == null
+      override == null
         ? null
-        : abs(p, input.targetSteamappsDirOverride),
+        : typeof override === 'function'
+          ? override(p)
+          : abs(p, override),
     pollerSource: input.pollerSource ?? null,
     installArgs: {
       path: abs(p, STEAM_ROOT),
@@ -541,6 +641,20 @@ function realInput(
       ...(input.installArgs ?? {})
     } as InstallArgs
   }
+}
+
+/** One `installDepotDownload` call as the route shell, the bottle and the bridge make it. */
+function callInstall(
+  game: SteamGame,
+  real: RealInstallInput
+): Promise<InstallResult> {
+  return installDepotDownload(game, real.installArgs, {
+    os: real.os,
+    ...(real.targetSteamappsDirOverride !== null
+      ? { targetSteamappsDirOverride: real.targetSteamappsDirOverride }
+      : {}),
+    ...(real.pollerSource !== null ? { pollerSource: real.pollerSource } : {})
+  })
 }
 
 /**
@@ -559,14 +673,8 @@ function handoffOf(w: FlowWorld): Record<string, unknown> | null {
   }
 }
 
-/** The op result: the InstallResult and, on the native route, the handoff. */
-function installOpResult(
-  result: InstallResult | Record<string, unknown>,
-  w: FlowWorld
-): Record<string, unknown> {
-  const handoff = handoffOf(w)
-  return { result, ...(handoff ? { handoff } : {}) }
-}
+/** Lets the fire-and-forget releases and pushes a run sent land in its step. */
+const settleSends = (): Promise<void> => new Promise((r) => setImmediate(r))
 
 /** Runs one native install of app 100 (or `input.appId`) through `installDepotDownload`. */
 async function stepInstall(
@@ -579,22 +687,73 @@ async function stepInstall(
     real.appId === APP_ID ? w.game : new SteamGame(real.appId, w.deps)
   const result = await withPlanTimers(p, {}, async () => {
     try {
-      return await installDepotDownload(game, real.installArgs, {
-        os: real.os,
-        ...(real.targetSteamappsDirOverride !== null
-          ? { targetSteamappsDirOverride: real.targetSteamappsDirOverride }
-          : {}),
-        ...(real.pollerSource !== null
-          ? { pollerSource: real.pollerSource }
-          : {})
-      })
+      return await callInstall(game, real)
     } catch (err) {
       return thrown(err)
     }
   })
-  // Let the fire-and-forget releases and pushes the run sent land in this step.
-  await new Promise((r) => setImmediate(r))
-  return recordStep(p, 'install', real, installOpResult(result, w))
+  await settleSends()
+  const handoff = handoffOf(w)
+  return recordStep(p, 'install', real, {
+    result,
+    ...(handoff ? { handoff } : {})
+  })
+}
+
+/**
+ * Two install calls on app 100 (Pitfall 4). `join`: the second starts while the first's job runs and
+ * joins it (T-23-12). `teardown`: the job stops the first run (`SteamGame.stop()`), then the second
+ * starts; it waits out the first's teardown and runs fresh (T-23-15). The job calls `startSecond`.
+ */
+async function stepConcurrent(
+  p: SteamInstallOracleProfile,
+  w: FlowWorld,
+  input: InstallInput,
+  second: 'during-job' | 'after-stop-during-job'
+): Promise<GoldenStep> {
+  const real = realInput(p, input)
+  const started: { run: Promise<InstallResult> | null } = { run: null }
+  w.second.start = () => {
+    started.run = callInstall(w.game, real)
+  }
+  const results = await withPlanTimers(p, {}, async () => {
+    const first = await callInstall(w.game, real)
+    if (!started.run) throw new Error('the second call never started')
+    return [first, await started.run]
+  })
+  await settleSends()
+  const handoff = handoffOf(w)
+  return recordStep(
+    p,
+    'installConcurrent',
+    { calls: [real, real], second },
+    { results, ...(handoff ? { handoff } : {}) }
+  )
+}
+
+/** The `steam://install` hand-off branch of `install()` (native install off). */
+async function stepHandoff(
+  p: SteamInstallOracleProfile,
+  w: FlowWorld,
+  input: { appId?: string; experimentalInstallApp: boolean }
+): Promise<GoldenStep> {
+  const appId = input.appId ?? APP_ID
+  const game = appId === APP_ID ? w.game : new SteamGame(appId, w.deps)
+  let result: unknown
+  try {
+    result = await steamInstall(game, {
+      platformToInstall: 'Mac'
+    } as InstallArgs)
+  } catch (err) {
+    result = thrown(err)
+  }
+  await settleSends()
+  return recordStep(
+    p,
+    'handoffInstall',
+    { appId, experimentalInstallApp: input.experimentalInstallApp },
+    { result }
+  )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -628,13 +787,304 @@ const installCase = (
   }
 })
 
+/** A two-call single-flight case. */
+const concurrentCase = (
+  id: string,
+  second: 'during-job' | 'after-stop-during-job',
+  opts: FlowOpts
+): OracleCase => ({
+  id,
+  tag: 'refresh-during-install',
+  run: async (p) => {
+    const w = flowWorld(p, opts)
+    const step = await stepConcurrent(p, w, MAC, second)
+    return { seed: w.seed, steps: [step] }
+  }
+})
+
+/** The metadata a mac-native, 64-bit app 100 carries (not bottle-eligible: the hand-off route). */
+const MAC_NATIVE_METADATA = {
+  platformsCaptured: true,
+  is_mac_native: true,
+  is_windows_native: true,
+  mac_arch: '64'
+}
+
+/** A hand-off route case: native install off, the experimental InstallApp setting as given. */
+const handoffCase = (
+  id: string,
+  input: { appId?: string; experimentalInstallApp: boolean },
+  opts: FlowOpts = {}
+): OracleCase => ({
+  id,
+  tag: 'mac-steam-managed',
+  run: async (p) => {
+    const w = flowWorld(p, {
+      ...opts,
+      prelude: true,
+      metadata: MAC_NATIVE_METADATA,
+      settings: {
+        enableSteamNativeInstall: false,
+        steamExperimentalInstallApp: input.experimentalInstallApp,
+        ...(opts.settings ?? {})
+      }
+    })
+    const step = await stepHandoff(p, w, input)
+    return { seed: w.seed, steps: [step] }
+  }
+})
+
 const MAC: InstallInput = { os: 'macos' }
+const WIN: InstallInput = { os: 'windows' }
+
+/** Stops the run from inside a scripted reply, after the in-flight entry is registered. */
+const stopThen =
+  (reply: unknown) =>
+  async (ctx: FlowCtx): Promise<unknown> => {
+    await Promise.resolve()
+    await ctx.stop()
+    return reply
+  }
+
+/** The bridge helper's last stdout line. */
+const helperLine = (value: Record<string, unknown>): unknown => ({
+  stdout: `${JSON.stringify(value)}\n`,
+  stderr: '',
+  code: 0
+})
+
+const HELPER_FILE = { [HELPER]: '#!/bin/sh\n# oracle stand-in, never run\n' }
+
+const REFUSALS = [
+  'shutting-down',
+  'not-signed-in',
+  'token-unreadable',
+  'token-absent',
+  'logon-rejected',
+  'client-not-ready'
+] as const
 
 const CASES: OracleCase[] = [
   // The tracer: client ready, lease, target from the seeded library and the anonymous PICS
   // installdir, installedAtStart false, the awaited markStarted, the plan, the job done, the clear,
   // and the handoff value the native route hands the adoption tail.
-  installCase('install_flow--native-ok-handoff', 'mac-steam-managed', MAC)
+  installCase('install_flow--native-ok-handoff', 'mac-steam-managed', MAC),
+
+  // --- the client-ready gate: a deferral is done + deferredToSetup with no lease; a reported error
+  // (the non-numeric appId, T-21-05) and an unusable reply stay errors
+
+  installCase('install_flow--gate-needs-install-deferred', 'none', MAC, {
+    clientReady: { ready: false, status: 'needs-install' }
+  }),
+  installCase('install_flow--gate-needs-launch-deferred', 'none', MAC, {
+    clientReady: { ready: false, status: 'needs-launch' }
+  }),
+  installCase(
+    'install_flow--gate-non-numeric-appid',
+    'none',
+    { ...MAC, appId: 'abc' },
+    {
+      clientReady: {
+        ready: false,
+        status: 'needs-install',
+        error: 'Invalid appId: "abc"'
+      }
+    }
+  ),
+  installCase('install_flow--gate-unusable-reply', 'none', MAC, {
+    clientReady: { ready: 'yes' }
+  }),
+
+  // --- each lease refusal word: the fixed not-signed-in copy, no target, no breadcrumb
+
+  ...REFUSALS.map((word) =>
+    installCase(
+      `install_flow--lease-refused-${word}`,
+      'refresh-during-install',
+      MAC,
+      { cm: appSpec({ acquireReplies: [{ ok: false, refusal: word }] }) }
+    )
+  ),
+
+  // --- single-flight (Pitfall 4): one job for a join, two for a teardown then restart
+
+  concurrentCase('install_flow--join-live-run', 'during-job', {
+    job: (job, ctx, n) => {
+      if (n === 1) ctx.startSecond()
+      return outcome(job.jobId, 'completed')
+    }
+  }),
+  concurrentCase(
+    'install_flow--teardown-then-restart',
+    'after-stop-during-job',
+    {
+      job: async (job, ctx, n) => {
+        if (n === 1) {
+          await ctx.stop()
+          ctx.startSecond()
+          return outcome(job.jobId, 'cancelled')
+        }
+        return outcome(job.jobId, 'completed')
+      }
+    }
+  ),
+
+  // --- aborts before the download (D-UAT-05): no breadcrumb, no job
+
+  installCase(
+    'install_flow--abort-during-client-gate',
+    'refresh-during-install',
+    MAC,
+    { clientReady: stopThen({ ready: true }) }
+  ),
+  installCase(
+    'install_flow--abort-during-target-resolve',
+    'refresh-during-install',
+    MAC,
+    { anonPics: stopThen(anonPics('Oracle Game')) }
+  ),
+
+  // --- the installdir: an unsafe PICS value is a classified security abort (T-37-01); none at all
+  // falls back to app_<id> and flags it
+
+  installCase(
+    'install_flow--unsafe-pics-installdir',
+    'refresh-during-install',
+    MAC,
+    { anonPics: anonPics('../../escape') }
+  ),
+  installCase(
+    'install_flow--installdir-fallback',
+    'refresh-during-install',
+    MAC,
+    {
+      anonPics: anonPics(null),
+      acquireOpen: { ok: false, refusal: 'not-signed-in' }
+    }
+  ),
+
+  // --- installedAtStart (the breadcrumb cancel-delete reads): a full install, and a manifest that
+  // does not parse (WR-07: counts as installed)
+
+  installCase('install_flow--installed-at-start', 'crash-boot-reconcile', MAC, {
+    files: { [ACF_PATH]: acf('4') }
+  }),
+  installCase(
+    'install_flow--installed-at-start-unparseable',
+    'crash-boot-reconcile',
+    MAC,
+    // Not VDF at all: no AppState block and an unbalanced brace (the steamfiles reader and the
+    // gamelib-steamfiles crate both answer exists, not parsed).
+    { files: { [ACF_PATH]: '}{ not an appmanifest\n' } }
+  ),
+
+  // --- the outcome: a cancel marks the entry incomplete (D-UAT-09); an error carries the
+  // classifier's copy and errorAction untouched
+
+  installCase(
+    'install_flow--cancel-marks-incomplete',
+    'crash-boot-reconcile',
+    MAC,
+    {
+      job: async (job, ctx) => {
+        await ctx.stop()
+        return outcome(job.jobId, 'cancelled')
+      }
+    }
+  ),
+  installCase('install_flow--error-classified', 'refresh-during-install', MAC, {
+    job: (job) =>
+      outcome(job.jobId, 'error', {
+        failures: [
+          {
+            file: 'bin/game',
+            kind: 'disk_full',
+            message: 'ENOSPC: no space left on device',
+            code: null,
+            eresult: null,
+            httpStatus: null,
+            scope: null,
+            msSinceProgress: null
+          } as RustOutcome['failures'][number]
+        ]
+      })
+  }),
+
+  // --- opt-in DLC (quick 261122-rgi): the digit-only chosen ids reach the plan
+
+  installCase(
+    'install_flow--opt-in-dlc-chosen',
+    'refresh-during-install',
+    { ...MAC, installArgs: { steamOptInDlc: ['500', 'x5'] } },
+    { cm: OPT_IN_SPEC() }
+  ),
+
+  // --- the bottle and bridge targets: the poll starts with its source, no handoff
+
+  installCase(
+    'install_flow--bottle-target',
+    'refresh-during-install',
+    {
+      ...WIN,
+      targetSteamappsDirOverride: (p) =>
+        getBottleSteamappsDir({ userHome: p.home }, 'GameLibSteam'),
+      pollerSource: 'bottle'
+    },
+    { cm: appSpec({}, 'windows') }
+  ),
+  installCase(
+    'install_flow--bridge-target',
+    'refresh-during-install',
+    {
+      ...WIN,
+      targetSteamappsDirOverride: (p) =>
+        getBottleSteamappsDir(
+          { userHome: p.home },
+          `GameLibSteamBridge-${APP_ID}`
+        ),
+      pollerSource: 'bridge'
+    },
+    { cm: appSpec({}, 'windows') }
+  ),
+
+  // --- the steam://install hand-off route (native install off)
+
+  handoffCase(
+    'install_flow--handoff-client-not-ready',
+    { experimentalInstallApp: false },
+    { clientReady: { ready: false, status: 'needs-launch' } }
+  ),
+  handoffCase('install_flow--handoff-open-and-poll', {
+    experimentalInstallApp: false
+  }),
+  handoffCase('install_flow--handoff-non-numeric-appid', {
+    appId: 'abc',
+    experimentalInstallApp: false
+  }),
+  handoffCase(
+    'install_flow--handoff-installapp-ok',
+    { experimentalInstallApp: true },
+    {
+      files: HELPER_FILE,
+      spawns: [helperLine({ result: 'ok', folderIndex: 0 })]
+    }
+  ),
+  handoffCase(
+    'install_flow--handoff-installapp-error',
+    { experimentalInstallApp: true },
+    {
+      files: HELPER_FILE,
+      spawns: [helperLine({ result: 'error', eAppUpdateError: 8 })]
+    }
+  ),
+  handoffCase(
+    'install_flow--handoff-installapp-unavailable',
+    { experimentalInstallApp: true },
+    {
+      files: HELPER_FILE,
+      spawns: [helperLine({ result: 'unavailable', reason: 'not-signed-in' })]
+    }
+  )
 ]
 
 // ---------------------------------------------------------------------------------------------
