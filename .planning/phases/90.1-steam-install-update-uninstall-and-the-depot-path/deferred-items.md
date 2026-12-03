@@ -82,3 +82,19 @@ Out-of-scope discoveries logged during execution (not fixed: they predate the pl
   generated contract. Rust calls the owner in-process now; retiring the channels is a contract change like 90.1-27's.
 - **`.dependency-cruiser.cjs`'s `no-depot-parent-back-edge` rule names a directory that no longer exists** (its
   synthetic test in `meta/__tests__/boundaryGates.test.ts` still passes). Harmless; drop it with the depot gates.
+
+## 90.1-27
+
+- **The four 90.1-26 sweep items above are reviewed and still open.** 90.1-27 retired only the four `depot_*` channels
+  its plan names. The four steamlib channels (`steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe`,
+  `steamlib_update_set_estimate`) are a contract change of the same shape, but they reach `steamlib_dispatch.rs`, the
+  `gamelib-steamlib` dispatch and its tests, `steamLibChannelParity`, `games.test.ts` and `SteamLibraryMirror.ts`, none of
+  them in this plan's files. `steamsvcEnsureClientReady` and its channel are mocked by `games.test.ts`,
+  `removeCopies.test.ts` and `macArchKnownFixRouting.test.ts` and scheduled in `steamServicesShimSchedule`. `getClient`
+  is re-scheduled to 97. The `no-depot-parent-back-edge` rule is unchanged. All four want one sweep plan before the
+  phase closes, or a 90.2 or 97 pickup.
+- **`steamInstallOracle/__tests__/harness.test.ts` still scripts `depot_job_run` as an arbitrary channel name**
+  (`'depot_job_run' as never`). It tests the harness, not the channel, and it is test source, which the port-complete
+  gate does not scan. Renaming it to a neutral name is optional tidying.
+- **The two Humble gates** (`humbleFixtureRedaction`, `humblePortComplete`) were the only failures in this plan's run over
+  `src/backend/__tests__`, `src/backend/sidecar` and `meta`, as in 90.1-22. `valveClient` was not in that run.
