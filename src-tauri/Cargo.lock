@@ -1748,6 +1748,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-info",
+ "gamelib-info-cli",
  "gamelib-store",
  "gamelib-testutil",
  "serde_json",
