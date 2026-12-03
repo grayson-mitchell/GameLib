@@ -9,6 +9,11 @@
 //!
 //! The other sites of the slice belong to the plans that port their groups: `findGameInfo` (3) and the
 //! known-fix seed (7, 8 mac_arch).
+//!
+//! A case or rule named in `write_sites/deltas.json` is a deliberate fix of a TS quirk (quick 261203-qap):
+//! its expectation is derived here from the recordings, never written by hand, and the recordings stay as
+//! the TypeScript wrote them. The recorder (`steamLibWriteSites.oracle.test.ts`) was deleted in 89-19, so no
+//! case is ever re-recorded: `deltas.json` is the record of each difference.
 
 mod common;
 
@@ -32,6 +37,13 @@ const SITES: [&str; 3] = [
     "markBridgeGameInstalled",
     "markBridgeGameUninstalled",
 ];
+
+/// The keys of `write_sites/deltas.json` this file's replays account for (quick 261203-qap).
+const DELTAS: [&str; 1] = [NO_ENTRY];
+
+/// Todo (b): every root confirmed absent and no entry. The TS sent `done` and an untitled
+/// `notify.uninstalled`; the owner sends the status alone.
+const NO_ENTRY: &str = "write_sites--poll-uninstall-native-no-entry";
 
 #[tokio::test]
 async fn golden_write_sites_install_group_cases_replay_entry_pushes_and_bytes() {
@@ -217,9 +229,32 @@ async fn golden_write_sites_uninstall_cases_replay_entry_pushes_notifications_an
             other => Some(other.clone()),
         };
         assert_eq!(owner.get(APP), want_after, "{id}: entry");
+        let recorded = golden_events(step);
+        let want_events = if id == NO_ENTRY {
+            // Quick 261203-qap, todo (b): the recorded untitled "Game Uninstalled" is not sent. The recording
+            // held exactly that one notification, so the delta cannot pass vacuously.
+            let shows: Vec<&Vec<Value>> = recorded
+                .iter()
+                .filter(|(c, _)| c == "notification:show")
+                .map(|(_, args)| args)
+                .collect();
+            assert_eq!(
+                shows,
+                [&vec![
+                    serde_json::json!({"title": "", "body": "notify.uninstalled"})
+                ]],
+                "{id}: the recording held one untitled uninstalled toast"
+            );
+            recorded
+                .into_iter()
+                .filter(|(c, _)| c != "notification:show")
+                .collect()
+        } else {
+            recorded
+        };
         assert_eq!(
             timeline.take(),
-            golden_events(step),
+            want_events,
             "{id}: pushes, status and notification in order"
         );
 
@@ -345,4 +380,30 @@ async fn a_confirmed_absent_bottle_clears_the_forced_windows_flag_and_nothing_el
         Some(&Json::Bool(true)),
         "only a bottle or bridge source clears it"
     );
+}
+
+#[test]
+fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
+    let want: std::collections::BTreeSet<String> = DELTAS.iter().map(|s| s.to_string()).collect();
+    assert_eq!(delta_ids("write_sites"), want);
+    let case_ids: std::collections::BTreeSet<String> = slice_cases("write_sites")
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let deltas = parse_file(&golden_dir("write_sites").join("deltas.json"));
+    for id in &want {
+        if id.starts_with("write_sites--") {
+            assert!(case_ids.contains(id), "{id}: a recorded case");
+        } else {
+            assert!(!case_ids.contains(id), "{id}: a rule, not a case id");
+        }
+        // Each names its reason in words: a delta without one is a difference nobody explained.
+        let reason = deltas.get(id).and_then(Json::as_str).unwrap_or_default();
+        assert!(reason.len() > 150, "{id}: a delta carries its reason");
+        assert!(reason.contains("261203-qap"), "{id}: names the quick task");
+        assert!(
+            !reason.contains("/Users/") && !reason.contains("C:\\Users"),
+            "{id}: no local path"
+        );
+    }
 }
