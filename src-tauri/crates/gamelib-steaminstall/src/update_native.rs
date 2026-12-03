@@ -69,7 +69,7 @@ fn text<'a>(fields: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
 
 /// `isAcfUpdatePending`: bit 2 (update required), a real target build, or a scheduled auto-update with
 /// bytes still to fetch.
-fn is_acf_update_pending(fields: &Map<String, Value>) -> bool {
+pub(crate) fn is_acf_update_pending(fields: &Map<String, Value>) -> bool {
     const STATE_FLAG_UPDATE_REQUIRED: i64 = 0x2;
     let flags = js::to_number(fields.get("stateFlags")) as i64;
     if flags & STATE_FLAG_UPDATE_REQUIRED != 0 {

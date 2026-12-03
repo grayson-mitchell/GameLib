@@ -104,6 +104,15 @@ impl InstallCm for ServicesInstallCm {
             .map(|grant| grant.lease_id)
     }
 
+    fn acquire_open_licensed(&self, reason: &str) -> Option<(u32, Option<Value>)> {
+        let svc = current()?;
+        let reason = reason.to_string();
+        asyncapi::call_blocking(async move { svc.policy.acquire_open(&reason).await })
+            .ok()
+            .flatten()
+            .map(|grant| (grant.lease_id, grant.licenses))
+    }
+
     fn release(&self, lease_id: u32) {
         let Some(svc) = current() else {
             return;

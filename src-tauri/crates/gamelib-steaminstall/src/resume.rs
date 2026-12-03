@@ -115,7 +115,7 @@ fn locate_downloading_target(
 
 /// `hostSteamDepotOsForResume`: the host OS in Steam's depot `oslist` vocabulary. A resume is native
 /// only, so never the bottle path's `windows` override.
-fn host_depot_os(platform: &str) -> &'static str {
+pub(crate) fn host_depot_os(platform: &str) -> &'static str {
     match platform {
         "darwin" => "macos",
         "linux" => "linux",

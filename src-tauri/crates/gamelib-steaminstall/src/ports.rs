@@ -52,6 +52,13 @@ pub trait InstallCm: Send + Sync + 'static {
     fn acquire(&self, reason: &str, app_name: Option<&str>) -> Acquired;
     /// `steamsvc_session_acquire_open`: a lease on the session already open, or `None`.
     fn acquire_open(&self, reason: &str) -> Option<u32>;
+    /// [`InstallCm::acquire_open`] with the licence list the open lease's grant carries (the TS
+    /// `acquireOpenAuthenticated` lease client's licences, which the opt-in DLC read's ownership
+    /// needs, 90.1-17). The same one `steamsvc_session_acquire_open` call. The default carries no
+    /// list (unknown, never "owns nothing"); the production port overrides it.
+    fn acquire_open_licensed(&self, reason: &str) -> Option<(u32, Option<Value>)> {
+        self.acquire_open(reason).map(|lease_id| (lease_id, None))
+    }
     /// `steamcm_session_release`, through the session policy.
     fn release(&self, lease_id: u32);
     /// `steamcm_licenses`.
