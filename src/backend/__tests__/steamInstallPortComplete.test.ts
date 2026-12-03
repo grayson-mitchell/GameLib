@@ -1,0 +1,368 @@
+/**
+ * Phase 90.1 deletion gate (SC2, SC4, D-22): Steam install, update, uninstall and the depot path live only in Rust
+ * (`crates/gamelib-steaminstall`, driven through `steaminstall_*` rustInvoke channels; depot jobs run in process there).
+ * Fails if a TS file 90.1 deleted comes back, if a deleted module is imported again or a forbidden symbol reappears in
+ * non-test source (comments stripped), if a retired depot job channel is registered again in the generated contract, or
+ * if a kept path (the crate, its golden manifests, the shim layer, the route shells, the scheduled stragglers) goes
+ * missing.
+ *
+ * The shape is `steamServicesPortComplete.test.ts`'s (Phase 90): DELETED, FORBIDDEN, KEPT, SELF, a scan floor and a
+ * planted empty walk that fails (82 D-05). The deleted-module imports are found by resolving each import, require,
+ * dynamic import and mock specifier against the importing file (relative, or the `src/` baseUrl), so a specifier
+ * spelled any way that reaches a deleted file convicts, and a same-named module elsewhere does not.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join, relative, resolve } from 'path'
+
+const ROOT = join(__dirname, '..', '..', '..')
+const STEAM = 'src/backend/storeManagers/steam'
+const CRATE = 'src-tauri/crates/gamelib-steaminstall'
+const GOLDEN = `${CRATE}/tests/fixtures/golden`
+
+/** The two directories 90.1-26 deleted whole: anything under them is deleted too. */
+const DELETED_DIRS = [`${STEAM}/depot`, `${STEAM}/depotRust`]
+
+/** Every production module 90.1 deleted by name (90.1-22, -24, -26), measured from the phase's deletion commits. */
+const DELETED_MODULES = [
+  // depot/ (90.1-26)
+  `${STEAM}/depot/appinfoOrder.ts`,
+  `${STEAM}/depot/betaBranch.ts`,
+  `${STEAM}/depot/contentServers.ts`,
+  `${STEAM}/depot/index.ts`,
+  `${STEAM}/depot/outcome.ts`,
+  `${STEAM}/depot/plan.ts`,
+  `${STEAM}/depot/planModel.ts`,
+  `${STEAM}/depot/select.ts`,
+  `${STEAM}/depot/sharedRedist.ts`,
+  // depotRust/ (90.1-26)
+  `${STEAM}/depotRust/errorMap.ts`,
+  `${STEAM}/depotRust/install.ts`,
+  `${STEAM}/depotRust/jobBuilder.ts`,
+  `${STEAM}/depotRust/jobRegistry.ts`,
+  `${STEAM}/depotRust/progress.ts`,
+  `${STEAM}/depotRust/progressBridge.ts`,
+  `${STEAM}/depotRust/retire.ts`,
+  `${STEAM}/depotRust/rustDepot.ts`,
+  `${STEAM}/depotRust/secondary.ts`,
+  `${STEAM}/depotRust/types.ts`,
+  `${STEAM}/depotRust/updateEstimate.ts`,
+  `${STEAM}/depotRust/verify.ts`,
+  // The install, update and uninstall flows (90.1-22, -24)
+  `${STEAM}/gameInstall.ts`,
+  `${STEAM}/gameInstallDepot.ts`,
+  `${STEAM}/gameUninstall.ts`,
+  `${STEAM}/removeAllCopies.ts`,
+  `${STEAM}/nativeDelete.ts`,
+  `${STEAM}/updateNative.ts`,
+  `${STEAM}/library/resume.ts`,
+  `${STEAM}/clientReadyReply.ts`,
+  // The 16 named files (90.1-26)
+  `${STEAM}/installLocation.ts`,
+  `${STEAM}/optInDlc.ts`,
+  `${STEAM}/steamInstallApp.ts`,
+  `${STEAM}/acfInstalldir.ts`,
+  `${STEAM}/acfInstalledDepots.ts`,
+  `${STEAM}/queueHeadRevalidation.ts`,
+  `${STEAM}/depotErrors.ts`,
+  `${STEAM}/depotDecodeErrors.ts`,
+  `${STEAM}/depotPaths.ts`,
+  `${STEAM}/updateDetection.ts`,
+  `${STEAM}/updateInfo.ts`,
+  `${STEAM}/updateLaunchPrompt.ts`,
+  `${STEAM}/updatePromptAck.ts`,
+  `${STEAM}/cancelDelete.ts`,
+  `${STEAM}/validateNative.ts`,
+  `${STEAM}/library/resumeBreadcrumbs.ts`,
+  // The Node half of the depot callback round trip (90.1-26)
+  'src/backend/sidecar/depotHostRegistration.ts'
+]
+
+/** The oracle world files that drove the deleted TS (90.1-26); the runners are retired, the goldens kept. */
+const DELETED_ORACLE_HELPERS = [
+  'src/backend/__tests__/oracle/oracleCommon.ts',
+  'src/backend/__tests__/oracle/steamInstallCm.ts',
+  'src/backend/__tests__/oracle/steamInstallFlowWorld.ts',
+  'src/backend/__tests__/oracle/steamInstallUpdateWorld.ts'
+]
+
+const DELETED = [...DELETED_DIRS, ...DELETED_MODULES, ...DELETED_ORACLE_HELPERS]
+
+/** The four rustInvoke channels 90.1-27 retired with the shell's depot job host. */
+const RETIRED_CHANNELS = [
+  'depot_finalize',
+  'depot_job_cancel',
+  'depot_job_run',
+  'depot_manifest_summary'
+]
+const RETIRED_CHANNEL_CONSTANTS = RETIRED_CHANNELS.map(
+  (c) => `RUST_${c.toUpperCase()}`
+)
+
+/** The three Node-side callback channels the shell's depot job host called (90.1-26 Node half, 90.1-27 shell half). */
+const RETIRED_CALLBACK_CHANNELS = [
+  'depotCdnToken',
+  'depotManifestRequestCode',
+  'depotJobEvent'
+]
+
+interface Forbidden {
+  name: string
+  re: RegExp
+}
+
+const quoted = (name: string): RegExp => new RegExp(`['"\`]${name}['"\`]`)
+
+const FORBIDDEN: readonly Forbidden[] = [
+  { name: 'ShellJobHost', re: /\bShellJobHost\b/ },
+  { name: 'registerDepotHostFlows', re: /\bregisterDepotHostFlows\b/ },
+  { name: 'createDepotJobRegistry', re: /\bcreateDepotJobRegistry\b/ },
+  ...RETIRED_CALLBACK_CHANNELS.map((c) => ({
+    name: `callback channel ${c}`,
+    re: new RegExp(`\\b${c}\\b`)
+  })),
+  {
+    name: 'a retired depot job channel constant',
+    re: new RegExp(`\\b(?:${RETIRED_CHANNEL_CONSTANTS.join('|')})\\b`)
+  },
+  ...RETIRED_CHANNELS.map((c) => ({
+    name: `retired channel literal ${c}`,
+    re: quoted(c)
+  }))
+]
+
+const KEPT = [
+  // The crate and every golden family's manifest (the Rust replays read them, D-14).
+  `${CRATE}/Cargo.toml`,
+  ...[
+    'bridge_job',
+    'errors',
+    'helper',
+    'install_flow',
+    'install_job',
+    'install_location',
+    'plan_build',
+    'plan_select',
+    'progress',
+    'redist',
+    'resume_cancel',
+    'uninstall',
+    'update_detect',
+    'update_estimate',
+    'update_native',
+    'validate'
+  ].map((family) => `${GOLDEN}/${family}/MANIFEST.json`),
+  // The depot crate stays for the CLI and the in-process host.
+  'src-tauri/crates/gamelib-depot/Cargo.toml',
+  // The shared-redist locks the install runtime still holds.
+  `${STEAM}/bridge/sharedRedistLocks.ts`,
+  // The shim layer over the steaminstall channels.
+  `${STEAM}/session/installShims.ts`,
+  `${STEAM}/session/installReplies.ts`,
+  `${STEAM}/session/installProgressFrames.ts`,
+  // The route shells (90.1-22, -24, -25).
+  `${STEAM}/installRouteShell.ts`,
+  `${STEAM}/installFlight.ts`,
+  `${STEAM}/uninstallRouteShell.ts`,
+  `${STEAM}/uninstallBridge.ts`,
+  `${STEAM}/uninstallBottle.ts`,
+  `${STEAM}/launchUpdateGate.ts`,
+  // The scheduled stragglers 90.1-26 kept for later phases.
+  `${STEAM}/safeSteamRemove.ts`,
+  `${STEAM}/setupDownloads.ts`,
+  `${STEAM}/installFormIpc.ts`,
+  `${STEAM}/autoUpdateAttempts.ts`,
+  `${STEAM}/updateBridge.ts`
+]
+
+// This file names every deleted path and forbidden symbol by design.
+const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
+
+/**
+ * Floor on files scanned (D-05): the walk read 1,343 files (1,262 non-test .ts/.tsx/.cjs/.js files under src and meta,
+ * and the shell's 81 .rs files) when measured at 90.1-27 (2026-12-04), rounded down to a hundred. Never lower.
+ */
+const SCANNED_FILES_FLOOR = 1300
+
+function walk(dir: string, out: string[]): void {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name === '__tests__') continue
+    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that
+    // lists the file and then reads it after the unlink died with ENOENT under full-suite load.
+    if (e.name.includes('.__probe__.')) continue
+    if (/\.test\.(ts|tsx)$/.test(e.name)) continue
+    const full = join(dir, e.name)
+    if (e.isDirectory()) walk(full, out)
+    else if (/\.(ts|tsx|cjs|js|rs)$/.test(e.name)) out.push(full)
+  }
+}
+
+/** Block comments, then whole-line `//` comments (Rust `///` and `//!` docs included). */
+const stripComments = (src: string): string =>
+  src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((l) => !/^\s*\/\//.test(l))
+    .join('\n')
+
+const SPECIFIER =
+  /(?:from\s*|require\(\s*|import\(\s*|mock\(\s*|import\s+)['"]([^'"]+)['"]/g
+
+const DELETED_FILES = new Set(DELETED_MODULES)
+
+/** The repo-relative deleted path a specifier reaches, or null. */
+function deletedTarget(spec: string, fromRel: string): string | null {
+  const base = spec.startsWith('.')
+    ? resolve(ROOT, dirname(fromRel), spec)
+    : join(ROOT, 'src', spec)
+  const rel = relative(ROOT, base)
+  for (const dir of DELETED_DIRS) {
+    if (rel === dir || rel.startsWith(`${dir}/`)) return rel
+  }
+  for (const candidate of [rel, `${rel}.ts`, `${rel}.tsx`, `${rel}/index.ts`]) {
+    if (DELETED_FILES.has(candidate)) return candidate
+  }
+  return null
+}
+
+const findHits = (src: string, rel: string): string[] => {
+  const code = stripComments(src)
+  const hits = FORBIDDEN.filter(({ re }) => re.test(code)).map(
+    ({ name }) => name
+  )
+  if (!rel.endsWith('.rs')) {
+    for (const m of code.matchAll(SPECIFIER)) {
+      const target = deletedTarget(m[1] ?? '', rel)
+      if (target) hits.push(`import of deleted ${target}`)
+    }
+  }
+  return hits
+}
+
+describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
+  const files: string[] = []
+  walk(join(ROOT, 'src'), files)
+  walk(join(ROOT, 'meta'), files)
+  walk(join(ROOT, 'src-tauri/src'), files)
+  const scanned = files.filter((f) => f !== SELF)
+
+  it.each(DELETED)('%s stays deleted', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(false)
+  })
+
+  it('no deleted module is imported and no forbidden symbol remains in non-test source (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of scanned) {
+      const rel = relative(ROOT, f)
+      for (const needle of findHits(readFileSync(f, 'utf8'), rel))
+        hits.push(`${rel}: ${needle}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('the scan can fail: a forbidden symbol or deleted import in code is caught, the same in a comment is not', () => {
+    const at = `${STEAM}/a.ts`
+    expect(
+      findHits('pub(crate) struct ShellJobHost {}', 'src-tauri/src/x.rs')
+    ).toContain('ShellJobHost')
+    expect(
+      findHits(
+        "import { RUST_DEPOT_JOB_RUN } from 'common/types/sidecarTransport'",
+        'src/backend/a.ts'
+      )
+    ).toContain('a retired depot job channel constant')
+    expect(
+      findHits(
+        "rust.requestRustInvoke('depot_job_run', [])",
+        'src/backend/a.ts'
+      )
+    ).toContain('retired channel literal depot_job_run')
+    expect(findHits("send('depotJobEvent', ev)", 'src/backend/a.ts')).toContain(
+      'callback channel depotJobEvent'
+    )
+    // Imports resolve against the importing file: relative, deep, baseUrl and mock specifiers all convict.
+    expect(findHits("import { plan } from './depot/plan'", at)).toContain(
+      `import of deleted ${STEAM}/depot/plan`
+    )
+    expect(findHits("import x from '../steam/updateDetection'", at)).toContain(
+      `import of deleted ${STEAM}/updateDetection.ts`
+    )
+    expect(
+      findHits(
+        "jest.mock('backend/storeManagers/steam/depotRust/install')",
+        'src/backend/x.ts'
+      )
+    ).toContain(`import of deleted ${STEAM}/depotRust/install`)
+    expect(
+      findHits("import { r } from './depot'", at).some((h) =>
+        h.startsWith('import of deleted')
+      )
+    ).toBe(true)
+    // A same-named module somewhere else is not the deleted one.
+    expect(
+      findHits("import x from './updateDetection'", 'src/backend/other/a.ts')
+    ).toEqual([])
+    expect(
+      findHits(
+        '// ShellJobHost and depot_job_run were retired in 90.1-27\n/* registerDepotHostFlows */\n/// RUST_DEPOT_JOB_RUN',
+        'src/backend/a.ts'
+      )
+    ).toEqual([])
+  })
+
+  it.each(KEPT)('%s is kept', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(true)
+  })
+
+  it('sixteen golden families carry a MANIFEST.json, and every family directory on disk is one of them', () => {
+    const manifests = KEPT.filter((p) => p.endsWith('/MANIFEST.json'))
+    expect(manifests).toHaveLength(16)
+    const onDisk = readdirSync(join(ROOT, GOLDEN), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `${GOLDEN}/${e.name}/MANIFEST.json`)
+      .sort()
+    expect(onDisk).toEqual([...manifests].sort())
+  })
+
+  it('the generated contract names no retired depot job channel (90 P-11: proven from the contract)', () => {
+    const contract = readFileSync(
+      join(ROOT, 'src-tauri/src/ipc_contract.rs'),
+      'utf8'
+    )
+    for (const c of RETIRED_CHANNELS) expect(contract).not.toContain(c)
+    expect(contract).not.toMatch(
+      /\bDepot(JobRun|JobCancel|Finalize|ManifestSummary)\b/
+    )
+    // Anti-vacuity: the file is the contract, with the kept steaminstall channels in it.
+    expect(contract).toContain('"steaminstall_install"')
+    expect(contract).toContain('"steam_api_pin_resolve"')
+  })
+
+  it('anti-vacuity: the walk scanned a real tree, the shell included', () => {
+    assertAtOrAboveFloor(
+      'steamInstallPortComplete files',
+      scanned.length,
+      SCANNED_FILES_FLOOR
+    )
+    expect(scanned.some((f) => f.endsWith('depot_dispatch.rs'))).toBe(true)
+  })
+
+  it('empty-input (D-05): an empty directory walks no files and fails the scan floor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steam-install-port-complete-'))
+    try {
+      const found: string[] = []
+      walk(dir, found)
+      expect(found).toHaveLength(0)
+      expect(() =>
+        assertAtOrAboveFloor(
+          'steamInstallPortComplete files',
+          found.length,
+          SCANNED_FILES_FLOOR
+        )
+      ).toThrow(/steamInstallPortComplete files/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

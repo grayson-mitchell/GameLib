@@ -68,7 +68,13 @@ const DELETED = [
   // 90.1-26 (D-08): the rest of the TS depot orchestration; selection, appinfo ordering,
   // content-server discovery and the job driver are Rust's (gamelib-steaminstall).
   `${STEAM}/depot`,
-  `${STEAM}/depotRust`
+  `${STEAM}/depotRust`,
+  // 2026-12-04 (Phase 90.1, 90.1-26/27): the three files this gate KEPT until 90.1 are named here
+  // too, moved from KEPT: selection, appinfo ordering and content-server discovery run in
+  // gamelib-steaminstall, and steamInstallPortComplete.test.ts pins the rest of 90.1's deletions.
+  `${STEAM}/depot/select.ts`,
+  `${STEAM}/depot/appinfoOrder.ts`,
+  `${STEAM}/depot/contentServers.ts`
 ]
 
 const FORBIDDEN = [
