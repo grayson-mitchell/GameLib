@@ -307,16 +307,35 @@ impl Flows {
         self.remove_if_terminal(id);
     }
 
-    /// Remove every live flow of `kind` (a new attempt replaces it, userSignIn.ts parity). An
-    /// ended flow is kept: an unread `done` is a completed sign-in, and it expires on its own.
-    pub(crate) fn replace_live(m: &mut HashMap<String, FlowState>, kind: FlowKind) {
-        let stale: Vec<String> = m
+    /// The ids of the live (not ended) flows of `kind`, in one lock hold. A start takes this before its first
+    /// Web API call and hands it to [`Flows::replace_live`] at its insert.
+    pub(crate) fn live_ids(&self, kind: FlowKind) -> Vec<String> {
+        self.lock()
             .iter()
             .filter(|(_, f)| f.kind == kind && !is_terminal(&f.status))
             .map(|(k, _)| k.clone())
-            .collect();
-        for k in stale {
-            if let Some(f) = m.remove(&k) {
+            .collect()
+    }
+
+    /// Remove the flows of `kind` that were live when a start began (`previous`, from [`Flows::live_ids`]) and are
+    /// still live: a new attempt replaces them (userSignIn.ts parity for one start after another). A flow inserted
+    /// while the start was in flight came from a start made later, so it is kept: an older start whose reply lands
+    /// late cannot drop the newer attempt's flow (quick 261203-nwv). The older start's own flow is its caller's to
+    /// cancel; steamsvc `SignIn` does it by id. An ended flow is kept, as before: an unread `done` is a completed
+    /// sign-in, and it expires on its own.
+    pub(crate) fn replace_live(
+        m: &mut HashMap<String, FlowState>,
+        kind: FlowKind,
+        previous: &[String],
+    ) {
+        for k in previous {
+            let replace = m
+                .get(k)
+                .is_some_and(|f| f.kind == kind && !is_terminal(&f.status));
+            if !replace {
+                continue;
+            }
+            if let Some(f) = m.remove(k) {
                 if let Some(h) = f.handle {
                     h.abort();
                 }
@@ -379,10 +398,12 @@ fn device_details() -> CAuthentication_DeviceDetails {
 }
 
 impl WebAuth {
-    /// Start a QR sign-in. Cancels any live QR flow first, then polls inside the crate runtime.
+    /// Start a QR sign-in. Replaces the QR flows that were live when it began (not one a later start inserted
+    /// while this one was in flight), then polls inside the crate runtime.
     ///
     /// D-08: no guard data or machine token is read or written.
     pub async fn qr_start(&self) -> Result<QrStarted, WebAuthError> {
+        let previous = self.flows.live_ids(FlowKind::Qr);
         let begin: CAuthentication_BeginAuthSessionViaQR_Response = self
             .call(
                 HttpMethod::Post,
@@ -405,8 +426,9 @@ impl WebAuth {
         let id = self.flows.new_id();
         let deadline = Instant::now() + self.timing.flow_timeout;
         let mut m = self.flows.lock();
-        // userSignIn.ts parity: a new QR flow replaces the previous one.
-        Flows::replace_live(&mut m, FlowKind::Qr);
+        // userSignIn.ts parity: a new QR flow replaces the ones that were live when this start began. One a later
+        // start inserted meanwhile is kept (quick 261203-nwv).
+        Flows::replace_live(&mut m, FlowKind::Qr, &previous);
         let me = self.clone();
         let task_id = id.clone();
         let url = challenge_url.clone();

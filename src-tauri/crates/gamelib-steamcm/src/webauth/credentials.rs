@@ -121,6 +121,7 @@ impl WebAuth {
         account_name: &str,
         password: String,
     ) -> Result<CredStarted, WebAuthError> {
+        let previous = self.flows.live_ids(FlowKind::Credentials);
         let key: CAuthentication_GetPasswordRSAPublicKey_Response = self
             .call(
                 HttpMethod::Get,
@@ -187,8 +188,9 @@ impl WebAuth {
         let deadline = Instant::now() + self.timing.credentials_timeout;
 
         let mut m = self.flows.lock();
-        // userSignIn.ts parity: a new credentials attempt replaces the previous one.
-        Flows::replace_live(&mut m, FlowKind::Credentials);
+        // userSignIn.ts parity: a new credentials attempt replaces the ones that were live when this start began.
+        // One a later start inserted meanwhile is kept (quick 261203-nwv).
+        Flows::replace_live(&mut m, FlowKind::Credentials, &previous);
         let me = self.clone();
         let task_id = id.clone();
         let handle = tokio::spawn(async move {
