@@ -529,6 +529,138 @@ pub(crate) fn rpc_steaminstall_install(args: &[Value]) -> Result<Value, String> 
     run_op("steaminstall_install", args)
 }
 
+/// `steaminstall_handoff`: the setting-OFF hand-off to Steam (bounded by its own poll).
+pub(crate) fn rpc_steaminstall_handoff(args: &[Value]) -> Result<Value, String> {
+    SteaminstallHandoffArgs::from_args(args)?;
+    run_op("steaminstall_handoff", args)
+}
+
+/// `steaminstall_cancel`: cancels the app's install run and its cancellable ops.
+pub(crate) fn rpc_steaminstall_cancel(args: &[Value]) -> Result<Value, String> {
+    SteaminstallCancelArgs::from_args(args)?;
+    run_op("steaminstall_cancel", args)
+}
+
+/// `steaminstall_resume`: resumes an interrupted native install (runs a depot verify job).
+pub(crate) fn rpc_steaminstall_resume(args: &[Value]) -> Result<Value, String> {
+    SteaminstallResumeArgs::from_args(args)?;
+    run_op("steaminstall_resume", args)
+}
+
+/// `steaminstall_delete_cancelled`: deletes the partial install a cancelled download left.
+pub(crate) fn rpc_steaminstall_delete_cancelled(args: &[Value]) -> Result<Value, String> {
+    SteaminstallDeleteCancelledArgs::from_args(args)?;
+    run_op("steaminstall_delete_cancelled", args)
+}
+
+/// `steaminstall_queue_head_installed`: whether the queue head is already a current full install.
+pub(crate) fn rpc_steaminstall_queue_head_installed(args: &[Value]) -> Result<Value, String> {
+    SteaminstallQueueHeadInstalledArgs::from_args(args)?;
+    run_op("steaminstall_queue_head_installed", args)
+}
+
+/// `steaminstall_detect_updates`: one update-detection pass.
+pub(crate) fn rpc_steaminstall_detect_updates(args: &[Value]) -> Result<Value, String> {
+    SteaminstallDetectUpdatesArgs::from_args(args)?;
+    run_op("steaminstall_detect_updates", args)
+}
+
+/// `steaminstall_update_native`: updates a Steam-registered game through the native client.
+pub(crate) fn rpc_steaminstall_update_native(args: &[Value]) -> Result<Value, String> {
+    SteaminstallUpdateNativeArgs::from_args(args)?;
+    run_op("steaminstall_update_native", args)
+}
+
+/// `steaminstall_update_prompt_plan`: the pre-launch update prompt's decision.
+pub(crate) fn rpc_steaminstall_update_prompt_plan(args: &[Value]) -> Result<Value, String> {
+    SteaminstallUpdatePromptPlanArgs::from_args(args)?;
+    run_op("steaminstall_update_prompt_plan", args)
+}
+
+/// `steaminstall_update_prompt_answer`: records the prompt's answer.
+pub(crate) fn rpc_steaminstall_update_prompt_answer(args: &[Value]) -> Result<Value, String> {
+    SteaminstallUpdatePromptAnswerArgs::from_args(args)?;
+    run_op("steaminstall_update_prompt_answer", args)
+}
+
+/// `steaminstall_uninstall_native`: one native-root uninstall.
+pub(crate) fn rpc_steaminstall_uninstall_native(args: &[Value]) -> Result<Value, String> {
+    SteaminstallUninstallNativeArgs::from_args(args)?;
+    run_op("steaminstall_uninstall_native", args)
+}
+
+/// `steaminstall_validate`: verifies a Steam-registered game through Steam.
+pub(crate) fn rpc_steaminstall_validate(args: &[Value]) -> Result<Value, String> {
+    SteaminstallValidateArgs::from_args(args)?;
+    run_op("steaminstall_validate", args)
+}
+
+/// `steaminstall_helper_request`: one InstallApp or MoveApp request through the bundled helper.
+pub(crate) fn rpc_steaminstall_helper_request(args: &[Value]) -> Result<Value, String> {
+    SteaminstallHelperRequestArgs::from_args(args)?;
+    run_op("steaminstall_helper_request", args)
+}
+
+/// `steaminstall_library_targets`: the registered Steam libraries.
+pub(crate) fn rpc_steaminstall_library_targets(args: &[Value]) -> Result<Value, String> {
+    SteaminstallLibraryTargetsArgs::from_args(args)?;
+    run_op("steaminstall_library_targets", args)
+}
+
+/// `steaminstall_read_acf_installdir`: an app's ACF installdir.
+pub(crate) fn rpc_steaminstall_read_acf_installdir(args: &[Value]) -> Result<Value, String> {
+    SteaminstallReadAcfInstalldirArgs::from_args(args)?;
+    run_op("steaminstall_read_acf_installdir", args)
+}
+
+/// `steaminstall_read_acf_installed_depots`: an app's ACF buildid and installed depots.
+pub(crate) fn rpc_steaminstall_read_acf_installed_depots(args: &[Value]) -> Result<Value, String> {
+    SteaminstallReadAcfInstalledDepotsArgs::from_args(args)?;
+    run_op("steaminstall_read_acf_installed_depots", args)
+}
+
+/// `steaminstall_download_depots`: the bridge install or update of one app's depots.
+pub(crate) fn rpc_steaminstall_download_depots(args: &[Value]) -> Result<Value, String> {
+    SteaminstallDownloadDepotsArgs::from_args(args)?;
+    run_op("steaminstall_download_depots", args)
+}
+
+/// `steaminstall_verify`: bridge Verify of one installed app.
+pub(crate) fn rpc_steaminstall_verify(args: &[Value]) -> Result<Value, String> {
+    SteaminstallVerifyArgs::from_args(args)?;
+    run_op("steaminstall_verify", args)
+}
+
+/// `steaminstall_select_files`: downloads selected depot files (the original-DLL restore).
+pub(crate) fn rpc_steaminstall_select_files(args: &[Value]) -> Result<Value, String> {
+    SteaminstallSelectFilesArgs::from_args(args)?;
+    run_op("steaminstall_select_files", args)
+}
+
+/// `steaminstall_prescreen`: the bridge's steam_api prescreen.
+pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String> {
+    SteaminstallPrescreenArgs::from_args(args)?;
+    run_op("steaminstall_prescreen", args)
+}
+
+/// `steaminstall_shared_redist`: downloads the shared redistributables a game declares.
+pub(crate) fn rpc_steaminstall_shared_redist(args: &[Value]) -> Result<Value, String> {
+    SteaminstallSharedRedistArgs::from_args(args)?;
+    run_op("steaminstall_shared_redist", args)
+}
+
+/// `steaminstall_estimate_update`: a bridge update's download estimate.
+pub(crate) fn rpc_steaminstall_estimate_update(args: &[Value]) -> Result<Value, String> {
+    SteaminstallEstimateUpdateArgs::from_args(args)?;
+    run_op("steaminstall_estimate_update", args)
+}
+
+/// `steaminstall_bridge_update_context`: where a bridge install lives and what it has installed.
+pub(crate) fn rpc_steaminstall_bridge_update_context(args: &[Value]) -> Result<Value, String> {
+    SteaminstallBridgeUpdateContextArgs::from_args(args)?;
+    run_op("steaminstall_bridge_update_context", args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -936,5 +1068,361 @@ mod tests {
             ..base
         });
         assert!(failed == HelperOutput::default());
+    }
+
+    /// One handler.
+    type Rpc = fn(&[Value]) -> Result<Value, String>;
+
+    fn depot_opts() -> Value {
+        json!({ "os": "windows", "targetSteamappsDir": "/b/steamapps", "installdir": "Game" })
+    }
+
+    /// Every channel's handler with a payload its generated Args accept.
+    fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
+        let app = || vec![json!({ "appId": "70" })];
+        let acf = || vec![json!({ "steamappsDir": "/s/steamapps", "appId": "70" })];
+        vec![
+            (
+                "steaminstall_bridge_update_context",
+                rpc_steaminstall_bridge_update_context,
+                app(),
+            ),
+            ("steaminstall_cancel", rpc_steaminstall_cancel, app()),
+            (
+                "steaminstall_delete_cancelled",
+                rpc_steaminstall_delete_cancelled,
+                vec![json!({ "appId": "70", "knownInstalls": null, "protectedRoots": [] })],
+            ),
+            (
+                "steaminstall_detect_updates",
+                rpc_steaminstall_detect_updates,
+                vec![json!({})],
+            ),
+            (
+                "steaminstall_download_depots",
+                rpc_steaminstall_download_depots,
+                vec![json!({ "appId": "70", "opts": depot_opts() })],
+            ),
+            (
+                "steaminstall_estimate_update",
+                rpc_steaminstall_estimate_update,
+                app(),
+            ),
+            ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
+            (
+                "steaminstall_helper_request",
+                rpc_steaminstall_helper_request,
+                vec![json!({ "kind": "install", "appId": "70" })],
+            ),
+            (
+                "steaminstall_install",
+                rpc_steaminstall_install,
+                vec![json!({ "appId": "70", "os": "macos" })],
+            ),
+            (
+                "steaminstall_library_targets",
+                rpc_steaminstall_library_targets,
+                vec![],
+            ),
+            (
+                "steaminstall_prescreen",
+                rpc_steaminstall_prescreen,
+                vec![json!({ "appId": "70", "opts": depot_opts() })],
+            ),
+            (
+                "steaminstall_queue_head_installed",
+                rpc_steaminstall_queue_head_installed,
+                vec![json!({ "appId": "70", "params": { "path": "/x" } })],
+            ),
+            (
+                "steaminstall_read_acf_installdir",
+                rpc_steaminstall_read_acf_installdir,
+                acf(),
+            ),
+            (
+                "steaminstall_read_acf_installed_depots",
+                rpc_steaminstall_read_acf_installed_depots,
+                acf(),
+            ),
+            ("steaminstall_resume", rpc_steaminstall_resume, app()),
+            (
+                "steaminstall_select_files",
+                rpc_steaminstall_select_files,
+                vec![json!({ "appId": "70", "opts": depot_opts(), "selectPaths": ["bin/a.dll"] })],
+            ),
+            (
+                "steaminstall_shared_redist",
+                rpc_steaminstall_shared_redist,
+                vec![json!({ "gameAppId": "70", "cacheSteamappsDir": "/c/steamapps" })],
+            ),
+            (
+                "steaminstall_uninstall_native",
+                rpc_steaminstall_uninstall_native,
+                vec![json!({ "appId": "70", "mode": "direct", "roots": { "steamRoot": "/s" } })],
+            ),
+            (
+                "steaminstall_update_native",
+                rpc_steaminstall_update_native,
+                app(),
+            ),
+            (
+                "steaminstall_update_prompt_answer",
+                rpc_steaminstall_update_prompt_answer,
+                vec![json!({ "appId": "70", "targetBuild": "12", "answer": "play-anyway" })],
+            ),
+            (
+                "steaminstall_update_prompt_plan",
+                rpc_steaminstall_update_prompt_plan,
+                vec![json!({
+                    "appId": "70",
+                    "inFlight": false,
+                    "queuedUpdate": false,
+                    "queueRunning": false,
+                })],
+            ),
+            ("steaminstall_validate", rpc_steaminstall_validate, app()),
+            (
+                "steaminstall_verify",
+                rpc_steaminstall_verify,
+                vec![json!({ "appId": "70", "opts": depot_opts(), "installed": { "depots": [] } })],
+            ),
+        ]
+    }
+
+    #[test]
+    fn steaminstall_dispatch_ops_equal_the_generated_and_the_ts_channels() {
+        let mut generated: Vec<&str> = RustInvokeChannel::ALL
+            .iter()
+            .map(|c| c.as_str())
+            .filter(|name| name.starts_with("steaminstall_"))
+            .collect();
+        generated.sort_unstable();
+        assert_eq!(generated, gamelib_steaminstall::ops::OPS);
+        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 23);
+        // The TS constants, read from the source (`sanitize_installdir` is not a channel: the TS keeps a pure twin).
+        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
+        let mut declared: Vec<&str> = ts
+            .split('\'')
+            .filter(|word| {
+                word.starts_with("steaminstall_")
+                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            })
+            .collect();
+        declared.sort_unstable();
+        declared.dedup();
+        assert_eq!(declared, gamelib_steaminstall::ops::OPS);
+        let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(names, gamelib_steaminstall::ops::OPS);
+    }
+
+    #[test]
+    fn steaminstall_dispatch_every_channel_answers_not_ready_before_the_boot() {
+        let _turn = turn();
+        for (name, rpc, args) in every_channel() {
+            assert_eq!(
+                rpc(&args),
+                Err(gamelib_steaminstall::ops::NOT_READY.to_string()),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn steaminstall_dispatch_routes_each_op_through_the_strict_crate_decode() {
+        let _turn = turn();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(fixed_env()));
+        let bad = |name: &str| Err(format!("{name}:bad-args"));
+        on_plain_thread(move || {
+            // Answers that need no port: the crate's own words, passed through unchanged.
+            assert_eq!(
+                rpc_steaminstall_update_prompt_answer(&[json!({
+                    "appId": "70",
+                    "targetBuild": "12",
+                    "answer": "play-anyway",
+                })]),
+                Ok(json!({ "kind": "launch" }))
+            );
+            assert_eq!(
+                rpc_steaminstall_bridge_update_context(&[json!({ "appId": "70" })]),
+                Ok(json!({ "error": "No bridge install found" }))
+            );
+            assert_eq!(
+                rpc_steaminstall_read_acf_installdir(&[json!({
+                    "steamappsDir": "/nonexistent-home/steamapps",
+                    "appId": "70",
+                })]),
+                Ok(Value::Null)
+            );
+            assert_eq!(
+                rpc_steaminstall_cancel(&[json!({ "appId": "70" })]),
+                Ok(json!(false))
+            );
+            // What the generated Args let through and the crate refuses.
+            assert_eq!(
+                rpc_steaminstall_read_acf_installdir(&[json!({
+                    "steamappsDir": "relative/steamapps",
+                    "appId": "70",
+                })]),
+                bad("steaminstall_read_acf_installdir")
+            );
+            assert_eq!(
+                rpc_steaminstall_helper_request(&[json!({
+                    "kind": "install",
+                    "appId": "70",
+                    "wait": true,
+                })]),
+                bad("steaminstall_helper_request")
+            );
+            assert_eq!(
+                rpc_steaminstall_helper_request(&[json!({ "kind": "move", "appId": "70" })]),
+                bad("steaminstall_helper_request")
+            );
+            let mut opts = depot_opts();
+            opts["extra"] = json!(1);
+            assert_eq!(
+                rpc_steaminstall_download_depots(&[json!({ "appId": "70", "opts": opts })]),
+                bad("steaminstall_download_depots")
+            );
+            assert_eq!(
+                rpc_steaminstall_uninstall_native(&[json!({
+                    "appId": "70",
+                    "mode": "direct",
+                    "roots": { "steamRoot": "/s", "extra": "/x" },
+                })]),
+                bad("steaminstall_uninstall_native")
+            );
+            assert_eq!(
+                rpc_steaminstall_verify(&[json!({
+                    "appId": "70",
+                    "opts": depot_opts(),
+                    "installed": { "depots": [{ "depotId": "1", "manifest": "2", "key": "x" }] },
+                })]),
+                bad("steaminstall_verify")
+            );
+            assert_eq!(
+                rpc_steaminstall_shared_redist(&[json!({
+                    "gameAppId": "70",
+                    "cacheSteamappsDir": "/c",
+                    "extra": 1,
+                })]),
+                bad("steaminstall_shared_redist")
+            );
+            assert_eq!(
+                rpc_steaminstall_library_targets(&[json!({})]),
+                bad("steaminstall_library_targets")
+            );
+            assert_eq!(
+                rpc_steaminstall_detect_updates(&[json!({ "force": true, "extra": 1 })]),
+                bad("steaminstall_detect_updates")
+            );
+        });
+    }
+
+    #[test]
+    fn steaminstall_dispatch_path_bearing_args_redact_their_paths_in_debug() {
+        let secret = "/secret/path";
+        let opts = json!({
+            "os": "windows",
+            "targetSteamappsDir": secret,
+            "installdir": "Game",
+            "defaultSteamPath": secret,
+        });
+        let shown: Vec<String> = vec![
+            format!(
+                "{:?}",
+                SteaminstallHandoffArgs::from_args(&[json!({ "appId": "70", "path": secret })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallDeleteCancelledArgs::from_args(&[json!({
+                    "appId": "70",
+                    "knownInstalls": [{ "key": "gog:1", "path": secret }],
+                    "protectedRoots": [secret],
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallQueueHeadInstalledArgs::from_args(&[json!({
+                    "appId": "70",
+                    "params": { "path": secret },
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallUninstallNativeArgs::from_args(&[json!({
+                    "appId": "70",
+                    "mode": "gamelib",
+                    "roots": {
+                        "steamRoot": secret,
+                        "bottleSteamappsRoot": secret,
+                        "bridgeSteamappsRoot": secret,
+                    },
+                    "knownInstalls": [{ "key": "gog:1", "path": secret }],
+                    "protectedRoots": [secret],
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallHelperRequestArgs::from_args(&[json!({
+                    "kind": "move",
+                    "appId": "70",
+                    "libraryPath": secret,
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallReadAcfInstalldirArgs::from_args(&[json!({
+                    "steamappsDir": secret,
+                    "appId": "70",
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallReadAcfInstalledDepotsArgs::from_args(&[json!({
+                    "steamappsDir": secret,
+                    "appId": "70",
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallDownloadDepotsArgs::from_args(&[
+                    json!({ "appId": "70", "opts": opts })
+                ])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallVerifyArgs::from_args(&[json!({
+                    "appId": "70",
+                    "opts": opts,
+                    "installed": { "depots": [] },
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallSelectFilesArgs::from_args(&[json!({
+                    "appId": "70",
+                    "opts": opts,
+                    "selectPaths": [secret],
+                })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallPrescreenArgs::from_args(&[json!({ "appId": "70", "opts": opts })])
+            ),
+            format!(
+                "{:?}",
+                SteaminstallSharedRedistArgs::from_args(&[json!({
+                    "gameAppId": "70",
+                    "cacheSteamappsDir": secret,
+                })])
+            ),
+        ];
+        for line in shown {
+            assert!(line.starts_with("Ok("), "{line}");
+            assert!(!line.contains(secret), "{line}");
+            assert!(line.contains("<redacted>"), "{line}");
+        }
     }
 }

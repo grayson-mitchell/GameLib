@@ -84,7 +84,29 @@ import {
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_DELETE_CANCELLED,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_LIBRARY_TARGETS,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_VERIFY,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
@@ -328,9 +350,64 @@ const steaminstallOptPath = steamsvcText(STEAMINSTALL_PATH_MAX)
   .meta({ 'x-secret': true })
 // The TS `InstallArgs` the queue sends, passed through whole (the crate reads `path` and `steamOptInDlc`): opaque here and
 // in the generated Args, bounded by the crate. It can hold a path, so it is `x-secret` too.
-const steaminstallInstallArgs = z
-  .record(z.string(), z.unknown())
-  .meta({ title: 'installArgs', 'x-rust-value': true, 'x-secret': true })
+const steaminstallOpaque = (title: string) =>
+  z
+    .record(z.string(), z.unknown())
+    .meta({ title, 'x-rust-value': true, 'x-secret': true })
+const steaminstallInstallArgs = steaminstallOpaque('installArgs')
+const STEAMINSTALL_LIST_MAX = 20000
+// A build, depot, manifest or DLC id: bounded text (the crate checks the digits).
+const steaminstallId = steamsvcText(64)
+const steaminstallIds = z
+  .array(steaminstallId)
+  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many ids')
+const steaminstallAppArg = z.tuple([
+  z.object({ appId: steaminstallAppId }).strict()
+])
+const steaminstallAcfArg = z.tuple([
+  z
+    .object({ steamappsDir: steaminstallPath, appId: steaminstallAppId })
+    .strict()
+])
+// The protected roots a removal refuses to touch: every one a path, so the whole list is `x-secret`.
+const steaminstallPaths = z
+  .array(steamsvcText(STEAMINSTALL_PATH_MAX))
+  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many paths')
+  .optional()
+  .meta({ 'x-secret': true })
+// Every store's installed games, as `collectKnownInstalls` gives them (`key` is `<runner>:<appName>`, an install's
+// identity, not a secret). `null` is "could not be read", which the safety check refuses.
+const steaminstallKnownInstalls = z
+  .array(
+    z
+      .object({
+        key: steamsvcText(1024),
+        path: steaminstallPath,
+        title: steamsvcText(1024).nullish()
+      })
+      .strict()
+  )
+  .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many installs')
+  .nullish()
+// `DownloadSteamDepotsOpts` as the bridge passes it (`BridgeDepotOpts`). `oldGidByDepot` is `[depotId, gid]` pairs in ACF
+// order, which the generator cannot type, so it is an opaque value the crate decodes.
+const steaminstallDepotOpts = z
+  .object({
+    os: z.enum(['macos', 'windows', 'linux']),
+    language: steamsvcText(1024).nullish(),
+    branch: steamsvcText(1024).nullish(),
+    targetSteamappsDir: steaminstallPath,
+    installdir: steamsvcText(1024),
+    defaultSteamPath: steaminstallOptPath,
+    sessionReason: steamsvcReason.nullish(),
+    oldGidByDepot: z
+      .array(z.tuple([steaminstallId, steaminstallId]))
+      .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many depots')
+      .nullish()
+      .meta({ title: 'oldGidByDepot', 'x-rust-value': true }),
+    chosenOptInDlc: steaminstallIds.nullish()
+  })
+  .strict()
 // One Steam entry travels as the strict Steam GameInfo schema (zod enforces it at the sender) and is
 // an opaque value in the generated Args: the owner truncates every string and strips what the schema
 // does not declare (D-08, the Refresh strip), so the crate does not re-declare a hundred fields here.
@@ -998,6 +1075,170 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
+  [RUST_STEAMINSTALL_HANDOFF]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        experimentalInstallApp: z.boolean().optional(),
+        path: steaminstallOptPath
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_CANCEL]: steaminstallAppArg,
+  [RUST_STEAMINSTALL_RESUME]: steaminstallAppArg,
+  [RUST_STEAMINSTALL_DELETE_CANCELLED]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        knownInstalls: steaminstallKnownInstalls,
+        protectedRoots: steaminstallPaths
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        params: steaminstallOpaque('params').optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_DETECT_UPDATES]: z.tuple([
+    z
+      .object({
+        appIds: steaminstallIds.optional(),
+        force: z.boolean().optional(),
+        timeoutMs: z.number().int().min(0).optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UPDATE_NATIVE]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        experimentalInstallApp: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        inFlight: z.boolean(),
+        queuedUpdate: z.boolean(),
+        queueRunning: z.boolean()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        targetBuild: steaminstallId,
+        answer: z.enum(['play-anyway', 'update-now', 'dont-ask-again'])
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_UNINSTALL_NATIVE]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        mode: z.enum(['gamelib', 'direct', 'delegate']),
+        roots: z
+          .object({
+            steamRoot: steaminstallPath,
+            bottleSteamappsRoot: steaminstallOptPath,
+            bridgeSteamappsRoot: steaminstallOptPath
+          })
+          .strict(),
+        bridgeAuthoritative: z.boolean().optional(),
+        knownInstalls: steaminstallKnownInstalls,
+        protectedRoots: steaminstallPaths
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_VALIDATE]: steaminstallAppArg,
+  [RUST_STEAMINSTALL_HELPER_REQUEST]: z.tuple([
+    z
+      .object({
+        kind: z.enum(['install', 'move']),
+        appId: steaminstallAppId,
+        libraryPath: steaminstallOptPath,
+        wait: z.boolean().optional(),
+        addLibrary: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_LIBRARY_TARGETS]: empty,
+  [RUST_STEAMINSTALL_READ_ACF_INSTALLDIR]: steaminstallAcfArg,
+  [RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS]: steaminstallAcfArg,
+  [RUST_STEAMINSTALL_DOWNLOAD_DEPOTS]: z.tuple([
+    z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
+  ]),
+  [RUST_STEAMINSTALL_VERIFY]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        opts: steaminstallDepotOpts,
+        installed: z
+          .object({
+            buildid: steaminstallId.nullish(),
+            depots: z
+              .array(
+                z
+                  .object({
+                    depotId: steaminstallId,
+                    manifest: steaminstallId,
+                    size: steaminstallId.nullish(),
+                    dlcAppId: steaminstallId.nullish()
+                  })
+                  .strict()
+              )
+              .refine(
+                (v) => v.length <= STEAMINSTALL_LIST_MAX,
+                'too many depots'
+              )
+              .optional()
+          })
+          .strict()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_SELECT_FILES]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        opts: steaminstallDepotOpts,
+        selectPaths: z
+          .array(steamsvcText(STEAMINSTALL_PATH_MAX))
+          .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many paths')
+          .meta({ 'x-secret': true })
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_PRESCREEN]: z.tuple([
+    z.object({ appId: steaminstallAppId, opts: steaminstallDepotOpts }).strict()
+  ]),
+  [RUST_STEAMINSTALL_SHARED_REDIST]: z.tuple([
+    z
+      .object({
+        gameAppId: steaminstallId,
+        cacheSteamappsDir: steaminstallPath,
+        optInDepotIds: steaminstallIds.optional(),
+        allowLogon: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_ESTIMATE_UPDATE]: z.tuple([
+    z
+      .object({
+        appId: steaminstallAppId,
+        timeoutMs: z.number().int().min(0).optional(),
+        chosenOptInDlc: steaminstallIds.nullish()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT]: steaminstallAppArg,
   // ---- Steam depot jobs (Phase 73). The job body is validated in-crate (deny_unknown_fields),
   // so the envelope only names the identifying strings and the rest is an opaque Value.
   [RUST_DEPOT_FINALIZE]: depotValueArg,

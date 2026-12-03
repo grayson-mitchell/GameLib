@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 227 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 249 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -540,7 +540,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
     // token (P-11).
     // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(227)
+    // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(249)
     expect(router).not.toContain('_ =>')
   })
 
@@ -911,7 +912,29 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamsvc_refresh',
       // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
       // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
+      'steaminstall_bridge_update_context',
+      'steaminstall_cancel',
+      'steaminstall_delete_cancelled',
+      'steaminstall_detect_updates',
+      'steaminstall_download_depots',
+      'steaminstall_estimate_update',
+      'steaminstall_handoff',
+      'steaminstall_helper_request',
       'steaminstall_install',
+      'steaminstall_library_targets',
+      'steaminstall_prescreen',
+      'steaminstall_queue_head_installed',
+      'steaminstall_read_acf_installdir',
+      'steaminstall_read_acf_installed_depots',
+      'steaminstall_resume',
+      'steaminstall_select_files',
+      'steaminstall_shared_redist',
+      'steaminstall_uninstall_native',
+      'steaminstall_update_native',
+      'steaminstall_update_prompt_answer',
+      'steaminstall_update_prompt_plan',
+      'steaminstall_validate',
+      'steaminstall_verify',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).

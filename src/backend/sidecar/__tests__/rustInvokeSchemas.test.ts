@@ -46,7 +46,29 @@ import {
   RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_STEAMINSTALL_CHANNELS,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_DELETE_CANCELLED,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_LIBRARY_TARGETS,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
@@ -131,7 +153,8 @@ describe('rustInvokeArgs', () => {
     // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
     // token (P-11).
     // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(227)
+    // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(249)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -918,6 +941,209 @@ describe('rustInvokeArgs', () => {
       expect(
         schema.safeParse([{ appId: `${atBound}x`, os: 'macos' }]).success
       ).toBe(false)
+    })
+
+    it('has twenty-three channels', () => {
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(23)
+    })
+
+    const opts = {
+      os: 'windows',
+      targetSteamappsDir: '/b/steamapps',
+      installdir: 'Game'
+    }
+    const app = { appId: '70' }
+    // One valid payload and the drift each channel refuses.
+    const CASES: [
+      (typeof RUST_STEAMINSTALL_CHANNELS)[number],
+      unknown[],
+      unknown[][]
+    ][] = [
+      [
+        RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+        [app],
+        [[], [{}], [{ ...app, x: 1 }]]
+      ],
+      [RUST_STEAMINSTALL_CANCEL, [app], [[{ appId: 70 }], [{ ...app, x: 1 }]]],
+      [
+        RUST_STEAMINSTALL_DELETE_CANCELLED,
+        [
+          {
+            ...app,
+            knownInstalls: [{ key: 'gog:1', path: '/g', title: 'G' }],
+            protectedRoots: ['/p']
+          }
+        ],
+        [
+          [{ ...app, knownInstalls: [{ key: 'gog:1' }] }],
+          [{ ...app, knownInstalls: [{ key: 'k', path: '/g', x: 1 }] }],
+          [{ ...app, protectedRoots: ['x'.repeat(65537)] }]
+        ]
+      ],
+      [
+        RUST_STEAMINSTALL_DETECT_UPDATES,
+        [{ appIds: ['70'], force: true, timeoutMs: 3000 }],
+        [[{ timeoutMs: -1 }], [{ force: 'yes' }], [{ x: 1 }]]
+      ],
+      [
+        RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+        [
+          {
+            ...app,
+            opts: {
+              ...opts,
+              sessionReason: 'original-restore',
+              oldGidByDepot: [['1', '2']],
+              chosenOptInDlc: ['71']
+            }
+          }
+        ],
+        [
+          [{ ...app, opts: { ...opts, os: 'amiga' } }],
+          [{ ...app, opts: { ...opts, sessionReason: 'boot-probe' } }],
+          [{ ...app, opts: { ...opts, x: 1 } }],
+          [{ ...app }]
+        ]
+      ],
+      [
+        RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+        [{ ...app, timeoutMs: 1000, chosenOptInDlc: null }],
+        [[{ ...app, x: 1 }]]
+      ],
+      [
+        RUST_STEAMINSTALL_HANDOFF,
+        [{ ...app, experimentalInstallApp: true, path: '/lib' }],
+        [[{ ...app, experimentalInstallApp: 'yes' }], [{ ...app, x: 1 }]]
+      ],
+      [
+        RUST_STEAMINSTALL_HELPER_REQUEST,
+        [
+          {
+            kind: 'move',
+            ...app,
+            libraryPath: '/l',
+            wait: true,
+            addLibrary: false
+          }
+        ],
+        [[{ kind: 'uninstall', ...app }], [{ kind: 'install', ...app, x: 1 }]]
+      ],
+      [RUST_STEAMINSTALL_LIBRARY_TARGETS, [], [[{}]]],
+      [
+        RUST_STEAMINSTALL_PRESCREEN,
+        [{ ...app, opts }],
+        [[{ ...app, opts: { os: 'windows' } }]]
+      ],
+      [
+        RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
+        [{ ...app, params: { path: '/x', platformToInstall: 'Mac' } }],
+        [[{ ...app, x: 1 }]]
+      ],
+      [
+        RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
+        [{ steamappsDir: '/s/steamapps', ...app }],
+        [[{ ...app }], [{ steamappsDir: '/s', ...app, x: 1 }]]
+      ],
+      [
+        RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
+        [{ steamappsDir: '/s/steamapps', ...app }],
+        [[{ steamappsDir: 1, ...app }]]
+      ],
+      [RUST_STEAMINSTALL_RESUME, [app], [[{}]]],
+      [
+        RUST_STEAMINSTALL_SELECT_FILES,
+        [{ ...app, opts, selectPaths: ['bin\\steam_api64.dll'] }],
+        [[{ ...app, opts }], [{ ...app, opts, selectPaths: [1] }]]
+      ],
+      [
+        RUST_STEAMINSTALL_SHARED_REDIST,
+        [
+          {
+            gameAppId: '70',
+            cacheSteamappsDir: '/c/steamapps',
+            optInDepotIds: ['228983'],
+            allowLogon: true
+          }
+        ],
+        [
+          [{ gameAppId: '70' }],
+          [{ gameAppId: '70', cacheSteamappsDir: '/c', x: 1 }]
+        ]
+      ],
+      [
+        RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+        [
+          {
+            ...app,
+            mode: 'gamelib',
+            roots: {
+              steamRoot: '/s',
+              bottleSteamappsRoot: null,
+              bridgeSteamappsRoot: '/b'
+            },
+            bridgeAuthoritative: false,
+            knownInstalls: null,
+            protectedRoots: []
+          }
+        ],
+        [
+          [{ ...app, mode: 'nuke', roots: { steamRoot: '/s' } }],
+          [{ ...app, mode: 'direct', roots: { steamRoot: '/s', x: 1 } }],
+          [{ ...app, mode: 'direct' }]
+        ]
+      ],
+      [
+        RUST_STEAMINSTALL_UPDATE_NATIVE,
+        [{ ...app, experimentalInstallApp: false }],
+        [[{ ...app, x: 1 }]]
+      ],
+      [
+        RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
+        [{ ...app, targetBuild: '12', answer: 'dont-ask-again' }],
+        [[{ ...app, targetBuild: '12', answer: 'later' }]]
+      ],
+      [
+        RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+        [{ ...app, inFlight: false, queuedUpdate: true, queueRunning: false }],
+        [[{ ...app, inFlight: false }]]
+      ],
+      [RUST_STEAMINSTALL_VALIDATE, [app], [[{ ...app, wait: true }]]],
+      [
+        RUST_STEAMINSTALL_VERIFY,
+        [
+          {
+            ...app,
+            opts,
+            installed: {
+              buildid: '12',
+              depots: [
+                { depotId: '71', manifest: '9', size: '1', dlcAppId: null }
+              ]
+            }
+          }
+        ],
+        [
+          [{ ...app, opts, installed: { depots: [{ depotId: '71' }] } }],
+          [{ ...app, opts, installed: { x: 1 } }]
+        ]
+      ]
+    ]
+
+    it.each(CASES.map(([channel, ok, bad]) => [channel, ok, bad] as const))(
+      '%s accepts its payload and refuses drift',
+      (channel, ok, bad) => {
+        const schema = rustInvokeArgs[channel]
+        expect(schema.safeParse(ok).success).toBe(true)
+        for (const payload of bad) {
+          expect(schema.safeParse(payload).success).toBe(false)
+        }
+      }
+    )
+
+    it('has a case for every channel but steaminstall_install, which has its own', () => {
+      expect(
+        [...CASES.map(([channel]) => channel), RUST_STEAMINSTALL_INSTALL].sort()
+      ).toEqual([...RUST_STEAMINSTALL_CHANNELS])
     })
 
     it('marks every path member x-secret, so the generated Args redact it', () => {

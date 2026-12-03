@@ -978,6 +978,88 @@ export const RUST_STEAMSVC_REFRESH = 'steamsvc_refresh' as const
  */
 export const RUST_STEAMINSTALL_INSTALL = 'steaminstall_install' as const
 
+/** Rust-side channel name: `steaminstall_handoff`. The setting-OFF hand-off to Steam (client-ready gate, InstallApp or `steam://install`, then the delegated poll). Args `{ appId, experimentalInstallApp?, path? }`; answers `{ result }`. Long ceiling. */
+export const RUST_STEAMINSTALL_HANDOFF = 'steaminstall_handoff' as const
+
+/** Rust-side channel name: `steaminstall_cancel`. Cancels the app's native install run and any cancellable op of the app (`SteamGame.stop()`; fire-and-forget from the abort listener). Args `{ appId }`; answers whether anything was in flight. */
+export const RUST_STEAMINSTALL_CANCEL = 'steaminstall_cancel' as const
+
+/** Rust-side channel name: `steaminstall_resume`. Resumes an interrupted native install (verify or finalize, then the install poll). Args `{ appId }`; answers `null`. Unbounded: it runs a depot verify job. */
+export const RUST_STEAMINSTALL_RESUME = 'steaminstall_resume' as const
+
+/** Rust-side channel name: `steaminstall_delete_cancelled`. Deletes the partial install a cancelled download left. Args `{ appId, knownInstalls?, protectedRoots? }`; answers `{ status: 'deleted' }` or `{ status: 'refused', reason }`. */
+export const RUST_STEAMINSTALL_DELETE_CANCELLED =
+  'steaminstall_delete_cancelled' as const
+
+/** Rust-side channel name: `steaminstall_queue_head_installed`. Whether the download queue's head is already a current full install. Args `{ appId, params? }`; answers a boolean. */
+export const RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED =
+  'steaminstall_queue_head_installed' as const
+
+/** Rust-side channel name: `steaminstall_detect_updates`. One update-detection pass over the installed Steam apps. Args `{ appIds?, force?, timeoutMs? }`. Long ceiling. */
+export const RUST_STEAMINSTALL_DETECT_UPDATES =
+  'steaminstall_detect_updates' as const
+
+/** Rust-side channel name: `steaminstall_update_native`. Updates a Steam-registered game through the native client. Args `{ appId, experimentalInstallApp? }`; answers the `InstallResult`. Unbounded. */
+export const RUST_STEAMINSTALL_UPDATE_NATIVE =
+  'steaminstall_update_native' as const
+
+/** Rust-side channel name: `steaminstall_update_prompt_plan`. The pre-launch update prompt's decision for a bridge launch. Args `{ appId, inFlight, queuedUpdate, queueRunning }`; answers `{ kind, ... }`. */
+export const RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN =
+  'steaminstall_update_prompt_plan' as const
+
+/** Rust-side channel name: `steaminstall_update_prompt_answer`. Records the prompt's answer (`dont-ask-again` writes the ack). Args `{ appId, targetBuild, answer }`; answers `{ kind }`. */
+export const RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER =
+  'steaminstall_update_prompt_answer' as const
+
+/** Rust-side channel name: `steaminstall_uninstall_native`. One native-root uninstall in the route shell's mode. Args `{ appId, mode, roots, bridgeAuthoritative?, knownInstalls?, protectedRoots? }`; answers an `ExecResult`. Unbounded. */
+export const RUST_STEAMINSTALL_UNINSTALL_NATIVE =
+  'steaminstall_uninstall_native' as const
+
+/** Rust-side channel name: `steaminstall_validate`. Verifies a Steam-registered game through Steam (the helper's `--wait`, else `steam://validate`). Args `{ appId }`; answers an `ExecResult` or rejects with the TS message. Unbounded; `steaminstall_cancel` ends the wait. */
+export const RUST_STEAMINSTALL_VALIDATE = 'steaminstall_validate' as const
+
+/** Rust-side channel name: `steaminstall_helper_request`. One InstallApp or MoveApp request to running Mac Steam through the bundled helper (no channel names the helper). Args `{ kind, appId, libraryPath?, wait?, addLibrary? }`; answers the helper outcome. Unbounded. */
+export const RUST_STEAMINSTALL_HELPER_REQUEST =
+  'steaminstall_helper_request' as const
+
+/** Rust-side channel name: `steaminstall_library_targets`. The registered Steam libraries an install can target. No args; answers `SteamLibraryTarget[]`. */
+export const RUST_STEAMINSTALL_LIBRARY_TARGETS =
+  'steaminstall_library_targets' as const
+
+/** Rust-side channel name: `steaminstall_read_acf_installdir`. The ACF's `installdir` for an app. Args `{ steamappsDir, appId }`; answers a string or `null`. */
+export const RUST_STEAMINSTALL_READ_ACF_INSTALLDIR =
+  'steaminstall_read_acf_installdir' as const
+
+/** Rust-side channel name: `steaminstall_read_acf_installed_depots`. The ACF's buildid and installed depots for an app. Args `{ steamappsDir, appId }`; answers the depots or `null`. */
+export const RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS =
+  'steaminstall_read_acf_installed_depots' as const
+
+/** Rust-side channel name: `steaminstall_download_depots`. The bridge install or update of one app's depots into a bottle. Args `{ appId, opts }`; answers the depot outcome. Unbounded. */
+export const RUST_STEAMINSTALL_DOWNLOAD_DEPOTS =
+  'steaminstall_download_depots' as const
+
+/** Rust-side channel name: `steaminstall_verify`. Bridge Verify of one installed app. Args `{ appId, opts, installed }`; answers the depot outcome. Unbounded. */
+export const RUST_STEAMINSTALL_VERIFY = 'steaminstall_verify' as const
+
+/** Rust-side channel name: `steaminstall_select_files`. Downloads selected depot files (the original-DLL restore). Args `{ appId, opts, selectPaths }`; answers `{ status, files, error? }`. Unbounded. */
+export const RUST_STEAMINSTALL_SELECT_FILES =
+  'steaminstall_select_files' as const
+
+/** Rust-side channel name: `steaminstall_prescreen`. The bridge's steam_api prescreen. Args `{ appId, opts }`; answers `none`, `x86`, `x64`, `both` or `unknown`. Long ceiling. */
+export const RUST_STEAMINSTALL_PRESCREEN = 'steaminstall_prescreen' as const
+
+/** Rust-side channel name: `steaminstall_shared_redist`. Downloads the Steamworks shared redistributables a game declares. Args `{ gameAppId, cacheSteamappsDir, optInDepotIds?, allowLogon? }`; answers the download result. Unbounded. */
+export const RUST_STEAMINSTALL_SHARED_REDIST =
+  'steaminstall_shared_redist' as const
+
+/** Rust-side channel name: `steaminstall_estimate_update`. A bridge update's download estimate. Args `{ appId, timeoutMs?, chosenOptInDlc? }`; answers the estimate or `{ error }`. Long ceiling. */
+export const RUST_STEAMINSTALL_ESTIMATE_UPDATE =
+  'steaminstall_estimate_update' as const
+
+/** Rust-side channel name: `steaminstall_bridge_update_context`. Where a bridge install lives and what it has installed. Args `{ appId }`; answers the context or `{ error }`. Long ceiling. */
+export const RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT =
+  'steaminstall_bridge_update_context' as const
+
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Phase 90 (P-11) retired every channel that carried session policy or a
@@ -2149,6 +2231,28 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_DELETE_CANCELLED,
+  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_LIBRARY_TARGETS,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_VERIFY,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2365,7 +2469,31 @@ export const RUST_STEAMSVC_CHANNELS = [
  * Phase 90.1: the Steam install channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
  * `gamelib_steaminstall::ops::OPS` (a shell test holds the two equal).
  */
-export const RUST_STEAMINSTALL_CHANNELS = [RUST_STEAMINSTALL_INSTALL] as const
+export const RUST_STEAMINSTALL_CHANNELS = [
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_DELETE_CANCELLED,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_LIBRARY_TARGETS,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
+  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
+  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_VERIFY
+] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [

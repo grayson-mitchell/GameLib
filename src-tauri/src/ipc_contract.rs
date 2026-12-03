@@ -152,6 +152,28 @@ pub(crate) enum RustInvokeChannel {
     SteamsvcNoteRefreshTrigger,
     SteamsvcRefresh,
     SteaminstallInstall,
+    SteaminstallHandoff,
+    SteaminstallCancel,
+    SteaminstallResume,
+    SteaminstallDeleteCancelled,
+    SteaminstallQueueHeadInstalled,
+    SteaminstallDetectUpdates,
+    SteaminstallUpdateNative,
+    SteaminstallUpdatePromptPlan,
+    SteaminstallUpdatePromptAnswer,
+    SteaminstallUninstallNative,
+    SteaminstallValidate,
+    SteaminstallHelperRequest,
+    SteaminstallLibraryTargets,
+    SteaminstallReadAcfInstalldir,
+    SteaminstallReadAcfInstalledDepots,
+    SteaminstallDownloadDepots,
+    SteaminstallVerify,
+    SteaminstallSelectFiles,
+    SteaminstallPrescreen,
+    SteaminstallSharedRedist,
+    SteaminstallEstimateUpdate,
+    SteaminstallBridgeUpdateContext,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -383,6 +405,28 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamsvcNoteRefreshTrigger,
         RustInvokeChannel::SteamsvcRefresh,
         RustInvokeChannel::SteaminstallInstall,
+        RustInvokeChannel::SteaminstallHandoff,
+        RustInvokeChannel::SteaminstallCancel,
+        RustInvokeChannel::SteaminstallResume,
+        RustInvokeChannel::SteaminstallDeleteCancelled,
+        RustInvokeChannel::SteaminstallQueueHeadInstalled,
+        RustInvokeChannel::SteaminstallDetectUpdates,
+        RustInvokeChannel::SteaminstallUpdateNative,
+        RustInvokeChannel::SteaminstallUpdatePromptPlan,
+        RustInvokeChannel::SteaminstallUpdatePromptAnswer,
+        RustInvokeChannel::SteaminstallUninstallNative,
+        RustInvokeChannel::SteaminstallValidate,
+        RustInvokeChannel::SteaminstallHelperRequest,
+        RustInvokeChannel::SteaminstallLibraryTargets,
+        RustInvokeChannel::SteaminstallReadAcfInstalldir,
+        RustInvokeChannel::SteaminstallReadAcfInstalledDepots,
+        RustInvokeChannel::SteaminstallDownloadDepots,
+        RustInvokeChannel::SteaminstallVerify,
+        RustInvokeChannel::SteaminstallSelectFiles,
+        RustInvokeChannel::SteaminstallPrescreen,
+        RustInvokeChannel::SteaminstallSharedRedist,
+        RustInvokeChannel::SteaminstallEstimateUpdate,
+        RustInvokeChannel::SteaminstallBridgeUpdateContext,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -614,6 +658,28 @@ impl RustInvokeChannel {
             "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
             "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
             "steaminstall_install" => Some(RustInvokeChannel::SteaminstallInstall),
+            "steaminstall_handoff" => Some(RustInvokeChannel::SteaminstallHandoff),
+            "steaminstall_cancel" => Some(RustInvokeChannel::SteaminstallCancel),
+            "steaminstall_resume" => Some(RustInvokeChannel::SteaminstallResume),
+            "steaminstall_delete_cancelled" => Some(RustInvokeChannel::SteaminstallDeleteCancelled),
+            "steaminstall_queue_head_installed" => Some(RustInvokeChannel::SteaminstallQueueHeadInstalled),
+            "steaminstall_detect_updates" => Some(RustInvokeChannel::SteaminstallDetectUpdates),
+            "steaminstall_update_native" => Some(RustInvokeChannel::SteaminstallUpdateNative),
+            "steaminstall_update_prompt_plan" => Some(RustInvokeChannel::SteaminstallUpdatePromptPlan),
+            "steaminstall_update_prompt_answer" => Some(RustInvokeChannel::SteaminstallUpdatePromptAnswer),
+            "steaminstall_uninstall_native" => Some(RustInvokeChannel::SteaminstallUninstallNative),
+            "steaminstall_validate" => Some(RustInvokeChannel::SteaminstallValidate),
+            "steaminstall_helper_request" => Some(RustInvokeChannel::SteaminstallHelperRequest),
+            "steaminstall_library_targets" => Some(RustInvokeChannel::SteaminstallLibraryTargets),
+            "steaminstall_read_acf_installdir" => Some(RustInvokeChannel::SteaminstallReadAcfInstalldir),
+            "steaminstall_read_acf_installed_depots" => Some(RustInvokeChannel::SteaminstallReadAcfInstalledDepots),
+            "steaminstall_download_depots" => Some(RustInvokeChannel::SteaminstallDownloadDepots),
+            "steaminstall_verify" => Some(RustInvokeChannel::SteaminstallVerify),
+            "steaminstall_select_files" => Some(RustInvokeChannel::SteaminstallSelectFiles),
+            "steaminstall_prescreen" => Some(RustInvokeChannel::SteaminstallPrescreen),
+            "steaminstall_shared_redist" => Some(RustInvokeChannel::SteaminstallSharedRedist),
+            "steaminstall_estimate_update" => Some(RustInvokeChannel::SteaminstallEstimateUpdate),
+            "steaminstall_bridge_update_context" => Some(RustInvokeChannel::SteaminstallBridgeUpdateContext),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -847,6 +913,28 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
             RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
             RustInvokeChannel::SteaminstallInstall => "steaminstall_install",
+            RustInvokeChannel::SteaminstallHandoff => "steaminstall_handoff",
+            RustInvokeChannel::SteaminstallCancel => "steaminstall_cancel",
+            RustInvokeChannel::SteaminstallResume => "steaminstall_resume",
+            RustInvokeChannel::SteaminstallDeleteCancelled => "steaminstall_delete_cancelled",
+            RustInvokeChannel::SteaminstallQueueHeadInstalled => "steaminstall_queue_head_installed",
+            RustInvokeChannel::SteaminstallDetectUpdates => "steaminstall_detect_updates",
+            RustInvokeChannel::SteaminstallUpdateNative => "steaminstall_update_native",
+            RustInvokeChannel::SteaminstallUpdatePromptPlan => "steaminstall_update_prompt_plan",
+            RustInvokeChannel::SteaminstallUpdatePromptAnswer => "steaminstall_update_prompt_answer",
+            RustInvokeChannel::SteaminstallUninstallNative => "steaminstall_uninstall_native",
+            RustInvokeChannel::SteaminstallValidate => "steaminstall_validate",
+            RustInvokeChannel::SteaminstallHelperRequest => "steaminstall_helper_request",
+            RustInvokeChannel::SteaminstallLibraryTargets => "steaminstall_library_targets",
+            RustInvokeChannel::SteaminstallReadAcfInstalldir => "steaminstall_read_acf_installdir",
+            RustInvokeChannel::SteaminstallReadAcfInstalledDepots => "steaminstall_read_acf_installed_depots",
+            RustInvokeChannel::SteaminstallDownloadDepots => "steaminstall_download_depots",
+            RustInvokeChannel::SteaminstallVerify => "steaminstall_verify",
+            RustInvokeChannel::SteaminstallSelectFiles => "steaminstall_select_files",
+            RustInvokeChannel::SteaminstallPrescreen => "steaminstall_prescreen",
+            RustInvokeChannel::SteaminstallSharedRedist => "steaminstall_shared_redist",
+            RustInvokeChannel::SteaminstallEstimateUpdate => "steaminstall_estimate_update",
+            RustInvokeChannel::SteaminstallBridgeUpdateContext => "steaminstall_bridge_update_context",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -3679,6 +3767,843 @@ impl SteaminstallInstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steaminstall_install:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steaminstall_install:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallHandoffArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "experimentalInstallApp")]
+    #[serde(default)]
+    pub(crate) experimental_install_app: Option<bool>,
+    #[serde(default)]
+    pub(crate) path: Option<String>,
+}
+
+impl std::fmt::Debug for SteaminstallHandoffArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallHandoffArgs")
+            .field("app_id", &self.app_id)
+            .field("experimental_install_app", &self.experimental_install_app)
+            .field("path", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteaminstallHandoffArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_handoff:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_handoff:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallCancelArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteaminstallCancelArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_cancel:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_cancel:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallResumeArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteaminstallResumeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_resume:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_resume:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallDeleteCancelledArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "knownInstalls")]
+    #[serde(default)]
+    pub(crate) known_installs: Option<Vec<SteaminstallDeleteCancelledArgsKnownInstallsItem>>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for SteaminstallDeleteCancelledArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallDeleteCancelledArgs")
+            .field("app_id", &self.app_id)
+            .field("known_installs", &self.known_installs)
+            .field("protected_roots", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallDeleteCancelledArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+    #[serde(default)]
+    pub(crate) title: Option<String>,
+}
+
+impl std::fmt::Debug for SteaminstallDeleteCancelledArgsKnownInstallsItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallDeleteCancelledArgsKnownInstallsItem")
+            .field("key", &self.key)
+            .field("path", &"<redacted>")
+            .field("title", &self.title)
+            .finish()
+    }
+}
+
+impl SteaminstallDeleteCancelledArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_delete_cancelled:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_delete_cancelled:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallQueueHeadInstalledArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(default)]
+    pub(crate) params: Option<Value>,
+}
+
+impl std::fmt::Debug for SteaminstallQueueHeadInstalledArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallQueueHeadInstalledArgs")
+            .field("app_id", &self.app_id)
+            .field("params", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteaminstallQueueHeadInstalledArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_queue_head_installed:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_queue_head_installed:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallDetectUpdatesArgs {
+    #[serde(rename = "appIds")]
+    #[serde(default)]
+    pub(crate) app_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) force: Option<bool>,
+    #[serde(rename = "timeoutMs")]
+    #[serde(default)]
+    pub(crate) timeout_ms: Option<i64>,
+}
+
+impl SteaminstallDetectUpdatesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_detect_updates:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_detect_updates:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallUpdateNativeArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "experimentalInstallApp")]
+    #[serde(default)]
+    pub(crate) experimental_install_app: Option<bool>,
+}
+
+impl SteaminstallUpdateNativeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_update_native:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_update_native:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallUpdatePromptPlanArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "inFlight")]
+    pub(crate) in_flight: bool,
+    #[serde(rename = "queuedUpdate")]
+    pub(crate) queued_update: bool,
+    #[serde(rename = "queueRunning")]
+    pub(crate) queue_running: bool,
+}
+
+impl SteaminstallUpdatePromptPlanArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_update_prompt_plan:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_update_prompt_plan:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallUpdatePromptAnswerArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "targetBuild")]
+    pub(crate) target_build: String,
+    pub(crate) answer: SteaminstallUpdatePromptAnswerArgsAnswer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallUpdatePromptAnswerArgsAnswer {
+    #[serde(rename = "play-anyway")]
+    PlayAnyway,
+    #[serde(rename = "update-now")]
+    UpdateNow,
+    #[serde(rename = "dont-ask-again")]
+    DontAskAgain,
+}
+
+impl SteaminstallUpdatePromptAnswerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_update_prompt_answer:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_update_prompt_answer:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallUninstallNativeArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) mode: SteaminstallUninstallNativeArgsMode,
+    pub(crate) roots: SteaminstallUninstallNativeArgsRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    #[serde(default)]
+    pub(crate) bridge_authoritative: Option<bool>,
+    #[serde(rename = "knownInstalls")]
+    #[serde(default)]
+    pub(crate) known_installs: Option<Vec<SteaminstallUninstallNativeArgsKnownInstallsItem>>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for SteaminstallUninstallNativeArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallUninstallNativeArgs")
+            .field("app_id", &self.app_id)
+            .field("mode", &self.mode)
+            .field("roots", &self.roots)
+            .field("bridge_authoritative", &self.bridge_authoritative)
+            .field("known_installs", &self.known_installs)
+            .field("protected_roots", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallUninstallNativeArgsMode {
+    #[serde(rename = "gamelib")]
+    Gamelib,
+    #[serde(rename = "direct")]
+    Direct,
+    #[serde(rename = "delegate")]
+    Delegate,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallUninstallNativeArgsRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+impl std::fmt::Debug for SteaminstallUninstallNativeArgsRoots {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallUninstallNativeArgsRoots")
+            .field("steam_root", &"<redacted>")
+            .field("bottle_steamapps_root", &"<redacted>")
+            .field("bridge_steamapps_root", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallUninstallNativeArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+    #[serde(default)]
+    pub(crate) title: Option<String>,
+}
+
+impl std::fmt::Debug for SteaminstallUninstallNativeArgsKnownInstallsItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallUninstallNativeArgsKnownInstallsItem")
+            .field("key", &self.key)
+            .field("path", &"<redacted>")
+            .field("title", &self.title)
+            .finish()
+    }
+}
+
+impl SteaminstallUninstallNativeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_uninstall_native:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_uninstall_native:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallValidateArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteaminstallValidateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_validate:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_validate:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallHelperRequestArgs {
+    pub(crate) kind: SteaminstallHelperRequestArgsKind,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "libraryPath")]
+    #[serde(default)]
+    pub(crate) library_path: Option<String>,
+    #[serde(default)]
+    pub(crate) wait: Option<bool>,
+    #[serde(rename = "addLibrary")]
+    #[serde(default)]
+    pub(crate) add_library: Option<bool>,
+}
+
+impl std::fmt::Debug for SteaminstallHelperRequestArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallHelperRequestArgs")
+            .field("kind", &self.kind)
+            .field("app_id", &self.app_id)
+            .field("library_path", &"<redacted>")
+            .field("wait", &self.wait)
+            .field("add_library", &self.add_library)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallHelperRequestArgsKind {
+    #[serde(rename = "install")]
+    Install,
+    #[serde(rename = "move")]
+    Move,
+}
+
+impl SteaminstallHelperRequestArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_helper_request:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_helper_request:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteaminstallLibraryTargetsArgs;
+
+impl SteaminstallLibraryTargetsArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallReadAcfInstalldirArgs {
+    #[serde(rename = "steamappsDir")]
+    pub(crate) steamapps_dir: String,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl std::fmt::Debug for SteaminstallReadAcfInstalldirArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallReadAcfInstalldirArgs")
+            .field("steamapps_dir", &"<redacted>")
+            .field("app_id", &self.app_id)
+            .finish()
+    }
+}
+
+impl SteaminstallReadAcfInstalldirArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_read_acf_installdir:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_read_acf_installdir:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallReadAcfInstalledDepotsArgs {
+    #[serde(rename = "steamappsDir")]
+    pub(crate) steamapps_dir: String,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl std::fmt::Debug for SteaminstallReadAcfInstalledDepotsArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallReadAcfInstalledDepotsArgs")
+            .field("steamapps_dir", &"<redacted>")
+            .field("app_id", &self.app_id)
+            .finish()
+    }
+}
+
+impl SteaminstallReadAcfInstalledDepotsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_read_acf_installed_depots:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_read_acf_installed_depots:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallDownloadDepotsArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) opts: SteaminstallDownloadDepotsArgsOpts,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallDownloadDepotsArgsOptsOs {
+    #[serde(rename = "macos")]
+    Macos,
+    #[serde(rename = "windows")]
+    Windows,
+    #[serde(rename = "linux")]
+    Linux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallDownloadDepotsArgsOptsSessionReason {
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "login")]
+    Login,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "prescreen")]
+    Prescreen,
+    #[serde(rename = "redeem")]
+    Redeem,
+    #[serde(rename = "shared-redist")]
+    SharedRedist,
+    #[serde(rename = "plan-retry")]
+    PlanRetry,
+    #[serde(rename = "original-restore")]
+    OriginalRestore,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallDownloadDepotsArgsOpts {
+    pub(crate) os: SteaminstallDownloadDepotsArgsOptsOs,
+    #[serde(default)]
+    pub(crate) language: Option<String>,
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(rename = "targetSteamappsDir")]
+    pub(crate) target_steamapps_dir: String,
+    pub(crate) installdir: String,
+    #[serde(rename = "defaultSteamPath")]
+    #[serde(default)]
+    pub(crate) default_steam_path: Option<String>,
+    #[serde(rename = "sessionReason")]
+    #[serde(default)]
+    pub(crate) session_reason: Option<SteaminstallDownloadDepotsArgsOptsSessionReason>,
+    #[serde(rename = "oldGidByDepot")]
+    #[serde(default)]
+    pub(crate) old_gid_by_depot: Option<Value>,
+    #[serde(rename = "chosenOptInDlc")]
+    #[serde(default)]
+    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for SteaminstallDownloadDepotsArgsOpts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallDownloadDepotsArgsOpts")
+            .field("os", &self.os)
+            .field("language", &self.language)
+            .field("branch", &self.branch)
+            .field("target_steamapps_dir", &"<redacted>")
+            .field("installdir", &self.installdir)
+            .field("default_steam_path", &"<redacted>")
+            .field("session_reason", &self.session_reason)
+            .field("old_gid_by_depot", &self.old_gid_by_depot)
+            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
+            .finish()
+    }
+}
+
+impl SteaminstallDownloadDepotsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_download_depots:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_download_depots:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallVerifyArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) opts: SteaminstallVerifyArgsOpts,
+    pub(crate) installed: SteaminstallVerifyArgsInstalled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallVerifyArgsOptsOs {
+    #[serde(rename = "macos")]
+    Macos,
+    #[serde(rename = "windows")]
+    Windows,
+    #[serde(rename = "linux")]
+    Linux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallVerifyArgsOptsSessionReason {
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "login")]
+    Login,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "prescreen")]
+    Prescreen,
+    #[serde(rename = "redeem")]
+    Redeem,
+    #[serde(rename = "shared-redist")]
+    SharedRedist,
+    #[serde(rename = "plan-retry")]
+    PlanRetry,
+    #[serde(rename = "original-restore")]
+    OriginalRestore,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallVerifyArgsOpts {
+    pub(crate) os: SteaminstallVerifyArgsOptsOs,
+    #[serde(default)]
+    pub(crate) language: Option<String>,
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(rename = "targetSteamappsDir")]
+    pub(crate) target_steamapps_dir: String,
+    pub(crate) installdir: String,
+    #[serde(rename = "defaultSteamPath")]
+    #[serde(default)]
+    pub(crate) default_steam_path: Option<String>,
+    #[serde(rename = "sessionReason")]
+    #[serde(default)]
+    pub(crate) session_reason: Option<SteaminstallVerifyArgsOptsSessionReason>,
+    #[serde(rename = "oldGidByDepot")]
+    #[serde(default)]
+    pub(crate) old_gid_by_depot: Option<Value>,
+    #[serde(rename = "chosenOptInDlc")]
+    #[serde(default)]
+    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for SteaminstallVerifyArgsOpts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallVerifyArgsOpts")
+            .field("os", &self.os)
+            .field("language", &self.language)
+            .field("branch", &self.branch)
+            .field("target_steamapps_dir", &"<redacted>")
+            .field("installdir", &self.installdir)
+            .field("default_steam_path", &"<redacted>")
+            .field("session_reason", &self.session_reason)
+            .field("old_gid_by_depot", &self.old_gid_by_depot)
+            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallVerifyArgsInstalledDepotsItem {
+    #[serde(rename = "depotId")]
+    pub(crate) depot_id: String,
+    pub(crate) manifest: String,
+    #[serde(default)]
+    pub(crate) size: Option<String>,
+    #[serde(rename = "dlcAppId")]
+    #[serde(default)]
+    pub(crate) dlc_app_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallVerifyArgsInstalled {
+    #[serde(default)]
+    pub(crate) buildid: Option<String>,
+    #[serde(default)]
+    pub(crate) depots: Option<Vec<SteaminstallVerifyArgsInstalledDepotsItem>>,
+}
+
+impl SteaminstallVerifyArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_verify:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_verify:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallSelectFilesArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) opts: SteaminstallSelectFilesArgsOpts,
+    #[serde(rename = "selectPaths")]
+    pub(crate) select_paths: Vec<String>,
+}
+
+impl std::fmt::Debug for SteaminstallSelectFilesArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallSelectFilesArgs")
+            .field("app_id", &self.app_id)
+            .field("opts", &self.opts)
+            .field("select_paths", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallSelectFilesArgsOptsOs {
+    #[serde(rename = "macos")]
+    Macos,
+    #[serde(rename = "windows")]
+    Windows,
+    #[serde(rename = "linux")]
+    Linux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallSelectFilesArgsOptsSessionReason {
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "login")]
+    Login,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "prescreen")]
+    Prescreen,
+    #[serde(rename = "redeem")]
+    Redeem,
+    #[serde(rename = "shared-redist")]
+    SharedRedist,
+    #[serde(rename = "plan-retry")]
+    PlanRetry,
+    #[serde(rename = "original-restore")]
+    OriginalRestore,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallSelectFilesArgsOpts {
+    pub(crate) os: SteaminstallSelectFilesArgsOptsOs,
+    #[serde(default)]
+    pub(crate) language: Option<String>,
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(rename = "targetSteamappsDir")]
+    pub(crate) target_steamapps_dir: String,
+    pub(crate) installdir: String,
+    #[serde(rename = "defaultSteamPath")]
+    #[serde(default)]
+    pub(crate) default_steam_path: Option<String>,
+    #[serde(rename = "sessionReason")]
+    #[serde(default)]
+    pub(crate) session_reason: Option<SteaminstallSelectFilesArgsOptsSessionReason>,
+    #[serde(rename = "oldGidByDepot")]
+    #[serde(default)]
+    pub(crate) old_gid_by_depot: Option<Value>,
+    #[serde(rename = "chosenOptInDlc")]
+    #[serde(default)]
+    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for SteaminstallSelectFilesArgsOpts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallSelectFilesArgsOpts")
+            .field("os", &self.os)
+            .field("language", &self.language)
+            .field("branch", &self.branch)
+            .field("target_steamapps_dir", &"<redacted>")
+            .field("installdir", &self.installdir)
+            .field("default_steam_path", &"<redacted>")
+            .field("session_reason", &self.session_reason)
+            .field("old_gid_by_depot", &self.old_gid_by_depot)
+            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
+            .finish()
+    }
+}
+
+impl SteaminstallSelectFilesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_select_files:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_select_files:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallPrescreenArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) opts: SteaminstallPrescreenArgsOpts,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallPrescreenArgsOptsOs {
+    #[serde(rename = "macos")]
+    Macos,
+    #[serde(rename = "windows")]
+    Windows,
+    #[serde(rename = "linux")]
+    Linux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteaminstallPrescreenArgsOptsSessionReason {
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "login")]
+    Login,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "prescreen")]
+    Prescreen,
+    #[serde(rename = "redeem")]
+    Redeem,
+    #[serde(rename = "shared-redist")]
+    SharedRedist,
+    #[serde(rename = "plan-retry")]
+    PlanRetry,
+    #[serde(rename = "original-restore")]
+    OriginalRestore,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallPrescreenArgsOpts {
+    pub(crate) os: SteaminstallPrescreenArgsOptsOs,
+    #[serde(default)]
+    pub(crate) language: Option<String>,
+    #[serde(default)]
+    pub(crate) branch: Option<String>,
+    #[serde(rename = "targetSteamappsDir")]
+    pub(crate) target_steamapps_dir: String,
+    pub(crate) installdir: String,
+    #[serde(rename = "defaultSteamPath")]
+    #[serde(default)]
+    pub(crate) default_steam_path: Option<String>,
+    #[serde(rename = "sessionReason")]
+    #[serde(default)]
+    pub(crate) session_reason: Option<SteaminstallPrescreenArgsOptsSessionReason>,
+    #[serde(rename = "oldGidByDepot")]
+    #[serde(default)]
+    pub(crate) old_gid_by_depot: Option<Value>,
+    #[serde(rename = "chosenOptInDlc")]
+    #[serde(default)]
+    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for SteaminstallPrescreenArgsOpts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallPrescreenArgsOpts")
+            .field("os", &self.os)
+            .field("language", &self.language)
+            .field("branch", &self.branch)
+            .field("target_steamapps_dir", &"<redacted>")
+            .field("installdir", &self.installdir)
+            .field("default_steam_path", &"<redacted>")
+            .field("session_reason", &self.session_reason)
+            .field("old_gid_by_depot", &self.old_gid_by_depot)
+            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
+            .finish()
+    }
+}
+
+impl SteaminstallPrescreenArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_prescreen:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_prescreen:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteaminstallSharedRedistArgs {
+    #[serde(rename = "gameAppId")]
+    pub(crate) game_app_id: String,
+    #[serde(rename = "cacheSteamappsDir")]
+    pub(crate) cache_steamapps_dir: String,
+    #[serde(rename = "optInDepotIds")]
+    #[serde(default)]
+    pub(crate) opt_in_depot_ids: Option<Vec<String>>,
+    #[serde(rename = "allowLogon")]
+    #[serde(default)]
+    pub(crate) allow_logon: Option<bool>,
+}
+
+impl std::fmt::Debug for SteaminstallSharedRedistArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteaminstallSharedRedistArgs")
+            .field("game_app_id", &self.game_app_id)
+            .field("cache_steamapps_dir", &"<redacted>")
+            .field("opt_in_depot_ids", &self.opt_in_depot_ids)
+            .field("allow_logon", &self.allow_logon)
+            .finish()
+    }
+}
+
+impl SteaminstallSharedRedistArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_shared_redist:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_shared_redist:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallEstimateUpdateArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "timeoutMs")]
+    #[serde(default)]
+    pub(crate) timeout_ms: Option<i64>,
+    #[serde(rename = "chosenOptInDlc")]
+    #[serde(default)]
+    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
+}
+
+impl SteaminstallEstimateUpdateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_estimate_update:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_estimate_update:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteaminstallBridgeUpdateContextArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteaminstallBridgeUpdateContextArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steaminstall_bridge_update_context:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_bridge_update_context:bad-args".to_string())
     }
 }
 

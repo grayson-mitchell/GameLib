@@ -163,6 +163,40 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
         RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
         RustInvokeChannel::SteaminstallInstall => rpc_steaminstall_install(args),
+        RustInvokeChannel::SteaminstallHandoff => rpc_steaminstall_handoff(args),
+        RustInvokeChannel::SteaminstallCancel => rpc_steaminstall_cancel(args),
+        RustInvokeChannel::SteaminstallResume => rpc_steaminstall_resume(args),
+        RustInvokeChannel::SteaminstallDeleteCancelled => rpc_steaminstall_delete_cancelled(args),
+        RustInvokeChannel::SteaminstallQueueHeadInstalled => {
+            rpc_steaminstall_queue_head_installed(args)
+        }
+        RustInvokeChannel::SteaminstallDetectUpdates => rpc_steaminstall_detect_updates(args),
+        RustInvokeChannel::SteaminstallUpdateNative => rpc_steaminstall_update_native(args),
+        RustInvokeChannel::SteaminstallUpdatePromptPlan => {
+            rpc_steaminstall_update_prompt_plan(args)
+        }
+        RustInvokeChannel::SteaminstallUpdatePromptAnswer => {
+            rpc_steaminstall_update_prompt_answer(args)
+        }
+        RustInvokeChannel::SteaminstallUninstallNative => rpc_steaminstall_uninstall_native(args),
+        RustInvokeChannel::SteaminstallValidate => rpc_steaminstall_validate(args),
+        RustInvokeChannel::SteaminstallHelperRequest => rpc_steaminstall_helper_request(args),
+        RustInvokeChannel::SteaminstallLibraryTargets => rpc_steaminstall_library_targets(args),
+        RustInvokeChannel::SteaminstallReadAcfInstalldir => {
+            rpc_steaminstall_read_acf_installdir(args)
+        }
+        RustInvokeChannel::SteaminstallReadAcfInstalledDepots => {
+            rpc_steaminstall_read_acf_installed_depots(args)
+        }
+        RustInvokeChannel::SteaminstallDownloadDepots => rpc_steaminstall_download_depots(args),
+        RustInvokeChannel::SteaminstallVerify => rpc_steaminstall_verify(args),
+        RustInvokeChannel::SteaminstallSelectFiles => rpc_steaminstall_select_files(args),
+        RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
+        RustInvokeChannel::SteaminstallSharedRedist => rpc_steaminstall_shared_redist(args),
+        RustInvokeChannel::SteaminstallEstimateUpdate => rpc_steaminstall_estimate_update(args),
+        RustInvokeChannel::SteaminstallBridgeUpdateContext => {
+            rpc_steaminstall_bridge_update_context(args)
+        }
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),

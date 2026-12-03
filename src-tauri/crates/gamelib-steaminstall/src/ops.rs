@@ -15,16 +15,59 @@
 //! rule, `lib.rs`).
 
 use std::panic::AssertUnwindSafe;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
+use gamelib_core::shutdown::Registrant;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::install::{self, InstallOpArgs};
+use crate::bridge_ops::{self, BridgeDepotOpts, DownloadDepotsArgs, SelectFilesArgs, VerifyArgs};
+use crate::cancel_delete::{self, CancelDeleteArgs};
+use crate::estimate::{self, EstimateArgs};
+use crate::helper::{self, MoveAppOpts};
+use crate::install::{self, HandoffArgs, InstallOpArgs, ShutdownWatch};
+use crate::job::random_job_id;
+use crate::location;
+use crate::plan::{CancelToken, PlanOpts};
 use crate::ports::InstallCtx;
-use crate::update::UpdateSettings;
+use crate::queue_head::{self, QueueHeadArgs};
+use crate::redist::{self, RedistArgs};
+use crate::resume::{self, ResumeArgs};
+use crate::uninstall::{self, UninstallArgs};
+use crate::update::{self, AnswerArgs, DetectArgs, PromptArgs, UpdateSettings};
+use crate::update_native::{self, UpdateNativeArgs};
+use crate::validate::{self, ValidateArgs};
 
 /// Every op, sorted: the `steaminstall_*` rustInvoke channels (`RUST_STEAMINSTALL_*` in
 /// `sidecarTransport.ts`), one for one.
-pub const OPS: &[&str] = &["steaminstall_install"];
+pub const OPS: &[&str] = &[
+    "steaminstall_bridge_update_context",
+    "steaminstall_cancel",
+    "steaminstall_delete_cancelled",
+    "steaminstall_detect_updates",
+    "steaminstall_download_depots",
+    "steaminstall_estimate_update",
+    "steaminstall_handoff",
+    "steaminstall_helper_request",
+    "steaminstall_install",
+    "steaminstall_library_targets",
+    "steaminstall_prescreen",
+    "steaminstall_queue_head_installed",
+    "steaminstall_read_acf_installdir",
+    "steaminstall_read_acf_installed_depots",
+    "steaminstall_resume",
+    "steaminstall_select_files",
+    "steaminstall_shared_redist",
+    "steaminstall_uninstall_native",
+    "steaminstall_update_native",
+    "steaminstall_update_prompt_answer",
+    "steaminstall_update_prompt_plan",
+    "steaminstall_validate",
+    "steaminstall_verify",
+];
 
 /// What an op answers before the shell installed the context.
 pub const NOT_READY: &str = "steaminstall:not-ready";
@@ -65,6 +108,7 @@ const ID_KEYS: &[&str] = &[
     "dlcAppId",
     "gameAppId",
     "manifest",
+    "oldGidByDepot",
     "optInDepotIds",
     "targetBuild",
 ];
@@ -147,6 +191,230 @@ fn one_object<'a>(op: &str, args: &'a [Value]) -> Result<&'a Map<String, Value>,
     Ok(map)
 }
 
+/// `args` decoded as `T`, after [`one_object`]. `T` refuses unknown members itself
+/// (`deny_unknown_fields`), or the op checked the members with [`check_keys`] first.
+fn decode<T: DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, String> {
+    let map = one_object(op, args)?;
+    serde_json::from_value(Value::Object(map.clone())).map_err(|_| bad_args(op))
+}
+
+/// Every member of `map` is one of `allowed`: the strict decode for a crate struct that flattens or
+/// does not deny unknown members itself.
+fn check_keys(op: &str, map: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
+    if map.keys().all(|k| allowed.contains(&k.as_str())) {
+        Ok(())
+    } else {
+        Err(bad_args(op))
+    }
+}
+
+/// The eight `AuthSessionReason` words: a depot op's `sessionReason` is a closed list.
+const SESSION_REASONS: [&str; 8] = [
+    "user-refresh",
+    "login",
+    "user-install",
+    "prescreen",
+    "redeem",
+    "shared-redist",
+    "plan-retry",
+    "original-restore",
+];
+
+/// The bridge's `opts` (`BridgeDepotOpts`, which does not deny unknown members): known members only,
+/// a known OS word and a known session reason.
+fn check_depot_opts(op: &str, map: &Map<String, Value>) -> Result<(), String> {
+    let opts = map
+        .get("opts")
+        .and_then(Value::as_object)
+        .ok_or_else(|| bad_args(op))?;
+    check_keys(
+        op,
+        opts,
+        &[
+            "os",
+            "language",
+            "branch",
+            "targetSteamappsDir",
+            "installdir",
+            "defaultSteamPath",
+            "sessionReason",
+            "oldGidByDepot",
+            "chosenOptInDlc",
+        ],
+    )?;
+    let os_ok = matches!(
+        opts.get("os").and_then(Value::as_str),
+        Some("macos" | "windows" | "linux")
+    );
+    let reason_ok = match opts.get("sessionReason") {
+        None | Some(Value::Null) => true,
+        Some(Value::String(reason)) => SESSION_REASONS.contains(&reason.as_str()),
+        Some(_) => false,
+    };
+    if os_ok && reason_ok {
+        Ok(())
+    } else {
+        Err(bad_args(op))
+    }
+}
+
+/// An op's answer as JSON.
+fn encode<T: Serialize>(op: &str, value: &T) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|_| format!("{op}:encode"))
+}
+
+/// The ops whose one argument is the app.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AppArgs {
+    app_id: String,
+}
+
+/// The two ACF reads: the `steamapps` directory and the app.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AcfArgs {
+    steamapps_dir: String,
+    app_id: String,
+}
+
+impl AcfArgs {
+    /// The directory, absolute only (a relative one would resolve against the shell's own cwd).
+    fn steamapps_dir(&self, op: &str) -> Result<&Path, String> {
+        let dir = Path::new(&self.steamapps_dir);
+        if dir.is_absolute() {
+            Ok(dir)
+        } else {
+            Err(bad_args(op))
+        }
+    }
+}
+
+/// `steaminstall_helper_request`'s kinds: a closed list.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum HelperKind {
+    Install,
+    Move,
+}
+
+/// One InstallApp or MoveApp request to running Mac Steam. `wait` and `addLibrary` are MoveApp's.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct HelperRequestArgs {
+    kind: HelperKind,
+    app_id: String,
+    #[serde(default)]
+    library_path: Option<String>,
+    #[serde(default)]
+    wait: Option<bool>,
+    #[serde(default)]
+    add_library: Option<bool>,
+}
+
+/// The bridge's steam_api prescreen.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PrescreenArgs {
+    app_id: String,
+    opts: BridgeDepotOpts,
+}
+
+/// `BridgeDepotOpts` as the plan reads it (the prescreen plans a Windows build whatever `os` says).
+fn plan_opts(o: &BridgeDepotOpts) -> PlanOpts {
+    PlanOpts {
+        os: o.os.clone(),
+        language: o.language.clone(),
+        branch: o.branch.clone(),
+        target_steamapps_dir: o.target_steamapps_dir.clone(),
+        installdir: o.installdir.clone(),
+        default_steam_path: o.default_steam_path.clone(),
+        old_gid_by_depot: o.old_gid_by_depot.clone(),
+        installed_depot_ids: None,
+        chosen_opt_in_dlc: o.chosen_opt_in_dlc.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The cancellable ops
+// ---------------------------------------------------------------------------------------------
+
+/// The registrant a cancellable op holds while it runs.
+pub const SHUTDOWN_NAME: &str = "steam-install-op";
+
+/// One cancellable op in flight: its app and its token.
+struct TrackedEntry {
+    id: u64,
+    app_id: String,
+    token: CancelToken,
+}
+
+fn tracked_ops() -> MutexGuard<'static, Vec<TrackedEntry>> {
+    static TRACKED: Mutex<Vec<TrackedEntry>> = Mutex::new(Vec::new());
+    TRACKED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+static NEXT_TRACKED: AtomicU64 = AtomicU64::new(1);
+
+/// A cancellable op (a verify, a helper `--wait`, a bridge depot job, an estimate, a redist download):
+/// its token is reachable from `steaminstall_cancel` by app and from [`cancel_all`], a quit cancels it
+/// (the shutdown watch), and it holds a registrant for exactly as long as it runs (D-19). Dropped in
+/// field order: the registry entry first (in `drop`), then the watch, then the registrant.
+struct Tracked {
+    id: u64,
+    token: CancelToken,
+    _watch: ShutdownWatch,
+    _registrant: Registrant,
+}
+
+impl Tracked {
+    fn start(ctx: &InstallCtx, what: &'static str, app_id: &str) -> Tracked {
+        let registrant = ctx.shutdown.register(SHUTDOWN_NAME);
+        let token = CancelToken::new();
+        let id = NEXT_TRACKED.fetch_add(1, Ordering::SeqCst);
+        tracked_ops().push(TrackedEntry {
+            id,
+            app_id: app_id.to_string(),
+            token: token.clone(),
+        });
+        let quit = token.clone();
+        Tracked {
+            id,
+            token,
+            _watch: ShutdownWatch::start_with(ctx, what, app_id, move || quit.cancel()),
+            _registrant: registrant,
+        }
+    }
+
+    fn token(&self) -> &CancelToken {
+        &self.token
+    }
+}
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        tracked_ops().retain(|entry| entry.id != self.id);
+    }
+}
+
+/// Cancels the matching tracked ops outside the lock (a token's listeners may take other locks).
+fn cancel_tracked_where(matches: impl Fn(&str) -> bool) -> usize {
+    let tokens: Vec<CancelToken> = tracked_ops()
+        .iter()
+        .filter(|entry| matches(&entry.app_id) && !entry.token.is_cancelled())
+        .map(|entry| entry.token.clone())
+        .collect();
+    for token in &tokens {
+        token.cancel();
+    }
+    tokens.len()
+}
+
+/// Cancels `app_id`'s cancellable ops. Answers how many.
+fn cancel_tracked(app_id: &str) -> usize {
+    cancel_tracked_where(|id| id == app_id)
+}
+
 /// `args` decoded through the crate's own strict decoder.
 fn decode_with<T>(
     op: &str,
@@ -181,23 +449,284 @@ fn route(
     args: &[Value],
 ) -> Result<Value, String> {
     match op {
+        "steaminstall_bridge_update_context" => {
+            let a: AppArgs = decode(op, args)?;
+            Ok(estimate::resolve_bridge_update_context(ctx, &a.app_id))
+        }
+        "steaminstall_cancel" => {
+            let a: AppArgs = decode(op, args)?;
+            let run = install::cancel(&a.app_id);
+            let ops = cancel_tracked(&a.app_id);
+            Ok(Value::Bool(run || ops > 0))
+        }
+        "steaminstall_delete_cancelled" => {
+            let a: CancelDeleteArgs = decode_with(op, args, CancelDeleteArgs::decode)?;
+            Ok(cancel_delete::delete_cancelled_install(ctx, settings, &a))
+        }
+        "steaminstall_detect_updates" => {
+            let a: DetectArgs = decode(op, args)?;
+            Ok(update::detect_updates(ctx, settings, &a))
+        }
+        "steaminstall_download_depots" => {
+            let map = one_object(op, args)?;
+            check_keys(op, map, &["appId", "opts"])?;
+            check_depot_opts(op, map)?;
+            let a: DownloadDepotsArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "bridge depot download", &a.app_id);
+            let out = bridge_ops::download_depots_with(ctx, &a, tracked.token(), &random_job_id);
+            encode(op, &out)
+        }
+        "steaminstall_estimate_update" => {
+            let a: EstimateArgs = decode_with(op, args, EstimateArgs::decode)?;
+            let tracked = Tracked::start(ctx, "update estimate", &a.app_id);
+            Ok(estimate::estimate_bridge_update_with(
+                ctx,
+                settings,
+                &a,
+                tracked.token(),
+                &random_job_id,
+            ))
+        }
+        "steaminstall_handoff" => {
+            let a: HandoffArgs = decode_with(op, args, HandoffArgs::decode)?;
+            Ok(install::handoff_install(ctx, settings, &a))
+        }
+        "steaminstall_helper_request" => {
+            let a: HelperRequestArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "Steam helper request", &a.app_id);
+            match a.kind {
+                HelperKind::Install => {
+                    if a.wait.is_some() || a.add_library.is_some() {
+                        return Err(bad_args(op));
+                    }
+                    let out =
+                        helper::request_install_app(ctx, &a.app_id, a.library_path.as_deref());
+                    encode(op, &out)
+                }
+                HelperKind::Move => {
+                    let Some(library_path) = a.library_path else {
+                        return Err(bad_args(op));
+                    };
+                    let opts = MoveAppOpts {
+                        library_path,
+                        wait: a.wait.unwrap_or(false),
+                        add_library: a.add_library.unwrap_or(false),
+                    };
+                    let out =
+                        helper::request_move_app(ctx, &a.app_id, &opts, Some(tracked.token()));
+                    encode(op, &out)
+                }
+            }
+        }
         "steaminstall_install" => {
             let a: InstallOpArgs = decode_with(op, args, InstallOpArgs::decode)?;
             Ok(install::install(ctx, settings, &a))
+        }
+        "steaminstall_library_targets" => {
+            if !args.is_empty() {
+                return Err(bad_args(op));
+            }
+            encode(
+                op,
+                &location::list_steam_library_targets(&settings.default_steam_path),
+            )
+        }
+        "steaminstall_prescreen" => {
+            let map = one_object(op, args)?;
+            check_keys(op, map, &["appId", "opts"])?;
+            check_depot_opts(op, map)?;
+            let a: PrescreenArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "bridge prescreen", &a.app_id);
+            let found = crate::plan::prescreen_bridge_depots(
+                ctx,
+                &a.app_id,
+                &plan_opts(&a.opts),
+                tracked.token(),
+                &random_job_id,
+            );
+            Ok(Value::String(found.as_str().to_string()))
+        }
+        "steaminstall_queue_head_installed" => {
+            let a: QueueHeadArgs = decode_with(op, args, QueueHeadArgs::decode)?;
+            Ok(queue_head::queue_head_already_installed(ctx, settings, &a))
+        }
+        "steaminstall_read_acf_installdir" => {
+            let a: AcfArgs = decode(op, args)?;
+            let dir = a.steamapps_dir(op)?;
+            Ok(location::read_acf_installdir(dir, &a.app_id).map_or(Value::Null, Value::String))
+        }
+        "steaminstall_read_acf_installed_depots" => {
+            let a: AcfArgs = decode(op, args)?;
+            let dir = a.steamapps_dir(op)?;
+            encode(op, &location::read_acf_installed_depots(dir, &a.app_id))
+        }
+        "steaminstall_resume" => {
+            let a: ResumeArgs = decode_with(op, args, ResumeArgs::decode)?;
+            Ok(resume::resume_interrupted_install(ctx, settings, &a))
+        }
+        "steaminstall_select_files" => {
+            let map = one_object(op, args)?;
+            check_keys(op, map, &["appId", "opts", "selectPaths"])?;
+            check_depot_opts(op, map)?;
+            let a: SelectFilesArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "original-file restore", &a.app_id);
+            Ok(bridge_ops::select_files_with(
+                ctx,
+                &a,
+                tracked.token(),
+                &random_job_id,
+            ))
+        }
+        "steaminstall_shared_redist" => {
+            let map = one_object(op, args)?;
+            check_keys(
+                op,
+                map,
+                &[
+                    "gameAppId",
+                    "cacheSteamappsDir",
+                    "optInDepotIds",
+                    "allowLogon",
+                ],
+            )?;
+            let a: RedistArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "shared redist download", &a.game_app_id);
+            redist::download_shared_redist_with(ctx, &a, tracked.token(), &random_job_id, &|_| {})
+                .map_err(|e| e.message)
+        }
+        "steaminstall_uninstall_native" => {
+            let map = one_object(op, args)?;
+            check_keys(
+                op,
+                map,
+                &[
+                    "appId",
+                    "mode",
+                    "roots",
+                    "bridgeAuthoritative",
+                    "knownInstalls",
+                    "protectedRoots",
+                ],
+            )?;
+            if let Some(roots) = map.get("roots").and_then(Value::as_object) {
+                check_keys(
+                    op,
+                    roots,
+                    &["steamRoot", "bottleSteamappsRoot", "bridgeSteamappsRoot"],
+                )?;
+            }
+            let a: UninstallArgs = decode(op, args)?;
+            Ok(uninstall::uninstall_native(ctx, &a))
+        }
+        "steaminstall_update_native" => {
+            let a: UpdateNativeArgs = decode_with(op, args, UpdateNativeArgs::decode)?;
+            Ok(update_native::update_registered_game(ctx, settings, &a))
+        }
+        "steaminstall_update_prompt_answer" => {
+            let a: AnswerArgs = decode_with(op, args, AnswerArgs::decode)?;
+            Ok(update::update_prompt_answer(ctx, &a))
+        }
+        "steaminstall_update_prompt_plan" => {
+            let a: PromptArgs = decode_with(op, args, PromptArgs::decode)?;
+            Ok(update::update_prompt_plan(ctx, settings, &a))
+        }
+        "steaminstall_validate" => {
+            let a: ValidateArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "Steam verify", &a.app_id);
+            validate::validate(ctx, &a, tracked.token())
+        }
+        "steaminstall_verify" => {
+            let map = one_object(op, args)?;
+            check_keys(op, map, &["appId", "opts", "installed"])?;
+            check_depot_opts(op, map)?;
+            if let Some(installed) = map.get("installed").and_then(Value::as_object) {
+                check_keys(op, installed, &["buildid", "depots"])?;
+                for depot in installed
+                    .get("depots")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    let depot = depot.as_object().ok_or_else(|| bad_args(op))?;
+                    check_keys(op, depot, &["depotId", "manifest", "size", "dlcAppId"])?;
+                }
+            }
+            let a: VerifyArgs = decode(op, args)?;
+            let tracked = Tracked::start(ctx, "bridge verify", &a.app_id);
+            let out =
+                bridge_ops::verify_installed_depots_with(ctx, &a, tracked.token(), &random_job_id);
+            encode(op, &out)
         }
         _ => Err(format!("{op}:unknown-op")),
     }
 }
 
-/// Cancels every run in flight: the shell's sidecar-EOF and exit hooks. Answers how many it cancelled.
-pub fn cancel_all() -> usize {
-    install::cancel_all()
+/// Cancels every cancellable op in flight (not the native install runs, which
+/// [`install::cancel_all`] cancels): the shell's sidecar-EOF and exit hooks call both. Answers how
+/// many it cancelled.
+pub fn cancel_all_tracked() -> usize {
+    cancel_tracked_where(|_| true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn ops_hold_the_twenty_three_channels() {
+        assert_eq!(OPS.len(), 23);
+        assert!(OPS.iter().all(|op| op.starts_with("steaminstall_")));
+        // `sanitize_installdir` is not a channel: the TS keeps a sync pure twin (90.1-03 S9).
+        assert!(!OPS.contains(&"steaminstall_sanitize_installdir"));
+    }
+
+    #[test]
+    fn the_depot_opts_check_refuses_an_unknown_member_os_or_session_reason() {
+        let ok = json!({ "opts": {
+            "os": "windows",
+            "targetSteamappsDir": "/b/steamapps",
+            "installdir": "Game",
+            "sessionReason": "original-restore",
+            "oldGidByDepot": [["1", "2"]],
+        }});
+        assert!(check_depot_opts("op", ok.as_object().unwrap()).is_ok());
+        for bad in [
+            json!({ "opts": { "os": "windows", "extra": 1 } }),
+            json!({ "opts": { "os": "amiga" } }),
+            json!({ "opts": { "os": "windows", "sessionReason": "boot-probe" } }),
+            json!({ "opts": { "os": "windows", "sessionReason": 1 } }),
+            json!({ "opts": 1 }),
+            json!({}),
+        ] {
+            assert_eq!(
+                check_depot_opts("op", bad.as_object().unwrap()),
+                Err("op:bad-args".to_string()),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_helper_request_refuses_an_unknown_kind_or_member() {
+        for bad in [
+            json!({ "kind": "uninstall", "appId": "70" }),
+            json!({ "kind": "install", "appId": "70", "extra": 1 }),
+        ] {
+            assert!(decode::<HelperRequestArgs>("op", &[bad]).is_err());
+        }
+        let ok: HelperRequestArgs = decode(
+            "op",
+            &[json!({ "kind": "move", "appId": "70", "libraryPath": "/l", "wait": true })],
+        )
+        .expect("decodes");
+        assert!(matches!(ok.kind, HelperKind::Move));
+    }
+
+    #[test]
+    fn nothing_tracked_cancels_nothing() {
+        assert_eq!(cancel_tracked("no-such-app"), 0);
+    }
 
     #[test]
     fn ops_are_sorted_and_unique() {

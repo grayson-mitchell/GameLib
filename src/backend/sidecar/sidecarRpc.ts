@@ -83,6 +83,21 @@ import {
   RUST_INVOKE_CHANNELS,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_VERIFY,
   UNPORTED_CHANNEL_MARKER,
   IPC_INVALID_ARGS,
   formatIpcInvalidArgsError,
@@ -279,6 +294,11 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * 1.5 s apart and one 2.5 s settle re-raise, about 21 s without a prompt), but a prompt on the table outlasts any wall-clock value, and a 60 s
  * cut-off there would log a failed raise while Rust carries on. The shutdown token and the raise's registrant end it, so no entry can outlive
  * the sidecar.
+ *
+ * Thirtieth (Phase 90.1, 90.1-19, Headline 11 / A3): the long Steam install ops run a whole download, a depot verify, a
+ * Steam-side uninstall or verify (`--wait` up to six hours), a MoveApp or a redist download, as `depot_job_run` did. Each
+ * holds a Rust registrant and a shutdown watch, `steaminstall_cancel` ends it, and sidecar EOF cancels every one, so none
+ * outlives the sidecar.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -321,7 +341,17 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_WAIT,
-  RUST_LAUNCH_WINDOW_RAISE
+  RUST_LAUNCH_WINDOW_RAISE,
+  RUST_STEAMINSTALL_INSTALL,
+  RUST_STEAMINSTALL_RESUME,
+  RUST_STEAMINSTALL_UPDATE_NATIVE,
+  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
+  RUST_STEAMINSTALL_VALIDATE,
+  RUST_STEAMINSTALL_HELPER_REQUEST,
+  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
+  RUST_STEAMINSTALL_VERIFY,
+  RUST_STEAMINSTALL_SELECT_FILES,
+  RUST_STEAMINSTALL_SHARED_REDIST
 ]
 
 /**
@@ -338,12 +368,22 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * Phase 90 (P-08) adds `steamsvc_session_acquire` and `steamsvc_refresh`: an acquire opens a CM logon (and may wait on a
  * Keychain read, which the shell bounds itself) and a Refresh runs the whole library sync. Both outlast the generic cap,
  * and neither is human-gated, so each gets the same finite ceiling instead of the generic 60 s or no bound at all.
+ *
+ * Phase 90.1 (90.1-19, Headline 11) adds the bounded Steam install ops that still outlast 60 s: the hand-off (its client
+ * gate and InstallApp request), an update-detection pass (one batched PICS read per pass), the prescreen and the update
+ * estimate (a plan and a manifest summary each) and the bridge update context. Rust bounds each; the ceiling only ends a
+ * lost reply.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
   RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMSVC_REFRESH
+  RUST_STEAMSVC_REFRESH,
+  RUST_STEAMINSTALL_HANDOFF,
+  RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMINSTALL_PRESCREEN,
+  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */
