@@ -435,39 +435,51 @@ impl Drop for Finish {
 
 /// D-19: watches `ctx.shutdown`'s token for the run's duration; a shutdown cancels the run as
 /// [`cancel`] does, and the run still writes its incomplete breadcrumb before it returns (the WR-05
-/// lesson: no durable step is skipped by the cut). Dropping the watch stops its thread.
-struct ShutdownWatch {
+/// lesson: no durable step is skipped by the cut). Dropping the watch stops its thread. The resume
+/// op (90.1-16) holds one too, over its verify job's token.
+pub(crate) struct ShutdownWatch {
     done: Option<tokio::sync::oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl ShutdownWatch {
     fn start(ctx: &InstallCtx, slot: &Arc<RunSlot>) -> ShutdownWatch {
+        let slot = slot.clone();
+        let app_id = slot.app_id.clone();
+        ShutdownWatch::start_with(ctx, "native install", &app_id, move || {
+            slot.abort();
+        })
+    }
+
+    /// Runs `on_shutdown` if `ctx.shutdown` is cancelled before the watch drops. `what` and `app_id`
+    /// name the run in the log lines.
+    pub(crate) fn start_with(
+        ctx: &InstallCtx,
+        what: &'static str,
+        app_id: &str,
+        on_shutdown: impl FnOnce() + Send + 'static,
+    ) -> ShutdownWatch {
         let token = ctx.shutdown.token();
         let (done, ended) = tokio::sync::oneshot::channel::<()>();
-        let slot = slot.clone();
+        let app_id = app_id.to_string();
         let thread = std::thread::Builder::new()
             .name("gamelib-install-shutdown".to_string())
             .spawn(move || {
                 let Ok(rt) = tokio::runtime::Builder::new_current_thread().build() else {
                     log::warn!(
-                        "SteamGame: no shutdown watch for appId {}; a quit will not cancel it",
-                        slot.app_id
+                        "SteamGame: no shutdown watch for the {what} of appId {app_id}; a quit will not cancel it"
                     );
                     return;
                 };
                 if rt.block_on(token.run_until_cancelled(ended)).is_none() {
-                    log::info!(
-                        "SteamGame: shutting down; cancelling the native install of appId {}",
-                        slot.app_id
-                    );
-                    slot.abort();
+                    log::info!("SteamGame: shutting down; cancelling the {what} of appId {app_id}");
+                    on_shutdown();
                 }
             });
         let thread = match thread {
             Ok(thread) => Some(thread),
             Err(_) => {
-                log::warn!("SteamGame: the shutdown watch did not start; a quit will not cancel this install");
+                log::warn!("SteamGame: the shutdown watch did not start; a quit will not cancel this {what}");
                 None
             }
         };
@@ -726,7 +738,7 @@ fn run_native(
 }
 
 /// `startInstallPolling`: the Rust install poll for `app_id` with `options`.
-fn start_install_poll(
+pub(crate) fn start_install_poll(
     ctx: &InstallCtx,
     settings: &UpdateSettings,
     app_id: &str,
