@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-21-PLAN.md
-last_updated: "2026-12-03T03:27:56.956Z"
+stopped_at: Completed 91-22-PLAN.md
+last_updated: "2026-12-03T03:32:12.039Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: 7f9e527e26ed4c9015924954ec2b92c3bd0c6441
+state_head: 0c9a2e870383fbc37701ca8ddc7e2fa468f5017d
 progress:
   total_phases: 27
   completed_phases: 23
@@ -618,6 +618,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P17 | about 10 min | 2 tasks | 16 files |
 | Phase 91 P18 | 25 min | 2 tasks | 9 files |
 | Phase 91 P21 | 12 min | 2 tasks | 8 files |
+| Phase 91 P22 | 5min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1402,6 +1403,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 91]: [91-18] The Rust store-content GET sends no User-Agent: the recording pins the header absent and the engine Fetch adds none, so there is no User-Agent delta; whether the host accepts an anonymous agent is a live question (todo, ready: live-gate)
 - [Phase 91]: [91-18] An SDL app name that would change the unencoded heroic.legendary.gl URL (?, #, %, whitespace, control characters, separators) is legendary_game_sdl:bad-args and makes no request
 - [Phase 91]: [91-18] Log lines the TS ended with an axios or JS error object end in the engine's fetch category (network, status(n)) or unexpected-shape, and a thrown override failure is legendary_game_override:failed: one delta, legendary-log-fixed-text, proved per case by mapping each golden error text to its category
+- [Phase 91]: 91-22: STO-01 stays Phase 91 | Pending in REQUIREMENTS-v0.11.md; the rule lives in the Phase 91.1 ROADMAP entry's Carried from 91 line, with the launch-options todo
+- [Phase 91]: 91-22: 91-VALIDATION.md is validated for the Phase 91 rows only (all 11 green in 91-22's runs); (91.1), Manual-Only, three-OS CI and live-gate items stay open
 
 ### Pending Todos
 
@@ -1710,8 +1713,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T03:27:51.526Z
-Stopped at: Completed 91-21-PLAN.md
+Last session: 2026-12-03T03:32:06.432Z
+Stopped at: Completed 91-22-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
