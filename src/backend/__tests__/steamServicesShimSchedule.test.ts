@@ -167,6 +167,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'the live client over the latest held lease (79 C1/CR-01); its one surviving caller is the depot plan (depot/plan.ts, 90.1)',
     usedBy: [`${STEAM_DIR}/depot/plan.ts`],
+    // 90.1-03 census: depot/ is deleted in 90.1 and no other file calls it, so 90.1 holds.
     deletedBy: 90.1
   },
   // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
@@ -196,6 +197,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_STEAMSVC_ENSURE_CLIENT_READY',
     why: 'the install-time native-client gate. Its callers are gameInstall.ts and gameInstallDepot.ts, both 90.1 (wired in 90-17)',
     usedBy: [`${STEAM_DIR}/gameInstall.ts`, `${STEAM_DIR}/gameInstallDepot.ts`],
+    // 90.1-03 census: both callers are deleted in 90.1 (the native client gate is ported), so 90.1 holds.
     deletedBy: 90.1
   },
   {
@@ -203,9 +205,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcNoteAuthTrigger',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_NOTE_AUTH_TRIGGER',
-    why: 'notes a deliberate Steam trigger (game page, install, play). The one caller is the auth-trigger shim (90-18), whose noteSteamAuthTrigger the launch and game-page TS call until 90.2',
+    why: 'notes a deliberate Steam trigger (startup, game page, install, play). The one caller is the auth-trigger shim (90-18), whose noteSteamAuthTrigger the library manager calls at startup until the shell cutover (98)',
     usedBy: [`${SESSION_DIR}/authTriggerShim.ts`],
-    deletedBy: 90.2
+    // 90.1-03 (D-07): 90.2 -> 98 with its one caller, the noteSteamAuthTrigger member below (library/index.ts is last).
+    deletedBy: 98
   },
   {
     shape: 'shim',
@@ -242,14 +245,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'noteSteamAuthTrigger',
     file: `${SESSION_DIR}/authTriggerShim.ts`,
     member: true,
-    why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it until their files port in 90.1 and 90.2',
+    why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it; the install and play files port in 90.1 and 90.2, the library manager (startup) in the shell cutover (98)',
     usedBy: [
       `${STEAM_DIR}/gameInstall.ts`,
       `${STEAM_DIR}/gameLaunch.ts`,
       `${STEAM_DIR}/games.ts`,
       `${STEAM_DIR}/library/index.ts`
     ],
-    deletedBy: 90.2
+    // 90.1-03 (D-07): 90.2 -> 98. The deciding caller is `library/index.ts` (the manager class, ported in 98), which
+    // notes 'startup' at init; gameInstall.ts (90.1) and gameLaunch.ts and games.ts (90.2) leave first.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
@@ -289,6 +294,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
     why: 'the config mirror userData.steamId, which stays until 96 (R2). Every caller is a 90.1 depot or install file',
+    // 90.1-03 census: depot/, depotRust/ and library/resume.ts are deleted in 90.1, so 90.1 holds.
     usedBy: [
       `${STEAM_DIR}/depot/plan.ts`,
       `${STEAM_DIR}/depotRust/install.ts`,
@@ -794,6 +800,34 @@ describe('steamServicesShimSchedule', () => {
 
   it('every row is scheduled for deletion in a roadmap phase in 90..99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+
+  it("the rows a 90.1 deletion touches carry their last caller's phase (re-scheduled 90.1-03, D-07)", () => {
+    const touched = [
+      'getClient',
+      'steamsvcEnsureClientReady',
+      'getPersistedSteamId64',
+      'steamsvcNoteAuthTrigger',
+      'noteSteamAuthTrigger',
+      'acquireAuthenticated',
+      'steamsvcSessionAcquireOpen',
+      'acquireOpenAuthenticated',
+      'isPublicOnlyEntry',
+      'RawContentServer'
+    ]
+    const rows = SCHEDULE.filter((r) => touched.includes(r.name))
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
+      getClient: 90.1,
+      steamsvcEnsureClientReady: 90.1,
+      getPersistedSteamId64: 90.1,
+      steamsvcNoteAuthTrigger: 98,
+      noteSteamAuthTrigger: 98,
+      acquireAuthenticated: 95,
+      steamsvcSessionAcquireOpen: 97,
+      acquireOpenAuthenticated: 97,
+      isPublicOnlyEntry: 97,
+      RawContentServer: 97
+    })
   })
 })
 
