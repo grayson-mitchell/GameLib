@@ -365,7 +365,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseBooleanReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows steaminstall_queue_head_installed (the download queue, 93) and steaminstall_cancel (SteamGame.stop() and the bridge install's cancel, 95) to a boolean; anything but true is false",
-    wiredIn: '90.1-25',
+    // 90.1-25: wired by the download queue's head check. The cancel is sent fire-and-forget (installFlight.ts) and
+    // narrows nothing yet.
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
     deletedBy: 95
   },
   {
@@ -373,7 +375,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseCancelDeleteReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_delete_cancelled, failing closed to a refusal that keeps every file; the download queue (93) reads it',
-    wiredIn: '90.1-25',
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
     deletedBy: 93
   },
   {
