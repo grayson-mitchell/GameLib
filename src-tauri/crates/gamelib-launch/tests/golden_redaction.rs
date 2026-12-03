@@ -19,6 +19,11 @@
 //! wrote them; the replay swaps the leaked value for `<redacted>` with its own literals below, and imports no
 //! production constant.
 //!
+//! The `powershell-value-spans-a-line-terminator` delta (quick 261204-7jf) lets a PowerShell-wrapped value span a
+//! line terminator, redacted up to its closing text, where the TS left it in the clear. No recorded vector holds a
+//! line terminator, so it changes no comparison: all 88 compare as before, and
+//! `the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one` pins that.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 
@@ -36,6 +41,9 @@ use serde_json::Value;
 
 /// The delta quick 261129-21u records in `deltas.json` (a test-side literal, never a production constant).
 const REDACTION_DELTA: &str = "repeated-flag-equals-form-and-credential-env-redacted";
+
+/// The delta quick 261204-7jf records in `deltas.json` (a test-side literal, never a production constant).
+const LINE_TERMINATOR_DELTA: &str = "powershell-value-spans-a-line-terminator";
 
 /// The vectors the delta changes, each with the value the TS left in the clear (test-side literals).
 const REPEATED_FLAG_VECTORS: [(&str, &str); 2] = [
@@ -347,10 +355,15 @@ fn the_redaction_deltas_file_records_the_decisions() {
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
-    // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above.
+    // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above, and
+    // `powershell-value-spans-a-line-terminator` (quick 261204-7jf) below.
     assert_eq!(
         keys,
-        vec!["powershell-verbatim-literals", REDACTION_DELTA],
+        vec![
+            LINE_TERMINATOR_DELTA,
+            "powershell-verbatim-literals",
+            REDACTION_DELTA
+        ],
         "deltas.json keys"
     );
     let reason = deltas[REDACTION_DELTA].as_str().unwrap_or_default();
@@ -364,5 +377,46 @@ fn the_redaction_deltas_file_records_the_decisions() {
     assert!(
         !reason.contains("<HOME>"),
         "the reason names no home placeholder"
+    );
+}
+
+/// The `redact` vectors in `vectors.json`: the scan below must see at least this many, so an empty scan cannot pass.
+const REDACT_VECTORS: usize = 54;
+
+#[test]
+fn the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[LINE_TERMINATOR_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261204-7jf:"), "{reason}");
+    for phrase in [REDACTION_DELTA, "up to its closing text"] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    // The delta changes no comparison only while no recorded redact vector holds a line terminator.
+    let terminators: &[char] = &['\n', '\r', '\u{2028}', '\u{2029}'];
+    let (mut scanned, mut holding) = (0usize, Vec::new());
+    for vector in load_vectors().iter().filter(|v| v.kind == "redact") {
+        scanned += 1;
+        let recorded = recorded_argv(vector).expect("a redact vector has an argv");
+        if recorded
+            .iter()
+            .chain([&vector.output])
+            .any(|text| text.contains(terminators))
+        {
+            holding.push(vector.name.clone());
+        }
+    }
+    assert!(
+        scanned >= REDACT_VECTORS,
+        "scanned {scanned} redact vectors, below {REDACT_VECTORS}"
+    );
+    assert!(
+        holding.is_empty(),
+        "these vectors hold a line terminator, so the delta changes them: {holding:?}"
     );
 }

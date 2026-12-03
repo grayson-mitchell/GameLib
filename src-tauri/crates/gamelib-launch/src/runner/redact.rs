@@ -11,7 +11,9 @@
 //! replay it through every call here.
 //!
 //! An element `<flag>=value` is redacted on both branches, and a caller-added env variable with a credential word in
-//! its name prints `NAME=<redacted>` (quick 261129-21u; the delta is in `golden/redaction/deltas.json`).
+//! its name prints `NAME=<redacted>` (quick 261129-21u; the delta is in `golden/redaction/deltas.json`). A wrapped
+//! value may span a line terminator and is redacted up to its closing text (quick 261204-7jf, delta
+//! `powershell-value-spans-a-line-terminator`).
 //!
 //! The full credential-free form goes to the per-game log writers. `gamelib.log` is uploadable, so its
 //! lines get the general-log form built from the reductions here (quick 261127-u6h, 88.2 prohibition 1):
@@ -76,34 +78,26 @@ pub fn quote_if_necessary(text: &str) -> String {
     }
 }
 
-/// What `.` does not match in a JavaScript regular expression.
-fn is_line_terminator(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
-}
-
 /// Where the value of a word of the verbatim `-ArgumentList` string ends: the first `"'` whose `'` is not
 /// followed by another `'`. Inside a properly built literal every `'` of the value is doubled, so a `'` directly
 /// after a `"` and not followed by `'` can only be the word's closing quote: exact, with no partial match on a
-/// value that holds `"'`. `None` when a line terminator comes first or no closing text follows.
+/// value that holds `"'`. `None` only when no closing text follows. A line terminator does not end the search
+/// (delta `powershell-value-spans-a-line-terminator`, quick 261204-7jf).
 fn wrapped_value_end(rest: &str) -> Option<usize> {
-    for (i, c) in rest.char_indices() {
-        if is_line_terminator(c) {
-            return None;
-        }
-        if rest[i..].starts_with("\"'") && !rest[i + 2..].starts_with('\'') {
-            return Some(i);
-        }
-    }
-    None
+    rest.char_indices()
+        .map(|(i, _)| i)
+        .find(|&i| rest[i..].starts_with("\"'") && !rest[i + 2..].starts_with('\''))
 }
 
 /// The PowerShell branch: replaces the value of every `'"<flag>"','"<value>"'` word pair of every given flag in
 /// the `-ArgumentList` string with `<redacted>` (delta `powershell-verbatim-literals`: the verbatim single-quoted
 /// shape `powershell_command` writes; the TS wrote `` "`"<flag>`"","`"<value>`"" ``), and the value of every word
 /// `'"<flag>=<value>"'`, keeping the flag and the `=` (delta `repeated-flag-equals-form-and-credential-env-redacted`,
-/// quick 261129-21u). Each match is lazy (the first closing text wins, see [`wrapped_value_end`]) and does not
-/// cross a line terminator; a start that cannot complete is passed over and the next occurrence of the opening
-/// text is tried. The `<flag>=` opening holds the flag whole and the `=`, so `--code=` never matches
+/// quick 261129-21u). Each match is lazy (the first closing text wins, see [`wrapped_value_end`]). It may span a
+/// line terminator (LF, CR, U+2028, U+2029), and the value is redacted up to its word's closing text; the TS
+/// pattern's `.` stopped at one and left the value in the clear (delta `powershell-value-spans-a-line-terminator`,
+/// quick 261204-7jf). An opening with no closing text after it matches nothing, so a member is never redacted to
+/// its end. The `<flag>=` opening holds the flag whole and the `=`, so `--code=` never matches
 /// `--code-verifier=` or `--codex=`.
 ///
 /// All ranges are found on the list as passed in before any is replaced, so one replacement cannot hide another
@@ -408,10 +402,50 @@ mod tests {
     }
 
     #[test]
-    fn the_powershell_pattern_does_not_cross_a_line_terminator() {
-        let list = "'\"--code\"','\"abc\ndef\"'";
-        let got = redact_wrapped(list, &["--code"]);
-        assert_eq!(got, list, "the lazy match cannot span a newline");
+    fn a_powershell_value_may_span_a_line_terminator_and_is_redacted_up_to_its_closing_text() {
+        // The input that pinned the old rule (the value stayed in the clear) is now redacted.
+        assert_eq!(
+            redact_wrapped("'\"--code\"','\"abc\ndef\"'", &["--code"]),
+            "'\"--code\"','\"<redacted>\"'"
+        );
+        for t in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"] {
+            let list = format!("'\"--code\"','\"s3cret-head{t}s3cret-tail\"','\"--keep\"'");
+            assert_eq!(
+                redact_wrapped(&list, &["--code"]),
+                "'\"--code\"','\"<redacted>\"','\"--keep\"'",
+                "{t:?}"
+            );
+            let list = format!("'\"--code=s3cret-head{t}s3cret-tail\"','\"--keep\"'");
+            assert_eq!(
+                redact_wrapped(&list, &["--code"]),
+                "'\"--code=<redacted>\"','\"--keep\"'",
+                "{t:?}"
+            );
+            // The live path: the wrapper's real output through the PowerShell branch.
+            let token = format!("s3cret-head{t}s3cret-tail");
+            let refresh = format!("--refresh-token=r3fresh-head{t}r3fresh-tail");
+            let parts = argv(&["auth", "--token", &token, &refresh, "--keep", "v"]);
+            let command =
+                crate::runner::call_runner::powershell_command("C:\\tools\\legendary.exe", &parts);
+            let got =
+                get_runner_call_without_credentials(&command, &[], &BTreeMap::new(), "powershell");
+            for half in ["s3cret-head", "s3cret-tail", "r3fresh-head", "r3fresh-tail"] {
+                assert!(!got.contains(half), "{half} survived ({t:?}): {got:?}");
+            }
+            assert_eq!(got.matches("<redacted>").count(), 2, "{t:?}: {got:?}");
+            for word in ["auth", "--keep", "--refresh-token=<redacted>"] {
+                assert!(got.contains(word), "{word} missing ({t:?}): {got:?}");
+            }
+            assert!(
+                !got.contains(['\n', '\r', '\u{2028}', '\u{2029}']),
+                "a line terminator survived ({t:?}): {got:?}"
+            );
+            // The plain branch over the same argv.
+            let plain = line(&["auth", "--token", &token, &refresh, "--keep", "v"], "r");
+            for half in ["s3cret-head", "s3cret-tail", "r3fresh-head", "r3fresh-tail"] {
+                assert!(!plain.contains(half), "{half} survived ({t:?}): {plain:?}");
+            }
+        }
     }
 
     #[test]
@@ -739,7 +773,7 @@ mod tests {
     }
 
     #[test]
-    fn every_occurrence_of_three_repeats_is_redacted_in_the_argument_list_past_an_opening_that_cannot_complete(
+    fn every_occurrence_of_a_repeated_flag_is_redacted_in_the_argument_list_with_one_value_spanning_a_line_terminator(
     ) {
         let input = [
             "--token", "t1-synth", "--token", "a\nb", "--token", "t2-synth", "x", "--token",
@@ -751,7 +785,7 @@ mod tests {
                 "--token",
                 "<redacted>",
                 "--token",
-                "a\nb",
+                "<redacted>",
                 "--token",
                 "<redacted>",
                 "x",
