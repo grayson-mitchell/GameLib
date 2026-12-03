@@ -12,7 +12,8 @@ import { logWarning, LogPrefix } from 'backend/logger'
 import { findBridgeInstallBottle } from './bridgeBottle'
 import { readAcfUpdateState } from './library/acfUpdateState'
 import { moveRegisteredSteamGame } from './moveNative'
-import { validateRegisteredSteamGame } from './validateNative'
+import { steaminstallValidate } from './session/installShims'
+import { parseExecReply } from './session/installReplies'
 import { verifyBridgeGame } from './verifyBridge'
 import type SteamGame from './games'
 
@@ -53,7 +54,7 @@ export async function moveInstall(
 
 // repair() is Verify (quick 261120-p2j), routed like SteamGame.update(): a bridge install runs a
 // chunk-level depot verify (verifyBridge.ts); a Steam-registered install asks Mac Steam to
-// StartValidatingApp, or opens steam://validate (validateNative.ts); anything else is a Phase 17
+// StartValidatingApp, or opens steam://validate (steaminstall_validate, 90.1-25); anything else is a Phase 17
 // bottle install that verifies inside its own bottle.
 export async function repair(steamGame: SteamGame): Promise<ExecResult> {
   // Same route predicates as SteamGame.update(): bridge first, then Steam-registered.
@@ -62,7 +63,11 @@ export async function repair(steamGame: SteamGame): Promise<ExecResult> {
       (await readAcfUpdateState(steamGame.deps, steamGame.appId, 'native')) !==
       null
     ) {
-      return validateRegisteredSteamGame(steamGame)
+      // 90.1-25: Rust rejects with the user-facing message (a running game, files Steam still reports bad), which the
+      // repair dispatcher shows, so only a reply is narrowed and a rejection propagates.
+      return parseExecReply(
+        await steaminstallValidate(steamGame.deps, steamGame.appId)
+      )
     }
     throw new Error(
       `Steam verifies this game inside its bottle (appId ${steamGame.appId})`

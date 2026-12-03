@@ -24,7 +24,7 @@ import {
   getBridgeBottleSettings,
   findBridgeInstallBottle
 } from './bridgeBottle'
-import { gateBridgeLaunchOnUpdate } from './updateLaunchPrompt'
+import { gateBridgeLaunchOnUpdate } from './launchUpdateGate'
 import { tellBottledSteamToLaunch } from './bottledSteam'
 import { getBottleDir } from 'backend/enginewine/twin'
 // Phase 60: Steam overlay in bridged games (macOS).

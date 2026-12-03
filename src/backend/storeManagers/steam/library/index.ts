@@ -12,7 +12,8 @@ import SteamGame from '../games'
 import { steamlibReconcile } from '../mirror/libraryShims'
 import { refreshThroughRust } from '../session/refreshShim'
 import { refreshInstallState, verifyFlippedNative } from './installReconcile'
-import { detectSteamUpdates } from '../updateDetection'
+import { steaminstallDetectUpdates } from '../session/installShims'
+import { parseUpdateStates } from '../session/installReplies'
 import type { SteamUpdateState } from '../mirror/updateTypes'
 import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
 import type { SteamLaunchWatchRegistry } from '../steamLaunchWatch'
@@ -126,9 +127,17 @@ export default class SteamLibraryManager implements LibraryManager {
    */
   private pendingDetection: Promise<SteamUpdateState[]> | undefined
 
+  /**
+   * One whole-library detection pass, in Rust (`steaminstall_detect_updates`, 90.1-25). A malformed reply is no
+   * states; a rejection propagates to the callers' own catch, which logs it as the TS pass's failure did.
+   */
+  private detectUpdates(): Promise<SteamUpdateState[]> {
+    return steaminstallDetectUpdates(this.deps).then(parseUpdateStates)
+  }
+
   /** Phase 74: stale appIds (bridge and registered) for the badge list; 'unknown' is never listed (D-15). */
   async listUpdateableGames(): Promise<string[]> {
-    const p = detectSteamUpdates(this.deps)
+    const p = this.detectUpdates()
     this.pendingDetection = p
     // Nobody may await it (no auto list follows): never an unhandled rejection.
     p.catch(() => undefined)
@@ -145,7 +154,7 @@ export default class SteamLibraryManager implements LibraryManager {
 
   /** Phase 74 D-02: only bridge games are ever queued without a click; CR-02 drops an already-attempted build. */
   async listAutoUpdateableGames(): Promise<string[]> {
-    const p = this.pendingDetection ?? detectSteamUpdates(this.deps)
+    const p = this.pendingDetection ?? this.detectUpdates()
     this.pendingDetection = undefined
     try {
       const out: string[] = []

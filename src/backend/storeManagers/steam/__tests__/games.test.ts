@@ -136,7 +136,6 @@ import {
 } from '../bridgeBottleLifecycle'
 import { isBridgeBottleReady, getBridgeBottleSettings } from '../bridgeBottle'
 import * as acfUpdateStateModule from '../library/acfUpdateState'
-import * as validateNativeModule from '../validateNative'
 import * as verifyBridgeModule from '../verifyBridge'
 import {
   tellBottledSteamToLaunch,
@@ -394,6 +393,12 @@ function defaultSteamInstallReply(channel: string): unknown {
     // 90.1-24: the native uninstall terminals; `delegate` and a clean removal answer the flag that clears the record.
     case 'steaminstall_uninstall_native':
       return { stdout: '', stderr: '', clearPendingAdoption: true }
+    // 90.1-25: the bridge pre-launch update gate's plan (gameLaunch.ts); no update is known, so Play launches.
+    case 'steaminstall_update_prompt_plan':
+      return { kind: 'launch' }
+    // 90.1-25: a Steam-registered Verify (gameMaintenance.ts).
+    case 'steaminstall_validate':
+      return { stdout: '', stderr: '' }
     default:
       return null
   }
@@ -718,11 +723,6 @@ jest.mock('../../../humbleshortcuts/shortcuts', () => ({
 }))
 
 // ── Metadata cache store mock — controls steamMetadataStore ──────────────────
-// Phase 74 plan 09: the gate is covered in updateLaunchPrompt.test.ts; here it must not
-// perturb this file's bottle-settings read counts.
-jest.mock('../updateLaunchPrompt', () => ({
-  gateBridgeLaunchOnUpdate: jest.fn().mockResolvedValue('launch')
-}))
 jest.mock('../stores', () => ({
   configStore: {
     get: jest.fn(),
@@ -2410,21 +2410,39 @@ describe('SteamGame.launch() — Phase 24 Plan 08 bridge routing (R4/R6/R7/findi
         jest.restoreAllMocks()
       })
 
-      it('a Steam-registered install (no bridge bottle) goes to validateRegisteredSteamGame', async () => {
+      it('a Steam-registered install (no bridge bottle) sends steaminstall_validate and returns its narrowed reply', async () => {
         ;(isBridgeBottleReady as jest.Mock).mockReturnValue(false)
         jest
           .spyOn(acfUpdateStateModule, 'readAcfUpdateState')
           .mockResolvedValue({ buildid: '1' } as never)
-        const validate = jest
-          .spyOn(validateNativeModule, 'validateRegisteredSteamGame')
-          .mockResolvedValue({ stdout: 'v', stderr: '' })
+        scriptSteamInstall('steaminstall_validate', {
+          stdout: 'v',
+          stderr: '',
+          unknownMember: 1
+        })
 
         const game = new SteamGame(APP_ID, steamTestDeps)
         await expect(game.repair()).resolves.toEqual({
           stdout: 'v',
           stderr: ''
         })
-        expect(validate).toHaveBeenCalledWith(game)
+        expect(steamInstallCalls('steaminstall_validate')).toEqual([
+          { appId: APP_ID }
+        ])
+      })
+
+      it("90.1-25: Rust's rejection (the user-facing message) propagates to the repair dispatcher", async () => {
+        ;(isBridgeBottleReady as jest.Mock).mockReturnValue(false)
+        jest
+          .spyOn(acfUpdateStateModule, 'readAcfUpdateState')
+          .mockResolvedValue({ buildid: '1' } as never)
+        scriptSteamInstall('steaminstall_validate', () => {
+          throw new Error('Quit Game before verifying it.')
+        })
+
+        await expect(
+          new SteamGame(APP_ID, steamTestDeps).repair()
+        ).rejects.toThrow('Quit Game before verifying it.')
       })
 
       it('neither a bridge nor a registered install: clear error, no helper call', async () => {
@@ -2432,15 +2450,11 @@ describe('SteamGame.launch() — Phase 24 Plan 08 bridge routing (R4/R6/R7/findi
         jest
           .spyOn(acfUpdateStateModule, 'readAcfUpdateState')
           .mockResolvedValue(null)
-        const validate = jest.spyOn(
-          validateNativeModule,
-          'validateRegisteredSteamGame'
-        )
 
         await expect(
           new SteamGame(APP_ID, steamTestDeps).repair()
         ).rejects.toThrow(/Steam verifies this game inside its bottle/)
-        expect(validate).not.toHaveBeenCalled()
+        expect(steamInstallCalls('steaminstall_validate')).toEqual([])
       })
     })
 

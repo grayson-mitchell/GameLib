@@ -42,7 +42,7 @@
  *     (`backend/utils/checkGameUpdates.ts`) reused UNCHANGED, all runners
  *     (D-12, follows D-05b).
  *   - `listSteamLibraryTargets` -> `isSteamNativeInstallEnabled() ||
- *     bottle-eligible(appName) ? listSteamLibraryTargets(withRustInvoke(deps)) : []` (quick
+ *     bottle-eligible(appName) ? listSteamLibraryTargets(deps) : []` (quick
  *     261030-o77: the toggle only scopes mac-native titles; a bottle-routed
  *     title always uses GameLib's depot installer). This is the ACTUAL minimum read-gate the install
  *     button depends on (30-RESEARCH Q6) — NOT any of `DownloadDialog`'s six
@@ -148,7 +148,8 @@ import {
   type UninstallerDeps
 } from '../utils/uninstaller'
 import { checkGameUpdates } from '../utils/checkGameUpdates'
-import { listSteamLibraryTargets } from '../storeManagers/steam/installLocation'
+import { steaminstallLibraryTargets } from '../storeManagers/steam/session/installShims'
+import { parseLibraryTargets } from '../storeManagers/steam/session/installReplies'
 import {
   isSteamNativeDeleteEnabled,
   isSteamNativeInstallEnabled
@@ -214,6 +215,19 @@ export type InstallFlowDeps = ManagerDepsSource & {
 /** The deps a Steam library read takes: the boot's deps plus its Rust transport. */
 function withRustInvoke<T extends Pick<InstallFlowDeps, 'host'>>(deps: T) {
   return { ...deps, requestRustInvoke: deps.host.requestRustInvoke }
+}
+
+/**
+ * The registered Steam libraries an install can target, in Rust (`steaminstall_library_targets`, 90.1-25). A malformed
+ * reply or a rejection is no targets, the frontend's one OFF signal.
+ */
+function listSteamLibraryTargets<T extends Pick<InstallFlowDeps, 'host'>>(
+  deps: T
+) {
+  return steaminstallLibraryTargets(withRustInvoke(deps)).then(
+    parseLibraryTargets,
+    parseLibraryTargets
+  )
 }
 
 /** The renderer push plus the boot's event bus, for the status helpers. */
@@ -346,7 +360,7 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
     'listSteamLibraryTargets',
     async (_event: unknown, ...args: unknown[]) => {
       if (isSteamNativeInstallEnabled(deps.config))
-        return listSteamLibraryTargets(withRustInvoke(deps))
+        return listSteamLibraryTargets(deps)
       const appName = args[0]
       if (typeof appName !== 'string' || !/^\d+$/.test(appName)) return []
       try {
@@ -354,9 +368,7 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
           managerDepsFromServices(deps),
           appName
         )
-        return verdict.eligible
-          ? listSteamLibraryTargets(withRustInvoke(deps))
-          : []
+        return verdict.eligible ? listSteamLibraryTargets(deps) : []
       } catch {
         return []
       }
@@ -395,7 +407,7 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
         if (verdict.eligible) return closedInstallAppReply()
         return {
           installAppRoute: true,
-          libraries: await listSteamLibraryTargets(withRustInvoke(deps))
+          libraries: await listSteamLibraryTargets(deps)
         }
       } catch {
         return closedInstallAppReply()

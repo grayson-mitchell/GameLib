@@ -4,7 +4,8 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
 import { getSteamLibraries, sendGameStatusUpdate } from 'backend/utils'
 
-import { readAcfInstalldir } from './acfInstalldir'
+import { steaminstallReadAcfInstalldir } from './session/installShims'
+import { parseAcfInstalldir } from './session/installReplies'
 import { sanitizeInstalldir } from './installdirShape'
 import { readRunningAppId } from './library/runningPoll'
 import {
@@ -29,8 +30,11 @@ export function steamLaunchedStopDeps(
       warn: (msg) => logWarning(`SteamGame.stop: ${msg}`, LogPrefix.Steam)
     },
     getSteamLibraries: () => getSteamLibraries(deps),
+    // 90.1-25: the ACF read is Rust's; a missing installdir, a malformed reply or a rejection is "not found".
     readAcfInstalldir: (steamappsDir, appId) =>
-      readAcfInstalldir(deps, steamappsDir, appId),
+      steaminstallReadAcfInstalldir(deps, steamappsDir, appId)
+        .then(parseAcfInstalldir, parseAcfInstalldir)
+        .then((installdir) => installdir ?? undefined),
     sanitizeInstalldir,
     signal: (pid, sig) => void process.kill(pid, sig),
     readExe: (pid) => {

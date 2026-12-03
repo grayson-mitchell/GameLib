@@ -317,8 +317,27 @@ function freshRegistry(): void {
   steamGameMocks = (SteamGame as unknown as MockedSteamGame).__mocks
 }
 
+/**
+ * 90.1-25: the library targets are Rust's (`steaminstall_library_targets`); the boot's double answers them with
+ * `libraryTargets`, which a case sets (reset to none before each case). The Steam manager's update listing is a Rust
+ * detection pass (`steaminstall_detect_updates`), answered with no states.
+ */
+const FAKE_LIBRARY_TARGET = {
+  path: '/fake/steam/library',
+  steamappsDir: '/fake/steam/library/steamapps',
+  isPrimary: true
+}
+let libraryTargets: unknown = []
+
 const boot = () =>
-  bootFresh({ reuseRegistry: true, services: { steamSession } })
+  bootFresh({
+    reuseRegistry: true,
+    services: { steamSession },
+    rustAnswers: {
+      steaminstall_library_targets: () => libraryTargets,
+      steaminstall_detect_updates: () => []
+    }
+  })
 
 // Plan 34.6-19 (REQ-34.6-05): the fork's own installFlows catalog strings,
 // read from the REAL public/locales/en/gamelib.json (four levels up from
@@ -366,6 +385,7 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     // resetMocks:true (shared root config) wipes automock implementations
     // before every test — re-establish the defaults every test relies on.
     jest.mocked(getSteamLibraries).mockResolvedValue([])
+    libraryTargets = []
     steamGameMocks.install.mockReset().mockResolvedValue({ status: 'done' })
     steamGameMocks.update
       .mockReset()
@@ -431,7 +451,7 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
 
   it('Test 1b: listSteamLibraryTargets resolves the real registered-library array with the opt-in ON', async () => {
     mockSettings({ enableSteamNativeInstall: true, autoUpdateGames: false })
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/fake/steam/library'])
+    libraryTargets = [FAKE_LIBRARY_TARGET]
 
     const { input, frames } = boot()
     writeInvoke(input, 'targets-on-1', 'listSteamLibraryTargets', [])
@@ -450,9 +470,29 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     ])
   })
 
+  it('90.1-25: a malformed library-targets reply (one bad target) is no targets', async () => {
+    mockSettings({ enableSteamNativeInstall: true, autoUpdateGames: false })
+    libraryTargets = [FAKE_LIBRARY_TARGET, { path: '/other' }]
+
+    const { input, frames } = boot()
+    writeInvoke(input, 'targets-bad-1', 'listSteamLibraryTargets', [])
+    await flush()
+
+    const response = frames.find((frame) => frame.id === 'targets-bad-1')
+    expect(response).toMatchObject({ ok: true, result: [] })
+    // The ask went to Rust with no arguments.
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.kind === 'rustInvoke' &&
+          frame.channel === 'steaminstall_library_targets'
+      )
+    ).toHaveLength(1)
+  })
+
   describe('quick 261030-o77: listSteamLibraryTargets with the toggle OFF', () => {
     const invokeTargets = async (args: unknown[]) => {
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/fake/steam/library'])
+      libraryTargets = [FAKE_LIBRARY_TARGET]
       const { input, frames } = boot()
       writeInvoke(input, 'targets-o77', 'listSteamLibraryTargets', args)
       await flush()
@@ -651,7 +691,7 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   describe('quick 261105-upw: getSteamInstallAppTargets', () => {
     const closed = { installAppRoute: false, libraries: [] }
     const invokeInstallApp = async (args: unknown[]) => {
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/fake/steam/library'])
+      libraryTargets = [FAKE_LIBRARY_TARGET]
       const { input, frames } = boot()
       writeInvoke(input, 'targets-upw', 'getSteamInstallAppTargets', args)
       await flush()
@@ -730,7 +770,7 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     })
 
     it('no registered libraries -> InstallApp route with empty libraries', async () => {
-      jest.mocked(getSteamLibraries).mockResolvedValue([])
+      libraryTargets = []
       const { input, frames } = boot()
       writeInvoke(input, 'targets-upw2', 'getSteamInstallAppTargets', ['570'])
       await flush()

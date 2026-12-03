@@ -217,8 +217,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallUpdatePromptPlan',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
-    why: "the pre-launch update prompt's decision (S18, user ruling 2); gameLaunch.ts keeps the dialog and the queue add and is the one caller (90.2)",
-    usedBy: [`${STEAM_DIR}/gameLaunch.ts`],
+    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the steam/ line ceiling (90.1-25), so it goes with gameLaunch.ts (90.2)",
+    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
     deletedBy: 90.2
   },
   {
@@ -226,8 +226,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallUpdatePromptAnswer',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
-    why: "records the update prompt's answer (S18, user ruling 2); gameLaunch.ts is the one caller (90.2)",
-    usedBy: [`${STEAM_DIR}/gameLaunch.ts`],
+    why: "records the update prompt's answer (S18, user ruling 2); launchUpdateGate.ts (gameLaunch.ts's helper, 90.2) is the one caller",
+    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
     deletedBy: 90.2
   },
   {
@@ -383,23 +383,23 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseUpdateStates',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_detect_updates to SteamUpdateState[], failing closed to none; the Steam library manager (library/index.ts, 98) reads it',
-    wiredIn: '90.1-25',
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
   },
   {
     shape: 'survivor',
     name: 'parseUpdatePromptPlan',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); gameLaunch.ts (90.2) reads it",
-    wiredIn: '90.1-25',
+    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); launchUpdateGate.ts (gameLaunch.ts's helper, 90.2) reads it",
+    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
     deletedBy: 90.2
   },
   {
     shape: 'survivor',
     name: 'parseUpdatePromptAnswer',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_update_prompt_answer to launch or queue-update; gameLaunch.ts (90.2) reads it',
-    wiredIn: '90.1-25',
+    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; launchUpdateGate.ts (gameLaunch.ts's helper, 90.2) reads it",
+    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
     deletedBy: 90.2
   },
   {
@@ -407,7 +407,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseExecReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_uninstall_native (uninstallRouteShell.ts, 90.1-24) and steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed; both callers go in 90.2',
-    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    // 90.1-25: gameMaintenance.ts narrows a validate reply and lets Rust's rejection propagate.
+    usedBy: [
+      `${STEAM_DIR}/uninstallRouteShell.ts`,
+      `${STEAM_DIR}/gameMaintenance.ts`
+    ],
     deletedBy: 90.2
   },
   {
@@ -431,7 +435,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseLibraryTargets',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows steaminstall_library_targets, whole or none; moveNative.ts and the sidecar's install-form channels (90.2) read it",
-    wiredIn: '90.1-25',
+    usedBy: ['src/backend/sidecar/installFlowRegistration.ts'],
     deletedBy: 90.2
   },
   {
@@ -439,7 +443,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseAcfInstalldir',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_read_acf_installdir to a string or null; steamLaunchedDeps.ts (90.2) reads it',
-    wiredIn: '90.1-25',
+    usedBy: [`${STEAM_DIR}/steamLaunchedDeps.ts`],
     deletedBy: 90.2
   },
   {
