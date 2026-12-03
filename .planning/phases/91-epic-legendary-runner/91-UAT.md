@@ -50,6 +50,7 @@ blocked: 2
 ## Gaps
 
 - truth: "rust-test.yml is green on macOS, Linux and Windows, including the Windows path-rewrite and robocopy replays"
+  gap_id: G-91-1
   status: failed
   reason: "User reported: CI run 47034003952 red on all three legs — 1 lib test on macOS/Linux (progress.rs:389 regex assertion), 9 targets / 26 tests on Windows (path separator in move Done, stub-start timeouts, golden_move, shortcuts golden_windows)"
   severity: major
