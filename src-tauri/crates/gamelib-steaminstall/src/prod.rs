@@ -81,6 +81,7 @@ impl InstallCm for ServicesInstallCm {
             Ok(AcquireReply::Granted(grant)) => Acquired::Granted {
                 lease_id: grant.lease_id,
                 steam_id: grant.steam_id,
+                licenses: grant.licenses,
             },
             Ok(AcquireReply::Refused(refusal)) => Acquired::Refused {
                 refusal: refusal.as_str().to_string(),

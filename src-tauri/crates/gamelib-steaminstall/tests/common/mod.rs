@@ -593,6 +593,8 @@ impl InstallCm for Scripted {
             Ok(reply) if reply["ok"] == json!(true) => Acquired::Granted {
                 lease_id: reply["leaseId"].as_u64().unwrap_or(0) as u32,
                 steam_id: reply["steamId"].as_str().unwrap_or_default().to_string(),
+                // An absent or null list is an unreadable one (the TS `licenses ?? null`).
+                licenses: reply.get("licenses").filter(|l| !l.is_null()).cloned(),
             },
             Ok(reply) => Acquired::Refused {
                 refusal: reply["refusal"]

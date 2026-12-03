@@ -30,7 +30,14 @@ pub const TIMEOUT: &str = "timeout";
 #[derive(Clone, PartialEq, Eq)]
 pub enum Acquired {
     /// A lease is held until [`InstallCm::release`]. `steam_id` is the account's SteamID64.
-    Granted { lease_id: u32, steam_id: String },
+    /// `licenses` is the licence list the acquire reply carries (`None` when it could not be read:
+    /// unknown, never "owns nothing", C1/WR-05). The plan's ownership read takes it from here: since
+    /// Phase 90 there is no separate `steamcm_licenses` call on the install path (90.1-12).
+    Granted {
+        lease_id: u32,
+        steam_id: String,
+        licenses: Option<Value>,
+    },
     /// No lease: the TS `AuthSessionRefusal` word (`not-signed-in`, `client-not-ready`, ...).
     Refused { refusal: String },
 }
