@@ -60,7 +60,7 @@ use tokio::time::{sleep_until, Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::groups::{
-    install_object, install_version_field, js_number, write_cleared, write_installed, AcfSource,
+    install_object, install_version_field, write_cleared, write_installed, AcfSource,
     InstallFields, ResumeOp,
 };
 use crate::owner::{Effect, HostPlatform, OpReply, Owner};
@@ -749,8 +749,10 @@ impl Owner {
     ///
     /// A confirmed-absent bottle or bridge manifest also clears `forcedWindowsViaBottle` in
     /// `steam_metadata`, before the survivor probe, as a sub-key write that leaves the entry's other keys
-    /// and their order alone. A survivor whose size is not a number does nothing at all, as the TS did (its
-    /// `getFileSize` threw before any effect); that is logged once and filed (D-20).
+    /// and their order alone. A survivor's size is read as `size_on_disk_bytes` reads it, so a value that is
+    /// not a number is `0 B`, as the install poll's handler path records. A surviving copy sends the
+    /// copy-survives notice whether or not the owner holds an entry, and with no entry and no survivor only
+    /// the status goes out. All three are quick 261203-qap, fixing the quirks Phase 89 copied (D-20).
     pub fn uninstall_observe_with(
         &self,
         fs: &dyn ReconcileFs,
@@ -829,14 +831,12 @@ impl Owner {
 
         let title = existing.as_ref().map(title_of).unwrap_or_default();
         match (survivor, existing) {
-            (Some((surv_source, fields)), Some(_)) => {
-                // `getFileSize(Number(sizeOnDisk))` throws on NaN: nothing was changed or sent.
-                if js_number(&fields.size_on_disk).map_or(true, f64::is_nan) {
-                    self.inner.host.log(&format!(
-                        "uninstall observation for app {app_id}: the surviving copy's size is not a number; nothing changed"
-                    ));
-                    return self.unchanged(app_id);
-                }
+            (Some((surv_source, fields)), _) => {
+                // Quick 261203-qap, todos (a) and (c). A surviving copy is announced whether or not an entry is
+                // held: with one, the install re-points at the copy and is pushed, then the status and the
+                // notice go out; without one, nothing is written or fabricated and the status and the notice
+                // (titled with nothing, the labels as with an entry) still go out. `install_object` reads the
+                // size as `size_on_disk_bytes` does, so a SizeOnDisk that is not a number is `0 B`.
                 let mut params = Map::new();
                 params.insert(
                     "removed".to_string(),

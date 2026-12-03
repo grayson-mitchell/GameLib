@@ -532,9 +532,7 @@ async fn a_surviving_copy_without_an_entry_sends_the_copy_survives_notice_and_wr
         let count = |channel: &str, body: Option<&str>| {
             recorded
                 .iter()
-                .filter(|(c, args)| {
-                    c == channel && body.is_none_or(|b| args[0]["body"] == Value::from(b))
-                })
+                .filter(|(c, args)| c == channel && body.is_none_or(|b| args[0]["body"] == b))
                 .count()
         };
         assert_eq!(
@@ -577,7 +575,7 @@ async fn a_surviving_copy_without_an_entry_sends_the_copy_survives_notice_and_wr
             !without
                 .events
                 .iter()
-                .any(|(_, args)| args[0]["body"] == Value::from("notify.uninstalled")),
+                .any(|(_, args)| args[0]["body"] == "notify.uninstalled"),
             "{id}: never Game Uninstalled"
         );
         for (name, was, now, writes) in &without.files {
