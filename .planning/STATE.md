@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-17-PLAN.md
-last_updated: "2026-12-03T15:47:51.466Z"
+stopped_at: Completed 90.1-18-PLAN.md
+last_updated: "2026-12-03T17:00:07.522Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: dc664295fe4ad0d0f6f7291dfcc215e41d72609e
+state_head: 557c9d01fee3f8ccf77f5aec46fbec7f1dfb59ca
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 18 of 28
+Plan: 19 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -656,6 +656,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P15 | 1h 23m | 3 tasks | 7 files |
 | Phase 90.1 P16 | 1h 30m | 3 tasks | 9 files |
 | Phase 90.1 P17 | 42min | 3 tasks | 14 files |
+| Phase 90.1 P18 | 69 min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -1539,6 +1540,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-17: the owner's cached update state is a port read (LibOwner::update_state from the steamlib snapshot), not a channel; the opt-in ownership read takes the open grant's licences through InstallCm::acquire_open_licensed
 - [Phase 90.1]: 90.1-17: the update estimate takes the full signed-in acquire the recording holds; only the opt-in read and the info read without computeSize are acquire-free (T-90.1-46)
 - [Phase 90.1]: 90.1-17: free bytes are the TS getDiskInfo probe (df / Get-CimInstance) through HelperRun in update_info.rs; OptInArgs carries an optional isNative the shell passes in 90.1-20
+- [Phase 90.1]: 90.1-18: redist.rs takes no cross-call lock (D-09); the TS lock around the whole call serialises until 95, and the concurrent golden replays as two sequential calls
+- [Phase 90.1]: 90.1-18: an existing shared-redist index that cannot be read is never overwritten (the write fails, the depot goes to failed); corrupt JSON still reads as {} and is replaced
+- [Phase 90.1]: 90.1-18: bridge_ops::select_files refuses a path outside the depot root before any lease or job (T-90.1-50), a change from the TS
 
 ### Pending Todos
 
@@ -1900,8 +1904,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T15:47:34.605Z
-Stopped at: Completed 90.1-17-PLAN.md
+Last session: 2026-12-03T17:00:00.032Z
+Stopped at: Completed 90.1-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
