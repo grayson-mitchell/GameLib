@@ -67,11 +67,22 @@ const staleAt =
     appId: obs.appId,
     kind: obs.kind,
     state: 'stale',
-    installedBuild: obs.candidate.buildid,
+    installedBuild: obs.candidate?.buildid ?? '',
     targetBuild: target,
-    branch: obs.candidate.betaKey ?? 'public',
+    branch: obs.candidate?.betaKey ?? 'public',
     checkedAt: obs.nowMs
   })
+
+/** The state the owner decides for a bridge app whose ACF did not read (`candidate: null`). */
+const unreadableAt = (obs: SteamUpdateObservation): SteamUpdateState => ({
+  appId: obs.appId,
+  kind: obs.kind,
+  state: 'unknown',
+  installedBuild: '',
+  branch: 'public',
+  reason: 'acf-unreadable',
+  checkedAt: obs.nowMs
+})
 
 describe('detectSteamUpdates', () => {
   let root: string
@@ -349,6 +360,70 @@ describe('detectSteamUpdates', () => {
     owner(() => false, staleAt('2'))
     expect(await detectSteamUpdates(deps)).toEqual([])
     expect(fake.calls).toEqual([])
+  })
+
+  it('a bridge app whose ACF does not read is observed with a null candidate, asks no PICS, and its unknown reaches the mirror', async () => {
+    // The bridge mock puts 101 in bottle `b`, but no appmanifest_101.acf is written there.
+    lib('101')
+    // The scripted owner would say yes: the TS must not ask it for an app with no candidate.
+    owner(() => true, unreadableAt)
+
+    const r = await detectSteamUpdates(deps)
+
+    const obs = observed()
+    expect(obs).toHaveLength(1)
+    expect(obs[0]).toMatchObject({
+      appId: '101',
+      kind: 'bridge',
+      candidate: null,
+      pics: { outcome: 'notAsked' }
+    })
+    expect(
+      fake
+        .callsOn(RUST_STEAMLIB_UPDATE_NEEDS_PICS)
+        .filter((c) => (c.args[0] as SteamUpdateObservation).appId === '101')
+    ).toEqual([])
+    expect(getProductInfo).not.toHaveBeenCalled()
+    const expected: SteamUpdateState = {
+      appId: '101',
+      kind: 'bridge',
+      state: 'unknown',
+      installedBuild: '',
+      branch: 'public',
+      reason: 'acf-unreadable',
+      checkedAt: obs[0]?.nowMs ?? -1
+    }
+    expect(r).toEqual([expected])
+    expect(getLastKnownSteamUpdateState(deps, '101')).toEqual(expected)
+  })
+
+  it('an unreadable bridge app beside a readable one: PICS names only the readable one, observations go out in library order', async () => {
+    addBridge('102', '1')
+    lib('101', '102')
+    pics({ '102': { public: { buildid: '2' } } })
+    owner(
+      (o) => o.appId === '102',
+      (o) => (o.candidate === null ? unreadableAt(o) : staleAt('2')(o))
+    )
+
+    const r = await detectSteamUpdates(deps)
+
+    expect(getProductInfo).toHaveBeenCalledTimes(1)
+    expect(getProductInfo.mock.calls[0]?.[0]).toEqual([102])
+    const obs = observed()
+    expect(obs.map((o) => [o.appId, o.pics.outcome])).toEqual([
+      ['101', 'notAsked'],
+      ['102', 'answer']
+    ])
+    expect(obs[0]?.candidate).toBeNull()
+    expect(obs[1]?.candidate).toMatchObject({
+      steamappsDir: bridgeDir,
+      buildid: '1'
+    })
+    expect(r.map((s) => [s.appId, s.state])).toEqual([
+      ['101', 'unknown'],
+      ['102', 'stale']
+    ])
   })
 
   it('an observe the owner answers with no state is left out of the results', async () => {
