@@ -31,3 +31,10 @@ notification server, which is not to hand.
 Encode at the sink, not per call site. In `notification_show.rs`'s Linux path, escape `&`, `<` and `>` in the body when
 the server advertises `body-markup` (notify-rust `get_capabilities()`). Unit-test the encoding on any OS, and confirm it
 live on GNOME and one other server.
+
+## Update (2026-12-04, quick 261204-bjt)
+
+`2026-12-04-escaped-interpolation-remaining-plain-text-sites.md` is closed. The TS sidecar's engine, launch, overlay and
+update notifications and the Steam poll notifications (`steampoll_dispatch.rs` `render_notify_text`) now send raw
+text too, so every notification body reaches a Linux server raw. The Problem's "stay escaped until" sentence no longer
+holds; the Solution is unchanged.
