@@ -675,6 +675,68 @@ mod tests {
         );
     }
 
+    /// quick 261203-nwv: two overlapping credential starts whose BeginAuthSession replies land in reverse order. The
+    /// older reply must not drop the newer flow: it still answers its status and still takes a guard code.
+    #[tokio::test]
+    async fn an_older_credentials_start_answered_late_keeps_the_newer_flow() {
+        crate::install_crypto_provider();
+        let mock = Mock::start().await;
+        let k = priv_key();
+        mock.push(RSA, rsa_reply(&k));
+        mock.push(RSA, rsa_reply(&k));
+        mock.push(BEGIN, begin_reply(&[G::k_EAuthSessionGuardType_EmailCode]));
+        mock.push(BEGIN, begin_reply(&[G::k_EAuthSessionGuardType_EmailCode]));
+        mock.set_default(POLL, pending());
+        let wa = fast(mock.base_url());
+        let gate = mock.hold(BEGIN);
+        let older = wa.clone();
+        let a = tokio::spawn(
+            async move { older.credentials_start("acct", PASSWORD.to_string()).await },
+        );
+        super::super::tests::wait_for_requests(&mock, BEGIN, 1).await;
+        let b = wa
+            .credentials_start("acct", PASSWORD.to_string())
+            .await
+            .unwrap();
+        gate.notify_one();
+        let a = a.await.unwrap().unwrap();
+        let (
+            CredStarted::GuardRequired {
+                flow_id: a_flow, ..
+            },
+            CredStarted::GuardRequired {
+                flow_id: b_flow, ..
+            },
+        ) = (a, b)
+        else {
+            panic!("both starts answer guardRequired")
+        };
+        assert_ne!(a_flow, b_flow);
+        // Both checks run and report, so the status failing does not hide the guard submit.
+        let mut problems: Vec<String> = Vec::new();
+        let b_status = wa.status(&b_flow);
+        if !matches!(b_status, FlowStatus::GuardRequired { .. }) {
+            problems.push(format!(
+                "the newer flow: {}",
+                super::super::tests::describe(&b_status)
+            ));
+        }
+        mock.push(GUARD, Reply::ok(Vec::new()));
+        let submitted = wa.guard_submit(&b_flow, "ABCDE").await;
+        if submitted != Ok(GuardOutcome::Accepted) {
+            problems.push(format!("the newer flow's guard submit: {submitted:?}"));
+        }
+        wa.cancel_all();
+        assert!(
+            problems.is_empty(),
+            "{}",
+            problems.join(
+                "
+"
+            )
+        );
+    }
+
     #[tokio::test]
     async fn device_code_is_only_trimmed() {
         let (mock, wa, r) = start(&[G::k_EAuthSessionGuardType_DeviceCode]).await;

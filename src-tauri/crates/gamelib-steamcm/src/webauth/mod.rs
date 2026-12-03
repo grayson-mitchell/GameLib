@@ -1109,6 +1109,68 @@ mod tests {
         wa.cancel_all();
     }
 
+    /// Waits (in short sleeps, about 1 s at most) until the mock has seen `n` requests to `path`.
+    pub(super) async fn wait_for_requests(mock: &Mock, path: &str, n: usize) {
+        for _ in 0..100 {
+            if mock.count(path) >= n {
+                return;
+            }
+            sleep_ms(10).await;
+        }
+        panic!("the mock never saw {n} request(s) to {path}");
+    }
+
+    /// A status for a test message: its name, and the reason of an error. Never the token (`FlowStatus` has no
+    /// `Debug` for that reason).
+    pub(super) fn describe(s: &FlowStatus) -> String {
+        match s {
+            FlowStatus::Error { reason, .. } => format!("error {reason:?}"),
+            other => status_name(other).to_string(),
+        }
+    }
+
+    /// quick 261203-nwv: two overlapping QR starts whose replies land in reverse order. The older reply must not
+    /// drop the newer flow (the window's attempt would read `unknownFlow`); the older flow is its caller's to cancel.
+    #[tokio::test]
+    async fn an_older_qr_start_answered_late_keeps_the_newer_flow() {
+        crate::install_crypto_provider();
+        let mock = Mock::start().await;
+        mock.push(BEGIN, begin_reply("https://s.team/q/1", 5.0));
+        mock.push(BEGIN, begin_reply("https://s.team/q/2", 5.0));
+        mock.push(BEGIN, begin_reply("https://s.team/q/3", 5.0));
+        mock.set_default(POLL, pending());
+        let wa = fast(mock.base_url());
+        let gate = mock.hold(BEGIN);
+        let older = wa.clone();
+        let a = tokio::spawn(async move { older.qr_start().await });
+        wait_for_requests(&mock, BEGIN, 1).await;
+        let b = wa.qr_start().await.unwrap();
+        gate.notify_one();
+        let a = a.await.unwrap().unwrap();
+        assert_eq!(a.challenge_url, "https://s.team/q/1");
+        assert_eq!(b.challenge_url, "https://s.team/q/2");
+        let b_status = wa.status(&b.flow_id);
+        assert!(
+            matches!(b_status, FlowStatus::Waiting { .. }),
+            "the newer flow: {}",
+            describe(&b_status)
+        );
+        let a_status = wa.status(&a.flow_id);
+        assert!(
+            matches!(a_status, FlowStatus::Waiting { .. }),
+            "the older flow: {}",
+            describe(&a_status)
+        );
+
+        // Control: a start made after both replaces both, as they were live when it began.
+        let c = wa.qr_start().await.unwrap();
+        assert_eq!(c.challenge_url, "https://s.team/q/3");
+        assert!(is_unknown(wa.status(&a.flow_id)));
+        assert!(is_unknown(wa.status(&b.flow_id)));
+        assert!(matches!(wa.status(&c.flow_id), FlowStatus::Waiting { .. }));
+        wa.cancel_all();
+    }
+
     /// A/IN-03: an ended flow nobody reads is dropped after the TTL, token included.
     #[tokio::test]
     async fn an_unread_done_flow_expires_after_the_ttl() {
