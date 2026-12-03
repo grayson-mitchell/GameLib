@@ -23,11 +23,13 @@ import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
  * the file as user-state, but `createStores` builds nothing over it, so there is no mirror to probe.
  * 87-56c added `store_cache/steam_engine_notices` (the engine state and its notices are Rust's). 89-20 added
  * `store_cache/steam_library` (the library is `gamelib-steamlib`'s; the sidecar reads it through the library mirror).
+ * 90.1-26 added `store_cache/steam_update_prompt_ack` (the update prompt and its acks are `gamelib-steaminstall`'s).
  */
 const NO_TS_STORE: readonly string[] = [
   'store/game-overrides',
   'store_cache/steam_engine_notices',
-  'store_cache/steam_library'
+  'store_cache/steam_library',
+  'store_cache/steam_update_prompt_ack'
 ]
 
 const USER_STATE_ROWS = tableFile.rows.filter(

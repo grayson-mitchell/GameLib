@@ -22,7 +22,7 @@ import { logWarning, LogPrefix } from 'backend/logger'
 import type { AuthSessionRefusal } from './session/sessionTypes'
 import { steaminstallCancel, steaminstallInstall } from './session/installShims'
 import { parseInstallReply } from './session/installReplies'
-import { classifyDepotError } from './depotErrors'
+import i18next from 'i18next'
 import type SteamGame from './games'
 
 /** What `steaminstall_install` answers once narrowed: the result, and on a finished native route the `handoff`. */
@@ -126,7 +126,7 @@ async function runInstallFlight(
 
 /**
  * Phase 54: maps a refused authenticated acquire to an install result. Every refusal carries the fixed not-signed-in
- * copy.
+ * copy (the `steam.download.error.notSignedIn` string `depotErrors.ts` classified, inlined when 90.1-26 deleted it).
  */
 export function installResultForRefusal(
   steamGame: SteamGame,
@@ -138,10 +138,9 @@ export function installResultForRefusal(
   )
   return {
     status: 'error',
-    error: classifyDepotError(
-      new Error(
-        `downloadSteamDepots: no authenticated Steam CM connection available for appId ${steamGame.appId}`
-      )
-    ).message
+    error: i18next.t(
+      'gamelib:steam.download.error.notSignedIn',
+      'You are not signed in to Steam, so this download could not start.'
+    )
   }
 }

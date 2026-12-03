@@ -9,7 +9,6 @@ import {
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   type RustSteamLibChannel
 } from 'common/types/sidecarTransport'
@@ -83,30 +82,6 @@ async function callAndApply<C extends RustSteamLibChannel>(
   const { rev, entry } = parsed.data
   deps.steamSession.libraryState.library.applyReply(rev, appId, entry)
   return entry
-}
-
-/** One resume-group op (`markStarted` writes the crash breadcrumb; the rest clear or flag it). */
-export type SteamLibResumeOp =
-  | {
-      op: 'markStarted'
-      targetSteamappsDir: string
-      installdir: string
-      installedAtStart: boolean
-    }
-  | { op: 'clear' | 'markIncomplete' | 'clearPending' }
-
-/**
- * The resume group: the install-start breadcrumb and the resumable flag. `markStarted` persists immediately in Rust
- * (260821-rb5), so awaiting it before the download starts leaves the breadcrumb on disk for a kill -9 a moment later.
- */
-export async function steamlibResume(
-  deps: ShimDeps,
-  appId: string,
-  resumeOp: SteamLibResumeOp
-): Promise<SteamGameInfo | null> {
-  return callAndApply(deps, RUST_STEAMLIB_RESUME, appId, [
-    { appId, ...resumeOp }
-  ])
 }
 
 /** `forceUninstall`: the entry is kept and marked not installed, with its install fields dropped. */

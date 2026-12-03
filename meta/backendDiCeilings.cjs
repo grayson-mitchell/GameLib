@@ -78,7 +78,10 @@ const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 const SKIP_PATHS = ['src/backend/testUtils']
 // Floors: about 90% of the files measured on 2026-11-10 (494 scanned non-test backend
 // files; 1,961 .ts/.tsx files under src/), so a half-scanned tree fails (T-66.2-05).
-const DEFAULT_MIN_BACKEND_FILES = 445
+// 445 -> 407 at Phase 90.1 plan 90.1-26 (2026-12-04): the plan deleted exactly 38 non-test backend files this walk reads
+// (depot/, depotRust/, depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. The floor
+// tracks the tree that plan shrank; it is not lowered to turn a run green.
+const DEFAULT_MIN_BACKEND_FILES = 407
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']

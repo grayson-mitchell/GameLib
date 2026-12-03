@@ -76,12 +76,12 @@ const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
   // 90-18: the bridge launch-target backfill after a Refresh leases the session the Refresh left open (P-03).
   `${S}session/refreshShim.ts`,
-  `${S}installLocation.ts`,
   `${S}bridge/launchTarget.ts`
-  // 90.1-26 (2026-12-04): depot/sharedRedist.ts and optInDlc.ts (quick 261122-rgi's opt-in DLC listing) are deleted.
+  // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts (quick 261122-rgi's opt-in DLC
+  // listing) are deleted.
 ]
+// 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
 const LAUNCH_PATH = [
-  `${S}installLocation.ts`,
   `${S}bridge/launchTarget.ts`,
   `${S}platformCapture.ts`,
   ANON,

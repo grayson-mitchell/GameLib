@@ -679,8 +679,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/steam/bridge/overlay/overlayRunnerClone.ts',
     'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
-    'src/backend/storeManagers/steam/depotDecodeErrors.ts',
-    'src/backend/storeManagers/steam/depotErrors.ts',
     'src/backend/storeManagers/steam/gameDrmLaunch.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
     'src/backend/storeManagers/steam/library/uninstallPolling.ts',
@@ -755,8 +753,9 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 88.3 Plan 18 deleted launchSingleFlight.ts with the TS launch single-flight table (D-04, D-18, SC4): 49 -> 48.
     // Phase 88.3 Plan 20 deleted utils/wineWindowRaise.ts with the TS window raiser (D-18, SC4): 48 -> 47.
     // Phase 90.1 Plan 26 (2026-12-04) deleted depot/appinfoOrder.ts, depot/sharedRedist.ts and depotRust/jobRegistry.ts
-    // with depot/ and depotRust/ (D-08, SC4): 47 -> 44.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 44)
+    // with depot/ and depotRust/ (D-08, SC4): 47 -> 44. The same plan deleted depotDecodeErrors.ts and depotErrors.ts by
+    // name (D-08, SC4): 44 -> 42.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 42)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

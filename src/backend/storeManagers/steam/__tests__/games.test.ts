@@ -167,10 +167,6 @@ import {
 } from '../installdirShape'
 import { isSteamExperimentalInstallAppEnabled } from '../experimentalInstallAppSetting'
 import { steamsvcEnsureClientReady } from '../session/steamsvcShims'
-import {
-  resolveSteamInstallTarget,
-  resolveSteamLibraryRoot
-} from '../installLocation'
 import { bridgeAllowlist } from '../bridge/allowlist'
 import { knownFixSaysCeg } from '../drmKnownFix'
 import { placeShimForGame } from '../bridge/shimGenerate'
@@ -1160,16 +1156,6 @@ jest.mock('../session/steamsvcShims', () => ({
   steamsvcEnsureClientReady: jest.fn(),
   // A plain function, not a jest.fn: the trigger shim chains `.catch` on it, and resetMocks wipes a jest.fn's reply.
   steamsvcNoteAuthTrigger: () => Promise.resolve({})
-}))
-jest.mock('../installLocation', () => ({
-  resolveSteamInstallTarget: jest.fn(),
-  resolveSteamLibraryRoot: jest.fn(),
-  // T-37-01/T-37-03: real class (not a stub) so `err instanceof
-  // UnsafeInstalldirError` in games.ts's catch block works against an error
-  // a test constructs via `new UnsafeInstalldirError(...)` on the mocked
-  // resolveSteamInstallTarget's rejection.
-  UnsafeInstalldirError:
-    jest.requireActual('../installLocation').UnsafeInstalldirError
 }))
 
 // D-UAT-19 (quick 261102-dkw): the delegated steam://install branch now gates
@@ -4550,7 +4536,6 @@ describe('260821-rb5 — case-C residue breadcrumb', () => {
     pendingFetches.clear()
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
     ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
-    ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(TARGET)
     createAbortController.mockReturnValue({
       signal: new AbortController().signal
     })
@@ -4813,13 +4798,6 @@ describe('SteamGame.install() — SNI-08 bottle depot-download opt-in (D-15)', (
   let envMock: any
 
   const BOTTLE_STEAMAPPS_DIR = mockNativePath('/mock/bottle/steamapps')
-  // resolveSteamInstallTarget's OWN targetSteamappsDir must be discarded on
-  // the bottle path (it resolves a NATIVE macOS Steam library, irrelevant to
-  // a bottle write target) — only its PICS-derived installdir is reused.
-  const RESOLVED_TARGET = {
-    targetSteamappsDir: mockNativePath('/mock/native/steamapps'),
-    installdir: 'Dota 2'
-  }
 
   beforeEach(() => {
     library.clear()
@@ -4845,7 +4823,6 @@ describe('SteamGame.install() — SNI-08 bottle depot-download opt-in (D-15)', (
       wineCrossoverBottle: 'GameLib'
     })
     ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
-    ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(RESOLVED_TARGET)
     createAbortController.mockReturnValue({
       signal: new AbortController().signal
     })
@@ -4957,10 +4934,6 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
   let envMock: any
 
   const BRIDGE_STEAMAPPS_DIR = mockNativePath('/mock/bridge/bottle/steamapps')
-  const RESOLVED_TARGET = {
-    targetSteamappsDir: mockNativePath('/mock/native/steamapps'),
-    installdir: 'Avernum 4'
-  }
   const RESOLVED_EXE_PATH = mockNativePath(
     '/mock/bridge/bottle/steamapps/common/Avernum 4/Avernum4.exe'
   )
@@ -5012,7 +4985,6 @@ describe('SteamGame.install() — Phase 24 Plan 08 bridge routing (R4/BLOCKER-1/
           : mockNativePath('/mock/bottle/steamapps')
     )
     ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
-    ;(resolveSteamInstallTarget as jest.Mock).mockResolvedValue(RESOLVED_TARGET)
     createAbortController.mockReturnValue({
       signal: new AbortController().signal
     })
@@ -15981,9 +15953,6 @@ describe('SteamGame — quick 261105-ord experimental InstallApp', () => {
     })
     isBottleReady.mockReturnValue(false)
     ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({ ready: true })
-    ;(resolveSteamLibraryRoot as jest.Mock).mockResolvedValue(
-      mockNativePath('/mock/steam')
-    )
     adoption().probeSteamPid.mockResolvedValue(null)
     adoption().readAcfSnapshot.mockResolvedValue({ mtimeMs: 1, content: 'x' })
     adoption().readPendingAdoption.mockReturnValue(undefined)

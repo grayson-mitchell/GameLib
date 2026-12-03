@@ -117,7 +117,6 @@ const SESSION_FILE = 'src/backend/storeManagers/steam/gameSessionState.ts'
 const LIBRARY_SHIMS = `${MIRROR_DIR}/libraryShims.ts`
 const SESSION_SHIMS = `${MIRROR_DIR}/sessionShims.ts`
 const UPDATE_SHIMS = `${MIRROR_DIR}/updateShims.ts`
-const UPDATE_DETECTION = 'src/backend/storeManagers/steam/updateDetection.ts'
 const D30 =
   'D-30/D-07: survives because its callers are later-phase TS, which ports them and then deletes it'
 
@@ -166,17 +165,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. 90-03 (D-07): each is deleted
   // in the phase that ports its last TS caller (resume 90.1, install clear 90.2 `games.ts`, bridge installed and
   // uninstalled 95 `bridgeInstallState.ts`, uninstall observe 96, below).
-  // 90.1-03 (D-07): `steamlibResume` keeps 90.1: its callers `library/resume.ts` and `library/resumeBreadcrumbs.ts` are
-  // ported (90.1-16) and deleted in 90.1, and nothing outside 90.1's list imports either.
-  {
-    name: 'steamlibResume',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    channel: 'RUST_STEAMLIB_RESUME',
-    // 90.1-22: library/resume.ts is deleted (the install route shell sends steaminstall_resume).
-    usedBy: ['src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts'],
-    deletedBy: 90.1
-  },
+  // 90.1-26 (2026-12-04): `steamlibResume` is deleted with its last caller, `library/resumeBreadcrumbs.ts` (the resume
+  // breadcrumb is gamelib-steaminstall's, which calls the owner in-process), as 90.1-03 scheduled.
   {
     name: 'steamlibInstallClear',
     file: LIBRARY_SHIMS,
@@ -270,23 +260,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // to the mirror (`callAndApplyUpdate`), which `getLastKnownSteamUpdateState` and the badge's unchanged pull read. 90-03
   // (D-07): their one caller `updateDetection.ts` ports in 90.1 (`update*.ts`). 90.1-03 (D-07): needs-PICS, observe and
   // set-estimate keep 90.1 (detection and the estimate move into Rust, which calls the owner in-process); invalidate is 95.
-  {
-    name: 'steamlibUpdateNeedsPics',
-    file: UPDATE_SHIMS,
-    shape: 'push-shim',
-    channel: 'RUST_STEAMLIB_UPDATE_NEEDS_PICS',
-    usedBy: [UPDATE_DETECTION],
-    deletedBy: 90.1
-  },
-  {
-    name: 'steamlibUpdateObserve',
-    file: UPDATE_SHIMS,
-    shape: 'apply-shim',
-    helper: 'callAndApplyUpdate',
-    channel: 'RUST_STEAMLIB_UPDATE_OBSERVE',
-    usedBy: [UPDATE_DETECTION],
-    deletedBy: 90.1
-  },
+  // 90.1-26 (2026-12-04): needs-PICS, observe and set-estimate are deleted with `updateDetection.ts`, their one caller,
+  // as 90.1-03 scheduled.
   {
     name: 'steamlibUpdateInvalidate',
     file: UPDATE_SHIMS,
@@ -294,16 +269,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     helper: 'callAndApplyUpdate',
     channel: 'RUST_STEAMLIB_UPDATE_INVALIDATE',
     // 90.1-23: `updateBridge.ts` calls the shim directly (its `invalidateSteamUpdateState` was this call and a logged swallow,
-    // which the bridge keeps inline); `updateDetection.ts` still calls it until the file is deleted.
-    usedBy: [
-      UPDATE_DETECTION,
-      'src/backend/storeManagers/steam/updateBridge.ts'
-    ],
+    // which the bridge keeps inline). 90.1-26: `updateDetection.ts`, its other caller, is deleted.
+    usedBy: ['src/backend/storeManagers/steam/updateBridge.ts'],
     // 90.1-03 (D-07, S6): 90.1 -> 95. `updateBridge.ts` (bridge update, 95) calls `invalidateSteamUpdateState`, which
     // 90.1-23 rewires onto this shim when `updateDetection.ts` is deleted, so the bridge update is its last TS caller.
     deletedBy: 95
   },
-  // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (which re-exports it until it is deleted).
+  // 90.1-23 (S6): the mirror read relocated verbatim from `updateDetection.ts` (deleted in 90.1-26).
   // Its callers are `updateBridge.ts` (bridge update, 95) and `autoUpdateAttempts.ts` (S4, read by `library/index.ts`,
   // 98), so it is deleted with the later one (D-07): 98, not the 95 the plan named for the bridge caller alone.
   {
@@ -312,15 +284,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     why: 'a mirror read of the update state Rust holds; the bridge update (95) and the auto-update marker (98) read it',
     deletedBy: 98
-  },
-  {
-    name: 'steamlibUpdateSetEstimate',
-    file: UPDATE_SHIMS,
-    shape: 'apply-shim',
-    helper: 'callAndApplyUpdate',
-    channel: 'RUST_STEAMLIB_UPDATE_SET_ESTIMATE',
-    usedBy: [UPDATE_DETECTION],
-    deletedBy: 90.1
   },
   // 89-19 (D-04, D-28): the Mac arch group. `check` answers whether the Mach-O probe is needed, `verdict` and `seedKnownFix`
   // answer the entry they left (`callAndApplyMacArch`, an `applyReply`). Rust sends the `steamMacArchVerdict` frame the i386
@@ -846,11 +809,8 @@ describe('steamLibShimSchedule', () => {
       'steamlibInstallClear',
       'steamlibMacArch',
       'steamlibReconcile',
-      'steamlibResume',
       'steamlibUninstallObserve',
-      'steamlibUpdateInvalidate',
-      'steamlibUpdateObserve',
-      'steamlibUpdateSetEstimate'
+      'steamlibUpdateInvalidate'
     ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       steamlibApplyEnrichment: 90.2,
@@ -860,32 +820,24 @@ describe('steamLibShimSchedule', () => {
       steamlibInstallClear: 90.2,
       steamlibMacArch: 90.2,
       steamlibReconcile: 90.2,
-      steamlibResume: 90.1,
       steamlibUninstallObserve: 96,
-      steamlibUpdateInvalidate: 95,
-      steamlibUpdateObserve: 90.1,
-      steamlibUpdateSetEstimate: 90.1
+      steamlibUpdateInvalidate: 95
     })
   })
 
-  it("holds the two push-shims 89-18 and 89-19 schedule, deleted by their last caller's phase (re-scheduled 90-03, D-07)", () => {
+  it("holds the push-shim 89-18 schedules (89-19's left in 90.1-26), deleted by its last caller's phase (re-scheduled 90-03, D-07)", () => {
     const rows = SCHEDULE.filter(isPushShim)
-    expect(rows.map((r) => r.name)).toEqual([
-      'steamlibSessionNative',
-      'steamlibUpdateNeedsPics'
-    ])
+    // 90.1-26 (2026-12-04): steamlibUpdateNeedsPics is deleted with updateDetection.ts.
+    expect(rows.map((r) => r.name)).toEqual(['steamlibSessionNative'])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      steamlibSessionNative: 95,
-      steamlibUpdateNeedsPics: 90.1
+      steamlibSessionNative: 95
     })
   })
 
   it('every update and Mac arch shim has a schedule row with its re-scheduled deletedBy (89-19, re-scheduled 90-03 and 90.1-03, D-07)', () => {
+    // 90.1-26 (2026-12-04): observe, set-estimate and needs-PICS are deleted with updateDetection.ts.
     const expected: Record<string, number> = {
-      steamlibUpdateObserve: 90.1,
       steamlibUpdateInvalidate: 95,
-      steamlibUpdateSetEstimate: 90.1,
-      steamlibUpdateNeedsPics: 90.1,
       steamlibMacArch: 90.2
     }
     for (const [name, deletedBy] of Object.entries(expected)) {

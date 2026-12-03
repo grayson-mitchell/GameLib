@@ -110,7 +110,8 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
  * `@ts-expect-error` in its test).
  */
 const CONVERTED_FILES = [
-  'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
+  // 90.1-26 (2026-12-04): library/resumeBreadcrumbs.ts, cancelDelete.ts, queueHeadRevalidation.ts and updateDetection.ts
+  // are deleted (D-08; the resume breadcrumb, the cancel-delete, the queue-head check and the detection pass are Rust's).
   // 90.1-22 (2026-12-03): library/resume.ts, gameInstallDepot.ts and gameInstall.ts are deleted (the install terminal and
   // the resume are Rust's); their survivors, installRouteShell.ts and installFlight.ts, write no library either.
   'src/backend/storeManagers/steam/installRouteShell.ts',
@@ -124,8 +125,6 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/uninstallRouteShell.ts',
   'src/backend/storeManagers/steam/uninstallBridge.ts',
   'src/backend/storeManagers/steam/uninstallBottle.ts',
-  'src/backend/storeManagers/steam/cancelDelete.ts',
-  'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/installReconcile.ts',
@@ -137,7 +136,6 @@ const CONVERTED_FILES = [
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
-  'src/backend/storeManagers/steam/updateDetection.ts',
   'src/backend/storeManagers/steam/updateBridge.ts',
   // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
   // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
@@ -593,11 +591,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     reason:
       'pure builders of installed maps from ACF reads, called by the Phase 90 services'
   },
-  [`${LIB}/resumeBreadcrumbs.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'the resume breadcrumb writers, shims over the owner (steamlibResume); their callers are Phase 90 TS'
-  },
+  // Deleted in 90.1-26: the resume breadcrumb is Rust's (gamelib-steaminstall resume.rs and cancel_delete.rs).
+  [`${LIB}/resumeBreadcrumbs.ts`]: { disposition: 'deleted' },
   [`${LIB}/acfUpdateState.ts`]: {
     disposition: 'phase90-helper',
     reason: 'pure ACF update-field readers for the Phase 90 update service'
@@ -606,11 +601,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     disposition: 'phase90-helper',
     reason: 'pure manifest StateFlags readers for the Phase 90 install services'
   },
-  [`${STEAM}/updateDetection.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'the ACF read, the batched PICS call and the Steam probe, with every state write a shim over the owner (D-31: badges are pulled)'
-  },
+  // Deleted in 90.1-26: the detection pass is Rust's (`steaminstall_detect_updates`, gamelib-steaminstall).
+  [`${STEAM}/updateDetection.ts`]: { disposition: 'deleted' },
   [`${STEAM}/state.ts`]: {
     disposition: 'phase90-helper',
     reason:
@@ -897,8 +889,10 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
       { name: 'z', file: 'e.ts', deletedBy: undefined }
     ])
     // anti-vacuity: the reader found the real schedule (26 rows at 89-21; 25 since 90-18 deleted the `steamlibApplyRefresh`
-    // row with its one caller). Never lower except by deleting a row with its last caller.
-    expect(facts.length).toBeGreaterThanOrEqual(25)
+    // row with its one caller). Never lower except by deleting a row with its last caller. 25 -> 21 at 90.1-26
+    // (2026-12-04): steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve and steamlibUpdateSetEstimate left with
+    // their last callers (library/resumeBreadcrumbs.ts, updateDetection.ts).
+    expect(facts.length).toBeGreaterThanOrEqual(21)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

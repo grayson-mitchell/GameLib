@@ -8,7 +8,6 @@ import {
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_UNINSTALL_OBSERVE
 } from 'common/types/sidecarTransport'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
@@ -19,17 +18,12 @@ import {
   steamlibBridgeInstalled,
   steamlibBridgeUninstalled,
   steamlibInstallClear,
-  steamlibResume,
   steamlibUninstallObserve
 } from '../libraryShims'
 import * as logger from 'backend/logger'
 
-let logWarningSpy: jest.SpyInstance
-
 beforeEach(() => {
-  logWarningSpy = jest
-    .spyOn(logger, 'logWarning')
-    .mockImplementation(() => undefined)
+  jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
 })
 
 const game = (
@@ -48,110 +42,6 @@ function setup() {
     deps: { requestRustInvoke: fake.requestRustInvoke, steamSession }
   }
 }
-
-describe('steamlibResume', () => {
-  test('sends the resume op and the mirror holds the reply entry when it resolves', async () => {
-    const { fake, mirror, deps } = setup()
-    const entry = game('730', {
-      install: { steamResumePending: true, steamResumeInstalldir: 'csgo' }
-    })
-    fake.reply(RUST_STEAMLIB_RESUME, () => ({
-      rev: nextSteamLibraryTestRev(),
-      entry
-    }))
-
-    const answered = await steamlibResume(deps, '730', {
-      op: 'markStarted',
-      targetSteamappsDir: '/s/steamapps',
-      installdir: 'csgo',
-      installedAtStart: true
-    })
-
-    expect(fake.calls).toEqual([
-      {
-        channel: RUST_STEAMLIB_RESUME,
-        args: [
-          {
-            appId: '730',
-            op: 'markStarted',
-            targetSteamappsDir: '/s/steamapps',
-            installdir: 'csgo',
-            installedAtStart: true
-          }
-        ]
-      }
-    ])
-    expect(answered).toEqual(entry)
-    expect(mirror.get('730')).toEqual(entry)
-  })
-
-  test('the reply is applied before the promise resolves, not after a later tick', async () => {
-    const { fake, mirror, deps } = setup()
-    fake.reply(RUST_STEAMLIB_RESUME, async () => {
-      await Promise.resolve()
-      return { rev: nextSteamLibraryTestRev(), entry: game('730') }
-    })
-    const pending = steamlibResume(deps, '730', { op: 'clear' })
-    expect(mirror.has('730')).toBe(false)
-    await pending
-    expect(mirror.has('730')).toBe(true)
-  })
-
-  test('a reply with an older rev does not regress a newer entry the mirror already holds', async () => {
-    const { fake, mirror, deps } = setup()
-    const older = nextSteamLibraryTestRev()
-    const newer = nextSteamLibraryTestRev()
-    mirror.applyFrame({
-      rev: newer,
-      full: false,
-      upserts: [game('730', { title: 'newer' })],
-      removed: []
-    })
-    fake.reply(RUST_STEAMLIB_RESUME, () => ({
-      rev: older,
-      entry: game('730', { title: 'older' })
-    }))
-
-    await steamlibResume(deps, '730', { op: 'clearPending' })
-
-    expect(mirror.get('730')?.title).toBe('newer')
-  })
-
-  test('a reply for an entry the owner does not hold removes nothing the mirror has newer', async () => {
-    const { fake, mirror, deps } = setup()
-    mirror.applyFrame({
-      rev: nextSteamLibraryTestRev(),
-      full: false,
-      upserts: [game('730')],
-      removed: []
-    })
-    fake.reply(RUST_STEAMLIB_RESUME, () => ({ rev: 0, entry: null }))
-    await steamlibResume(deps, '730', { op: 'markIncomplete' })
-    expect(mirror.has('730')).toBe(true)
-  })
-
-  test('a Rust rejection propagates and the mirror is untouched (no TS fallback)', async () => {
-    const { fake, mirror, deps } = setup()
-    fake.reply(RUST_STEAMLIB_RESUME, () =>
-      Promise.reject(new Error('no owner'))
-    )
-    await expect(steamlibResume(deps, '730', { op: 'clear' })).rejects.toThrow(
-      'no owner'
-    )
-    expect(mirror.size).toBe(0)
-  })
-
-  test('a reply that is not { rev, entry } is logged by kind and not applied', async () => {
-    const { fake, mirror, deps } = setup()
-    fake.reply(RUST_STEAMLIB_RESUME, () => ({ rev: 'x', entry: 5 }))
-    await expect(
-      steamlibResume(deps, '730', { op: 'clear' })
-    ).resolves.toBeNull()
-    expect(mirror.size).toBe(0)
-    expect(logWarningSpy).toHaveBeenCalledTimes(1)
-    expect(logWarningSpy.mock.calls[0]?.[0]).toContain(RUST_STEAMLIB_RESUME)
-  })
-})
 
 describe('the install-group shims', () => {
   test('steamlibInstallClear sends the appId and applies the reply', async () => {

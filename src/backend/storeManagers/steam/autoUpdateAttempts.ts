@@ -9,7 +9,7 @@
  */
 import { logInfo, LogPrefix } from 'backend/logger'
 import type { ManagerDeps, SteamLibraryStateDeps } from 'backend/services/types'
-import { getLastKnownSteamUpdateState } from './updateDetection'
+import { getLastKnownSteamUpdateState } from './mirror/updateShims'
 import type { SteamUpdateState } from './mirror/updateTypes'
 
 /** Recorded when the attempt had no known target build; matches any target until cleared. */

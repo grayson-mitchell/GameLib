@@ -104,10 +104,4 @@ describe('installdir twin (sanitizeInstalldir, fallbackInstalldirFor) against go
     }
     expect(compared).toBeGreaterThanOrEqual(SANITIZE_FLOOR + FALLBACK_FLOOR)
   })
-
-  it('the thrown class is the one installLocation.ts re-exports (one class, so instanceof holds across both imports)', async () => {
-    const viaLocation = (await import('../installLocation'))
-      .UnsafeInstalldirError
-    expect(viaLocation).toBe(UnsafeInstalldirError)
-  })
 })

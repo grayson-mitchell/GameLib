@@ -337,15 +337,9 @@ export function createSteamStores(deps: StoreFamilyDeps) {
     null,
     { root: deps.root, kind: 'user-state' }
   )
-  // ── Phase 74 D-06: "Don't ask again for this build" acknowledgements ────────
-  // appId -> the target build id the user dismissed the pre-launch update
-  // prompt for. Read through the injected `Stores['steam']` slice
-  // (`readUpdatePromptAck` in updatePromptAck.ts).
-  const steamUpdatePromptAckStore = new CacheStore<unknown>(
-    'steam_update_prompt_ack',
-    null,
-    { root: deps.root, kind: 'user-state' }
-  )
+  // 90.1-26: the Phase 74 "Don't ask again for this build" acknowledgements (`steam_update_prompt_ack`) lost their TS
+  // mirror with updatePromptAck.ts; the prompt decision and the ack are Rust's (gamelib-steaminstall), and the
+  // `storeTable.json` row stays for the Rust host.
   // ── quick 261117-p38: "Launch without Steam" eligibility verdicts ──────────
   // appId -> { v, kind, installPath, buildid, verdict } (directLaunchVerdict.ts).
   const steamDirectLaunchVerdictStore = new CacheStore<unknown>(
@@ -360,7 +354,6 @@ export function createSteamStores(deps: StoreFamilyDeps) {
     steamMetadataStore,
     steamPendingAdoptionStore,
     steamKnownFixReportStore,
-    steamUpdatePromptAckStore,
     steamDirectLaunchVerdictStore
   }
 }

@@ -67,8 +67,13 @@ function violations(
   return out
 }
 
-/** Floor on backend files scanned (D-05). Never lower. */
-const BACKEND_FILES_FLOOR = 445
+/**
+ * Floor on backend files scanned (D-05). Lowered only with a deletion that shrank the tree, never to turn a run green:
+ * 445 -> 407 at Phase 90.1 plan 90.1-26 (2026-12-04), which deleted exactly 38 non-test backend files (depot/, depotRust/,
+ * depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. Kept equal to
+ * `DEFAULT_MIN_BACKEND_FILES` in meta/backendDiCeilings.cjs.
+ */
+const BACKEND_FILES_FLOOR = 407
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -79,7 +84,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(445)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(407)
   })
 
   describe('cannot pass vacuously (D-05)', () => {

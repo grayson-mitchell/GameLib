@@ -51,9 +51,10 @@ const RENDERER_CHANNELS_FLOOR = 231
  *
  * 540 -> 516 at Phase 90.1 plan 90.1-26 (2026-12-04): the plan's first two tasks deleted exactly 24 files this walk
  * read (`sidecar/depotHostRegistration.ts`, the 9 modules of `steam/depot`, the 12 of `steam/depotRust`, and
- * `steam/optInDlc.ts` and `steam/updateInfo.ts`), leaving 531.
+ * `steam/optInDlc.ts` and `steam/updateInfo.ts`), leaving 531. Its third task deleted 14 more by name (the 16 named
+ * install, update and uninstall files less those two): 516 -> 502, leaving 517.
  */
-const BACKEND_FILES_FLOOR = 516
+const BACKEND_FILES_FLOOR = 502
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

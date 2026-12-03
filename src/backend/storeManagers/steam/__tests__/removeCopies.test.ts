@@ -216,9 +216,6 @@ jest.mock('../session/steamsvcShims', () => ({
   // A plain function, not a jest.fn: the trigger shim chains `.catch` on it, and resetMocks wipes a jest.fn's reply.
   steamsvcNoteAuthTrigger: () => Promise.resolve({})
 }))
-jest.mock('../installLocation', () => ({
-  resolveSteamInstallTarget: jest.fn()
-}))
 
 // ── axios mock (games.ts's fetchMetadataIfNeeded — not exercised by any test
 // in this file, but games.ts is a real, unmocked module here) ───────────────

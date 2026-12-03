@@ -109,6 +109,16 @@ const DELETED_IN_PHASE_89: ReadonlySet<string> = new Set([
   'steam_sync'
 ])
 
+/**
+ * Mirrors a Phase 90.1 plan has already deleted, on the same terms as `DELETED_IN_PHASE_86`: the schedule cell is 90.1,
+ * 90.1 is not finished, and `CURRENT_PHASE` stays 85. 90.1-26 (2026-12-04): `steam_update_prompt_ack` (its one reader,
+ * `updatePromptAck.ts`, and that file's one importer, `updateLaunchPrompt.ts`, are deleted; the prompt decision and the
+ * ack are `gamelib-steaminstall`'s), its `storeTable.json` row in `EXTRA_ROWS` for the Rust host.
+ */
+const DELETED_IN_PHASE_90_1: ReadonlySet<string> = new Set([
+  'steam_update_prompt_ack'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -188,16 +198,12 @@ const SETTINGS_OWNERSHIP_ROW: Readonly<Record<string, string>> = {
 
 /**
  * TS mirrors no registration in registeredStores.json reaches, named by the class or construction
- * that is the mirror. The two caches are CacheStores built through a helper the registration scan
- * does not see; the settings documents are the config classes.
+ * that is the mirror: the settings documents are the config classes. (The `steam_update_prompt_ack` cache, built
+ * through a helper the registration scan does not see, was the last such cache; 90.1-26 deleted it.)
  */
 const DOCUMENTED_CLASSES: Readonly<
   Record<string, { file: string; code: string }>
 > = {
-  steam_update_prompt_ack: {
-    file: 'src/backend/storeManagers/steam/stores.ts',
-    code: "'steam_update_prompt_ack'"
-  },
   'settings/global': {
     file: 'src/backend/config.ts',
     code: 'abstract class GlobalConfig'
@@ -339,7 +345,8 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_86,
           ...DELETED_IN_PHASE_87,
           ...DELETED_IN_PHASE_88,
-          ...DELETED_IN_PHASE_89
+          ...DELETED_IN_PHASE_89,
+          ...DELETED_IN_PHASE_90_1
         ])
       )
     ).toEqual([])
@@ -363,6 +370,14 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     for (const store of DELETED_IN_PHASE_89) {
       expect([store, SCHEDULE[store]]).toEqual([store, 89])
       expect([store, registered.has(store)]).toEqual([store, false])
+    }
+  })
+
+  it('every store a Phase 90.1 plan deleted is scheduled for 90.1, has no registration and no documented class', () => {
+    for (const store of DELETED_IN_PHASE_90_1) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 90.1])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
     }
   })
 

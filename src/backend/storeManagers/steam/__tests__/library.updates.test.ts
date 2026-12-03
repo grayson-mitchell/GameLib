@@ -3,7 +3,7 @@
  * Rust's (`steaminstall_detect_updates`); the specs script what it answers and read what the manager sent.
  */
 import SteamLibraryManager from '../library'
-import { getLastKnownSteamUpdateState } from '../updateDetection'
+import { getLastKnownSteamUpdateState } from '../mirror/updateShims'
 import { logInfo, logWarning } from 'backend/logger'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import { noteAutoUpdateAttempt } from '../autoUpdateAttempts'
@@ -14,8 +14,8 @@ jest.mock('backend/logger', () => ({
   logWarning: jest.fn(),
   LogPrefix: { Steam: 'Steam', Backend: 'Backend' }
 }))
-jest.mock('../updateDetection', () => ({
-  ...jest.requireActual('../updateDetection'),
+jest.mock('../mirror/updateShims', () => ({
+  ...jest.requireActual('../mirror/updateShims'),
   getLastKnownSteamUpdateState: jest.fn()
 }))
 jest.mock('../games', () => ({ __esModule: true, default: jest.fn() }))

@@ -774,9 +774,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'one steamsvc_session_acquire_open; the launch-path and DLC files reuse an install session and never open one. The bridge DRM files and originalRestore.ts reach it through DownloadSteamDepotsOpts[steamUser] (95 to 97), which is last',
     usedBy: [
-      // 90.1-26 (2026-12-04): depot/sharedRedist.ts and optInDlc.ts are deleted.
-      `${STEAM_DIR}/bridge/launchTarget.ts`,
-      `${STEAM_DIR}/installLocation.ts`
+      // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts are deleted.
+      `${STEAM_DIR}/bridge/launchTarget.ts`
     ],
     deletedBy: 97
   },
@@ -837,9 +836,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, deleted in 90-17 (its callers import it from anonPics.ts). The bridge launch target is the last reader (97)',
     usedBy: [
       `${STEAM_DIR}/bridge/launchTarget.ts`,
-      `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
-      `${STEAM_DIR}/installLocation.ts`
-      // 90.1-26 (2026-12-04): optInDlc.ts is deleted.
+      `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`
+      // 90.1-26 (2026-12-04): installLocation.ts and optInDlc.ts are deleted.
     ],
     deletedBy: 97
   },

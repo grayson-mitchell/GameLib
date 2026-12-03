@@ -72,7 +72,9 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // 43 -> 41 at Phase 89 plan 89-20 (2026-11-29): deleting the steam_library and steam_sync CacheStore constructions in
 // steam/stores.ts removed exactly two, leaving 41; the file keeps its other constructions, so the file floor stays. The
 // floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 41
+// 41 -> 40 at Phase 90.1 plan 90.1-26 (2026-12-04): deleting the steam_update_prompt_ack CacheStore construction in
+// steam/stores.ts removed exactly one, leaving 40; the file keeps its other constructions, so the file floor stays.
+const MIN_CONSTRUCTIONS = 40
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -101,20 +103,19 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   downloadManager: 'user-state',
   macArchStore: 'user-state',
   runsForMeStore: 'user-state',
-  // CacheStore (30)
+  // CacheStore (29)
   gog_library: 'user-state',
   legendary_library: 'user-state',
   nile_library: 'user-state',
   steam_metadata: 'cache',
   steam_pending_adoption: 'user-state',
-  // Phase 74 D-06: per-build "don't ask again" acks; losing them re-prompts the user.
-  steam_update_prompt_ack: 'user-state',
   steam_known_fix_reports: 'user-state',
   // quick 261117-p38: a derivable "Launch without Steam" eligibility verdict (appId ->
   // verdict), recomputed from the install on demand, so cache, not user state.
   steam_direct_launch_verdict: 'cache',
   // 87-56c: `steam_engine_notices` (user-state) lost its TS store with the engine directory; its `storeTable.json` row stays for
   // the Rust host (`EXTRA_ROWS`), so it is no longer a TS declaration named here.
+  // 90.1-26: `steam_update_prompt_ack` (user-state, Phase 74 D-06) lost its TS store the same way, with updatePromptAck.ts.
   gog_api_info: 'cache',
   gog_achievements: 'cache',
   gog_install_info: 'cache',
