@@ -13,8 +13,13 @@
 //!   writes nothing and emits nothing itself.
 //! - The shell, not the owner, decides whether a known-fix report leaves the machine, so the golden's
 //!   `enabled` flag is not compared; the appId, key, op and detector are.
-//! - D-08: a case in `deltas.json` is the TS state truncated at the entry bound, checked against an
+//! - D-08: a case in `TRUNCATION_DELTAS` is the TS state truncated at the entry bound, checked against an
 //!   independent reference.
+//! - Quick 261204-5kw: an applied `installed` step whose recorded `entryAfter` is null expects
+//!   `macArchCheck` false, whatever the recording says: the owner asks for no Mach-O probe for an app the
+//!   library does not hold. The expectation comes from the recording's `entryAfter`, an independent
+//!   reference, never from the owner. A case whose expected reply differs from its recording is exactly a
+//!   case in `REPLY_DELTAS`.
 //!
 //! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
 //! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
@@ -22,7 +27,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
 use common::*;
@@ -44,6 +49,15 @@ const POLL_EVENT_CASE_FLOOR: usize = 62;
 
 /// The channels the TS emitted and the owner replaces with a frame (D-04, D-27).
 const TS_ONLY_CHANNELS: [&str; 2] = ["dialog:showMessageBox", "steamAdoptionStatusChanged"];
+
+/// The D-08 deltas: the TS state truncated at the entry bound, and bytes that must differ from the TS's.
+const TRUNCATION_DELTAS: [&str; 2] = [
+    "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+    "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+];
+
+/// The reply deltas: an `installed` step with no entry after it expects no Mach-O check (quick 261204-5kw).
+const REPLY_DELTAS: [&str; 1] = ["poll_events--installed-native-no-entry"];
 
 /// An independent reference for the D-08 truncation (not the code under test).
 fn truncated(value: &Json) -> Json {
@@ -114,13 +128,14 @@ fn expected_frames(input: &Json) -> Vec<(String, Vec<Value>)> {
     }
 }
 
-/// Replays one case through the trait. Returns the number of steps compared.
+/// Replays one case through the trait. Returns the number of steps compared, and whether any applied step's
+/// expected reply differed from the recording.
 async fn replay_case(
     id: &str,
     case: &Json,
-    is_delta: bool,
+    truncation: bool,
     handle: tokio::runtime::Handle,
-) -> usize {
+) -> (usize, bool) {
     let platform = if id.contains("linux-host") {
         HostPlatform::Linux
     } else {
@@ -133,6 +148,7 @@ async fn replay_case(
     let owner = fx.open(handle);
     let mut last_seq: HashMap<String, u64> = HashMap::new();
     let mut compared = 0;
+    let mut differs = false;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
@@ -157,9 +173,14 @@ async fn replay_case(
                 jopt_str(reply, "title"),
                 "{id}: step {n}: reply title"
             );
+            // Built from the recording alone: an `installed` step with no entry after it expects no check.
+            let recorded = reply.get("macArchCheck") == Some(&Json::Bool(true));
+            let no_entry = jstr(input, "kind") == "installed"
+                && step.get("entryAfter").expect("entryAfter") == &Json::Null;
+            let want = recorded && !no_entry;
+            differs |= want != recorded;
             assert_eq!(
-                outcome.mac_arch_check,
-                reply.get("macArchCheck") == Some(&Json::Bool(true)),
+                outcome.mac_arch_check, want,
                 "{id}: step {n}: reply macArchCheck"
             );
         }
@@ -169,7 +190,7 @@ async fn replay_case(
         );
 
         let after = step.get("entryAfter").expect("entryAfter");
-        let want_after = if is_delta {
+        let want_after = if truncation {
             truncated(after)
         } else {
             after.clone()
@@ -184,7 +205,7 @@ async fn replay_case(
             .into_iter()
             .filter(|(channel, _)| !TS_ONLY_CHANNELS.contains(&channel.as_str()))
             .map(|(channel, args)| {
-                let args = if is_delta {
+                let args = if truncation {
                     args.iter().map(truncated_value).collect()
                 } else {
                     args
@@ -227,7 +248,7 @@ async fn replay_case(
         for name in ["steam_library", "steam_sync", "steam_metadata"] {
             let want = jopt_str(sha, name).map(str::to_string);
             let got = fx.file_text(name).map(|t| sha256_hex(&t));
-            if is_delta && name == "steam_library" {
+            if truncation && name == "steam_library" {
                 assert_ne!(
                     got, want,
                     "{id}: step {n}: a named delta must differ in bytes"
@@ -238,7 +259,7 @@ async fn replay_case(
         }
         compared += 1;
     }
-    compared
+    (compared, differs)
 }
 
 #[tokio::test]
@@ -271,18 +292,24 @@ async fn golden_poll_events_replay_through_the_state_sink() {
     let mut kinds_seen = std::collections::BTreeSet::new();
     let mut deltas_seen = 0;
     for (id, case) in &cases {
-        let is_delta = deltas.contains(id);
-        if is_delta {
+        if deltas.contains(id) {
             deltas_seen += 1;
         }
         for step in jarr(case, "steps") {
             kinds_seen.insert(jstr(step.get("input").expect("input"), "kind").to_string());
         }
-        let steps = replay_case(id, case, is_delta, tokio::runtime::Handle::current()).await;
+        let truncation = TRUNCATION_DELTAS.contains(&id.as_str());
+        let (steps, differs) =
+            replay_case(id, case, truncation, tokio::runtime::Handle::current()).await;
         assert_eq!(
             steps,
             jarr(case, "steps").len(),
             "{id}: every step compared"
+        );
+        assert_eq!(
+            differs,
+            REPLY_DELTAS.contains(&id.as_str()),
+            "{id}: the expected reply differs from the recording exactly when deltas.json names the case as a reply delta"
         );
         compared_cases += 1;
     }
@@ -305,6 +332,31 @@ async fn golden_poll_events_replay_through_the_state_sink() {
     report(&format!(
         "golden poll_events: compared {compared_cases} floor {floor}"
     ));
+}
+
+#[test]
+fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differently() {
+    let want: BTreeSet<String> = TRUNCATION_DELTAS
+        .iter()
+        .chain(REPLY_DELTAS.iter())
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(delta_ids("poll_events"), want);
+    let cases: BTreeSet<String> = slice_cases("poll_events")
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let path = golden_dir("poll_events").join("deltas.json");
+    let deltas: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("read deltas.json")).expect("parse");
+    for id in TRUNCATION_DELTAS.iter().chain(REPLY_DELTAS.iter()) {
+        assert!(
+            cases.contains(*id),
+            "deltas.json names a case that does not exist: {id}"
+        );
+        let reason = deltas[*id].as_str().unwrap_or_default();
+        assert!(reason.len() > 100, "{id}: a delta carries its reason");
+    }
 }
 
 fn native(path: &str) -> InstallFields {
@@ -371,6 +423,46 @@ async fn an_event_for_an_app_the_library_does_not_hold_changes_nothing() {
         vec![serde_json::json!({"appName": "999", "runner": "steam", "status": "done"})]
     );
     assert_eq!(fx.file_text("steam_library").expect("file"), before);
+}
+
+/// Quick 261204-5kw: an `installed` event for an app the library does not hold changes nothing, so it asks
+/// the poll for no Mach-O probe, whose verdict would write `steam_metadata` and start the i386 prompt for it.
+#[tokio::test]
+async fn an_installed_event_for_an_app_the_library_does_not_hold_asks_for_no_mac_arch_check() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let before = fx.file_text("steam_library").expect("seeded file");
+    let rev = owner.rev();
+    let installed = |app_id: &str| {
+        event_of(&parse_text(&format!(
+            r#"{{"kind":"installed","appId":"{app_id}","seq":1,"source":"native","installPath":"/fake/p","sizeOnDisk":"1048576","buildid":"100"}}"#
+        )))
+    };
+
+    let outcome = owner.apply(installed("999")).await;
+    assert!(
+        !outcome.mac_arch_check,
+        "no Mach-O check for an app the library does not hold"
+    );
+    assert_eq!(outcome.title, "");
+    assert!(fx.recording.take_emits().is_empty(), "nothing is pushed");
+    assert!(fx.recording.take_frames().is_empty(), "no frame");
+    assert!(fx.recording.take_reports().is_empty(), "no report");
+    assert_eq!(owner.rev(), rev, "the rev did not move");
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(owner.persist_writes(), 0);
+    assert_eq!(fx.file_text("steam_library").expect("file"), before);
+    assert_eq!(fx.file_text("steam_metadata"), None, "no metadata written");
+
+    // Control: the same event on the same Mac host for a held entry asks for the check and pushes it.
+    let outcome = owner.apply(installed("1000")).await;
+    assert!(outcome.mac_arch_check, "a held native entry is checked");
+    let emits = fx.recording.take_emits();
+    assert_eq!(
+        emits.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>(),
+        ["pushGameToLibrary"]
+    );
 }
 
 /// D-05: the entry is pushed by the time `apply` returns, whether or not the future is ever polled, so the
