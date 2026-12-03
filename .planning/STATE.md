@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-07-PLAN.md
-last_updated: "2026-12-03T08:41:17.771Z"
+stopped_at: Completed 90.1-08-PLAN.md
+last_updated: "2026-12-03T08:59:12.806Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 0e401d33c27f991c76c11bfdc2d3097f1ea953ab
+state_head: 66290ef873db901266884157e66662b4b24c8871
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 8 of 28
+Plan: 9 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -646,6 +646,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P05 | 16min | 3 tasks | 67 files |
 | Phase 90.1 P06 | 11min | 3 tasks | 103 files |
 | Phase 90.1 P07 | 12min | 3 tasks | 81 files |
+| Phase 90.1 P08 | 15 min | 3 tasks | 73 files |
 
 ## Accumulated Context
 
@@ -1501,6 +1502,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-06: the over-long library path is pinned in moveRegisteredSteamGame (moveNative.ts), where the TS refuses it; requestSteamMoveApp has no length check. TS callHelper ignores code:null while the Rust install twin answers helper-failed (D-18, medium): helper.rs must copy or record a delta
 - [Phase 90.1]: 90.1-07: update prompt goldens split along ruling 2 — input holds the queue facts (inFlight, queuedUpdate, queueRunning, queueState), result.decision is abort-notice/ask/launch; the Rust replay compares the decision and the ack store document only
 - [Phase 90.1]: 90.1-07: the update oracles script the owner's steamlib_update_* cache with a TS port of updates.rs, and answer the host probes (pgrep/tasklist, df/powershell) off the record so every CI host records the same goldens
+- [Phase 90.1]: 90.1-08: uninstall goldens record input { appId, mode } (gamelib | direct | delegate); the route shell's calls (the known-fix steamlib_mac_arch seed, and for direct the pending-adoption reads) are kept out of rust, and the guarded removal records safety_check_removal then steampoll_acf_remove_copy (Rust deletes) then steamlib_uninstall_observe
+- [Phase 90.1]: 90.1-08: redist step results are { result, components, jobs, index, indexWrites }; the FIFO property is asserted on depot_job_run order (the locked section), since depot_manifest_summary runs before the lock in TS
 
 ### Pending Todos
 
@@ -1862,8 +1865,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T08:41:09.594Z
-Stopped at: Completed 90.1-07-PLAN.md
+Last session: 2026-12-03T08:59:04.980Z
+Stopped at: Completed 90.1-08-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
