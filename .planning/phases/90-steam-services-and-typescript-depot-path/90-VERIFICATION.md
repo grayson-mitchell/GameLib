@@ -1,10 +1,50 @@
 ---
 phase: 90-steam-services-and-typescript-depot-path
-verified: 2026-12-03T00:00:00Z
+verified: 2026-12-03T05:00:00Z
 status: human_needed
 score: 3/4 must-haves verified
 covered_files:
   - .github/workflows/rust-test.yml
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-01-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-01-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-02-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-02-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-03-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-03-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-04-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-04-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-05-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-05-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-06-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-06-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-07-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-07-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-08-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-08-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-09-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-09-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-10-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-10-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-11-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-11-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-12-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-12-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-13-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-13-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-14-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-14-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-15-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-15-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-16-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-16-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-17-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-17-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-18-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-18-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-19-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-19-SUMMARY.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-20-PLAN.md
+  - .planning/phases/90-steam-services-and-typescript-depot-path/90-20-SUMMARY.md
   - meta/__tests__/rustTestWorkflow.test.ts
   - src-tauri/crates/gamelib-steamsvc/src/client_setup.rs
   - src-tauri/crates/gamelib-steamsvc/src/configure.rs
@@ -17,6 +57,7 @@ covered_files:
   - src-tauri/crates/gamelib-steamsvc/src/signin.rs
   - src-tauri/crates/gamelib-steamsvc/src/token.rs
   - src-tauri/crates/gamelib-steamsvc/src/trigger.rs
+  - src-tauri/crates/gamelib-steamsvc/tests/session_signout_during_token_read.rs
   - src-tauri/src/native_router.rs
   - src-tauri/src/steam_secrets.rs
   - src-tauri/src/steamsvc_dispatch.rs
@@ -28,7 +69,7 @@ covered_files:
   - src/backend/storeManagers/steam/session/sessionShim.ts
   - src/backend/storeManagers/steam/session/signInFrames.ts
   - src/backend/storeManagers/steam/session/steamsvcShims.ts
-covered_digest: "v4:sha256:1fad1d2e39ad1b09dd6996ac08bc033eee8fbe46c1c421dba7ef95974a155bb6"
+covered_digest: "v4:sha256:2d6a7158f2f8135c1440a9eff413a72d8ef73c4a6216cb0beb37a44dafa5cee7"
 behavior_unverified: 1
 overrides_applied: 0
 human_verification:
@@ -54,7 +95,7 @@ deferred:
 **Phase Goal:** The Steam CM session, sign-in, redeem and Refresh are served in-process by Rust, with no TypeScript session or sign-in services left.
 **Verified:** 2026-12-03
 **Status:** human_needed (goal achieved; the Keychain-prompt clause and the live checks are carried to 90.2's gate by D-03)
-**Re-verification:** Yes, after c7c323087 closed the SC4 gap (initial run: gaps_found)
+**Re-verification:** Yes (third pass). Initial run: gaps_found; c7c323087 closed the SC4 gap; this pass re-checks after 4756460f2 (WR-01 fix in `session.rs`, new test `session_signout_during_token_read.rs`), which made the prior fingerprint stale.
 **Requirement:** STM-02 (part 1 of 3). Coverage reported only; not marked complete.
 
 ## Goal Achievement
@@ -63,7 +104,7 @@ deferred:
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| SC1 | Sign-in (QR, credentials, SteamGuard), sign-out and redeem run on native Rust channels; Refresh runs in Rust behind the scheduled manager shim (P-02); all matching goldens recorded from the TS | VERIFIED | `native_router.rs:593-621,430,677` registers 12 steamsvc invoke channels plus the `logoutSteam` send; test `native_manifest_steamsvc_channels_are_registered_in_the_steamsvc_slice` asserts 12. The names appear in `steamAuthFlowRegistration.ts` only in comments. `library/index.ts:71-72` `refresh()` calls `refreshThroughRust` (`session/refreshShim.ts`), which makes one `steamsvc_refresh` call. Golden fixtures present: client_setup 23, probe 9, redeem 23, refresh 42, session 28, signin_credentials 26, signin_qr 21, signout 6, token 27, trigger 40 (245 cases). `cargo test -p gamelib-steamsvc` run here: 15 suites, 108 tests, 0 failed. Live proof is 90.2's (deferred). |
+| SC1 | Sign-in (QR, credentials, SteamGuard), sign-out and redeem run on native Rust channels; Refresh runs in Rust behind the scheduled manager shim (P-02); all matching goldens recorded from the TS | VERIFIED | `native_router.rs:593-621,430,677` registers 12 steamsvc invoke channels plus the `logoutSteam` send; test `native_manifest_steamsvc_channels_are_registered_in_the_steamsvc_slice` asserts 12. The names appear in `steamAuthFlowRegistration.ts` only in comments. `library/index.ts:71-72` `refresh()` calls `refreshThroughRust` (`session/refreshShim.ts`), which makes one `steamsvc_refresh` call. Golden fixtures present: client_setup 23, probe 9, redeem 23, refresh 42, session 28, signin_credentials 26, signin_qr 21, signout 6, token 27, trigger 40 (245 cases). `cargo test -p gamelib-steamsvc` run here: `cargo test -p gamelib-steamsvc` re-run after 4756460f2: 0 failed, 132 passed across all suites. Live proof is 90.2's (deferred). |
 | SC2a | The CM session, anonymous client, token store and configure gate are in-process Rust state | VERIFIED | `gamelib-steamsvc/src/{session,token,configure,cm,services}.rs` (5,808 lines in the crate); `steamsvc_dispatch.rs install_steamsvc` is called at boot (`main.rs:1981`); `steamServicesPortComplete.test.ts` passes and fails if the retired `RUST_STEAMCM_*` session/token channels (21, P-11) are registered again. |
 | SC2b | The token stays in the keyring with no new Keychain prompt | PRESENT_BEHAVIOR_UNVERIFIED | Same slot `steam-refresh-token`, same `KEYRING_SERVICE`, account resolved through `keyring_account`'s allowlist, calls through the existing `keyring_*_account` helpers (`steam_secrets.rs`). Dev vault arm gated on env `=1` AND `tauri::is_dev()`. No token in logs or errors (review confirms). The prompt count was not measured; moved to 90.2's gate by D-03. Human item 1. |
 | SC3 | `user*`, `authTrigger`, `tokenStore`, `rustSession`, `logonVerdict`, `anonymousClient`, `clientSetup` and `cm/` TS and their sidecar registrations are deleted by name; surviving callers reach Rust through the scheduled `steam/session/` shims | VERIFIED | `git ls-files` shows none of the 11 names or any `steam/cm/` file; git history shows each deleted. `grep` finds no import of any of them. `steamServicesPortComplete.test.ts` (DELETED list of 24 paths, FORBIDDEN symbols, KEPT) passes; `steamLibPortComplete` passes; `steamServicesShimSchedule.test.ts` and the 7 `steam/session/__tests__` suites pass (121 tests). The `SidecarKeyringTokenStore` Steam member and the dev vault's Steam `tokenStore` were removed (90-19); `keyringTokenStore.ts` now holds only the slot store used by Humble and SteamGrid/ITAD keys. `games.ts`, `depot/`, `depotRust/`, `bridgeRouteVerdict.ts`, `launchDispatch.ts` remain: 90.1/90.2 scope, not a gap. |
@@ -95,8 +136,10 @@ Refresh builds inputs in Rust (`refresh_inputs.rs`) from roots and in-flight ins
 |----------|---------|--------|--------|
 | SC3 deletion gate | `npx jest steamServicesPortComplete steamLibPortComplete` | 120 passed | PASS |
 | Shim schedule and shims | `npx jest steamServicesShimSchedule steam/session` | 121 passed (8 suites) | PASS |
-| Crate goldens and ports | `cargo test -p gamelib-steamsvc` | 15 suites, 108 passed, 0 failed | PASS |
-| CI workflow anti-vacuity | `npx jest meta/__tests__/rustTestWorkflow.test.ts` | 35 passed after c7c323087 | PASS |
+| Crate goldens and ports | `cargo test -p gamelib-steamsvc` | 132 passed, 0 failed (all suites, after 4756460f2) | PASS |
+| WR-01 fence | `cargo test -p gamelib-steamsvc --test session_signout_during_token_read` | 1 passed | PASS |
+| Jest, whole Phase 90 gate set | `npx jest steamServicesPortComplete steamLibPortComplete steamServicesShimSchedule steam/session meta/__tests__/rustTestWorkflow` | 11 suites, 276 passed | PASS |
+| CI workflow anti-vacuity | `npx jest meta/__tests__/rustTestWorkflow.test.ts` | 35 passed (re-run in the set above) | PASS |
 | valveClient symlink | `npx jest ... valveClient` | 1 failed, file untouched since Phase 75 | pre-existing, confirmed |
 
 ### Classification of the failures 90-20 reports
@@ -130,7 +173,7 @@ No `TBD`/`FIXME`/`XXX` in any of the 220 `.ts`/`.tsx`/`.rs` files changed since 
 - The phase goal is "served in-process by Rust, no TS session or sign-in services left"; CR-01 does not bear on that.
 - Caveat for the human: it is a real user-facing defect on macOS (a denied or timed-out Keychain write signs the user in with nothing stored). It should be fixed soon after 90, ideally before 90.2's live gate so the operator does not hit it during sign-in checks. Action needed on the ledger: mark CR-01 `deferred` in `90-REVIEW-DISPOSITION.md` pointing at that todo (the file still says `open`).
 
-**WR-01, WR-05, WR-06 (race and fence findings)**: WR-01 is inherited from the TS (review says so). WR-05 and WR-06 are Rust-side concurrency edge cases in the token cache and sign-out; none defeats a Phase 90 success criterion, and the goldens pin the current ordering. File as todos.
+**WR-01 (generation and epoch captured after the token read): FIXED since the prior report, by 4756460f2.** `session.rs` `acquire` now captures `(epoch_at_start, generation)` before `self.token.read(...)` (lines ~283-288) and, once the read returns, refuses with `AcquireRefusal::NotSignedIn` if `st.generation != generation` (lines ~310-316), before `logon_failure` is cleared, before `admitted(...)` and before any CM call. A sign-out during the (possibly Keychain-prompt-blocked) read therefore never logs on with the pre-sign-out token. Pinned by `tests/session_signout_during_token_read.rs` (a `TokenSource` whose read calls `sign_out_fence()`; asserts `Refused(NotSignedIn)` and that the scripted CM saw no call): passes. The existing goldens (`golden_session`, `golden_signout`, `configure`) still pass, so the move did not alter the pinned ordering. Note this knowingly departs from the TS (D-18 "port, do not fix"): it is a bounded hardening of a race the TS also had, covered by its own test, and does not disturb any golden. Ledger note: `90-REVIEW-DISPOSITION.md` row WR-01 still says `open`; it should read `fixed` (commit 4756460f2). WR-05 and WR-06 are Rust-side concurrency edge cases in the token cache and sign-out; none defeats a Phase 90 success criterion, and the goldens pin the current ordering. File as todos.
 **WR-02 (guided installer launched elevated from an unverified path; concurrent starts share one `.part`)**: not goal-blocking, but the most security-relevant warning. It deserves a todo with elevated severity, because `Start-Process -Verb RunAs` runs on an unverified file under the user profile. It was a TS behaviour too ("a payload already on disk is launched as it is", golden `guided-*-already-downloaded`). I have not confirmed whether the TS did the same on every platform; check before filing.
 **WR-03 (TS dev vault shares a file with the Rust vault, non-atomic)**, **WR-04 (UTF-16 vs byte length bound)**: dev-only and edge-case respectively; follow-up todos. WR-04 is worth fixing before 90.2 because a long non-Latin game title surfaces as a misleading `client-not-ready`.
 All 14 findings remain `open` in the ledger; none blocks the goal. The 7 info items (unused `reqwest`/`gamelib-proc` deps, unreachable `from_untrusted`, and the rest) are cleanup.
@@ -142,9 +185,9 @@ All 14 findings remain `open` in the ledger; none blocks the goal. The 7 info it
 
 ### Gaps Summary
 
-The goal is achieved in code: the Steam session, sign-in, sign-out, redeem, Refresh, token cache, anonymous client, configure gate and client setup run in `gamelib-steamsvc` behind 12 native channels, the named TS is gone with no importers, surviving callers go through a scheduled shim layer, and 245 goldens plus 108 crate tests pass. No failed truth remains. The status is `human_needed` only for the Keychain-prompt clause of SC2 and the live checks, both scheduled to 90.2's gate (D-03).
+The goal is achieved in code, and the WR-01 fix since the last report neither regressed it nor opened a gap: the Steam session, sign-in, sign-out, redeem, Refresh, token cache, anonymous client, configure gate and client setup run in `gamelib-steamsvc` behind 12 native channels, the named TS is gone with no importers, surviving callers go through a scheduled shim layer, and 245 goldens plus the crate tests (132 passed, 0 failed) pass. No failed truth remains. The status is `human_needed` only for the Keychain-prompt clause of SC2 and the live checks, both scheduled to 90.2's gate (D-03). The user accepted that deferral; `90-UAT.md` records both items as `result: blocked`. Nothing else is outstanding: the only reason this is not `passed` is that those two live items are unmeasured.
 
 ---
 
-_Verified: 2026-12-03 (re-verified after c7c323087)_
+_Verified: 2026-12-03 (re-verified after 4756460f2)_
 _Verifier: Claude (gsd-verifier)_

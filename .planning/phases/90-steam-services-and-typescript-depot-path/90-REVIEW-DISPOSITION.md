@@ -10,7 +10,7 @@ One row per finding in 90-REVIEW.md. Default is `open`; set `fixed`, `skipped` (
 | ID | Severity | Disposition | Source |
 |----|----------|-------------|--------|
 | CR-01 | critical | deferred | Sign-in reports success when the refresh token was never persisted (inherited from the TS store; deferred: D-18 todos 2026-12-02-steam-sign-in-token-write-failure-still-signs-in.md, fix before 90.2 live sign-in checks) |
-| WR-01 | warning | open | Sign-out generation and epoch captured after the token read (inherited from the TS) |
+| WR-01 | warning | fixed | Sign-out generation and epoch captured after the token read (inherited from the TS) | — fixed in 4756460f2
 | WR-02 | warning | open | Guided installer launched elevated from an unverified path; concurrent starts share one `.part` |
 | WR-03 | warning | open | TS dev vault shares a file with the Rust vault but writes non-atomically |
 | WR-04 | warning | open | Length bound counted in UTF-16 units by zod, in bytes by the Rust decode |
