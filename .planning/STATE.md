@@ -5,15 +5,15 @@ milestone_name: Node Sidecar Retirement
 current_phase: 91
 current_phase_name: Epic (legendary) runner
 status: executing
-stopped_at: Completed 91-18-PLAN.md
-last_updated: "2026-12-02T05:59:38.872Z"
+stopped_at: Completed 91-21-PLAN.md
+last_updated: "2026-12-03T03:27:56.956Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 91 execution started
-state_head: 06ecf5c17d62ad732fb79a21d7f12ad535e06521
+state_head: 7f9e527e26ed4c9015924954ec2b92c3bd0c6441
 progress:
   total_phases: 27
   completed_phases: 23
-  total_plans: 343
+  total_plans: 345
   completed_plans: 531
   percent: 85
 ---
@@ -617,6 +617,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 91 P20 | 35 min | 3 tasks | 11 files |
 | Phase 91 P17 | about 10 min | 2 tasks | 16 files |
 | Phase 91 P18 | 25 min | 2 tasks | 9 files |
+| Phase 91 P21 | 12 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -1709,8 +1710,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:59:33.433Z
-Stopped at: Completed 91-18-PLAN.md
+Last session: 2026-12-03T03:27:51.526Z
+Stopped at: Completed 91-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
