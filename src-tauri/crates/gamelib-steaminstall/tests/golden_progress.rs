@@ -141,3 +141,26 @@ fn the_install_sequence_tracer_case_emits_what_the_typescript_emitted() {
         "one bus frame per progressUpdate"
     );
 }
+
+#[test]
+fn every_progress_case_emits_what_the_typescript_emitted() {
+    let (cases, manifest) = load_family("progress").expect("golden/progress loads");
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        assert_eq!(case.family(), "progress");
+        let mut counts = Counts::default();
+        problems.extend(replay(case, &mut counts));
+        if counts.bus_events != counts.progress_emits {
+            problems.push(format!(
+                "{}: {} bus frames for {} progressUpdate emits",
+                case.id, counts.bus_events, counts.progress_emits
+            ));
+        }
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(compared, manifest.count, "every manifest case ran");
+    assert!(compared >= manifest.floor, "the family is above its floor");
+    report("progress", compared, manifest.floor);
+}
