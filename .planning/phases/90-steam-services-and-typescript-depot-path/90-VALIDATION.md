@@ -1,8 +1,8 @@
 ---
 phase: "90"
 slug: "steam-services-and-typescript-depot-path"
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-02"
 ---
@@ -66,6 +66,14 @@ All phase behaviors have automated verification (live proof is deferred to 90.2'
 - [x] Sampling continuity: no 3 consecutive tasks without automated verify
 - [x] Wave 0 covers all MISSING references
 - [x] No watch-mode flags
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** Wave 0 and the automated-verify boxes hold at the 90-20 close-out; `nyquist_compliant` is left for the orchestrator.
+**Approval:** validated 2026-12-03; all ten golden families have a green automated replay (cargo 443 passed, jest gates 144 passed).
+
+## Validation Audit 2026-12-03
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
