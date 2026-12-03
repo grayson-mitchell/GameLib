@@ -1267,7 +1267,7 @@ Plans:
   3. Output parsers pass against real captured legendary transcripts
   4. The legendary TypeScript and its sidecar registrations are deleted in this phase
 
-**Plans:** 22/22 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1; 91-21 and 91-22 close the 91-VERIFICATION gaps)
+**Plans:** 22/24 plans executed (91's half of the D-21 split; SC1's sign-in half, SC2's launch half and SC4 are proven in 91.1; 91-21 and 91-22 close the 91-VERIFICATION gaps; 91-23 and 91-24 close UAT gap G-91-1)
 
 Plans:
 **Wave 1**
@@ -1317,6 +1317,12 @@ Plans:
 
 **Gap closure, wave 2** *(blocked on 91-21)*
 - [x] 91-22-PLAN.md — launch-options item and STO-01 traceability handed to 91.1 (todo + ROADMAP line); 91-VALIDATION.md brought to the executed state
+
+**Gap closure (UAT G-91-1, three-OS CI red), wave 2** *(after 91-21)*
+- [ ] 91-23-PLAN.md — move destination and parent joined for the target platform (win32 for robocopy, UNC kept) with the windows golden_move cases replayed under a documented delta; progress-pattern guard made independent of cargo feature unification; G4 PowerShell flake filed as a todo
+
+**Gap closure (UAT G-91-1), wave 3** *(blocked on 91-23)*
+- [ ] 91-24-PLAN.md — Windows spawns resolve a relative folder-naming program against the spec cwd (gamelib-proc); operator-authorised push and rust-test.yml dispatch, green on all three legs
 
 ### Phase 91.1: Epic sign-in, launch hooks, native channels and the live gate (INSERTED)
 
