@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-19-PLAN.md
-last_updated: "2026-12-03T17:38:49.696Z"
+stopped_at: Completed 90.1-20-PLAN.md
+last_updated: "2026-12-03T17:57:26.441Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 22d888cdd0419ed0813acb543bc81f7c97eea53c
+state_head: 68a59719004199f77cccf16a4428b74fc9759a9c
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 20 of 28
+Plan: 21 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -658,6 +658,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P17 | 42min | 3 tasks | 14 files |
 | Phase 90.1 P18 | 69 min | 3 tasks | 9 files |
 | Phase 90.1 P19 | 35min | 3 tasks | 14 files |
+| Phase 90.1 P20 | 16min | 3 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -1547,6 +1548,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-19: ops::dispatch takes Option<&InstallCtx> and the shell-read UpdateSettings (defaultSteamPath, Steam bottle) per op; boot installs the context with no I/O (Catalog::default, cache dir on first job)
 - [Phase 90.1]: 90.1-19: the shell helper port admits the guarded bundled helper plus exact probe argvs (ps with an empty env, pgrep, tasklist, powershell, df -P -k <absolute dir>); anything else spawns nothing
 - [Phase 90.1]: 90.1-19: cancellable steaminstall ops are tracked by app (registrant + shutdown watch); steaminstall_cancel and the EOF/exit hooks reach them beside install::cancel_all, inside the depot drain with no new wait
+- [Phase 90.1]: 90.1-20: steamInstallProgress is a strict shell-only frame (event progressUpdate-<digits> naming the payload's game, the mapper's bounded payload); registerSteamInstallProgressListener re-emits it on appRuntime.events so withStallTimeout re-arms during a Rust install (deletedBy 93)
+- [Phase 90.1]: 90.1-20: getSteamUpdateInfo and getSteamOptInDlc are native invokes of an invoke-only steaminstall slice (no fallback); the shape the zod tuple refused is invalid_args, a non-digit appId answers null
+- [Phase 90.1]: 90.1-20: the native opt-in read passes the registered copy's isNative, computed in the shell from the steamlib steam_metadata entry with the TS isBottleEligible rule, until 90.2 ports the verdict (todo filed)
 
 ### Pending Todos
 
@@ -1908,8 +1912,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T17:38:40.886Z
-Stopped at: Completed 90.1-19-PLAN.md
+Last session: 2026-12-03T17:57:17.875Z
+Stopped at: Completed 90.1-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
