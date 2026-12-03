@@ -1306,6 +1306,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getLogContent",
     "getPerGameBottleName",
     "getSteamSyncedAt",
+    "getSteamUpdateInfo",
     "getSteamUserInfo",
     "getStoreSearchDeals",
     "getSystemInfo",

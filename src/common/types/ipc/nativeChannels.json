@@ -2273,6 +2273,43 @@
       "returns": "void",
       "valid": [[]],
       "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "getSteamUpdateInfo": {
+      "kind": "invoke",
+      "slice": "steaminstall",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ computeSize?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamUpdateInfo | null",
+      "valid": [
+        ["570"],
+        ["570", null],
+        ["570", {}],
+        ["570", { "computeSize": false }],
+        ["not-an-app-id"]
+      ],
+      "invalid": [
+        [],
+        [""],
+        [570],
+        [null],
+        ["570", "extra"],
+        ["570", { "computeSize": "yes" }],
+        ["570", { "computeSize": true, "extra": 1 }],
+        ["570", null, null]
+      ]
     }
   }
 }

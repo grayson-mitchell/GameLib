@@ -522,9 +522,9 @@ pub(crate) fn on_sidecar_eof_cancel_installs() -> usize {
 // The handlers
 // ---------------------------------------------------------------------------------------------
 
-/// Runs `channel`'s crate op over the installed context, with the settings and the catalog read now.
-/// Logs the channel and one outcome word.
-fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
+/// The installed context (`None` before the boot) with the catalog in the profile's language, and the
+/// settings, both read now.
+fn op_ctx_and_settings() -> (Option<InstallCtx>, UpdateSettings) {
     let env = op_env();
     let ctx = gamelib_steaminstall::ctx::current().map(|installed| {
         let mut ctx = (*installed).clone();
@@ -534,6 +534,13 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
         ctx
     });
     let settings = env.map(|env| (env.settings)()).unwrap_or_default();
+    (ctx, settings)
+}
+
+/// Runs `channel`'s crate op over the installed context, with the settings and the catalog read now.
+/// Logs the channel and one outcome word.
+fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
+    let (ctx, settings) = op_ctx_and_settings();
     let out = gamelib_steaminstall::ops::dispatch(channel, ctx.as_ref(), &settings, args);
     shell_eprintln!(
         "[shell] {channel}: {}",
@@ -678,6 +685,108 @@ pub(crate) fn rpc_steaminstall_estimate_update(args: &[Value]) -> Result<Value, 
 pub(crate) fn rpc_steaminstall_bridge_update_context(args: &[Value]) -> Result<Value, String> {
     SteaminstallBridgeUpdateContextArgs::from_args(args)?;
     run_op("steaminstall_bridge_update_context", args)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The renderer's native reads (90.1-20, D-06, D-15): `nativeChannels.json` slice `steaminstall`
+// ---------------------------------------------------------------------------------------------
+
+/// The longest app id the renderer may send, in UTF-16 units (the old zod `nonEmptyString()`).
+const READ_APP_ID_MAX: usize = 4096;
+
+/// A rejected read argument: its JSON path and zod-vocabulary code, fixed literals only, never the
+/// renderer's value.
+type ReadRejection = (&'static str, &'static str);
+
+/// `[appId, opts?]` as the sidecar took it (its zod tuple, then its handler): `appId` a string of 1 to
+/// 4096 UTF-16 units; `opts` absent, `null`, or a strict object whose one member `option` is optional
+/// and boolean. `Ok(None)` is an app id that is not all digits, which the TS handler answered `null`
+/// without reading anything; `Ok(Some((appId, option)))` otherwise, `option` false when absent.
+fn decode_app_read(
+    args: &[Value],
+    option: &'static str,
+    option_path: &'static str,
+) -> Result<Option<(String, bool)>, ReadRejection> {
+    let app_id = match args {
+        [] => return Err(("(args)", "too_small")),
+        [_, _, _, ..] => return Err(("(args)", "too_big")),
+        [Value::String(text), ..] => text,
+        [_, ..] => return Err(("0", "invalid_type")),
+    };
+    let units = app_id.encode_utf16().count();
+    if units == 0 {
+        return Err(("0", "too_small"));
+    }
+    if units > READ_APP_ID_MAX {
+        return Err(("0", "too_big"));
+    }
+    let chosen = match args.get(1) {
+        None | Some(Value::Null) => false,
+        Some(Value::Object(opts)) => {
+            if opts.keys().any(|key| key != option) {
+                return Err(("1", "unrecognized_keys"));
+            }
+            match opts.get(option) {
+                None => false,
+                Some(Value::Bool(chosen)) => *chosen,
+                Some(_) => return Err((option_path, "invalid_type")),
+            }
+        }
+        Some(_) => return Err(("1", "invalid_type")),
+    };
+    if !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(None);
+    }
+    Ok(Some((app_id.clone(), chosen)))
+}
+
+/// Runs one crate read on the blocking pool (the crate blocks on its ports and reaches the CM through
+/// `asyncapi::call_blocking`, which is legal there), over the installed context with the settings and
+/// catalog read now. `steaminstall:not-ready` before the boot; there is no sidecar fallback (D-06).
+/// Logs the channel and one outcome word.
+async fn run_native_read<F>(channel: &'static str, read: F) -> Result<Value, String>
+where
+    F: FnOnce(&InstallCtx, &UpdateSettings) -> Value + Send + 'static,
+{
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let (ctx, settings) = op_ctx_and_settings();
+        let ctx = ctx.ok_or_else(|| gamelib_steaminstall::ops::NOT_READY.to_string())?;
+        Ok(read(&ctx, &settings))
+    })
+    .await
+    .unwrap_or_else(|_| Err(format!("{channel}: the read did not finish")));
+    shell_eprintln!(
+        "[shell] {channel}: {}",
+        if out.is_ok() { "answered" } else { "refused" }
+    );
+    out
+}
+
+/// The native `getSteamUpdateInfo` handler (the game page's update row and the update confirm):
+/// `update_info::get_update_info`, whose `SteamUpdateInfo` reply is byte-equal to the TS (D-15). Only
+/// `computeSize` may take a signed-in lease (an explicit click, T-74-35); without it the read is
+/// acquire-free.
+pub(crate) fn get_steam_update_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamUpdateInfo";
+        let decoded = decode_app_read(&args, "computeSize", "1.computeSize")
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let Some((app_id, compute_size)) = decoded else {
+            return Ok(Value::Null);
+        };
+        run_native_read(CHANNEL, move |ctx, settings| {
+            gamelib_steaminstall::update_info::get_update_info(
+                ctx,
+                settings,
+                &gamelib_steaminstall::update_info::InfoArgs {
+                    app_id,
+                    compute_size,
+                },
+            )
+        })
+        .await
+    })
 }
 
 #[cfg(test)]
@@ -1542,5 +1651,91 @@ mod tests {
         assert_eq!(shutdown.drain(Duration::ZERO), Vec::<&str>::new());
         // Nothing left to cancel.
         assert_eq!(cancel_install_runs(), 0);
+    }
+
+    /// Drives a native read handler to its answer, as the router's `sidecar_invoke` awaits it.
+    fn native_read(
+        handler: fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture,
+        args: Vec<Value>,
+    ) -> Result<Value, String> {
+        struct NoHost;
+        impl crate::native_router::NativeHost for NoHost {
+            fn open_url(&self, _url: String) {}
+            fn reveal_path(&self, _path: String) {}
+        }
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        tauri::async_runtime::block_on(handler(ctx, args))
+    }
+
+    /// The zod tuple and the TS handler the native read replaces (90.1-20): the shape is refused with
+    /// the invalid-args marker naming a path and a code, never the value; a non-digit id answers null.
+    #[test]
+    fn steaminstall_dispatch_app_read_decodes_as_the_sidecar_did() {
+        let decode = |args: Vec<Value>| decode_app_read(&args, "computeSize", "1.computeSize");
+        assert_eq!(
+            decode(vec![json!("570")]),
+            Ok(Some(("570".to_string(), false)))
+        );
+        assert_eq!(
+            decode(vec![json!("570"), Value::Null]),
+            Ok(Some(("570".to_string(), false)))
+        );
+        assert_eq!(
+            decode(vec![json!("570"), json!({})]),
+            Ok(Some(("570".to_string(), false)))
+        );
+        assert_eq!(
+            decode(vec![json!("570"), json!({ "computeSize": true })]),
+            Ok(Some(("570".to_string(), true)))
+        );
+        assert_eq!(decode(vec![json!("57a")]), Ok(None));
+        assert_eq!(decode(vec![json!("-1")]), Ok(None));
+        assert_eq!(decode(vec![json!("x".repeat(4096))]), Ok(None));
+        assert_eq!(decode(vec![]), Err(("(args)", "too_small")));
+        assert_eq!(
+            decode(vec![json!("570"), Value::Null, Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+        assert_eq!(decode(vec![json!(570)]), Err(("0", "invalid_type")));
+        assert_eq!(decode(vec![Value::Null]), Err(("0", "invalid_type")));
+        assert_eq!(decode(vec![json!("")]), Err(("0", "too_small")));
+        assert_eq!(decode(vec![json!("x".repeat(4097))]), Err(("0", "too_big")));
+        // UTF-16 units, as zod counts: 2049 astral characters are 4098 units.
+        assert_eq!(
+            decode(vec![json!("\u{1F600}".repeat(2049))]),
+            Err(("0", "too_big"))
+        );
+        assert_eq!(
+            decode(vec![json!("570"), json!("extra")]),
+            Err(("1", "invalid_type"))
+        );
+        assert_eq!(
+            decode(vec![json!("570"), json!({ "computeSize": "yes" })]),
+            Err(("1.computeSize", "invalid_type"))
+        );
+        assert_eq!(
+            decode(vec![
+                json!("570"),
+                json!({ "computeSize": true, "extra": 1 })
+            ]),
+            Err(("1", "unrecognized_keys"))
+        );
+    }
+
+    #[test]
+    fn steaminstall_dispatch_update_info_null_for_a_non_digit_id_not_ready_before_boot() {
+        let _turn = turn();
+        // The TS handler's `null`, before anything is read: no context is needed.
+        assert_eq!(
+            native_read(get_steam_update_info, vec![json!("not-an-id")]),
+            Ok(Value::Null)
+        );
+        assert_eq!(
+            native_read(get_steam_update_info, vec![json!("570")]),
+            Err(gamelib_steaminstall::ops::NOT_READY.to_string())
+        );
+        let refused = native_read(get_steam_update_info, vec![json!(570)]).unwrap_err();
+        assert!(refused.contains("getSteamUpdateInfo"), "{refused}");
+        assert!(!refused.contains("570"), "{refused}");
     }
 }

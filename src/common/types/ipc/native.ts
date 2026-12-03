@@ -19,7 +19,7 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
-import type { RedeemKeyResult, SteamUserData } from '../steam'
+import type { RedeemKeyResult, SteamUpdateInfo, SteamUserData } from '../steam'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
@@ -311,6 +311,14 @@ export interface NativeAsync {
     ready: boolean
     error?: string
   }>
+  // Phase 90.1 (90.1-20, D-06, D-15): one Steam game's update state and size, answered by the Rust `steaminstall` slice
+  // over `gamelib-steaminstall`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1
+  // to 4096 UTF-16 units and an id that is not all digits answers `null`; `opts` is absent, `null` or strictly
+  // `{ computeSize?: boolean }`. Only `computeSize` (an explicit click) may take a signed-in lease.
+  getSteamUpdateInfo: (
+    appId: string,
+    opts?: { computeSize?: boolean } | null
+  ) => Promise<SteamUpdateInfo | null>
 }
 
 export interface NativeSync {

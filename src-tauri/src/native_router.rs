@@ -26,6 +26,7 @@ use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
+use crate::steaminstall_dispatch;
 use crate::steamsvc_dispatch;
 use crate::store_native;
 use crate::wine_dispatch;
@@ -390,6 +391,13 @@ pub(crate) const HUMBLE_SLICE: &str = "humble";
 /// waits for the earlier one).
 pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 
+/// The slice that owns the Steam install path's renderer reads in `nativeChannels.json` (Phase 90.1,
+/// 90.1-20, D-06): invoke channels only, so it has no send queue; each handler runs its
+/// `gamelib-steaminstall` read on the blocking pool over the installed install context. Named here, with
+/// the other slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const STEAMINSTALL_SLICE: &str = "steaminstall";
+
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
     match (job.channel, job.payload) {
@@ -619,6 +627,13 @@ impl NativeRouter {
         invoke.insert(
             "steamClientSetupRecheck",
             steamsvc_dispatch::steam_client_setup_recheck,
+        );
+        // Phase 90.1 (90.1-20, D-06, D-15): the game page's Steam update row and the update confirm, run by the
+        // `steaminstall` slice over the installed install context. The sidecar no longer registers it (one owner,
+        // no fallback), and the reply is byte-equal to the TypeScript's, so the renderer is unchanged.
+        invoke.insert(
+            "getSteamUpdateInfo",
+            steaminstall_dispatch::get_steam_update_info,
         );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
@@ -1197,6 +1212,39 @@ mod tests {
             assert!(router.send_validator(name).is_none(), "{name}");
         }
         assert!(router.queues.contains_key(STEAMSVC_SLICE));
+    }
+
+    /// 90.1-20 (D-06): the Steam install path's renderer reads, invoke-only on the `steaminstall` slice.
+    const STEAMINSTALL_CHANNELS: &[&str] = &["getSteamUpdateInfo"];
+
+    #[test]
+    fn native_manifest_steaminstall_channels_are_registered_in_the_steaminstall_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steaminstall: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMINSTALL_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in STEAMINSTALL_CHANNELS {
+            assert!(steaminstall.contains(name), "{name}: {steaminstall:?}");
+        }
+        assert_eq!(
+            steaminstall.len(),
+            STEAMINSTALL_CHANNELS.len(),
+            "{steaminstall:?}"
+        );
+        for name in steaminstall {
+            // The steaminstall slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(!router.queues.contains_key(STEAMINSTALL_SLICE));
     }
 
     #[test]
