@@ -570,15 +570,45 @@ pub fn get_content_server_hosts(
 // The plan steps
 // ---------------------------------------------------------------------------------------------
 
-/// `withPlanBuildRetry`: runs `step` (filled in by Task 2).
+/// `withPlanBuildRetry` (D-UAT-06, Pattern 3): runs `step` up to [`PLAN_BUILD_MAX_ATTEMPTS`] times.
+///
+/// `cancel` is checked before every attempt, after the reconnect and (through the next attempt's
+/// check) after the pause, so a cancel is never retried and a CM drop is never reported as a cancel. A
+/// non-retryable EResult or a timeout fails at once (D-UAT-08, WR-02). Between attempts a `plan-retry`
+/// lease is taken and released at once: the session rebuilds a dropped connection behind an acquire,
+/// so the acquire is what waits out a reconnect; the next attempt goes over the caller's lease as
+/// before. Then [`PLAN_BUILD_RETRY_DELAY_MS`] through the `Sleeper` port. The production sleeper is
+/// not cut short by a cancel, so a cancel during the pause is honoured when it ends (at most 500 ms),
+/// where the TS ended the pause at once.
 pub fn with_plan_build_retry<T>(
-    _ctx: &InstallCtx,
+    ctx: &InstallCtx,
     cancel: &CancelToken,
-    _label: &str,
+    label: &str,
     mut step: impl FnMut() -> Result<T, PlanError>,
 ) -> Result<T, PlanError> {
-    check_aborted(cancel)?;
-    step()
+    let mut attempt = 1;
+    loop {
+        check_aborted(cancel)?;
+        let err = match step() {
+            Ok(value) => return Ok(value),
+            Err(err) => err,
+        };
+        if !err.retryable() || attempt == PLAN_BUILD_MAX_ATTEMPTS {
+            return Err(err);
+        }
+        // The failure's message names a channel word and ids only (T-28-04).
+        log::warn!(
+            "downloadSteamDepots: plan-build step {label} failed (attempt {attempt}/{PLAN_BUILD_MAX_ATTEMPTS}), reconnecting and retrying: {}",
+            err.message
+        );
+        if let Acquired::Granted { lease_id, .. } = ctx.cm.acquire(PLAN_RETRY_REASON, None) {
+            ctx.cm.release(lease_id);
+        }
+        check_aborted(cancel)?;
+        ctx.sleeper
+            .sleep(Duration::from_millis(PLAN_BUILD_RETRY_DELAY_MS));
+        attempt += 1;
+    }
 }
 
 /// `getOwnedSets`: the owned app and depot ids from the lease's licences, through one bulk package
@@ -948,9 +978,175 @@ fn throw_if_all_depots_skipped(
     })
 }
 
+// ---------------------------------------------------------------------------------------------
+// The bridge prescreen
+// ---------------------------------------------------------------------------------------------
+
+/// The two steam_api basenames the bridge prescreen looks for (D-51-06).
+pub const STEAM_API_PATTERNS: [&str; 2] = ["steam_api.dll", "steam_api64.dll"];
+
+/// `PrescreenResult`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prescreen {
+    None,
+    X86,
+    X64,
+    Both,
+    /// Never screened: treated exactly like a title that was not screened (T-51-37).
+    Unknown,
+}
+
+impl Prescreen {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Prescreen::None => "none",
+            Prescreen::X86 => "x86",
+            Prescreen::X64 => "x64",
+            Prescreen::Both => "both",
+            Prescreen::Unknown => "unknown",
+        }
+    }
+}
+
+/// `basename(m.replace(/\\/g, '/')).toLowerCase()`.
+fn match_basename(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    path.trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+/// `prescreenBridgeDepots` / `prescreenBridgeDepotsRust` (D-51-06, D-02): a Windows plan over a
+/// `prescreen` lease, then one `depot_manifest_summary` looking for the steam_api DLLs. Never fails:
+/// every failure (a refused lease, a plan error, a summary error, a cancel) answers
+/// [`Prescreen::Unknown`]. `new_id` names the summary job (`summary-<appId>-<id>`); production passes
+/// [`crate::job::random_job_id`]. The lease is released on every exit.
+pub fn prescreen_bridge_depots(
+    ctx: &InstallCtx,
+    app_id: &str,
+    opts: &PlanOpts,
+    cancel: &CancelToken,
+    new_id: &dyn Fn() -> String,
+) -> Prescreen {
+    let mut held: Option<u32> = None;
+    let out = (|| -> Result<Prescreen, PlanError> {
+        assert_numeric_app_id(app_id)?;
+        check_aborted(cancel)?;
+        let acquired = ctx.cm.acquire("prescreen", Some(app_id));
+        let lease = match (PlanLease::from_acquired(&acquired), &acquired) {
+            (Some(lease), _) => lease,
+            (None, Acquired::Refused { refusal }) => return Err(refused_error(app_id, refusal)),
+            (None, Acquired::Granted { .. }) => return Err(PlanError::error("no lease")),
+        };
+        held = Some(lease.lease_id);
+        let windows = PlanOpts {
+            os: "windows".to_string(),
+            ..opts.clone()
+        };
+        let refs = build_depot_refs(ctx, &lease, app_id, &windows, cancel)?;
+        if refs.depots.is_empty() {
+            return Ok(Prescreen::None);
+        }
+        let hosts = get_content_server_hosts(ctx, lease.lease_id, cm_id(app_id)?)?;
+        check_aborted(cancel)?;
+        // The crate routes its token requests under the request's jobId (73-12).
+        let job_id = format!("summary-{app_id}-{}", new_id());
+        let request = json!({
+            "appId": app_id,
+            "depots": crate::job::to_rust_depot_refs(&refs.depots, None),
+            "hosts": crate::job::to_rust_hosts(&hosts),
+            "patterns": STEAM_API_PATTERNS,
+            "jobId": job_id,
+        });
+        let host = crate::host::InProcessJobHost::with_scope(
+            job_id,
+            lease.lease_id,
+            app_id.to_string(),
+            crate::host::CodeScope::from_request(&request, &refs.branch),
+            ctx.cm.clone(),
+            Box::new(|_| {}),
+        );
+        let res = ctx
+            .jobs
+            .run("depot_manifest_summary", &request, host.clone());
+        host.finish();
+        let res = res.map_err(PlanError::error)?;
+        if let Some(error) = res.get("error") {
+            log::warn!(
+                "prescreenBridgeDepots: appId {app_id} summary failed ({}), treating as 'unknown'",
+                js::to_string(error.get("kind"))
+            );
+            return Ok(Prescreen::Unknown);
+        }
+        let skipped: Vec<String> = res
+            .get("skippedDepots")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|d| js::to_string(Some(d)))
+            .collect();
+        if !skipped.is_empty() {
+            log::info!(
+                "prescreenBridgeDepots: appId {app_id} skipped depot(s) Steam blocked (eresult=40): {}",
+                skipped.join(",")
+            );
+        }
+        let (mut x86, mut x64) = (false, false);
+        for depot in res
+            .get("depots")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for m in depot
+                .get("matches")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                match match_basename(m.as_str().unwrap_or_default()).as_str() {
+                    "steam_api.dll" => x86 = true,
+                    "steam_api64.dll" => x64 = true,
+                    _ => {}
+                }
+            }
+        }
+        Ok(match (x86, x64) {
+            (true, true) => Prescreen::Both,
+            (false, true) => Prescreen::X64,
+            (true, false) => Prescreen::X86,
+            (false, false) => Prescreen::None,
+        })
+    })();
+    if let Some(lease_id) = held {
+        ctx.cm.release(lease_id);
+    }
+    let result = out.unwrap_or_else(|e| {
+        log::warn!(
+            "prescreenBridgeDepots: appId {app_id} failed, treating as 'unknown' (install proceeds): {}",
+            e.message
+        );
+        Prescreen::Unknown
+    });
+    log::info!(
+        "prescreenBridgeDepots: appId {app_id} result={}",
+        result.as_str()
+    );
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_summary_match_is_read_by_its_lowercased_basename() {
+        assert_eq!(match_basename("bin\\Steam_API64.dll"), "steam_api64.dll");
+        assert_eq!(match_basename("steam_api.dll"), "steam_api.dll");
+        assert_eq!(match_basename("a/b/"), "b");
+    }
 
     #[test]
     fn a_depot_ref_debug_never_prints_its_key() {

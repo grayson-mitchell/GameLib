@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gamelib_steaminstall::plan::{
-    self, build_depot_refs, check_aborted, get_content_server_hosts, CancelToken, PlanError,
-    PlanLease, PlanOpts,
+    self, build_depot_refs, check_aborted, get_content_server_hosts, prescreen_bridge_depots,
+    CancelToken, PlanError, PlanLease, PlanOpts, PLAN_BUILD_RETRY_DELAY_MS,
 };
 use gamelib_steaminstall::ports::{Acquired, InstallCm, InstallCtx, Sleeper, TIMEOUT};
 use serde_json::{json, Value};
@@ -252,6 +252,38 @@ fn plan_build(run: &Run, input: &Value) -> Value {
     out.unwrap_or_else(|e| e.to_value())
 }
 
+/// The oracle's `createUuidNamer`: the n-th id a case asks for is `<UUID-n>`.
+fn uuid_namer() -> impl Fn() -> String {
+    let next = Mutex::new(0u32);
+    move || {
+        let mut n = next.lock().unwrap();
+        *n += 1;
+        format!("<UUID-{n}>")
+    }
+}
+
+/// The retry pauses went through the `Sleeper` port: the recorded clock (`atMs`) advanced by 500 ms per
+/// pause. Two recorded clocks are not pause counts and are skipped: `fail-fast-timeout` (the 25 s PICS
+/// bound) and `abort-during-backoff` (the TS pause the abort cut short advanced no time; the Rust pause
+/// was taken through the port and the abort honoured as it ended).
+fn check_pauses(case: &Case, step: &Step, sleeps: &[Duration], problems: &mut Vec<String>) {
+    if matches!(
+        case.id.as_str(),
+        "plan_build--fail-fast-timeout" | "plan_build--abort-during-backoff"
+    ) {
+        return;
+    }
+    let pause = Duration::from_millis(PLAN_BUILD_RETRY_DELAY_MS);
+    let total: u64 = sleeps.len() as u64 * PLAN_BUILD_RETRY_DELAY_MS;
+    if sleeps.iter().any(|s| *s != pause) || total != step.at_ms() {
+        problems.push(format!(
+            "{}: pauses {sleeps:?} do not add up to the recorded atMs {}",
+            step.op(),
+            step.at_ms()
+        ));
+    }
+}
+
 /// Runs every step of `case`, comparing each result and every port call; returns the problems.
 fn replay(case: &Case) -> Vec<String> {
     let run = run_for(case);
@@ -261,12 +293,21 @@ fn replay(case: &Case) -> Vec<String> {
         let input = run.home.expand(step.input());
         let got = match step.op() {
             "planBuild" => plan_build(&run, &input),
+            "prescreen" => {
+                let opts = plan_opts(&run.home, &input["opts"]);
+                let app_id = input["appId"].as_str().unwrap_or_default();
+                json!(
+                    prescreen_bridge_depots(&run.ctx, app_id, &opts, &run.cancel, &uuid_namer())
+                        .as_str()
+                )
+            }
             other => {
                 problems.push(format!("step {i}: unknown op {other}"));
                 continue;
             }
         };
         let got = run.home.normalise(&got);
+        check_pauses(case, step, &run.scripted.sleeps(), &mut problems);
         if &got != step.result() {
             problems.push(format!(
                 "step {i} {}: result differs\n  recorded {}\n  rust     {}",
@@ -294,4 +335,34 @@ fn case(id: &str) -> Case {
 fn the_single_depot_tracer_case_builds_what_the_typescript_built() {
     let problems = replay(&case("plan_build--single-depot-ok"));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn all_three_attempts_failing_pauses_exactly_twice_for_500_ms() {
+    let case = case("plan_build--retry-all-three-fail");
+    let run = run_for(&case);
+    let step = &case.steps()[0];
+    run.scripted.begin(step);
+    let got = plan_build(&run, &run.home.expand(step.input()));
+    assert_eq!(&got, step.result());
+    assert_eq!(
+        run.scripted.sleeps(),
+        vec![Duration::from_millis(500), Duration::from_millis(500)]
+    );
+    assert!(run.scripted.finish().is_ok());
+}
+
+#[test]
+fn every_plan_build_case_builds_what_the_typescript_built() {
+    let (cases, manifest) = load_family("plan_build").expect("golden/plan_build loads");
+    let mut failed = Vec::new();
+    for case in &cases {
+        let problems = replay(case);
+        if !problems.is_empty() {
+            failed.push(format!("{}:\n  {}", case.id, problems.join("\n  ")));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    assert!(cases.len() >= manifest.floor);
+    report("plan_build", cases.len(), manifest.floor);
 }
