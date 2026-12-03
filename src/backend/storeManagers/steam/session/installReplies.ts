@@ -1,4 +1,4 @@
-import i18next from 'i18next'
+import { t } from 'i18next'
 import type { ExecResult } from 'common/types'
 import type {
   InstallErrorAction,
@@ -83,7 +83,7 @@ const isErrorAction = (v: unknown): v is InstallErrorAction =>
 function genericInstallError(): InstallResult {
   return {
     status: 'error',
-    error: i18next.t(
+    error: t(
       'gamelib:steam.download.error.genericV2',
       'The Steam download failed.'
     ),
