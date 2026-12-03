@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-11-PLAN.md
-last_updated: "2026-12-03T10:02:51.578Z"
+stopped_at: Completed 90.1-12-PLAN.md
+last_updated: "2026-12-03T10:28:38.605Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: 9be29256a3306fe06d641051de694c9a4d2304ed
+state_head: f751b51115f461f9efcf70a9b4d0c7df9b63208e
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 12 of 28
+Plan: 13 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -650,6 +650,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P09 | 18 min | 3 tasks | 14 files |
 | Phase 90.1 P10 | 21min | 3 tasks | 3 files |
 | Phase 90.1 P11 | 15min | 3 tasks | 10 files |
+| Phase 90.1 P12 | 18min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -1515,6 +1516,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-11: classify_depot_error takes a &Thrown (the JS value), not a &str: the TS classifier branches on eresult, code and isStall properties
 - [Phase 90.1]: 90.1-11: Rust sends only progressUpdate-<appName> to the bus, one per progressUpdate emit; the gameStatusUpdate bus mirror is dropped (A4: no consumer)
 - [Phase 90.1]: 90.1-11: the stall copy uses i18next's _one/_other plural lookup with an English-only rule (todo filed for CLDR plurals in gamelib-i18n)
+- [Phase 90.1]: 90.1-12: Acquired::Granted carries the acquire reply's licence list and build_depot_refs takes a PlanLease {lease_id, licenses}; since Phase 90 there is no steamcm_licenses call on the install path
+- [Phase 90.1]: 90.1-12: job ids are injected (JobArgs.job_id, a new_id function on download_steam_depots and prescreen_bridge_depots; production passes job::random_job_id) and build_depot_job returns a DepotJobRequest whose Debug redacts the keys
+- [Phase 90.1]: 90.1-12: download_steam_depots (the Rust downloadSteamDepotsRust) lives in job.rs for 90.1-15/18; the retry pause goes through the Sleeper port, so a cancel during it is honoured within 500 ms (todo filed)
 
 ### Pending Todos
 
@@ -1876,8 +1880,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T10:02:43.886Z
-Stopped at: Completed 90.1-11-PLAN.md
+Last session: 2026-12-03T10:28:31.312Z
+Stopped at: Completed 90.1-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
