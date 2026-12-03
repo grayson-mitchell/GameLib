@@ -33,9 +33,21 @@ Out-of-scope discoveries logged during execution (not fixed: they predate the pl
   and 90.1-21 ran only the session suites, so it was not seen. Not caused by 90.1-22 and `installReplies.ts` is not in
   this plan's files. The fix is one line (an array `includes`, or a function-local set) or a sanctioned entry; whichever
   plan next touches `installReplies.ts` (90.1-23..25) should take it.
+  **Resolved in 90.1-23 (`b664ee40e`):** `UPDATE_REASONS` is a frozen array read with `includes`; the census is zero
+  again with no sanctioned entry added.
 - **`bridge/drm/__tests__/valveClient.test.ts` "rejects a symlink entry" fails on this Mac** (`unzip extraction
   failed` instead of the `regular file` refusal). It drives the real system `unzip` (Apple's UnZip 6.00 build); nothing
   it imports changed in 90.1-22. Environment-dependent, pre-existing.
 - **`humbleFixtureRedaction.test.ts` and `humblePortComplete.test.ts` (`noRollbackFlag`) fail** over Phase 94 files:
   the untracked `gamelib-humble/tests/fixtures/recorded/real/` capture (another actor's, uncommitted) and
   `testUtils/humbleOracle/harImport.ts` (94-10). Unrelated to the Steam install path.
+
+## 90.1-23
+
+- **`gameMetadata.rust.test.ts` crashes its jest worker under a `-t` filter that skips its table.** Its
+  `it.each`-style table at line 129 builds `Promise.reject(new Error('boom'))` at describe time; when `-t` filters out
+  the test that would consume it, the rejection is unhandled and the worker dies ("4 child process exceptions"). Run
+  alone or unfiltered it passes (13 tests). Seen through 90.1-23 Task 2's `-t "verify|launchTarget|LaunchedDeps"`
+  verify over `steam/__tests__`; nothing it imports changed in 90.1-23. Fix: build the rejected promise lazily (a
+  thunk in the table). Out of scope here.
+- **`valveClient` "rejects a symlink entry"** still fails on this Mac (host `unzip`, see 90.1-22); unchanged.
