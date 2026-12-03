@@ -158,10 +158,14 @@ fn wine_of(value: &Value) -> Option<WineInstallation> {
 
 /// `ContinueWithFoundWine`: the two-button question, `true` when the user answered Yes. A dismissal, any other
 /// button and a context with no dialog source are "No".
+///
+/// The question is a native message box (`dialogs::ask` -> the shell's `ShellDialogs` ->
+/// `dialogs::rpc_dialog_message`, rfd), which shows text as given, so every call is `t_unescaped` and the wine names
+/// are placed as written (quick 261204-bjt).
 async fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wine: &str) -> bool {
     let i18n = &ctx.engine.i18n;
     let none = Map::<String, Value>::new();
-    let title = i18n.t("box.warning.wine-change.title", "Wine not found!", &none);
+    let title = i18n.t_unescaped("box.warning.wine-change.title", "Wine not found!", &none);
     let mut params = Map::new();
     params.insert("newline".to_string(), Value::String("\n".to_string()));
     params.insert(
@@ -172,14 +176,14 @@ async fn continue_with_found_wine(ctx: &LaunchCtx, selected_wine: &str, found_wi
         "foundWine".to_string(),
         Value::String(found_wine.to_string()),
     );
-    let message = i18n.t(
+    let message = i18n.t_unescaped(
         "box.warning.wine-change.message",
         "We could not find the selected wine version to launch this title ({{selectedWine}}). {{newline}} We found another one, do you want to continue launching using {{foundWine}} ?",
         &params,
     );
     let buttons = [
-        i18n.t("box.yes", "Yes", &none),
-        i18n.t("box.no", "No", &none),
+        i18n.t_unescaped("box.yes", "Yes", &none),
+        i18n.t_unescaped("box.no", "No", &none),
     ];
     dialogs::ask(ctx, &title, &message, &buttons).await == Some(0)
 }

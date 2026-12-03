@@ -204,6 +204,8 @@ impl ReplayHost {
         lock(&self.records).push(v);
     }
 
+    // Models the shell's `render_notify_text` (quick 261204-bjt). The frozen TS streams hold no escapable value, so they
+    // replay unchanged; a future timeline with one would diverge from the escaping TS and need a DV-80-nn entry.
     fn render(&self, t: &NotifyText) -> String {
         match t {
             NotifyText::Literal(s) => s.clone(),
@@ -211,7 +213,7 @@ impl ReplayHost {
                 key,
                 default,
                 params,
-            } => self.catalog.t(key, default, params),
+            } => self.catalog.t_unescaped(key, default, params),
         }
     }
 }

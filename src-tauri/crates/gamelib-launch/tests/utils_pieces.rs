@@ -1563,3 +1563,44 @@ fn once_shutdown_has_begun_no_question_is_shown_and_no_window_is_raised() {
     let timeline = rig.timeline.lock().unwrap_or_else(|e| e.into_inner());
     assert!(!timeline.contains(&"dialog".to_string()), "{timeline:?}");
 }
+
+#[test]
+fn the_wine_change_question_shows_wine_names_as_written() {
+    // The question is a native message box (rfd), which shows text as given: wine names holding ' / & < > are
+    // placed as written, not HTML-escaped (quick 261204-bjt).
+    let rig = CheckRig::new(Platform::Linux, vec![Some(1)]);
+    let host = WineHost::default();
+    let mut deps = ScriptedPrepareDeps::new(&rig.ctx, &host);
+    deps.unlisted_wines_valid = false;
+    deps.default_wine = Some(wine_of(&json!({
+        "name": "Proton's 9.0 / AT&T <beta>",
+        "type": "wine",
+        "bin": "/d/wine",
+        "wineserver": "/d/wineserver"
+    })));
+    deps.wine_validity
+        .insert("Proton's 9.0 / AT&T <beta>".to_string(), true);
+    let args = CheckWineArgs {
+        app_name: "app".to_string(),
+        runner: RunnerArg(Runner::Gog),
+        wine_version: json!({"name": "Wine-GE's 8.0 / x64", "type": "wine", "bin": "/g/wine"}),
+        verbose_logs: false,
+        disable_logs: false,
+    };
+    let reply = runtime()
+        .block_on(check_wine_before_launch(&rig.ctx, &deps, args, &host))
+        .unwrap();
+    assert!(!reply.ok);
+
+    let asked = rig.dialogs.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let question = &asked[0];
+    assert_eq!(question.title, "Wine not found!");
+    assert_eq!(
+        question.message,
+        "We could not find the selected wine version to launch this title (Wine-GE's 8.0 / x64). \n \
+         We found another one, do you want to continue launching using Proton's 9.0 / AT&T <beta> ?"
+    );
+    // The en catalogue labels the buttons `YES` and `NO` (the check_wine goldens record the same).
+    assert_eq!(question.buttons, vec!["YES".to_string(), "NO".to_string()]);
+}
