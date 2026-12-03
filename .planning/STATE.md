@@ -1669,6 +1669,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261204-7je | Engine notices/refusal dialogs and Add/Remove to Steam notifications show interpolated values unescaped; Add to Steam ERROR dialog escapes; remaining-sites and Linux markup todos filed | 2026-12-04 | 2c8726695 | — | .planning/quick/261204-7je-fix-the-todo-planning-todos-pending-2026-12-04-escaped-inter |
 | 261204-7jf | Runner log redaction: a PowerShell-wrapped value spanning a line terminator is redacted up to its closing text | 2026-12-04 | 37a22d504 | — | .planning/quick/261204-7jf-fix-the-todo-planning-todos-pending-2026-11-28-redaction-mis |
 | 261204-7jg | pci.ids DNS: a zone-scoped IPv6 nameserver is asked on its interface; listed-but-unusable nameservers fail without querying loopback | 2026-12-04 | f5615f87c | — | .planning/quick/261204-7jg-fix-the-todo-planning-todos-pending-2026-11-26-a-scoped-ipv6 |
+| 261204-9n8 | gamelib-steampoll-cli builds without gamelib-steampoll's testing feature | 2026-12-04 | b89d1a7e9 | — | .planning/quick/261204-9n8-fix-todo-planning-todos-pending-2026-11-28-steampoll-cli-ena |
+| 261204-9n9 | callRunner reads the nile app name from the non-empty parts | 2026-12-04 | bd59c831b | — | .planning/quick/261204-9n9-fix-todo-planning-todos-pending-2026-11-27-call-runner-finds |
+| 261204-9na | A Mach-O verdict for an already-verified arch is refused under the verdict lock | 2026-12-04 | 52ee48a30 | — | .planning/quick/261204-9na-fix-todo-planning-todos-pending-2026-11-29-mac-arch-32-verdi |
+| 261204-9n7 | TS-only containment checks accept a name that merely starts with two dots | 2026-12-04 | 1b9e09270 | — | .planning/quick/261204-9n7-fix-todo-planning-todos-pending-2026-12-04-ts-containment-ch |
 
 ## Deferred Items
 
