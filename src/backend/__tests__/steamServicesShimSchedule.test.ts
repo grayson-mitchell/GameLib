@@ -114,6 +114,40 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the download manager's stall watchdog (withStallTimeout) stays TS until 93; a Rust install's progress reaches its bus through one ordered frame until then",
     deletedBy: 93
   },
+  // 90.1-21 (D-23, D-07): the steaminstall shim layer. Each deletedBy is the phase of the row's LAST TS caller, from the
+  // 90.1-03 census; `usedBy` on a shim row names the intended callers (not checked, only a survivor's is).
+  {
+    shape: 'shim',
+    name: 'steaminstallInstall',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_INSTALL',
+    why: "one native depot install. Callers are installFlight.ts (the queue's native and bottle-native installs, 90.1-22) and gameInstallBridge.ts's depot leg through it; the bridge install (95) is last",
+    usedBy: [
+      `${STEAM_DIR}/installFlight.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`
+    ],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallCancel',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_CANCEL',
+    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last",
+    usedBy: [
+      `${STEAM_DIR}/installFlight.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`
+    ],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseInstallReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts (95) and the install route shell (90.2) read it, and the bridge install's depot leg through installFlight.ts is last",
+    wiredIn: '90.1-22',
+    deletedBy: 95
+  },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
     shape: 'shim',

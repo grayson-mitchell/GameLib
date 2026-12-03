@@ -1,0 +1,128 @@
+import i18next from 'i18next'
+import type {
+  InstallErrorAction,
+  InstallResult
+} from 'common/types/game_manager'
+
+/**
+ * The narrowers for what the `steaminstall_*` shims answer (`installShims.ts`, Phase 90.1, D-23). Each reads the
+ * `unknown` a shim resolves to and returns a typed value, and fails closed: a reply that does not have the documented
+ * shape becomes the op's plain refusal or error result, never a half-built value and never a thrown error (the 90-16
+ * `parseAcquireReply` precedent, T-90.1-63). Only the members a narrower knows are copied out; an unknown member is
+ * dropped, a known member of the wrong type fails the whole reply.
+ *
+ * A rejection narrows the same way: the transport rejects with an `Error`, which has none of a reply's members, so a
+ * caller that wants a rejection read as the op's failure passes it to the same narrower
+ * (`shim(...).then(parseX, parseX)`). A caller that must surface what Rust threw (validate) lets it propagate instead.
+ *
+ * Each narrower is a survivor row in `steamServicesShimSchedule.test.ts`, carrying `wiredIn` until the plan that wires
+ * its caller (90.1-22 to 90.1-25) lands. Pure functions: no timer, no handle and nothing at load (the sidecar exit
+ * contract). None reads or returns a credential, a depot key or a manifest request code (T-90.1-62).
+ */
+
+type Rec = Record<string, unknown>
+
+const isRecord = (v: unknown): v is Rec =>
+  typeof v === 'object' &&
+  v !== null &&
+  !Array.isArray(v) &&
+  !(v instanceof Error)
+
+const isStringArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((s) => typeof s === 'string')
+
+/** True when `v` is absent or of the type `check` admits. */
+const optional = (v: unknown, check: (x: unknown) => boolean): boolean =>
+  v === undefined || check(v)
+
+const isString = (v: unknown): v is string => typeof v === 'string'
+const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
+
+const isErrorAction = (v: unknown): v is InstallErrorAction =>
+  v === 'retry' || v === 'signIn' || v === 'none'
+
+/**
+ * The TS generic install failure copy (`classifyDepotError`'s fallback: the same key and default, so the catalogue
+ * entry is the one already shipped). What an install reads when Rust's reply could not be read.
+ */
+function genericInstallError(): InstallResult {
+  return {
+    status: 'error',
+    error: i18next.t(
+      'gamelib:steam.download.error.genericV2',
+      'The Steam download failed.'
+    ),
+    errorAction: 'retry'
+  }
+}
+
+/** Narrows one `InstallResult`, or null when it is not one. */
+function narrowInstallResult(raw: unknown): InstallResult | null {
+  if (!isRecord(raw)) return null
+  const { status } = raw
+  if (status !== 'done' && status !== 'error' && status !== 'abort') return null
+  if (
+    !optional(raw.error, isString) ||
+    !optional(raw.deferredToSetup, isBoolean) ||
+    !optional(raw.installdirFallbackUsed, isBoolean) ||
+    !optional(raw.errorAction, isErrorAction) ||
+    !optional(raw.handedOffToSteam, isBoolean)
+  ) {
+    return null
+  }
+  const out: InstallResult = { status }
+  if (raw.error !== undefined) out.error = raw.error as string
+  if (raw.deferredToSetup !== undefined) {
+    out.deferredToSetup = raw.deferredToSetup as boolean
+  }
+  if (raw.installdirFallbackUsed !== undefined) {
+    out.installdirFallbackUsed = raw.installdirFallbackUsed as boolean
+  }
+  if (raw.errorAction !== undefined) {
+    out.errorAction = raw.errorAction as InstallErrorAction
+  }
+  if (raw.handedOffToSteam !== undefined) {
+    out.handedOffToSteam = raw.handedOffToSteam as boolean
+  }
+  return out
+}
+
+/** The manifest a finished native install hands the adoption tail (Phase 81 D-14). */
+interface InstallHandoff {
+  manifestPath: string
+  skippedDepots: string[]
+}
+
+/** What `steaminstall_install` and `steaminstall_handoff` answer once narrowed. */
+interface InstallReply {
+  result: InstallResult
+  handoff?: InstallHandoff
+}
+
+/**
+ * Narrows `steaminstall_install` (and `steaminstall_handoff`, which answers the same `{ result }` with no `handoff`).
+ * A malformed reply or a rejection is `{ result: { status: 'error', error: <the generic install copy> } }`, with no
+ * `handoff`, so no adoption tail runs over a guessed manifest.
+ */
+export function parseInstallReply(reply: unknown): InstallReply {
+  const failed: InstallReply = { result: genericInstallError() }
+  if (!isRecord(reply)) return failed
+  const result = narrowInstallResult(reply.result)
+  if (!result) return failed
+  if (reply.handoff === undefined) return { result }
+  const { handoff } = reply
+  if (
+    !isRecord(handoff) ||
+    !isString(handoff.manifestPath) ||
+    !isStringArray(handoff.skippedDepots)
+  ) {
+    return failed
+  }
+  return {
+    result,
+    handoff: {
+      manifestPath: handoff.manifestPath,
+      skippedDepots: [...handoff.skippedDepots]
+    }
+  }
+}
