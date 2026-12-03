@@ -256,7 +256,7 @@ export function drmBottleWinPath(
   }
   const driveC = resolve(bottleDir, 'drive_c')
   const rel = relative(driveC, resolve(hostPath))
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return null
+  if (rel === '' || rel.split(sep)[0] === '..' || isAbsolute(rel)) return null
   return 'C:\\' + rel.split(sep).join('\\')
 }
 

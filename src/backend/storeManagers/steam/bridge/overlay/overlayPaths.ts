@@ -4,7 +4,7 @@
  * (which renames the legacy folder at load); callers pass `appFolder`.
  * Each getter returns null on bad input or escape (T-60-02-04).
  */
-import { isAbsolute, join, relative } from 'path'
+import { isAbsolute, join, relative, sep } from 'path'
 
 const CROSSOVER_BUILD_RE = /^[0-9]{1,4}(\.[0-9]{1,6}){2,4}$/
 
@@ -18,7 +18,7 @@ export type OverlayPaths = {
 
 function contained(root: string, path: string): string | null {
   const rel = relative(root, path)
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return null
+  if (rel === '' || rel.split(sep)[0] === '..' || isAbsolute(rel)) return null
   return path
 }
 

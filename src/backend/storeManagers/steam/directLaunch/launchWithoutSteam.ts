@@ -13,7 +13,7 @@
  * emulates steam_api (DRM boundary).
  */
 import { existsSync } from 'graceful-fs'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { sendGameStatusUpdate } from 'backend/utils'
 import type LogWriter from 'backend/logger/targetWriter'
@@ -45,7 +45,7 @@ export interface MacNativeLaunchDeps {
 
 function isInside(root: string, candidate: string): boolean {
   const rel = relative(resolve(root), resolve(candidate))
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  return rel !== '' && rel.split(sep)[0] !== '..' && !isAbsolute(rel)
 }
 
 /**

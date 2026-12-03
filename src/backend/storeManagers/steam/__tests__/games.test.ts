@@ -13426,6 +13426,13 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
       expect(drmBottleWinPath('/b/x', '/b/x/drive_c/a\n.exe')).toBeNull()
     })
 
+    it('drmBottleWinPath keeps a folder named like ..x inside drive_c (quick 261204-9n7)', () => {
+      expect(drmBottleWinPath('/b/x', '/b/x/drive_c/..x/g.exe')).toBe(
+        'C:\\..x\\g.exe'
+      )
+      expect(drmBottleWinPath('/b/x', '/b/x/drive_c/../g.exe')).toBeNull()
+    })
+
     // win32 has no POSIX modes (a directory reports 0o666), so the 0700 half cannot hold there.
     const itPosix = process.platform === 'win32' ? it.skip : it
     itPosix(
