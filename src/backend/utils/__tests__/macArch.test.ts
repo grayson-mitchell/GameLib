@@ -4,6 +4,7 @@
 
 import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
+import { resolve } from 'path'
 import {
   machOArchsOfAsync,
   verdictFromArchs,
@@ -136,6 +137,10 @@ describe('locateMachOBinary', () => {
     mExists.mockReturnValue(true)
     expect(locateMachOBinary('/g', 'bin/run')).toBe('/g/bin/run')
   })
+  test('a launchExecutable under a folder named like ..x is contained (quick 261204-9n7)', () => {
+    mExists.mockReturnValue(true)
+    expect(locateMachOBinary('/g', '..x/run')).toBe(resolve('/g', '..x', 'run'))
+  })
   test('escape is rejected and logged under the supplied prefix', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { logWarning, LogPrefix } = require('backend/logger')
@@ -203,6 +208,11 @@ describe('locateMachOCandidates', () => {
     const r = locateMachOCandidates('/g', 'run')
     expect(r[0]).toBe('/g/run')
     expect(r).toHaveLength(8)
+  })
+  test('puts a launchExecutable named like ..x first (quick 261204-9n7)', () => {
+    mExists.mockReturnValue(true)
+    mReaddir.mockReturnValue([])
+    expect(locateMachOCandidates('/g', '..x')).toEqual([resolve('/g', '..x')])
   })
   test('keeps the declared executable inside the cap', () => {
     mExists.mockReturnValue(true)

@@ -240,6 +240,17 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
     expect(messages(h, 'removalRefusedNotice')).toEqual([])
   })
 
+  it('a single installdir that only begins with two dots uninstalls like any other, as Rust remove_copy reads it (quick 261204-9n7)', async () => {
+    seed(undefined, '..Hoard')
+
+    const result = await uninstall(h.steamGame, {})
+
+    expect(result).toEqual({ stdout: '', stderr: '' })
+    expect(existsSync(installDir)).toBe(false)
+    expect(existsSync(manifestPath)).toBe(false)
+    expect(pollSpy).toHaveBeenCalledWith(h.deps, APP_ID, 'bottle')
+  })
+
   it('hands the guard the install root with the bottle common dir as its trust root', async () => {
     seed()
 

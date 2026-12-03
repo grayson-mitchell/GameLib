@@ -202,7 +202,7 @@ export async function deleteCancelledSteamInstall(
     if (
       !rel ||
       rel.includes(sep) ||
-      rel.startsWith('..') ||
+      rel.split(sep)[0] === '..' ||
       isAbsolute(rel) ||
       installRoot === commonRoot ||
       installRoot === steamappsRoot

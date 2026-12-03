@@ -4,7 +4,7 @@ import { getContentServerHosts } from './contentServers'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { mkdir, stat, rm, readFile, writeFile, rename } from 'node:fs/promises'
-import { resolve, relative, isAbsolute, join } from 'path'
+import { resolve, relative, isAbsolute, join, sep } from 'path'
 import {
   STEAM_COMMON_REDIST_APP_ID,
   classifySharedRedist,
@@ -265,7 +265,11 @@ async function downloadSharedRedistDepotsLeased(
   const commonRoot = resolve(opts.cacheSteamappsDir, 'common')
   const installRoot = resolve(commonRoot, installdir)
   const installRel = relative(commonRoot, installRoot)
-  if (!installRel || installRel.startsWith('..') || isAbsolute(installRel))
+  if (
+    !installRel ||
+    installRel.split(sep)[0] === '..' ||
+    isAbsolute(installRel)
+  )
     throw new Error(
       `shared redist install root escapes ${commonRoot}: ${installRoot}`
     )

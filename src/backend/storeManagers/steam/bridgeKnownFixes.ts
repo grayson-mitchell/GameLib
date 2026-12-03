@@ -53,7 +53,7 @@ import type { StatusUpdateDeps } from 'backend/appRuntime'
 import type { RustInvokeDeps } from '../../host/rustInvokeDeps'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import type { AppPaths } from 'backend/process/context'
-import { isAbsolute, relative, resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { EnviromentVariable, GameSettings } from 'common/types'
 import type { ManagerDeps } from 'backend/services/types'
 import { winetricksInstallVerbs } from 'backend/enginewine/tools'
@@ -361,7 +361,7 @@ export async function applySteamBridgeKnownFixes(
         for (const entry of fixes.runInPrefix) {
           const fullPath = resolve(installRoot, entry)
           const rel = relative(resolve(installRoot), fullPath)
-          if (rel.startsWith('..') || isAbsolute(rel) || rel === '') {
+          if (rel.split(sep)[0] === '..' || isAbsolute(rel) || rel === '') {
             logWarning(
               `Steam ${appId}: skipping runInPrefix entry ${entry}, outside the install root`,
               LogPrefix.Steam

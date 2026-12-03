@@ -14,7 +14,7 @@
 // picker (frontend, this plan's Task 2) populated from
 // listSteamLibraryTargets(deps), defaulting to the primary library.
 
-import { isAbsolute, join, relative, resolve } from 'path'
+import { isAbsolute, join, relative, resolve, sep } from 'path'
 import type { InstallArgs } from 'common/types'
 import { getSteamLibraries, type SteamLibrariesDeps } from 'backend/utils'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
@@ -221,7 +221,10 @@ export function sanitizeInstalldir(
   const installRoot = resolve(steamappsDir, 'common')
   const dest = resolve(installRoot, candidate)
   const rel = relative(installRoot, dest)
-  if (rel.startsWith('..') || isAbsolute(rel)) {
+  // Compares the first segment since quick 261204-9n7. INSTALLDIR_DENYLIST
+  // above already refuses a `..` run and a leading dot, so this is the
+  // containment backstop; the name policy (T-21-01) is unchanged.
+  if (rel.split(sep)[0] === '..' || isAbsolute(rel)) {
     throw new UnsafeInstalldirError(
       `SteamGame: rejected unsafe PICS installdir "${candidate}" for appId ${appId} (traversal — escapes the install root)`
     )
