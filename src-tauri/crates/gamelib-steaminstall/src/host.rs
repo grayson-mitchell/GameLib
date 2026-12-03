@@ -20,12 +20,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use gamelib_depot::fetch::TRANSIENT_REPLY_PREFIX;
+use gamelib_depot::fetch::{BLOCKED_REPLY, TRANSIENT_REPLY_PREFIX};
 use gamelib_depot::job::JobEventBody;
 use gamelib_depot::{JobEvent, JobHost, TokenRequest};
 use serde_json::Value;
 
-use crate::ports::InstallCm;
+use crate::ports::{InstallCm, TIMEOUT};
 
 /// Bound on the per-job event queue. A full queue drops progress, never blocks the job.
 pub const EVENT_QUEUE_BOUND: usize = 64;
@@ -35,6 +35,9 @@ const FULL_QUEUE_RETRY: Duration = Duration::from_millis(2);
 
 /// The error for a request-code reply of the wrong shape.
 pub const BAD_REPLY: &str = "depot:bad-reply";
+
+/// EResult 40, Blocked: Steam refused the manifest.
+const ERESULT_BLOCKED: i64 = 40;
 
 /// Where the job's events go. Runs on the host's writer thread, in emit order.
 pub type EventSink = Box<dyn Fn(JobEvent) + Send>;
@@ -251,23 +254,95 @@ impl JobHost for InProcessJobHost {
     }
 }
 
-/// `transient:<reason>`, the reason clipped to 32 ASCII characters.
-fn transient(reason: &str) -> String {
+/// `transient:<reason>`, the reason clipped to 32 ASCII characters: the error the depot crate reads
+/// as "could not ask Steam" (a `not_signed_in` reason offers sign-in, anything else a retry).
+pub fn transient(reason: &str) -> String {
     let clipped: String = reason.chars().filter(char::is_ascii).take(32).collect();
     format!("{TRANSIENT_REPLY_PREFIX}{clipped}")
 }
 
-/// Maps the CM's typed request-code reply (`{ok:true, result:{requestCode}}` or `{ok:false, kind}`)
-/// to the depot crate's answer.
+/// Maps the CM's typed request-code reply to the depot crate's answer, as `depotHostRegistration.ts`
+/// and `requestCodeRefresher` did between them:
+///
+/// - `{ok:true, result:{requestCode}}`: a decimal code other than `0` is `Some`, anything else
+///   (no code, `0`, not decimal) is `None` (no code; the crate fails the depot as unavailable);
+/// - `{ok:false, eresult:40}` (Blocked): [`BLOCKED_REPLY`], which the crate turns into a skipped depot;
+/// - `{ok:false, kind:"leaseUnknown"}` (the session's not-signed-in): `transient:not_signed_in`;
+/// - `{ok:false, kind:"timeout"|"network"}`, or the port's own [`TIMEOUT`]: `transient:<kind>`;
+/// - any other refusal or infrastructure error: `transient:failed`;
+/// - a reply of the wrong shape: [`BAD_REPLY`].
+///
+/// Nothing in the reply is echoed: every error is a fixed word (T-28-04).
 pub fn reply_to_code(reply: Result<Value, String>) -> Result<Option<String>, String> {
-    let Ok(v) = reply else {
-        return Err(transient("failed"));
+    let v = match reply {
+        Ok(v) => v,
+        Err(e) if e == TIMEOUT => return Err(transient("timeout")),
+        Err(_) => return Err(transient("failed")),
     };
-    if v.get("ok").and_then(Value::as_bool) == Some(true) {
-        return match v.get("result").and_then(|r| r.get("requestCode")) {
-            Some(Value::String(code)) => Ok(Some(code.clone())),
-            _ => Err(BAD_REPLY.to_string()),
-        };
+    match v.get("ok").and_then(Value::as_bool) {
+        Some(true) => {
+            let Some(result) = v.get("result").filter(|r| r.is_object()) else {
+                return Err(BAD_REPLY.to_string());
+            };
+            let code = match result.get("requestCode") {
+                // A uint64 may arrive as a number; render it as the TS `String()` did.
+                Some(Value::Number(n)) => match n.as_u64() {
+                    Some(n) => Some(n.to_string()),
+                    None => return Err(BAD_REPLY.to_string()),
+                },
+                Some(other) => reply_to_option(other.clone())?,
+                None => None,
+            };
+            Ok(code.filter(|c| !c.is_empty() && c != "0" && c.bytes().all(|b| b.is_ascii_digit())))
+        }
+        Some(false) => {
+            if v.get("eresult").and_then(Value::as_i64) == Some(ERESULT_BLOCKED) {
+                return Err(BLOCKED_REPLY.to_string());
+            }
+            let not_signed_in = v.get("refusal").and_then(Value::as_str) == Some("not-signed-in");
+            match v.get("kind").and_then(Value::as_str) {
+                _ if not_signed_in => Err(transient("not_signed_in")),
+                Some("leaseUnknown") => Err(transient("not_signed_in")),
+                Some(kind @ ("timeout" | "network")) => Err(transient(kind)),
+                _ => Err(transient("failed")),
+            }
+        }
+        None => Err(BAD_REPLY.to_string()),
     }
-    Err(transient("failed"))
+}
+
+/// JSON null is "none"; a string (including `""`, meaning none either) passes through; anything else
+/// is [`BAD_REPLY`].
+pub fn reply_to_option(v: Value) -> Result<Option<String>, String> {
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) => Ok(Some(s)),
+        _ => Err(BAD_REPLY.to_string()),
+    }
+}
+
+/// Rejects an install root that is not absolute, has a `.` or `..` segment, or has no `steamapps`
+/// component above its leaf (T-73-45 / T-90.1-25). Segments are split on both separators by hand
+/// because `Path::components` silently drops interior `.` segments. Moved from the shell's
+/// `depot_dispatch.rs`, which calls this copy until its job arms retire (90.1-27).
+pub fn guard_install_root(root: &str) -> Result<(), String> {
+    let bad = || "depot_job_run:bad-install-root".to_string();
+    if !std::path::Path::new(root).is_absolute() {
+        return Err(bad());
+    }
+    let segs: Vec<&str> = root.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    if segs.iter().any(|s| *s == "." || *s == "..") {
+        return Err(bad());
+    }
+    let Some((_leaf, ancestors)) = segs.split_last() else {
+        return Err(bad());
+    };
+    if ancestors
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case("steamapps"))
+    {
+        Ok(())
+    } else {
+        Err(bad())
+    }
 }
