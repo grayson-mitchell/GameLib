@@ -729,7 +729,9 @@
         "alreadyOwned": "This key has already been redeemed — you already own this on Steam.",
         "error": "Couldn't reach Steam to redeem this key. Check your connection and try again.",
         "invalid": "This key doesn't look right. Double-check it and try again.",
+        "notSignedIn": "GameLib isn't signed in to Steam, so this key wasn't redeemed. Sign in to Steam, then redeem it.",
         "rateLimited": "Too many attempts — please wait a bit before trying again.",
+        "signInExpired": "Your Steam sign-in has expired, so this key wasn't redeemed. Sign in to Steam again, then redeem it.",
         "successNoPackage": "Key redeemed! Your Steam library has been updated.",
         "successWithPackage": "Key redeemed! {{packageName}} has been added to your Steam library."
     },

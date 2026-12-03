@@ -13,7 +13,7 @@ import {
   isObviouslyMalformed
 } from 'frontend/helpers/steamKeyValidation'
 import { fuzzyMatch, normalizeTitle } from 'common/matching/titleMatch'
-import { RedeemKeyOutcome } from 'common/types/steam'
+import { RedeemErrorMessage, RedeemKeyOutcome } from 'common/types/steam'
 import { GameInfo } from 'common/types'
 import { redeemOutcomeCopy } from './copy'
 
@@ -37,6 +37,11 @@ export default function RedeemSteamKeyDialog() {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<RedeemKeyOutcome | null>(null)
+  // Quick 261203-nwy: the cause an 'error' answer names, which picks its copy
+  // (a sign-in prompt or the retry copy).
+  const [errorMessage, setErrorMessage] = useState<
+    RedeemErrorMessage | undefined
+  >(undefined)
   const [packageName, setPackageName] = useState<string | undefined>(undefined)
   const [matchedGame, setMatchedGame] = useState<GameInfo | undefined>(
     undefined
@@ -66,6 +71,7 @@ export default function RedeemSteamKeyDialog() {
     setKey('')
     setBusy(false)
     setOutcome(null)
+    setErrorMessage(undefined)
     setPackageName(undefined)
     setMatchedGame(undefined)
     handleRedeemKeyDialog(false)
@@ -76,6 +82,7 @@ export default function RedeemSteamKeyDialog() {
       // SPEC REQ3: malformed input never reaches the IPC call. Never log the
       // raw key here or anywhere else in this component (T-26-01).
       setOutcome('invalid')
+      setErrorMessage(undefined)
       return
     }
 
@@ -87,6 +94,7 @@ export default function RedeemSteamKeyDialog() {
       })
 
       setOutcome(result.outcome)
+      setErrorMessage(result.message)
 
       if (result.outcome === 'success') {
         const firstPackageName = result.packageList
@@ -99,6 +107,7 @@ export default function RedeemSteamKeyDialog() {
       }
     } catch {
       setOutcome('error')
+      setErrorMessage(undefined)
     } finally {
       setBusy(false)
     }
@@ -115,7 +124,7 @@ export default function RedeemSteamKeyDialog() {
   if (!showRedeemKeyDialog) return null
 
   const copy = outcome
-    ? redeemOutcomeCopy(outcome, tGamelib, packageName)
+    ? redeemOutcomeCopy(outcome, tGamelib, packageName, errorMessage)
     : null
 
   return (
