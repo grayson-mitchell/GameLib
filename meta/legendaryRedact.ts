@@ -30,7 +30,7 @@ export const PLACEHOLDERS = {
   repo: '<REPO>'
 } as const
 
-export type PlaceholderName = keyof typeof PLACEHOLDERS
+type PlaceholderName = keyof typeof PLACEHOLDERS
 
 export interface Chunk {
   pipe: 'stdout' | 'stderr'

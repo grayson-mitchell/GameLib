@@ -475,5 +475,3 @@ export type SteamPollStateEvent = z.infer<typeof steamPollStateEvent>
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
 /** One `runnerSpawned` frame, as validated off the wire. */
 export type RunnerSpawnedFrame = z.infer<typeof runnerSpawnedFrame>
-/** One `legendaryProgress` frame, as validated off the wire. */
-export type LegendaryProgressFrame = z.infer<typeof legendaryProgressFrame>

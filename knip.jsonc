@@ -29,6 +29,7 @@
     "meta/buildSidecarSea.ts",
     "meta/buildSteamBridgeShims.ts",
     "meta/buildSteamClientLayerArchive.ts",
+    "meta/captureLegendaryTranscripts.ts",
     "meta/captureShellScrollback.ts",
     "meta/checkBuildBinMirror.ts",
     "meta/checkRunnerInvocations.ts",
