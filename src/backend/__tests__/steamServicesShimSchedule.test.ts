@@ -145,7 +145,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseInstallReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts (95) and the install route shell (90.2) read it, and the bridge install's depot leg through installFlight.ts is last",
-    wiredIn: '90.1-22',
+    // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off).
+    usedBy: [
+      `${STEAM_DIR}/installFlight.ts`,
+      `${STEAM_DIR}/installRouteShell.ts`
+    ],
     deletedBy: 95
   },
   // 90.1-21 Task 2: the other 21 shims. 90.2 is the phase of the interim route shells (installRouteShell.ts,
@@ -405,7 +409,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parseInstallAppOutcome',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows an InstallApp helper request, failing to unavailable; the install route shell's adoption tail (90.2) reads it",
-    wiredIn: '90.1-22',
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
     deletedBy: 90.2
   },
   {
@@ -461,7 +465,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'parsePrescreenReply',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: "narrows steaminstall_prescreen's verdict, failing to unknown; the install route shell (90.2) reads it",
-    wiredIn: '90.1-22',
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
     deletedBy: 90.2
   },
   {

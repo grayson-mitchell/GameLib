@@ -13,7 +13,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
  * library.ts's hostInstallPlatform() uses ('Windows'/'Mac'/'linux') — the two
  * must not be conflated.
  */
-export function hostSteamDepotOs(): string {
+export function hostSteamDepotOs(): 'macos' | 'linux' | 'windows' {
   if (isMac) return 'macos'
   if (isLinux) return 'linux'
   return 'windows'

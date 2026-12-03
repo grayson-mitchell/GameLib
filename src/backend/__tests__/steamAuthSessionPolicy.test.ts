@@ -52,6 +52,8 @@ const INSTALL = `${S}gameInstall.ts`
 // 65-11: gameInstall was split; the depot engine holds an acquireAuthenticated( call.
 const INSTALL_DEPOT = `${S}gameInstallDepot.ts`
 const INSTALL_BRIDGE = `${S}gameInstallBridge.ts`
+// 90.1-22: the install route shell keeps the bridge prescreen's own `prescreen` lease (user ruling 1).
+const INSTALL_ROUTE_SHELL = `${S}installRouteShell.ts`
 
 // Every game*.ts module (the 62 split lifted games.ts into these), discovered
 // from the directory so a module dropping out of the walk fails must-scan.
@@ -86,7 +88,8 @@ const ACQUIRE_AUTH_ALLOW = [
   `${S}depotRust/verify.ts`,
   INSTALL,
   INSTALL_DEPOT,
-  INSTALL_BRIDGE
+  INSTALL_BRIDGE,
+  INSTALL_ROUTE_SHELL
 ]
 const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
