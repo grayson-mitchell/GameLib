@@ -26,7 +26,8 @@ use gamelib_depot::JobHost;
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::JobRunner;
 use gamelib_steaminstall::redist::{
-    download_shared_redist_with, RedistArgs, SHARED_REDIST_INDEX_FILE,
+    classify_shared_redist, download_shared_redist_with, read_installscript, InstallScriptEntry,
+    RedistArgs, SHARED_REDIST_INDEX_FILE,
 };
 use serde_json::{json, Value};
 
@@ -302,6 +303,183 @@ fn replay_download(case: &Case, step: &Step) -> Vec<String> {
     problems
 }
 
+/// The recorded calls of a `downloadConcurrent` step split into its two calls, each call's CM reads
+/// on its own lease, and each call's job ids in the order it asked for them.
+///
+/// D-09 (a recorded delta, filed as a todo): the TS ran the two calls concurrently and serialised
+/// them per depot with its in-process FIFO lock; the second call's jobs waited for the first's. The
+/// Rust op takes no cross-call lock (the TS lock around the whole call keeps the serialisation until
+/// Phase 95), so the replay runs the two calls one after the other, which is the order the lock
+/// produced for every `depot_job_run`. The recording interleaves the calls' CM reads and sends them
+/// all on the latest lease (a session-shim artefact), so each read is given back to its call: the
+/// n-th identical read belongs to call n, a depot call to the run its `jobs` record names, a release
+/// to the call whose lease it names, and each call's reads go out on that call's own lease.
+fn split_concurrent(step: &Step) -> Vec<(Vec<Value>, Vec<String>)> {
+    let jobs = step.result()["jobs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut runs: Vec<Vec<Value>> = vec![Vec::new(), Vec::new()];
+    let mut leases = [0u64; 2];
+    let mut acquires = 0usize;
+    let mut depot_calls = 0usize;
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for entry in step.rust() {
+        let channel = entry["channel"].as_str().unwrap_or_default().to_string();
+        let run = match channel.as_str() {
+            "steamsvc_session_acquire" | "steamsvc_session_acquire_open" => {
+                acquires += 1;
+                leases[acquires - 1] = entry["reply"]["leaseId"].as_u64().unwrap_or(0);
+                acquires
+            }
+            "steamcm_session_release" => {
+                let lease = entry["args"][0]["leaseId"].as_u64().unwrap_or(0);
+                leases.iter().position(|l| *l == lease).map_or(1, |i| i + 1)
+            }
+            "depot_manifest_summary" | "depot_job_run" => {
+                depot_calls += 1;
+                jobs[depot_calls - 1]["run"].as_u64().unwrap_or(1) as usize
+            }
+            _ => {
+                let n = seen
+                    .entry(format!("{channel}{}", entry["args"]))
+                    .or_insert(0);
+                *n += 1;
+                *n
+            }
+        };
+        runs[run - 1].push(entry);
+    }
+    runs.into_iter()
+        .enumerate()
+        .map(|(k, entries)| {
+            let mut ids = Vec::new();
+            let entries = entries
+                .into_iter()
+                .map(|mut e| {
+                    let channel = e["channel"].as_str().unwrap_or_default().to_string();
+                    if channel.starts_with("steamcm_") && channel != "steamcm_session_release" {
+                        e["args"][0]["leaseId"] = json!(leases[k]);
+                    }
+                    if let Some(id) = e["args"][0]["jobId"].as_str() {
+                        ids.push(id.strip_prefix("summary-228980-").unwrap_or(id).to_string());
+                    }
+                    e
+                })
+                .collect();
+            (entries, ids)
+        })
+        .collect()
+}
+
+fn replay_concurrent(case: &Case, step: &Step) -> Vec<String> {
+    let home = FakeHome::for_case(case);
+    let scripted = Scripted::new(case, &home);
+    let jobs = RedistJobs::new(scripted.clone());
+    let cache = cache_dir(case, &home);
+    let before = files_under(&home);
+    let recorded = step.result();
+    let mut problems = Vec::new();
+
+    for (k, (rust, ids)) in split_concurrent(step).into_iter().enumerate() {
+        let run_step = Step {
+            value: json!({
+                "op": "downloadSharedRedistDepots",
+                "input": step.input(),
+                "result": recorded["results"][k],
+                "rust": rust,
+                "emits": [], "bus": [], "opens": [], "spawns": [],
+                "atMs": step.at_ms(),
+            }),
+        };
+        *jobs.run.lock().unwrap() = k as u64 + 1;
+        let queue = Mutex::new(std::collections::VecDeque::from(ids));
+        let new_id = || queue.lock().unwrap().pop_front().unwrap_or_default();
+        scripted.begin(&run_step);
+        let (result, components) = call(case, &home, &scripted, &jobs, step.input(), &new_id);
+        let at = format!("call {}", k + 1);
+        compare(
+            &mut problems,
+            &format!("{at} result"),
+            &recorded["results"][k],
+            &result,
+        );
+        compare(
+            &mut problems,
+            &format!("{at} components"),
+            &recorded["components"][k],
+            &json!(components),
+        );
+        let want_jobs: Vec<Value> = recorded["jobs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|j| j["run"] == json!(k as u64 + 1))
+            .cloned()
+            .collect();
+        compare(
+            &mut problems,
+            &format!("{at} jobs"),
+            &json!(want_jobs),
+            &json!(jobs.take_jobs()),
+        );
+        if let Err(p) = scripted.finish() {
+            problems.extend(p.into_iter().map(|p| format!("{at}: {p}")));
+        }
+    }
+    compare(
+        &mut problems,
+        "index",
+        &recorded["index"],
+        &read_index_file(&cache),
+    );
+    let after = files_under(&home);
+    compare(
+        &mut problems,
+        "files.created",
+        &json!(sorted_strings(step.files_created())),
+        &json!(after.difference(&before).collect::<Vec<_>>()),
+    );
+    problems
+}
+
+/// `readInstallScript` over a seeded file: a real `gamelib-steamfiles` parse.
+fn replay_read(case: &Case, step: &Step) -> Vec<String> {
+    let home = FakeHome::for_case(case);
+    let path = home.expand(step.input())["path"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let got = read_installscript(Path::new(&path))
+        .map(|entries| serde_json::to_value(entries).unwrap_or(Value::Null))
+        .unwrap_or(Value::Null);
+    let mut problems = Vec::new();
+    compare(&mut problems, "result", step.result(), &got);
+    problems
+}
+
+/// `classifySharedRedist` over one recorded vector.
+fn replay_classify(step: &Step) -> Vec<String> {
+    let input = step.input();
+    let entries: Option<Vec<InstallScriptEntry>> =
+        match serde_json::from_value(input["entries"].clone()) {
+            Ok(entries) => entries,
+            Err(e) => return vec![format!("vector {}: entries: {e}", input["vector"])],
+        };
+    let got = classify_shared_redist(
+        input["scriptPath"].as_str().unwrap_or_default(),
+        entries.as_deref(),
+    );
+    let mut problems = Vec::new();
+    compare(
+        &mut problems,
+        &format!("vector {}", input["vector"]),
+        step.result(),
+        &serde_json::to_value(got).unwrap_or(Value::Null),
+    );
+    problems
+}
+
 fn replay(case: &Case) -> Vec<String> {
     let case = Case {
         id: case.id.clone(),
@@ -311,6 +489,9 @@ fn replay(case: &Case) -> Vec<String> {
     for (i, step) in case.steps().iter().enumerate() {
         let got = match step.op() {
             "downloadSharedRedistDepots" => replay_download(&case, step),
+            "downloadConcurrent" => replay_concurrent(&case, step),
+            "readInstallScript" => replay_read(&case, step),
+            "classifySharedRedist" => replay_classify(step),
             other => vec![format!("unknown op {other}")],
         };
         problems.extend(
@@ -331,4 +512,21 @@ fn the_declared_ids_ok_case_downloads_and_indexes_as_the_typescript_did() {
         .expect("the ok case is recorded");
     let problems = replay(case);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Every case: offline, none, the policy skips, each `failed` path, the abort, the index cases, the
+/// two calls for one cache, the installscript read and the 24 classifier vectors.
+#[test]
+fn every_redist_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family("redist").expect("golden/redist loads");
+    let mut failed = Vec::new();
+    for case in &cases {
+        let problems = replay(case);
+        if !problems.is_empty() {
+            failed.push(format!("{}:\n  {}", case.id, problems.join("\n  ")));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    assert!(cases.len() >= manifest.floor);
+    report("redist", cases.len(), manifest.floor);
 }
