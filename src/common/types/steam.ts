@@ -26,11 +26,21 @@ export type RedeemKeyOutcome =
   | 'rate-limited'
   | 'error'
 
+// Quick 261203-nwy: the cause an 'error' answer names. Produced by
+// src-tauri/crates/gamelib-steamsvc/src/redeem.rs (`refusal_message` for a
+// refused session, `redeem-failed` for a redeem that failed without a
+// verdict); the two must change in step.
+export type RedeemErrorMessage =
+  | 'not-connected'
+  | 'sign-in-expired'
+  | 'session-unavailable'
+  | 'redeem-failed'
+
 export interface RedeemKeyResult {
   store: 'steam'
   outcome: RedeemKeyOutcome
   packageList?: Record<string, string> // packageID -> display name, from redeemKey()
-  message?: string // present on 'error' (e.g. 'not-connected')
+  message?: RedeemErrorMessage // present on 'error': the cause, which picks the copy
 }
 
 // Phase 17 (17-02): dedicated Steam CrossOver bottle settings, persisted in

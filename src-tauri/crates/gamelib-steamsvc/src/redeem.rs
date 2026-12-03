@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::ports::CmPort;
-use crate::session::{AcquireReply, SessionPolicy};
+use crate::session::{AcquireRefusal, AcquireReply, SessionPolicy};
 
 /// The reason every redeem lease is acquired under.
 const REDEEM_REASON: &str = "redeem";
@@ -277,9 +277,12 @@ pub async fn redeem(
 async fn redeem_once(policy: &SessionPolicy, cm: &dyn CmPort, payload: RedeemPayload) -> Attempt {
     let grant = match policy.acquire(REDEEM_REASON).await {
         AcquireReply::Granted(grant) => grant,
-        AcquireReply::Refused(_) => {
-            log::warn!("Steam redeemKey: not connected - skipping redeemKey call");
-            return Attempt::Done(RedeemReply::error("not-connected"));
+        AcquireReply::Refused(refusal) => {
+            log::warn!(
+                "Steam redeemKey: session refused ({}) - skipping redeemKey call",
+                refusal.as_str()
+            );
+            return Attempt::Done(RedeemReply::error(refusal_message(refusal)));
         }
     };
     let lease_id = grant.lease_id;
@@ -295,6 +298,25 @@ async fn redeem_once(policy: &SessionPolicy, cm: &dyn CmPort, payload: RedeemPay
     };
     policy.release(lease_id).await;
     attempt
+}
+
+/// The answer's `message` for a refused `redeem` lease (quick 261203-nwy), chosen by what ends the refusal:
+/// signing in, or retrying. A signed-out session is `not-connected` (the recorded answer of
+/// `golden/redeem--not-connected`); a missing or refused stored credential is `sign-in-expired` (`gamelib-steamcm`
+/// reports `logon-rejected` only for a credential refusal, every other logon failure as `client-not-ready`); a
+/// shutdown, a failed token read or a client that is not ready is `session-unavailable`. No refusal reaches the
+/// CM, so the key was not redeemed. One exhaustive `match`, no wildcard: a new refusal does not compile until its
+/// remedy is decided. Two places change in step with these words: the renderer copy
+/// (`src/frontend/components/UI/RedeemSteamKeyDialog/copy.ts`) and the TS union `RedeemErrorMessage`
+/// (`src/common/types/steam.ts`).
+fn refusal_message(refusal: AcquireRefusal) -> &'static str {
+    match refusal {
+        AcquireRefusal::NotSignedIn => "not-connected",
+        AcquireRefusal::TokenAbsent | AcquireRefusal::LogonRejected => "sign-in-expired",
+        AcquireRefusal::ShuttingDown
+        | AcquireRefusal::TokenUnreadable
+        | AcquireRefusal::ClientNotReady => "session-unavailable",
+    }
 }
 
 /// The reply of a redeem the CM answered (`ok: true`): the OK verdict, or a refusal that carries a numeric
@@ -395,5 +417,22 @@ mod tests {
         assert!(!debug.contains("AAAAA"), "{debug}");
         assert!(debug.contains("redacted"), "{debug}");
         assert!(format!("{payload:#?}").find("CCCCC").is_none());
+    }
+
+    /// Quick 261203-nwy (D-01): signing in ends a missing or refused credential, retrying ends the rest, and a
+    /// signed-out session keeps the recorded `not-connected`.
+    #[test]
+    fn every_refusal_has_the_message_of_its_remedy() {
+        let cases = [
+            (AcquireRefusal::NotSignedIn, "not-connected"),
+            (AcquireRefusal::TokenAbsent, "sign-in-expired"),
+            (AcquireRefusal::LogonRejected, "sign-in-expired"),
+            (AcquireRefusal::ShuttingDown, "session-unavailable"),
+            (AcquireRefusal::TokenUnreadable, "session-unavailable"),
+            (AcquireRefusal::ClientNotReady, "session-unavailable"),
+        ];
+        for (refusal, want) in cases {
+            assert_eq!(refusal_message(refusal), want, "{}", refusal.as_str());
+        }
     }
 }
