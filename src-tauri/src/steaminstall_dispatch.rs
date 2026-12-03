@@ -975,6 +975,72 @@ mod tests {
         assert_eq!(frontend_args(json!({ "a": 1 })), vec![json!({ "a": 1 })]);
     }
 
+    /// 90.1-20: the bus event a real `ProgressMapper` sends, framed as `ShellFrontend::bus` frames it, has
+    /// exactly the keys the sidecar's strict `steamInstallProgress` schema admits (`sidecarInternal.ts`):
+    /// `progressUpdate-<digits>` naming the payload's app, `steam`, a status word, and the five bounded
+    /// progress members. A key added here without the schema would drop every frame and starve the watchdog.
+    #[test]
+    fn steaminstall_dispatch_progress_frame_carries_the_schema_shape() {
+        use gamelib_core::clock::Clock;
+        use gamelib_depot::job::JobEventBody;
+        use gamelib_depot::JobEvent;
+        use gamelib_steaminstall::progress::{ProgressMapper, ProgressOpts};
+
+        struct FixedClock;
+        impl Clock for FixedClock {
+            fn now_ms(&self) -> u64 {
+                1_000
+            }
+        }
+        let recording = Arc::new(Recording::default());
+        let mut mapper = ProgressMapper::new(
+            "70",
+            "steam",
+            ProgressOpts::default(),
+            recording.clone(),
+            Arc::new(FixedClock),
+        );
+        mapper.on_event(&JobEvent {
+            job_id: "j".to_string(),
+            seq: 1,
+            body: JobEventBody::Progress {
+                done_bytes: 1_048_576,
+                net_bytes: 1_048_576,
+                total_bytes: 4_194_304,
+                files_done: 1,
+                files_total: 4,
+                host: None,
+                elapsed_ms: 0,
+            },
+        });
+        let emits = recording.emits.lock().unwrap().clone();
+        let (event, payload) = emits
+            .iter()
+            .find(|(name, _)| name.starts_with("progressUpdate-"))
+            .cloned()
+            .expect("one bus event");
+        let frame = progress_frame_payload(&event, payload);
+        let keys = |v: &Value| -> Vec<String> {
+            let mut k: Vec<String> = v.as_object().expect("object").keys().cloned().collect();
+            k.sort();
+            k
+        };
+        assert_eq!(keys(&frame), ["event", "payload"]);
+        assert_eq!(frame["event"], json!("progressUpdate-70"));
+        assert_eq!(
+            keys(&frame["payload"]),
+            ["appName", "progress", "runner", "status"]
+        );
+        assert_eq!(frame["payload"]["appName"], json!("70"));
+        assert_eq!(frame["payload"]["runner"], json!("steam"));
+        assert_eq!(frame["payload"]["status"], json!("installing"));
+        assert_eq!(
+            keys(&frame["payload"]["progress"]),
+            ["bytes", "diskSpeed", "downSpeed", "eta", "percent"]
+        );
+        assert_eq!(frame["payload"]["progress"]["percent"], json!(25));
+    }
+
     #[test]
     fn steaminstall_dispatch_helper_port_admits_only_the_helper_and_the_fixed_probes() {
         let helper = PathBuf::from("/Applications/GameLib.app/steam-bridge-helper");

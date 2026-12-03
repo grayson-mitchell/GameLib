@@ -99,6 +99,7 @@ import {
   registerSteamMacArchVerdictListener
 } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
+import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
@@ -437,6 +438,11 @@ export function registerHandlers(deps: {
   registerSteamSignInChangedListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
+  // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
+  // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
+  registerSteamInstallProgressListener(ipc, () => ({
+    appRuntime: deps.services.appRuntime
+  }))
   // A Steam bridge launch's deadline fired in Rust (87-54, D-17): the callback the bridge stored when it armed runs.
   registerEngineDeadlineFired(ipc)
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game

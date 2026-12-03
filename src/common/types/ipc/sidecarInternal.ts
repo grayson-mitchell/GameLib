@@ -260,6 +260,35 @@ const steamSignInChanged = z
     ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
     'a verdict carries an outcome, and no other kind does'
   )
+// Phase 90.1 (90.1-20, Headline 4, Pitfall 1): one progress payload of a Rust Steam install (`gamelib-steaminstall`'s
+// `ProgressMapper`, through the shell's `ShellFrontend::bus`), ack-less and ordered. The sidecar re-emits it on its event
+// bus so the download manager's stall watchdog (`withStallTimeout`, `progressUpdate-<appName>`) re-arms during a Rust
+// install; without it every install longer than the no-progress window is aborted. Labels and counts only: the event
+// names the game's numeric app id and the payload is the mapper's bounded `GameStatus` progress shape, with the event
+// and the payload naming the same game. Keep in lockstep with `progress.rs` (`ProgressMapper::on_progress`) and
+// `steaminstall_dispatch.rs` (`PROGRESS_FRAME`, `progress_frame_payload`).
+const steamInstallProgressSpeed = z.number().finite().nonnegative().max(1e9)
+const steamInstallProgressPayload = z.strictObject({
+  appName: steamLibraryAppId,
+  runner: z.literal('steam'),
+  status: z.enum(['installing', 'repairing']),
+  progress: z.strictObject({
+    percent: z.number().finite().min(0).max(100),
+    bytes: z.string().max(64),
+    eta: z.string().max(64),
+    downSpeed: steamInstallProgressSpeed,
+    diskSpeed: steamInstallProgressSpeed
+  })
+})
+const steamInstallProgress = z
+  .strictObject({
+    event: z.string().regex(/^progressUpdate-[0-9]{1,10}$/),
+    payload: steamInstallProgressPayload
+  })
+  .refine(
+    ({ event, payload }) => event === `progressUpdate-${payload.appName}`,
+    'the event and the payload name the same game'
+  )
 /** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
 export const steamLibrarySnapshotReply = z.strictObject({
   rev: steamLibraryRev,
@@ -467,6 +496,9 @@ export const sidecarInternalSendArgs = {
   steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
+  // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
+  // bus for the stall watchdog. Never renderer-reachable.
+  steamInstallProgress: z.tuple([steamInstallProgress]),
   // Shell-originated: a Steam bridge launch's deadline fired in Rust (87-54). Never renderer-reachable.
   engineDeadlineFired: z.tuple([engineDeadlineFired]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
@@ -490,6 +522,7 @@ export const sidecarInternalCallers = {
   steamAdoptionState: 'shell',
   steamMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
+  steamInstallProgress: 'shell',
   engineDeadlineFired: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell'

@@ -106,6 +106,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the sign-in-probe-state row flips at 94 (82 table, A7): the Rust sign-in changes reach the TS probe state through one ordered frame until its owner ports',
     deletedBy: 94
   },
+  // 90.1-20 (Headline 4, Pitfall 1): a Rust install's progress reaches the TS stall watchdog's bus.
+  {
+    shape: 'listener',
+    name: 'registerSteamInstallProgressListener',
+    file: `${SESSION_DIR}/installProgressFrames.ts`,
+    why: "the download manager's stall watchdog (withStallTimeout) stays TS until 93; a Rust install's progress reaches its bus through one ordered frame until then",
+    deletedBy: 93
+  },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
     shape: 'shim',

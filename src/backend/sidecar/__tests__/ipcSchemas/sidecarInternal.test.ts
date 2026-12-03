@@ -24,6 +24,30 @@ function launchVector(over: Record<string, unknown> = {}) {
   return { runner: 'gog', appName: 'a', log: launchLog(), ...over }
 }
 
+/** One `steamInstallProgress` frame for app 70 as the Rust `ProgressMapper` builds it, with `over` and `progress` laid on top. */
+function installProgressFrame(
+  over: Record<string, unknown> = {},
+  progress: Record<string, unknown> = {}
+) {
+  return {
+    event: 'progressUpdate-70',
+    payload: {
+      appName: '70',
+      runner: 'steam',
+      status: 'installing',
+      progress: {
+        percent: 42,
+        bytes: '1.5 GiB',
+        eta: '00:03:10',
+        downSpeed: 12.25,
+        diskSpeed: 30,
+        ...progress
+      },
+      ...over
+    }
+  }
+}
+
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
   health: noArgs,
@@ -404,6 +428,37 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ kind: 'signedIn', refreshToken: 'x' }]
     ]
   },
+  // 90.1-20 (Pitfall 1): a Rust Steam install's progress payload for the sidecar bus, as `ProgressMapper` builds it
+  steamInstallProgress: {
+    valid: [
+      [installProgressFrame()],
+      [installProgressFrame({ status: 'repairing' })],
+      [
+        installProgressFrame(
+          {},
+          { percent: 100, bytes: '0 B', eta: '', downSpeed: 0 }
+        )
+      ]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [installProgressFrame(), installProgressFrame()],
+      [{ ...installProgressFrame(), event: 'progressUpdate-abc' }],
+      [{ ...installProgressFrame(), event: 'gameStatusUpdate' }],
+      [{ ...installProgressFrame(), event: 'progressUpdate-71' }],
+      [{ ...installProgressFrame(), extra: 1 }],
+      [installProgressFrame({ token: 'x' })],
+      [installProgressFrame({ runner: 'gog' })],
+      [installProgressFrame({ status: 'done' })],
+      [installProgressFrame({}, { percent: 101 })],
+      [installProgressFrame({}, { percent: -1 })],
+      [installProgressFrame({}, { downSpeed: -1 })],
+      [installProgressFrame({}, { diskSpeed: 2e9 })],
+      [installProgressFrame({}, { bytes: 'x'.repeat(65) })],
+      [installProgressFrame({}, { url: 'https://cdn/x' })]
+    ]
+  },
   // 87-54: a Steam bridge launch's deadline fired in Rust with no game process seen
   engineDeadlineFired: {
     valid: [[{ key: '620', reason: 'no-game-process' }]],
@@ -562,7 +617,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the eighteen channels with the right kind and caller', () => {
+  it('registers the nineteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -578,6 +633,7 @@ describe('sidecarInternal schemas', () => {
       'steamAdoptionState',
       'steamMacArchVerdict',
       'steamSignInChanged',
+      'steamInstallProgress',
       'engineDeadlineFired',
       'runnerOutput',
       'runnerSpawned'
@@ -597,6 +653,6 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(18)
+    ).toBe(19)
   })
 })
