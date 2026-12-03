@@ -275,10 +275,13 @@ fn resolve_build(branches: Option<&Value>, branch: &str) -> Option<String> {
 /// 3. an app PICS was asked about takes the build for its branch from the answer, and an answer that
 ///    cannot be read is `branch-unresolved`; a timeout or a failure is `pics-timeout` or `pics-failed`;
 /// 4. with a target the state is `stale` or `current` by comparing it with the installed build;
-/// 5. without one, a PICS failure never invents a state. A registered app keeps what it had (or, if the
-///    ACF reached the known target, becomes `current`; if the ACF moved to another build, keeps its state
-///    and fixes the build); a bridge app keeps its prior state with the reason, or is `unknown`;
-/// 6. a registered app with nothing else to go on is `current` from its ACF; a bridge app is `unknown`.
+/// 5. without one, a PICS failure (`pics-failed` or `pics-timeout`) never invents a state. A registered
+///    app with a prior keeps what it had (or, if the ACF reached the known target, becomes `current`; if
+///    the ACF moved to another build, keeps its state and fixes the build); a bridge app keeps its prior
+///    state with the reason; with no prior, either kind is `unknown` with the reason (quick 261203-qaq:
+///    the TS made a registered one `current`);
+/// 6. a registered app whose PICS was not asked (Steam running) or whose answer left the branch
+///    unresolved is `current` from its ACF; a bridge app is `unknown`/`branch-unresolved`.
 ///
 /// The estimate is carried over when the new target is the one it was computed for.
 pub fn decide(
@@ -384,14 +387,9 @@ pub fn decide(
                     ..prior.clone()
                 }
             }
-        } else if obs.kind == UpdateKind::Registered {
-            // Steam running (PICS not asked), or no prior knowledge to keep: the ACF alone says current.
-            UpdateState {
-                state: UpdateStateValue::Current,
-                ..base
-            }
         } else if pics_failed {
-            // Last known state wins; never invent stale or current from a failure.
+            // Last known state wins; never invent stale or current from a failure. A registered app
+            // with a prior was settled above, so a prior here is a bridge app's.
             match prior {
                 Some(prior) => UpdateState {
                     reason: fail,
@@ -403,6 +401,13 @@ pub fn decide(
                     reason: fail,
                     ..base
                 },
+            }
+        } else if obs.kind == UpdateKind::Registered {
+            // Steam running (PICS not asked), or PICS answered and the branch was not readable: the ACF
+            // alone says current.
+            UpdateState {
+                state: UpdateStateValue::Current,
+                ..base
             }
         } else {
             UpdateState {
