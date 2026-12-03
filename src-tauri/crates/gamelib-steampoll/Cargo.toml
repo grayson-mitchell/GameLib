@@ -38,7 +38,9 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [features]
-# RecordingHost / ScriptedRunner / FakeClock for the parity harness and the CLI replay runner.
+# Gates the `testing` module (RecordingHost, RecordingSink, ScriptedRunner, FakeClock),
+# `runtime::TokioRunner`, and `Facade::install_for_test` / `reset_for_test`. Only dev-dependencies
+# enable it (this crate's own and the shell's). The replay CLI needs none of it since quick 261204-9n8.
 testing = []
 
 [dev-dependencies]
