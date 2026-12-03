@@ -341,10 +341,17 @@ pub fn parse_resolv_conf(text: &str, interface_index: impl Fn(&str) -> Option<u3
     }
 }
 
+/// The index of the interface called `name`, or `None` when there is no such interface. nix answers an
+/// error for index 0 and for a name holding a NUL.
+#[cfg(unix)]
+fn interface_index(name: &str) -> Option<u32> {
+    nix::net::if_::if_nametoindex(name).ok()
+}
+
 #[cfg(not(windows))]
 fn system_nameservers() -> Nameservers {
     match std::fs::read_to_string("/etc/resolv.conf") {
-        Ok(text) => parse_resolv_conf(&text, |_| None),
+        Ok(text) => parse_resolv_conf(&text, interface_index),
         Err(_) => Nameservers::Unconfigured,
     }
 }
@@ -1046,6 +1053,49 @@ mod tests {
         assert_eq!(
             resolver.lookup_answer(NAME).await,
             TxtAnswer::Found("Name".to_string())
+        );
+    }
+
+    /// The loopback interface's name on the unix CI legs.
+    #[cfg(unix)]
+    fn loopback() -> &'static str {
+        if cfg!(target_os = "macos") {
+            "lo0"
+        } else {
+            "lo"
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_system_interface_lookup_knows_loopback_and_refuses_unknown_names() {
+        let index = interface_index(loopback());
+        assert!(matches!(index, Some(n) if n > 0), "{index:?}");
+        assert_eq!(interface_index("gamelibx0"), None);
+        assert_eq!(interface_index("lo\0"), None);
+        assert_eq!(interface_index(""), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_zone_naming_a_real_interface_is_scoped_by_the_system_lookup() {
+        let scope = interface_index(loopback()).expect("the loopback interface");
+        assert_eq!(
+            parse_resolv_conf(
+                &format!("nameserver fe80::1%{}\n", loopback()),
+                interface_index
+            ),
+            Nameservers::Listed(vec![SocketAddrV6::new(
+                "fe80::1".parse().unwrap(),
+                53,
+                0,
+                scope
+            )
+            .into()])
+        );
+        assert_eq!(
+            parse_resolv_conf("nameserver fe80::1%gamelibx0\n", interface_index),
+            Nameservers::Unusable
         );
     }
 }

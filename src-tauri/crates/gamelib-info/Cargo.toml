@@ -53,6 +53,14 @@ jiff = { version = "0.2", default-features = false, features = ["std"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_NetworkManagement_IpHelper"] }
 
+# The interface index of a zone-scoped nameserver (`fe80::1%en0` in `/etc/resolv.conf`, quick 261204-7jg,
+# `sysinfo/dns.rs`). nix's `if_nametoindex` is a safe wrapper, so gamelib-info adds no unsafe code of its
+# own (raw libc would need an unsafe call here). nix 0.31.3 is already locked through gilrs-core, and the
+# one extra dependency of the `net` feature (`net` -> `socket` -> memoffset) is memoffset 0.9.1, already
+# locked, so no new lockfile package name enters.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", features = ["net"] }
+
 [features]
 # `Replay` (a recorded-case `Http`) and `MemorySecretSource` for the golden tests and the CLI.
 testing = []

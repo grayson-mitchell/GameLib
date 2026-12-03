@@ -1728,6 +1728,7 @@ dependencies = [
  "gamelib-testutil",
  "jiff",
  "md-5",
+ "nix",
  "regex",
  "reqwest",
  "rustls",
@@ -3481,6 +3482,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
