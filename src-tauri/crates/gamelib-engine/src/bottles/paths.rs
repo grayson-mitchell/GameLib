@@ -35,8 +35,8 @@ pub fn basename(path: &str) -> &str {
 
 /// `isInside(root, path)`: `path` is absolute and strictly below `root` (a path equal to the root is
 /// not inside it). Both are resolved lexically, as `path.resolve` does, so a `..` cannot slip a path
-/// out. A relative segment that merely starts with `..` (a directory named `..x`) is refused too,
-/// as the TS `rel.startsWith('..')` test did.
+/// out. Since quick 261204-7jd it compares path segments, as its twin `twin.ts` `isInside` does, so a
+/// directory named `..x` is inside. The TS text-prefix test refused it.
 pub fn is_inside(root: &str, path: &str) -> bool {
     if !path.starts_with('/') {
         return false;
@@ -50,7 +50,9 @@ pub fn is_inside(root: &str, path: &str) -> bool {
             .and_then(|r| r.strip_prefix('/'))
     };
     match rest {
-        Some(rel) => !rel.is_empty() && !rel.starts_with(".."),
+        // Both sides are lexically resolved absolutes, so a `..` segment cannot survive here; the
+        // segment check is a defence that mirrors the twin.
+        Some(rel) => !rel.is_empty() && !rel.split('/').any(|seg| seg == ".."),
         None => false,
     }
 }
@@ -106,8 +108,12 @@ mod tests {
         assert!(!is_inside(root, "/opt/elsewhere/dxvk"));
         assert!(!is_inside(root, "relative/path"));
         assert!(is_inside(root, "/t/steam-engines/a/../b"));
-        // `rel.startsWith('..')` also refused a segment that only begins with two dots.
-        assert!(!is_inside(root, "/t/steam-engines/..x/y"));
+        // A segment that only begins with two dots has been inside since quick 261204-7jd, as in
+        // its twin `twin.ts` `isInside`.
+        assert!(is_inside(root, "/t/steam-engines/..x/y"));
+        assert!(is_inside(root, "/t/steam-engines/../steam-engines/..x"));
+        assert!(!is_inside(root, "/t/steam-engines/.."));
+        assert!(!is_inside(root, "/t/steam-engines/a/../.."));
         assert!(is_inside("/", "/x"));
         assert!(!is_inside("/", "/"));
     }
