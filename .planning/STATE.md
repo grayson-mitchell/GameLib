@@ -1665,6 +1665,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261204-5kw | Steam poll: an install event for an app with no library entry asks for no Mach-O check | 2026-12-04 | 272e6816d | — | .planning/quick/261204-5kw-fix-the-todo-planning-todos-pending-2026-11-29-mac-arch-chec |
 | 261204-5kx | spawnAsync / runWineCommand: the reply is bounded by escaped size so it fits the sidecar's 10 MiB line | 2026-12-04 | 96b4438bb | — | .planning/quick/261204-5kx-fix-the-todo-planning-todos-pending-2026-11-29-spawn-async-a |
 | 261204-5ky | Legendary error modal: escaping kept (renderer decodes it); todo closed as not a defect, plain-text notices todo filed | 2026-12-04 | 14f43b81f | — | .planning/quick/261204-5ky-fix-the-todo-planning-todos-pending-2026-11-27-error-handler |
+| 261204-7jd | Depot, bottle-path and scan containment (and their TS twins) compare path segments, so a name that merely starts with two dots is inside; TS-only sites todo filed | 2026-12-04 | 9ed87f703 | — | .planning/quick/261204-7jd-fix-the-todo-planning-todos-pending-2026-12-04-depot-engine |
+| 261204-7je | Engine notices/refusal dialogs and Add/Remove to Steam notifications show interpolated values unescaped; Add to Steam ERROR dialog escapes; remaining-sites and Linux markup todos filed | 2026-12-04 | 2c8726695 | — | .planning/quick/261204-7je-fix-the-todo-planning-todos-pending-2026-12-04-escaped-inter |
+| 261204-7jf | Runner log redaction: a PowerShell-wrapped value spanning a line terminator is redacted up to its closing text | 2026-12-04 | 37a22d504 | — | .planning/quick/261204-7jf-fix-the-todo-planning-todos-pending-2026-11-28-redaction-mis |
+| 261204-7jg | pci.ids DNS: a zone-scoped IPv6 nameserver is asked on its interface; listed-but-unusable nameservers fail without querying loopback | 2026-12-04 | f5615f87c | — | .planning/quick/261204-7jg-fix-the-todo-planning-todos-pending-2026-11-26-a-scoped-ipv6 |
 
 ## Deferred Items
 
