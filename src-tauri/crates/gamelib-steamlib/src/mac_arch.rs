@@ -196,12 +196,33 @@ impl Owner {
     /// A hint seeds `mac_arch: '32'` / `mac_arch_source: 'known-fix'` and never `mac_arch_verified`; an
     /// already-seeded app is left alone. No hint retracts a seed that is not verified: the source key goes and
     /// `mac_arch` becomes `'unknown'`. Both propagate to the library entry.
+    ///
+    /// A hint for an arch already verified is refused: nothing is written or pushed, one line is logged, and
+    /// the reply is the entry as held. `says_mac32` comes from the TS's own metadata read, so a verdict that
+    /// lands between that read and this op would otherwise be overwritten; the verified term is re-read here
+    /// under `mac_arch_op`, held from before the read to the return on both branches (quick 261204-bjv, the
+    /// golden/mac_arch stale-read replay). Only the verified term is re-read, because it is the one metadata
+    /// term of the TS's answer. The lock also closes the retraction's own read-to-write window. It is still
+    /// held while `edit_existing` delivers the effects, which is safe, as for the verdict, because no host
+    /// callback calls a Mac arch op.
     pub fn seed_known_fix(&self, app_id: &str, says_mac32: bool) -> OpReply {
+        let _seed_lock = self
+            .inner
+            .mac_arch_op
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let existing = self.metadata_entry(app_id);
         let seeded = str_key(&existing, "mac_arch") == Some("32")
             && str_key(&existing, "mac_arch_source") == Some("known-fix");
 
         if says_mac32 {
+            if is_true(&existing, "mac_arch_verified") {
+                self.inner.host.log(&format!(
+                    "app {app_id}: the known-fix seed was refused; steam_metadata already holds a verified mac_arch '{}'",
+                    str_key(&existing, "mac_arch").unwrap_or("unknown")
+                ));
+                return self.current_reply(app_id);
+            }
             if seeded {
                 return self.current_reply(app_id);
             }

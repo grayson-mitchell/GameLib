@@ -175,9 +175,10 @@ pub(crate) struct Inner {
     pub(crate) mirror: Arc<MirrorShared>,
     /// The runtime the owner was opened on: the async ops (`reconcile`) are driven from it.
     pub(crate) handle: Handle,
-    /// Held by a Mac arch verdict from its metadata read to its last write, so two verdicts for one app
-    /// cannot both find the arch unsettled (quick 261204-9na). Taken before `state`, never while `state`
-    /// is held.
+    /// Held by a Mac arch verdict and by the known-fix seed from their metadata read to their return, so
+    /// two verdicts for one app cannot both find the arch unsettled (quick 261204-9na), and a seed cannot
+    /// write over a verdict that landed after the TS's read (quick 261204-bjv). Taken before `state`, never
+    /// while `state` is held.
     pub(crate) mac_arch_op: Mutex<()>,
 }
 
