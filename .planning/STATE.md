@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-04-PLAN.md
-last_updated: "2026-12-03T07:53:54.275Z"
+stopped_at: Completed 90.1-05-PLAN.md
+last_updated: "2026-12-03T08:12:20.184Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: d5b34fb8a88dec07c071ada0ad765b121f03d170
+state_head: 5eaccf12597169edaa091dd5a70b79f46785acae
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 5 of 28
+Plan: 6 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -643,6 +643,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P02 | 20min | 3 tasks | 41 files |
 | Phase 90.1 P03 | 9 min | 3 tasks | 20 files |
 | Phase 90.1 P04 | 13min | 3 tasks | 56 files |
+| Phase 90.1 P05 | 16min | 3 tasks | 67 files |
 
 ## Accumulated Context
 
@@ -1489,6 +1490,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-04: there is no steamcm_licenses call since Phase 90; the licence list arrives in the steamsvc_session_acquire reply, so plan_build records that reply and the package product_info read in its place
 - [Phase 90.1]: 90.1-04: install_job/bridge_job error strings are the TS rendering with no i18n catalog (the i18next key, or key plus detail), the same rendered form golden/errors records; 90.1-12 compares against errors.rs with no catalog
 - [Phase 90.1]: 90.1-04: the zero-depot cancelled finalize is reachable in TS only by an abort after the plan's last check; the case injects it with a spy on buildDepotRefs, the window a Rust cancel token can hit
+- [Phase 90.1]: 90.1-05: install_flow records the install op as { result, handoff? }; the handoff is read from the TS adoption tail's own inputs and the tail's Rust calls are kept out of the golden
+- [Phase 90.1]: 90.1-05: install_flow records the steamlib_session_native begin/aborted/end pushes as production sends them; the Rust single-flight registry owns the equivalent
+- [Phase 90.1]: 90.1-05: the two-call single-flight cases are op installConcurrent and the hand-off route is op handoffInstall ({ appId, experimentalInstallApp }, { result })
+- [Phase 90.1]: 90.1-05: cancel-delete reaches only safety_check_removal (its delete is rmSync in the Phase 75 critical section); golden/resume_cancel scripts it per case
 
 ### Pending Todos
 
@@ -1850,8 +1855,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T07:53:46.188Z
-Stopped at: Completed 90.1-04-PLAN.md
+Last session: 2026-12-03T08:12:11.956Z
+Stopped at: Completed 90.1-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
