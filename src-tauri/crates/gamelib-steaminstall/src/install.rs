@@ -15,7 +15,7 @@
 //! detail; log lines name the app id and a status word.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
@@ -23,12 +23,16 @@ use gamelib_steamfiles::acf;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use crate::bridge_facts::bottle_steamapps_dir;
+use crate::delete::{is_numeric_app_id, title_of};
 use crate::errors::{classify_depot_error, DepotStatus, Thrown};
+use crate::helper::{request_install_app, InstallAppOutcome};
+use crate::host::guard_install_root;
 use crate::job::{download_steam_depots, random_job_id, DownloadOpts};
-use crate::location::resolve_steam_install_target;
+use crate::location::{resolve_steam_install_target, resolve_steam_library_root, LocationError};
 use crate::plan::{CancelToken, PlanOpts};
 use crate::ports::{Acquired, InstallCm, InstallCtx, LibOwner};
-use crate::update::UpdateSettings;
+use crate::update::{bridge_bottle_name, poll_roots, UpdateSettings};
 
 /// The lease reason a native install holds for its whole run.
 pub const USER_INSTALL: &str = "user-install";
@@ -73,6 +77,142 @@ pub struct InstallOpArgs {
     pub poller_source: Option<PollerSource>,
     #[serde(default)]
     pub install_args: InstallArgsIn,
+}
+
+/// What a payload that does not decode answers (the shell sends it back as the op's answer).
+pub const INVALID_ARGS: &str = "invalid-args";
+
+impl PollerSource {
+    fn word(self) -> &'static str {
+        match self {
+            PollerSource::Bottle => "bottle",
+            PollerSource::Bridge => "bridge",
+        }
+    }
+}
+
+impl InstallOpArgs {
+    /// Decodes the shell's payload strictly: an unknown top-level member, a wrong type or an OS word
+    /// the plan does not know is refused with [`INVALID_ARGS`].
+    pub fn decode(value: &Value) -> Result<InstallOpArgs, String> {
+        let args: InstallOpArgs =
+            serde_json::from_value(value.clone()).map_err(|_| INVALID_ARGS.to_string())?;
+        if !matches!(args.os.as_str(), "macos" | "windows" | "linux") {
+            return Err(INVALID_ARGS.to_string());
+        }
+        Ok(args)
+    }
+}
+
+/// T-90.1-39: a target override is accepted only in the shapes the TS callers send (the Steam bottle's
+/// `steamapps`, or the app's bridge bottle's), absolute and under a `steamapps` component, before any
+/// port call. Anything else is refused with the unsafe-path copy.
+fn check_target_override(
+    ctx: &InstallCtx,
+    settings: &UpdateSettings,
+    args: &InstallOpArgs,
+) -> Result<(), Value> {
+    let Some(raw) = args.target_steamapps_dir_override.as_deref() else {
+        return Ok(());
+    };
+    let home = ctx.paths.home.as_path();
+    let given = PathBuf::from(raw);
+    let shaped = [
+        settings.steam_bottle.clone(),
+        bridge_bottle_name(home, &args.app_id),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|bottle| bottle_steamapps_dir(home, &bottle) == given);
+    let guarded = guard_install_root(&given.join("common").to_string_lossy()).is_ok();
+    if shaped && guarded {
+        return Ok(());
+    }
+    log::warn!(
+        "SteamGame: refused an install target override for appId {} that is not a GameLib bottle's steamapps",
+        args.app_id
+    );
+    let classified = classify_depot_error(
+        &Thrown::error("install target override refused (traversal guard)"),
+        &ctx.catalog,
+    );
+    Err(error_result(classified.message))
+}
+
+/// The install-time client gate's reply (`readClientReady`): a transport failure or a reply of the
+/// wrong shape is a refusal carrying an error, never a deferral to a setup prompt Rust did not send.
+struct ClientReady {
+    ready: bool,
+    /// `needs-install` or `needs-launch` when not ready.
+    status: &'static str,
+    error: Option<String>,
+}
+
+const UNUSABLE_REPLY: &str = "The Steam client check returned an unusable reply";
+
+fn read_client_ready(reply: &Value) -> ClientReady {
+    let unusable = |error: Option<String>| ClientReady {
+        ready: false,
+        status: "needs-install",
+        error: Some(error.unwrap_or_else(|| UNUSABLE_REPLY.to_string())),
+    };
+    let Some(ready) = reply.get("ready").and_then(Value::as_bool) else {
+        return unusable(None);
+    };
+    if ready {
+        return ClientReady {
+            ready: true,
+            status: "ready",
+            error: None,
+        };
+    }
+    let error = reply
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let status = match reply.get("status").and_then(Value::as_str) {
+        Some("needs-install") => "needs-install",
+        Some("needs-launch") => "needs-launch",
+        _ => return unusable(error),
+    };
+    ClientReady {
+        ready: false,
+        status,
+        error,
+    }
+}
+
+impl ClientReady {
+    /// The `InstallResult` a not-ready client ends the route with, or `None` when it is ready. A
+    /// missing or never-launched client is a precondition, not a failure (quick 261027-tot): Rust
+    /// already sent the guided-setup prompt, so the install defers. A reported error stays an error.
+    fn refusal(&self, app_id: &str, route: &str) -> Option<Value> {
+        if self.ready {
+            return None;
+        }
+        Some(match &self.error {
+            None => {
+                log::info!(
+                    "SteamGame: appId {app_id} Steam client not ready ({}); guided setup requested, deferring the {route}",
+                    self.status
+                );
+                json!({ "status": "done", "deferredToSetup": true })
+            }
+            Some(error) => error_result(error.clone()),
+        })
+    }
+}
+
+/// `installResultForRefusal` (Phase 54): every refusal word gets the not-signed-in copy, as the TS
+/// gave it (a D-18 quirk: `shutting-down` and `client-not-ready` read "sign in" too).
+fn result_for_refusal(ctx: &InstallCtx, app_id: &str, refusal: &str) -> Value {
+    log::warn!(
+        "SteamGame: appId {app_id} install refused, no authenticated Steam session ({refusal})"
+    );
+    let thrown = Thrown::error(format!(
+        "downloadSteamDepots: no authenticated Steam CM connection available for appId {app_id}"
+    ));
+    error_result(classify_depot_error(&thrown, &ctx.catalog).message)
 }
 
 /// Releases the lease on every exit path, including an abort and a panic (the 90 IN-03 class).
@@ -363,6 +503,9 @@ pub fn install_with(
     args: &InstallOpArgs,
     new_id: &dyn Fn() -> String,
 ) -> Value {
+    if let Err(result) = check_target_override(ctx, settings, args) {
+        return json!({ "result": result });
+    }
     let app_id = args.app_id.as_str();
     let slot = loop {
         let mut reg = locked(registry());
@@ -415,20 +558,21 @@ fn run_native(
 ) -> Value {
     let app_id = args.app_id.as_str();
     let cancel = &slot.cancel;
-    let client = ctx.cm.ensure_client_ready(app_id);
+    let client = read_client_ready(&ctx.cm.ensure_client_ready(app_id));
     slot.begin();
     if slot.is_aborted() {
         return json!({ "result": status("abort") });
     }
-    if client.get("ready") != Some(&Value::Bool(true)) {
-        return json!({ "result": error_result(format!("Steam client not ready for appId {app_id}")) });
+    if let Some(result) = client.refusal(app_id, "install") {
+        return json!({ "result": result });
     }
 
-    let acquired = ctx.cm.acquire(USER_INSTALL, Some(app_id));
-    let lease_id = match acquired {
+    // Phase 54: one authenticated lease for the whole run, taken before the target (so the installdir
+    // fallback sees an open session) and before the breadcrumb (so a refused install leaves none).
+    let lease_id = match ctx.cm.acquire(USER_INSTALL, Some(app_id)) {
         Acquired::Granted { lease_id, .. } => lease_id,
-        Acquired::Refused { .. } => {
-            return json!({ "result": error_result("not signed in") });
+        Acquired::Refused { refusal } => {
+            return json!({ "result": result_for_refusal(ctx, app_id, &refusal) });
         }
     };
     let _lease = LeaseGuard {
@@ -436,6 +580,8 @@ fn run_native(
         lease_id,
     };
 
+    // No outer bound here: every CM read inside the target resolve is bounded on its own, and the TS
+    // outer bound (2 x the PICS bound) existed only for a non-CM await, of which there is none.
     let resolved = match resolve_steam_install_target(
         ctx,
         &settings.default_steam_path,
@@ -443,11 +589,23 @@ fn run_native(
         args.install_args.path.as_deref(),
     ) {
         Ok(resolved) => resolved,
-        Err(e) => {
-            let classified = classify_depot_error(&Thrown::error(e.to_string()), &ctx.catalog);
+        Err(LocationError::Unsafe(e)) => {
+            // T-37-01 / 37-REVIEW C-01: a security abort, classified here so the untrusted PICS
+            // candidate never reaches the dialog (only the log line, which names the app id).
+            log::warn!("SteamGame: rejected an unsafe PICS installdir for appId {app_id}");
+            let classified = classify_depot_error(&Thrown::error(e.message), &ctx.catalog);
             return json!({ "result": error_result(classified.message) });
         }
+        Err(e) => {
+            log::warn!("SteamGame: resolveSteamInstallTarget failed for appId {app_id}");
+            return json!({ "result": error_result(format!("Steam pre-download timed out: Error: {e}")) });
+        }
     };
+    if resolved.installdir_fallback_used {
+        log::warn!(
+            "SteamGame: appId {app_id} installs to the fallback directory (PICS installdir was absent)"
+        );
+    }
     // D-UAT-05: a cancel during the target resolve stops here, before any breadcrumb or job.
     if slot.is_aborted() {
         return json!({ "result": status("abort") });
@@ -455,12 +613,15 @@ fn run_native(
     let target = args
         .target_steamapps_dir_override
         .as_deref()
-        .map(std::path::PathBuf::from)
+        .map(PathBuf::from)
         .unwrap_or_else(|| resolved.target_steamapps_dir.clone());
 
     // Pitfall 3 / 90 CR-01: the breadcrumb is on disk before the download starts, and a failed write
     // ends the run before any job.
     let installed_at_start = read_installed_at_start(&target, app_id);
+    if installed_at_start {
+        log::info!("SteamGame: appId {app_id} was already installed when the job started; cancel-delete will refuse");
+    }
     let mark = json!({
         "appId": app_id,
         "op": "markStarted",
@@ -473,12 +634,28 @@ fn run_native(
         return json!({ "result": error_result(e) });
     }
 
+    // Quick 261122-rgi (D-01): digit-only opt-in DLC ids; with none the plan is the plain one.
+    let chosen: Vec<String> = args
+        .install_args
+        .steam_opt_in_dlc
+        .iter()
+        .flatten()
+        .filter(|id| is_numeric_app_id(id))
+        .cloned()
+        .collect();
+    if !chosen.is_empty() {
+        log::info!(
+            "SteamGame: install of appId {app_id} carries opt-in DLC {}",
+            chosen.join(",")
+        );
+    }
     let opts = DownloadOpts {
         plan: PlanOpts {
             os: args.os.clone(),
             target_steamapps_dir: target.clone(),
             installdir: resolved.installdir.clone(),
             default_steam_path: Some(settings.default_steam_path.clone()),
+            chosen_opt_in_dlc: (!chosen.is_empty()).then_some(chosen),
             ..PlanOpts::default()
         },
         session_reason: None,
@@ -500,25 +677,156 @@ fn run_native(
         return json!({ "result": status("abort") });
     }
     if outcome.status == DepotStatus::Error {
-        let error = outcome.error.clone().unwrap_or_default();
         log::warn!("SteamGame: depot install failed for appId {app_id}");
-        // 37-02 (D-06/D-07): the classifier's affordance is forwarded untouched.
-        let mut result = error_result(error);
+        // 37-02 (D-06/D-07): the classifier's affordance is forwarded untouched, never re-classified.
+        let mut result = error_result(outcome.error.clone().unwrap_or_default());
         if let Some(action) = outcome.error_action {
             result["errorAction"] = json!(action);
         }
         return json!({ "result": result });
     }
-    let clear = json!({ "appId": app_id, "op": "clear" });
-    if let Err(e) = ctx.owner.op("steamlib_resume", clear) {
+
+    // 260821-rb5: the job wrote its own manifest, so the breadcrumb has served its purpose. Cleared
+    // before any poll starts; a failed clear is not reported as done (T-90.1-42).
+    if let Err(e) = ctx
+        .owner
+        .op("steamlib_resume", json!({ "appId": app_id, "op": "clear" }))
+    {
+        log::warn!("SteamGame: appId {app_id} downloaded but its breadcrumb was not cleared");
         return json!({ "result": error_result(e) });
     }
-    let manifest_path = target.join(format!("appmanifest_{app_id}.acf"));
-    json!({
-        "result": status("done"),
-        "handoff": {
-            "manifestPath": manifest_path.to_string_lossy(),
-            "skippedDepots": outcome.skipped_depots.unwrap_or_default(),
-        },
-    })
+    let skipped = outcome.skipped_depots.unwrap_or_default();
+    let mut result = status("done");
+    if resolved.installdir_fallback_used {
+        result["installdirFallbackUsed"] = json!(true);
+    }
+    match args.poller_source {
+        // The bottle or bridge install polls its own steamapps; Steam never adopts it, so no handoff.
+        Some(source) => {
+            let options = json!({
+                "source": source.word(),
+                "isNativeHandoff": true,
+                "skippedDepots": skipped,
+            });
+            if let Err(e) = start_install_poll(ctx, settings, app_id, options) {
+                log::warn!("SteamGame: the install poll for appId {app_id} did not start");
+                return json!({ "result": error_result(e) });
+            }
+            json!({ "result": result })
+        }
+        // Phase 81 D-14: the native route on every OS. The TS adoption tail runs from `handoff`.
+        None => json!({
+            "result": result,
+            "handoff": {
+                "manifestPath": target.join(format!("appmanifest_{app_id}.acf")).to_string_lossy(),
+                "skippedDepots": skipped,
+            },
+        }),
+    }
+}
+
+/// `startInstallPolling`: the Rust install poll for `app_id` with `options`.
+fn start_install_poll(
+    ctx: &InstallCtx,
+    settings: &UpdateSettings,
+    app_id: &str,
+    options: Value,
+) -> Result<Value, String> {
+    ctx.poll.op(
+        "steampoll_install_start",
+        json!({
+            "appId": app_id,
+            "title": title_of(ctx, app_id),
+            "roots": poll_roots(ctx, settings, app_id),
+            "options": options,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// The steam://install hand-off route
+// ---------------------------------------------------------------------------------------------
+
+/// What [`handoff_install`] takes: the golden `handoffInstall` op's `input`. `experimental_install_app`
+/// is the `steamExperimentalInstallApp` setting, read by the TS shell (its one reader) and passed in;
+/// `path` is the install args' library choice, for InstallApp's library folder.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoffArgs {
+    pub app_id: String,
+    #[serde(default)]
+    pub experimental_install_app: bool,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+impl HandoffArgs {
+    /// Decodes the shell's payload strictly: an unknown member or a wrong type is refused.
+    pub fn decode(value: &Value) -> Result<HandoffArgs, String> {
+        serde_json::from_value(value.clone()).map_err(|_| INVALID_ARGS.to_string())
+    }
+}
+
+/// `install()`'s hand-off branch (the setting-OFF route): the client-ready gate, the opt-in InstallApp
+/// route (quick 261105-ord), else `steam://install/<id>`, then the delegated install poll. Answers
+/// `{ result }`. The URL is built only from a numeric appId (T-03-01).
+pub fn handoff_install(ctx: &InstallCtx, settings: &UpdateSettings, args: &HandoffArgs) -> Value {
+    let app_id = args.app_id.as_str();
+    if !is_numeric_app_id(app_id) {
+        log::warn!(
+            "SteamGame: rejected a non-numeric appId; not constructing a steam:// URL (T-03-01)"
+        );
+        return json!({ "result": error_result(format!("Invalid appId: {app_id}")) });
+    }
+    let url = format!("steam://install/{app_id}");
+
+    // D-UAT-19: the hand-off needs a Steam client to handle steam://.
+    let client = read_client_ready(&ctx.cm.ensure_client_ready(app_id));
+    if let Some(result) = client.refusal(app_id, "steam://install hand-off") {
+        return json!({ "result": result });
+    }
+
+    let delegated = json!({ "delegatedToSteamClient": true });
+    if args.experimental_install_app {
+        let library =
+            resolve_steam_library_root(&settings.default_steam_path, args.path.as_deref());
+        match request_install_app(ctx, app_id, library.as_deref()) {
+            InstallAppOutcome::Ok { folder_index } => {
+                log::info!("SteamGame: Steam is installing appId {app_id} via InstallApp (library folder index {folder_index})");
+                if start_install_poll(ctx, settings, app_id, delegated).is_err() {
+                    log::warn!(
+                        "SteamGame: the delegated install poll for appId {app_id} did not start"
+                    );
+                }
+                return json!({ "result": handed_off() });
+            }
+            InstallAppOutcome::Error { code } => {
+                log::error!("SteamGame: Steam refused InstallApp for appId {app_id} (EAppUpdateError {code})");
+                return json!({ "result": error_result(format!(
+                    "Steam refused the install of {app_id} (EAppUpdateError {code})"
+                )) });
+            }
+            InstallAppOutcome::Unavailable { reason } => {
+                log::info!("SteamGame: InstallApp unavailable for appId {app_id} ({reason}); falling back to steam://install");
+            }
+        }
+    }
+
+    log::info!("SteamGame: delegating install for appId {app_id} via {url}");
+    if ctx.opener.open(&url).is_err() {
+        // No poll: one that started here would keep the game "installing" with no Steam behind it.
+        log::warn!("SteamGame: the steam://install link for appId {app_id} did not open");
+        return json!({ "result": error_result(format!("Could not hand the install of {app_id} to Steam")) });
+    }
+    // quick 261024-exo: the delegated poll survives Steam's startup and the user's install dialog. A
+    // failed start is logged: Steam has the install either way (C-WR-03).
+    if start_install_poll(ctx, settings, app_id, delegated).is_err() {
+        log::warn!("SteamGame: the delegated install poll for appId {app_id} did not start");
+    }
+    json!({ "result": handed_off() })
+}
+
+/// quick 261121-97s: Steam owns the download from here, so the queue must not log it as finished.
+fn handed_off() -> Value {
+    json!({ "status": "done", "handedOffToSteam": true })
 }

@@ -126,7 +126,7 @@ impl AcfSource {
 
 /// `resolveBridgeBottleName`: the bottle an existing bridge install lives in, else the per-game name a
 /// new one would take. `None` for a non-numeric app id.
-fn bridge_bottle_name(home: &Path, app_id: &str) -> Option<String> {
+pub(crate) fn bridge_bottle_name(home: &Path, app_id: &str) -> Option<String> {
     find_bridge_install_bottle(home, app_id).or_else(|| bridge_bottle_name_for(app_id))
 }
 
@@ -136,7 +136,7 @@ fn path_text(path: &Path) -> String {
 
 /// `pollRootsFor`: the roots a poll read is given. The roots the source does not need are best effort
 /// (`null` when this host has none).
-fn poll_roots(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Value {
+pub(crate) fn poll_roots(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Value {
     let home = ctx.paths.home.as_path();
     let bottle = settings
         .steam_bottle
