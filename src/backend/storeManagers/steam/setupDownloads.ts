@@ -17,6 +17,14 @@ const clampPercent = (n: number): number => {
   return Math.min(100, Math.max(0, Math.round(n)))
 }
 
+/**
+ * Downloads `opts.url` to `opts.dest`, reporting progress as `steamSetupDownloadProgress`.
+ *
+ * Contract: a resolved call means `dest` holds the whole file. A rejected call, or one the process
+ * dies in, can leave a cut file at `dest`, because `downloadFile` joins its chunks into `dest` in
+ * place. So a caller never trusts a file merely because it is at `dest`: `provisionBottle` goes
+ * through the boot's `SetupPayloadMemory` (quick 261203-nww).
+ */
 export async function downloadSetupPayload(
   deps: { sendFrontendMessage: SendFrontendMessage },
   kind: SteamSetupDownloadKind,
