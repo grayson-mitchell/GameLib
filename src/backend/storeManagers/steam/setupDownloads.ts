@@ -24,6 +24,9 @@ const clampPercent = (n: number): number => {
  * dies in, can leave a cut file at `dest`, because `downloadFile` joins its chunks into `dest` in
  * place. So a caller never trusts a file merely because it is at `dest`: `provisionBottle` goes
  * through the boot's `SetupPayloadMemory` (quick 261203-nww).
+ *
+ * The error frame carries the bytes and the percent of the last running frame (quick 261203-qas; 0 and 0
+ * when no progress came), matching `ClientSetup::download_payload` in `gamelib-steamsvc`.
  */
 export async function downloadSetupPayload(
   deps: { sendFrontendMessage: SendFrontendMessage },
@@ -31,6 +34,7 @@ export async function downloadSetupPayload(
   opts: { url: string; dest: string }
 ): Promise<void> {
   let lastBytes = 0
+  let lastPercent = 0
   deps.sendFrontendMessage('steamSetupDownloadProgress', {
     kind,
     state: 'running',
@@ -42,12 +46,14 @@ export async function downloadSetupPayload(
       url: opts.url,
       dest: opts.dest,
       progressCallback: (bytes, _speed, percentage) => {
+        const percent = clampPercent(percentage)
         lastBytes = bytes
+        lastPercent = percent
         deps.sendFrontendMessage('steamSetupDownloadProgress', {
           kind,
           state: 'running',
           bytes,
-          percent: clampPercent(percentage)
+          percent
         })
       }
     })
@@ -56,7 +62,7 @@ export async function downloadSetupPayload(
       kind,
       state: 'error',
       bytes: lastBytes,
-      percent: 0
+      percent: lastPercent
     })
     throw error
   }
