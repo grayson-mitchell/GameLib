@@ -287,6 +287,13 @@ describe('createRunnerAdapter.callRunner', () => {
     expect(request.commandParts).toEqual(['install', 'Fortnite'])
   })
 
+  it('drops a trailing empty part, so Rust finds the nile app name in the last part it is sent (quick 261204-9n9)', async () => {
+    const r = rig()
+    await r.adapter.callRunner(['install', 'app-nile', ''], runnerProps, {})
+    const [request] = invokeAt(r, 0).args as [{ commandParts: string[] }]
+    expect(request.commandParts).toEqual(['install', 'app-nile'])
+  })
+
   it('sends the named sanitizer the caller asks for, and none when it asks for none (88.2-22)', async () => {
     const events: unknown[] = []
     const streams = createRunnerStreams({ kill: () => Promise.resolve(true) })
