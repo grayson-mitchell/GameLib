@@ -39,8 +39,10 @@ pub enum Acquired {
 /// `Value` (a CM failure is a typed `{ok:false, kind}`, never an `Err`); an `Err` is an infrastructure
 /// refusal (`steamcm:join`, `steamsvc:not-ready`) or [`TIMEOUT`].
 pub trait InstallCm: Send + Sync + 'static {
-    /// `steamsvc_session_acquire`: a signed-in lease through the session policy.
-    fn acquire(&self, reason: &str) -> Acquired;
+    /// `steamsvc_session_acquire`: a signed-in lease through the session policy. `app_name` is the
+    /// TS `AcquireAuthenticatedOpts.appName` the install callers pass; it is on the wire (and so in a
+    /// recording) but the policy does not use it.
+    fn acquire(&self, reason: &str, app_name: Option<&str>) -> Acquired;
     /// `steamsvc_session_acquire_open`: a lease on the session already open, or `None`.
     fn acquire_open(&self, reason: &str) -> Option<u32>;
     /// `steamcm_session_release`, through the session policy.
@@ -85,7 +87,8 @@ pub trait InstallCm: Send + Sync + 'static {
 
 /// The 89 owner (`steamlib_*`).
 pub trait LibOwner: Send + Sync + 'static {
-    /// Run `op` (a `steamlib_*` channel) with its one argument object.
+    /// Run `op` (a `steamlib_*` channel) with its one argument object; `Value::Null` sends no argument
+    /// (the wire `[]`). The same rule holds for [`PollOps::op`] and [`SafetyOps::op`].
     fn op(&self, op: &str, args: Value) -> Result<Value, String>;
     /// The library entry for `app_id`, or `None`. Seeded from `seed.library` in tests.
     fn entry(&self, app_id: &str) -> Option<Value>;
@@ -110,7 +113,8 @@ pub trait JobRunner: Send + Sync + 'static {
 
 /// What the renderer and the rest of the app see: the sidecar frame and the `appRuntime.events` bus.
 pub trait Frontend: Send + Sync + 'static {
-    /// A frontend message on `channel` (the TS `sendFrontendMessage`).
+    /// A frontend message on `channel` (the TS `sendFrontendMessage(channel, ...args)`). `payload` is
+    /// the rest arguments as a JSON array; a non-array value is one argument.
     fn emit(&self, channel: &str, payload: Value);
     /// An app-runtime event (the TS `appRuntime.events.emit`).
     fn bus(&self, event: &str, payload: Value);

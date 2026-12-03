@@ -50,6 +50,16 @@ fn call(
     .and_then(|reply| reply)
 }
 
+/// A port's one argument object as the dispatcher's argument list: `Null` is no argument (`[]`), as
+/// `steamlib_snapshot` is called.
+fn wire_args(args: Value) -> Vec<Value> {
+    if args.is_null() {
+        Vec::new()
+    } else {
+        vec![args]
+    }
+}
+
 fn current() -> Option<Arc<Services>> {
     services::current()
 }
@@ -60,7 +70,7 @@ fn current() -> Option<Arc<Services>> {
 pub struct ServicesInstallCm;
 
 impl InstallCm for ServicesInstallCm {
-    fn acquire(&self, reason: &str) -> Acquired {
+    fn acquire(&self, reason: &str, _app_name: Option<&str>) -> Acquired {
         let Some(svc) = current() else {
             return Acquired::Refused {
                 refusal: CLIENT_NOT_READY.to_string(),
@@ -173,7 +183,7 @@ pub struct SteamlibOwner;
 
 impl LibOwner for SteamlibOwner {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
-        gamelib_steamlib::dispatch::dispatch(op, &[args])
+        gamelib_steamlib::dispatch::dispatch(op, &wire_args(args))
     }
 
     fn entry(&self, app_id: &str) -> Option<Value> {
@@ -192,7 +202,7 @@ pub struct SteampollOps;
 
 impl PollOps for SteampollOps {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
-        gamelib_steampoll::dispatch(op, &[args])
+        gamelib_steampoll::dispatch(op, &wire_args(args))
     }
 }
 
@@ -220,7 +230,7 @@ impl SafetyOps for SafetyWire {
         if op == "safety_remove_tree" && has_app_data_target(&args) {
             return Err(APP_DATA_REFUSED.to_string());
         }
-        gamelib_safety::dispatch(op, &[args])
+        gamelib_safety::dispatch(op, &wire_args(args))
     }
 }
 
@@ -278,7 +288,7 @@ mod tests {
     fn without_services_acquire_refuses_with_the_ts_word_and_reads_still_answer() {
         assert!(services::current().is_none());
         assert!(matches!(
-            ServicesInstallCm.acquire("install"),
+            ServicesInstallCm.acquire("install", Some("70")),
             Acquired::Refused { ref refusal } if refusal == CLIENT_NOT_READY
         ));
         assert_eq!(ServicesInstallCm.acquire_open("install"), None);
