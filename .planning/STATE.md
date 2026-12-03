@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.1"
 current_phase_name: Steam install, update, uninstall and the depot path
 status: executing
-stopped_at: Completed 90.1-26-PLAN.md
-last_updated: "2026-12-03T20:56:43.691Z"
+stopped_at: Completed 90.1-27-PLAN.md
+last_updated: "2026-12-03T21:10:03.868Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 90.1 execution started
-state_head: a056a0d220b0d38647aacfc1fbfdea27ce49c5ad
+state_head: 976726540bb684dcfcb17b0c15af6b3df1550f96
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 27 of 28
+Plan: 28 of 28
 Status: Ready to execute
 Last activity: 2026-12-03 — Phase 90.1 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -665,6 +665,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P24 | 22min | 3 tasks | 25 files |
 | Phase 90.1 P25 | 31min | 3 tasks | 23 files |
 | Phase 90.1 P26 | 34min | 3 tasks | 144 files |
+| Phase 90.1 P27 | 11min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -1576,6 +1577,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-26: the four steamlib shims whose last callers were deleted here (steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve, steamlibUpdateSetEstimate) left with them; their rustInvoke channels stay registered
 - [Phase 90.1]: 90.1-26: the steam_update_prompt_ack TS mirror cell deleted (storeMirrorSchedule DELETED_IN_PHASE_90_1); its storeTable row stays for the Rust host
 - [Phase 90.1]: 90.1-26: depotPortComplete moved depot/select, appinfoOrder and contentServers from KEPT to DELETED already (90.1-27 had planned it)
+- [Phase 90.1]: 90.1-27: the four depot_* rustInvoke channels and ShellJobHost retired at every layer; RUST_DEPOT_CHANNELS deleted, not left empty; depot_dispatch.rs keeps rpc_steam_api_pin_resolve and on_sidecar_eof_cancel_jobs
+- [Phase 90.1]: 90.1-27: steamInstallPortComplete resolves every import/require/mock specifier against the importing file and scans the shell's Rust too; SCANNED_FILES_FLOOR 1300 (measured 1343)
+- [Phase 90.1]: 90.1-27: gate_tags.rs reads its vocabulary from the TS oracle's GATE_TAGS; measured refresh-during-install 178, update-badge 108, crash-boot-reconcile 55, mac-steam-managed 25
+- [Phase 90.1]: 90.1-27: the 90.1-26 sweep items (four steamlib channels, steamsvcEnsureClientReady, getClient, the dependency-cruiser rule) stay logged in deferred-items: each reaches files outside the plan
 
 ### Pending Todos
 
@@ -1937,8 +1942,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T20:56:35.682Z
-Stopped at: Completed 90.1-26-PLAN.md
+Last session: 2026-12-03T21:09:56.252Z
+Stopped at: Completed 90.1-27-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
