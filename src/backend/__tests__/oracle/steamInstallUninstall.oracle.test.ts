@@ -33,7 +33,14 @@
  * removed-outside and refusal cases are `crash-boot-reconcile` (item 3).
  * `GAMELIB_WRITE_STEAMINSTALL_GOLDEN=1` records, the default compares.
  */
-import { existsSync, lstatSync, readFileSync, rmSync } from 'fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync
+} from 'fs'
 import { join } from 'path'
 import SteamGame from 'backend/storeManagers/steam/games'
 import type { ManagerDeps } from 'backend/services/types'
@@ -42,12 +49,15 @@ import type { SafetyRequest } from 'common/types/safety'
 import { uninstall } from 'backend/storeManagers/steam/gameUninstall'
 import * as eligibility from 'backend/storeManagers/steam/gameEligibility'
 import * as acfState from 'backend/storeManagers/steam/library/acfState'
+import * as adoption from 'backend/storeManagers/steam/macSteamAdoption'
+import * as adoptionWatch from 'backend/storeManagers/steam/adoptionWatch'
 import {
   assertManifest,
   expectEmptyCasesToFail,
   goldenCase,
   recordStep,
   retiredCases,
+  seedFiles,
   steamInstallGoldenMode,
   syncManifest,
   withSteamInstallOracleProfile,
@@ -72,7 +82,7 @@ const FAMILY = 'uninstall'
 const MODE = steamInstallGoldenMode()
 
 /** The floor the test itself carries (82 D-05); the recorded count is the floor. */
-export const UNINSTALL_FLOOR = 1
+export const UNINSTALL_FLOOR = 28
 
 /** `getSteamLibraries` reads this unconditionally; a host that has it would record its own Steam. */
 const HOST_SYSTEM_STEAM = '/usr/share/steam'
@@ -237,8 +247,8 @@ interface UninstallOpts {
   gameFiles?: Record<string, string>
   /** Seed the bridge helper binary (the InstallApp request needs it). */
   helper?: boolean
-  /** Helper and `/bin/ps` replies, in spawn order. */
-  spawns?: unknown[]
+  /** `/bin/ps` and helper replies, in spawn order (or a function of the profile giving them). */
+  spawns?: unknown[] | ((p: SteamInstallOracleProfile) => unknown[])
   /** The `steampoll_read_running_app_id` reply (a value, or a function that may throw). */
   runningAppId?: unknown
   /** The `safety_check_removal` reply. */
@@ -249,26 +259,29 @@ interface UninstallOpts {
   observe?: (args: unknown[]) => unknown
   /** The `steampoll_uninstall_start` reply. */
   pollStart?: unknown
-  /** Runs after the seed and before the op (a symlinked install root). */
+  /**
+   * Runs after the seed and before the op (a symlinked install root); what it returns is recorded
+   * under `seed.stores`, and the file baseline is taken again after it.
+   */
   arrange?(p: SteamInstallOracleProfile): Record<string, unknown>
 }
 
 /** A `/bin/ps -A -ww -o args=` reply: the process table, one argv per line. */
-export const psReply = (lines: string[]) => ({
+const psReply = (lines: string[]) => ({
   stdout: `${['/sbin/launchd', ...lines].join('\n')}\n`,
   stderr: '',
   code: 0
 })
 
 /** A helper run's reply: one JSON result line. */
-export const helperReply = (fields: Record<string, unknown>, code = 0) => ({
+const helperReply = (fields: Record<string, unknown>, code = 0) => ({
   stdout: `${JSON.stringify(fields)}\n`,
   stderr: '',
   code
 })
 
 /** The process table with no game running. */
-export const PS_IDLE = psReply(['/usr/sbin/cfprefsd agent'])
+const PS_IDLE = psReply(['/usr/sbin/cfprefsd agent'])
 
 /** Lets the fire-and-forget unwatch and pushes land in their step. */
 const settleSends = (): Promise<void> => new Promise((r) => setImmediate(r))
@@ -326,6 +339,7 @@ async function runUninstall(
     settings: { enableSteamNativeDelete: opts.mode === 'gamelib' }
   })
   const arranged = opts.arrange?.(p)
+  if (arranged) seedFiles(p, {})
 
   // The Rust ops of the native half, recorded; the route shell's are answered here, unrecorded.
   let rev = 2000
@@ -403,7 +417,9 @@ async function runUninstall(
         return { rev, entry: { ...current, is_installed: false, install: {} } }
       })
   )
-  for (const reply of opts.spawns ?? []) p.scriptSpawn(reply)
+  const spawns =
+    typeof opts.spawns === 'function' ? opts.spawns(p) : (opts.spawns ?? [])
+  for (const reply of spawns) p.scriptSpawn(reply)
 
   // The gate: the native half starts once the route shell has routed to it.
   const realEnsure = eligibility.ensurePlatformsCaptured
@@ -420,6 +436,28 @@ async function runUninstall(
       shellOpen = false
       return realRemove(d, id, source)
     })
+  // `direct`: the route shell's pending-adoption decision says "a running Steam never adopted this
+  // install" (restart), so it calls the direct removal. Answered here; none of it is recorded.
+  const shellSpies =
+    opts.mode === 'direct'
+      ? [
+          jest.spyOn(adoption, 'readPendingAdoption').mockReturnValue({
+            steamPid: 4242,
+            manifestPath: abs(p, `${STEAMAPPS}/appmanifest_${appId}.acf`),
+            baseline: null,
+            recordedAt: p.nowMs - 60_000
+          } as never),
+          jest.spyOn(adoption, 'probeSteamPid').mockResolvedValue(4242),
+          jest.spyOn(adoptionWatch, 'readSteamAdoption').mockResolvedValue({
+            adopted: false,
+            signedIn: true,
+            steamRunning: true,
+            helperState: null,
+            evidence: null
+          } as never),
+          jest.spyOn(adoption, 'decidePlayAdoption').mockReturnValue('restart')
+        ]
+      : []
   try {
     const game = new SteamGame(appId, w.deps as unknown as ManagerDeps)
     const result = await asDarwin(() =>
@@ -450,6 +488,7 @@ async function runUninstall(
   } finally {
     ensure.mockRestore()
     remove.mockRestore()
+    for (const spy of shellSpies) spy.mockRestore()
   }
 }
 
@@ -460,26 +499,348 @@ async function runUninstall(
 interface OracleCase {
   id: string
   tag: GateTag
+  /** Whether the step deletes anything: a refusal never does (`files.removed: []`). */
+  removes: boolean
   run(p: SteamInstallOracleProfile): Promise<UninstallRun>
 }
 
 const uninstallCase = (
   id: string,
   tag: GateTag,
+  removes: boolean,
   opts: UninstallOpts
-): OracleCase => ({ id, tag, run: (p) => runUninstall(p, opts) })
+): OracleCase => ({ id, tag, removes, run: (p) => runUninstall(p, opts) })
+
+/** Steam is closed: the InstallApp helper cannot reach it, so the decision falls back to the delete. */
+const STEAM_CLOSED = [
+  PS_IDLE,
+  helperReply({ result: 'unavailable', reason: 'steam-not-running' })
+]
+
+/** The install's own executable, running (`ps` prints its absolute argv[0]). */
+const PS_GAME_RUNNING = (p: SteamInstallOracleProfile) => [
+  psReply([
+    `${abs(p, `${COMMON}/${INSTALLDIR}`)}/Oracle Game.app/Contents/MacOS/Oracle Game -windowed`
+  ])
+]
+
+const throws = (message: string) => () => {
+  throw new Error(message)
+}
 
 const CASES: readonly OracleCase[] = [
+  // --- setting ON (gamelib): the decision, then the hand-off or the guarded delete
   // Setting ON, Steam not running: the helper says so, decideSteamNativeDelete falls back, and the
   // guarded removal deletes the install folder and its manifest.
-  uninstallCase('uninstall--gamelib-delete-ok', 'refresh-during-install', {
-    mode: 'gamelib',
-    helper: true,
-    spawns: [
-      PS_IDLE,
-      helperReply({ result: 'unavailable', reason: 'steam-not-running' })
-    ]
-  })
+  uninstallCase(
+    'uninstall--gamelib-delete-ok',
+    'refresh-during-install',
+    true,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED
+    }
+  ),
+  // Steam accepted UninstallApp: GameLib deletes nothing and watches for Steam's own removal.
+  uninstallCase(
+    'uninstall--gamelib-steam-uninstalled',
+    'refresh-during-install',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: [PS_IDLE, helperReply({ result: 'ok' })]
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-error-18-signed-out-deletes',
+    'refresh-during-install',
+    true,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: [
+        PS_IDLE,
+        helperReply({ result: 'error', eAppUpdateError: 18, installedApps: 0 })
+      ]
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-error-18-not-installed-deletes',
+    'refresh-during-install',
+    true,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: [
+        PS_IDLE,
+        helperReply({ result: 'error', eAppUpdateError: 18, installedApps: 5 })
+      ]
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-helper-missing-deletes',
+    'refresh-during-install',
+    true,
+    { mode: 'gamelib', helper: false, spawns: [PS_IDLE] }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-steam-error-2-kept',
+    'refresh-during-install',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: [
+        PS_IDLE,
+        helperReply({ result: 'error', eAppUpdateError: 2, installedApps: 3 })
+      ]
+    }
+  ),
+  // --- the running-game refusal
+  uninstallCase(
+    'uninstall--gamelib-refused-running-app-id',
+    'refresh-during-install',
+    false,
+    { mode: 'gamelib', helper: true, runningAppId: 730 }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-process-in-folder',
+    'refresh-during-install',
+    false,
+    { mode: 'gamelib', helper: true, spawns: PS_GAME_RUNNING }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-steam-error-16-running',
+    'refresh-during-install',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: [
+        PS_IDLE,
+        helperReply({ result: 'error', eAppUpdateError: 16, installedApps: 3 })
+      ]
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-running-check-failed',
+    'refresh-during-install',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      runningAppId: throws('steampoll unavailable')
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-ps-failed',
+    'refresh-during-install',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: [{ stdout: '', stderr: 'ps: error', code: 1 }]
+    }
+  ),
+  // --- the guarded removal's own refusals (82 section 2b): nothing is deleted
+  uninstallCase(
+    'uninstall--gamelib-refused-protected-root',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      safety: safetyReply('no', 'is-protected-root')
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-outside-trust-root',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      safety: safetyReply('no', 'outside-trust-root')
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-inside-known-install',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      safety: safetyReply('no', 'inside-known-install', {
+        otherKey: 'gog:1207658924'
+      })
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-safety-unreachable',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      safety: throws('safety unavailable')
+    }
+  ),
+  // The installdir is nested (`Studio/Oracle Game`): the copy cannot be placed under common/, so
+  // the TS refuses before any safety call (canonicalize-failed).
+  uninstallCase(
+    'uninstall--gamelib-refused-nested-installdir',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      installPath: `${COMMON}/Studio/${INSTALLDIR}`,
+      acf: { installdir: `Studio/${INSTALLDIR}` },
+      gameFiles: GAME_FILES(`Studio/${INSTALLDIR}`)
+    }
+  ),
+  // The install root is a symlink out of the library: the safety check passes it (the scripted
+  // reply carries isLink), and remove_copy's install-root guard refuses it.
+  uninstallCase(
+    'uninstall--gamelib-refused-symlinked-root',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      gameFiles: {
+        'Elsewhere/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game':
+          '#!/bin/sh\n'
+      },
+      arrange: (p) => {
+        mkdirSync(abs(p, COMMON), { recursive: true })
+        symlinkSync(
+          abs(p, 'Elsewhere/Oracle Game'),
+          abs(p, `${COMMON}/${INSTALLDIR}`),
+          'junction'
+        )
+        return {
+          symlinks: {
+            [`<HOME>/${COMMON}/${INSTALLDIR}`]: '<HOME>/Elsewhere/Oracle Game'
+          }
+        }
+      }
+    }
+  ),
+  uninstallCase(
+    'uninstall--gamelib-refused-install-in-progress',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      acf: { stateFlags: 1026, bytesToDownload: 5000, bytesDownloaded: 1000 }
+    }
+  ),
+  // Removed outside GameLib: no manifest and no files left; remove_copy answers absent and the
+  // completion tick flips the badge.
+  uninstallCase(
+    'uninstall--gamelib-removed-outside',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      helper: false,
+      spawns: [PS_IDLE],
+      acf: null,
+      gameFiles: {}
+    }
+  ),
+  // --- the delete itself fails
+  // remove_copy deleted part of the folder, then failed: Rust answers `refused` "remove failed".
+  uninstallCase(
+    'uninstall--gamelib-remove-failed-part-way',
+    'refresh-during-install',
+    true,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      removeCopy: (args: unknown[]) => {
+        const a = args[0] as { roots: { steamRoot: string } }
+        rmSync(
+          join(a.roots.steamRoot, 'steamapps', 'common', INSTALLDIR, 'data'),
+          { recursive: true, force: true }
+        )
+        return { status: 'refused', source: 'native', reason: 'remove failed' }
+      }
+    }
+  ),
+  // The removal ran and the completion tick could not reach the owner: failUninstall's notice.
+  uninstallCase(
+    'uninstall--gamelib-observe-rejected-fails',
+    'refresh-during-install',
+    true,
+    {
+      mode: 'gamelib',
+      helper: true,
+      spawns: STEAM_CLOSED,
+      observe: throws('steamlib owner unavailable')
+    }
+  ),
+  // --- direct: the unadopted removal leg the route shell calls
+  uninstallCase('uninstall--direct-ok', 'refresh-during-install', true, {
+    mode: 'direct'
+  }),
+  uninstallCase(
+    'uninstall--direct-refused-protected-root',
+    'crash-boot-reconcile',
+    false,
+    { mode: 'direct', safety: safetyReply('no', 'is-protected-root') }
+  ),
+  // --- delegate: the setting OFF and nothing pending: Steam does it
+  uninstallCase(
+    'uninstall--delegate-steam-uninstall',
+    'refresh-during-install',
+    false,
+    { mode: 'delegate' }
+  ),
+  uninstallCase(
+    'uninstall--delegate-poll-start-rejected',
+    'refresh-during-install',
+    false,
+    { mode: 'delegate', pollStart: throws('poll registry unavailable') }
+  ),
+  // --- the refusals before any route
+  uninstallCase(
+    'uninstall--refused-root-null-outside-libraries',
+    'crash-boot-reconcile',
+    false,
+    {
+      mode: 'gamelib',
+      installPath: 'Games/Oracle Game',
+      gameFiles: {
+        'Games/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game':
+          '#!/bin/sh\n'
+      }
+    }
+  ),
+  uninstallCase(
+    'uninstall--refused-root-null-no-install-path',
+    'crash-boot-reconcile',
+    false,
+    { mode: 'gamelib', installPath: null }
+  ),
+  uninstallCase(
+    'uninstall--refused-invalid-app-id',
+    'crash-boot-reconcile',
+    false,
+    { mode: 'gamelib', appId: '73x', helper: true }
+  )
 ]
 
 const CASE_IDS = CASES.map((c) => c.id)
@@ -507,6 +868,12 @@ describe(`steam install oracle: ${FAMILY}`, () => {
           seed,
           steps
         })
+        // Every refusal leaves the disk alone; every delete removes something (T-90.1-19).
+        if (c.removes) {
+          expect(golden.steps[0]!.files.removed.length).toBeGreaterThan(0)
+        } else {
+          expect(golden.steps[0]!.files.removed).toEqual([])
+        }
         if (c.id === 'uninstall--gamelib-delete-ok') {
           const step = golden.steps[0]!
           expect(step.rust.map((r) => r.channel)).toContain(
