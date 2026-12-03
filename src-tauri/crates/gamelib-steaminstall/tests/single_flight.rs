@@ -1,0 +1,678 @@
+//! The install single-flight, cancel and shutdown contract on real threads (90.1-15, T-23-12,
+//! T-23-15, D-UAT-05, D-UAT-09, D-19).
+//!
+//! A small world stands in for every port: the CM answers one app with one depot, the owner and the
+//! poll crate record what they were asked, and the client gate, the target read, the depot job and
+//! the incomplete-breadcrumb write can each be held on a latch, so a test can land a second install
+//! or a cancel exactly while a run is parked there. Nothing reaches the network, a process or the
+//! real profile: the home is a fresh temp directory per test.
+//!
+//! The registry is process-wide, and `cancel_all` reaches every run in it, so the tests in this
+//! binary run one at a time.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use gamelib_core::clock::Clock;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_depot::JobHost;
+use gamelib_i18n::Catalog;
+use gamelib_steaminstall::install::{cancel, cancel_all, install, run_info, InstallOpArgs};
+use gamelib_steaminstall::ports::{
+    Acquired, Frontend, HelperOutput, HelperRun, InstallCm, InstallCtx, InstallPaths, JobRunner,
+    LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
+};
+use gamelib_steaminstall::update::UpdateSettings;
+use serde_json::{json, Value};
+
+static SERIAL: Mutex<()> = Mutex::new(());
+
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn serial() -> MutexGuard<'static, ()> {
+    locked(&SERIAL)
+}
+
+/// Polls `cond` until it holds, failing the test after 10 s with `what`.
+fn wait_until(what: &str, cond: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !cond() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Latches
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Default)]
+struct LatchState {
+    armed: bool,
+    entered: bool,
+    open: bool,
+    cancelled: bool,
+}
+
+/// Holds the next pass through a port until the test opens it (or a job cancel wakes it).
+#[derive(Default)]
+struct Latch {
+    state: Mutex<LatchState>,
+    cv: Condvar,
+}
+
+impl Latch {
+    fn arm(&self) {
+        *locked(&self.state) = LatchState {
+            armed: true,
+            ..LatchState::default()
+        };
+    }
+
+    /// The port's side. Returns whether a cancel woke it.
+    fn pass(&self) -> bool {
+        let mut st = locked(&self.state);
+        if !st.armed {
+            return false;
+        }
+        st.armed = false;
+        st.entered = true;
+        self.cv.notify_all();
+        while !st.open && !st.cancelled {
+            st = self.cv.wait(st).unwrap_or_else(|e| e.into_inner());
+        }
+        st.cancelled
+    }
+
+    fn wait_entered(&self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut st = locked(&self.state);
+        while !st.entered {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "timed out waiting for the latch");
+            st = self
+                .cv
+                .wait_timeout(st, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+
+    fn open(&self) {
+        locked(&self.state).open = true;
+        self.cv.notify_all();
+    }
+
+    fn wake_cancelled(&self) {
+        locked(&self.state).cancelled = true;
+        self.cv.notify_all();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------------------------
+
+/// How the depot job takes a cancel.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JobCancel {
+    /// The job stops and reports cancelled.
+    Honour,
+    /// The job had already finished: the cancel finds nothing and the job reports completed.
+    TooLate,
+}
+
+struct World {
+    app: String,
+    depot: String,
+    home: tempfile::TempDir,
+    log: Mutex<Vec<String>>,
+    leases: AtomicU32,
+    job_cancel: JobCancel,
+    gate: Latch,
+    target: Latch,
+    job: Latch,
+    incomplete: Latch,
+}
+
+impl World {
+    fn new(app: u32, job_cancel: JobCancel) -> Arc<World> {
+        let home = tempfile::tempdir().expect("a temp home");
+        let world = World {
+            app: app.to_string(),
+            depot: (app + 1).to_string(),
+            home,
+            log: Mutex::new(Vec::new()),
+            leases: AtomicU32::new(0),
+            job_cancel,
+            gate: Latch::default(),
+            target: Latch::default(),
+            job: Latch::default(),
+            incomplete: Latch::default(),
+        };
+        let steamapps = world.steam_root().join("steamapps");
+        fs::create_dir_all(&steamapps).expect("steamapps");
+        let vdf = format!(
+            "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t\t\"apps\"\n\t\t{{\n\t\t}}\n\t}}\n}}\n",
+            world.steam_root().display()
+        );
+        fs::write(steamapps.join("libraryfolders.vdf"), vdf).expect("libraryfolders.vdf");
+        Arc::new(world)
+    }
+
+    fn root(&self) -> PathBuf {
+        #[cfg(unix)]
+        return fs::canonicalize(self.home.path()).expect("canonical home");
+        #[cfg(not(unix))]
+        return self.home.path().to_path_buf();
+    }
+
+    fn steam_root(&self) -> PathBuf {
+        self.root().join("Steam")
+    }
+
+    fn note(&self, line: impl Into<String>) {
+        locked(&self.log).push(line.into());
+    }
+
+    fn log(&self) -> Vec<String> {
+        locked(&self.log).clone()
+    }
+
+    fn count(&self, line: &str) -> usize {
+        self.log().iter().filter(|l| *l == line).count()
+    }
+
+    fn position(&self, line: &str) -> Option<usize> {
+        self.log().iter().position(|l| l == line)
+    }
+
+    fn appinfo(&self) -> Value {
+        json!({
+            "appinfo": {
+                "common": { "name": "Test Game" },
+                "config": { "installdir": "Test Game" },
+                "depots": {
+                    (self.depot.clone()): {
+                        "manifests": { "public": { "gid": "9000000000000000101", "size": 1010 } },
+                        "config": { "oslist": "macos" }
+                    },
+                    "branches": { "public": { "buildid": "9001" } }
+                }
+            },
+            "depotOrder": [self.depot.clone()]
+        })
+    }
+
+    fn ctx(self: &Arc<World>) -> InstallCtx {
+        let root = self.root();
+        InstallCtx {
+            cm: self.clone(),
+            owner: self.clone(),
+            poll: self.clone(),
+            safety: self.clone(),
+            jobs: self.clone(),
+            frontend: self.clone(),
+            opener: self.clone(),
+            helper: self.clone(),
+            acks: self.clone(),
+            sleeper: self.clone(),
+            clock: self.clone(),
+            paths: InstallPaths {
+                home: root.clone(),
+                user_data: root.join("GameLib"),
+                manifest_cache_dir: root.join("GameLib").join("depot-manifests"),
+                locales_dir: root.join("locales"),
+            },
+            catalog: Arc::new(Catalog::default()),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        }
+    }
+
+    fn settings(&self) -> UpdateSettings {
+        UpdateSettings {
+            default_steam_path: self.steam_root().to_string_lossy().into_owned(),
+            steam_bottle: None,
+        }
+    }
+
+    fn args(&self) -> InstallOpArgs {
+        serde_json::from_value(json!({
+            "appId": self.app,
+            "os": "macos",
+            "targetSteamappsDirOverride": null,
+            "pollerSource": null,
+            "installArgs": { "platformToInstall": "Mac" }
+        }))
+        .expect("install args")
+    }
+
+    /// Starts an install of this world's app on its own thread.
+    fn spawn_install(self: &Arc<World>, ctx: &InstallCtx) -> JoinHandle<Value> {
+        let ctx = ctx.clone();
+        let settings = self.settings();
+        let args = self.args();
+        std::thread::spawn(move || install(&ctx, &settings, &args))
+    }
+
+    /// The `steamlib_session_native` ops the owner saw, in order.
+    fn pushes(&self) -> Vec<String> {
+        self.log()
+            .iter()
+            .filter_map(|l| {
+                l.strip_prefix("steamlib_session_native:")
+                    .map(str::to_string)
+            })
+            .collect()
+    }
+
+    fn leases_released(&self) -> bool {
+        let log = self.log();
+        let acquired = log.iter().filter(|l| l.starts_with("acquire ")).count();
+        let released = log.iter().filter(|l| l.starts_with("release ")).count();
+        acquired == released
+    }
+}
+
+fn completed(job_id: &str, status: &str) -> Value {
+    json!({
+        "jobId": job_id,
+        "status": status,
+        "failures": [],
+        "allFilesVerified": status == "completed",
+        "allModesApplied": status == "completed",
+        "attemptedDepots": [],
+        "skippedDepots": [],
+        "acf": null,
+        "missing": null,
+        "files": null,
+        "stats": {
+            "bytesFetched": 0,
+            "chunksFetched": 0,
+            "containers": { "vz": 0, "vsza": 0, "pk": 0 },
+            "machoExecApplied": 0,
+            "shebangExecApplied": 0,
+            "pathCollisions": 0,
+            "elapsedMs": 1
+        }
+    })
+}
+
+impl InstallCm for World {
+    fn acquire(&self, _reason: &str, _app_name: Option<&str>) -> Acquired {
+        let lease_id = self.leases.fetch_add(1, Ordering::SeqCst) + 1;
+        self.note(format!("acquire {lease_id}"));
+        Acquired::Granted {
+            lease_id,
+            steam_id: "76561197960265729".to_string(),
+            licenses: Some(json!([{ "package_id": 1000 }])),
+        }
+    }
+    fn acquire_open(&self, _reason: &str) -> Option<u32> {
+        None
+    }
+    fn release(&self, lease_id: u32) {
+        self.note(format!("release {lease_id}"));
+    }
+    fn licenses(&self, _lease_id: u32) -> Result<Value, String> {
+        Ok(json!([]))
+    }
+    fn product_info(
+        &self,
+        _lease_id: u32,
+        apps: Vec<u32>,
+        _packages: Vec<u32>,
+        _incl_tokens: bool,
+        _timeout: Option<Duration>,
+    ) -> Result<Value, String> {
+        let app: u32 = self.app.parse().unwrap_or(0);
+        let depot: u32 = self.depot.parse().unwrap_or(0);
+        if apps.is_empty() {
+            return Ok(json!({ "ok": true, "result": {
+                "apps": {},
+                "packages": { "1000": { "packageinfo": { "appids": [app], "depotids": [depot] } } },
+                "unknownApps": [], "unknownPackages": []
+            }}));
+        }
+        Ok(json!({ "ok": true, "result": {
+            "apps": { (self.app.clone()): self.appinfo() },
+            "packages": {}, "unknownApps": [], "unknownPackages": []
+        }}))
+    }
+    fn depot_key(&self, _lease_id: u32, _app_id: u32, _depot_id: u32) -> Result<Value, String> {
+        Ok(json!({ "ok": true, "result": {
+            "eresult": 1,
+            "keyHex": "fa4e000000000000000000000000000000000000000000000000000000000065"
+        }}))
+    }
+    fn manifest_request_code(
+        &self,
+        _lease_id: u32,
+        _app_id: u32,
+        _depot_id: u32,
+        _manifest_id: String,
+        _branch: String,
+    ) -> Result<Value, String> {
+        Ok(json!({ "ok": true, "result": { "requestCode": "0" } }))
+    }
+    fn content_servers(&self, _lease_id: u32, _app_id: Option<u32>) -> Result<Value, String> {
+        Ok(json!({ "ok": true, "result": [
+            { "Host": "cdn.test.invalid", "type": "CDN", "https_support": "mandatory", "weightedload": 1 }
+        ]}))
+    }
+    fn anon_product_info(
+        &self,
+        _apps: Vec<u32>,
+        _packages: Vec<u32>,
+        _incl_tokens: bool,
+        _timeout: Option<Duration>,
+    ) -> Result<Value, String> {
+        self.note("target");
+        self.target.pass();
+        Ok(
+            json!({ "ok": true, "result": { "apps": { (self.app.clone()): {
+                "appinfo": { "config": { "installdir": "Test Game" } }
+            }}}}),
+        )
+    }
+    fn ensure_client_ready(&self, _app_id: &str) -> Value {
+        self.note("gate");
+        self.gate.pass();
+        json!({ "ready": true })
+    }
+    fn persisted_steam_id64(&self) -> Option<String> {
+        None
+    }
+}
+
+impl LibOwner for World {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        let word = args["op"].as_str().unwrap_or_default().to_string();
+        self.note(format!("{op}:{word}"));
+        if op == "steamlib_resume" && word == "markIncomplete" {
+            self.incomplete.pass();
+        }
+        Ok(json!({}))
+    }
+    fn entry(&self, _app_id: &str) -> Option<Value> {
+        None
+    }
+}
+
+impl PollOps for World {
+    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        self.note(op);
+        Ok(Value::Null)
+    }
+}
+
+impl SafetyOps for World {
+    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        self.note(op);
+        Ok(Value::Null)
+    }
+}
+
+impl JobRunner for World {
+    fn run(&self, op: &str, request: &Value, _host: Arc<dyn JobHost>) -> Result<Value, String> {
+        self.note(op);
+        let job_id = request["jobId"].as_str().unwrap_or_default();
+        let cancelled = self.job.pass();
+        Ok(completed(
+            job_id,
+            if cancelled { "cancelled" } else { "completed" },
+        ))
+    }
+    fn cancel(&self, _job_id: &str) -> bool {
+        match self.job_cancel {
+            JobCancel::Honour => {
+                self.note("depot_job_cancel");
+                self.job.wake_cancelled();
+                true
+            }
+            JobCancel::TooLate => {
+                self.note("depot_job_cancel:too-late");
+                false
+            }
+        }
+    }
+}
+
+impl Frontend for World {
+    fn emit(&self, _channel: &str, _payload: Value) {}
+    fn bus(&self, _event: &str, _payload: Value) {}
+}
+
+impl Opener for World {
+    fn open(&self, url: &str) -> Result<(), String> {
+        self.note(format!("open {url}"));
+        Ok(())
+    }
+}
+
+impl HelperRun for World {
+    fn run(&self, _argv: Vec<String>, _timeout: Duration) -> HelperOutput {
+        HelperOutput::default()
+    }
+}
+
+impl PromptAcks for World {
+    fn get(&self, _app_id: &str) -> Option<String> {
+        None
+    }
+    fn set(&self, _app_id: &str, _target_build: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl Sleeper for World {
+    fn sleep(&self, _duration: Duration) {}
+}
+
+impl Clock for World {
+    fn now_ms(&self) -> u64 {
+        1_795_521_600_000
+    }
+}
+
+fn status_of(answer: &Value) -> &str {
+    answer["result"]["status"].as_str().unwrap_or_default()
+}
+
+fn manifest_path(world: &World) -> String {
+    Path::new(&world.steam_root())
+        .join("steamapps")
+        .join(format!("appmanifest_{}.acf", world.app))
+        .to_string_lossy()
+        .into_owned()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The cases
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_second_install_during_a_live_run_joins_it_and_one_job_runs() {
+    let _serial = serial();
+    let world = World::new(9101, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.job.arm();
+    let first = world.spawn_install(&ctx);
+    world.job.wait_entered();
+    let second = world.spawn_install(&ctx);
+    wait_until("the second install to join", || {
+        run_info(&world.app).is_some_and(|i| i.joiners == 1)
+    });
+    world.job.open();
+    let a = first.join().expect("first install");
+    let b = second.join().expect("second install");
+    assert_eq!(a, b, "both callers answer the one run");
+    assert_eq!(status_of(&a), "done");
+    assert_eq!(a["handoff"]["manifestPath"], json!(manifest_path(&world)));
+    assert_eq!(world.count("depot_job_run"), 1);
+    assert_eq!(world.count("gate"), 1);
+    assert_eq!(world.pushes(), ["begin", "end"]);
+    assert!(run_info(&world.app).is_none());
+    assert!(world.leases_released());
+}
+
+#[test]
+fn an_install_during_a_teardown_waits_for_it_then_starts_fresh() {
+    let _serial = serial();
+    let world = World::new(9111, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.job.arm();
+    world.incomplete.arm();
+    let first = world.spawn_install(&ctx);
+    world.job.wait_entered();
+    assert!(cancel(&world.app));
+    // The first run is parked writing its incomplete breadcrumb: still tearing down.
+    world.incomplete.wait_entered();
+    let second = world.spawn_install(&ctx);
+    wait_until("the second install to wait out the teardown", || {
+        run_info(&world.app).is_some_and(|i| i.aborted && i.waiting == 1)
+    });
+    assert_eq!(
+        world.count("gate"),
+        1,
+        "nothing of the second run before the teardown ends"
+    );
+    world.incomplete.open();
+    let a = first.join().expect("first install");
+    let b = second.join().expect("second install");
+    assert_eq!(status_of(&a), "abort");
+    assert_eq!(status_of(&b), "done");
+    assert_eq!(world.count("depot_job_run"), 2);
+    assert_eq!(world.pushes(), ["begin", "aborted", "end", "begin", "end"]);
+    let first_end = world
+        .position("steamlib_session_native:end")
+        .expect("an end");
+    let second_gate = world
+        .log()
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| *l == "gate")
+        .nth(1)
+        .map(|(i, _)| i)
+        .expect("a second gate");
+    assert!(
+        first_end < second_gate,
+        "the runs never overlap: {:?}",
+        world.log()
+    );
+    assert!(world.leases_released());
+}
+
+#[test]
+fn a_cancel_during_the_client_gate_starts_no_job() {
+    let _serial = serial();
+    let world = World::new(9121, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.gate.arm();
+    let run = world.spawn_install(&ctx);
+    world.gate.wait_entered();
+    assert!(cancel(&world.app));
+    world.gate.open();
+    let answer = run.join().expect("install");
+    assert_eq!(status_of(&answer), "abort");
+    assert_eq!(world.count("depot_job_run"), 0);
+    assert_eq!(world.position("steamlib_resume:markStarted"), None);
+    assert_eq!(
+        world
+            .log()
+            .iter()
+            .filter(|l| l.starts_with("acquire "))
+            .count(),
+        0
+    );
+    // The owner sees begin before aborted although the cancel landed first.
+    assert_eq!(world.pushes(), ["begin", "aborted", "end"]);
+    assert!(run_info(&world.app).is_none());
+}
+
+#[test]
+fn a_cancel_during_the_target_resolve_starts_no_job_and_releases_the_lease() {
+    let _serial = serial();
+    let world = World::new(9131, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.target.arm();
+    let run = world.spawn_install(&ctx);
+    world.target.wait_entered();
+    assert!(cancel(&world.app));
+    world.target.open();
+    let answer = run.join().expect("install");
+    assert_eq!(status_of(&answer), "abort");
+    assert_eq!(world.count("depot_job_run"), 0);
+    assert_eq!(world.position("steamlib_resume:markStarted"), None);
+    assert_eq!(world.pushes(), ["begin", "aborted", "end"]);
+    assert!(world.leases_released(), "{:?}", world.log());
+}
+
+#[test]
+fn a_cancel_raced_against_a_finished_job_reports_cancelled() {
+    let _serial = serial();
+    let world = World::new(9141, JobCancel::TooLate);
+    let ctx = world.ctx();
+    world.job.arm();
+    let run = world.spawn_install(&ctx);
+    world.job.wait_entered();
+    assert!(cancel(&world.app));
+    // The job finishes anyway: the cancel found nothing to stop.
+    world.job.open();
+    let answer = run.join().expect("install");
+    assert_eq!(status_of(&answer), "abort");
+    assert_eq!(world.count("depot_job_cancel:too-late"), 1);
+    assert_eq!(world.count("steamlib_resume:markIncomplete"), 1);
+    assert_eq!(world.count("steamlib_resume:clear"), 0);
+    assert!(answer.get("handoff").is_none());
+    assert!(world.leases_released());
+}
+
+#[test]
+fn a_shutdown_mid_job_cancels_it_writes_incomplete_and_releases_the_registrant() {
+    let _serial = serial();
+    let world = World::new(9151, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.job.arm();
+    let run = world.spawn_install(&ctx);
+    world.job.wait_entered();
+    // The exit drain: cancels the token, then waits for every registrant.
+    let held = ctx.shutdown.drain(Duration::from_secs(5));
+    assert!(held.is_empty(), "still held at the deadline: {held:?}");
+    // The registrant is dropped only after the breadcrumb write (WR-05: no durable step cut).
+    assert_eq!(world.count("depot_job_cancel"), 1);
+    assert_eq!(world.count("steamlib_resume:markIncomplete"), 1);
+    let answer = run.join().expect("install");
+    assert_eq!(status_of(&answer), "abort");
+    assert!(world.leases_released());
+    assert!(run_info(&world.app).is_none());
+}
+
+#[test]
+fn cancel_all_cancels_every_live_run_and_a_cancel_with_no_run_is_false() {
+    let _serial = serial();
+    assert!(!cancel("9169"));
+    assert_eq!(cancel_all(), 0);
+    let one = World::new(9161, JobCancel::Honour);
+    let two = World::new(9163, JobCancel::Honour);
+    let (ctx_one, ctx_two) = (one.ctx(), two.ctx());
+    one.job.arm();
+    two.job.arm();
+    let a = one.spawn_install(&ctx_one);
+    let b = two.spawn_install(&ctx_two);
+    one.job.wait_entered();
+    two.job.wait_entered();
+    assert_eq!(cancel_all(), 2);
+    assert_eq!(status_of(&a.join().expect("first")), "abort");
+    assert_eq!(status_of(&b.join().expect("second")), "abort");
+    assert_eq!(one.count("steamlib_resume:markIncomplete"), 1);
+    assert_eq!(two.count("steamlib_resume:markIncomplete"), 1);
+    assert!(!cancel(&one.app), "an ended run is not cancelled again");
+}
