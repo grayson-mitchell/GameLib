@@ -227,7 +227,9 @@ const boot = () =>
         }
       }),
       launcher: createTestServices().launcher
-    }
+    },
+    // 90.1-25: the queue asks Rust whether a Steam install head is already installed; here it never is.
+    rustAnswers: { steaminstall_queue_head_installed: () => false }
   })
 
 /** Waits a couple of microtask/macrotask turns for async invoke handlers to resolve. */
