@@ -1,0 +1,3 @@
+{
+	"write_sites--poll-uninstall-native-no-entry": "Quick 261203-qap (todo steam-confirmed-uninstall-with-no-library-entry-announces-uninstalled-with-an-empty-title). The TS pollUninstallOnce sent gameStatusUpdate done and the notify.uninstalled toast, titled with an empty string, for an app the library does not hold. The owner sends the status alone: every root was confirmed absent and there is no entry to name or flip, a case that arises only from a race with a Refresh. The replay expects the recorded events minus their one notification:show, and asserts that the recording held exactly that one, so the delta is not vacuous. The entry and the file bytes are the recorded ones. The case is never re-recorded: the oracle was retired in 89-19."
+}

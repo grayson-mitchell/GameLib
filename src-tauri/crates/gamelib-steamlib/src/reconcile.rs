@@ -860,6 +860,18 @@ impl Owner {
                     |entry| write_installed(entry, install_object(&fields, host)),
                 )
             }
+            (None, None) => {
+                // Quick 261203-qap, todo (b): every root confirmed absent and no entry. The status still goes
+                // out through the same effect queue, so no spinner hangs, but no toast: there is no entry to
+                // name. The edit applies to nothing, so nothing is written or fabricated; `write_cleared` keeps
+                // the full-uninstall edit should a Refresh race an entry in between.
+                self.edit_existing(
+                    app_id,
+                    PersistClass::Coalesced,
+                    vec![status_effect(app_id, "done")],
+                    write_cleared,
+                )
+            }
             _ => {
                 // No survivor, or no entry to keep installed: the completion toast of a full uninstall.
                 let note = notice(&title, "notify.uninstalled", "Game Uninstalled", Map::new());
