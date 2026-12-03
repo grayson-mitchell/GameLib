@@ -1,1 +1,479 @@
-//! Update. Filled by 90.1-14; declared by 90.1-02 so no later plan edits `lib.rs`.
+//! Update detection I/O (90.1-14, SC1): the Rust port of `steam/updateDetection.ts`.
+//!
+//! What moved here is the I/O of a detection pass: which installs to check (a bridge install lives in
+//! its bridge bottle's `steamapps`, found by [`find_bridge_install_bottle`]; a Steam-registered one is
+//! read from the native roots), the ACF reads through the poll crate, the Steam-not-running probe, and
+//! one batched anonymous PICS read bounded by the refresh or pre-launch timeout. The decision and the
+//! per-boot cache stay the 89 owner's (`gamelib-steamlib` `updates.rs`, D-17): the pass asks the owner
+//! which apps need PICS (`steamlib_update_needs_pics`), then sends it one observation per app
+//! (`steamlib_update_observe`) and answers the states it returns. Every library write goes through
+//! [`LibOwner::op`]; nothing here writes a store.
+//!
+//! A PICS failure never turns a known state into `stale` or `current`: the owner decides that from the
+//! `pics` outcome it is sent (`answer`, `timeout`, `failed` or `notAsked`).
+//!
+//! [`LibOwner::op`]: crate::ports::LibOwner::op
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use crate::bridge_facts::{
+    bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle,
+};
+use crate::ports::{InstallCtx, TIMEOUT};
+use crate::select::js;
+
+/// How long an answered PICS build is reused before the owner asks again (the owner applies it; kept
+/// here beside the other two so the three TS constants live together).
+pub const STEAM_UPDATE_PICS_TTL_MS: u64 = 600_000;
+/// The bound on a refresh pass's anonymous connect and PICS read together.
+pub const STEAM_UPDATE_REFRESH_TIMEOUT_MS: u64 = 20_000;
+/// The bound on the pre-launch pass, so Play never waits long on the network.
+pub const STEAM_UPDATE_PRELAUNCH_TIMEOUT_MS: u64 = 3_000;
+
+/// The Steam-process probe's bound (`steamClientProcess.ts` `PROBE_TIMEOUT_MS`).
+const PROBE_TIMEOUT_MS: u64 = 5_000;
+
+/// The candidate fields an observation carries, in the TS `observationOf` order.
+const CANDIDATE_FIELDS: [&str; 8] = [
+    "steamappsDir",
+    "buildid",
+    "targetBuildId",
+    "stateFlags",
+    "bytesToDownload",
+    "bytesDownloaded",
+    "scheduledAutoUpdate",
+    "betaKey",
+];
+
+/// The settings facts a pass reads, which the shell holds (the TS `config.getSettings()` and
+/// `steamBottle.getSteamBottleSettings()`). Not part of any TS caller's arguments.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UpdateSettings {
+    /// `defaultSteamPath`: the native Steam root (its `'` characters are dropped, as `nativeSteamRoot`
+    /// did).
+    pub default_steam_path: String,
+    /// The Steam bottle's `wineCrossoverBottle`, `None` when it cannot be resolved (the poll roots then
+    /// carry `null` for it, as `resolveOrNull` did).
+    pub steam_bottle: Option<String>,
+}
+
+/// The TS `detectSteamUpdates` options.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DetectArgs {
+    /// Only these apps (still in library order); `None` is every installed app.
+    #[serde(default)]
+    pub app_ids: Option<Vec<String>>,
+    /// Ask PICS even inside the TTL.
+    #[serde(default)]
+    pub force: bool,
+    /// The PICS bound; `None` is [`STEAM_UPDATE_REFRESH_TIMEOUT_MS`].
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+/// Where an install lives, which decides how it is checked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Bridge,
+    Registered,
+}
+
+impl Kind {
+    fn word(self) -> &'static str {
+        match self {
+            Kind::Bridge => "bridge",
+            Kind::Registered => "registered",
+        }
+    }
+}
+
+/// One install a pass checks (the TS `Candidate`).
+struct Candidate {
+    app_id: String,
+    kind: Kind,
+    fields: Map<String, Value>,
+}
+
+/// How the one batched PICS read went.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pics {
+    /// Each needed app's `depots.branches`, `None` where the answer held no such entry.
+    Answer(Vec<(String, Option<Value>)>),
+    Timeout,
+    Failed,
+}
+
+/// The ACF source a poll read names (`AcfSource`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AcfSource {
+    Native,
+    Bridge,
+}
+
+impl AcfSource {
+    fn word(self) -> &'static str {
+        match self {
+            AcfSource::Native => "native",
+            AcfSource::Bridge => "bridge",
+        }
+    }
+}
+
+/// `resolveBridgeBottleName`: the bottle an existing bridge install lives in, else the per-game name a
+/// new one would take. `None` for a non-numeric app id.
+fn bridge_bottle_name(home: &Path, app_id: &str) -> Option<String> {
+    find_bridge_install_bottle(home, app_id).or_else(|| bridge_bottle_name_for(app_id))
+}
+
+fn path_text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// `pollRootsFor`: the roots a poll read is given. The roots the source does not need are best effort
+/// (`null` when this host has none).
+fn poll_roots(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Value {
+    let home = ctx.paths.home.as_path();
+    let bottle = settings
+        .steam_bottle
+        .as_deref()
+        .map(|name| path_text(&bottle_steamapps_dir(home, name)));
+    let bridge =
+        bridge_bottle_name(home, app_id).map(|name| path_text(&bottle_steamapps_dir(home, &name)));
+    json!({
+        "steamRoot": settings.default_steam_path.replace('\'', ""),
+        "bottleSteamappsRoot": bottle,
+        "bridgeSteamappsRoot": bridge,
+    })
+}
+
+/// `fromRust`: the Rust reply with a `null` `targetBuildId` dropped and a falsy `betaKey` dropped (the
+/// TS optional fields). `None` for a `null` reply, a non-object or a failed read.
+fn acf_fields(reply: Result<Value, String>) -> Option<Map<String, Value>> {
+    let mut fields = match reply {
+        Ok(Value::Object(fields)) => fields,
+        _ => return None,
+    };
+    if fields.get("targetBuildId").is_some_and(Value::is_null) {
+        fields.remove("targetBuildId");
+    }
+    if !js::truthy(fields.get("betaKey")) {
+        fields.remove("betaKey");
+    }
+    Some(fields)
+}
+
+/// `readAcfUpdateState`: one app's ACF update fields from the roots `source` names. `None` for a
+/// non-numeric app id (no read is made), an absent or corrupt manifest, or a failed read.
+pub fn read_acf_update_state(
+    ctx: &InstallCtx,
+    settings: &UpdateSettings,
+    app_id: &str,
+    source: AcfSource,
+) -> Option<Map<String, Value>> {
+    if !js::is_digits(app_id) {
+        return None;
+    }
+    let args = json!({
+        "roots": poll_roots(ctx, settings, app_id),
+        "appId": app_id,
+        "source": source.word(),
+    });
+    acf_fields(ctx.poll.op("steampoll_acf_read_update", args))
+}
+
+/// `readAcfUpdateFieldsFromDir`: one `steamapps` dir's manifest for `app_id`.
+fn read_acf_update_from_dir(
+    ctx: &InstallCtx,
+    steamapps_dir: &str,
+    app_id: &str,
+) -> Option<Map<String, Value>> {
+    if !js::is_digits(app_id) {
+        return None;
+    }
+    acf_fields(ctx.poll.op(
+        "steampoll_acf_read_update_from_dir",
+        json!({ "steamappsDir": steamapps_dir, "appId": app_id }),
+    ))
+}
+
+/// `classify`: a bridge install when a bridge bottle holds the app's manifest, else a registered one
+/// when a native root does. `None` when neither manifest can be read now.
+fn classify(ctx: &InstallCtx, settings: &UpdateSettings, app_id: &str) -> Option<Candidate> {
+    let home = ctx.paths.home.as_path();
+    if let Some(bottle) = find_bridge_install_bottle(home, app_id) {
+        let dir = path_text(&bottle_steamapps_dir(home, &bottle));
+        // Present at find time; unreadable now is left out of the pass, as the TS did.
+        let fields = read_acf_update_from_dir(ctx, &dir, app_id)?;
+        return Some(Candidate {
+            app_id: app_id.to_string(),
+            kind: Kind::Bridge,
+            fields,
+        });
+    }
+    let fields = read_acf_update_state(ctx, settings, app_id, AcfSource::Native)?;
+    Some(Candidate {
+        app_id: app_id.to_string(),
+        kind: Kind::Registered,
+        fields,
+    })
+}
+
+/// `listSteamClientPids` through the shell's [`HelperRun`] (which spawns through `gamelib-proc` and
+/// reads only the process table, as the `ps` probe in `delete.rs` does). `None` is "unknown": the probe
+/// could not run or answered something unusable, which a caller never reads as "not running".
+///
+/// On Windows the probe names `C:\Windows\System32\tasklist.exe`: the crate reads no environment, so
+/// the TS `SystemRoot` override is not applied (its own fallback is this path).
+///
+/// [`HelperRun`]: crate::ports::HelperRun
+pub fn list_steam_client_pids(ctx: &InstallCtx) -> Option<Vec<u32>> {
+    use gamelib_steampoll::steam_process::{parse_pgrep_pids, parse_tasklist_steam_pids};
+    let timeout = Duration::from_millis(PROBE_TIMEOUT_MS);
+    if ctx.platform == "win32" {
+        let argv = [
+            r"C:\Windows\System32\tasklist.exe",
+            "/FI",
+            "IMAGENAME eq steam.exe",
+            "/FO",
+            "CSV",
+            "/NH",
+        ];
+        let out = ctx.helper.run(argv.map(str::to_string).to_vec(), timeout);
+        // tasklist exits 0 whether or not anything matched.
+        return (out.code == Some(0)).then(|| parse_tasklist_steam_pids(&out.stdout));
+    }
+    let argv = if ctx.platform == "darwin" {
+        ["/usr/bin/pgrep", "-x", "steam_osx"]
+    } else {
+        ["pgrep", "-x", "steam"]
+    };
+    let out = ctx.helper.run(argv.map(str::to_string).to_vec(), timeout);
+    // pgrep: 0 = matched, 1 = nothing matched, anything else (or no exit) = unknown.
+    match out.code {
+        Some(1) => Some(Vec::new()),
+        Some(0) => Some(parse_pgrep_pids(&out.stdout)),
+        _ => None,
+    }
+}
+
+/// What one pass carries into every observation.
+struct Pass {
+    now_ms: u64,
+    steam_not_running: bool,
+    force: bool,
+}
+
+/// `observationOf`: the owner's `UpdateObservation` for one candidate with `pics` as its outcome.
+fn observation(c: &Candidate, pass: &Pass, pics: Value) -> Value {
+    let candidate: Map<String, Value> = CANDIDATE_FIELDS
+        .iter()
+        .filter_map(|key| Some((key.to_string(), c.fields.get(*key)?.clone())))
+        .collect();
+    json!({
+        "appId": c.app_id,
+        "kind": c.kind.word(),
+        "candidate": candidate,
+        "pics": pics,
+        "steamNotRunning": pass.steam_not_running,
+        "force": pass.force,
+        "nowMs": pass.now_ms,
+    })
+}
+
+/// A Steam app id as the owner's replies spell it (`/^\d{1,10}$/`).
+fn is_numeric_app_id(s: &str) -> bool {
+    js::is_digits(s) && s.len() <= 10
+}
+
+/// The owner's `{ rev, appId, state }` reply, strict like the TS `updateReply` schema: exactly those
+/// three keys, `rev` a non-negative integer, `appId` numeric and `state` an object or `null`. `Some` is
+/// the state (`Value::Null` when the owner holds none); `None` is a reply that does not match.
+fn update_reply_state(reply: &Value) -> Option<Value> {
+    let obj = reply.as_object()?;
+    if obj.len() != 3 {
+        return None;
+    }
+    obj.get("rev")?.as_u64()?;
+    if !is_numeric_app_id(obj.get("appId")?.as_str()?) {
+        return None;
+    }
+    match obj.get("state")? {
+        state @ (Value::Object(_) | Value::Null) => Some(state.clone()),
+        _ => None,
+    }
+}
+
+/// `steamlibUpdateNeedsPics`: whether the batched read must name this app. A reply that is not
+/// exactly `{ needsPics: boolean }` is taken as "ask", the safe side; an `Err` ends the pass.
+fn needs_pics(ctx: &InstallCtx, obs: Value) -> Result<bool, String> {
+    let reply = ctx.owner.op("steamlib_update_needs_pics", obs)?;
+    Ok(match reply.as_object() {
+        Some(obj) if obj.len() == 1 => obj
+            .get("needsPics")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+        _ => true,
+    })
+}
+
+/// The one batched anonymous PICS read for `ids`, bounded by `timeout_ms` (connect and read
+/// together). `{ ok: false }`, a missing result and any other refusal are `failed`.
+fn read_pics(ctx: &InstallCtx, needed: &[&Candidate], timeout_ms: u64) -> Pics {
+    let ids: Vec<u32> = needed
+        .iter()
+        .filter_map(|c| c.app_id.parse::<u32>().ok())
+        .collect();
+    let reply = ctx.cm.anon_product_info(
+        ids,
+        Vec::new(),
+        true,
+        Some(Duration::from_millis(timeout_ms)),
+    );
+    match reply {
+        Err(reason) if reason == TIMEOUT => Pics::Timeout,
+        Err(_) => Pics::Failed,
+        Ok(reply) if reply.get("ok") == Some(&Value::Bool(true)) => {
+            let result = reply.get("result");
+            if !js::truthy(result) {
+                return Pics::Failed;
+            }
+            let apps = js::prop(result, "apps");
+            Pics::Answer(
+                needed
+                    .iter()
+                    .map(|c| {
+                        let appinfo = js::prop(js::prop(apps, &c.app_id), "appinfo");
+                        let branches = js::prop(js::prop(appinfo, "depots"), "branches");
+                        (c.app_id.clone(), branches.cloned())
+                    })
+                    .collect(),
+            )
+        }
+        Ok(_) => Pics::Failed,
+    }
+}
+
+/// The `pics` member of one app's observation after the batched read.
+fn pics_outcome(c: &Candidate, asked: bool, pics: Option<&Pics>) -> Value {
+    match (asked, pics) {
+        (true, Some(Pics::Answer(builds))) => {
+            let mut out = json!({ "outcome": "answer" });
+            if let Some((_, Some(branches))) = builds.iter().find(|(id, _)| *id == c.app_id) {
+                out["branches"] = branches.clone();
+            }
+            out
+        }
+        (true, Some(Pics::Timeout)) => json!({ "outcome": "timeout" }),
+        (true, Some(Pics::Failed)) => json!({ "outcome": "failed" }),
+        _ => json!({ "outcome": "notAsked" }),
+    }
+}
+
+/// `detectSteamUpdates`: one detection pass over the installed library (or `args.app_ids` of it), in
+/// library order. Answers the states the owner returned, as a JSON array: an app whose ACF cannot be
+/// read, or whose owner reply does not match, is left out. Any owner refusal ends the pass with the
+/// states answered so far, as the TS `catch` did.
+pub fn detect_updates(ctx: &InstallCtx, settings: &UpdateSettings, args: &DetectArgs) -> Value {
+    let mut results: Vec<Value> = Vec::new();
+    let outcome = run_pass(ctx, settings, args, &mut results);
+    let count = |state: &str| {
+        results
+            .iter()
+            .filter(|r| r.get("state").and_then(Value::as_str) == Some(state))
+            .count()
+    };
+    log::info!(
+        "Steam: update check apps={} stale={} unknown={} pics={outcome}",
+        results.len(),
+        count("stale"),
+        count("unknown")
+    );
+    Value::Array(results)
+}
+
+/// The body of [`detect_updates`]; answers the PICS outcome word the log line names.
+fn run_pass(
+    ctx: &InstallCtx,
+    settings: &UpdateSettings,
+    args: &DetectArgs,
+    results: &mut Vec<Value>,
+) -> &'static str {
+    let mut candidates = Vec::new();
+    for app_id in ctx.owner.app_ids() {
+        if args.app_ids.as_ref().is_some_and(|w| !w.contains(&app_id)) {
+            continue;
+        }
+        let installed = ctx
+            .owner
+            .entry(&app_id)
+            .is_some_and(|e| js::truthy(e.get("is_installed")));
+        if !installed {
+            continue;
+        }
+        if let Some(c) = classify(ctx, settings, &app_id) {
+            candidates.push(c);
+        }
+    }
+
+    let now_ms = ctx.clock.now_ms();
+    // Registered installs are asked about PICS only when Steam is definitely not running, so the probe
+    // runs only when there is one; a failed probe (`None`) counts as running.
+    let steam_pids = candidates
+        .iter()
+        .any(|c| c.kind == Kind::Registered)
+        .then(|| list_steam_client_pids(ctx))
+        .flatten();
+    let pass = Pass {
+        now_ms,
+        steam_not_running: steam_pids.is_some_and(|p| p.is_empty()),
+        force: args.force,
+    };
+
+    // The owner holds the cache, so it says which candidates the one batched call has to name.
+    let mut asked = Vec::with_capacity(candidates.len());
+    for c in &candidates {
+        match needs_pics(ctx, observation(c, &pass, json!({ "outcome": "notAsked" }))) {
+            Ok(ask) => asked.push(ask),
+            Err(_) => return "failed",
+        }
+    }
+    let needed: Vec<&Candidate> = candidates
+        .iter()
+        .zip(&asked)
+        .filter_map(|(c, ask)| ask.then_some(c))
+        .collect();
+    let pics = (!needed.is_empty()).then(|| {
+        read_pics(
+            ctx,
+            &needed,
+            args.timeout_ms.unwrap_or(STEAM_UPDATE_REFRESH_TIMEOUT_MS),
+        )
+    });
+    let outcome = match &pics {
+        None | Some(Pics::Answer(_)) => "ok",
+        Some(Pics::Timeout) => "timeout",
+        Some(Pics::Failed) => "failed",
+    };
+
+    // One observation per app, in turn: an app's decision starts from what its own last one left.
+    for (c, ask) in candidates.iter().zip(&asked) {
+        let obs = observation(c, &pass, pics_outcome(c, *ask, pics.as_ref()));
+        let reply = match ctx.owner.op("steamlib_update_observe", obs) {
+            Ok(reply) => reply,
+            Err(_) => break,
+        };
+        match update_reply_state(&reply) {
+            Some(Value::Null) => {}
+            Some(state) => results.push(state),
+            None => log::warn!(
+                "steam library shim: steamlib_update_observe answered a reply that is not {{ rev, appId, state }}"
+            ),
+        }
+    }
+    outcome
+}

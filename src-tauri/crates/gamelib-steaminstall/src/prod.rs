@@ -196,6 +196,23 @@ impl LibOwner for SteamlibOwner {
             .find(|game| game.get("app_name").and_then(Value::as_str) == Some(app_id))
             .cloned()
     }
+
+    fn app_ids(&self) -> Vec<String> {
+        let Ok(snapshot) = gamelib_steamlib::dispatch::dispatch("steamlib_snapshot", &[]) else {
+            return Vec::new();
+        };
+        snapshot
+            .get("games")
+            .and_then(Value::as_array)
+            .map(|games| {
+                games
+                    .iter()
+                    .filter_map(|game| game.get("app_name").and_then(Value::as_str))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 /// [`PollOps`] over the steampoll op dispatcher the shell's poll arms call.

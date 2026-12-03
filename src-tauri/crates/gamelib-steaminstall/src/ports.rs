@@ -99,6 +99,13 @@ pub trait LibOwner: Send + Sync + 'static {
     fn op(&self, op: &str, args: Value) -> Result<Value, String>;
     /// The library entry for `app_id`, or `None`. Seeded from `seed.library` in tests.
     fn entry(&self, app_id: &str) -> Option<Value>;
+    /// Every library entry's app id, in the owner's order: the TS mirror's iteration, which a full
+    /// update-detection pass walks (90.1-14). Like [`LibOwner::entry`] a read, not a recorded
+    /// channel. The default answers none, so a port that does not override it reads as an empty
+    /// library; the production owner does.
+    fn app_ids(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The poll crate (`steampoll_*`).
