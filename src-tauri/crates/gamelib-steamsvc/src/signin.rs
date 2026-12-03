@@ -37,6 +37,11 @@
 //!   TypeScript, which left the state at `waiting`). A failed start whose reply names a flow (a credential start
 //!   with a status that is not usable, a QR start with a flow id and no challenge) also cancels that flow, by its
 //!   id, so it does not keep polling Steam until its own deadline (quick 261203-chx);
+//! - a start that succeeds after a newer start (of either kind) or a sign-out has moved the attempt number installs
+//!   no slot, cancels the flow its reply named, by id, and answers `error` ([`SignIn::install_if_newest`], quick
+//!   261203-nwv), so an attempt that is over cannot take the flow slot of the attempt the user is in. For two starts
+//!   of one kind this needs the CM too: it replaces only the flows that were live when a start began
+//!   (`gamelib-steamcm` `Flows::replace_live`), so the newer attempt's flow is still there;
 //! - a sign-out resets BOTH session states to `waiting` (quick 261203-chx; the recorded TypeScript reset the
 //!   credential state to `error`, so a credential poll before any start answered `error` for a flow nobody
 //!   started);
@@ -447,7 +452,8 @@ struct State {
     cred: SessionState,
     sign_out_count: u64,
     /// The number of the newest sign-in attempt; every start and every sign-out moves it, so a start that is
-    /// answered late can tell whether it is still the newest. It is not part of [`SignInView`].
+    /// answered late can tell whether it is still the newest. Read by [`SignIn::fail_attempt`] (a failed start) and
+    /// [`SignIn::install_if_newest`] (a start that succeeded). It is not part of [`SignInView`].
     attempt: u64,
 }
 
@@ -667,6 +673,23 @@ impl SignIn {
             Family::Qr => st.qr = failed,
             Family::Cred => st.cred = failed,
         }
+    }
+
+    /// Installs `slot` as the live flow only while `attempt` (the number [`SignIn::begin_attempt`] gave the start)
+    /// is still the newest, and answers whether it did. A newer start (of either kind) or a sign-out has moved the
+    /// number and owns the slot and the states now, so a start answered after it writes nothing: its caller cancels
+    /// the flow it brought, by id (quick 261203-nwv). It is a number and not the slot check of
+    /// [`SignIn::record_if_live`] because a start has no slot to compare, and the newer start may have none yet
+    /// either (it can itself still be in flight). The check and the write are ONE hold of the state lock, so a start
+    /// on another thread cannot land between them. It takes the lock itself: never call it while holding the state
+    /// guard (the lock is not reentrant).
+    fn install_if_newest(&self, attempt: u64, slot: Arc<Slot>) -> bool {
+        let mut st = self.st();
+        if st.attempt != attempt {
+            return false;
+        }
+        st.session = Some(slot);
+        true
     }
 
     /// Writes `next` into the family's state only while `slot` is still the live flow, and answers whether it
@@ -1120,7 +1143,16 @@ impl SignIn {
             self.fail_attempt(attempt, Family::Qr);
             return QrReply::bare(ReplyStatus::Error);
         };
-        self.st().session = Some(Slot::new(flow_id, Some(challenge_url.clone())));
+        let slot = Slot::new(flow_id.clone(), Some(challenge_url.clone()));
+        if !self.install_if_newest(attempt, slot) {
+            // A newer start or a sign-out took over while this one was in flight: its flow is nobody's, so cancel
+            // it by id and leave the state to the newer attempt (quick 261203-nwv).
+            log::info!(
+                "Steam QR login: start answered after a newer sign-in attempt or a sign-out; its flow was cancelled"
+            );
+            self.cancel_flow(flow_id);
+            return QrReply::bare(ReplyStatus::Error);
+        }
         QrReply {
             status: ReplyStatus::Done,
             username: None,
@@ -1267,8 +1299,16 @@ impl SignIn {
             self.fail_attempt(attempt, Family::Cred);
             return CredentialReply::bare(ReplyStatus::Error);
         };
-        let slot = Slot::new(flow_id, None);
-        self.st().session = Some(Arc::clone(&slot));
+        let slot = Slot::new(flow_id.clone(), None);
+        if !self.install_if_newest(attempt, Arc::clone(&slot)) {
+            // As in `start_qr`: a start answered after a newer attempt or a sign-out cancels its flow by id, and
+            // never reaches the guard answer or the settle wait (quick 261203-nwv).
+            log::info!(
+                "Steam credential login: start answered after a newer sign-in attempt or a sign-out; its flow was cancelled"
+            );
+            self.cancel_flow(flow_id);
+            return CredentialReply::bare(ReplyStatus::Error);
+        }
         let can_approve = reply["canApprove"].as_bool() == Some(true);
         if status == Some("guardRequired") {
             log::info!("Steam Guard required for credential login");
