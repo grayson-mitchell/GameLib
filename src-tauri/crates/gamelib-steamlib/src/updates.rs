@@ -975,7 +975,7 @@ mod tests {
     }
 
     #[test]
-    fn registered_with_steam_running_or_no_prior_is_current_from_the_acf() {
+    fn registered_with_steam_running_or_an_unresolved_branch_is_current_from_the_acf() {
         let mut running = obs(UpdateKind::Registered, fields("100"), PicsInput::NotAsked);
         running.steam_not_running = false;
         assert!(
@@ -987,18 +987,6 @@ mod tests {
         assert_eq!(d.state.target_build, None);
         assert_eq!(d.state.reason, None);
 
-        let no_prior = decide_now(
-            None,
-            None,
-            &obs(UpdateKind::Registered, fields("100"), PicsInput::Failed),
-        );
-        assert_eq!(
-            no_prior.state.state,
-            UpdateStateValue::Current,
-            "no prior to keep"
-        );
-        assert_eq!(no_prior.state.reason, None);
-
         let unresolved = decide_now(
             None,
             None,
@@ -1007,8 +995,31 @@ mod tests {
         assert_eq!(
             unresolved.state.state,
             UpdateStateValue::Current,
-            "the ACF alone says so"
+            "PICS answered and the branch was not readable: the ACF alone says so"
         );
+        assert_eq!(unresolved.state.reason, None);
+    }
+
+    #[test]
+    fn registered_with_no_prior_and_a_failed_pics_read_is_unknown_with_the_reason() {
+        for (input, reason) in [
+            (PicsInput::Failed, UpdateReason::PicsFailed),
+            (PicsInput::Timeout, UpdateReason::PicsTimeout),
+        ] {
+            let d = decide_now(
+                None,
+                None,
+                &obs(UpdateKind::Registered, fields("100"), input),
+            );
+            assert_eq!(
+                d.state.state,
+                UpdateStateValue::Unknown,
+                "a failed read never makes it current: {reason:?}"
+            );
+            assert_eq!(d.state.reason, Some(reason));
+            assert_eq!(d.state.target_build, None);
+            assert_eq!(d.pics_at, PicsAt::Keep);
+        }
     }
 
     #[test]
