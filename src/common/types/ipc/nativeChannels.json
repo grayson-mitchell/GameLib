@@ -2262,7 +2262,7 @@
           "maxLengthUnit": "utf16"
         }
       ],
-      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch', ready: boolean, error?: string }",
+      "returns": "{ status: 'ready' | 'needs-install' | 'needs-launch' | 'invalid-app-id', ready: boolean, error?: string }",
       "valid": [["570"]],
       "invalid": [[], [""], [570], ["570", "extra"]]
     },

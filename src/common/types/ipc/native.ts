@@ -317,8 +317,9 @@ export interface NativeAsync {
     status: 'started' | 'link-opened' | 'error'
     error?: string
   }>
+  // `invalid-app-id` is a non-numeric appId (quick 261204-vzf): it names no setup prompt; `error` carries the text.
   steamClientSetupRecheck: (appId: string) => Promise<{
-    status: 'ready' | 'needs-install' | 'needs-launch'
+    status: 'ready' | 'needs-install' | 'needs-launch' | 'invalid-app-id'
     ready: boolean
     error?: string
   }>
