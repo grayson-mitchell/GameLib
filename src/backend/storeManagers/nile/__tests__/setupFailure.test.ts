@@ -14,7 +14,8 @@ import type { SpawnAsync } from 'backend/spawnAsync'
 jest.unmock('i18next')
 
 import i18next from 'i18next'
-import setup, { askNileSetupRetry } from '../setup'
+import setup, { askNileSetupRetry, runNileWindowsPostInstall } from '../setup'
+import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { withdrawNileInstallAfterSetupFailure } from '../games'
 import { runPostInstallActionsWithRetry } from '../windowsPostInstall'
 
@@ -378,5 +379,73 @@ describe('261203-nwx setup() with nothing to run', () => {
 
     await expect(setup(deps, ID)).resolves.toEqual({ blockingFailures: 0 })
     expect(spawned).toBe(0)
+  })
+})
+
+describe('261205-cdu runNileWindowsPostInstall', () => {
+  /**
+   * One shared order: the watchdog pause (`awaiting:true|false`), each post-install launch and each
+   * question. Exit codes come from `scripted`, answers off their queue.
+   */
+  function build(codes: Record<string, number[]>, answers: number[]) {
+    const order: string[] = []
+    const appRuntime = createTestAppRuntime()
+    appRuntime.events.on(`installAwaitingUser-${ID}`, (awaiting: boolean) => {
+      order.push(`awaiting:${awaiting}`)
+    })
+    const inner = scripted(codes)
+    const spawnAsync = ((...args: Parameters<SpawnAsync>) => {
+      const result = inner.spawnAsync(...args)
+      order.push(`spawn ${inner.spawns[inner.spawns.length - 1]?.command}`)
+      return result
+    }) as SpawnAsync
+    const deps = {
+      appRuntime,
+      spawnAsync,
+      dialogs: {
+        showMessageBox: () => {
+          order.push('ask')
+          return Promise.resolve({ response: answers.shift() ?? 2 })
+        }
+      }
+    } as unknown as Parameters<typeof runNileWindowsPostInstall>[0]
+    return { deps, order, spawns: inner.spawns }
+  }
+
+  it('261205-cdu pauses the stall watchdog across every launch and question, ending after Try again', async () => {
+    const { deps, order } = build({ 'a.exe': [5, 0] }, [0])
+
+    await expect(
+      runNileWindowsPostInstall(deps, ID, 'Some Game', FOLDER, [A])
+    ).resolves.toEqual({ blockingFailures: 0 })
+
+    expect(order).toEqual([
+      'awaiting:true',
+      'spawn a.exe',
+      'ask',
+      'spawn a.exe',
+      'awaiting:false'
+    ])
+  })
+
+  it('261205-cdu ends the pause after a Cancel, reporting the blocking failure', async () => {
+    const { deps, order } = build({ 'a.exe': [5] }, [2])
+
+    await expect(
+      runNileWindowsPostInstall(deps, ID, 'Some Game', FOLDER, [A])
+    ).resolves.toEqual({ blockingFailures: 1 })
+
+    expect(order.slice(-2)).toEqual(['ask', 'awaiting:false'])
+  })
+
+  it('261205-cdu with nothing to run spawns and asks nothing, and the pause stays balanced', async () => {
+    const { deps, order, spawns } = build({}, [])
+
+    await expect(
+      runNileWindowsPostInstall(deps, ID, 'Some Game', FOLDER, [])
+    ).resolves.toEqual({ blockingFailures: 0 })
+
+    expect(spawns).toHaveLength(0)
+    expect(order).toEqual(['awaiting:true', 'awaiting:false'])
   })
 })
