@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-05-PLAN.md
-last_updated: "2026-12-04T10:46:40.704Z"
+stopped_at: Completed 90.2-06-PLAN.md
+last_updated: "2026-12-04T11:21:17.796Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 52b162a51a59e929f695b3ad5716c7d349c0cba5
+state_head: c97cb58e533d5ee7f9a9254d779e7e492b95766e
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 6 of 29
+Plan: 7 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -671,6 +671,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P03 | 10min | 2 tasks | 82 files |
 | Phase 90.2 P04 | 11min | 2 tasks | 88 files |
 | Phase 90.2 P05 | 27min | 3 tasks | 28 files |
+| Phase 90.2 P06 | 32min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -1598,6 +1599,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-05: gamelib-steamlaunch ports.rs holds 18 traits (PollOps, EngineOps, AuthTrigger, SteamWindow, NetworkState beyond the plan list) because the goldens record those channels and no later plan edits ports.rs
 - [Phase 90.2]: 90.2-05: StoreEnrich prod runs gamelib_steamcm::dispatch on its own thread with recv_timeout (the facade refuses inside a runtime; store_enrich needs steamcm's private HTTP client)
 - [Phase 90.2]: 90.2-05: prod running_bridged_app_id answers steamlaunch:not-ready until a prod.rs editor wires 90.2-07's owner method; no plan names that wiring yet
+- [Phase 90.2]: 90.2-06: terminate_stamped_pids Terminated = ended inside the grace after the polite request; on Windows the polite request is the caller's taskkill spawn, so Windows also waits the grace before TerminateProcess
+- [Phase 90.2]: 90.2-06: StampedSignal::Term is cfg(unix); a posix EPERM answers NotOurs, ESRCH answers Gone; adopt_guard debug-asserts the guard came from the same table
 
 ### Pending Todos
 
@@ -1959,8 +1962,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T10:46:32.082Z
-Stopped at: Completed 90.2-05-PLAN.md
+Last session: 2026-12-04T11:20:16.267Z
+Stopped at: Completed 90.2-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
