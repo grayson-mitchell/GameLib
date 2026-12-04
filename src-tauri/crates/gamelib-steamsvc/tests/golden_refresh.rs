@@ -14,6 +14,14 @@
 //! Three translations, each named where it is made: the oracle's fixed bridge allowlist and its `<HOME>`
 //! spelling are normalised on the Rust's arguments; the two inputs-read cases inject the failing read; and the
 //! `no-steamid` stub lease becomes the acquire reply it stands for.
+//!
+//! One case is replayed as a documented delta (quick 261204-nnh, `refresh/deltas.json`, the table
+//! [`REFUSED_APPLY_DELTAS`]). The recordings stay as the TypeScript wrote them. The TypeScript wrote the Refresh's
+//! `steam_metadata` updates before the library apply, so a refused apply left the updates in the file; the Rust
+//! applies the library first, so a refused apply writes no `steam_metadata` entry. The replay expects the case's
+//! seed metadata file by one rule, [`refused_apply_metadata`], stated once and applied to every case, never by
+//! hand. `rustRefresh.ts` was deleted in 90-18, so the case is never re-recorded and `deltas.json` is the record
+//! of how the Rust differs. The older P-03 difference, [`BACKFILL_DELTA`], stays named where the replay applies it.
 
 mod common;
 
@@ -34,7 +42,8 @@ use gamelib_steamsvc::ports::{
 };
 use gamelib_steamsvc::refresh::{refresh, RefreshCall, RefreshDeps, RefreshHost};
 use gamelib_steamsvc::refresh_inputs::{
-    bridge_allowlist_seed_ids, build_refresh_inputs, BridgeBottle, InputsError, RefreshRoots,
+    bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata, BridgeBottle, InputsError,
+    RefreshRoots,
 };
 use gamelib_steamsvc::session::SessionPolicy;
 use gamelib_steamsvc::token::CachedToken;
@@ -87,6 +96,26 @@ fn origin_of(case: &Case) -> &'static str {
 /// The only case where the backfill's write to `steam_metadata` shows in the recorded file (P-03): the TypeScript ran
 /// it before the apply and it made the Refresh's own update for that app stale.
 const BACKFILL_DELTA: &str = "refresh--bridge-bottle-backfill";
+
+/// The cases replayed against a documented difference from the recording (`refresh/deltas.json`): each recorded a
+/// refused `steamlib_apply_refresh` after the TypeScript had already written the Refresh's `steam_metadata`
+/// updates. The Rust applies the library first, so the file keeps its seed ([`refused_apply_metadata`]).
+const REFUSED_APPLY_DELTAS: &[&str] = &["refresh--apply-throws-sync-failed"];
+
+/// The quick task whose reasons in `refresh/deltas.json` name the differences.
+const DELTA_QUICK: &str = "261204-nnh";
+
+/// The rule for a refused library apply (quick 261204-nnh): a Refresh whose `steamlib_apply_refresh` the owner
+/// refused writes no `steam_metadata` entry, because the Rust applies the library before the metadata. So the
+/// metadata file it leaves is the case's seed (`null` when the case seeded none). `None` for a case whose recorded
+/// apply was not refused, whose recorded metadata file stands as it is.
+fn refused_apply_metadata(case: &Case) -> Option<Value> {
+    let refused = case
+        .rust_calls()
+        .iter()
+        .any(|c| c["channel"] == "steamlib_apply_refresh" && c.get("reject").is_some());
+    refused.then(|| case.seed_metadata().cloned().unwrap_or(Value::Null))
+}
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -308,6 +337,10 @@ struct ScriptedOwner {
     map: Box<dyn Fn(Value) -> Value + Send + Sync>,
     /// The app ids the arch check was asked about.
     verified: Mutex<Vec<Vec<String>>>,
+    /// The `steam_metadata` store the Refresh writes, when a test reads it at each owner call.
+    metadata: Option<Arc<Store>>,
+    /// Each owner call's channel with a copy of `steam_metadata` taken as the call arrived.
+    seen: Mutex<Vec<(String, Value)>>,
 }
 
 impl ScriptedOwner {
@@ -324,11 +357,22 @@ impl ScriptedOwner {
             trace,
             map: Box::new(map),
             verified: Mutex::new(Vec::new()),
+            metadata: None,
+            seen: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Takes a copy of `store` at every owner call, for a test that reads what each call saw.
+    fn with_metadata(mut self, store: Arc<Store>) -> ScriptedOwner {
+        self.metadata = Some(store);
+        self
     }
 
     fn take(&self, channel: &str, args: Value) -> Result<Value, String> {
         locked(&self.trace).push(channel.to_string());
+        if let Some(store) = &self.metadata {
+            locked(&self.seen).push((channel.to_string(), snapshot_metadata(store).to_value()));
+        }
         let args = (self.map)(Value::Array(vec![args]));
         let next = locked(&self.queue).pop_front();
         let Some(next) = next else {
@@ -749,9 +793,11 @@ async fn replay(case: &Case) -> Vec<String> {
         ));
     }
 
-    // The `steam_metadata` file. The backfill's write is the TypeScript's own and is not made by the Rust:
-    // the Refresh's update for that app is applied instead of skipped (the P-03 delta).
-    let mut want_metadata = step.result()["metadata"].clone();
+    // The `steam_metadata` file. A refused apply leaves the seed (the 261204-nnh delta, `refresh/deltas.json`).
+    // The backfill's write is the TypeScript's own and is not made by the Rust: the Refresh's update for that app is
+    // applied instead of skipped (the P-03 delta).
+    let mut want_metadata =
+        refused_apply_metadata(case).unwrap_or_else(|| step.result()["metadata"].clone());
     if id == BACKFILL_DELTA {
         if let Some(call) = last_refresh_call(&script) {
             if let Some(updates) = call["reply"]["result"]["metadataUpdates"].as_object() {
@@ -881,6 +927,62 @@ fn every_named_case_is_in_the_family() {
     }
 }
 
+#[test]
+fn the_documented_deltas_are_exactly_the_cases_the_refused_apply_rule_changes() {
+    let text = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(GOLDEN_ROOT)
+            .join("refresh")
+            .join("deltas.json"),
+    )
+    .expect("refresh/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = REFUSED_APPLY_DELTAS.to_vec();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+
+    // Not vacuous: the rule changes exactly the delta cases, so each one's recorded metadata file differs from
+    // what the replay expects, and every other case the rule applies to already recorded its seed.
+    let (cases, _) = load_family("refresh").expect("golden/refresh loads");
+    let mut changed: Vec<&str> = Vec::new();
+    for case in &cases {
+        let Some(expected) = refused_apply_metadata(case) else {
+            continue;
+        };
+        // The seed is the exact state before the apply: no TypeScript write is injected into such a case.
+        if let Some(call) = last_refresh_call(&case.rust_calls()) {
+            assert!(
+                ts_writes(case, call).is_empty(),
+                "{}: a refused-apply case injects a TypeScript write",
+                case.id
+            );
+        }
+        if case.steps()[0].result()["metadata"] != expected {
+            changed.push(case.id.as_str());
+        }
+    }
+    changed.sort_unstable();
+    assert_eq!(
+        changed, wanted,
+        "the cases the refused-apply rule changes are the delta table"
+    );
+
+    for id in REFUSED_APPLY_DELTAS {
+        let why = deltas[*id].as_str().unwrap_or_default();
+        assert!(why.len() > 150, "{id}: the reason is too short");
+        assert!(
+            why.contains(DELTA_QUICK),
+            "{id}: the reason names no quick {DELTA_QUICK}"
+        );
+        for home in ["/Users/", "/home/", "\\Users\\"] {
+            assert!(!why.contains(home), "{id}: the reason holds a home path");
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Grant ordering, shutdown and the answer's shape (Pitfall 2, D-19)
 // ---------------------------------------------------------------------------------------------
@@ -934,12 +1036,15 @@ fn fixture(entries: Vec<Value>, shutdown: Shutdown, keyring_reads: usize) -> Fix
     let games = last_refresh_call(&tracer.rust_calls())
         .map(|call| json_list(&call["args"][0]["previousGames"]))
         .unwrap_or_default();
-    let owner = Arc::new(ScriptedOwner::new(
-        entries.iter().filter(|e| !is_cm(e)).cloned().collect(),
-        games,
-        Arc::clone(&trace),
-        map,
-    ));
+    let owner = Arc::new(
+        ScriptedOwner::new(
+            entries.iter().filter(|e| !is_cm(e)).cloned().collect(),
+            games,
+            Arc::clone(&trace),
+            map,
+        )
+        .with_metadata(store.clone()),
+    );
     let start = tokio::time::Instant::now();
     let keyring: Vec<Value> = tracer
         .keyring_calls()
@@ -1138,6 +1243,65 @@ async fn a_reply_with_no_games_never_replaces_the_library_with_nothing() {
         .finish()
         .expect("the owner was never asked to apply");
     f.cm.finish().expect("the lease was released");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refresh_writes_steam_metadata_after_the_library_apply_and_before_the_reconcile() {
+    // The tracer, whose reply updates app 10's metadata, with the after-refresh reconcile that
+    // `refresh--needs-reconcile-after-refresh` recorded (no recording holds both).
+    let tracer = case_named(TRACER);
+    let after = case_named("refresh--needs-reconcile-after-refresh");
+    let after_calls = after.rust_calls();
+    let after_apply = after_calls
+        .iter()
+        .find(|e| e["channel"] == "steamlib_apply_refresh")
+        .expect("an apply is recorded");
+    let after_reconcile = after_calls
+        .iter()
+        .find(|e| e["channel"] == "steamlib_reconcile")
+        .expect("an after-refresh reconcile is recorded")
+        .clone();
+    assert_eq!(after_reconcile["args"][0]["mode"], "afterRefresh");
+    let mut entries = Vec::new();
+    for mut e in tracer.rust_calls() {
+        let is_apply = e["channel"] == "steamlib_apply_refresh";
+        if is_apply {
+            e["reply"]["needsReconcile"] = after_apply["reply"]["needsReconcile"].clone();
+        }
+        entries.push(e);
+        if is_apply {
+            entries.push(after_reconcile.clone());
+        }
+    }
+
+    let seed = tracer.seed_metadata().expect("the tracer seeds metadata")["10"].clone();
+    let update = last_refresh_call(&tracer.rust_calls()).expect("a CM refresh is recorded")
+        ["reply"]["result"]["metadataUpdates"]["10"]
+        .clone();
+    assert!(!update.is_null(), "the tracer's reply updates app 10");
+    assert_ne!(
+        seed, update,
+        "the update changes app 10, so the order is observable"
+    );
+
+    let f = fixture(entries, Shutdown::new(), 1);
+    f.trigger
+        .note_refresh_trigger(None, Some("action-icons-refresh-button"));
+    refresh(&f.deps, f.call.clone()).await.expect("the Refresh");
+    f.owner.finish().expect("exactly the scripted owner calls");
+    f.cm.finish().expect("exactly the scripted CM calls");
+
+    let seen = locked(&f.owner.seen).clone();
+    let channels: Vec<&str> = seen.iter().map(|(c, _)| c.as_str()).collect();
+    assert_eq!(channels, ["steamlib_apply_refresh", "steamlib_reconcile"]);
+    assert_eq!(
+        seen[0].1["10"], seed,
+        "the library apply runs before the Refresh writes steam_metadata"
+    );
+    assert_eq!(
+        seen[1].1["10"], update,
+        "the after-refresh reconcile reads the Refresh's steam_metadata"
+    );
 }
 
 #[test]

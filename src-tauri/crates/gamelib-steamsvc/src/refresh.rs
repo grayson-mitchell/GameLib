@@ -3,8 +3,8 @@
 //!
 //! One call runs the whole Refresh in Rust. It consumes the one-shot logon grant as its first statement
 //! (Pitfall 2), leases a CM session through [`SessionPolicy`], emits `steamSyncStatus` in the TypeScript order,
-//! asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the `steam_metadata` entries
-//! through [`apply_metadata_updates`], the library through [`OwnerPort`]) and answers `{exec, bridgeAppIds}`.
+//! asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the library through [`OwnerPort`],
+//! then the `steam_metadata` entries through [`apply_metadata_updates`]) and answers `{exec, bridgeAppIds}`.
 //!
 //! D-17: this module is a caller, never a writer. Every library write goes through [`OwnerPort`] (`apply_refresh`,
 //! `reconcile`) and every `steam_metadata` write through [`apply_metadata_updates`].
@@ -430,13 +430,28 @@ impl Run<'_> {
         }
     }
 
-    /// The apply (D-10): the `steam_metadata` entries under the compare-and-set, then the library through the
-    /// owner, then one reconcile over the appIds the owner did not hold. An `Err` is the owner's refusal, or a
-    /// reply with no games (which would otherwise replace the library with nothing).
+    /// The apply (D-10): the library through the owner, then the `steam_metadata` entries under the
+    /// compare-and-set, then one reconcile over the appIds the owner did not hold.
+    ///
+    /// The library goes first so that a refused apply leaves `steam_metadata` as it was (quick 261204-nnh): the
+    /// owner's refusal returns before any metadata entry is written, so one Refresh never leaves new metadata over
+    /// an old library. The TypeScript wrote the metadata first; that difference is the
+    /// `refresh--apply-throws-sync-failed` delta in `tests/fixtures/golden/refresh/deltas.json`. The owner's apply
+    /// reads no `steam_metadata`, so moving the write after it changes none of its inputs.
+    ///
+    /// The metadata goes in before the reconcile because the reconcile reads it: the owner's
+    /// `is_bridge_authoritative` looks up each app's `steam_metadata` entry, and it must see this Refresh's.
+    ///
+    /// An `Err` is the owner's refusal, or a reply with no games (which would otherwise replace the library with
+    /// nothing).
     async fn apply_result(&self, sent: &Json, result: &Value) -> Result<(), String> {
         let Some(games) = result.get("games").and_then(Value::as_array) else {
             return Err("the Refresh reply holds no games".to_string());
         };
+        let reply = self.svc.owner.apply_refresh(RefreshInput {
+            entries: games.iter().cloned().map(Json::from).collect(),
+            synced_at_ms: self.svc.clock.now_ms(),
+        })?;
         let updates = Json::from(
             result
                 .get("metadataUpdates")
@@ -444,10 +459,6 @@ impl Run<'_> {
                 .unwrap_or(Value::Null),
         );
         apply_metadata_updates(&self.svc.metadata, &*self.svc.clock, sent, &updates);
-        let reply = self.svc.owner.apply_refresh(RefreshInput {
-            entries: games.iter().cloned().map(Json::from).collect(),
-            synced_at_ms: self.svc.clock.now_ms(),
-        })?;
         if !reply.needs_reconcile.is_empty() {
             self.reconcile(ReconcileKind::AfterRefresh(reply.needs_reconcile))
                 .await;
