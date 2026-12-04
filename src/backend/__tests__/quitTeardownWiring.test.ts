@@ -294,6 +294,26 @@ describe('Quit handler reads and ends the Rust running-game registry (88.2-19, D
     )
     expect(strip('quitHandler.ts')).toMatch(/deps\.logError\(/)
   })
+
+  test('bootstrap binds runningGames to gamesList and gameTitle to the library managers (quick 261204-l6w)', () => {
+    const raw = readFileSync(
+      join(__dirname, '..', 'sidecar', 'bootstrap.ts'),
+      'utf-8'
+    )
+    const code = stripSourceComments(raw)
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('//'))
+      .map(stripTrailingLineCommentTs)
+      .join('\n')
+    const deps = extractBracedBlock(code, 'createQuitHandler(')
+    expect(deps).toMatch(/runningGames:\s*\(\)\s*=>\s*gamesList\(/)
+    expect(deps).toMatch(
+      /gameTitle:\s*\(runner,\s*key\)\s*=>[\s\S]*?managers\.library\[runner\]/
+    )
+    expect(deps).toMatch(/isGameRunning:\s*\(\)\s*=>\s*gamesRunning\(/)
+    expect(deps).toMatch(/killTrackedRust:\s*\(\)\s*=>\s*trackedKillAll\(/)
+    expect(deps).toMatch(/t:\s*tOrFallback\b/)
+  })
 })
 
 describe('No stale main.ts before-quit claim survives in src/backend (quick 260907-juv)', () => {

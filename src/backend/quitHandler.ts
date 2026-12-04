@@ -8,8 +8,13 @@
  * reports a running game (`isGameRunning`). Both are D-27, a recorded behaviour change that amends D-06 and is not
  * parity (88-VALIDATION.md, `Behaviour changes (88.2)`).
  *
+ * Quick 261204-l6w: once the registry answered that a game runs, the handler reads the running-game list
+ * (`runningGames`) and names the one game, or says several games run; any failed or malformed read keeps the unnamed
+ * sentence and never hides the dialog.
+ *
  * Value imports: none; every collaborator arrives as a dep.
  */
+import type { Runner } from 'common/types'
 import type { ProcessRunner } from './process/types'
 
 export interface QuitHandler {
@@ -30,25 +35,114 @@ export interface QuitHandlerDeps {
   isBridgeHosting(): boolean
   /** Whether the Rust running-game registry holds a game (D-07). A rejection is read as a running game. */
   isGameRunning(): Promise<boolean>
+  /**
+   * The raw `launch_games_list` reply (quick 261204-l6w): read only after the registry answered that a game runs, and
+   * validated here.
+   */
+  runningGames(): Promise<unknown>
+  /** The library manager's title for one game, with no app-name fallback (quick 261204-l6w). */
+  gameTitle(runner: Runner, key: string): string | undefined
   /** Ends every game tree and Rust-tracked helper through gamelib-proc; answers how many were ended. */
   killTrackedRust(): Promise<number>
   /** The log for a failure the quit goes on past (the logger arrives as a dep: this module has no value imports). */
   logError(message: unknown): void
   showMessageBox(opts: QuitMessageBoxOptions): Promise<{ response: number }>
-  t(key: string, fallback: string): string
+  t(
+    key: string,
+    fallback: string,
+    values?: Readonly<Record<string, string>>
+  ): string
   abortAll(): void
   releaseSteam(): Promise<void>
   deletePresence(): Promise<void>
   exit(): void
 }
 
+/** The five library runners: the only runners a title is looked up for (quick 261204-l6w, Q-05). */
+const LIBRARY_RUNNERS: readonly Runner[] = [
+  'gog',
+  'legendary',
+  'nile',
+  'sideload',
+  'steam'
+]
+
+/**
+ * A game-class wine command, the sideload launch, registers as `{ runner: 'wine', key }`; `gamelib-launch`
+ * `funnel/session.rs` `matches_run` makes the same mapping, so the list reads `wine` as `sideload` (Q-04).
+ */
+function libraryRunnerName(runner: string): string {
+  return runner === 'wine' ? 'sideload' : runner
+}
+
+/**
+ * The distinct `{ runner, key }` pairs of a `launch_games_list` reply, after the `wine` mapping, or `null` for a
+ * malformed reply (Q-03): anything but an array of non-null, non-array objects each with a string `runner` and `key`.
+ */
+function distinctGames(
+  reply: unknown
+): { runner: string; key: string }[] | null {
+  if (!Array.isArray(reply)) return null
+  const seen = new Set<string>()
+  const games: { runner: string; key: string }[] = []
+  for (const element of reply as unknown[]) {
+    if (
+      typeof element !== 'object' ||
+      element === null ||
+      Array.isArray(element)
+    ) {
+      return null
+    }
+    const { runner, key } = element as { runner?: unknown; key?: unknown }
+    if (typeof runner !== 'string' || typeof key !== 'string') return null
+    const mapped = libraryRunnerName(runner)
+    const identity = JSON.stringify([mapped, key])
+    if (seen.has(identity)) continue
+    seen.add(identity)
+    games.push({ runner: mapped, key })
+  }
+  return games
+}
+
+/** How the dialog speaks of the running game: by its title, as several games, or unnamed. */
+type GameForm =
+  | { kind: 'named'; title: string }
+  | { kind: 'several' }
+  | { kind: 'unnamed' }
+
 export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
+  /**
+   * Which game sentence the dialog shows, from the running-game list (Q-02 to Q-05). Called only after the registry
+   * answered `true`. Any rejection, malformed reply, unknown runner, throwing lookup or blank title is unnamed.
+   */
+  async function resolveGameForm(): Promise<GameForm> {
+    try {
+      const reply = await deps.runningGames().catch(() => undefined)
+      const games = distinctGames(reply)
+      if (games === null) return { kind: 'unnamed' }
+      if (games.length >= 2) return { kind: 'several' }
+      const game = games[0]
+      if (game === undefined) return { kind: 'unnamed' }
+      const runner = LIBRARY_RUNNERS.find((r) => r === game.runner)
+      if (runner === undefined) return { kind: 'unnamed' }
+      const title: unknown = deps.gameTitle(runner, game.key)
+      if (typeof title !== 'string' || title.trim().length === 0) {
+        return { kind: 'unnamed' }
+      }
+      // Trimmed and otherwise as typed: never percent-escaped (`rpc_dialog_message`'s header in `dialogs.rs`).
+      return { kind: 'named', title: title.trim() }
+    } catch {
+      return { kind: 'unnamed' }
+    }
+  }
+
   /**
    * What the dialog says: the sentence for each thing quitting would end, then the question. Bridge hosting keeps its
    * own text only when nothing else is running; beside a game or a download it adds no sentence of its own.
    */
   function quitMessage(state: {
     gameRunning: boolean
+    gameForm: GameForm
     downloading: boolean
     bridgeHosting: boolean
   }): string {
@@ -60,12 +154,29 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
     }
     const sentences: string[] = []
     if (state.gameRunning) {
-      sentences.push(
-        deps.t(
-          'gamelib:box.quit.gameRunning',
-          'A game is running. Quitting GameLib closes it.'
+      if (state.gameForm.kind === 'several') {
+        sentences.push(
+          deps.t(
+            'gamelib:box.quit.gamesRunning',
+            'Several games are running. Quitting GameLib closes them.'
+          )
         )
-      )
+      } else if (state.gameForm.kind === 'named') {
+        sentences.push(
+          deps.t(
+            'gamelib:box.quit.gameRunningNamed',
+            '{{title}} is running. Quitting GameLib closes it.',
+            { title: state.gameForm.title }
+          )
+        )
+      } else {
+        sentences.push(
+          deps.t(
+            'gamelib:box.quit.gameRunning',
+            'A game is running. Quitting GameLib closes it.'
+          )
+        )
+      }
     }
     if (state.downloading) {
       sentences.push(
@@ -83,10 +194,19 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
     const isLocked = deps.isLocked()
     const isBridgeHosting = deps.isBridgeHosting()
     const isRunning = deps.isRunning()
-    // A failed registry read asks: never end or orphan a game without the prompt (88.2 prohibition 4).
-    const isGameRunning = await deps.isGameRunning().catch(() => true)
+    // A failed registry read asks: never end or orphan a game without the prompt (88.2 prohibition 4). Whether the
+    // read answered is kept too: the list is read only after an answered `true` (quick 261204-l6w, Q-02).
+    const gameRead = await deps.isGameRunning().then(
+      (value) => ({ value, answered: true }),
+      () => ({ value: true, answered: false })
+    )
+    const isGameRunning = gameRead.value
 
     if (isLocked || isRunning || isBridgeHosting || isGameRunning) {
+      const gameForm: GameForm =
+        gameRead.answered && isGameRunning
+          ? await resolveGameForm()
+          : { kind: 'unnamed' }
       const { response } = await deps.showMessageBox({
         buttons: [deps.t('box.no', 'No'), deps.t('box.yes', 'Yes')],
         // CR-04: `cancelId` is LOAD-BEARING, not cosmetic. This dialog's sense is
@@ -107,6 +227,7 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
         cancelId: 0,
         message: quitMessage({
           gameRunning: isGameRunning,
+          gameForm,
           // The legacy lock file and the download queue both mean a download (the lock file is the legacy marker).
           downloading: isLocked || isRunning,
           bridgeHosting: isBridgeHosting

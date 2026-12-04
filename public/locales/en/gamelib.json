@@ -68,7 +68,9 @@
             "bridgeHosting": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
             "confirm": "Quit anyway?",
             "download": "A download is in progress. Quitting GameLib stops it.",
-            "gameRunning": "A game is running. Quitting GameLib closes it."
+            "gameRunning": "A game is running. Quitting GameLib closes it.",
+            "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
+            "gamesRunning": "Several games are running. Quitting GameLib closes them."
         },
         "shortcuts": {
             "messageMacDesktop": "Shortcuts were created in the Applications folder and on the Desktop",

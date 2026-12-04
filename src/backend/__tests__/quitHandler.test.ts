@@ -1,5 +1,19 @@
 import { createQuitHandler, type QuitHandlerDeps } from '../quitHandler'
 
+/** The default `t`: the fallback with each `{{name}}` that has a value put in, through a replacer function. */
+function interpolatingT(
+  _key: string,
+  fallback: string,
+  values?: Readonly<Record<string, string>>
+): string {
+  if (values === undefined) return fallback
+  return fallback.replace(/\{\{\s*([^{}\s]+)\s*\}\}/g, (token, name: string) =>
+    Object.prototype.hasOwnProperty.call(values, name)
+      ? (values[name] ?? token)
+      : token
+  )
+}
+
 function setup(
   over: Partial<QuitHandlerDeps> = {},
   response = 1
@@ -18,6 +32,8 @@ function setup(
       teardownAll: () => void calls.push('runner.teardown')
     },
     isGameRunning: async () => false,
+    runningGames: () => Promise.resolve([]),
+    gameTitle: () => undefined,
     killTrackedRust: async () => (calls.push('rust.kill'), 0),
     isLocked: () => false,
     isRunning: () => false,
@@ -27,7 +43,7 @@ function setup(
       calls.push('dialog')
       return { response }
     },
-    t: (_k, fallback) => fallback,
+    t: interpolatingT,
     abortAll: () => void calls.push('abort'),
     releaseSteam: async () => void calls.push('releaseSteam'),
     deletePresence: async () => void calls.push('presence'),
@@ -247,5 +263,306 @@ describe('createQuitHandler', () => {
     const { logged, deps } = setup({ isGameRunning: async () => true }, 1)
     await createQuitHandler(deps).handleExit()
     expect(logged).toEqual([])
+  })
+
+  // Quick 261204-l6w: the dialog names the one running game, or says several games run, and falls back to the
+  // unnamed sentence on any failed or malformed read.
+  describe('naming the running game (quick 261204-l6w)', () => {
+    const NAMED = 'SOMA is running. Quitting GameLib closes it.'
+    const SEVERAL = 'Several games are running. Quitting GameLib closes them.'
+    const UNNAMED = `${GAME} Quit anyway?`
+
+    function gameRun(
+      reply: unknown,
+      title: QuitHandlerDeps['gameTitle'] = () => 'SOMA',
+      over: Partial<QuitHandlerDeps> = {},
+      response = 0
+    ): ReturnType<typeof setup> & {
+      titleCalls: [string, string][]
+      listCalls: () => number
+    } {
+      const titleCalls: [string, string][] = []
+      let listed = 0
+      const result = setup(
+        {
+          isGameRunning: () => Promise.resolve(true),
+          runningGames: () => {
+            listed += 1
+            return reply instanceof Error
+              ? Promise.reject(reply)
+              : Promise.resolve(reply)
+          },
+          gameTitle: (runner, key) => {
+            titleCalls.push([runner, key])
+            return title(runner, key)
+          },
+          ...over
+        },
+        response
+      )
+      return { ...result, titleCalls, listCalls: () => listed }
+    }
+
+    function expectSafeButtons(dialog: Record<string, unknown> | undefined) {
+      expect(dialog).toMatchObject({ buttons: ['No', 'Yes'], cancelId: 0 })
+    }
+
+    test('one game with a title: the named sentence, and Yes keeps the teardown order', async () => {
+      const { calls, dialogs, deps, titleCalls } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => 'SOMA',
+        {},
+        1
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(dialogs).toHaveLength(1)
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(
+        'SOMA is running. Quitting GameLib closes it. Quit anyway?'
+      )
+      expect(titleCalls).toEqual([['gog', 'g1']])
+      expect(calls).toEqual([
+        'dialog',
+        'runner.teardown',
+        'runner.kill',
+        'rust.kill',
+        'abort',
+        'releaseSteam',
+        'presence',
+        'runner.teardown',
+        'exit'
+      ])
+    })
+
+    test('one named game and No: nothing is killed', async () => {
+      const { calls, dialogs, deps } = gameRun([{ runner: 'gog', key: 'g1' }])
+      await createQuitHandler(deps).handleExit()
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(`${NAMED} Quit anyway?`)
+      expect(calls).toEqual(['dialog'])
+    })
+
+    test('the runner wine is looked up as sideload', async () => {
+      const { dialogs, deps, titleCalls } = gameRun([
+        { runner: 'wine', key: 's1' }
+      ])
+      await createQuitHandler(deps).handleExit()
+      expect(titleCalls).toEqual([['sideload', 's1']])
+      expect(dialogs[0]!.message).toBe(`${NAMED} Quit anyway?`)
+    })
+
+    test('two distinct games: the several sentence, and no title lookup', async () => {
+      const { dialogs, deps, titleCalls } = gameRun([
+        { runner: 'gog', key: 'a' },
+        { runner: 'legendary', key: 'b' }
+      ])
+      await createQuitHandler(deps).handleExit()
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(
+        'Several games are running. Quitting GameLib closes them. Quit anyway?'
+      )
+      expect(titleCalls).toEqual([])
+    })
+
+    test.each([
+      [
+        'wine and sideload of one key',
+        [
+          { runner: 'wine', key: 's' },
+          { runner: 'sideload', key: 's' }
+        ],
+        ['sideload', 's']
+      ],
+      [
+        'the same pair twice',
+        [
+          { runner: 'gog', key: 'a' },
+          { runner: 'gog', key: 'a' }
+        ],
+        ['gog', 'a']
+      ]
+    ])(
+      'two runs of one game (%s) are one game and named (Q-04)',
+      async (_name, reply, lookup) => {
+        const { dialogs, deps, titleCalls } = gameRun(reply)
+        await createQuitHandler(deps).handleExit()
+        expect(titleCalls).toEqual([lookup])
+        expect(dialogs[0]!.message).toBe(`${NAMED} Quit anyway?`)
+      }
+    )
+
+    test('a named game with a lock: the named sentence, then the download sentence', async () => {
+      const { dialogs, deps } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => 'SOMA',
+        { isLocked: () => true }
+      )
+      await createQuitHandler(deps).handleExit()
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(
+        'SOMA is running. Quitting GameLib closes it. A download is in progress. Quitting GameLib stops it. Quit anyway?'
+      )
+    })
+
+    test('a named game with bridge hosting: the named sentence alone (Q-08)', async () => {
+      const { dialogs, deps } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => 'SOMA',
+        { isBridgeHosting: () => true }
+      )
+      await createQuitHandler(deps).handleExit()
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(`${NAMED} Quit anyway?`)
+    })
+
+    test('several games with a running queue: the several sentence, then the download sentence', async () => {
+      const { dialogs, deps } = gameRun(
+        [
+          { runner: 'gog', key: 'a' },
+          { runner: 'steam', key: 'b' }
+        ],
+        () => 'SOMA',
+        { isRunning: () => true }
+      )
+      await createQuitHandler(deps).handleExit()
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(`${SEVERAL} ${DOWNLOAD} Quit anyway?`)
+    })
+
+    test.each<[string, unknown]>([
+      ['a rejected list read', new Error('transport')],
+      ['undefined', undefined],
+      ['null', null],
+      ['an object', {}],
+      ['a string', 'x'],
+      ['an empty list', []],
+      ['an element with no key', [{ runner: 'gog' }]],
+      ['a number runner', [{ runner: 1, key: 'a' }]],
+      ['a null element', [null]],
+      ['an array element', [[]]],
+      [
+        'a valid element beside a malformed one',
+        [{ runner: 'gog', key: 'a' }, { runner: 'gog' }]
+      ],
+      [
+        'a runner that is not a library runner',
+        [{ runner: 'humble', key: 'a' }]
+      ]
+    ])(
+      '%s: the dialog opens with the unnamed sentence (Q-03, Q-05)',
+      async (_name, reply) => {
+        const { calls, dialogs, deps } = gameRun(reply)
+        await createQuitHandler(deps).handleExit()
+        expect(dialogs).toHaveLength(1)
+        expectSafeButtons(dialogs[0])
+        expect(dialogs[0]!.message).toBe(UNNAMED)
+        expect(calls).toEqual(['dialog'])
+      }
+    )
+
+    test.each<[string, QuitHandlerDeps['gameTitle']]>([
+      [
+        'a throwing title lookup',
+        () => {
+          throw new Error('no such game')
+        }
+      ],
+      ['an undefined title', () => undefined],
+      ['an empty title', () => ''],
+      ['a blank title', () => '   ']
+    ])(
+      '%s: the dialog opens with the unnamed sentence (Q-05)',
+      async (_name, title) => {
+        const { dialogs, deps } = gameRun([{ runner: 'gog', key: 'g1' }], title)
+        await createQuitHandler(deps).handleExit()
+        expect(dialogs).toHaveLength(1)
+        expectSafeButtons(dialogs[0])
+        expect(dialogs[0]!.message).toBe(UNNAMED)
+      }
+    )
+
+    test('a rejected running-game read: the unnamed sentence and no list read (Q-02)', async () => {
+      const { dialogs, deps, listCalls } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => 'SOMA',
+        { isGameRunning: () => Promise.reject(new Error('transport')) }
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(dialogs).toHaveLength(1)
+      expectSafeButtons(dialogs[0])
+      expect(dialogs[0]!.message).toBe(UNNAMED)
+      expect(listCalls()).toBe(0)
+    })
+
+    test('a lock with no game: the download sentence and no list read (Q-02)', async () => {
+      const { dialogs, deps, listCalls } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => 'SOMA',
+        { isGameRunning: () => Promise.resolve(false), isLocked: () => true }
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(dialogs[0]!.message).toBe(`${DOWNLOAD} Quit anyway?`)
+      expect(listCalls()).toBe(0)
+    })
+
+    test('nothing running: no dialog and no list read (Q-02)', async () => {
+      const { calls, dialogs, deps, listCalls } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => 'SOMA',
+        { isGameRunning: () => Promise.resolve(false) },
+        1
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(dialogs).toHaveLength(0)
+      expect(listCalls()).toBe(0)
+      expect(calls).toEqual([
+        'releaseSteam',
+        'presence',
+        'runner.teardown',
+        'exit'
+      ])
+    })
+
+    test('a title reaches deps.t and the message as typed: no percent-escape, no &amp;, $& literal', async () => {
+      const title = 'Command & Conquer <$&> 100% %s'
+      const seen: (Readonly<Record<string, string>> | undefined)[] = []
+      const { dialogs, deps } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => title,
+        {
+          t: (key, fallback, values) => {
+            if (key === 'gamelib:box.quit.gameRunningNamed') seen.push(values)
+            return interpolatingT(key, fallback, values)
+          }
+        }
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(seen).toEqual([{ title }])
+      const message = String(dialogs[0]!.message)
+      expect(message.startsWith(`${title} is running.`)).toBe(true)
+      expect(message).not.toContain('%%')
+      expect(message).not.toContain('&amp;')
+      expect(message).toContain('<$&>')
+    })
+
+    test('with t echoing the key, a named game plus lock goes through deps.t with exactly the title', async () => {
+      const seen: (Readonly<Record<string, string>> | undefined)[] = []
+      const { dialogs, deps } = gameRun(
+        [{ runner: 'gog', key: 'g1' }],
+        () => '  SOMA  ',
+        {
+          isLocked: () => true,
+          t: (key, _fallback, values) => {
+            if (key === 'gamelib:box.quit.gameRunningNamed') seen.push(values)
+            return `<${key}>`
+          }
+        }
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(dialogs[0]!.message).toBe(
+        '<gamelib:box.quit.gameRunningNamed> <gamelib:box.quit.download> <gamelib:box.quit.confirm>'
+      )
+      expect(seen).toEqual([{ title: 'SOMA' }])
+    })
   })
 })
