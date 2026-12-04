@@ -36,7 +36,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, Scripted};
+use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
 use gamelib_steamlaunch::direct::{
     self, DirectGames, DirectHost, DirectLaunchVerdict, DirectRun, KnownFixDrm, LaunchPics,
     NoticeSeq, OnDirectExit, SteamBottle,
@@ -276,4 +276,27 @@ fn one(case_id: &str) {
 #[test]
 fn mac_native_arm64_clean_applies_and_is_cached() {
     one("dl--arm64-clean-applies-and-is-cached");
+}
+
+/// Every recorded verdict case (the launch and exit cases need the launch, which is not ported yet): the
+/// host, route and install reasons, the Mach-O probes, the PICS entry, the known-fix CEG flag, the v4
+/// cache and the bridge hand-off.
+#[test]
+fn every_direct_launch_verdict_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family_in(&golden_root(), "direct_launch");
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case)
+            || case.steps.iter().any(|s| s.op != "verdict")
+        {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(compared > 0, "no verdict case ran");
+    report("direct_launch", compared, manifest.floor);
 }
