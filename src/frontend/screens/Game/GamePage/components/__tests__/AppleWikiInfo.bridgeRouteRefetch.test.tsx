@@ -85,6 +85,14 @@ const steamGame = (app_name: string, is_installed: boolean): GameInfo =>
     is_mac_native: false
   }) as unknown as GameInfo
 
+const gogGame = (app_name: string): GameInfo =>
+  ({
+    app_name,
+    runner: 'gog',
+    title: `GOG ${app_name}`,
+    is_installed: true
+  }) as unknown as GameInfo
+
 /** A fresh, deserialised copy: what a real push delivers. */
 const clone = (info: GameInfo): GameInfo =>
   JSON.parse(JSON.stringify(info)) as GameInfo
@@ -220,5 +228,63 @@ describe('AppleWikiInfo bridge-route row refetch', () => {
     await push(clone(entry620))
 
     expect(bridgeRouteCalls).toHaveLength(2)
+  })
+
+  it("Test 4: a push for a different Steam game does not refetch this game's route", async () => {
+    queueVerdicts(VISIBLE, VISIBLE)
+    await mount(clone(entry620))
+
+    await push(steamGame('730', true))
+
+    expect(useLibraryState.getState().steamLibrary).toHaveLength(2)
+    expect(bridgeRouteCalls).toEqual(['620'])
+  })
+
+  it('Test 5: a re-render with a new gameInfo object whose fields are unchanged does not refetch', async () => {
+    queueVerdicts(VISIBLE, VISIBLE)
+    const prop = clone(entry620)
+    const { rerender } = await mount(prop)
+
+    rerender(tree({ ...prop }))
+    await act(async () => {})
+
+    expect(bridgeRouteCalls).toEqual(['620'])
+  })
+
+  it("Test 6: an earlier fetch's verdict that resolves after a newer one is never applied", async () => {
+    const resolvers: ((verdict: SteamBridgeRouteVerdict) => void)[] = []
+    bridgeRouteImpl = () =>
+      new Promise<SteamBridgeRouteVerdict>((resolve) => {
+        resolvers.push(resolve)
+      })
+    /** Resolves call `index` (0-based) and flushes the resulting render. */
+    const settle = async (index: number, verdict: SteamBridgeRouteVerdict) => {
+      act(() => resolvers[index](verdict))
+      await act(async () => {})
+    }
+    const { container } = await mount(clone(entry620))
+    await settle(0, VISIBLE)
+    expect(routeRow(container)).not.toBeNull()
+
+    await push(clone(entry620))
+    await push(clone(entry620))
+    expect(bridgeRouteCalls).toHaveLength(3)
+
+    await settle(2, NOT_ELIGIBLE)
+    expect(routeRow(container)).toBeNull()
+    await settle(1, VISIBLE)
+    expect(routeRow(container)).toBeNull()
+  })
+
+  it('Test 7: a non-Steam game never fetches the route, before or after a push', async () => {
+    queueVerdicts(VISIBLE, VISIBLE)
+    const witcher = gogGame('1207664663')
+    useLibraryState.setState({ gogLibrary: [witcher] })
+    await mount(clone(witcher))
+
+    await push(clone(witcher))
+
+    expect(useLibraryState.getState().gogLibrary[0]).not.toBe(witcher)
+    expect(bridgeRouteCalls).toEqual([])
   })
 })
