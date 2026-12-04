@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-09-PLAN.md
-last_updated: "2026-12-04T12:18:47.345Z"
+stopped_at: Completed 90.2-11-PLAN.md
+last_updated: "2026-12-04T12:41:45.137Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 656d49d843d26439349503e1059b3413571a370b
+state_head: 7af5b8eb40a1361ed5c0abc903588ca82be391ff
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 10 of 29
+Plan: 11 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -675,6 +675,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P07 | 27min | 3 tasks | 23 files |
 | Phase 90.2 P08 | 6 min | 2 tasks | 4 files |
 | Phase 90.2 P09 | 11min | 2 tasks | 3 files |
+| Phase 90.2 P11 | 20min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1612,6 +1613,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-09: capture state is an Enricher built once per boot and passed beside the LaunchCtx (ports.rs is frozen); 90.2-20's ctx.rs builds it over StoreMetadataWrite and KnownFixReader
 - [Phase 90.2]: 90.2-09: the steam_metadata merge is a MetadataWrite compare-and-set (the Refresh set_if_unchanged precedent); the library entry is written only through steamlib_apply_enrichment (D-17)
 - [Phase 90.2]: 90.2-09: the capture wait polls Clock every 100 ms against a 15 s Clock deadline (keeps the recorded 14999/15000/15001 boundary); a fetch and the capture poll each hold a steamlaunch-enrich registrant and race the token
+- [Phase 90.2]: 90.2-11: Stop's host facts (Steam libraries, /proc exe, realpath, SystemRoot, tracked-run kill, watch registry) are narrow traits in a per-boot StopHost beside LaunchCtx; stop_native runs in two phases split at the bridge half (before-bridge, after-bridge)
+- [Phase 90.2]: 90.2-11: ProcStampedKill::signal is gamelib_proc::signal_stamped_pid; Term is unix-only, the Windows polite close is the caller's taskkill /PID before TerminateProcess
 
 ### Pending Todos
 
@@ -1973,8 +1976,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T12:18:38.828Z
-Stopped at: Completed 90.2-09-PLAN.md
+Last session: 2026-12-04T12:41:36.426Z
+Stopped at: Completed 90.2-11-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
