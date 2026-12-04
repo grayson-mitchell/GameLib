@@ -22,7 +22,10 @@
 //! The one thing the owner does that the TS boot did not is run the install-state diff once at boot (A6,
 //! the delta `boot-runs-install-diff`). `boot_is_the_surface_then_the_diff_the_goldens_compose` checks it
 //! against an expectation built only from the goldens: the init step, then the focus step the oracle
-//! recorded after it.
+//! recorded after it. The diff's clear keeps the resume marker over a native manifest that is not fully
+//! installed where the TS wrote `install: {}` (the delta `reconcile-clear-keeps-the-resume-marker`, quick
+//! 261204-wqi), and the expected bytes of a step that moves are derived from its frozen recording
+//! (`reconcile_replay::derive_step`).
 
 mod common;
 
@@ -51,13 +54,18 @@ const RESUME_INIT_FLOOR: usize = 4;
 const BRIDGE_APP: &str = "206060";
 const APP: &str = "1000";
 /// The recorded reconcile cases whose library bytes the owner writes where the TS did not: the boot surface
-/// persists the marker it pushes (the delta `surface-persists-the-marker`, quick 261203-chy). Any other
-/// difference from a recorded digest fails the replay.
+/// persists the marker it pushes (the delta `surface-persists-the-marker`, quick 261203-chy). Any difference
+/// from a recorded digest in a case named neither here nor in [`CLEAR_KEEPS_MARKER_CASES`] fails the replay.
 const SURFACE_PERSIST_CASES: [&str; 3] = [
     "reconcile--crash-mid-install-incomplete",
     "reconcile--crash-mid-update-incomplete",
     "reconcile--init-sequence",
 ];
+/// The recorded reconcile cases where the diff's clear keeps the resume marker over a native manifest that is
+/// not fully installed, where the TS wrote `install: {}` (the delta `reconcile-clear-keeps-the-resume-marker`,
+/// quick 261204-wqi). The replay derives their expectation from the recording and asserts that exactly these
+/// cases move.
+const CLEAR_KEEPS_MARKER_CASES: [&str; 1] = ["reconcile--crash-mid-update-incomplete"];
 
 // ---------------------------------------------------------------------------------------------
 // Counting the writes that reach each file
@@ -110,6 +118,8 @@ struct Expect<'a> {
     n: usize,
     step: &'a Json,
     home: &'a str,
+    /// The library the step must leave: the recorded `libraryAfter`, or its derivation for a named delta.
+    library: &'a [Json],
     /// The case is a named delta: its library bytes may differ from the recording.
     delta: bool,
 }
@@ -123,8 +133,8 @@ impl Expect<'_> {
             .map(|e| map_strings(e, &|s| recorded_str(s, self.home)))
             .collect();
         assert_eq!(
-            held,
-            jarr(self.step, "libraryAfter"),
+            held.as_slice(),
+            self.library,
             "{}: step {}: library",
             self.id,
             self.n
@@ -147,8 +157,8 @@ impl Expect<'_> {
     /// the TS wrote once per correction; so the count is "one write if the bytes moved and the TS wrote,
     /// none otherwise".
     ///
-    /// The library's expected bytes are the recorded file with its `games` replaced by what the oracle
-    /// recorded the library as (`libraryAfter`). For a case that is not a named delta that must be the
+    /// The library's expected bytes are the recorded file with its `games` replaced by the expected library
+    /// (what the oracle recorded as `libraryAfter`, or its derivation). For a case that is not a named delta that must be the
     /// recorded digest, so a difference cannot pass unnamed; a delta writes the bytes of its own write,
     /// once. Returns whether this step's library bytes differ from the recording.
     fn files(
@@ -167,7 +177,7 @@ impl Expect<'_> {
             let now = fx.file_text(name);
             let recorded = jopt_str(sha, name).map(str::to_string);
             let want_sha = if name == "steam_library" {
-                let text = library_text_after(self.step, jarr(self.step, "libraryAfter"));
+                let text = library_text_after(self.step, self.library);
                 let built = Some(sha256_hex(&text));
                 differs = built != recorded;
                 assert!(
@@ -423,11 +433,115 @@ mod reconcile_replay {
         want
     }
 
+    /// One step's expectation, derived from its recording.
+    pub struct Derived {
+        pub library: Vec<Json>,
+        pub events: Vec<(String, Vec<Value>)>,
+        /// The derivation changed the recorded library or events.
+        pub changed: bool,
+    }
+
+    /// Whether an entry is `is_installed: false` with `install: {}`, the TS's only clear.
+    fn cleared_to_nothing(is_installed: Option<&Json>, install: Option<&Json>) -> bool {
+        is_installed == Some(&Json::Bool(false)) && install == Some(&parse_text("{}"))
+    }
+
+    /// The delta `reconcile-clear-keeps-the-resume-marker`, derived from the recording alone. In a
+    /// `refreshInstallState` or `restoreLocalSteamLibrary` step, an app the TS cleared to `install: {}` from
+    /// `is_installed: true` (in `before`) whose native manifests in the step's world are not fully installed
+    /// (one without bit 4, none with it) keeps `install: {steamResumePending: true}` instead, in the library
+    /// and in every push of it in that cleared shape. A restore push of a flipped app still shows it installed,
+    /// so it is left alone. An `init` step comes back as recorded.
+    pub fn derive_step(step: &Json, before: &[Json]) -> Derived {
+        let mut library = jarr(step, "libraryAfter").to_vec();
+        let mut events = golden_events(step);
+        let op = op_of(step);
+        if op != "refreshInstallState" && op != "restoreLocalSteamLibrary" {
+            return Derived {
+                library,
+                events,
+                changed: false,
+            };
+        }
+        let native: Vec<(String, u64)> = step
+            .get("input")
+            .and_then(|i| i.get("world"))
+            .and_then(|w| w.get("native"))
+            .and_then(Json::as_array)
+            .map(|acfs| {
+                acfs.iter()
+                    .map(|a| {
+                        (
+                            jstr(a, "appId").to_string(),
+                            as_u64(a.get("stateFlags").expect("stateFlags")),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let incomplete_natively = |app: &str| {
+            let flags: Vec<u64> = native
+                .iter()
+                .filter(|(id, _)| id == app)
+                .map(|(_, f)| *f)
+                .collect();
+            flags.iter().any(|f| f & 4 == 0) && !flags.iter().any(|f| f & 4 != 0)
+        };
+        let was_installed = |app: &str| {
+            before
+                .iter()
+                .find(|e| jopt_str(e, "app_name") == Some(app))
+                .and_then(|e| e.get("is_installed"))
+                == Some(&Json::Bool(true))
+        };
+        let marker = parse_text(r#"{"steamResumePending":true}"#);
+        let mut qualifying: Vec<String> = Vec::new();
+        for entry in &mut library {
+            let app = jstr(entry, "app_name").to_string();
+            if !cleared_to_nothing(entry.get("is_installed"), entry.get("install"))
+                || !was_installed(&app)
+                || !incomplete_natively(&app)
+            {
+                continue;
+            }
+            let Json::Obj(o) = entry else {
+                panic!("{app}: a library entry is not an object");
+            };
+            o.insert_js("install", marker.clone());
+            qualifying.push(app);
+        }
+        for (channel, args) in &mut events {
+            if channel != "pushGameToLibrary" {
+                continue;
+            }
+            let Some(Value::Object(pushed)) = args.first_mut() else {
+                continue;
+            };
+            let app = pushed
+                .get("app_name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if qualifying.iter().any(|q| q == app)
+                && pushed.get("is_installed") == Some(&Value::Bool(false))
+                && pushed.get("install") == Some(&Value::Object(serde_json::Map::new()))
+            {
+                pushed.insert("install".to_string(), marker.to_value());
+            }
+        }
+        Derived {
+            library,
+            events,
+            changed: !qualifying.is_empty(),
+        }
+    }
+
     /// What a replay compared.
     pub struct Replayed {
         pub steps: usize,
         /// The steps whose library bytes differ from the recording.
         pub differing: usize,
+        /// The derivation of `reconcile-clear-keeps-the-resume-marker` changed some step.
+        pub derived: bool,
     }
 
     /// Replays one case step by step.
@@ -445,17 +559,24 @@ mod reconcile_replay {
         let fs: Arc<dyn ReconcileFs> = Arc::new(SteampollFs);
         let mut compared = 0;
         let mut differing = 0;
+        let mut derived_any = false;
+        let mut library_before = seed_of(case).0;
         for (n, step) in jarr(case, "steps").iter().enumerate() {
             let input = step.get("input").expect("input");
             let world = world_of(input);
             let roots = write_world(fx.home.root(), &world);
-            let want = golden_events(step);
+            let derived = derive_step(step, &library_before);
+            derived_any |= derived.changed;
+            library_before = jarr(step, "libraryAfter").to_vec();
+            let want = derived.events;
             let expect = Expect {
                 id,
                 n,
                 step,
                 home: &home,
-                delta: SURFACE_PERSIST_CASES.contains(&id),
+                library: &derived.library,
+                delta: SURFACE_PERSIST_CASES.contains(&id)
+                    || CLEAR_KEEPS_MARKER_CASES.contains(&id),
             };
             match op_of(step) {
                 "init" => {
@@ -513,6 +634,7 @@ mod reconcile_replay {
         Replayed {
             steps: compared,
             differing,
+            derived: derived_any,
         }
     }
 
@@ -590,17 +712,29 @@ async fn golden_reconcile_replays_every_recorded_case() {
         "the test's own floor is {RECONCILE_FLOOR}"
     );
     let mut compared = 0;
+    let mut moved: Vec<String> = Vec::new();
     for (id, case) in &cases {
         let replayed = reconcile_replay::replay(id, case).await;
-        if SURFACE_PERSIST_CASES.contains(&id.as_str()) {
+        if SURFACE_PERSIST_CASES.contains(&id.as_str())
+            || CLEAR_KEEPS_MARKER_CASES.contains(&id.as_str())
+        {
             assert!(
                 replayed.differing > 0,
                 "{id}: a named delta differs from the recording in at least one step"
             );
         }
+        if replayed.derived {
+            moved.push(id.clone());
+        }
         compared += 1;
     }
     assert_eq!(compared, cases.len());
+    // The delta is not vacuous, and no unnamed case moves under it.
+    moved.sort_unstable();
+    assert_eq!(
+        moved, CLEAR_KEEPS_MARKER_CASES,
+        "the cases reconcile-clear-keeps-the-resume-marker derives"
+    );
     report(&format!(
         "golden reconcile: compared {compared} floor {}",
         cases.len()
@@ -809,13 +943,17 @@ async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
         let last = if with_focus { &steps[1] } else { &steps[0] };
         let stored = jarr(&steps[0], "libraryAfter").len();
         let mut want = reconcile_replay::dropped(golden_events(&steps[0]), stored);
-        if with_focus {
-            want.extend(golden_events(&steps[1]));
-        }
+        // The focus step as the owner runs it: derived where `reconcile-clear-keeps-the-resume-marker` moves it.
+        let expected: Vec<Json> = if with_focus {
+            let focus = reconcile_replay::derive_step(&steps[1], jarr(&steps[0], "libraryAfter"));
+            want.extend(focus.events);
+            focus.library
+        } else {
+            jarr(last, "libraryAfter").to_vec()
+        };
         let (library, events, _home, reply) = reconcile_replay::boot_once(&id, &case).await;
         assert_eq!(
-            library,
-            jarr(last, "libraryAfter"),
+            library, expected,
             "{id}: boot leaves what the focus after the TS boot left"
         );
         assert_eq!(
@@ -824,7 +962,7 @@ async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
         );
         // A6 is a real difference where the focus step corrected something: the owner's boot result is
         // not the TS init step's.
-        if with_focus && jarr(&steps[1], "libraryAfter") != jarr(&steps[0], "libraryAfter") {
+        if with_focus && expected.as_slice() != jarr(&steps[0], "libraryAfter") {
             assert_ne!(
                 library,
                 jarr(&steps[0], "libraryAfter"),
@@ -1086,6 +1224,7 @@ fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
         "boot-pushes-no-cache-load",
         "boot-runs-install-diff",
         "surface-persists-the-marker",
+        "reconcile-clear-keeps-the-resume-marker",
         "reconcile-coalesces-library-writes",
         "reconcile-withholds-an-unreadable-size",
     ]
@@ -1093,24 +1232,29 @@ fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
     .map(str::to_string)
     .collect();
     assert_eq!(delta_ids("reconcile"), want);
-    // `surface-persists-the-marker` names exactly the cases the replay treats as deltas: the reason is the
-    // record of which they are.
+    // `surface-persists-the-marker` and `reconcile-clear-keeps-the-resume-marker` each name exactly the cases
+    // the replay treats as theirs: the reason is the record of which they are.
     let deltas = parse_file(&golden_dir("reconcile").join("deltas.json"));
-    let reason = deltas
-        .get("surface-persists-the-marker")
-        .and_then(Json::as_str)
-        .unwrap_or_default();
-    let named: Vec<String> = slice_cases("reconcile")
-        .into_iter()
-        .map(|(id, _)| id)
-        .filter(|id| reason.contains(id.as_str()))
-        .collect();
-    let mut want_named: Vec<String> = SURFACE_PERSIST_CASES
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    want_named.sort_unstable();
-    assert_eq!(named, want_named, "the reason names the cases it covers");
+    for (delta, cases) in [
+        ("surface-persists-the-marker", &SURFACE_PERSIST_CASES[..]),
+        (
+            "reconcile-clear-keeps-the-resume-marker",
+            &CLEAR_KEEPS_MARKER_CASES[..],
+        ),
+    ] {
+        let reason = deltas.get(delta).and_then(Json::as_str).unwrap_or_default();
+        let named: Vec<String> = slice_cases("reconcile")
+            .into_iter()
+            .map(|(id, _)| id)
+            .filter(|id| reason.contains(id.as_str()))
+            .collect();
+        let mut want_named: Vec<String> = cases.iter().map(|s| s.to_string()).collect();
+        want_named.sort_unstable();
+        assert_eq!(
+            named, want_named,
+            "{delta}: the reason names the cases it covers"
+        );
+    }
     // Each names its reason in words: a delta without one is a difference nobody explained.
     let deltas = parse_file(&golden_dir("reconcile").join("deltas.json"));
     for id in &want {
