@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
 Plan: 20 of 20
 Status: Ready to execute
-Last activity: 2026-12-04 - Completed quick task 261204-wqi: the install-state diff keeps the resume marker over an incomplete manifest
+Last activity: 2026-12-05 - Completed quick task 261205-01l: engineDialogPlainText test drops jest.mock
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1692,6 +1692,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261204-vo6 | Record the GOG setup elevation live check (Windows, 2026-12-04): items 1-4 pass, 5 skipped, 6 notice handed off the same second as the UAC prompt (not seen before it), 7 uninstall prompt names Windows PowerShell; closed the live-check todo and filed three todos: the 8-min install stall watchdog failing a GOG install while the setup retry dialog waits (Nile too, from code), a wait before the setup prompt, and an uninstall notice | 2026-12-04 | db173d155 | — | [261204-vo6-record-the-gog-setup-elevation-live-chec](./quick/261204-vo6-record-the-gog-setup-elevation-live-chec/) |
 | 261204-vzf | Fix todo 2026-12-02-steam-client-setup-invalid-app-id-answers-needs-install: a non-numeric appId answers status invalid-app-id (ready false, same error text, no emit, no probe) instead of needs-install; recorded as a golden delta first, then the Rust guard, the steamClientSetupRecheck contract, readClientReady and the status-only readers | 2026-12-04 | e27dccce2 | — | [261204-vzf-steam-client-setup-invalid-appid-answers](./quick/261204-vzf-steam-client-setup-invalid-appid-answers/) |
 | 261204-wqi | Fix todo 2026-11-29-steam-interrupted-update-resume-marker-lost-by-the-diff: the install-state diff keeps steamResumePending when it clears a game over an incomplete native manifest (install {} only when none); golden delta reconcile-clear-keeps-the-resume-marker (crash-mid-update-incomplete only) | 2026-12-04 | 04c683ecf | — | [261204-wqi-keep-steamresumepending-when-the-install](./quick/261204-wqi-keep-steamresumepending-when-the-install/) |
+| 261205-01l | engineDialogPlainText test drops its 6 jest.mock calls (backend-di-ceilings new violation from 261204-bjt): the DRM refusal text is an exported pure drmSwitchRefusalText, tested over the real i18next | 2026-12-05 | 1f0280ea0 | — | [261205-01l-enginedialogplaintext-test-drops-jest-mo](./quick/261205-01l-enginedialogplaintext-test-drops-jest-mo/) |
 
 ## Deferred Items
 
