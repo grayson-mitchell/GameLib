@@ -407,6 +407,58 @@ pub fn cancel_all() -> usize {
     slots.into_iter().filter(|slot| slot.abort()).count()
 }
 
+/// CR-01: Delete Files holds the app in the install registry across its removal, so an install of the
+/// app cannot start while the partial tree is deleted (the TS had "no await between the in-flight
+/// check and the delete"; Rust ops run on their own threads, so that window needs a lock).
+///
+/// The reservation is a slot already marked aborted and ended: an [`install_with`] that finds it
+/// waits it out as a teardown (T-23-15) and starts fresh once it drops; [`cancel`] finds nothing to
+/// cancel; nothing is ever pushed to the owner for it. Dropping it removes the entry and wakes every
+/// waiter, a panic included.
+pub struct DeleteReservation {
+    slot: Arc<RunSlot>,
+}
+
+/// Reserves `app_id` for a cancel-delete, or `None` when a run (or another reservation) already holds
+/// it. The check and the insert are one step under the registry lock.
+pub fn reserve_for_delete(ctx: &InstallCtx, app_id: &str) -> Option<DeleteReservation> {
+    let mut reg = locked(registry());
+    if reg.contains_key(app_id) {
+        return None;
+    }
+    let slot = Arc::new(RunSlot {
+        // Never pushed: the reservation is not a run, so it takes no run token.
+        token: 0,
+        app_id: app_id.to_string(),
+        cancel: CancelToken::new(),
+        owner: ctx.owner.clone(),
+        state: Mutex::new(SlotState {
+            aborted: true,
+            ended: true,
+            ..SlotState::default()
+        }),
+        settled: Condvar::new(),
+    });
+    reg.insert(app_id.to_string(), slot.clone());
+    Some(DeleteReservation { slot })
+}
+
+impl Drop for DeleteReservation {
+    fn drop(&mut self) {
+        {
+            let mut reg = locked(registry());
+            if reg
+                .get(&self.slot.app_id)
+                .is_some_and(|s| Arc::ptr_eq(s, &self.slot))
+            {
+                reg.remove(&self.slot.app_id);
+            }
+        }
+        // Only teardown waiters can be waiting (the slot is aborted from birth), and they look again.
+        self.slot.settle(json!({ "result": status("abort") }));
+    }
+}
+
 /// Ends the run on every exit path, a panic included: the `end` push, the registry entry (only this
 /// run's: a newer run of the app keeps its own), then the answer to every waiter.
 struct Finish {

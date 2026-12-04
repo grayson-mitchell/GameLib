@@ -12,7 +12,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -21,6 +21,7 @@ use gamelib_core::clock::Clock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_depot::JobHost;
 use gamelib_i18n::Catalog;
+use gamelib_steaminstall::cancel_delete::{delete_cancelled_install, CancelDeleteArgs};
 use gamelib_steaminstall::install::{cancel, cancel_all, install, run_info, InstallOpArgs};
 use gamelib_steaminstall::ports::{
     Acquired, Frontend, HelperOutput, HelperRun, InstallCm, InstallCtx, InstallPaths, JobRunner,
@@ -139,6 +140,11 @@ struct World {
     target: Latch,
     job: Latch,
     incomplete: Latch,
+    /// `safety_remove_tree`: a cancel-delete parked mid-removal (CR-01).
+    remove: Latch,
+    /// The owner's entry carries a cancelled run's resume breadcrumb, so a cancel-delete reaches its
+    /// removal.
+    breadcrumb: AtomicBool,
 }
 
 impl World {
@@ -155,6 +161,8 @@ impl World {
             target: Latch::default(),
             job: Latch::default(),
             incomplete: Latch::default(),
+            remove: Latch::default(),
+            breadcrumb: AtomicBool::new(false),
         };
         let steamapps = world.steam_root().join("steamapps");
         fs::create_dir_all(&steamapps).expect("steamapps");
@@ -401,8 +409,15 @@ impl LibOwner for World {
         }
         Ok(json!({}))
     }
-    fn entry(&self, _app_id: &str) -> Option<Value> {
-        None
+    fn entry(&self, app_id: &str) -> Option<Value> {
+        if app_id != self.app || !self.breadcrumb.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(json!({ "install": {
+            "steamResumePending": true,
+            "steamResumeTargetSteamappsDir": self.steam_root().join("steamapps").to_string_lossy(),
+            "steamResumeInstalldir": "Test Game",
+        }}))
     }
 }
 
@@ -416,6 +431,9 @@ impl PollOps for World {
 impl SafetyOps for World {
     fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
         self.note(op);
+        if op == "safety_remove_tree" {
+            self.remove.pass();
+        }
         Ok(Value::Null)
     }
 }
@@ -675,4 +693,72 @@ fn cancel_all_cancels_every_live_run_and_a_cancel_with_no_run_is_false() {
     assert_eq!(one.count("steamlib_resume:markIncomplete"), 1);
     assert_eq!(two.count("steamlib_resume:markIncomplete"), 1);
     assert!(!cancel(&one.app), "an ended run is not cancelled again");
+}
+
+/// CR-01: the TS deleted with no await between its last in-flight check and the removal, so a
+/// restarted install could not race it. Rust ops run on their own threads, so the delete reserves the
+/// app: an install that arrives while the partial tree is being removed waits until the delete ends,
+/// then starts fresh, and never touches the tree (or the breadcrumb) mid-removal.
+#[test]
+fn an_install_during_a_cancel_delete_waits_for_the_removal_to_end() {
+    let _serial = serial();
+    let world = World::new(9171, JobCancel::Honour);
+    world.breadcrumb.store(true, Ordering::SeqCst);
+    let ctx = world.ctx();
+    world.remove.arm();
+    let delete = {
+        let ctx = ctx.clone();
+        let settings = world.settings();
+        let args = CancelDeleteArgs {
+            app_id: world.app.clone(),
+            known_installs: Some(Vec::new()),
+            protected_roots: Vec::new(),
+        };
+        std::thread::spawn(move || delete_cancelled_install(&ctx, &settings, &args))
+    };
+    world.remove.wait_entered();
+    let install = world.spawn_install(&ctx);
+    wait_until("the install to wait out the delete", || {
+        run_info(&world.app).is_some_and(|i| i.aborted && i.waiting == 1)
+    });
+    assert_eq!(
+        world.count("gate"),
+        0,
+        "no install step while the delete is removing files: {:?}",
+        world.log()
+    );
+    world.remove.open();
+    delete.join().expect("cancel-delete");
+    let answer = install.join().expect("install");
+    assert_eq!(status_of(&answer), "done");
+    let removed = world.position("safety_remove_tree").expect("a removal");
+    let gate = world.position("gate").expect("a gate");
+    assert!(
+        removed < gate,
+        "the install began after the removal: {:?}",
+        world.log()
+    );
+    // Nothing of the reservation reaches the owner: one run, one begin and one end.
+    assert_eq!(world.pushes(), ["begin", "end"]);
+    assert!(run_info(&world.app).is_none());
+    assert!(!cancel(&world.app));
+}
+
+/// CR-01: a delete that finds a run already registered is refused and leaves the run alone.
+#[test]
+fn a_cancel_delete_reservation_is_refused_while_a_run_holds_the_app() {
+    let _serial = serial();
+    let world = World::new(9181, JobCancel::Honour);
+    let ctx = world.ctx();
+    world.job.arm();
+    let run = world.spawn_install(&ctx);
+    world.job.wait_entered();
+    assert!(gamelib_steaminstall::install::reserve_for_delete(&ctx, &world.app).is_none());
+    world.job.open();
+    assert_eq!(status_of(&run.join().expect("install")), "done");
+    let reservation = gamelib_steaminstall::install::reserve_for_delete(&ctx, &world.app)
+        .expect("a free app is reserved");
+    assert!(!cancel(&world.app), "a reservation is not a run to cancel");
+    drop(reservation);
+    assert!(run_info(&world.app).is_none());
 }

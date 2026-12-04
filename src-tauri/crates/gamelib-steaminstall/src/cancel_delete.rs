@@ -311,9 +311,12 @@ pub fn delete_cancelled_install(
     }
 
     let allowed_roots = collect_allowed_roots(ctx, settings, app_id);
-    if in_flight(app_id) {
+    // CR-01: from here to the breadcrumb clear the app is reserved in the install registry, so an
+    // install of it that arrives meanwhile waits for the delete instead of racing the removal (the TS
+    // critical section). A run that registered since the settle wait is still "install restarted".
+    let Some(_reservation) = crate::install::reserve_for_delete(ctx, app_id) else {
         return refuse(app_id, "install restarted");
-    }
+    };
 
     let entry = ctx.owner.entry(app_id);
     let install = entry.as_ref().and_then(|e| e.get("install"));
@@ -418,11 +421,7 @@ pub fn delete_cancelled_install(
         }
     }
 
-    // Nothing may have started meanwhile.
-    if in_flight(app_id) {
-        return refuse(app_id, "install restarted");
-    }
-
+    // Nothing can have started meanwhile: the reservation holds the app until this op returns.
     let steamapps_text = steamapps_root.to_string_lossy().into_owned();
     let manifest_text = manifest_path.to_string_lossy().into_owned();
     let mut targets = Vec::new();
