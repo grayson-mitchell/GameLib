@@ -254,10 +254,27 @@ impl LaunchFlights {
         }
     }
 
-    /// RED stub (90.2-06): mints an id but does not keep the guard. Replaced in the GREEN commit.
+    /// Hands a lead [`FlightGuard`] that [`LaunchFlights::enter`] answered to the owned side table, under a fresh
+    /// [`FlightId`] minted the way [`LaunchFlights::begin_owned`] mints one (90.2, D-16, H10). From here the flight
+    /// is exactly a `begin_owned` lead: [`LaunchFlights::end`] settles it by id, its joiners (including any that
+    /// entered before the adopt) hear that result, and [`LaunchFlights::release_owned_by_sidecar`] drops it at
+    /// sidecar EOF so no joiner waits forever (Pitfall 8). There is never a second owner: the guard is moved in.
+    ///
+    /// Why it exists: the in-process Rust Steam play op enters the table first, before it routes (H10: one flight
+    /// before the route, so a second Play joins whichever branch runs). When the route is the bridge, the play is
+    /// finished by the bridge branch's TypeScript, so the op adopts its guard here and hands the id over; the TS
+    /// ends it through the existing `launch_flight_end` shim.
+    ///
+    /// `guard` must come from this table's own `enter` (a clone of this `LaunchFlights` counts). A guard from
+    /// another table still settles its own table when ended; it is a caller bug, and debug builds assert on it.
     pub fn adopt_guard(&self, guard: FlightGuard) -> FlightId {
-        drop(guard);
-        FlightId::mint(self.minted.fetch_add(1, Ordering::SeqCst))
+        debug_assert!(
+            Arc::ptr_eq(&guard.inner, &self.inner),
+            "adopt_guard: the guard belongs to another LaunchFlights table"
+        );
+        let id = FlightId::mint(self.minted.fetch_add(1, Ordering::SeqCst));
+        lock(&self.owned).insert(id.as_str().to_string(), guard);
+        id
     }
 
     /// The joiner half: waits on the join a [`LaunchFlights::begin_owned`] answer of `Join(id)` parked, so it waits
