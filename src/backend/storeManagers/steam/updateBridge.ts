@@ -220,6 +220,12 @@ async function runBridgeUpdate(
       return { status: 'error', error }
     }
 
+    // WR-02: an abort during the disk read sent a `steaminstall_cancel` that found no Rust op to
+    // stop, so it is lost unless it is seen here. No await between this check and the job request.
+    if (signal?.aborted) {
+      clearStatus()
+      return { status: 'abort' }
+    }
     logInfo(
       `updateBridgeGame: appId ${appId} starting delta (branch ${ctx.branch}, oldManifest=${estimate.oldManifestAvailable})`,
       LogPrefix.Steam

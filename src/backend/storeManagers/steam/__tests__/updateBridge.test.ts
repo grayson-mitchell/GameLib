@@ -376,6 +376,19 @@ describe('updateBridgeGame', () => {
     expect(downloads()).toHaveLength(0)
   })
 
+  it('an abort during the disk read reports abort and starts no job (WR-02)', async () => {
+    const { game, signal } = makeGame()
+    jest.mocked(getDiskInfo).mockImplementationOnce(async () => {
+      // The cancel this sends finds no Rust op: the job has not been requested yet.
+      signal.abort()
+      return { freeSpace: 100 * GB, totalSpace: 200 * GB }
+    })
+    expect(await updateBridgeGame(game)).toEqual({ status: 'abort' })
+    expect(sent(RUST_STEAMINSTALL_CANCEL)).toEqual([{ appId: '12345' }])
+    expect(downloads()).toHaveLength(0)
+    expect(runBridgeUpdateFollowUps).not.toHaveBeenCalled()
+  })
+
   it('a committed delta finishes its follow-ups even when the signal aborted', async () => {
     const { game, signal } = makeGame()
     script[RUST_STEAMINSTALL_DOWNLOAD_DEPOTS] = () => {
