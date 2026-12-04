@@ -1,0 +1,304 @@
+/**
+ * Phase 90.2 deletion gate (SC4, D-07, D-08): Steam launch, Mac Steam adoption, the install and uninstall route shells
+ * and the TS route verdict live only in Rust (`crates/gamelib-steamlaunch`, driven through the `steamlaunch_*` shims),
+ * and `LibraryManager.getGame` answers the thin router (`router/steamRouter.ts`, 90.2-24).
+ *
+ * Fails if a TS source 90.2 deleted comes back, if its paired test or its golden recorder comes back, or if any
+ * surviving file under `src/` or `meta/` (tests included) imports a deleted path. Every import, `import type`, re-export,
+ * `require`, dynamic `import()` and `jest.mock`/`requireActual` specifier is resolved against the importing file
+ * (relative, or the `src/` baseUrl), so a specifier spelled any way that reaches a deleted file convicts, a type import
+ * counts, and a same-named module elsewhere does not. The goldens the recorders wrote stay: the Rust replays under
+ * `gamelib-steamlaunch/tests/golden_*.rs` read them.
+ *
+ * The deletion list and the scan floor refuse to be empty (82 D-05), and an ordering guard holds the router in place:
+ * the deletion can never land before 90.2-24 made `getGame` answer `SteamRouterGame`.
+ */
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { createTestManagerDeps } from 'backend/testUtils/testServices'
+import SteamLibraryManager from 'backend/storeManagers/steam/library'
+import { SteamRouterGame } from 'backend/storeManagers/steam/router/steamRouter'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join, relative, resolve } from 'path'
+
+const ROOT = join(__dirname, '..', '..', '..')
+const STEAM = 'src/backend/storeManagers/steam'
+const STEAM_TESTS = `${STEAM}/__tests__`
+const ORACLE = 'src/backend/__tests__/oracle'
+
+/** One deleted TS source (a file, or a directory deleted whole) and the tests that went with it. */
+interface Deleted {
+  /** Repo-relative source path; a path with no extension is a directory, and anything under it is deleted too. */
+  source: string
+  /** Its paired tests, repo-relative. */
+  tests: readonly string[]
+}
+
+/** Every Steam TS source 90.2 deleted (D-08), with its paired tests. */
+const DELETED: readonly Deleted[] = [
+  // 90.2-25 Task 1: the launch dispatch; Rust's `steamlaunch_play` (90.2-17) is the single flight now.
+  {
+    source: `${STEAM}/launchDispatch.ts`,
+    tests: [`${STEAM_TESTS}/launchDispatch.test.ts`]
+  }
+]
+
+/**
+ * The 90.2 golden recorders (D-14): each drove the TS before its Rust port. The goldens they wrote stay under
+ * `gamelib-steamlaunch/tests/fixtures/golden/`, replayed by the crate's `golden_*.rs`; the recorders went with the TS.
+ */
+const DELETED_RECORDERS: readonly string[] = [
+  `${ORACLE}/steamLaunchPlay.oracle.test.ts`,
+  `${ORACLE}/steamLaunchWatch.oracle.test.ts`,
+  `${ORACLE}/steamLaunchStop.oracle.test.ts`
+]
+
+/** The goldens the deleted recorders wrote: kept, so the Rust replays have their fixtures. */
+const KEPT_GOLDENS: readonly string[] = ['launch', 'launch_watch', 'stop'].map(
+  (family) =>
+    `src-tauri/crates/gamelib-steamlaunch/tests/fixtures/golden/${family}/MANIFEST.json`
+)
+
+// This file names every deleted path by design.
+const SELF = join(__dirname, 'steamLaunchPortComplete.test.ts')
+
+/**
+ * Floor on files scanned (D-05): every .ts/.tsx/.cjs/.js file under src and meta, tests included, measured at 2,449
+ * at 90.2-25 (2026-12-05) and rounded well down. Never lower.
+ */
+const SCANNED_FILES_FLOOR = 2000
+
+/** Throws unless the deletion list names at least one source, each with a path (an empty list proves nothing). */
+function assertDeletionList(list: readonly Deleted[]): void {
+  if (list.length === 0) {
+    throw new Error(
+      'steamLaunchPortComplete: the deletion list is empty; it checks nothing'
+    )
+  }
+  for (const d of list) {
+    if (d.source.length === 0) {
+      throw new Error('steamLaunchPortComplete: a deleted entry has no source')
+    }
+  }
+}
+
+function walk(dir: string, out: string[]): void {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules') continue
+    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that lists the file and
+    // then reads it after the unlink would die with ENOENT under full-suite load.
+    if (e.name.includes('.__probe__.')) continue
+    const full = join(dir, e.name)
+    if (e.isDirectory()) walk(full, out)
+    else if (/\.(ts|tsx|cjs|js)$/.test(e.name)) out.push(full)
+  }
+}
+
+/** Block comments, then whole-line `//` comments. */
+const stripComments = (src: string): string =>
+  src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((l) => !/^\s*\/\//.test(l))
+    .join('\n')
+
+const SPECIFIER =
+  /(?:from\s*|require\(\s*|import\(\s*|requireActual(?:<[^>]*>)?\(\s*|(?:mock|doMock|setMock)\(\s*|import\s+)['"]([^'"]+)['"]/g
+
+const hasExtension = (p: string): boolean => /\.[a-z]+$/.test(p)
+
+/** The deleted source a specifier reaches from `fromRel`, or null. */
+function deletedTarget(
+  spec: string,
+  fromRel: string,
+  list: readonly Deleted[]
+): string | null {
+  const base = spec.startsWith('.')
+    ? resolve(ROOT, dirname(fromRel), spec)
+    : join(ROOT, 'src', spec)
+  const rel = relative(ROOT, base)
+  for (const { source } of list) {
+    if (!hasExtension(source)) {
+      if (rel === source || rel.startsWith(`${source}/`)) return source
+      continue
+    }
+    for (const candidate of [
+      rel,
+      `${rel}.ts`,
+      `${rel}.tsx`,
+      `${rel}/index.ts`
+    ]) {
+      if (candidate === source) return source
+    }
+  }
+  return null
+}
+
+/** Every deleted source `src` (a file at `rel`) imports, comments stripped. */
+function importsOfDeleted(
+  src: string,
+  rel: string,
+  list: readonly Deleted[]
+): string[] {
+  const hits: string[] = []
+  for (const m of stripComments(src).matchAll(SPECIFIER)) {
+    const target = deletedTarget(m[1] ?? '', rel, list)
+    if (target && !hits.includes(target)) hits.push(target)
+  }
+  return hits
+}
+
+describe('steam launch port complete (Phase 90.2 SC4, D-07, D-08)', () => {
+  const files: string[] = []
+  walk(join(ROOT, 'src'), files)
+  walk(join(ROOT, 'meta'), files)
+  const scanned = files.filter((f) => f !== SELF)
+
+  it('the deletion list is not empty', () => {
+    expect(() => assertDeletionList(DELETED)).not.toThrow()
+    expect(DELETED_RECORDERS.length).toBeGreaterThan(0)
+  })
+
+  it.each(DELETED.map((d) => d.source))('%s stays deleted', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(false)
+  })
+
+  it.each([...DELETED.flatMap((d) => d.tests), ...DELETED_RECORDERS])(
+    '%s (a paired test or recorder) stays deleted',
+    (p) => {
+      expect(existsSync(join(ROOT, p))).toBe(false)
+    }
+  )
+
+  it.each(KEPT_GOLDENS)('%s is kept (the Rust replay reads it)', (p) => {
+    expect(existsSync(join(ROOT, p))).toBe(true)
+  })
+
+  it('no surviving file imports a deleted source (static, dynamic, type and mock specifiers, comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of scanned) {
+      const rel = relative(ROOT, f)
+      for (const target of importsOfDeleted(
+        readFileSync(f, 'utf8'),
+        rel,
+        DELETED
+      ))
+        hits.push(`${rel}: imports ${target}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('ordering guard: libraryManagers.steam.getGame answers the router (90.2-24 landed first)', () => {
+    const deps = createTestManagerDeps()
+    const libraryManagers = {
+      ...deps.libraryManagers,
+      steam: new SteamLibraryManager(deps)
+    }
+    expect(libraryManagers.steam.getGame('70')).toBeInstanceOf(SteamRouterGame)
+  })
+
+  it('anti-vacuity: the walk scanned a real tree, tests included', () => {
+    assertAtOrAboveFloor(
+      'steamLaunchPortComplete files',
+      scanned.length,
+      SCANNED_FILES_FLOOR
+    )
+    expect(scanned.some((f) => f.endsWith('steamRouter.ts'))).toBe(true)
+    expect(scanned.some((f) => f.endsWith('steamRouter.test.ts'))).toBe(true)
+  })
+})
+
+describe('steam launch port complete: the detectors can fail (82 D-05)', () => {
+  const planted: readonly Deleted[] = [
+    { source: `${STEAM}/gameLaunch.ts`, tests: [] },
+    { source: `${STEAM}/directLaunch`, tests: [] }
+  ]
+  const at = `${STEAM}/bridge/a.ts`
+
+  it('an empty deletion list is refused', () => {
+    expect(() => assertDeletionList([])).toThrow(/deletion list is empty/)
+    expect(() => assertDeletionList([{ source: '', tests: [] }])).toThrow(
+      /no source/
+    )
+    expect(() => assertDeletionList(planted)).not.toThrow()
+  })
+
+  it('static, type, re-export, dynamic, require and mock specifiers each convict', () => {
+    const want = [`${STEAM}/gameLaunch.ts`]
+    expect(
+      importsOfDeleted("import { launch } from '../gameLaunch'", at, planted)
+    ).toEqual(want)
+    expect(
+      importsOfDeleted(
+        "import type { X } from 'backend/storeManagers/steam/gameLaunch'",
+        'src/backend/x.ts',
+        planted
+      )
+    ).toEqual(want)
+    expect(
+      importsOfDeleted("export { launch } from '../gameLaunch'", at, planted)
+    ).toEqual(want)
+    expect(
+      importsOfDeleted("const m = await import('../gameLaunch')", at, planted)
+    ).toEqual(want)
+    expect(
+      importsOfDeleted("const m = require('../gameLaunch')", at, planted)
+    ).toEqual(want)
+    expect(
+      importsOfDeleted(
+        "jest.mock('backend/storeManagers/steam/gameLaunch', () => ({}))",
+        'src/backend/x.test.ts',
+        planted
+      )
+    ).toEqual(want)
+    expect(
+      importsOfDeleted(
+        "jest.requireActual<object>('../gameLaunch')",
+        at,
+        planted
+      )
+    ).toEqual(want)
+  })
+
+  it('anything under a deleted directory convicts; a same-named module elsewhere and a comment do not', () => {
+    expect(
+      importsOfDeleted(
+        "import { toView } from '../directLaunch/directLaunchVerdict'",
+        at,
+        planted
+      )
+    ).toEqual([`${STEAM}/directLaunch`])
+    expect(
+      importsOfDeleted(
+        "import { launch } from './gameLaunch'",
+        'src/backend/other/a.ts',
+        planted
+      )
+    ).toEqual([])
+    expect(
+      importsOfDeleted(
+        "// import { launch } from '../gameLaunch'\n/* from '../directLaunch/x' */",
+        at,
+        planted
+      )
+    ).toEqual([])
+  })
+
+  it('empty-input (D-05): an empty directory walks no files and fails the scan floor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steam-launch-port-complete-'))
+    try {
+      const found: string[] = []
+      walk(dir, found)
+      expect(found).toHaveLength(0)
+      expect(() =>
+        assertAtOrAboveFloor(
+          'steamLaunchPortComplete files',
+          found.length,
+          SCANNED_FILES_FLOOR
+        )
+      ).toThrow(/steamLaunchPortComplete files/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
