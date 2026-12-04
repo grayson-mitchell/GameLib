@@ -9,7 +9,8 @@
 //! - [`ClientSetup::ensure_steam_client_ready`]: `ready`, `needs-install` (emits
 //!   `steamClientSetupRequired` `{appName, reason:'install'}`) or `needs-launch` (reason `launch-once`,
 //!   Steam installed but no `steamapps/libraryfolders.vdf` yet). A non-numeric appId answers
-//!   `needs-install` with the TS error text, emits nothing and probes nothing (T-21-05).
+//!   `invalid-app-id` (quick 261204-vzf; the TypeScript answered `needs-install`, kept as a documented
+//!   golden delta) with the TS error text, emits nothing and probes nothing (T-21-05).
 //! - [`ClientSetup::start_guided_client_install`]: linux links out to the Steam download page; darwin
 //!   downloads the official dmg and `open`s it; win32 downloads `SteamSetup.exe` and runs it through
 //!   PowerShell `Start-Process -Verb RunAs`, non-silently (D-10). It launches only an installer this
@@ -102,7 +103,7 @@ pub fn install_paths(platform: ClientPlatform, home: &Path) -> Vec<PathBuf> {
 /// `ensureSteamClientReady`'s answer. `ready` mirrors `status == "ready"` (the install seam checks it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnsureReply {
-    /// `ready`, `needs-install` or `needs-launch`.
+    /// `ready`, `needs-install`, `needs-launch` or `invalid-app-id`.
     pub status: &'static str,
     pub ready: bool,
     pub error: Option<String>,
@@ -249,7 +250,7 @@ impl ClientSetup {
             // Debug-formatted: a hostile id cannot forge a second log line.
             log::warn!("ensureSteamClientReady: rejected non-numeric appId {app_id:?} (T-21-05)");
             return EnsureReply {
-                status: "needs-install",
+                status: "invalid-app-id",
                 ready: false,
                 error: Some(format!("Invalid appId: \"{app_id}\"")),
             };
@@ -656,7 +657,7 @@ mod tests {
         }));
         for id in ["", "abc", "220; rm -rf", "../220", "-1", "22\n0", "２２０"] {
             let reply = setup.ensure_steam_client_ready(id);
-            assert_eq!(reply.status, "needs-install", "{id:?}");
+            assert_eq!(reply.status, "invalid-app-id", "{id:?}");
             assert!(!reply.ready);
             assert_eq!(reply.error, Some(format!("Invalid appId: \"{id}\"")));
         }

@@ -2722,12 +2722,13 @@ mod tests {
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-client-");
         services::install_for_test(fake_services(&home, None));
-        // golden/client_setup: a non-numeric appId is refused before any probe; the Linux guided install opens the
-        // download page, and a spawner that cannot is the recorded error.
+        // golden/client_setup: a non-numeric appId is refused before any probe with its own status (the golden's
+        // documented delta, quick 261204-vzf); the Linux guided install opens the download page, and a spawner that
+        // cannot is the recorded error.
         assert_eq!(
             call(steam_client_setup_recheck, vec![json!("abc")]),
             Ok(json!({
-                "status": "needs-install",
+                "status": "invalid-app-id",
                 "ready": false,
                 "error": "Invalid appId: \"abc\""
             }))
