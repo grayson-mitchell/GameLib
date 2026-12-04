@@ -13,6 +13,9 @@ import {
   helperAccessorProbe,
   generateShimC,
   generateShimExportsTs,
+  generateShimTablesRs,
+  servedInterfaceRows,
+  SHIM_TABLES_RS_PATH,
   emitX86NullObjects,
   emitFlatExports,
   flatMethodName,
@@ -2803,6 +2806,74 @@ describe('Phase 53 flat API', () => {
     )
     expect(ts).not.toMatch(/^[^/\n].*;\s*$/m)
     expect(ts.endsWith(']\n')).toBe(true)
+  })
+
+  describe('generateShimTablesRs (90.2-08, ruling 3)', () => {
+    const committedRs = readFileSync(
+      join(__dirname, '..', '..', SHIM_TABLES_RS_PATH),
+      'utf-8'
+    )
+
+    it('the committed shim_tables.rs equals a fresh generation (drift check)', () => {
+      expect(committedRs).toBe(generateShimTablesRs(real))
+    })
+
+    it('carries the do-not-edit header naming the generator and the four consts', () => {
+      const rs = generateShimTablesRs(real)
+      expect(rs.startsWith('// GENERATED FILE -- DO NOT EDIT BY HAND.\n')).toBe(
+        true
+      )
+      expect(rs).toContain('meta/gen_vtables.ts')
+      expect(rs).toContain('ruling 3')
+      for (const c of [
+        'pub const SHIM86_EXPORTS: &[&str] = &[',
+        'pub const SHIM64_EXPORTS: &[&str] = &[',
+        'pub const SHIM86_SERVED: &[(&str, &str, ServedMode)] = &[',
+        'pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &['
+      ]) {
+        expect(rs).toContain(c)
+      }
+      expect(rs.endsWith('];\n')).toBe(true)
+    })
+
+    it('lists the x86 and x64 .def names, sorted', () => {
+      const rs = generateShimTablesRs(real)
+      const listOf = (name: string): string[] => {
+        const start = rs.indexOf(`pub const ${name}: &[&str] = &[\n`)
+        const body = rs.slice(start, rs.indexOf('];', start))
+        return [...body.matchAll(/^ {4}"([^"]+)",$/gm)].map((x) => x[1] ?? '')
+      }
+      for (const [name, arch] of [
+        ['SHIM86_EXPORTS', 'x86'],
+        ['SHIM64_EXPORTS', 'x64']
+      ] as const) {
+        const defNames = generateDefFile(real, arch)
+          .split('\n')
+          .slice(2)
+          .filter(Boolean)
+        expect(listOf(name)).toEqual([...defNames].sort())
+      }
+    })
+
+    it('served rows: one per manifest of the arch, cfg family spelling, wire iff any method is wire', () => {
+      const x64 = servedInterfaceRows(real, 'x64')
+      expect(x64.map((r) => r.version)).toEqual(
+        real
+          .filter((m) => m.arches.includes('x64'))
+          .map((m) => m.interface)
+          .sort()
+      )
+      expect(x64.find((r) => r.version === 'SteamMatchMaking009')).toEqual({
+        version: 'SteamMatchMaking009',
+        family: 'SteamMatchMaking',
+        mode: 'wire'
+      })
+      expect(
+        x64.find((r) => r.version === 'SteamMatchMakingServers002')?.mode
+      ).toBe('stub')
+      // SteamClient017's manifest default is stub but it carries wire methods.
+      expect(x64.find((r) => r.version === 'SteamClient017')?.mode).toBe('wire')
+    })
   })
 
   it('the existing null-object pins are untouched', () => {
