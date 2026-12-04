@@ -5821,6 +5821,45 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     )
   })
 
+  test('the sidecar EOF hook cancels the Steam launch session beside the install runs, waiting for nothing (Phase 90.2, 90.2-20, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
+    const launch = src.indexOf(
+      'steamlaunch_dispatch::on_sidecar_eof_steamlaunch();'
+    )
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    expect(launch).toBeGreaterThan(installs)
+    expect(launch).toBeLessThan(teardown)
+    expect(src.match(/on_sidecar_eof_steamlaunch\(\)/g)).toHaveLength(1)
+    const dispatch = readTauriShellProductionFile('steamlaunch_dispatch.rs')
+    const hook = readTopLevelFnBody(dispatch, 'on_sidecar_eof_steamlaunch', 3)
+    expect(hook).toContain('registry().cancel_all()')
+    expect(hook).not.toMatch(/sleep|recv_timeout|join\(|wait/)
+  })
+
+  test('handle_exit drains the Steam launch ops inside the bound it is handed and names them when they overrun (Phase 90.2, 90.2-20, D-19)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const drain = body.indexOf('"steamlaunch"')
+    const call = body.indexOf('steamlaunch_exit_drain(bound)')
+    const children = body.indexOf('let children = |grace')
+    expect(drain).toBeGreaterThan(-1)
+    expect(call).toBeGreaterThan(drain)
+    expect(children).toBeGreaterThan(call)
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // The boot pass is started only once the launch path installed, on a thread of its own.
+    const code = loadMainRsCode()
+    const install = code.indexOf('steamlaunch_dispatch::install_steamlaunch(')
+    const boot = code.indexOf(
+      'steamlaunch_dispatch::start_steamlaunch_boot_pass();'
+    )
+    expect(boot).toBeGreaterThan(install)
+    expect(
+      code.match(/steamlaunch_dispatch::start_steamlaunch_boot_pass\(\)/g)
+    ).toHaveLength(1)
+  })
+
   test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {
     const src = readTauriShellProductionFile('sidecar.rs')
     const teardown = src.indexOf('sidecar_eof_teardown(\n')

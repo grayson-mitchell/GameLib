@@ -650,6 +650,9 @@ pub(crate) fn start_reader(
         // Phase 90.2 (90.2-07, ruling 5): the bridge launch tables the owner's bridge-running set mirrors died with the
         // sidecar; empty the set so a dead sidecar cannot refuse a Mac Steam restart for the rest of the boot.
         on_sidecar_eof_steamlib();
+        // Phase 90.2 (90.2-20, D-19): no caller remains for a Steam launch, stop, install, route or enrich op either; cancel
+        // the session they run on (their watches and adoption waits end with it) and open a fresh one. No wait.
+        steamlaunch_dispatch::on_sidecar_eof_steamlaunch();
 
         // Leases never outlive a dead sidecar; owed goonline is paid (Pitfall 1, D-03).
         // D-01/D-02: an EOF outside an intentional shutdown means the sidecar died. Tell the user.

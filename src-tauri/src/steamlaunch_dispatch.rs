@@ -332,6 +332,61 @@ pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
     done
 }
 
+/// The one bounded boot pass (D-19, D-12): re-watches the stored pending adoptions on a thread of its own,
+/// so boot never waits on it. The pass never waits on Steam, holds a registrant while it runs and logs a
+/// count only. A no-op before [`install_steamlaunch`].
+pub(crate) fn start_steamlaunch_boot_pass() {
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("steamlaunch-boot".into())
+        .spawn(
+            move || match gamelib_steamlaunch::ops::boot(&installed, registry()) {
+                Ok(n) => shell_log(&format!("steamlaunch boot: {n} pending adoptions watched")),
+                Err(_) => shell_log("steamlaunch boot: skipped (shutting down)"),
+            },
+        );
+    if spawned.is_err() {
+        shell_log("steamlaunch boot: the boot pass did not start");
+    }
+}
+
+/// The steampoll adoption watch's event (`{appId, adopted, signedIn}`), handled in process over the boot's
+/// one `AdoptionHost` (`adoption::on_adoption_state`). The TS `steamAdoptionState` listener still handles
+/// the frame until 90.2-25 retires it and points the sink here: handling it here as well would answer every
+/// adoption twice and push two notice sequences, so this has no production caller yet (the allow below goes with
+/// 90.2-25's cutover).
+#[allow(dead_code)]
+pub(crate) fn on_steamlaunch_adoption_event(payload: &Value) {
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return;
+    };
+    if gamelib_steamlaunch::ops::adoption_event(&installed, registry(), payload).is_err() {
+        shell_log("steamlaunch adoption event: skipped (shutting down)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sidecar EOF and exit (D-19)
+// ---------------------------------------------------------------------------------------------
+
+/// Sidecar stdout ended: no caller remains for any `steamlaunch_*` op, so the session they run against is
+/// cancelled (each op, watch and wait ends at its next check) and a fresh one opened for the next sidecar.
+/// A cancel and no wait. Logs the count only.
+pub(crate) fn on_sidecar_eof_steamlaunch() -> usize {
+    let n = registry().cancel_all();
+    shell_log(&format!("steam launch ops cancelled on sidecar EOF: {n}"));
+    n
+}
+
+/// Exit: closes the registry, cancels the session and joins the ops, watches and adoption waits inside
+/// `bound`. `true` when something was still running at the bound, so the drain holds itself open and the
+/// deadline line names it.
+pub(crate) fn steamlaunch_exit_drain(bound: Duration) -> bool {
+    !registry().exit_drain(bound).is_empty()
+}
+
 // ---------------------------------------------------------------------------------------------
 // The handlers
 // ---------------------------------------------------------------------------------------------
@@ -435,22 +490,33 @@ mod tests {
     use gamelib_steamlaunch::stop::{SteamLibraries, StopHost, TrackedRuns};
     use gamelib_steamlaunch::watch::{WatchOptions, WatchRegistry};
     use serde_json::json;
+    use std::sync::mpsc;
+    use std::time::Instant;
 
     /// How a scripted flight answers a join.
     #[derive(Clone, Copy)]
     enum Join {
         /// The leader settled `true`.
         Launched,
+        /// The leader never settles: the wait ends only when the session is cancelled.
+        Forever,
     }
 
-    /// Every port answered in memory. The flights always join (so Play answers without leading a launch).
+    /// Every port answered in memory. The flights always join (so Play answers without leading a launch),
+    /// and a `Forever` wait parks until the session token it was bound to is cancelled.
     struct Fake {
         join: Join,
+        session: Option<Shutdown>,
+        waiting: Option<mpsc::Sender<()>>,
     }
 
     impl Fake {
         fn new(join: Join) -> Fake {
-            Fake { join }
+            Fake {
+                join,
+                session: None,
+                waiting: None,
+            }
         }
     }
 
@@ -505,6 +571,16 @@ mod tests {
         fn wait(&self, _join_id: &str) -> Result<Value, String> {
             match self.join {
                 Join::Launched => Ok(Value::Bool(true)),
+                Join::Forever => {
+                    let token = self.session.as_ref().expect("a bound session").token();
+                    if let Some(waiting) = &self.waiting {
+                        let _ = waiting.send(());
+                    }
+                    while !token.is_cancelled() {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err("launch single flight: shutdown".to_string())
+                }
             }
         }
         fn end(&self, _flight_id: &str, _result: Value) -> bool {
@@ -1001,5 +1077,110 @@ mod tests {
             assert_eq!(route(op), Ok(json!({ "kind": "native" })), "{op}");
         }
         assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// A launch path whose flights wait until the session they were bound to is cancelled, and say when they
+    /// started waiting.
+    fn parked() -> (Installed, mpsc::Receiver<()>) {
+        let (tx, rx) = mpsc::channel();
+        let fake = Arc::new(Fake::new(Join::Forever));
+        let base = scripted_ctx(&fake);
+        let hosts = scripted_hosts(&fake);
+        let tx = Mutex::new(tx);
+        let bind: gamelib_steamlaunch::ctx::Bind = Arc::new(move |base, session| {
+            let mut ctx = bind_shutdown_only(base, session);
+            ctx.flights = Arc::new(Fake {
+                join: Join::Forever,
+                session: Some(session.clone()),
+                waiting: Some(tx.lock().unwrap_or_else(|e| e.into_inner()).clone()),
+            });
+            ctx
+        });
+        (Installed { base, hosts, bind }, rx)
+    }
+
+    fn time(start: Instant) -> Duration {
+        start.elapsed()
+    }
+
+    #[test]
+    fn the_eof_cancel_ends_a_parked_play_and_the_next_op_runs_on_a_fresh_session() {
+        let registry = Arc::new(OpRegistry::new(Shutdown::new()));
+        let (installed, started) = parked();
+        let installed = Arc::new(installed);
+        let worker = {
+            let registry = Arc::clone(&registry);
+            let installed = Arc::clone(&installed);
+            std::thread::spawn(move || {
+                run_launch_op(
+                    "steamlaunch_play",
+                    Some(&installed),
+                    &registry,
+                    &[json!({ "appId": "70" })],
+                )
+            })
+        };
+        started
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the play parked");
+        assert_eq!(registry.in_flight(), 1);
+        let t0 = Instant::now();
+        assert_eq!(registry.cancel_all(), 1);
+        let out = worker.join().expect("the play thread");
+        assert!(out.is_err(), "a cancelled play answers an error");
+        assert!(time(t0) < Duration::from_secs(2), "{:?}", time(t0));
+        assert_eq!(registry.in_flight(), 0);
+        // The registry is open again for the next sidecar, on a session that is not cancelled.
+        assert!(!registry.session().token().is_cancelled());
+    }
+
+    #[test]
+    fn the_exit_drain_ends_a_parked_play_inside_the_drain_budget() {
+        let registry = Arc::new(OpRegistry::new(Shutdown::new()));
+        let (installed, started) = parked();
+        let installed = Arc::new(installed);
+        let worker = {
+            let registry = Arc::clone(&registry);
+            let installed = Arc::clone(&installed);
+            std::thread::spawn(move || {
+                run_launch_op(
+                    "steamlaunch_play",
+                    Some(&installed),
+                    &registry,
+                    &[json!({ "appId": "70" })],
+                )
+            })
+        };
+        started
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the play parked");
+        // The drain stage's share of `ExitBudget::DEFAULT` (5 s less the 1.5 s child grace).
+        let bound = Duration::from_millis(3_500);
+        let t0 = Instant::now();
+        assert!(registry.exit_drain(bound).is_empty());
+        assert!(time(t0) < bound, "{:?}", time(t0));
+        assert!(worker.join().expect("the play thread").is_err());
+        // Closed: no op begins once exit began.
+        assert_eq!(
+            run_launch_op(
+                "steamlaunch_play",
+                Some(&installed),
+                &registry,
+                &[json!({ "appId": "70" })],
+            )
+            .unwrap_err(),
+            gamelib_steamlaunch::ops::SHUTTING_DOWN
+        );
+    }
+
+    #[test]
+    fn the_shell_hooks_are_no_ops_before_the_boot_and_wait_for_nothing() {
+        // Nothing installs the launch path in the shell's test binary: the boot pass and the adoption event return at
+        // once, and the EOF hook and the exit drain find no op in flight on the process's registry.
+        start_steamlaunch_boot_pass();
+        on_steamlaunch_adoption_event(&json!({ "appId": "70", "adopted": true, "signedIn": true }));
+        let t0 = Instant::now();
+        assert_eq!(on_sidecar_eof_steamlaunch(), 0);
+        assert!(time(t0) < Duration::from_secs(1));
     }
 }

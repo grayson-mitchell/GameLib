@@ -1007,6 +1007,17 @@ fn handle_exit(
                 }
             }),
         ),
+        // Phase 90.2 (90.2-20, D-19, T-90.2-45): the Steam launch ops stop beginning, their session is cancelled (each op,
+        // watch and adoption wait ends at its next check) and the drain joins what is left inside the bound it is handed;
+        // an op still running at the bound holds the drain open so the deadline line names `steamlaunch`.
+        (
+            "steamlaunch",
+            Box::new(|bound| {
+                if steamlaunch_exit_drain(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
         // Phase 89 (89-13, D-12, T-89-23): the Steam library owner's last write, inside the bound this drain
         // is handed; it overruns only when that write did not land, and then holds the drain open so the
         // deadline line names `steamlib`. It does not rely on the `store` drain below, which runs beside it.
@@ -2002,10 +2013,14 @@ fn run_setup(
         );
         // Phase 90.2 (90.2-20, D-19): the one Steam launch context and its per-boot hosts, over the launch funnel, the
         // known-fix, info and install contexts just built. One store open and nothing else: no process, no wait.
-        steamlaunch_dispatch::install_steamlaunch(
+        if steamlaunch_dispatch::install_steamlaunch(
             app.handle(),
             std::path::Path::new(&paths.user_data),
-        );
+        ) {
+            // The one bounded boot pass (D-19): the stored pending adoptions re-watched, on a thread of its own, never
+            // waiting on Steam; setup does not wait for it.
+            steamlaunch_dispatch::start_steamlaunch_boot_pass();
+        }
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
