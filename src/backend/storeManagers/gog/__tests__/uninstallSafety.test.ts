@@ -17,6 +17,8 @@ import type { RequestRustInvoke } from 'backend/host'
 import type { GOGManagerDeps } from '../library'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
 import { RUST_SAFETY_REMOVE_TREE } from 'common/types/sidecarTransport'
+import { SETUP_PERMISSION_NOTICE_LEAD_MS } from '../setup'
+import { createFakeClock, type FakeClock } from 'backend/testUtils/fakeClock'
 
 // Phase 94 Plan 22: an uninstall also asks Rust to remove the game's desktop and Steam shortcuts (`shortcuts_remove` and
 // `shortcuts_steam_remove`, resolvers in `humbleshortcuts/shortcuts.ts`); the safety fake answers every other channel
@@ -41,6 +43,47 @@ interface Harness {
   unins: { wine: number; spawn: number; winePath: number }
   spawnCalls: { command: string; args: string[]; options: unknown }[]
   installedList: { appName: string; install_path: string }[]
+  events: string[]
+  shown: { title?: string; body?: string }[]
+  clock: FakeClock | undefined
+  armed: Promise<void> | undefined
+}
+
+/**
+ * 261205-bgm: copied from setupElevation.win32.test.ts (261205-arm), not imported, because a
+ * helper file under `__tests__/` would be collected as a test. A clock that records each timer as
+ * `gap:<ms>` into the shared ordered events list, then delegates to a fake clock. Unless the gap is
+ * held, it fires at once by advancing the fake clock. `armed` resolves when the first timer is
+ * set, so a held case waits for the wait itself, not for a count of turns a loaded machine can
+ * outrun.
+ */
+function recordingClock(
+  events: string[],
+  holdGap = false
+): { clock: FakeClock; fake: FakeClock; armed: Promise<void> } {
+  const fake = createFakeClock()
+  let arm: () => void = () => undefined
+  const armed = new Promise<void>((resolve) => {
+    arm = resolve
+  })
+  const clock: FakeClock = {
+    ...fake,
+    setTimeout(fn, ms, opts) {
+      events.push(`gap:${ms}`)
+      const handle = fake.setTimeout(fn, ms, opts)
+      arm()
+      if (!holdGap) fake.advance(ms)
+      return handle
+    }
+  }
+  return { clock, fake, armed }
+}
+
+/** 261205-bgm: yields real event-loop turns until `done()` holds, bounded so a wrong guess cannot hang. */
+async function turnsUntil(done: () => boolean, max: number): Promise<void> {
+  for (let i = 0; i < max && !done(); i++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 }
 
 function build(
@@ -49,13 +92,34 @@ function build(
   saves?: {
     gogSaves?: GOGCloudSavesLocation[]
     gogSaveLocation?: GOGCloudSavesLocation[]
-  }
+  },
+  elevation?: { holdGap?: boolean; noticeThrows?: boolean }
 ): Harness {
   const installedList = [{ appName: ID, install_path: installDir }]
   const installedSet: unknown[] = []
   const sent: [string, unknown][] = []
   const unins = { wine: 0, spawn: 0, winePath: 0 }
   const spawnCalls: Harness['spawnCalls'] = []
+  const events: string[] = []
+  const shown: Harness['shown'] = []
+  // 261205-bgm: only an `elevation` harness gets a notifications service and a clock. Without one,
+  // deps has neither member, so the uninstall's notice throws into bjw D-C's catch, returns false,
+  // and no clock is touched: the cases above run exactly as they did.
+  const recording = elevation
+    ? recordingClock(events, elevation.holdGap)
+    : undefined
+  const elevationDeps = recording
+    ? {
+        notifications: {
+          show: (options: { title?: string; body?: string }) => {
+            if (elevation?.noticeThrows) throw new Error('no host')
+            shown.push(options)
+            events.push('notice')
+          }
+        },
+        clock: recording.clock
+      }
+    : {}
   const info = {
     app_name: ID,
     title: 'Some Game',
@@ -141,9 +205,11 @@ function build(
     spawnAsync: (command: string, args: string[], options?: unknown) => {
       unins.spawn++
       spawnCalls.push({ command, args, options })
+      events.push('spawn')
       return Promise.resolve({ stdout: '', stderr: '' })
     },
-    runner: { run: () => Promise.resolve({ stdout: '', stderr: '' }) }
+    runner: { run: () => Promise.resolve({ stdout: '', stderr: '' }) },
+    ...elevationDeps
   } as unknown as GOGManagerDeps
   return {
     game: new GOGGame(ID, deps),
@@ -151,7 +217,11 @@ function build(
     installedSet,
     unins,
     spawnCalls,
-    installedList
+    installedList,
+    events,
+    shown,
+    clock: recording?.clock,
+    armed: recording?.armed
   }
 }
 
@@ -504,4 +574,84 @@ describe('GOGGame.uninstall keeps save folders inside the install folder (261127
       outcome: 'failed'
     })
   })
+})
+
+describe('261205-bgm GOGGame.uninstall announces its Windows permission prompt', () => {
+  // The 2026-12-04 live check saw the uninstall's UAC prompt name Windows PowerShell with nothing
+  // saying it was for the game. The notice and its lead are Windows-only, so these cases are too.
+  const winIt = process.platform === 'win32' ? it : it.skip
+  const GAP = `gap:${SETUP_PERMISSION_NOTICE_LEAD_MS}`
+
+  winIt(
+    '261205-bgm sends one notice, waits the lead, then elevates the uninstaller',
+    async () => {
+      const { requestRustInvoke } = fakeSafetyRustInvoke({
+        base: shortcutsReply
+      })
+      const h = build(requestRustInvoke, undefined, undefined, {})
+
+      await expect(
+        h.game.uninstall({ shouldRemovePrefix: false })
+      ).resolves.toEqual({ stdout: '', stderr: '' })
+
+      expect(h.events).toEqual(['notice', GAP, 'spawn'])
+      // The project i18next mock returns the key, so this proves it is the uninstall's own notice.
+      // The wording is pinned in setupFailure.test.ts, which runs the real i18next.
+      expect(h.shown).toHaveLength(1)
+      expect(h.shown[0]?.body).toBe(
+        'gamelib:notify.gog.uninstallElevation.body'
+      )
+      // The elevation itself is unchanged.
+      expect(h.spawnCalls[0]?.args).toEqual(
+        elevatedStartProcessArgs(
+          gogUninstallStep(join(installDir, 'unins000.exe'), ID, installDir)
+        )
+      )
+    }
+  )
+
+  winIt('261205-bgm the elevated uninstaller waits for the lead', async () => {
+    const { requestRustInvoke } = fakeSafetyRustInvoke({
+      base: shortcutsReply
+    })
+    const h = build(requestRustInvoke, undefined, undefined, {
+      holdGap: true
+    })
+
+    const running = h.game.uninstall({ shouldRemovePrefix: false })
+    await h.armed
+
+    expect(h.events).toEqual(['notice', GAP])
+    expect(h.spawnCalls).toHaveLength(0)
+    // The wait's timer has no keep-alive reason: the boot clock unrefs it (261205-arm D-02).
+    expect(h.clock?.keepAliveReasons()).toEqual([])
+
+    h.clock?.advance(SETUP_PERMISSION_NOTICE_LEAD_MS - 1)
+    await turnsUntil(() => h.spawnCalls.length > 0, 20)
+    expect(h.spawnCalls).toHaveLength(0)
+
+    h.clock?.advance(1)
+    await expect(running).resolves.toEqual({ stdout: '', stderr: '' })
+    expect(h.events).toEqual(['notice', GAP, 'spawn'])
+  })
+
+  winIt(
+    '261205-bgm a notice that throws gets no gap, and the uninstall still runs',
+    async () => {
+      const { requestRustInvoke } = fakeSafetyRustInvoke({
+        base: shortcutsReply
+      })
+      const h = build(requestRustInvoke, undefined, undefined, {
+        noticeThrows: true
+      })
+
+      await expect(
+        h.game.uninstall({ shouldRemovePrefix: false })
+      ).resolves.toEqual({ stdout: '', stderr: '' })
+
+      expect(h.events).toEqual(['spawn'])
+      expect(existsSync(installDir)).toBe(false)
+      expect(h.installedSet).toEqual([[]])
+    }
+  )
 })

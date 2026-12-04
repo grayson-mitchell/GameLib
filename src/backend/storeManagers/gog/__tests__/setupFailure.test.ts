@@ -14,6 +14,7 @@ jest.unmock('i18next')
 import i18next from 'i18next'
 import setup, {
   announceSetupElevation,
+  announceUninstallElevation,
   askSetupElevationRetry,
   SETUP_PERMISSION_NOTICE_LEAD_MS,
   waitForPermissionNotice,
@@ -208,6 +209,43 @@ describe('261204-bjw announceSetupElevation', () => {
     // 261205-arm (D-04): false from the catch, so no wait follows a notice that never went out.
     // Returning at all also proves it did not throw.
     expect(announceSetupElevation(deps, 'G')).toBe(false)
+  })
+})
+
+describe('261205-bgm announceUninstallElevation', () => {
+  it('261205-bgm sends one plain-text notice naming the game, with the title unescaped', () => {
+    const shown: { title?: string; body?: string }[] = []
+    const deps = {
+      notifications: {
+        show: (options: { title?: string; body?: string }) => {
+          shown.push(options)
+        }
+      }
+    } as unknown as Parameters<typeof announceUninstallElevation>[0]
+
+    // True says the notice went out, so the uninstall waits for it (261205-arm D-04).
+    expect(announceUninstallElevation(deps, "Tom & Jerry's Game")).toBe(true)
+
+    expect(shown).toHaveLength(1)
+    expect(shown[0]?.title).toBe('Windows will ask for permission')
+    expect(shown[0]?.body).toContain("Tom & Jerry's Game")
+    expect(shown[0]?.body).toContain('uninstall')
+    expect(shown[0]?.body).toContain('Windows PowerShell')
+    expect(shown[0]?.body).not.toContain('&amp;')
+    expect(shown[0]?.body).not.toContain('&#39;')
+  })
+
+  it('261205-bgm swallows a throwing notifications service', () => {
+    const deps = {
+      notifications: {
+        show: () => {
+          throw new Error('no host')
+        }
+      }
+    } as unknown as Parameters<typeof announceUninstallElevation>[0]
+
+    // False from the catch, so no wait follows. Returning at all also proves it did not throw.
+    expect(announceUninstallElevation(deps, 'G')).toBe(false)
   })
 })
 
