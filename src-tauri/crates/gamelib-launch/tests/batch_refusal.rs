@@ -11,8 +11,11 @@ use std::sync::Arc;
 use common::*;
 use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
-use gamelib_launch::runner::call_runner::{call_runner, ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::call_runner::{
+    batch_refusal_explanation, call_runner, ExecResult, RunnerCallArgs, RunnerHost,
+};
 use gamelib_launch::runner::stream::NullSink;
+use gamelib_log::Level;
 use serde_json::json;
 
 fn call(bin: &str, parts: &[&str], class: &str) -> RunnerCallArgs {
@@ -28,18 +31,29 @@ fn call(bin: &str, parts: &[&str], class: &str) -> RunnerCallArgs {
 
 /// Runs `args` as a Windows context; answers the result and how many spawns the seam saw.
 fn run(platform: Platform, path: &str, args: RunnerCallArgs) -> (ExecResult, usize) {
+    let (result, spawns, _sink) = run_logged(platform, path, args);
+    (result, spawns)
+}
+
+/// [`run`], also answering the log sink, so a test can read what the run wrote to the logs.
+fn run_logged(
+    platform: Platform,
+    path: &str,
+    args: RunnerCallArgs,
+) -> (ExecResult, usize, Arc<RecordingLogSink>) {
     let rig = Rig::new();
     let runner = Arc::new(CaseRunner::new(vec![Step::default()]));
+    let sink = Arc::new(RecordingLogSink::default());
     let ctx = rig
         .launch_ctx(platform, runner.clone(), Arc::new(RecordingLog::new()))
-        .with_log_sink(Arc::new(RecordingLogSink::default()));
+        .with_log_sink(sink.clone());
     let host = RunnerHost {
         env: rig.pinned_env(),
         path: path.to_string(),
     };
     let result = runtime().block_on(call_runner(&ctx, args, &host, Arc::new(NullSink)));
     let spawns = lock(&runner.specs).len();
-    (result, spawns)
+    (result, spawns, sink)
 }
 
 #[test]
@@ -87,4 +101,46 @@ fn the_powershell_form_runs_a_batch_file_so_it_is_not_refused() {
     let (result, spawns) = run(Platform::Windows, &path, call("echo.bat", &["x"], "helper"));
     assert_eq!(spawns, 1, "{result:?}");
     assert!(result.error.is_none(), "{result:?}");
+}
+
+#[test]
+fn a_refused_batch_file_is_explained_in_the_general_log() {
+    for (bin, name) in [
+        ("echo.bat", "echo.bat"),
+        ("ECHO.BAT", "ECHO.BAT"),
+        ("Setup.Cmd", "Setup.Cmd"),
+        ("D:\\Users\\alice\\Tools\\Setup.Cmd", "Setup.Cmd"),
+    ] {
+        let (result, spawns, sink) =
+            run_logged(Platform::Windows, "", call(bin, &["a b"], "helper"));
+        assert_eq!(result.error.as_deref(), Some("spawn EINVAL"), "{bin}");
+        assert_eq!(result.stderr, "spawn EINVAL", "{bin}");
+        assert_eq!(result.abort, None, "{bin}");
+        assert_eq!(spawns, 0, "{bin} reached the spawn seam");
+
+        let general = lock(&sink.general).clone();
+        let explanation = batch_refusal_explanation(bin);
+        let at: Vec<usize> = general
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, msg))| *msg == explanation)
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(at.len(), 1, "{bin}: {general:?}");
+        let (level, _, msg) = &general[at[0]];
+        assert_eq!(*level, Level::Error, "{bin}");
+        assert!(msg.contains(&format!("\"{name}\"")), "{msg}");
+        assert!(msg.contains("batch-file launch targets"), "{msg}");
+        assert!(
+            msg.contains("not supported on the direct launch path"),
+            "{msg}"
+        );
+        assert!(!msg.contains("alice") && !msg.contains("Tools"), "{msg}");
+
+        let (_, _, next) = general
+            .get(at[0] + 1)
+            .expect("the error line follows the explanation");
+        assert!(next.starts_with("Error running command"), "{next}");
+        assert!(next.ends_with(": spawn EINVAL"), "{next}");
+    }
 }
