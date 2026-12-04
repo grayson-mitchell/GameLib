@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-06-PLAN.md
-last_updated: "2026-12-04T11:21:17.796Z"
+stopped_at: Completed 90.2-07-PLAN.md
+last_updated: "2026-12-04T11:51:09.083Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: c97cb58e533d5ee7f9a9254d779e7e492b95766e
+state_head: ebed55375a362b72491038e7fd841b6ade226539
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 7 of 29
+Plan: 8 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -672,6 +672,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P04 | 11min | 2 tasks | 88 files |
 | Phase 90.2 P05 | 27min | 3 tasks | 28 files |
 | Phase 90.2 P06 | 32min | 2 tasks | 6 files |
+| Phase 90.2 P07 | 27min | 3 tasks | 23 files |
 
 ## Accumulated Context
 
@@ -1601,6 +1602,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-05: prod running_bridged_app_id answers steamlaunch:not-ready until a prod.rs editor wires 90.2-07's owner method; no plan names that wiring yet
 - [Phase 90.2]: 90.2-06: terminate_stamped_pids Terminated = ended inside the grace after the polite request; on Windows the polite request is the caller's taskkill spawn, so Windows also waits the grace before TerminateProcess
 - [Phase 90.2]: 90.2-06: StampedSignal::Term is cfg(unix); a posix EPERM answers NotOurs, ESRCH answers Gone; adopt_guard debug-asserts the guard came from the same table
+- [Phase 90.2]: 90.2-07: syncBridgeRunning serialises its set/clear pushes on a per-session promise chain (bridgeRunningSync), because the shell runs each rustInvoke on its own thread and an unchained set then clear could land reversed
+- [Phase 90.2]: 90.2-07: the stop oracle stubs syncBridgeRunning as bridge-half bookkeeping (96), so the 90.2-03 stop goldens 90.2-11 replays are unchanged
+- [Phase 90.2]: 90.2-07: prod LaunchOwner::running_bridged_app_id now reads owner().running_bridged_app_id(); not-ready only before the owner is installed (closes the 90.2-05 unwired stub)
 
 ### Pending Todos
 
@@ -1962,8 +1966,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T11:20:16.267Z
-Stopped at: Completed 90.2-06-PLAN.md
+Last session: 2026-12-04T11:51:00.339Z
+Stopped at: Completed 90.2-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
