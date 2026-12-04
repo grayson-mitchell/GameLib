@@ -25,8 +25,8 @@ use gamelib_core::shutdown::global;
 use gamelib_steamlaunch::ctx::{Installed, Production, ShellContexts, ShellPorts, ShellReaders};
 use gamelib_steamlaunch::ops::OpRegistry;
 use gamelib_steamlaunch::ports::{
-    EngineOps, Frontend as LaunchFrontendPort, LaunchPaths, NetworkState, Notifier,
-    Opener as LaunchOpenerPort, SteamWindow,
+    EngineOps, Frontend as LaunchFrontendPort, LaunchCtx, LaunchPaths, NetworkState, Notifier,
+    Opener as LaunchOpenerPort, SteamWindow, NOT_READY,
 };
 use gamelib_steamlaunch::route::{AuthLease, BottleMonitors, LeaseRelease};
 use std::path::{Path, PathBuf};
@@ -467,6 +467,101 @@ pub(crate) fn rpc_steamlaunch_enrich(args: &[Value]) -> Result<Value, String> {
     run_installed("steamlaunch_enrich", args)
 }
 
+// ---------------------------------------------------------------------------------------------
+// The renderer's native invokes (90.2-22, D-06): the `steamlaunch` slice
+// ---------------------------------------------------------------------------------------------
+
+/// A refused renderer argument: the zod path and code the sidecar's tuple answered, never the value.
+type ArgRejection = (&'static str, &'static str);
+
+/// `z.string().regex(/^\d{1,10}$/)` (`steamAppIdArg`) at `path`.
+fn digit_app_id(value: &Value, path: &'static str) -> Result<String, ArgRejection> {
+    match value {
+        Value::String(text) if gamelib_steamlaunch::adoption::is_steam_app_id_arg(text) => {
+            Ok(text.clone())
+        }
+        Value::String(_) => Err((path, "invalid_format")),
+        _ => Err((path, "invalid_type")),
+    }
+}
+
+/// The adoption channels' tuple, `[steamAppIdArg()]`: exactly one digit-string appId.
+fn decode_adoption_app_id(args: &[Value]) -> Result<String, ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [app_id] => digit_app_id(app_id, "0"),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// Runs one native read over `installed` (`None` before the boot: [`NOT_READY`]), tracked by `registry` like
+/// an op (it holds the app's registrant for as long as it runs) and bound to its session.
+fn run_native_core<F>(
+    channel: &'static str,
+    installed: Option<&Installed>,
+    registry: &OpRegistry,
+    read: F,
+) -> Result<Value, String>
+where
+    F: FnOnce(&LaunchCtx, &Installed) -> Value,
+{
+    let installed = installed.ok_or_else(|| NOT_READY.to_string())?;
+    let tracked = registry.begin(channel)?;
+    let ctx = installed.bind(tracked.session());
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(&ctx, installed)))
+        .map_err(|_| format!("{channel}:panic"));
+    drop(tracked);
+    out
+}
+
+/// Runs one native read on the blocking pool (the crate blocks on its ports) over the installed launch path
+/// and the process's registry. There is no sidecar fallback (D-06). Logs the channel and one outcome word.
+async fn run_native<F>(channel: &'static str, read: F) -> Result<Value, String>
+where
+    F: FnOnce(&LaunchCtx, &Installed) -> Value + Send + 'static,
+{
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let installed = gamelib_steamlaunch::ctx::current();
+        run_native_core(channel, installed.as_deref(), registry(), read)
+    })
+    .await
+    .unwrap_or_else(|_| Err(format!("{channel}: the read did not finish")));
+    shell_eprintln!(
+        "[shell] {channel}: {}",
+        if out.is_ok() { "answered" } else { "refused" }
+    );
+    out
+}
+
+/// The TS handler's fail-closed catch: any failure (not ready, shutting down, a panic) answers `closed`.
+fn or_closed(out: Result<Value, String>, closed: Value) -> Value {
+    out.unwrap_or(closed)
+}
+
+/// The native `steamAdoptionStatus` handler (the game page's pending-adoption note): `adoption_status` over
+/// the boot's one `AdoptionHost`, `{ pending, steamSignedIn }`, byte-equal to `answerSteamAdoptionStatus`.
+/// Like it, any failure answers "not pending".
+pub(crate) fn steam_adoption_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamAdoptionStatus";
+        let app_id = decode_adoption_app_id(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            adoption_status_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(
+            out,
+            gamelib_steamlaunch::adoption::AdoptionStatus::NOT_PENDING.to_json(),
+        ))
+    })
+}
+
+fn adoption_status_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    gamelib_steamlaunch::adoption::adoption_status(ctx, &installed.hosts.adoption, app_id).to_json()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,6 +603,8 @@ mod tests {
         join: Join,
         session: Option<Shutdown>,
         waiting: Option<mpsc::Sender<()>>,
+        /// `store_cache/steam_pending_adoption`, appId -> record (a golden case's seed).
+        pending: Option<Value>,
     }
 
     impl Fake {
@@ -516,6 +613,7 @@ mod tests {
                 join,
                 session: None,
                 waiting: None,
+                pending: None,
             }
         }
     }
@@ -640,8 +738,11 @@ mod tests {
         }
     }
     impl LaunchStore for Fake {
-        fn get(&self, _store: LaunchStoreName, _key: &str) -> Option<Value> {
-            None
+        fn get(&self, store: LaunchStoreName, key: &str) -> Option<Value> {
+            match store {
+                LaunchStoreName::PendingAdoption => self.pending.as_ref()?.get(key).cloned(),
+                LaunchStoreName::DirectLaunchVerdict => None,
+            }
         }
         fn set(&self, _store: LaunchStoreName, _key: &str, _value: Value) -> Result<(), String> {
             Ok(())
@@ -840,7 +941,12 @@ mod tests {
 
     /// A launch path over one scripted [`Fake`], bound by swapping the shutdown only.
     fn scripted(join: Join) -> Installed {
-        let fake = Arc::new(Fake::new(join));
+        scripted_over(Fake::new(join))
+    }
+
+    /// A launch path over `fake`, bound by swapping the shutdown only.
+    fn scripted_over(fake: Fake) -> Installed {
+        let fake = Arc::new(fake);
         Installed {
             base: scripted_ctx(&fake),
             hosts: scripted_hosts(&fake),
@@ -1093,6 +1199,7 @@ mod tests {
                 join: Join::Forever,
                 session: Some(session.clone()),
                 waiting: Some(tx.lock().unwrap_or_else(|e| e.into_inner()).clone()),
+                pending: None,
             });
             ctx
         });
@@ -1182,5 +1289,140 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(on_sidecar_eof_steamlaunch(), 0);
         assert!(time(t0) < Duration::from_secs(1));
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The renderer's native invokes (90.2-22)
+    // -----------------------------------------------------------------------------------------
+
+    /// Drives a native handler to its answer, as the router's `sidecar_invoke` awaits it.
+    fn native(
+        handler: fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture,
+        args: Vec<Value>,
+    ) -> Result<Value, String> {
+        struct NoHost;
+        impl crate::native_router::NativeHost for NoHost {
+            fn open_url(&self, _url: String) {}
+            fn reveal_path(&self, _path: String) {}
+        }
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        tauri::async_runtime::block_on(handler(ctx, args))
+    }
+
+    /// The invalid-args marker naming `channel`, `path` and `code`, never the value.
+    fn assert_refused(out: Result<Value, String>, channel: &str, path: &str, code: &str) {
+        let err = out.expect_err("refused");
+        assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+        let payload: Value =
+            serde_json::from_str(err[IPC_INVALID_ARGS_MARKER.len()..].trim()).expect("payload");
+        assert_eq!(payload["channel"], channel, "{err}");
+        assert_eq!(payload["paths"], json!([path]), "{err}");
+        assert_eq!(payload["codes"], json!([code]), "{err}");
+    }
+
+    /// One recorded golden case of the crate's adoption family.
+    fn golden_adoption(case: &str) -> Value {
+        let path = format!(
+            "{}/crates/gamelib-steamlaunch/tests/fixtures/golden/adoption/adoption--{case}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("golden case"))
+            .expect("golden json")
+    }
+
+    /// The zod tuple the sidecar's `steamAdoption*` channels took, `[z.string().regex(/^\d{1,10}$/)]`.
+    #[test]
+    fn steamlaunch_dispatch_adoption_app_id_decodes_as_the_zod_tuple_did() {
+        assert_eq!(decode_adoption_app_id(&[json!("570")]), Ok("570".into()));
+        assert_eq!(
+            decode_adoption_app_id(&[json!("4294967296")]),
+            Ok("4294967296".into())
+        );
+        assert_eq!(decode_adoption_app_id(&[]), Err(("(args)", "too_small")));
+        assert_eq!(
+            decode_adoption_app_id(&[json!("570"), Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+        for bad in ["", "57a", "-1", "12345678901", " 570"] {
+            assert_eq!(
+                decode_adoption_app_id(&[json!(bad)]),
+                Err(("0", "invalid_format")),
+                "{bad:?}"
+            );
+        }
+        for bad in [json!(570), Value::Null, json!(true)] {
+            assert_eq!(decode_adoption_app_id(&[bad]), Err(("0", "invalid_type")));
+        }
+    }
+
+    /// The recorded `steamAdoptionStatus` cases (`golden/adoption`, the TS `answerSteamAdoptionStatus`)
+    /// replayed through the native handler's read: the stored record and the signed-in note seeded as the
+    /// crate's golden runner seeds them, the reply compared with the recorded answer.
+    #[test]
+    fn steamlaunch_dispatch_adoption_status_replays_the_recorded_cases() {
+        for case in [
+            "status-pending-signed-out",
+            "status-pending-signed-in-unknown",
+            "status-no-record",
+            "status-malformed-record",
+        ] {
+            let golden = golden_adoption(case);
+            let step = &golden["steps"][0];
+            assert_eq!(step["op"], "status", "{case}");
+            let app_id = step["input"]["appId"].as_str().expect("appId").to_string();
+            let mut fake = Fake::new(Join::Launched);
+            fake.pending = Some(golden["seed"]["stores"]["steamPendingAdoption"].clone());
+            let installed = scripted_over(fake);
+            if let Some(signed_in) = golden["seed"]["bridge"]["signedIn"].as_bool() {
+                installed
+                    .hosts
+                    .adoption
+                    .state
+                    .set_signed_in(&app_id, Some(signed_in));
+            }
+            let registry = OpRegistry::new(Shutdown::new());
+            let reply = run_native_core(
+                "steamAdoptionStatus",
+                Some(&installed),
+                &registry,
+                |ctx, i| adoption_status_reply(ctx, i, &app_id),
+            );
+            assert_eq!(reply, Ok(step["result"]["answer"].clone()), "{case}");
+            assert_eq!(registry.in_flight(), 0, "{case}");
+        }
+    }
+
+    #[test]
+    fn steamlaunch_dispatch_adoption_status_refuses_a_bad_id_and_answers_not_pending_before_boot() {
+        // The recorded bad-appid case is an eleven-digit id: the zod regex refused it before the TS handler, and
+        // so does the native decode, naming the path and the code only.
+        let golden = golden_adoption("status-bad-appid");
+        let bad = golden["steps"][0]["input"]["appId"].clone();
+        let out = native(steam_adoption_status, vec![bad]);
+        let err = out.clone().unwrap_err();
+        assert!(!err.contains("12345678901"), "{err}");
+        assert_refused(out, "steamAdoptionStatus", "0", "invalid_format");
+        assert_refused(
+            native(steam_adoption_status, vec![]),
+            "steamAdoptionStatus",
+            "(args)",
+            "too_small",
+        );
+        // Nothing installs the launch path in the shell's test binary: the TS catch's "not pending".
+        assert_eq!(
+            native(steam_adoption_status, vec![json!("570")]),
+            Ok(json!({ "pending": false, "steamSignedIn": null }))
+        );
+        // A registry closed for exit refuses the read too; the handler maps that to the closed reply.
+        let registry = OpRegistry::new(Shutdown::new());
+        registry.exit_drain(Duration::ZERO);
+        let installed = scripted(Join::Launched);
+        assert!(run_native_core(
+            "steamAdoptionStatus",
+            Some(&installed),
+            &registry,
+            |_, _| { Value::Null }
+        )
+        .is_err());
     }
 }

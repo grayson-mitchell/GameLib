@@ -2348,6 +2348,29 @@
         ["570", { "computeSize": true }],
         ["570", null, null]
       ]
+    },
+    "steamAdoptionStatus": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; any failure answers not pending"
+        }
+      ],
+      "returns": "SteamAdoptionStatus",
+      "valid": [["570"], ["4294967296"]],
+      "invalid": [
+        [],
+        [""],
+        ["57a"],
+        ["12345678901"],
+        [570],
+        [null],
+        ["570", null]
+      ]
     }
   }
 }

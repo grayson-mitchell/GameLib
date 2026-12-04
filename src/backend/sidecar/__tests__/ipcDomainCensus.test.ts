@@ -359,6 +359,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 85 Plan 17 (2026-11-22): +1 NativeSync (storeSet, now a native channel; it had no typed declaration before, only its sidecarInternal zod key, which is the renamed store:ts-set).
     // Phase 85 Plan 17: +3 more (sidecar:store-set-checked NativeAsync, storeDelete and storeNew NativeSync), the same way.
     // Debug play-here-other-device (2026-11-30): +1 Async (steamPlayHere, "Play here" on the Playing-on-another-device dialog).
+    // Phase 90.2 Plan 22 (2026-12-05): steamAdoptionStatus moved from steam.ts (SteamAsync) to native.ts (NativeAsync),
+    // net 0.
     expect(total).toBe(296)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves

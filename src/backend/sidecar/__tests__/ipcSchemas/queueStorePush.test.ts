@@ -43,10 +43,7 @@ const steamAsync: FixtureTable<typeof steamAsyncArgs> = {
     valid: [['570']],
     invalid: [['abc'], ['12345678901'], [570], []]
   },
-  steamAdoptionStatus: {
-    valid: [['570']],
-    invalid: [['abc'], ['12345678901'], [570], []]
-  },
+  // 90.2-22: steamAdoptionStatus went native (the `steamlaunch` slice); its vectors live in nativeChannels.json.
   steamAdoptionRestartNow: {
     valid: [['570']],
     invalid: [['abc'], ['12345678901'], [570], []]

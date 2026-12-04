@@ -1351,6 +1351,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "searchStores",
     "sidecar:store-fetch",
     "sidecar:store-set-checked",
+    "steamAdoptionStatus",
     "steamClientSetupRecheck",
     "steamClientSetupStart",
     "steamPollCredential",

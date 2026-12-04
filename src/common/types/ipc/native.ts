@@ -21,6 +21,7 @@ import type {
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
   RedeemKeyResult,
+  SteamAdoptionStatus,
   SteamOptInDlcInfo,
   SteamUpdateInfo,
   SteamUserData
@@ -331,6 +332,10 @@ export interface NativeAsync {
     appId: string,
     opts?: { windowsBuild?: boolean } | null
   ) => Promise<SteamOptInDlcInfo | null>
+  // Phase 90.2 (90.2-22, D-06): the game page's pending-adoption read, answered by the Rust `steamlaunch` slice over
+  // `gamelib-steamlaunch`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1 to 10
+  // digits (anything else is refused as invalid args, as the zod tuple did); any failure answers "not pending".
+  steamAdoptionStatus: (appId: string) => Promise<SteamAdoptionStatus>
 }
 
 export interface NativeSync {

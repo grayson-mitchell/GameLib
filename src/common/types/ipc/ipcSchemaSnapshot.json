@@ -6688,19 +6688,16 @@
     {
       "channel": "steamAdoptionStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; any failure answers not pending"
+        }
+      ],
+      "returns": "SteamAdoptionStatus"
     },
     {
       "channel": "steamBottleProvision",

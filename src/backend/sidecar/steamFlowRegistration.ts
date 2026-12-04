@@ -108,8 +108,7 @@ import {
 import { toView } from '../storeManagers/steam/directLaunch/directLaunchVerdict'
 import {
   answerSteamAdoptionOpenSteam,
-  answerSteamAdoptionRestartNow,
-  answerSteamAdoptionStatus
+  answerSteamAdoptionRestartNow
 } from '../storeManagers/steam/adoptionStatus'
 // Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
 // dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
@@ -516,11 +515,9 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
     (_event: unknown, ...args: unknown[]) =>
       handleLaunchWithoutSteamOnce(deps, args[0])
   )
-  deps.ipc.handle(
-    'steamAdoptionStatus',
-    (_event: unknown, ...args: unknown[]) =>
-      answerSteamAdoptionStatus(deps, args[0])
-  )
+  // Phase 90.2 (90.2-22, D-06): `steamAdoptionStatus` is a native invoke of the Rust `steamlaunch` slice
+  // (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same reply. The sidecar does not register it, so the
+  // channel has one owner (no fallback).
   deps.ipc.handle(
     'steamAdoptionRestartNow',
     (_event: unknown, ...args: unknown[]) =>
