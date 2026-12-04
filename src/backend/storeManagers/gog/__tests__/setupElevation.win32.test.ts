@@ -14,7 +14,11 @@ jest.unmock('i18next')
 import i18next from 'i18next'
 import { initHeadless } from 'backend/logger'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
-import setup, { type SetupDeps } from '../setup'
+import { createFakeClock, type FakeClock } from 'backend/testUtils/fakeClock'
+import setup, {
+  SETUP_PERMISSION_NOTICE_LEAD_MS,
+  type SetupDeps
+} from '../setup'
 import GOGGame from '../games'
 import type { GOGManagerDeps } from '../library'
 import { deriveGogPaths } from '../constants'
@@ -38,6 +42,35 @@ async function initI18n(): Promise<void> {
 interface SpawnCall {
   command: string
   args: string[]
+}
+
+/**
+ * 261205-arm: a clock that records each timer as `gap:<ms>` into the shared ordered events list,
+ * then delegates to a fake clock. Unless the gap is held, it fires at once by advancing the fake
+ * clock, so a case that does not care about the wait runs straight through it.
+ */
+function recordingClock(
+  events: string[],
+  holdGap = false
+): { clock: FakeClock; fake: FakeClock } {
+  const fake = createFakeClock()
+  const clock: FakeClock = {
+    ...fake,
+    setTimeout(fn, ms, opts) {
+      events.push(`gap:${ms}`)
+      const handle = fake.setTimeout(fn, ms, opts)
+      if (!holdGap) fake.advance(ms)
+      return handle
+    }
+  }
+  return { clock, fake }
+}
+
+/** Yields real event-loop turns until `done()` holds, bounded so a wrong guess cannot hang. */
+async function turnsUntil(done: () => boolean, max = 500): Promise<void> {
+  for (let i = 0; i < max && !done(); i++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 }
 
 winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
@@ -82,12 +115,22 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function build(opts: { codes?: number[]; answers?: number[] } = {}): {
+  const GAP = `gap:${SETUP_PERMISSION_NOTICE_LEAD_MS}`
+
+  function build(
+    opts: {
+      codes?: number[]
+      answers?: number[]
+      holdGap?: boolean
+      noticeThrows?: boolean
+    } = {}
+  ): {
     deps: SetupDeps
     calls: SpawnCall[]
     dialogCalls: Record<string, unknown>[]
     notices: { title?: string; body?: string }[]
     events: string[]
+    clock: FakeClock
   } {
     const dialogCalls: Record<string, unknown>[] = []
     // 261204-bjw: the notice and the elevated spawn record into one ordered list.
@@ -96,6 +139,8 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     const answers = [...(opts.answers ?? [])]
     const calls: SpawnCall[] = []
     const codes = [...(opts.codes ?? [])]
+    // 261205-arm: the notice's lead records as `gap:<ms>` into the same ordered list.
+    const { clock, fake } = recordingClock(events, opts.holdGap)
     const info = {
       app_name: ID,
       title: 'Some Game',
@@ -121,10 +166,12 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
       },
       notifications: {
         show: (options: { title?: string; body?: string }) => {
+          if (opts.noticeThrows) throw new Error('no host')
           notices.push(options)
           events.push('notice')
         }
       },
+      clock,
       sendFrontendMessage: () => undefined,
       appRuntime: { events: { emit: () => undefined } },
       spawnAsync: (command: string, args: string[]) => {
@@ -134,7 +181,7 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
         return Promise.resolve({ code, stdout: '', stderr: code ? 'x' : '' })
       }
     } as unknown as SetupDeps
-    return { deps, calls, dialogCalls, notices, events }
+    return { deps, calls, dialogCalls, notices, events, clock: fake }
   }
 
   function decode(statement: string): string[] {
@@ -152,7 +199,8 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     })
 
     // 261204-bjw: one notice naming the game goes out before the one elevated spawn.
-    expect(events).toEqual(['notice', 'spawn'])
+    // 261205-arm: and the notice's lead runs between them.
+    expect(events).toEqual(['notice', GAP, 'spawn'])
     expect(notices[0]?.body).toContain('Some Game')
     expect(calls).toHaveLength(1)
     expect(calls[0]?.command).toBe('powershell')
@@ -181,7 +229,8 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     })
 
     // 261204-bjw: a single-step setup gets the notice too, before its spawn.
-    expect(events).toEqual(['notice', 'spawn'])
+    // 261205-arm: with the same lead.
+    expect(events).toEqual(['notice', GAP, 'spawn'])
     expect(calls).toHaveLength(1)
     const args = calls[0]?.args as string[]
     expect(args.join(' ')).not.toContain('-EncodedCommand')
@@ -214,12 +263,40 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     expect(dialogCalls).toHaveLength(1)
   })
 
-  it('261204-bjw sends the notice once across Try again', async () => {
+  it('261204-bjw 261205-arm sends the notice and its lead once: Try again gets no second notice and no second gap', async () => {
     const { deps, events } = build({ codes: [1, 0], answers: [0] })
 
     await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 0 })
 
-    expect(events).toEqual(['notice', 'spawn', 'spawn'])
+    expect(events).toEqual(['notice', GAP, 'spawn', 'spawn'])
+  })
+
+  it('261205-arm the elevated spawn waits for the lead', async () => {
+    const { deps, calls, events, clock } = build({ holdGap: true })
+
+    const running = setup(deps, ID)
+    await turnsUntil(() => clock.pendingCount() === 1)
+
+    expect(events).toEqual(['notice', GAP])
+    expect(calls).toHaveLength(0)
+    // The wait's timer has no keep-alive reason: the boot clock unrefs it (D-02).
+    expect(clock.keepAliveReasons()).toEqual([])
+
+    clock.advance(SETUP_PERMISSION_NOTICE_LEAD_MS - 1)
+    await turnsUntil(() => calls.length > 0, 20)
+    expect(calls).toHaveLength(0)
+
+    clock.advance(1)
+    await expect(running).resolves.toEqual({ failedElevatedSteps: 0 })
+    expect(events).toEqual(['notice', GAP, 'spawn'])
+  })
+
+  it('261205-arm a notice that throws gets no gap', async () => {
+    const { deps, events } = build({ noticeThrows: true })
+
+    await expect(setup(deps, ID)).resolves.toEqual({ failedElevatedSteps: 0 })
+
+    expect(events).toEqual(['spawn'])
   })
 
   it('261204-bjw sends no notice when nothing is elevated', async () => {
@@ -335,6 +412,8 @@ winDescribe(
             notices.push(options)
           }
         },
+        // 261205-arm: the notice's lead fires at once on this clock.
+        clock: recordingClock([]).clock,
         sendFrontendMessage: (channel: string, payload: unknown) => {
           sent.push([channel, payload])
         },

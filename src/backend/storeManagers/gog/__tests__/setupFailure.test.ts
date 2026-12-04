@@ -15,8 +15,11 @@ import i18next from 'i18next'
 import setup, {
   announceSetupElevation,
   askSetupElevationRetry,
+  SETUP_PERMISSION_NOTICE_LEAD_MS,
+  waitForPermissionNotice,
   type SetupDeps
 } from '../setup'
+import { createFakeClock } from 'backend/testUtils/fakeClock'
 import { withdrawInstallAfterSetupFailure } from '../games'
 import type { GOGManagerDeps } from '../library'
 
@@ -182,7 +185,8 @@ describe('261204-bjw announceSetupElevation', () => {
       }
     } as unknown as Parameters<typeof announceSetupElevation>[0]
 
-    announceSetupElevation(deps, "Tom & Jerry's Game")
+    // 261205-arm (D-04): true says the notice went out, so the caller waits for it.
+    expect(announceSetupElevation(deps, "Tom & Jerry's Game")).toBe(true)
 
     expect(shown).toHaveLength(1)
     expect(shown[0]?.title).toBe('Windows will ask for permission')
@@ -201,6 +205,36 @@ describe('261204-bjw announceSetupElevation', () => {
       }
     } as unknown as Parameters<typeof announceSetupElevation>[0]
 
-    expect(() => announceSetupElevation(deps, 'G')).not.toThrow()
+    // 261205-arm (D-04): false from the catch, so no wait follows a notice that never went out.
+    // Returning at all also proves it did not throw.
+    expect(announceSetupElevation(deps, 'G')).toBe(false)
+  })
+})
+
+describe('261205-arm waitForPermissionNotice', () => {
+  it("261205-arm waitForPermissionNotice resolves only after the lead, on one unref'd timer", async () => {
+    const clock = createFakeClock()
+    let settled = false
+    const waiting = waitForPermissionNotice({ clock }).then(() => {
+      settled = true
+    })
+
+    // One timer, with no keep-alive reason: the boot clock unrefs it (D-02).
+    expect(clock.pendingCount()).toBe(1)
+    expect(clock.keepAliveReasons()).toEqual([])
+
+    clock.advance(SETUP_PERMISSION_NOTICE_LEAD_MS - 1)
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    clock.advance(1)
+    await waiting
+    expect(settled).toBe(true)
+    expect(clock.pendingCount()).toBe(0)
+  })
+
+  it('261205-arm the lead is bounded', () => {
+    expect(SETUP_PERMISSION_NOTICE_LEAD_MS).toBeGreaterThan(0)
+    expect(SETUP_PERMISSION_NOTICE_LEAD_MS).toBeLessThanOrEqual(5000)
   })
 })
