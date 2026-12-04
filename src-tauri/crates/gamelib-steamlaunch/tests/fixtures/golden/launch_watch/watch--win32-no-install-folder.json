@@ -1,0 +1,80 @@
+{
+  "family": "launch_watch",
+  "case": "watch--win32-no-install-folder",
+  "tag": "none",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [],
+        "installdir": "Oracle Game",
+        "lastAppId": 0,
+        "running": 0,
+        "alive": [],
+        "exes": {},
+        "holdPending": false
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "900300",
+        "opts": {}
+      },
+      "result": {
+        "status": "started",
+        "decided": true,
+        "settled": true,
+        "watching": false
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_hold",
+          "args": [
+            {
+              "appId": 900300
+            }
+          ],
+          "reply": 7
+        },
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 0
+        },
+        {
+          "channel": "steampoll_running_release",
+          "args": [
+            {
+              "claimId": 7,
+              "terminalSent": false
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

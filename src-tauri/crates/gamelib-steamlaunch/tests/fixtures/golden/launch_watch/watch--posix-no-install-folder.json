@@ -1,0 +1,116 @@
+{
+  "family": "launch_watch",
+  "case": "watch--posix-no-install-folder",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": null,
+        "lastAppId": 0,
+        "running": 0,
+        "alive": [],
+        "exes": {},
+        "holdPending": false
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "900300",
+        "opts": {}
+      },
+      "result": {
+        "status": "started",
+        "decided": true,
+        "settled": true,
+        "watching": false
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 0
+        },
+        {
+          "channel": "steaminstall_read_acf_installdir",
+          "args": [
+            {
+              "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+              "appId": "900300"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 0
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "launching"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "launching"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

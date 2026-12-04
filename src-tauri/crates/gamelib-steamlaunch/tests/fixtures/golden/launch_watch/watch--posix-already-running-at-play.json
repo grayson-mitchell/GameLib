@@ -1,0 +1,101 @@
+{
+  "family": "launch_watch",
+  "case": "watch--posix-already-running-at-play",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": "Oracle Game",
+        "lastAppId": 900300,
+        "running": 0,
+        "alive": [],
+        "exes": {},
+        "holdPending": false
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "900300",
+        "opts": {}
+      },
+      "result": {
+        "status": "started",
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 900300
+        },
+        {
+          "channel": "steaminstall_read_acf_installdir",
+          "args": [
+            {
+              "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+              "appId": "900300"
+            }
+          ],
+          "reply": "Oracle Game"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 2000
+      },
+      "result": {
+        "decided": true,
+        "settled": true,
+        "watching": false
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 900300
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 2000
+    }
+  ]
+}
