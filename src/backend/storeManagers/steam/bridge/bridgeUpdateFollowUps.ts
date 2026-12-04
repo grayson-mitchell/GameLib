@@ -21,7 +21,7 @@ import {
   reconcileBridgePrescreen,
   resolveBridgeGameInstallRoot
 } from '../bridgeInstallState'
-import { prefetchBridgeDrmDownloads } from '../gameLaunch'
+import { prefetchBridgeDrmDownloads } from './drm/drmModeLaunch'
 import {
   installSharedRedistsWithLogon,
   resolveInstallEngineSettings

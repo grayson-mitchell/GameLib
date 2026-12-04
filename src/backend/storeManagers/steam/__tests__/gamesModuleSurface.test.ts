@@ -46,7 +46,7 @@ const LIFTED_OWNERS = [
   'installRouteShell.ts',
   'installFlight.ts',
   'gameInstallBridge.ts',
-  'gameLaunchOverlay.ts',
+  // 90.2-16: gameLaunchOverlay.ts moved to bridge/overlay/launchOverlay.ts.
   'gameBridgeLaunch.ts',
   'gameBridgeLaunchGate.ts',
   'gameBridgeWineLaunch.ts',
@@ -118,7 +118,7 @@ describe('steam/games.ts module surface (D-05)', () => {
   })
 
   it('lifted modules import siblings forward only, bar the named cycle edges', () => {
-    // gameEligibility/gameLaunchOverlay -> installRouteShell -> gameLaunch ->
+    // gameEligibility -> installRouteShell -> gameLaunch ->
     // gameBridgeLaunch; the uninstall route shell, its bridge and bottle
     // halves, and gameMaintenance sit beside them, and nothing game* imports
     // them (installRouteShell replaced gameInstall, 90.1-22;
@@ -129,7 +129,6 @@ describe('steam/games.ts module surface (D-05)', () => {
     const FORWARD: Record<string, number> = {
       gameMetadata: -1,
       gameEligibility: 0,
-      gameLaunchOverlay: 0,
       bridgeInstallState: 0,
       installFlight: 0,
       installRouteShell: 1,
@@ -148,12 +147,8 @@ describe('steam/games.ts module surface (D-05)', () => {
     // body, so the CJS cycle resolves by call time (checked in quick-261108-ca6).
     const CYCLE_EDGES = new Set<string>([
       'installRouteShell->gameInstallBridge',
-      'gameInstallBridge->gameLaunch',
-      // 90.1-22: ensureBuiltInEngineForInstall moved from gameInstall.ts into gameInstallBridge.ts; gameLaunch calls it
-      // inside a function body only.
-      'gameLaunch->gameInstallBridge',
-      'gameLaunch->gameBridgeLaunchGate',
-      'gameLaunch->gameBridgeWineLaunch',
+      // 90.2-16: gameLaunch.ts's bridge half moved into bridge/ files, which retired the gameInstallBridge<->gameLaunch,
+      // gameLaunch->gameBridgeLaunchGate and gameLaunch->gameBridgeWineLaunch edges.
       'gameBridgeLaunch->gameBridgeWineLaunch',
       'gameBridgeLaunchGate->gameBridgeLaunch'
     ])

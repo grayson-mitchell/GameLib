@@ -126,7 +126,10 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bottledSteam.ts',
   'src/backend/storeManagers/steam/bridge/bridgeConfig.ts',
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  'src/backend/storeManagers/steam/bridge/drm/drmModeLaunch.ts',
   'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
   'src/backend/storeManagers/steam/bridge/shimGenerate.ts',
   'src/backend/storeManagers/steam/bridge/shimPlacement.ts',
@@ -142,8 +145,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
   'src/backend/storeManagers/steam/gameInstallBridge.ts',
-  'src/backend/storeManagers/steam/gameLaunch.ts',
-  'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
   'src/backend/storeManagers/steam/provisionBottle.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts',
   'src/backend/testUtils/testEngineTransport.ts'
@@ -209,10 +210,10 @@ const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
   'meta/buildOverlayArchive.ts',
   'meta/buildSteamClientLayerArchive.ts',
   'src/backend/storeManagers/steam/bridge/drm/steamclientLayerInstall.ts',
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
   'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
   'src/backend/storeManagers/steam/bridgeKnownFixes.ts',
   'src/backend/storeManagers/steam/drmKnownFix.ts',
-  'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts'
 ]
@@ -242,13 +243,14 @@ const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
  */
 const DECISION_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/enginewine/state.ts',
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts',
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts',
   'src/backend/storeManagers/steam/engine/engineDecisionReply.ts',
   'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
   'src/backend/storeManagers/steam/gameBridgeLaunch.ts',
   'src/backend/storeManagers/steam/gameEngineDialogs.ts',
-  'src/backend/storeManagers/steam/gameInstallBridge.ts',
-  'src/backend/storeManagers/steam/gameLaunch.ts'
+  'src/backend/storeManagers/steam/gameInstallBridge.ts'
 ]
 /**
  * Every non-test importer of `enginewine/runTool.ts` (the check is per file, so both rows list them): the one `RunTool`
@@ -280,9 +282,9 @@ const FALLBACK_SHIM_IMPORTERS: readonly string[] = [
  * Steam launch, its overlay policy and the wine launch that publishes the overlay exit notice.
  */
 const STATE_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
-  'src/backend/storeManagers/steam/gameLaunch.ts',
-  'src/backend/storeManagers/steam/gameLaunchOverlay.ts'
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+  'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
+  'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts'
 ]
 /** Every non-test importer of `enginewine/deadline.ts` (the check is per file, so every row of that file lists them all). */
 const DEADLINE_SHIM_IMPORTERS: readonly string[] = [
@@ -695,8 +697,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/engine/engineSync.ts',
       'src/backend/storeManagers/steam/engine/prepareBottle.ts',
       'src/backend/storeManagers/steam/gameBridgeWineLaunch.ts',
-      'src/backend/storeManagers/steam/gameLaunch.ts',
-      'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
+      // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts.
+      'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+      'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
       // 87-56c: the test transport empties the view per test.
       'src/backend/testUtils/testEngineTransport.ts'
     ],

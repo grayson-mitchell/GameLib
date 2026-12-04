@@ -73,7 +73,8 @@ import SteamGame from '../games'
 import * as gameMetadata from '../gameMetadata'
 import type { SteamMetadataCacheEntry } from '../stores'
 import * as installFlightModule from '../installFlight'
-import * as gameLaunchModule from '../gameLaunch'
+import * as bridgeLaunchNoticesModule from '../bridge/bridgeLaunchNotices'
+import * as drmModeLaunchModule from '../bridge/drm/drmModeLaunch'
 import * as stopSteamLaunchedModule from '../stopSteamLaunchedGame'
 import * as steamLaunchWatchModule from '../steamLaunchWatch'
 import type { SteamLaunchWatchRegistry } from '../steamLaunchWatch'
@@ -82,7 +83,7 @@ import * as gameBridgeLaunchGateModule from '../gameBridgeLaunchGate'
 import { launchBridgeGame } from '../gameBridgeLaunchGate'
 import { fireBridgeWineLaunch } from '../gameBridgeWineLaunch'
 import { DIRECT_LAUNCH_EARLY_EXIT_MS } from '../directLaunch/directLaunchOutcome'
-import { prepareTcpOverlay } from '../gameLaunchOverlay'
+import { prepareTcpOverlay } from '../bridge/overlay/launchOverlay'
 import * as gameInstallBridgeModule from '../gameInstallBridge'
 import { checkBottleEligibility } from '../gameEligibility'
 import {
@@ -4196,7 +4197,7 @@ describe('SteamGame.stop() — Steam-launched PID stop (261111-9b7)', () => {
     getBottleProcessMonitorPhase.mockReturnValue(null)
     stopSpy = jest.spyOn(stopSteamLaunchedModule, 'stopSteamLaunchedGame')
     doneSpy = jest
-      .spyOn(gameLaunchModule, 'sendLaunchDone')
+      .spyOn(bridgeLaunchNoticesModule, 'sendLaunchDone')
       .mockImplementation(() => undefined)
   })
   afterEach(() => {
@@ -13099,8 +13100,13 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
           )
         ).steam.bridge.drm
         // The DRM step texts moved to gameDrmLaunch.ts (62-05); the
-        // title/detail keys moved to gameLaunch.ts (62-07). Search all owners.
-        const src = ['games.ts', 'gameLaunch.ts', 'gameDrmLaunch.ts']
+        // title/detail keys moved to gameLaunch.ts (62-07), then to
+        // bridge/bridgeLaunchNotices.ts (90.2-16). Search all owners.
+        const src = [
+          'games.ts',
+          'bridge/bridgeLaunchNotices.ts',
+          'gameDrmLaunch.ts'
+        ]
           .map((f) => realFs.readFileSync(realJoin(__dirname, '..', f), 'utf8'))
           .join('\n')
         const pairs: [string, string][] = [
@@ -13293,7 +13299,7 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
           kind: 'playing',
           otherAppId: 440
         })
-        const spy = jest.spyOn(gameLaunchModule, 'launchDrmModeGame')
+        const spy = jest.spyOn(drmModeLaunchModule, 'launchDrmModeGame')
         try {
           expect(
             await new SteamGame(id, steamTestDeps).launch({} as never)
@@ -13323,7 +13329,7 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         sendFrontendMessage.mockClear()
         useDrmOk(id)
         const spy = jest
-          .spyOn(gameLaunchModule, 'launchDrmModeGame')
+          .spyOn(drmModeLaunchModule, 'launchDrmModeGame')
           .mockResolvedValue(true)
         try {
           expect(
@@ -13406,7 +13412,7 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         ;(sendGameStatusUpdate as jest.Mock).mockClear()
         useDrmOk(id)
         const spy = jest
-          .spyOn(gameLaunchModule, 'launchDrmModeGame')
+          .spyOn(drmModeLaunchModule, 'launchDrmModeGame')
           .mockImplementation(() => {
             sendGameStatusUpdate(
               {},
@@ -13439,7 +13445,7 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         useDrmOk(id)
         const err = new Error('boom')
         const spy = jest
-          .spyOn(gameLaunchModule, 'launchDrmModeGame')
+          .spyOn(drmModeLaunchModule, 'launchDrmModeGame')
           .mockRejectedValue(err)
         try {
           await expect(
@@ -13461,7 +13467,7 @@ describe('Phase 56: steamclient-layer DRM mode (56-12)', () => {
         ;(sendGameStatusUpdate as jest.Mock).mockClear()
         useDrmOk(id)
         const spy = jest
-          .spyOn(gameLaunchModule, 'launchDrmModeGame')
+          .spyOn(drmModeLaunchModule, 'launchDrmModeGame')
           .mockResolvedValue(true)
         try {
           expect(

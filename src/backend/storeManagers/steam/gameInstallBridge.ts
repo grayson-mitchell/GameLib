@@ -33,7 +33,7 @@ import {
   setBridgeUserRoute
 } from './bridge/bridgeVerdict'
 import type SteamGame from './games'
-import { prefetchBridgeDrmDownloads } from './gameLaunch'
+import { prefetchBridgeDrmDownloads } from './bridge/drm/drmModeLaunch'
 import {
   persistBridgeDrmSignal,
   reconcileBridgePrescreen,
@@ -806,7 +806,7 @@ export async function installBridgeGameLeased(
 
 /**
  * The built-in engine an install needs, downloaded through Rust when it is missing. Relocated verbatim from the
- * deleted `gameInstall.ts` (90.1-22, D-08); `games.ts` and `gameLaunch.ts` import it from here.
+ * deleted `gameInstall.ts` (90.1-22, D-08); `games.ts` and `bridge/bridgeLaunchNotices.ts` import it from here.
  */
 export async function ensureBuiltInEngineForInstall(
   steamGame: SteamGame,

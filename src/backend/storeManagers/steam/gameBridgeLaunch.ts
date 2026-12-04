@@ -47,17 +47,19 @@ import {
   maybeNotifyBridgeLimited,
   maybeNotifyDrmModeFailed,
   notifyCrossoverRequired,
-  readLaunchExeCegMarkers,
   selectLaunchEngine,
-  sendLaunchDone,
+  sendLaunchDone
+} from './bridge/bridgeLaunchNotices'
+import {
+  readLaunchExeCegMarkers,
   launchDrmModeGame
-} from './gameLaunch'
+} from './bridge/drm/drmModeLaunch'
 import {
   drmOfflinePrecheck,
   prepareDrmBottleForCrossover
 } from './gameEngineDialogs'
 import { fireBridgeWineLaunch } from './gameBridgeWineLaunch'
-import { prepareTcpOverlay } from './gameLaunchOverlay'
+import { prepareTcpOverlay } from './bridge/overlay/launchOverlay'
 
 /**
  * quick 261117-p38: `withoutSteam` runs the exe in its bridge bottle with no

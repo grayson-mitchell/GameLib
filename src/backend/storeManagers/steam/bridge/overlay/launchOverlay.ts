@@ -1,48 +1,50 @@
 /**
  * Launch overlay helpers lifted out of SteamGame (62-07, D-06 mechanical
- * lift: this -> steamGame).
- * Public SteamGame entry points keep a delegating stub on the class;
- * internal helpers are called directly by sibling lifted modules, importing
- * forward only (gameEligibility/gameLaunchOverlay -> gameInstall ->
- * gameLaunch -> gameBridgeLaunch). A call a test spies on stays a
+ * lift: this -> steamGame). A call a test spies on stays a
  * `steamGame.X()` call (quick-261107-an2).
+ *
+ * 90.2-16 (H6): moved unchanged from `steam/gameLaunchOverlay.ts`, which 90.2 deletes (D-08). Its callers are the bridge
+ * launches (TCP and DRM mode); Phase 97 deletes it when the bridge overlay ports.
  */
 import { engineSelectionView } from 'backend/enginewine/selectionView'
 import { publishOverlayNotice } from 'backend/enginewine/state'
 import type { OverlayNoticeStep } from 'common/types/engine'
-import { createRustRunTool } from './engine/rustRunTool'
+import { createRustRunTool } from '../../engine/rustRunTool'
 import i18next from 'i18next'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { GameSettings } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
-import { endPerGameBridgeBottleSessionWith } from './bridgeBottleLifecycle'
-import { getBridgeBottleSettings, type DrmBridgeRunners } from './bridgeBottle'
+import { endPerGameBridgeBottleSessionWith } from '../../bridgeBottleLifecycle'
+import {
+  getBridgeBottleSettings,
+  type DrmBridgeRunners
+} from '../../bridgeBottle'
 // Phase 60: Steam overlay in bridged games (macOS).
 import {
   overlayInputProbeFromEnv,
   prepareOverlayEnv,
   prepareOverlayLaunch,
   type OverlayLaunchPayload
-} from './bridge/overlay/overlayLaunch'
+} from './overlayLaunch'
 import {
   resolveOverlayEnabled,
   readStoredOverlayOverride
-} from './bridge/overlay/overlayPolicy'
-import { buildOverlayPaths } from './bridge/overlay/overlayPaths'
+} from './overlayPolicy'
+import { buildOverlayPaths } from './overlayPaths'
 import {
   formatOverlayNoticeLine,
   OVERLAY_STEP_TEXT,
   OVERLAY_STEPS,
   type OverlayStep
-} from './bridge/overlay/overlayNotice'
-import { STEAM_ENGINE_RUNNER } from './engine/steamEngineDeps'
+} from './overlayNotice'
+import { STEAM_ENGINE_RUNNER } from '../../engine/steamEngineDeps'
 import { readKnownFixes } from 'backend/launchrust/knownFixTwins'
-import type { OverlayRunnerReady } from './bridge/overlay/overlayRunnerClone'
-import { DRM_END_SESSION_TIMEOUT_MS } from './bridge/drm/drmLaunchSetup'
-import { MAC_STEAM_CLIENT_SUBPATH } from './gameDrmLaunch'
-import type SteamGame from './games'
+import type { OverlayRunnerReady } from './overlayRunnerClone'
+import { DRM_END_SESSION_TIMEOUT_MS } from '../drm/drmLaunchSetup'
+import { MAC_STEAM_CLIENT_SUBPATH } from '../../gameDrmLaunch'
+import type SteamGame from '../../games'
 // 60-18 `## G1 experiment verdict`: verdict code and `fix routes:` line. The
 // DRM route is never in the set (D-04: unchanged).
 const OVERLAY_INPUT_FIX_CODE = 'X-RELEASE+BLOCK'

@@ -54,6 +54,47 @@ interface ScheduleRow {
   deletedBy: number
 }
 
+/** The non-test files naming each moved notice export, at 90.2-16. */
+const NOTICE_USERS = {
+  maybeNotifyBridgeLimited: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+  maybeNotifyDrmModeFailed: [
+    `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+    `${STEAM_DIR}/gameBridgeLaunch.ts`,
+    `${STEAM_DIR}/gameBridgeWineLaunch.ts`
+  ],
+  sendLaunchDone: [
+    `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+    `${STEAM_DIR}/gameBridgeLaunch.ts`,
+    `${STEAM_DIR}/games.ts`
+  ],
+  notifyCrossoverRequired: [
+    `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+    `${STEAM_DIR}/gameBridgeLaunch.ts`
+  ],
+  selectLaunchEngine: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+  onBridgeLaunchDeadline: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`]
+} satisfies Record<string, readonly string[]>
+/** The non-test files naming each moved DRM mode export, at 90.2-16. */
+const DRM_USERS = {
+  prefetchBridgeDrmDownloads: [
+    `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
+    `${STEAM_DIR}/gameInstallBridge.ts`
+  ],
+  readLaunchExeCegMarkers: [`${STEAM_DIR}/gameBridgeLaunch.ts`],
+  launchDrmModeGame: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
+} satisfies Record<string, readonly string[]>
+/** The non-test files naming each moved overlay export, at 90.2-16. */
+const OVERLAY_USERS = {
+  resolveLaunchOverlay: [`${BRIDGE_DIR}/drm/drmModeLaunch.ts`],
+  notifyOverlaySetupFailed: [
+    `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+    `${STEAM_DIR}/gameBridgeWineLaunch.ts`
+  ],
+  overlayInputArg: [`${BRIDGE_DIR}/drm/drmModeLaunch.ts`],
+  overlayProbeArg: [`${BRIDGE_DIR}/drm/drmModeLaunch.ts`],
+  prepareTcpOverlay: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
+} satisfies Record<string, readonly string[]>
+
 const SCHEDULE: readonly ScheduleRow[] = [
   // Ruling 8 (90.2-14): the TS dialog over steaminstallUpdatePromptPlan/Answer. Only the bridge launch branch calls it;
   // the native route never prompts (golden launch--native-update-pending-no-prompt), so it goes with that branch (96).
@@ -63,9 +104,123 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
     from: `${STEAM_DIR}/launchUpdateGate.ts`,
     why: "the bridge pre-launch update gate's TS half (the notice, the three-button dialog and the queue add); the bridge launch branch calls it before launchBridgeGame until 96 ports that branch",
+    // 90.2-16: gameLaunch.ts's bottle-eligible branch moved into bridgeLaunchRoute.ts, which calls it now.
+    usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
+    deletedBy: 96
+  },
+  // D-04 (90.2-16): the bottle-eligible branch of gameLaunch.ts's launch(), lifted whole. gameLaunch.ts calls it until
+  // the router's launch branch replaces gameLaunch.ts (90.2); the bridge launch and bottle lifecycle port in 96.
+  {
+    shape: 'relocated',
+    name: 'launchBridgeRoute',
+    file: `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+    from: `${STEAM_DIR}/gameLaunch.ts`,
+    why: 'the bridge and bottle launch sequence after the route answer (live monitor, update gate then launchBridgeGame, bottle setup, CrossOver pre-flight then tellBottledSteamToLaunch), one function the router launch branch calls',
     usedBy: [`${STEAM_DIR}/gameLaunch.ts`],
     deletedBy: 96
-  }
+  },
+  // H6 (90.2-16): the bridge launch notices and the TCP engine choice, moved unchanged out of gameLaunch.ts. Their callers
+  // are the bridge launch and its wine launch (96) and games.ts (sendLaunchDone, until the router's stop replaces it).
+  ...(
+    [
+      [
+        'maybeNotifyBridgeLimited',
+        'the one-time limited-features notice and the every-launch [bridge-notice] line'
+      ],
+      [
+        'maybeNotifyDrmModeFailed',
+        'the DRM mode step-failure notice and dialog, once per (appId, step) per session'
+      ],
+      [
+        'sendLaunchDone',
+        "the terminal 'done' status for a bridge launch that will not start, and for stop()"
+      ],
+      [
+        'notifyCrossoverRequired',
+        'the CrossOver-required dialog for a DRM mode or bottled-Steam launch'
+      ],
+      [
+        'selectLaunchEngine',
+        'the per-launch engine pre-flight, decision, bottle prepare and record for a TCP bridge launch'
+      ],
+      [
+        'onBridgeLaunchDeadline',
+        'the launch-deadline stop of the bottle, the helper and the engine selection'
+      ]
+    ] as const
+  ).map(
+    ([name, why]): ScheduleRow => ({
+      shape: 'relocated',
+      name,
+      file: `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
+      from: `${STEAM_DIR}/gameLaunch.ts`,
+      why,
+      usedBy: NOTICE_USERS[name],
+      deletedBy: 96
+    })
+  ),
+  // H6 (90.2-16): the steamclient-layer DRM mode launch and the DRM prefetch, moved unchanged out of gameLaunch.ts (97).
+  ...(
+    [
+      [
+        'prefetchBridgeDrmDownloads',
+        'the DRM wrapper scan, mode verdict and DRM download prefetch at bridge install and update'
+      ],
+      [
+        'readLaunchExeCegMarkers',
+        "the launch exe's CEG markers through the ranged PE scan, read before drmLaunchSetup"
+      ],
+      [
+        'launchDrmModeGame',
+        'the steamclient-layer DRM mode launch (anchor, trace, overlay tokens, wine launch)'
+      ]
+    ] as const
+  ).map(
+    ([name, why]): ScheduleRow => ({
+      shape: 'relocated',
+      name,
+      file: `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+      from: `${STEAM_DIR}/gameLaunch.ts`,
+      why,
+      usedBy: DRM_USERS[name],
+      deletedBy: 97
+    })
+  ),
+  // H6 (90.2-16): gameLaunchOverlay.ts, moved whole to bridge/overlay/launchOverlay.ts; the bridge overlay ports in 97.
+  ...(
+    [
+      [
+        'resolveLaunchOverlay',
+        'whether the overlay is on for this bridge launch, and why'
+      ],
+      [
+        'notifyOverlaySetupFailed',
+        'the overlay setup-failure notice; the launch goes on without the overlay'
+      ],
+      [
+        'overlayInputArg',
+        'the overlay input-fix argument for a bridge launch route'
+      ],
+      [
+        'overlayProbeArg',
+        'the overlay input probe argument from the environment'
+      ],
+      [
+        'prepareTcpOverlay',
+        'the TCP bridge overlay runner clone and env for a bridge launch'
+      ]
+    ] as const
+  ).map(
+    ([name, why]): ScheduleRow => ({
+      shape: 'relocated',
+      name,
+      file: `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
+      from: `${STEAM_DIR}/gameLaunchOverlay.ts`,
+      why,
+      usedBy: OVERLAY_USERS[name],
+      deletedBy: 97
+    })
+  )
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -90,6 +245,24 @@ function existenceProblems(
   return findExportedValues(row.file, source).includes(row.name)
     ? []
     : [`${label}: ${row.file} does not export '${row.name}'`]
+}
+
+/** The exports of each scheduled file that no row names: a moved file carries every export it holds on a row. */
+function unscheduledExports(
+  schedule: readonly ScheduleRow[],
+  base: string = REPO_ROOT
+): string[] {
+  const problems: string[] = []
+  for (const file of [...new Set(schedule.map((r) => r.file))].sort()) {
+    const filePath = join(base, file)
+    if (!existsSync(filePath)) continue
+    const named = new Set(
+      schedule.filter((r) => r.file === file).map((r) => r.name)
+    )
+    for (const name of findExportedValues(file, readFileSync(filePath, 'utf8')))
+      if (!named.has(name)) problems.push(`${key(file, name)}: no row`)
+  }
+  return problems
 }
 
 /** Why a relocated row is not complete: it says why and names the file it moved out of. */
@@ -202,6 +375,10 @@ describe('steamLaunchShimSchedule', () => {
     }
   })
 
+  it('every export of a scheduled file has a row', () => {
+    expect(unscheduledExports(SCHEDULE)).toEqual([])
+  })
+
   it('every relocated row says why and names the file it moved out of', () => {
     for (const row of SCHEDULE) {
       expect({ row: row.name, problems: relocatedProblems(row) }).toEqual({
@@ -211,13 +388,11 @@ describe('steamLaunchShimSchedule', () => {
     }
   })
 
+  // Every row's problems in one list, so a move that shifts several callers names them all in one run.
   it('every row is named by exactly its usedBy files', () => {
-    for (const row of SCHEDULE) {
-      expect({
-        row: row.name,
-        problems: usedByProblems(allWalk.files, row)
-      }).toEqual({ row: row.name, problems: [] })
-    }
+    expect(
+      SCHEDULE.flatMap((row) => usedByProblems(allWalk.files, row))
+    ).toEqual([])
   })
 
   it('every row is scheduled for deletion in a roadmap phase in 90..99 or a declared phase above 99', () => {
@@ -254,6 +429,23 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
         'export async function f() {}\n'
       )
       expect(existenceProblems(row(), dir)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('an export of a scheduled file with no row fails with one problem', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steam-launch-shim-schedule-'))
+    try {
+      mkdirSync(join(dir, BRIDGE_DIR), { recursive: true })
+      writeFileSync(
+        join(dir, BRIDGE_DIR, 'f.ts'),
+        'export function f() {}\nexport const g = 1\n'
+      )
+      expect(unscheduledExports([row()], dir)).toEqual([
+        `${BRIDGE_DIR}/f.ts#g: no row`
+      ])
+      expect(unscheduledExports([row(), row({ name: 'g' })], dir)).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

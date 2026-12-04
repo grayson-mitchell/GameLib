@@ -62,8 +62,11 @@ import {
 } from './gameDrmLaunch'
 import type SteamGame from './games'
 import { resolveBridgeGameInstallRoot } from './bridgeInstallState'
-import { maybeNotifyDrmModeFailed, onBridgeLaunchDeadline } from './gameLaunch'
-import { notifyOverlaySetupFailed } from './gameLaunchOverlay'
+import {
+  maybeNotifyDrmModeFailed,
+  onBridgeLaunchDeadline
+} from './bridge/bridgeLaunchNotices'
+import { notifyOverlaySetupFailed } from './bridge/overlay/launchOverlay'
 /**
  * Phase 60 (D-10): how long after the process monitor reports the game gone we
  * wait for the wine wrapper's exit code before deciding on lifetime alone.

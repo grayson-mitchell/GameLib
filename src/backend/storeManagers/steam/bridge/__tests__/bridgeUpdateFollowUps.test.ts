@@ -20,7 +20,7 @@ import {
 import { backupOriginalBeforeOverwrite } from '../shimOriginals'
 import { placeShimForGame } from '../shimGenerate'
 import { resolveBridgeLaunchExe } from '../launchTarget'
-import { prefetchBridgeDrmDownloads } from '../../gameLaunch'
+import { prefetchBridgeDrmDownloads } from '../drm/drmModeLaunch'
 import { resolveInstallEngineSettings } from '../../gameInstallBridge'
 import { removePerGameBridgeBottle } from '../../bridgeBottleLifecycle'
 import type SteamGame from '../../games'
@@ -42,7 +42,7 @@ jest.mock('../../bridgeInstallState', () => ({
   reconcileBridgePrescreen: jest.fn(),
   resolveBridgeGameInstallRoot: jest.fn()
 }))
-jest.mock('../../gameLaunch', () => ({
+jest.mock('../drm/drmModeLaunch', () => ({
   prefetchBridgeDrmDownloads: jest.fn()
 }))
 jest.mock('../../gameInstallBridge', () => ({
