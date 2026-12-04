@@ -29,7 +29,7 @@
 //!
 //! Exit (D-19). The watch runs on its own thread (`steamlaunch-watch-<appId>`), holds a `Shutdown`
 //! [`Registrant`] for its whole life and never waits on anything but its own naps, which run in slices of
-//! at most [`CANCEL_SLICE`] on the ctx's [`Clock`](crate::ports::Clock): a slice ends at once when the
+//! at most [`CANCEL_SLICE`] on the ctx's [`Clock`]: a slice ends at once when the
 //! shutdown token fires, and a cancel ([`cancel_watch`]) is seen at the next slice. Every process run is a
 //! `Helper` spawn inside `procscan`; the watch signals nothing. At exit the thread is detached: it drops
 //! its registrant within one slice of the token, well inside `ExitBudget::DEFAULT`.

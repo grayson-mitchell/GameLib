@@ -25,7 +25,7 @@
 //! The recorded behaviour is kept, quirks included (90.2-04's D-18 list, 14 to 19): an appId outside u32
 //! is fetched, a sequential fetch calls the store again, a malformed apply reply leaves the metadata entry
 //! written, two stale merges give up, and the capture wait is checked on a 100 ms tick against a 15 s
-//! bound read from [`Clock`], so a fetch landing at 14 999 or 15 000 ms is captured and one at 15 001 ms
+//! bound read from [`Clock`](crate::ports::Clock), so a fetch landing at 14 999 or 15 000 ms is captured and one at 15 001 ms
 //! is not.
 //!
 //! Secret hygiene (T-28-04): a failure is logged as its reason code and the appId, never a reply body.
