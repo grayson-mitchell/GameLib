@@ -36,9 +36,10 @@ use crate::updates::{PicsInput, UpdateEstimate, UpdateKind, UpdateObservation, U
 
 /// Ops reachable by name, from the shell's rustInvoke arms or an in-process caller. Keep sorted.
 ///
-/// Not every op is a rustInvoke channel: `steamlib_apply_refresh` (90-19) and `steamlib_update_set_estimate`
-/// (90.2-26) are reached only in process (`gamelib-steamsvc`, `gamelib-steaminstall`), and
-/// `steamLibChannelParity.test.ts` names them as retired channels.
+/// Not every op is a rustInvoke channel: `steamlib_apply_refresh` (90-19) is reached only in process from
+/// `gamelib-steamsvc`, and `steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe` and
+/// `steamlib_update_set_estimate` (90.2-26) only from `gamelib-steaminstall`. `steamLibChannelParity.test.ts` names
+/// them as retired channels.
 pub const OPS: &[&str] = &[
     "steamlib_apply_enrichment",
     "steamlib_apply_refresh",

@@ -629,16 +629,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
     deletedBy: 94
   },
-  {
-    shape: 'shim',
-    name: 'steamsvcEnsureClientReady',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_ENSURE_CLIENT_READY',
-    why: 'the install-time native-client gate. Its callers were gameInstall.ts and gameInstallDepot.ts, both deleted in 90.1-22 (the gate is in steaminstall_install and steaminstall_handoff now)',
-    usedBy: [],
-    // 90.1-03 census: both callers are deleted in 90.1 (the native client gate is ported), so 90.1 holds.
-    deletedBy: 90.1
-  },
+  // 90.2-26 (2026-12-05): the `steamsvcEnsureClientReady` row (deletedBy 90.1, no caller since 90.1-22) is deleted with
+  // its shim and the RUST_STEAMSVC_ENSURE_CLIENT_READY channel; the gate is in steaminstall_install and steaminstall_handoff.
   {
     shape: 'shim',
     name: 'steamsvcNoteAuthTrigger',
@@ -1264,7 +1256,6 @@ describe('steamServicesShimSchedule', () => {
   it("the rows a 90.1 deletion touches carry their last caller's phase (re-scheduled 90.1-03, D-07)", () => {
     const touched = [
       'getClient',
-      'steamsvcEnsureClientReady',
       'steamsvcNoteAuthTrigger',
       'noteSteamAuthTrigger',
       'acquireAuthenticated',
@@ -1277,7 +1268,7 @@ describe('steamServicesShimSchedule', () => {
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       // 90.1-26 (2026-12-04): getClient re-scheduled 90.1 -> 97 (its row says why); getPersistedSteamId64 is deleted.
       getClient: 97,
-      steamsvcEnsureClientReady: 90.1,
+      // 90.2-26 (2026-12-05): steamsvcEnsureClientReady (90.1) is deleted with its shim and channel.
       steamsvcNoteAuthTrigger: 98,
       noteSteamAuthTrigger: 98,
       acquireAuthenticated: 95,

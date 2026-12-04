@@ -213,7 +213,6 @@ jest.mock('../nativeInstallSetting', () => ({
 
 // ── clientSetup / installLocation mocks (Plan 09/10 seams) ──────────────────
 jest.mock('../session/steamsvcShims', () => ({
-  steamsvcEnsureClientReady: jest.fn(),
   // A plain function, not a jest.fn: the trigger shim chains `.catch` on it, and resetMocks wipes a jest.fn's reply.
   steamsvcNoteAuthTrigger: () => Promise.resolve({})
 }))

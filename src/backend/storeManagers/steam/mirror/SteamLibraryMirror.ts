@@ -226,9 +226,9 @@ export class SteamLibraryMirror implements Iterable<[string, SteamGameInfo]> {
   }
 
   /**
-   * A shim's reply to an update op (`steamlib_update_observe`, `_invalidate`, `_set_estimate`): the state the owner holds
-   * for `appId` at `rev` (`null` when it holds none). Per app, like the entries: an older frame that crosses it on the
-   * pipe cannot undo it.
+   * A shim's reply to an update op (`steamlib_update_invalidate`; observe and set-estimate run in Rust since 90.1-26):
+   * the state the owner holds for `appId` at `rev` (`null` when it holds none). Per app, like the entries: an older frame
+   * that crosses it on the pipe cannot undo it.
    */
   applyUpdateReply(
     rev: number,

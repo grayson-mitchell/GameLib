@@ -883,8 +883,9 @@ export const RUST_STEAMLIB_MAC_ARCH = 'steamlib_mac_arch' as const
 /** Rust-side channel name: `steamlib_reconcile`. Runs one bounded install-state reconcile (boot, focus, after a Refresh, restore-local). Args `{ roots, mode, appIds?, inFlight, bridgeAllowlist? }`; answers `{ rev, upserts, surfaced, flippedNative, complete, skipped }`. */
 export const RUST_STEAMLIB_RECONCILE = 'steamlib_reconcile' as const
 
-/** Rust-side channel name: `steamlib_resume`. Writes the resume breadcrumb group of an existing entry. Args `{ appId, op, targetSteamappsDir?, installdir?, installedAtStart? }`. */
-export const RUST_STEAMLIB_RESUME = 'steamlib_resume' as const
+// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_resume` is retired as a rustInvoke channel. Its TS shim left
+// with its last caller in 90.1-26; `gamelib-steaminstall` writes the resume breadcrumbs on the owner in process, so the
+// crate op stays for that caller. `steamLibChannelParity.test.ts` names it as retired.
 
 /** Rust-side channel name: `steamlib_session_native`. Applies a native-install run token (begin, end, aborted). The token is a positive integer; a stale or out-of-order one moves nothing. Args `{ appId, token, op }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
 export const RUST_STEAMLIB_SESSION_NATIVE = 'steamlib_session_native' as const
@@ -900,16 +901,10 @@ export const RUST_STEAMLIB_UNINSTALL_OBSERVE =
 export const RUST_STEAMLIB_UPDATE_INVALIDATE =
   'steamlib_update_invalidate' as const
 
-/** Rust-side channel name: `steamlib_update_needs_pics`. Whether the next detection pass has to ask PICS about an app. Args are the observation of `steamlib_update_observe`; answers `{ needsPics }`. */
-export const RUST_STEAMLIB_UPDATE_NEEDS_PICS =
-  'steamlib_update_needs_pics' as const
-
-/** Rust-side channel name: `steamlib_update_observe`. Decides one candidate of an update detection pass. Args `{ appId, kind, candidate, pics, steamNotRunning, force, nowMs }`; answers `{ rev, appId, state }`. */
-export const RUST_STEAMLIB_UPDATE_OBSERVE = 'steamlib_update_observe' as const
-
-// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_update_set_estimate` is retired as a rustInvoke channel.
-// `gamelib-steaminstall` records the estimate on the owner in process (`record_update_estimate`), so the crate op stays
-// for that caller and no sidecar call reaches it. `steamLibChannelParity.test.ts` names it as retired.
+// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_update_needs_pics`, `steamlib_update_observe` and
+// `steamlib_update_set_estimate` are retired as rustInvoke channels. Their TS shims left with `updateDetection.ts` in
+// 90.1-26; `gamelib-steaminstall`'s update detection asks, observes and records the estimate on the owner in process
+// (`update.rs`), so the crate ops stay for that caller. `steamLibChannelParity.test.ts` names them as retired.
 
 /**
  * Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or
@@ -926,9 +921,9 @@ export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
 export const RUST_STEAMSVC_SESSION_ACQUIRE_OPEN =
   'steamsvc_session_acquire_open' as const
 
-/** Rust-side channel name: `steamsvc_ensure_client_ready`. Whether the native Steam client is installed and running for an app. Args `[appId]`; answers `{ status, ready, error? }`. */
-export const RUST_STEAMSVC_ENSURE_CLIENT_READY =
-  'steamsvc_ensure_client_ready' as const
+// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamsvc_ensure_client_ready` is retired with its uncalled shim
+// (`steamsvcEnsureClientReady`, whose callers 90.1-22 deleted). The native-client gate runs in process inside
+// `steaminstall_install` and `steaminstall_handoff` (`gamelib-steaminstall`'s `ensure_client_ready` port).
 
 /** Rust-side channel name: `steamsvc_note_auth_trigger`. Notes a deliberate Steam trigger (never `boot-probe`, which only the probe op notes). Args `{ trigger }`; answers `{}`. */
 export const RUST_STEAMSVC_NOTE_AUTH_TRIGGER =
@@ -2218,17 +2213,13 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMLIB_UPDATE_INVALIDATE,
-  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
-  RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
-  RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_REFRESH,
@@ -2446,20 +2437,16 @@ export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMLIB_UPDATE_INVALIDATE,
-  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
-  RUST_STEAMLIB_UPDATE_OBSERVE
+  RUST_STEAMLIB_UPDATE_INVALIDATE
 ] as const
 
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 
 /** Phase 90: the Steam services channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMSVC_CHANNELS = [
-  RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,

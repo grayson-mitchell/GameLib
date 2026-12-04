@@ -1,6 +1,5 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
@@ -89,14 +88,6 @@ export async function steamsvcProbeCredential(
   rust: RustInvokeDeps
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMSVC_PROBE_CREDENTIAL, [])
-}
-
-/** Whether the native Steam client is installed and running for an app. Answers `{ status, ready, error? }`. */
-export async function steamsvcEnsureClientReady(
-  rust: RustInvokeDeps,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_ENSURE_CLIENT_READY, [appId])
 }
 
 /** Notes a deliberate Steam trigger, which unlocks the keyring gate for the next logon. Answers `{}`. */

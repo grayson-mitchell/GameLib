@@ -40,10 +40,17 @@ const OPS = extractOps(dispatchRs)
  * channel retires:
  * - `steamlib_apply_refresh` (90-19, P-11): the Refresh is applied in-process by `gamelib-steamsvc`, so TypeScript has
  *   no channel to hand Rust a Refresh result.
- * - `steamlib_update_set_estimate` (90.2-26, the 90.1 deferred sweep): `gamelib-steaminstall` records an update
- *   estimate on the owner in process (`update.rs` `record_update_estimate`); its TS shim was deleted in 90.1-26.
+ * - `steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe` and `steamlib_update_set_estimate`
+ *   (90.2-26, the 90.1 deferred sweep): their TS shims were deleted in 90.1-26, and `gamelib-steaminstall` reaches each
+ *   op on the owner in process (`install.rs`, `cancel_delete.rs`, `queue_head.rs`, `resume.rs`, `update.rs`).
  */
-const RETIRED_OPS = ['steamlib_apply_refresh', 'steamlib_update_set_estimate']
+const RETIRED_OPS = [
+  'steamlib_apply_refresh',
+  'steamlib_resume',
+  'steamlib_update_needs_pics',
+  'steamlib_update_observe',
+  'steamlib_update_set_estimate'
+]
 const ROUTED_OPS = OPS.filter((op) => !RETIRED_OPS.includes(op))
 
 describe('steamlib channel parity (plan 89-12)', () => {
@@ -53,6 +60,9 @@ describe('steamlib channel parity (plan 89-12)', () => {
     expect(OPS).toHaveLength(18)
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
+      'steamlib_resume',
+      'steamlib_update_needs_pics',
+      'steamlib_update_observe',
       'steamlib_update_set_estimate'
     ])
     expect(() => extractOps('nothing here')).toThrow('OPS not found')

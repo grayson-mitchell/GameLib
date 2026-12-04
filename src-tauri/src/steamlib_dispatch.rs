@@ -73,11 +73,6 @@ pub(crate) fn rpc_steamlib_reconcile(args: &[Value]) -> Result<Value, String> {
     gamelib_steamlib::dispatch::dispatch("steamlib_reconcile", args)
 }
 
-pub(crate) fn rpc_steamlib_resume(args: &[Value]) -> Result<Value, String> {
-    SteamlibResumeArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_resume", args)
-}
-
 pub(crate) fn rpc_steamlib_session_native(args: &[Value]) -> Result<Value, String> {
     SteamlibSessionNativeArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_session_native", args)
@@ -96,16 +91,6 @@ pub(crate) fn rpc_steamlib_uninstall_observe(args: &[Value]) -> Result<Value, St
 pub(crate) fn rpc_steamlib_update_invalidate(args: &[Value]) -> Result<Value, String> {
     SteamlibUpdateInvalidateArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_update_invalidate", args)
-}
-
-pub(crate) fn rpc_steamlib_update_needs_pics(args: &[Value]) -> Result<Value, String> {
-    SteamlibUpdateNeedsPicsArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_update_needs_pics", args)
-}
-
-pub(crate) fn rpc_steamlib_update_observe(args: &[Value]) -> Result<Value, String> {
-    SteamlibUpdateObserveArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_update_observe", args)
 }
 
 /// The production owner host. Logs counts, appIds and channel names only (T-28-04, T-89-17).

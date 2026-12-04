@@ -133,17 +133,13 @@ pub(crate) enum RustInvokeChannel {
     SteamlibInstallClear,
     SteamlibMacArch,
     SteamlibReconcile,
-    SteamlibResume,
     SteamlibSessionNative,
     SteamlibSnapshot,
     SteamlibUninstallObserve,
     SteamlibUpdateInvalidate,
-    SteamlibUpdateNeedsPics,
-    SteamlibUpdateObserve,
     SteamsvcProbeCredential,
     SteamsvcSessionAcquire,
     SteamsvcSessionAcquireOpen,
-    SteamsvcEnsureClientReady,
     SteamsvcNoteAuthTrigger,
     SteamsvcNoteRefreshTrigger,
     SteamsvcRefresh,
@@ -391,17 +387,13 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibInstallClear,
         RustInvokeChannel::SteamlibMacArch,
         RustInvokeChannel::SteamlibReconcile,
-        RustInvokeChannel::SteamlibResume,
         RustInvokeChannel::SteamlibSessionNative,
         RustInvokeChannel::SteamlibSnapshot,
         RustInvokeChannel::SteamlibUninstallObserve,
         RustInvokeChannel::SteamlibUpdateInvalidate,
-        RustInvokeChannel::SteamlibUpdateNeedsPics,
-        RustInvokeChannel::SteamlibUpdateObserve,
         RustInvokeChannel::SteamsvcProbeCredential,
         RustInvokeChannel::SteamsvcSessionAcquire,
         RustInvokeChannel::SteamsvcSessionAcquireOpen,
-        RustInvokeChannel::SteamsvcEnsureClientReady,
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
         RustInvokeChannel::SteamsvcNoteRefreshTrigger,
         RustInvokeChannel::SteamsvcRefresh,
@@ -649,17 +641,13 @@ impl RustInvokeChannel {
             "steamlib_install_clear" => Some(RustInvokeChannel::SteamlibInstallClear),
             "steamlib_mac_arch" => Some(RustInvokeChannel::SteamlibMacArch),
             "steamlib_reconcile" => Some(RustInvokeChannel::SteamlibReconcile),
-            "steamlib_resume" => Some(RustInvokeChannel::SteamlibResume),
             "steamlib_session_native" => Some(RustInvokeChannel::SteamlibSessionNative),
             "steamlib_snapshot" => Some(RustInvokeChannel::SteamlibSnapshot),
             "steamlib_uninstall_observe" => Some(RustInvokeChannel::SteamlibUninstallObserve),
             "steamlib_update_invalidate" => Some(RustInvokeChannel::SteamlibUpdateInvalidate),
-            "steamlib_update_needs_pics" => Some(RustInvokeChannel::SteamlibUpdateNeedsPics),
-            "steamlib_update_observe" => Some(RustInvokeChannel::SteamlibUpdateObserve),
             "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
             "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
             "steamsvc_session_acquire_open" => Some(RustInvokeChannel::SteamsvcSessionAcquireOpen),
-            "steamsvc_ensure_client_ready" => Some(RustInvokeChannel::SteamsvcEnsureClientReady),
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
             "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
             "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
@@ -909,17 +897,13 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibInstallClear => "steamlib_install_clear",
             RustInvokeChannel::SteamlibMacArch => "steamlib_mac_arch",
             RustInvokeChannel::SteamlibReconcile => "steamlib_reconcile",
-            RustInvokeChannel::SteamlibResume => "steamlib_resume",
             RustInvokeChannel::SteamlibSessionNative => "steamlib_session_native",
             RustInvokeChannel::SteamlibSnapshot => "steamlib_snapshot",
             RustInvokeChannel::SteamlibUninstallObserve => "steamlib_uninstall_observe",
             RustInvokeChannel::SteamlibUpdateInvalidate => "steamlib_update_invalidate",
-            RustInvokeChannel::SteamlibUpdateNeedsPics => "steamlib_update_needs_pics",
-            RustInvokeChannel::SteamlibUpdateObserve => "steamlib_update_observe",
             RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
             RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
             RustInvokeChannel::SteamsvcSessionAcquireOpen => "steamsvc_session_acquire_open",
-            RustInvokeChannel::SteamsvcEnsureClientReady => "steamsvc_ensure_client_ready",
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
             RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
             RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
@@ -3265,42 +3249,6 @@ impl SteamlibReconcileArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibResumeArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) op: SteamlibResumeArgsOp,
-    #[serde(rename = "targetSteamappsDir")]
-    #[serde(default)]
-    pub(crate) target_steamapps_dir: Option<String>,
-    #[serde(default)]
-    pub(crate) installdir: Option<String>,
-    #[serde(rename = "installedAtStart")]
-    #[serde(default)]
-    pub(crate) installed_at_start: Option<bool>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibResumeArgsOp {
-    #[serde(rename = "markStarted")]
-    MarkStarted,
-    #[serde(rename = "clear")]
-    Clear,
-    #[serde(rename = "markIncomplete")]
-    MarkIncomplete,
-    #[serde(rename = "clearPending")]
-    ClearPending,
-    #[serde(rename = "surface")]
-    Surface,
-}
-
-impl SteamlibResumeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_resume:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_resume:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlibSessionNativeArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -3388,144 +3336,6 @@ impl SteamlibUpdateInvalidateArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateNeedsPicsArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) kind: SteamlibUpdateNeedsPicsArgsKind,
-    pub(crate) candidate: SteamlibUpdateNeedsPicsArgsCandidate,
-    pub(crate) pics: SteamlibUpdateNeedsPicsArgsPics,
-    #[serde(rename = "steamNotRunning")]
-    pub(crate) steam_not_running: bool,
-    pub(crate) force: bool,
-    #[serde(rename = "nowMs")]
-    pub(crate) now_ms: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibUpdateNeedsPicsArgsKind {
-    #[serde(rename = "bridge")]
-    Bridge,
-    #[serde(rename = "registered")]
-    Registered,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateNeedsPicsArgsCandidate {
-    #[serde(rename = "steamappsDir")]
-    pub(crate) steamapps_dir: String,
-    pub(crate) buildid: String,
-    #[serde(rename = "targetBuildId")]
-    #[serde(default)]
-    pub(crate) target_build_id: Option<String>,
-    #[serde(rename = "stateFlags")]
-    pub(crate) state_flags: i64,
-    #[serde(rename = "bytesToDownload")]
-    pub(crate) bytes_to_download: i64,
-    #[serde(rename = "bytesDownloaded")]
-    pub(crate) bytes_downloaded: i64,
-    #[serde(rename = "scheduledAutoUpdate")]
-    pub(crate) scheduled_auto_update: i64,
-    #[serde(rename = "betaKey")]
-    #[serde(default)]
-    pub(crate) beta_key: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibUpdateNeedsPicsArgsPicsOutcome {
-    #[serde(rename = "notAsked")]
-    NotAsked,
-    #[serde(rename = "answer")]
-    Answer,
-    #[serde(rename = "failed")]
-    Failed,
-    #[serde(rename = "timeout")]
-    Timeout,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateNeedsPicsArgsPics {
-    pub(crate) outcome: SteamlibUpdateNeedsPicsArgsPicsOutcome,
-    #[serde(default)]
-    pub(crate) branches: Option<Value>,
-}
-
-impl SteamlibUpdateNeedsPicsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_update_needs_pics:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_needs_pics:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateObserveArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) kind: SteamlibUpdateObserveArgsKind,
-    pub(crate) candidate: SteamlibUpdateObserveArgsCandidate,
-    pub(crate) pics: SteamlibUpdateObserveArgsPics,
-    #[serde(rename = "steamNotRunning")]
-    pub(crate) steam_not_running: bool,
-    pub(crate) force: bool,
-    #[serde(rename = "nowMs")]
-    pub(crate) now_ms: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibUpdateObserveArgsKind {
-    #[serde(rename = "bridge")]
-    Bridge,
-    #[serde(rename = "registered")]
-    Registered,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateObserveArgsCandidate {
-    #[serde(rename = "steamappsDir")]
-    pub(crate) steamapps_dir: String,
-    pub(crate) buildid: String,
-    #[serde(rename = "targetBuildId")]
-    #[serde(default)]
-    pub(crate) target_build_id: Option<String>,
-    #[serde(rename = "stateFlags")]
-    pub(crate) state_flags: i64,
-    #[serde(rename = "bytesToDownload")]
-    pub(crate) bytes_to_download: i64,
-    #[serde(rename = "bytesDownloaded")]
-    pub(crate) bytes_downloaded: i64,
-    #[serde(rename = "scheduledAutoUpdate")]
-    pub(crate) scheduled_auto_update: i64,
-    #[serde(rename = "betaKey")]
-    #[serde(default)]
-    pub(crate) beta_key: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteamlibUpdateObserveArgsPicsOutcome {
-    #[serde(rename = "notAsked")]
-    NotAsked,
-    #[serde(rename = "answer")]
-    Answer,
-    #[serde(rename = "failed")]
-    Failed,
-    #[serde(rename = "timeout")]
-    Timeout,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateObserveArgsPics {
-    pub(crate) outcome: SteamlibUpdateObserveArgsPicsOutcome,
-    #[serde(default)]
-    pub(crate) branches: Option<Value>,
-}
-
-impl SteamlibUpdateObserveArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_update_observe:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_observe:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SteamsvcProbeCredentialArgs;
 
@@ -3599,18 +3409,6 @@ impl SteamsvcSessionAcquireOpenArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamsvc_session_acquire_open:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamsvc_session_acquire_open:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct SteamsvcEnsureClientReadyArgs {
-    pub(crate) app_id: String,
-}
-
-impl SteamsvcEnsureClientReadyArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_id = serde_json::from_value(args.first().ok_or_else(|| "steamsvc_ensure_client_ready:bad-args".to_string())?.clone()).map_err(|_| "steamsvc_ensure_client_ready:bad-args".to_string())?;
-        Ok(Self { app_id })
     }
 }
 

@@ -1,11 +1,10 @@
 /**
- * The seven steamsvc shims (Phase 90, 90-16, P-01): each sends exactly one call on its `RUST_STEAMSVC_*` channel with
- * the args its parameters build, and returns what Rust answered, unchanged. The schedule test proves the one-call
- * shape; this proves the call itself.
+ * The six steamsvc shims (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`):
+ * each sends exactly one call on its `RUST_STEAMSVC_*` channel with the args its parameters build, and returns what Rust
+ * answered, unchanged. The schedule test proves the one-call shape; this proves the call itself.
  */
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
-  steamsvcEnsureClientReady,
   steamsvcNoteAuthTrigger,
   steamsvcNoteRefreshTrigger,
   steamsvcProbeCredential,
@@ -58,15 +57,6 @@ describe('steamsvc shims', () => {
     const { rust, calls } = rustReturning('healthy')
     await expect(steamsvcProbeCredential(rust)).resolves.toBe('healthy')
     expect(calls).toEqual([{ channel: 'steamsvc_probe_credential', args: [] }])
-  })
-
-  it('steamsvcEnsureClientReady sends the appId on steamsvc_ensure_client_ready', async () => {
-    const reply = { status: 'ready', ready: true }
-    const { rust, calls } = rustReturning(reply)
-    await expect(steamsvcEnsureClientReady(rust, '480')).resolves.toBe(reply)
-    expect(calls).toEqual([
-      { channel: 'steamsvc_ensure_client_ready', args: ['480'] }
-    ])
   })
 
   it('steamsvcNoteAuthTrigger sends the trigger on steamsvc_note_auth_trigger', async () => {

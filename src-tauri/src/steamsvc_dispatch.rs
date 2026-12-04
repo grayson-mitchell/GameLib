@@ -812,18 +812,6 @@ pub(crate) fn rpc_steamsvc_session_acquire_open(args: &[Value]) -> Result<Value,
     Ok(reply)
 }
 
-/// `steamsvc_ensure_client_ready`: whether the native Steam client is ready for the app.
-pub(crate) fn rpc_steamsvc_ensure_client_ready(args: &[Value]) -> Result<Value, String> {
-    let a = SteamsvcEnsureClientReadyArgs::from_args(args)?;
-    if a.app_id.len() > SHORT_TEXT_MAX || args.len() != 1 {
-        return Err("steamsvc_ensure_client_ready:bad-args".to_string());
-    }
-    let svc = installed()?;
-    let reply = svc.ensure_client_ready(&a.app_id);
-    shell_eprintln!("[shell] steamsvc_ensure_client_ready: {}", reply.status);
-    Ok(reply.to_wire())
-}
-
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TriggerArgs {
@@ -1687,15 +1675,15 @@ mod tests {
     }
 
     #[test]
-    fn the_client_ready_handler_answers_needs_install_for_a_profile_with_no_steam() {
+    fn the_client_ready_recheck_answers_needs_install_for_a_profile_with_no_steam() {
+        // 90.2-26: the `steamsvc_ensure_client_ready` rustInvoke channel is retired (no caller); the renderer's
+        // recheck is the one shell path left into the service's client-ready check.
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-shell-");
         services::install_for_test(fake_services(&home, None));
-        let reply = rpc_steamsvc_ensure_client_ready(&one(json!("730"))).expect("a reply");
+        let reply = call(steam_client_setup_recheck, vec![json!("730")]).expect("a reply");
         assert_eq!(reply["status"], json!("needs-install"));
         assert_eq!(reply["ready"], json!(false));
-        assert!(rpc_steamsvc_ensure_client_ready(&one(json!("9".repeat(65)))).is_err());
-        assert!(rpc_steamsvc_ensure_client_ready(&one(json!(730))).is_err());
         services::reset_for_test();
     }
 
@@ -1752,7 +1740,6 @@ mod tests {
         for answer in [
             rpc_steamsvc_session_acquire(&one(json!({ "reason": "login" }))),
             rpc_steamsvc_session_acquire_open(&one(json!({ "reason": "login" }))),
-            rpc_steamsvc_ensure_client_ready(&one(json!("730"))),
             rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "login" }))),
             rpc_steamsvc_note_refresh_trigger(&one(json!({ "runner": null, "origin": null }))),
             rpc_steamsvc_refresh(&one(json!({ "roots": { "steamRoot": "/s" } }))),

@@ -38,13 +38,10 @@ import {
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMLIB_UPDATE_INVALIDATE,
-  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
-  RUST_STEAMLIB_UPDATE_OBSERVE,
   RUST_STEAMINSTALL_CHANNELS,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_CANCEL,
@@ -80,7 +77,6 @@ import {
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMSVC_CHANNELS,
-  RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
@@ -170,7 +166,9 @@ describe('rustInvokeArgs', () => {
     // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
     // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
     // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(254)
+    // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
+    // and steamsvc_ensure_client_ready (the rest of the 90.1 deferred sweep).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(250)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -542,25 +540,6 @@ describe('rustInvokeArgs', () => {
 
   describe('the steamlib_* owner channels (Phase 89 plan 12)', () => {
     const roots = { steamRoot: '/steam', bottleSteamappsRoot: null }
-    const candidate = {
-      steamappsDir: '/steam/steamapps',
-      buildid: '100',
-      targetBuildId: null,
-      stateFlags: 4,
-      bytesToDownload: 0,
-      bytesDownloaded: 0,
-      scheduledAutoUpdate: 0,
-      betaKey: null
-    }
-    const observation = {
-      appId: '730',
-      kind: 'registered',
-      candidate,
-      pics: { outcome: 'notAsked' },
-      steamNotRunning: false,
-      force: false,
-      nowMs: 1
-    }
     const game = {
       runner: 'steam',
       app_name: '730',
@@ -627,19 +606,6 @@ describe('rustInvokeArgs', () => {
           [{ roots, mode: 'boot', inFlight: Array(20001).fill('1') }]
         ]
       },
-      [RUST_STEAMLIB_RESUME]: {
-        ok: [
-          { ...app, op: 'clear' },
-          {
-            ...app,
-            op: 'markStarted',
-            targetSteamappsDir: '/steamapps',
-            installdir: 'Game',
-            installedAtStart: false
-          }
-        ],
-        bad: [[{ ...app, op: 'resume' }], [{ ...app, op: 'clear', extra: 1 }]]
-      },
       [RUST_STEAMLIB_SESSION_NATIVE]: {
         ok: [{ ...app, token: 1, op: 'begin' }],
         bad: [
@@ -665,29 +631,6 @@ describe('rustInvokeArgs', () => {
       [RUST_STEAMLIB_UPDATE_INVALIDATE]: {
         ok: [app],
         bad: [[{ appId: '12a' }], [{}]]
-      },
-      [RUST_STEAMLIB_UPDATE_NEEDS_PICS]: {
-        ok: [observation],
-        bad: [
-          [{ ...observation, kind: 'native' }],
-          [{ ...observation, force: 1 }]
-        ]
-      },
-      [RUST_STEAMLIB_UPDATE_OBSERVE]: {
-        ok: [
-          observation,
-          { ...observation, pics: { outcome: 'answer', branches: {} } }
-        ],
-        bad: [
-          [{ ...observation, pics: { outcome: 'maybe' } }],
-          [{ ...observation, candidate: { ...candidate, stateFlags: -1 } }],
-          [
-            {
-              ...observation,
-              candidate: { ...candidate, buildid: 'b'.repeat(257) }
-            }
-          ]
-        ]
       }
     }
 
@@ -751,8 +694,9 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('has exactly seven channels, none of which takes a token', () => {
-      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(7)
+    it('has exactly six channels, none of which takes a token', () => {
+      // 90.2-26 (2026-12-05): 7 -> 6, steamsvc_ensure_client_ready retired with its uncalled shim.
+      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(6)
       for (const channel of RUST_STEAMSVC_CHANNELS) {
         const schema = JSON.stringify(
           z.toJSONSchema(rustInvokeArgs[channel], { io: 'input' })
@@ -787,14 +731,6 @@ describe('rustInvokeArgs', () => {
         [{ reason: 'prescreen', appName: 'x' }],
         [{ reason: 'nope' }]
       ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('steamsvc_ensure_client_ready takes one bounded appId', () => {
-      const schema = rustInvokeArgs[RUST_STEAMSVC_ENSURE_CLIENT_READY]
-      expect(schema.safeParse(['730']).success).toBe(true)
-      for (const bad of [[], [730], ['9'.repeat(65)], ['1', '2']]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }
     })

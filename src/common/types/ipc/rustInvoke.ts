@@ -66,14 +66,10 @@ import {
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMLIB_UPDATE_INVALIDATE,
-  RUST_STEAMLIB_UPDATE_NEEDS_PICS,
-  RUST_STEAMLIB_UPDATE_OBSERVE,
-  RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
@@ -321,7 +317,6 @@ const steamlibAppIds = z
   .array(steamlibAppId)
   .refine((v) => v.length <= STEAMLIB_MAX_ENTRIES, 'at most 20000 appIds')
 const steamlibAppArg = z.tuple([z.object({ appId: steamlibAppId }).strict()])
-const steamlibCount = z.number().int().min(0)
 // Phase 90 (90-14): the Steam services channels. A reason is one of the eight `AuthSessionReason` words; text is bounded.
 const steamsvcReason = z.enum([
   'user-refresh',
@@ -430,37 +425,6 @@ const steamlibGame = steamGameInfoSchema.meta({
   title: 'game',
   'x-rust-value': true
 })
-// One candidate of an update detection pass, as `gamelib-steamlib`'s `UpdateObservation` decodes it.
-const steamlibObservation = z
-  .object({
-    appId: steamlibAppId,
-    kind: z.enum(['bridge', 'registered']),
-    candidate: z
-      .object({
-        steamappsDir: steamlibText(65536),
-        buildid: steamlibText(256),
-        targetBuildId: steamlibText(256).nullish(),
-        stateFlags: z.number().int().min(0).max(4294967295),
-        bytesToDownload: steamlibCount,
-        bytesDownloaded: steamlibCount,
-        scheduledAutoUpdate: steamlibCount,
-        betaKey: steamlibText(256).nullish()
-      })
-      .strict(),
-    pics: z
-      .object({
-        outcome: z.enum(['notAsked', 'answer', 'failed', 'timeout']),
-        branches: z
-          .unknown()
-          .meta({ title: 'branches', 'x-rust-value': true })
-          .optional()
-      })
-      .strict(),
-    steamNotRunning: z.boolean(),
-    force: z.boolean(),
-    nowMs: steamlibCount
-  })
-  .strict()
 const pollAppArg = z.tuple([z.object({ appId: z.string() }).strict()])
 
 // One pending adoption (Phase 81 D-07). The generated shell struct has no string-pattern or
@@ -961,23 +925,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  [RUST_STEAMLIB_RESUME]: z.tuple([
-    z
-      .object({
-        appId: steamlibAppId,
-        op: z.enum([
-          'markStarted',
-          'clear',
-          'markIncomplete',
-          'clearPending',
-          'surface'
-        ]),
-        targetSteamappsDir: steamlibText(65536).optional(),
-        installdir: steamlibText(65536).optional(),
-        installedAtStart: z.boolean().optional()
-      })
-      .strict()
-  ]),
   [RUST_STEAMLIB_SESSION_NATIVE]: z.tuple([
     z
       .object({
@@ -1000,8 +947,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMLIB_UPDATE_INVALIDATE]: steamlibAppArg,
-  [RUST_STEAMLIB_UPDATE_NEEDS_PICS]: z.tuple([steamlibObservation]),
-  [RUST_STEAMLIB_UPDATE_OBSERVE]: z.tuple([steamlibObservation]),
   // ---- Steam services (Phase 90). No channel takes or returns a refresh token (T-90-42).
   [RUST_STEAMSVC_PROBE_CREDENTIAL]: empty,
   [RUST_STEAMSVC_SESSION_ACQUIRE]: z.tuple([
@@ -1014,9 +959,6 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMSVC_SESSION_ACQUIRE_OPEN]: z.tuple([
     z.object({ reason: steamsvcReason }).strict()
-  ]),
-  [RUST_STEAMSVC_ENSURE_CLIENT_READY]: z.tuple([
-    steamsvcText(64).meta({ title: 'appId' })
   ]),
   // `boot-probe` is not in the enum on purpose: only the probe op notes it (T-49-16, T-90-41).
   [RUST_STEAMSVC_NOTE_AUTH_TRIGGER]: z.tuple([

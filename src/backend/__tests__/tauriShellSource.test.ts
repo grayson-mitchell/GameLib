@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 254 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 250 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -548,7 +548,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
     // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep): gamelib-steaminstall
     // records the estimate on the owner in process, so the crate op stays and no TS caller reaches the channel.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(254)
+    // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
+    // (crate ops kept for gamelib-steaminstall's in-process callers) and steamsvc_ensure_client_ready (no caller).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(250)
     expect(router).not.toContain('_ =>')
   })
 
@@ -898,22 +900,21 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlib_install_clear',
       'steamlib_mac_arch',
       'steamlib_reconcile',
-      'steamlib_resume',
       'steamlib_session_native',
       'steamlib_snapshot',
       'steamlib_uninstall_observe',
       'steamlib_update_invalidate',
-      'steamlib_update_needs_pics',
-      'steamlib_update_observe',
-      // Phase 90.2 plan 26 (2026-12-05): steamlib_update_set_estimate is retired as a channel (the 90.1 deferred sweep).
-      // `steamLibChannelParity.test.ts` pins that no constant, allowlist entry or arm remains; the crate op stays for
-      // gamelib-steaminstall's in-process caller.
+      // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
+      // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
+      // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
+      // callers.
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',
       'steamsvc_session_acquire',
       'steamsvc_session_acquire_open',
-      'steamsvc_ensure_client_ready',
+      // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
+      // process inside steaminstall_install and steaminstall_handoff.
       'steamsvc_note_auth_trigger',
       'steamsvc_note_refresh_trigger',
       'steamsvc_refresh',
