@@ -383,6 +383,53 @@ build, no live gate and no `90.1-HUMAN-UAT.md` (D-03, D-21). The `gamelib-steami
 
 </execution_amendments_90_1>
 
+<plan_time_rulings_90_2>
+
+## 90.2 plan-time rulings (dated 2026-12-04)
+
+Approved by the user at `/gsd-plan-phase 90.2`, after `90.2-RESEARCH.md` surfaced them (its findings H1, H3, H4, H5,
+H7). Numbering continues from the 90.1 rulings. The locked decisions above are not edited; each ruling below says
+which decision it qualifies.
+
+### Ruling 3 (user-approved): the scan-coverage input is twinned in Rust (D-05)
+
+`isScanVerdictNowCovered` (`bridge/shimCoverage.ts`) is the one route-verdict input only TS could compute: it reads
+the shim export tables, which had no Rust copy. Rust gets a generated twin of those tables from the same
+`meta/gen_vtables` generator, held by a parity test against the TS tables. The whole route verdict, including the
+scan-miss row and `clearStaleBridgeVerdict`, is Rust, and TS does not pass `scanCovered` in. D-05 holds literally.
+
+### Ruling 4 (user-approved): the non-routed `Game` members become Rust shims, deleted in 98 (D-04)
+
+`LibraryManager.getGame` stays TS until 98 and about 30 backend files call `getGame` generically, so the router must
+still satisfy the cross-store `Game` interface. Its non-routed members (`isNative`, settings reads and the like)
+become one-call Rust shims or D-07 mirror reads with `deletedBy: 98`. The router file stays branch-only for the
+routed ops; these members carry no state or orchestration. This is an exception to D-04's "body is only that branch"
+for the interface members outside the routed ops.
+
+### Ruling 5 (user-approved): a steamlib `bridge_running` owner flag (D-17)
+
+Restart-on-Play must refuse to quit Mac Steam while a bridged game runs, and that fact lives in the bridge TS tables
+(96). The steamlib owner gains a `bridge_running` field, written by bridge TS through one set/clear shim pair
+(`deletedBy: 96`) via the owner API, and read directly by Rust's restart check. No reverse Rust→TS call.
+
+### Ruling 6 (user-approved): `directLaunch/` splits; the bridge arm moves to 97 (D-08)
+
+Only the Mac-native arm of the direct-launch verdict and its v4 cache are ported in 90.2. The bridge arm
+(`computeBridge` and its probes) moves unchanged into `bridge/directLaunchBridge.ts` (`deletedBy: 97`), and the
+`steam_direct_launch_verdict` mirror row moves to 97 (D-07). `directLaunch/` itself is deleted in 90.2 as SC4 says.
+
+### Ruling 7 (user-approved): Move is rescheduled to Phase 101 (D-07)
+
+`moveNative.ts` and its rows are not ported in 90.2. They move to 101, which owns Move. `gameMaintenance.moveInstall`
+stays a router member calling `moveNative.ts`, both `deletedBy: 101`.
+
+### Ruling 8 (user-approved): the update prompt plan rides the Rust plan op (amends ruling 2)
+
+The Rust launch-plan op returns the update-prompt plan for the native route. The TS dialog, with
+`steaminstallUpdatePromptPlan`/`Answer`, survives only for the bridge launch branch, rescheduled to 96.
+
+</plan_time_rulings_90_2>
+
 ---
 
 *Phase: 90-steam-services-and-typescript-depot-path*
