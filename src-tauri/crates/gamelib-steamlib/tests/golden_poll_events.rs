@@ -605,6 +605,48 @@ async fn an_event_for_an_app_the_library_does_not_hold_changes_nothing() {
     assert_eq!(fx.file_text("steam_library").expect("file"), before);
 }
 
+/// Quick 261204-nnf: a forced-Windows clear for an app the library does not hold clears the flag and pushes nothing.
+#[tokio::test]
+async fn a_forced_windows_clear_for_an_app_the_library_does_not_hold_pushes_nothing() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[], Some(PINNED_NOW_MS));
+    fx.seed_metadata(&[(
+        "1000".to_string(),
+        parse_text(
+            r#"{"art_cover":"","art_square":"","extra":{"reqs":[]},"forcedWindowsViaBottle":true}"#,
+        ),
+    )]);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    let rev = owner.rev();
+    let clear = || StateEvent::ForcedWindowsViaBottleCleared {
+        app_id: "1000".into(),
+    };
+
+    owner.apply(clear()).await;
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(
+        owner
+            .metadata_entry("1000")
+            .and_then(|m| m.get("forcedWindowsViaBottle").cloned()),
+        Some(Json::Bool(false)),
+        "the flag is cleared"
+    );
+    assert!(fx.recording.take_emits().is_empty(), "nothing is pushed");
+    assert!(fx.recording.take_frames().is_empty(), "no frame is sent");
+    assert_eq!(owner.rev(), rev, "the rev did not move");
+    assert!(owner.get("1000").is_none(), "no entry is fabricated");
+
+    let meta = fx.file_text("steam_metadata");
+    owner.apply(clear()).await;
+    assert!(owner.flush(Duration::from_secs(10)));
+    assert_eq!(
+        fx.file_text("steam_metadata"),
+        meta,
+        "a second clear writes nothing"
+    );
+    assert!(fx.recording.take_emits().is_empty(), "and pushes nothing");
+}
+
 /// Quick 261204-5kw: an `installed` event for an app the library does not hold changes nothing, so it asks
 /// the poll for no Mach-O probe, whose verdict would write `steam_metadata` and start the i386 prompt for it.
 #[tokio::test]

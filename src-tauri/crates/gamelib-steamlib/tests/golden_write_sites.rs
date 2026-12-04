@@ -687,6 +687,143 @@ async fn a_confirmed_absent_bottle_clears_the_forced_windows_flag_and_nothing_el
     );
 }
 
+/// Quick 261204-nnf: when the survivor probe defers after a forced-Windows clear, no uninstall edit follows to
+/// push the entry, so the observation pushes it as held; a clear that wrote nothing pushes nothing.
+#[tokio::test]
+async fn a_deferred_observation_pushes_the_entry_after_the_forced_windows_clear() {
+    let cases = slice_cases("write_sites");
+    let (_, case) = cases
+        .iter()
+        .find(|(id, _)| id == "write_sites--poll-uninstall-forced-windows-cleared")
+        .expect("the case is recorded");
+    let (library, synced_at) = seed_of(case);
+    let seeded_meta = seed_metadata_of(case);
+    assert!(
+        library.iter().any(|e| jstr(e, "app_name") == APP),
+        "the case seeds the entry"
+    );
+    let roots = PollRoots {
+        steam_root: "<HOME>/Steam".to_string(),
+        bottle_steamapps_root: Some("/fake/bottle/steamapps".to_string()),
+        bridge_steamapps_root: Some("/fake/bridge/steamapps".to_string()),
+    };
+    // The observed source reads absent; the native root, always the first candidate, cannot be read.
+    let fs = ScriptedStates {
+        states: HashMap::from([("native", AcfState::Unknown)]),
+    };
+    let flag = |owner: &gamelib_steamlib::owner::Owner| {
+        owner
+            .metadata_entry(APP)
+            .and_then(|m| m.get("forcedWindowsViaBottle").cloned())
+    };
+
+    // A: a clear that wrote, over a held entry, from either source that clears.
+    for source in [AcfSource::Bottle, AcfSource::Bridge] {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&library, synced_at);
+        fx.seed_metadata(&seeded_meta);
+        let owner = fx.open(Handle::current());
+        assert_eq!(flag(&owner), Some(Json::Bool(true)), "{source:?}: seeded");
+        let entry_before = owner.get(APP).expect("seeded entry");
+        let rev = owner.rev();
+        let writes = owner.persist_writes();
+        let library_text = fx.file_text("steam_library");
+
+        let reply = owner.uninstall_observe_with(&fs, APP, source, &roots, false);
+        assert!(owner.flush(Duration::from_secs(10)), "{source:?}: flush");
+
+        assert_eq!(
+            flag(&owner),
+            Some(Json::Bool(false)),
+            "{source:?}: the flag is cleared"
+        );
+        assert_eq!(
+            fx.recording.take_emits(),
+            vec![(
+                "pushGameToLibrary".to_string(),
+                vec![entry_before.to_value()]
+            )],
+            "{source:?}: a deferred observation pushes the entry as held after the clear"
+        );
+        assert_eq!(
+            owner.get(APP).as_ref(),
+            Some(&entry_before),
+            "{source:?}: the entry is unchanged"
+        );
+        assert_eq!(reply.rev, rev, "{source:?}: the rev did not move");
+        assert_eq!(
+            reply.entry.as_ref(),
+            Some(&entry_before),
+            "{source:?}: the reply is the entry as held"
+        );
+        assert_eq!(
+            owner.persist_writes(),
+            writes,
+            "{source:?}: nothing is persisted"
+        );
+        assert_eq!(
+            fx.file_text("steam_library"),
+            library_text,
+            "{source:?}: steam_library is byte-identical"
+        );
+        assert_eq!(
+            fx.recording
+                .log_lines()
+                .iter()
+                .filter(|l| l.contains("deferring"))
+                .count(),
+            1,
+            "{source:?}: the deferral is logged once"
+        );
+    }
+
+    // B: a flag already false is not written, so nothing is pushed.
+    {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&library, synced_at);
+        let meta: Vec<(String, Json)> = seeded_meta
+            .iter()
+            .map(|(k, v)| {
+                let mut v = v.clone();
+                if let Json::Obj(o) = &mut v {
+                    o.insert_js("forcedWindowsViaBottle", Json::Bool(false));
+                }
+                (k.clone(), v)
+            })
+            .collect();
+        fx.seed_metadata(&meta);
+        let owner = fx.open(Handle::current());
+        assert_eq!(flag(&owner), Some(Json::Bool(false)), "B: seeded false");
+        let meta_text = fx.file_text("steam_metadata");
+        owner.uninstall_observe_with(&fs, APP, AcfSource::Bottle, &roots, false);
+        assert!(owner.flush(Duration::from_secs(10)), "B: flush");
+        assert!(fx.recording.take_emits().is_empty(), "B: nothing is pushed");
+        assert_eq!(
+            fx.file_text("steam_metadata"),
+            meta_text,
+            "B: steam_metadata is unchanged"
+        );
+    }
+
+    // C: a clear over no entry writes the flag and fabricates nothing.
+    {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&[], synced_at);
+        fx.seed_metadata(&seeded_meta);
+        let owner = fx.open(Handle::current());
+        assert_eq!(flag(&owner), Some(Json::Bool(true)), "C: seeded");
+        owner.uninstall_observe_with(&fs, APP, AcfSource::Bottle, &roots, false);
+        assert!(owner.flush(Duration::from_secs(10)), "C: flush");
+        assert_eq!(
+            flag(&owner),
+            Some(Json::Bool(false)),
+            "C: the flag is cleared"
+        );
+        assert!(fx.recording.take_emits().is_empty(), "C: nothing is pushed");
+        assert!(owner.get(APP).is_none(), "C: no entry is fabricated");
+    }
+}
+
 #[test]
 fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
     let want: std::collections::BTreeSet<String> = DELTAS.iter().map(|s| s.to_string()).collect();
