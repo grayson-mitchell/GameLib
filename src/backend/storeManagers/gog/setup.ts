@@ -67,6 +67,7 @@ export type SetupDeps = StatusUpdateDeps &
     | 'appInfo'
     | 'appState'
     | 'notifications'
+    | 'clock'
   >
 
 /*
@@ -214,15 +215,37 @@ export async function askSetupElevationRetry(
 }
 
 /**
+ * How long the permission notice gets on screen before the first UAC prompt (quick 261205-arm,
+ * D-03). Long enough for the banner to slide in and its title to be read, and under Windows'
+ * default 5 s notification display, so the banner is still up when the prompt dims the desktop.
+ * One bounded wait during an install's setup, not boot work.
+ */
+export const SETUP_PERMISSION_NOTICE_LEAD_MS = 3_000
+
+/**
+ * Waits the notice's lead on the injected clock (quick 261205-arm, D-02). The boot clock unrefs a
+ * timer given no options, so this wait never holds the sidecar's event loop: a quit during it lets
+ * the sidecar drain and exit, and no prompt is raised after GameLib has gone (sidecar exit contract).
+ */
+export function waitForPermissionNotice(
+  deps: Pick<SetupDeps, 'clock'>
+): Promise<void> {
+  return new Promise((resolve) => {
+    deps.clock.setTimeout(resolve, SETUP_PERMISSION_NOTICE_LEAD_MS)
+  })
+}
+
+/**
  * Sends an OS notification just before setup's Windows permission prompt. The batched prompt names
  * Windows PowerShell, not the game, so this says what it is for (quick 261204-bjw, D-A). An OS
  * notification is plain text, so the title is not HTML-escaped (D-D). Best effort: it never throws,
- * because it sits in the finally that flushes the elevated steps (D-C).
+ * because it sits in the finally that flushes the elevated steps (D-C). Returns whether the notice
+ * went out, because the caller waits only for a notice that went out (quick 261205-arm, D-04).
  */
 export function announceSetupElevation(
   deps: Pick<SetupDeps, 'notifications'>,
   title: string
-): void {
+): boolean {
   try {
     notify(deps, {
       title: i18next.t(
@@ -236,6 +259,7 @@ export function announceSetupElevation(
         { title, interpolation: { escapeValue: false } }
       )
     })
+    return true
   } catch (error) {
     logWarning(
       [
@@ -244,6 +268,7 @@ export function announceSetupElevation(
       ],
       LogPrefix.Gog
     )
+    return false
   }
 }
 
@@ -251,7 +276,8 @@ export function announceSetupElevation(
  * Runs GOG's setup. On Windows every elevated step is queued while the setup is walked, then
  * flushed once, so the steps share one UAC prompt. The flush is in a finally, so steps queued
  * before an early return or a throw still run, as they did when each step ran at once. A
- * notification naming the game goes out just before the flush (quick 261204-bjw).
+ * notification naming the game goes out just before the flush (quick 261204-bjw), and its banner
+ * gets a few seconds on screen before the first prompt, once, not again on Try again (261205-arm).
  * Resolves how many elevated launches failed; 0 when nothing was elevated or every launch exited 0.
  */
 async function runGogSetup(
@@ -275,14 +301,17 @@ async function runGogSetup(
   } finally {
     if (elevated.length > 0) {
       // The per-redist labels were sent while collecting; show one label for the single prompt.
-      // Then say the prompt is for this game: once, before the first prompt, not again on Try again.
+      // Then say the prompt is for this game, and give the banner a few seconds on screen before
+      // the first prompt: once, not again on Try again, which runs inside the runner (261205-arm).
       sendGameStatusUpdate(deps, {
         appName,
         runner: 'gog',
         status: 'redist',
         context: 'GOG'
       })
-      announceSetupElevation(deps, gameInfo.title)
+      if (announceSetupElevation(deps, gameInfo.title)) {
+        await waitForPermissionNotice(deps)
+      }
       failed = (
         await runElevatedStepsWithRetry(deps, elevated, () =>
           askSetupElevationRetry(deps, gameInfo.title)

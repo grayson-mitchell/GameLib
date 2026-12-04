@@ -47,27 +47,34 @@ interface SpawnCall {
 /**
  * 261205-arm: a clock that records each timer as `gap:<ms>` into the shared ordered events list,
  * then delegates to a fake clock. Unless the gap is held, it fires at once by advancing the fake
- * clock, so a case that does not care about the wait runs straight through it.
+ * clock, so a case that does not care about the wait runs straight through it. `armed` resolves
+ * when the first timer is set, so a held case waits for the wait itself, not for a count of turns
+ * that a loaded machine can outrun (setup reads files on the threadpool before it gets there).
  */
 function recordingClock(
   events: string[],
   holdGap = false
-): { clock: FakeClock; fake: FakeClock } {
+): { clock: FakeClock; fake: FakeClock; armed: Promise<void> } {
   const fake = createFakeClock()
+  let arm: () => void = () => undefined
+  const armed = new Promise<void>((resolve) => {
+    arm = resolve
+  })
   const clock: FakeClock = {
     ...fake,
     setTimeout(fn, ms, opts) {
       events.push(`gap:${ms}`)
       const handle = fake.setTimeout(fn, ms, opts)
+      arm()
       if (!holdGap) fake.advance(ms)
       return handle
     }
   }
-  return { clock, fake }
+  return { clock, fake, armed }
 }
 
 /** Yields real event-loop turns until `done()` holds, bounded so a wrong guess cannot hang. */
-async function turnsUntil(done: () => boolean, max = 500): Promise<void> {
+async function turnsUntil(done: () => boolean, max: number): Promise<void> {
   for (let i = 0; i < max && !done(); i++) {
     await new Promise((resolve) => setImmediate(resolve))
   }
@@ -131,6 +138,7 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     notices: { title?: string; body?: string }[]
     events: string[]
     clock: FakeClock
+    armed: Promise<void>
   } {
     const dialogCalls: Record<string, unknown>[] = []
     // 261204-bjw: the notice and the elevated spawn record into one ordered list.
@@ -140,7 +148,7 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
     const calls: SpawnCall[] = []
     const codes = [...(opts.codes ?? [])]
     // 261205-arm: the notice's lead records as `gap:<ms>` into the same ordered list.
-    const { clock, fake } = recordingClock(events, opts.holdGap)
+    const { clock, fake, armed } = recordingClock(events, opts.holdGap)
     const info = {
       app_name: ID,
       title: 'Some Game',
@@ -181,7 +189,7 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
         return Promise.resolve({ code, stdout: '', stderr: code ? 'x' : '' })
       }
     } as unknown as SetupDeps
-    return { deps, calls, dialogCalls, notices, events, clock: fake }
+    return { deps, calls, dialogCalls, notices, events, clock: fake, armed }
   }
 
   function decode(statement: string): string[] {
@@ -272,10 +280,11 @@ winDescribe('261120-uzn GOG setup batches its elevated steps', () => {
   })
 
   it('261205-arm the elevated spawn waits for the lead', async () => {
-    const { deps, calls, events, clock } = build({ holdGap: true })
+    const { deps, calls, events, clock, armed } = build({ holdGap: true })
 
     const running = setup(deps, ID)
-    await turnsUntil(() => clock.pendingCount() === 1)
+    await armed
+    expect(clock.pendingCount()).toBe(1)
 
     expect(events).toEqual(['notice', GAP])
     expect(calls).toHaveLength(0)
