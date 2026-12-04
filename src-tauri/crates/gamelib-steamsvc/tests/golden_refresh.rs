@@ -22,6 +22,13 @@
 //! seed metadata file by one rule, [`refused_apply_metadata`], stated once and applied to every case, never by
 //! hand. `rustRefresh.ts` was deleted in 90-18, so the case is never re-recorded and `deltas.json` is the record
 //! of how the Rust differs. The older P-03 difference, [`BACKFILL_DELTA`], stays named where the replay applies it.
+//!
+//! Ten cases are replayed as documented one-shape deltas (quick 261205-402, `refresh/deltas.json`, the table
+//! [`ONE_SHAPE_DELTAS`]). The TypeScript answered a Refresh that did not sync in one of three shapes: `exec: null`,
+//! an exec object with the detail in `stderr`, or a rejection. The Rust answers every ending as an exec object, with
+//! the reason word in `stderr`. The replay derives each expected answer from the recording by one rule,
+//! [`one_shape_exec`], stated once and applied to every case, never by hand. The recordings stay as the TypeScript
+//! wrote them.
 
 mod common;
 
@@ -40,7 +47,7 @@ use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
 use gamelib_steamsvc::ports::{
     ConfigPort, Outcome, OwnerPort, PortFuture, SignInChange, SignInSink, TokenNotice,
 };
-use gamelib_steamsvc::refresh::{refresh, RefreshCall, RefreshDeps, RefreshHost};
+use gamelib_steamsvc::refresh::{refresh, ExecResult, RefreshCall, RefreshDeps, RefreshHost};
 use gamelib_steamsvc::refresh_inputs::{
     bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata, BridgeBottle, InputsError,
     RefreshRoots,
@@ -102,8 +109,63 @@ const BACKFILL_DELTA: &str = "refresh--bridge-bottle-backfill";
 /// updates. The Rust applies the library first, so the file keeps its seed ([`refused_apply_metadata`]).
 const REFUSED_APPLY_DELTAS: &[&str] = &["refresh--apply-throws-sync-failed"];
 
-/// The quick task whose reasons in `refresh/deltas.json` name the differences.
-const DELTA_QUICK: &str = "261204-nnh";
+/// The quick task whose reasons in `refresh/deltas.json` name the refused-apply differences.
+const REFUSED_APPLY_QUICK: &str = "261204-nnh";
+
+/// The cases replayed against the one answer shape (`refresh/deltas.json`): each recorded a Refresh that did not
+/// sync, so the TypeScript answered `exec: null`, an exec object with the bare detail, or a rejection. The Rust
+/// answers an exec object with the reason word in `stderr` ([`one_shape_exec`]).
+const ONE_SHAPE_DELTAS: &[&str] = &[
+    "refresh--apply-throws-sync-failed",
+    "refresh--deferred-no-grant-no-session",
+    "refresh--inputs-read-fails-sync-failed",
+    "refresh--mac-apply-failure-not-a-fallback",
+    "refresh--mac-steam-no-grant-never-attempted",
+    "refresh--no-steamid",
+    "refresh--owned-apps-failed",
+    "refresh--refused-client-not-ready",
+    "refresh--refused-logon-rejected",
+    "refresh--transport-failure",
+];
+
+/// The quick task whose reasons in `refresh/deltas.json` name the one-shape differences.
+const ONE_SHAPE_QUICK: &str = "261205-402";
+
+/// The rule for the answer's shape (quick 261205-402). A recorded exec object whose `stderr` is empty synced, and
+/// stands as it is. Every other ending answers `{stdout: "", stderr}`, where `stderr` is the reason word, followed by
+/// `: ` and the detail when there is one. The word is the `reason` of the last `steamSyncStatus` frame when that
+/// frame is `failed`, and `deferred` when it is `idle`. The detail is the recorded rejection text, or else the
+/// recorded `stderr` with one leading JavaScript `Error: ` removed, or else there is none. A recording whose last
+/// frame is neither is outside the rule, and panics.
+fn one_shape_exec(id: &str, step: &Step) -> Value {
+    let recorded = &step.result()["exec"];
+    if recorded.is_object() && recorded["stderr"] == "" {
+        return recorded.clone();
+    }
+    let emits = step.emits();
+    let frame = &emits
+        .last()
+        .unwrap_or_else(|| panic!("{id}: a Refresh that did not sync emitted nothing"))["args"][0];
+    let word = match frame["status"].as_str() {
+        Some("failed") => frame["reason"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: a failed frame names no reason")),
+        Some("idle") => "deferred",
+        _ => panic!("{id}: the last frame {frame} is outside the one-shape rule"),
+    };
+    let detail = match recorded.get("rejected").and_then(Value::as_str) {
+        Some(rejected) => Some(rejected.to_string()),
+        None => recorded
+            .get("stderr")
+            .and_then(Value::as_str)
+            .map(|stderr| stderr.strip_prefix("Error: ").unwrap_or(stderr).to_string()),
+    };
+    let stderr = match detail {
+        Some(detail) if !detail.is_empty() => format!("{word}: {detail}"),
+        _ => word.to_string(),
+    };
+    json!({ "stdout": "", "stderr": stderr })
+}
 
 /// The rule for a refused library apply (quick 261204-nnh): a Refresh whose `steamlib_apply_refresh` the owner
 /// refused writes no `steam_metadata` entry, because the Rust applies the library before the metadata. So the
@@ -736,44 +798,39 @@ async fn replay(case: &Case) -> Vec<String> {
     let outcome = refresh(&deps, call_of(step.input(), &profile)).await;
     let at = format!("{id} step 0");
 
-    // The answer the shim receives.
-    let want = &step.result()["exec"];
-    match &outcome {
-        Ok(out) => {
-            let got = serde_json::to_value(&out.exec).expect("exec serialises");
-            if &got != want {
-                problems.push(format!(
-                    "{at}: the exec was {got}, the recording says {want}"
-                ));
-            }
+    // The answer the shim receives, in the one shape (the 261205-402 delta, `refresh/deltas.json`).
+    let got = serde_json::to_value(&outcome.exec).expect("exec serialises");
+    if id == INPUTS_FAIL_ALWAYS {
+        // The inputs-read text is the transport's in the TypeScript; the Rust wording is its own.
+        let detail = got["stderr"]
+            .as_str()
+            .and_then(|stderr| stderr.strip_prefix("sync-failed: "));
+        if got["stdout"] != "" || detail.is_none_or(str::is_empty) {
+            problems.push(format!(
+                "{at}: the exec was {got}, expected an empty stdout and `sync-failed: <detail>`"
+            ));
         }
-        Err(message) => match want["rejected"].as_str() {
-            None => problems.push(format!(
-                "{at}: the Refresh rejected with `{message}`, the recording says {want}"
-            )),
-            Some(recorded) => {
-                // The inputs-read text is the transport's in the TypeScript; the Rust wording is its own.
-                if id != INPUTS_FAIL_ALWAYS && recorded != message {
-                    problems.push(format!(
-                        "{at}: rejected with `{message}`, the recording says `{recorded}`"
-                    ));
-                }
-            }
-        },
+    } else {
+        let want = one_shape_exec(id, step);
+        if got != want {
+            problems.push(format!(
+                "{at}: the exec was {got}, the one-shape rule over the recording says {want}"
+            ));
+        }
     }
 
     // The bridge app ids the shim runs the backfill over (P-03).
     let recorded_backfill = step.rust().iter().any(|entry| entry["leg"] == "backfill");
-    if let Ok(out) = &outcome {
+    {
         // The backfill runs over the keys of the bridge install map the Refresh sent.
         let want_ids: Vec<String> = last_refresh_call(&script)
             .and_then(|call| call["args"][0]["installState"]["bridge"].as_object())
             .map(|map| map.keys().cloned().collect())
             .unwrap_or_default();
-        if out.bridge_app_ids != want_ids {
+        if outcome.bridge_app_ids != want_ids {
             problems.push(format!(
                 "{at}: bridgeAppIds {:?}, the bridge install map holds {want_ids:?}",
-                out.bridge_app_ids
+                outcome.bridge_app_ids
             ));
         }
     }
@@ -929,7 +986,7 @@ fn every_named_case_is_in_the_family() {
 }
 
 #[test]
-fn the_documented_deltas_are_exactly_the_cases_the_refused_apply_rule_changes() {
+fn the_documented_deltas_are_exactly_the_cases_the_two_rules_change() {
     let text = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(GOLDEN_ROOT)
@@ -941,9 +998,16 @@ fn the_documented_deltas_are_exactly_the_cases_the_refused_apply_rule_changes() 
     let deltas = deltas.as_object().expect("deltas.json is an object");
     let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
     keys.sort_unstable();
+    let mut both: Vec<&str> = REFUSED_APPLY_DELTAS
+        .iter()
+        .chain(ONE_SHAPE_DELTAS)
+        .copied()
+        .collect();
+    both.sort_unstable();
+    both.dedup();
+    assert_eq!(keys, both, "deltas.json names the replay's delta cases");
     let mut wanted: Vec<&str> = REFUSED_APPLY_DELTAS.to_vec();
     wanted.sort_unstable();
-    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
 
     // Not vacuous: the rule changes exactly the delta cases, so each one's recorded metadata file differs from
     // what the replay expects, and every other case the rule applies to already recorded its seed.
@@ -971,17 +1035,55 @@ fn the_documented_deltas_are_exactly_the_cases_the_refused_apply_rule_changes() 
         "the cases the refused-apply rule changes are the delta table"
     );
 
-    for id in REFUSED_APPLY_DELTAS {
-        let why = deltas[*id].as_str().unwrap_or_default();
-        assert!(why.len() > 150, "{id}: the reason is too short");
-        assert!(
-            why.contains(DELTA_QUICK),
-            "{id}: the reason names no quick {DELTA_QUICK}"
-        );
-        for home in ["/Users/", "/home/", "\\Users\\"] {
-            assert!(!why.contains(home), "{id}: the reason holds a home path");
+    // Not vacuous either: over every replayed case, the one-shape rule changes the recorded answer of exactly the
+    // one-shape table.
+    let mut reshaped: Vec<&str> = cases
+        .iter()
+        .filter(|case| !TS_ONLY.contains(&case.id.as_str()) && !PENDING.contains(&case.id.as_str()))
+        .filter(|case| {
+            let step = &case.steps()[0];
+            one_shape_exec(&case.id, step) != step.result()["exec"]
+        })
+        .map(|case| case.id.as_str())
+        .collect();
+    reshaped.sort_unstable();
+    let mut one_shape: Vec<&str> = ONE_SHAPE_DELTAS.to_vec();
+    one_shape.sort_unstable();
+    assert_eq!(
+        reshaped, one_shape,
+        "the cases the one-shape rule changes are the delta table"
+    );
+
+    for (table, quick) in [
+        (REFUSED_APPLY_DELTAS, REFUSED_APPLY_QUICK),
+        (ONE_SHAPE_DELTAS, ONE_SHAPE_QUICK),
+    ] {
+        for id in table {
+            let why = deltas[*id].as_str().unwrap_or_default();
+            assert!(why.len() > 150, "{id}: the reason is too short");
+            assert!(
+                why.contains(quick),
+                "{id}: the reason names no quick {quick}"
+            );
+            for home in ["/Users/", "/home/", "\\Users\\"] {
+                assert!(!why.contains(home), "{id}: the reason holds a home path");
+            }
         }
     }
+}
+
+#[test]
+fn exec_reason_names_the_word_and_a_synced_answer_has_none() {
+    let exec = |stdout: &str, stderr: &str| ExecResult {
+        stdout: stdout.to_string(),
+        stderr: stderr.to_string(),
+    };
+    assert_eq!(exec("2 games synced", "").reason(), None);
+    assert_eq!(exec("", "deferred").reason(), Some("deferred"));
+    assert_eq!(
+        exec("", "owned-apps-failed: a: b").reason(),
+        Some("owned-apps-failed")
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1115,15 +1217,12 @@ async fn a_grant_armed_before_the_refresh_is_consumed_by_it_and_a_second_refresh
 
     f.trigger
         .note_refresh_trigger(None, Some("action-icons-refresh-button"));
-    let first = refresh(&f.deps, f.call.clone())
-        .await
-        .expect("the first Refresh");
-    assert_eq!(first.exec.expect("it synced").stdout, "2 games synced");
+    let first = refresh(&f.deps, f.call.clone()).await;
+    assert_eq!(first.exec.stdout, "2 games synced");
     // Nothing re-arms the trigger: the one-shot grant went with the first call.
-    let second = refresh(&f.deps, f.call.clone())
-        .await
-        .expect("the second Refresh");
-    assert_eq!(second.exec, None);
+    let second = refresh(&f.deps, f.call.clone()).await;
+    assert_eq!(second.exec.stdout, "");
+    assert_eq!(second.exec.stderr, "deferred");
 
     assert_eq!(status_words(&f.emitter), ["syncing", "idle", "idle"]);
     let want = [
@@ -1149,8 +1248,9 @@ async fn a_named_non_steam_runner_arms_no_grant_so_the_refresh_defers() {
     // A GOG dispatch with a deliberate origin: the trigger fan-out is not Steam-inclusive.
     f.trigger
         .note_refresh_trigger(Some("gog"), Some("action-icons-refresh-button"));
-    let outcome = refresh(&f.deps, f.call.clone()).await.expect("the Refresh");
-    assert_eq!(outcome.exec, None);
+    let outcome = refresh(&f.deps, f.call.clone()).await;
+    assert_eq!(outcome.exec.stdout, "");
+    assert_eq!(outcome.exec.stderr, "deferred");
     assert_eq!(status_words(&f.emitter), ["idle"]);
     assert_eq!(
         *locked(&f.trace),
@@ -1195,11 +1295,8 @@ async fn a_cancelled_shutdown_during_the_cm_call_ends_the_run_failed_and_release
     };
     let (outcome, ()) = tokio::join!(run, driver);
 
-    let exec = outcome
-        .expect("a stopped Refresh answers")
-        .exec
-        .expect("an exec");
-    assert_eq!(exec.stderr, "shutting-down");
+    assert_eq!(outcome.exec.stdout, "");
+    assert_eq!(outcome.exec.stderr, "owned-apps-failed: shutting-down");
     let emits = f.emitter.emits();
     assert_eq!(
         emits.last().expect("a last push")["args"][0],
@@ -1235,9 +1332,10 @@ async fn a_reply_with_no_games_never_replaces_the_library_with_nothing() {
     f.trigger
         .note_refresh_trigger(None, Some("action-icons-refresh-button"));
     let outcome = refresh(&f.deps, f.call.clone()).await;
+    assert_eq!(outcome.exec.stdout, "");
     assert_eq!(
-        outcome.expect_err("a malformed reply fails the Refresh"),
-        "the Refresh reply holds no games"
+        outcome.exec.stderr, "sync-failed: the Refresh reply holds no games",
+        "a malformed reply fails the Refresh"
     );
     assert_eq!(status_words(&f.emitter), ["syncing", "failed"]);
     f.owner
@@ -1288,7 +1386,7 @@ async fn a_refresh_writes_steam_metadata_after_the_library_apply_and_before_the_
     let f = fixture(entries, Shutdown::new(), 1);
     f.trigger
         .note_refresh_trigger(None, Some("action-icons-refresh-button"));
-    refresh(&f.deps, f.call.clone()).await.expect("the Refresh");
+    refresh(&f.deps, f.call.clone()).await;
     f.owner.finish().expect("exactly the scripted owner calls");
     f.cm.finish().expect("exactly the scripted CM calls");
 
@@ -1313,11 +1411,14 @@ fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_and_bridge_app_ids()
     assert!(serde_json::from_value::<RefreshCall>(extra).is_err());
 
     let outcome = gamelib_steamsvc::refresh::RefreshOutcome {
-        exec: None,
+        exec: ExecResult {
+            stdout: String::new(),
+            stderr: "deferred".to_string(),
+        },
         bridge_app_ids: vec!["10".to_string()],
     };
     assert_eq!(
         serde_json::to_value(outcome).expect("serialises"),
-        json!({ "exec": null, "bridgeAppIds": ["10"] })
+        json!({ "exec": { "stdout": "", "stderr": "deferred" }, "bridgeAppIds": ["10"] })
     );
 }

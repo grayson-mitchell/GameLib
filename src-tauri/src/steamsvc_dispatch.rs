@@ -1008,8 +1008,10 @@ fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
     }
 }
 
-/// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec, bridgeAppIds}`; an `Err` is the
-/// apply failing, which the shim rethrows as the TypeScript did.
+/// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec, bridgeAppIds}`, with `exec` always an
+/// object: a Refresh that did not sync names its reason word in `stderr` (quick 261205-402). An `Err` means the call
+/// did not run (bad args, the services not installed, the runtime, an encode failure), never a Refresh that failed.
+/// The log line names `done` or the reason word, a fixed vocabulary, never the detail.
 pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
     SteamsvcRefreshArgs::from_args(args)?;
     let call = decode_refresh(args)?;
@@ -1017,9 +1019,8 @@ pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
     let outcome = asyncapi::block_on(svc.refresh(call))?;
     shell_eprintln!(
         "[shell] steamsvc_refresh: {}",
-        if outcome.is_ok() { "done" } else { "failed" }
+        outcome.exec.reason().unwrap_or("done")
     );
-    let outcome = outcome?;
     serde_json::to_value(outcome).map_err(|_| "steamsvc_refresh:encode-failed".to_string())
 }
 
@@ -1854,7 +1855,7 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_out_refresh_answers_the_wire_shape_with_no_exec() {
+    fn a_signed_out_refresh_answers_the_wire_shape_with_a_deferred_exec() {
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-shell-");
         services::install_for_test(fake_services(&home, None));
@@ -1863,8 +1864,12 @@ mod tests {
         let answer = std::thread::spawn(move || rpc_steamsvc_refresh(&args))
             .join()
             .expect("handler thread");
-        let reply = answer.expect("a refusal is an answer, not an error");
-        assert!(reply["exec"].is_null(), "{reply}");
+        let reply = answer.expect("a deferral is an answer, not an error");
+        assert_eq!(
+            reply["exec"],
+            json!({ "stdout": "", "stderr": "deferred" }),
+            "{reply}"
+        );
         assert_eq!(reply["bridgeAppIds"], json!([]));
         services::reset_for_test();
     }
