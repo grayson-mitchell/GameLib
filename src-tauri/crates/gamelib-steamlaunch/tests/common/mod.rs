@@ -18,7 +18,7 @@
 //! ```
 //!
 //! plus `MANIFEST.json { count, floor }` and an optional `deltas.json`. Case ids are
-//! `<family>--<slug>`. `spawns[].class` is `helper` or `game` (D-19); `kills` is filled only by the stop
+//! `<family>--<slug>`, except `watch--` for `launch_watch` and `dl--` for `direct_launch`. `spawns[].class` is `helper` or `game` (D-19); `kills` is filled only by the stop
 //! family. `atMs` is relative to [`BASE_MS`], the TS harness's `PINNED_NOW_MS`. A path under the profile
 //! is spelled `<HOME>` in a recording.
 //!
