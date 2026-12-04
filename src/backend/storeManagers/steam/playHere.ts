@@ -18,13 +18,13 @@ import {
   kickOtherSession,
   type OtherSessionDeps
 } from './bridge/otherSessionPlaying'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 /** A Steam appId argument from the renderer: one to ten digits, as the zod tuple requires. */
 const STEAM_APP_ID_ARG = /^\d{1,10}$/
 
 export async function answerSteamPlayHere(
-  getGame: (appId: string) => Pick<SteamGame, 'deps'>,
+  getGame: (appId: string) => Pick<SteamGameHandle, 'deps'>,
   appId: unknown,
   /** Tests inject the platform, the helper-exists probe and the env; production passes nothing. */
   host: Pick<OtherSessionDeps, 'platform' | 'exists' | 'env'> = {}

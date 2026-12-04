@@ -40,7 +40,7 @@ import {
 import { basename, join, resolve } from 'node:path'
 import type { InstallResult } from 'common/types/game_manager'
 import { logInfo, LogPrefix } from 'backend/logger'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { isContainedWithin } from './bridge/bridgeScan'
 import { refreshInstallState } from './library/installReconcile'
@@ -203,7 +203,7 @@ function checkNewFolder(
 }
 
 export async function moveRegisteredSteamGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   newInstallPath: string,
   collab: MoveNativeCollaborators = defaultCollaborators
 ): Promise<InstallResult> {

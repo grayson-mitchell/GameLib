@@ -34,7 +34,7 @@ import {
 } from './installdirShape'
 import { refuseWithRemovalNotice, steamSafetyRequest } from './safeSteamRemove'
 import { NUMERIC_APP_ID } from './gameConstants'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 /**
  * quick 261108-anw: a delete errored (possibly partially). Push the in-app
@@ -43,7 +43,7 @@ import type SteamGame from './games'
  * getGameInfo() (its fire-and-forget side effect is forbidden on this path).
  */
 export async function failUninstall(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   stderr: string
 ): Promise<ExecResult> {
   const seq = await noticeSeq(steamGame)
@@ -147,7 +147,7 @@ export async function failUninstall(
  * (dual-install partial removal, item 4/5) — see its own JSDoc.
  */
 export async function uninstallBottleGameDirectly(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<ExecResult> {
   // 34.13 review A-12: validate the appId BEFORE building either delete
   // target. The method containment-checks `installRoot` with the full

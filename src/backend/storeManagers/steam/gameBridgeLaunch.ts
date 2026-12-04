@@ -37,7 +37,7 @@ import {
   writeBridgeScanVerdict,
   writeBridgeModeVerdict
 } from './bridge/bridgeVerdict'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import {
   persistBridgeDrmSignal,
   reconcileBridgePrescreen,
@@ -74,7 +74,7 @@ export interface BridgeLaunchOptions {
  * reading, see createOtherSessionGuard). It asks the helper's `--steam-playing-session`, which
  * registers nothing, so asking is always safe.
  */
-function createLaunchOtherSessionGuard(steamGame: SteamGame) {
+function createLaunchOtherSessionGuard(steamGame: SteamGameHandle) {
   return createOtherSessionGuard({
     appId: steamGame.appId,
     paths: steamGame.deps.paths,
@@ -88,7 +88,7 @@ function createLaunchOtherSessionGuard(steamGame: SteamGame) {
  * launch must not go ahead; the dialog is already sent.
  */
 async function otherSessionBlocksDrmLaunch(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<boolean> {
   const verdict = await createLaunchOtherSessionGuard(steamGame)()
   if (verdict.kind !== 'playing') return false
@@ -101,7 +101,7 @@ async function otherSessionBlocksDrmLaunch(
 }
 
 export async function launchBridgeGameBody(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   // G25: one fresh connectivity check at Play (the monitor can be stale); the launch-target

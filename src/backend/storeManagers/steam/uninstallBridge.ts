@@ -18,7 +18,7 @@ import { guardedRemoveTree } from 'backend/safety/rustSafety'
 import { refuseWithRemovalNotice, steamSafetyRequest } from './safeSteamRemove'
 import { getBridgeBottleSettings, bridgeBottleNameFor } from './bridgeBottle'
 import { resolveBridgeLaunchExe } from './bridge/launchTarget'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import {
   markBridgeGameUninstalled,
   resolveBridgeGameInstallRoot
@@ -26,7 +26,7 @@ import {
 import { failUninstall } from './uninstallBottle'
 
 export async function uninstallBridgeGame(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<ExecResult> {
   const bottleName = getBridgeBottleSettings(
     steamGame.deps,

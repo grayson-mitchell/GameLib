@@ -16,7 +16,7 @@
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamRequestNoticePayload } from 'common/types/steam'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import type { InitFlatErrorCause } from './bridge/helperSpawn'
 import { noticeSeq } from './noticeSeq'
 
@@ -32,7 +32,9 @@ interface BridgeWaitNotice {
   end(): Promise<void>
 }
 
-export function createBridgeWaitNotice(steamGame: SteamGame): BridgeWaitNotice {
+export function createBridgeWaitNotice(
+  steamGame: SteamGameHandle
+): BridgeWaitNotice {
   let started: Promise<void> | null = null
 
   const push = async (kind: BridgeWaitNoticeKind): Promise<void> => {

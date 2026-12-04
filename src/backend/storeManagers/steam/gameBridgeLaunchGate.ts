@@ -10,7 +10,7 @@ import { logInfo, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
 import { launchBridgeGameBody } from './gameBridgeLaunch'
 import { syncBridgeRunning } from './gameSessionState'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import type { BridgeLaunchOptions } from './gameBridgeLaunch'
 
 /**
@@ -38,7 +38,7 @@ import type { BridgeLaunchOptions } from './gameBridgeLaunch'
  *
  */
 export function launchBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   const appId = steamGame.appId
@@ -80,7 +80,7 @@ export function launchBridgeGame(
  * until the process monitor's onStopped clears it.
  */
 export async function runBridgeLaunch(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   let started = false

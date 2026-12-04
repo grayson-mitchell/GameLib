@@ -70,6 +70,7 @@ const sendFrontendMessage = jest.fn()
 import * as shortcutsModule from '../../../humbleshortcuts/shortcuts'
 import { TITLE_AUTHORITATIVE_KEYS } from '../titleSettings'
 import SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import * as gameMetadata from '../gameMetadata'
 import type { SteamMetadataCacheEntry } from '../stores'
 import * as installFlightModule from '../installFlight'
@@ -17081,7 +17082,7 @@ describe('SteamGame.launch() — phase 59 engine selection and launch deadline (
         const g2 = new SteamGame('571', steamTestDeps)
         const d1 = deferred()
         const d2 = deferred()
-        const spy = bodySpy().mockImplementation((g: SteamGame) =>
+        const spy = bodySpy().mockImplementation((g: SteamGameHandle) =>
           g.appId === ID ? d1.promise : d2.promise
         )
         const a = launchBridgeGame(g1)

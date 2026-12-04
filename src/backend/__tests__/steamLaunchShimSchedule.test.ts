@@ -110,15 +110,24 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
+  `${STEAM_DIR}/bridgeWaitNotice.ts`,
   // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair.
   `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
+  `${STEAM_DIR}/gameBridgeLaunch.ts`,
+  `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
   `${STEAM_DIR}/gameEngineDialogs.ts`,
   `${STEAM_DIR}/gameInstallBridge.ts`,
+  `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/games.ts`,
   `${STEAM_DIR}/installFlight.ts`,
+  `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
-  `${STEAM_DIR}/updateBridge.ts`
+  `${STEAM_DIR}/playHere.ts`,
+  `${STEAM_DIR}/uninstallBottle.ts`,
+  `${STEAM_DIR}/uninstallBridge.ts`,
+  `${STEAM_DIR}/updateBridge.ts`,
+  `${STEAM_DIR}/verifyBridge.ts`
 ] as const
 
 const SCHEDULE: readonly ScheduleRow[] = [

@@ -18,7 +18,7 @@
 import type { ExecResult } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { runBridgeUpdateFollowUps } from './bridge/bridgeUpdateFollowUps'
 import {
   steaminstallBridgeUpdateContext,
@@ -46,7 +46,7 @@ const defaultCollaborators: VerifyBridgeCollaborators = {
 }
 
 export async function verifyBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   collab: VerifyBridgeCollaborators = defaultCollaborators
 ): Promise<ExecResult> {
   const { deps, appId } = steamGame
@@ -90,7 +90,7 @@ export async function verifyBridgeGame(
 }
 
 async function runBridgeVerify(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   title: string,
   collab: VerifyBridgeCollaborators
 ): Promise<ExecResult> {

@@ -15,14 +15,14 @@ import { moveRegisteredSteamGame } from './moveNative'
 import { steaminstallValidate } from './session/installShims'
 import { parseExecReply } from './session/installReplies'
 import { verifyBridgeGame } from './verifyBridge'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 // quick 261122-9sl: Move install. A Steam-registered install asks Mac Steam to MoveApp
 // (moveNative.ts); a bridge install is refused for now. NEVER rejects: the 'moveInstall' IPC
 // handler has no catch, and a rejection would skip its terminal 'done' status and leave the row
 // stuck on "Moving...".
 export async function moveInstall(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   newInstallPath: string
 ): Promise<InstallResult> {
   try {
@@ -56,7 +56,7 @@ export async function moveInstall(
 // chunk-level depot verify (verifyBridge.ts); a Steam-registered install asks Mac Steam to
 // StartValidatingApp, or opens steam://validate (steaminstall_validate, 90.1-25); anything else is a Phase 17
 // bottle install that verifies inside its own bottle.
-export async function repair(steamGame: SteamGame): Promise<ExecResult> {
+export async function repair(steamGame: SteamGameHandle): Promise<ExecResult> {
   // Same route predicates as SteamGame.update(): bridge first, then Steam-registered.
   if (!findBridgeInstallBottle(steamGame.deps.paths, steamGame.appId)) {
     if (
@@ -77,7 +77,7 @@ export async function repair(steamGame: SteamGame): Promise<ExecResult> {
 }
 
 export async function syncSaves(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   _arg: string,
   _path: string,
   _gogSaves?: GOGCloudSavesLocation[]
