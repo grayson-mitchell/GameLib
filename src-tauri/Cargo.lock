@@ -1908,6 +1908,7 @@ dependencies = [
  "gamelib-steamcm",
  "gamelib-steamfiles",
  "gamelib-steaminstall",
+ "gamelib-steamlaunch",
  "gamelib-steamlib",
  "gamelib-steampoll",
  "gamelib-steamsvc",
@@ -2043,6 +2044,30 @@ dependencies = [
  "tokio",
  "xz2",
  "zstd",
+]
+
+[[package]]
+name = "gamelib-steamlaunch"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-i18n",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-proc",
+ "gamelib-safety",
+ "gamelib-steamcm",
+ "gamelib-steamfiles",
+ "gamelib-steaminstall",
+ "gamelib-steamlib",
+ "gamelib-steampoll",
+ "gamelib-store",
+ "log",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

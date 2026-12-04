@@ -67,7 +67,7 @@ concurrency:
 #       nothing about the real SEA sidecar or its externalBin naming/packaging -- a sidecar build
 #       that stopped emitting `gamelib-sidecar-<triple>` would still pass here and surface only in
 #       release-tauri.yml.
-#   (g) The Tauri-free crates (gamelib-core, gamelib-proc, gamelib-scan, gamelib-scan-cli, gamelib-depot, gamelib-depot-cli, gamelib-steamfiles, gamelib-steamfiles-cli, gamelib-steamcm, gamelib-steamcm-cli, gamelib-steampoll, gamelib-steampoll-cli, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-i18n, gamelib-safety, gamelib-testutil) are covered only by the
+#   (g) The Tauri-free crates (gamelib-core, gamelib-proc, gamelib-scan, gamelib-scan-cli, gamelib-depot, gamelib-depot-cli, gamelib-steamfiles, gamelib-steamfiles-cli, gamelib-steamcm, gamelib-steamcm-cli, gamelib-steampoll, gamelib-steampoll-cli, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steamlaunch, gamelib-i18n, gamelib-safety, gamelib-testutil) are covered only by the
 #       explicit `-p` test step and the `--workspace` clippy run: `cargo test --bin gamelib-shell`
 #       alone selects only the root package. They run on the Linux leg too (Phase 72 D-14), via
 #       the same `-p` test step.
@@ -137,10 +137,10 @@ jobs:
         shell: bash
         working-directory: src-tauri
         run: cargo test -p gamelib-proc
-      - name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble and gamelib-shortcuts crates)
+      - name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble and gamelib-shortcuts crates)
         shell: bash
         working-directory: src-tauri
-        run: cargo test -p gamelib-scan -p gamelib-scan-cli -p gamelib-depot -p gamelib-depot-cli -p gamelib-steamfiles -p gamelib-steamfiles-cli -p gamelib-steamcm -p gamelib-steamcm-cli -p gamelib-steampoll -p gamelib-steampoll-cli -p gamelib-steamlib -p gamelib-steamsvc -p gamelib-steaminstall -p gamelib-i18n -p gamelib-core -p gamelib-log -p gamelib-store -p gamelib-store-cli -p gamelib-info -p gamelib-info-cli -p gamelib-engine -p gamelib-engine-cli -p gamelib-wine -p gamelib-wine-cli -p gamelib-knownfix -p gamelib-knownfix-cli -p gamelib-launch -p gamelib-launch-cli -p gamelib-humble -p gamelib-shortcuts --no-fail-fast
+        run: cargo test -p gamelib-scan -p gamelib-scan-cli -p gamelib-depot -p gamelib-depot-cli -p gamelib-steamfiles -p gamelib-steamfiles-cli -p gamelib-steamcm -p gamelib-steamcm-cli -p gamelib-steampoll -p gamelib-steampoll-cli -p gamelib-steamlib -p gamelib-steamsvc -p gamelib-steaminstall -p gamelib-steamlaunch -p gamelib-i18n -p gamelib-core -p gamelib-log -p gamelib-store -p gamelib-store-cli -p gamelib-info -p gamelib-info-cli -p gamelib-engine -p gamelib-engine-cli -p gamelib-wine -p gamelib-wine-cli -p gamelib-knownfix -p gamelib-knownfix-cli -p gamelib-launch -p gamelib-launch-cli -p gamelib-humble -p gamelib-shortcuts --no-fail-fast
       # Phase 73 D-15: the depot codecs (xz2/lzma-sys, zstd, zlib-rs) must be statically linked so the
       # shipped binary needs no system liblzma/zstd/zlib. Fails if the CLI links any of them dynamically.
       - name: static codec linkage (gamelib-depot-cli)

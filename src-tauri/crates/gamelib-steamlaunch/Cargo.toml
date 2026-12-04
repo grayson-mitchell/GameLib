@@ -1,0 +1,50 @@
+[package]
+name = "gamelib-steamlaunch"
+version = "0.1.0"
+edition = "2021"
+# Exception to the README rule (1.77.2), same as gamelib-steamcm, gamelib-steamsvc and
+# gamelib-steaminstall: it depends on gamelib-steamcm, whose steam-vent needs 1.88 and edition-2024 deps
+# (Phase 79-01), and on gamelib-steaminstall (gamelib-depot's aes 0.9 needs 1.89).
+rust-version = "1.89"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free Steam launch, stop, launch watch, direct launch, Mac Steam adoption and the route verdict
+# (Phase 90.2, STM-02). No shell framework, no OS secret-store crate, no environment reads: the frontend
+# emitter, the URL opener, the process spawner, the stamped kill and the notifier are ports the shell
+# implements. Nothing depends on this crate except the shell. It calls the 89 owner
+# (`gamelib-steamlib`), the install crate (`gamelib-steaminstall`), the launch funnel's flights
+# (`gamelib-launch`), the poll crate (`gamelib-steampoll`) and the CM client (`gamelib-steamcm`, through
+# `asyncapi::call_blocking`), and never the reverse (D-17).
+gamelib-steaminstall = { path = "../gamelib-steaminstall" }
+gamelib-launch = { path = "../gamelib-launch" }
+gamelib-steamlib = { path = "../gamelib-steamlib" }
+gamelib-steampoll = { path = "../gamelib-steampoll" }
+gamelib-steamcm = { path = "../gamelib-steamcm" }
+gamelib-steamfiles = { path = "../gamelib-steamfiles" }
+gamelib-knownfix = { path = "../gamelib-knownfix" }
+gamelib-info = { path = "../gamelib-info" }
+gamelib-proc = { path = "../gamelib-proc" }
+gamelib-safety = { path = "../gamelib-safety" }
+gamelib-i18n = { path = "../gamelib-i18n" }
+gamelib-core = { path = "../gamelib-core" }
+gamelib-store = { path = "../gamelib-store" }
+# At the versions and features gamelib-steaminstall pins; this crate opens no socket and spawns no
+# runtime task of its own.
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Diagnostics through the `log` facade, which the shell bridges into gamelib.log. Names a reason or a
+# refusal only, never a token or key (T-28-04).
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["test-util", "macros", "rt-multi-thread"] }
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

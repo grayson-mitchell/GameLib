@@ -58,6 +58,10 @@ gamelib-steamsvc = { path = "crates/gamelib-steamsvc" }
 # gamelib-steamsvc, gamelib-steamcm, gamelib-depot, gamelib-steamlib and gamelib-steampoll; the shell is
 # the only crate that depends on it.
 gamelib-steaminstall = { path = "crates/gamelib-steaminstall" }
+# Phase 90.2: Tauri-free Steam launch, stop, launch watch, direct launch, Mac Steam adoption and the route
+# verdict. Sits above gamelib-steaminstall, gamelib-launch, gamelib-steamlib, gamelib-steampoll and
+# gamelib-steamcm; the shell is the only crate that depends on it.
+gamelib-steamlaunch = { path = "crates/gamelib-steamlaunch" }
 gamelib-i18n = { path = "crates/gamelib-i18n" }
 # Phase 79: Tauri-free Rust Steam CM client (replaces steam-user / steam-session).
 gamelib-steamcm = { path = "crates/gamelib-steamcm" }
@@ -512,6 +516,7 @@ members = [
   "crates/gamelib-steamlib",
   "crates/gamelib-steamsvc",
   "crates/gamelib-steaminstall",
+  "crates/gamelib-steamlaunch",
   "crates/gamelib-i18n",
   "crates/gamelib-safety",
   "crates/gamelib-testutil",
