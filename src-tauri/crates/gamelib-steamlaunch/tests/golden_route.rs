@@ -38,7 +38,8 @@ use gamelib_steamlaunch::ports::{
     Clock, Frontend, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName, StoreEnrich,
 };
 use gamelib_steamlaunch::route::{
-    self, AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
+    self, AuthLease, BottleMonitors, InstallRoute, LaunchRoute, LeaseRelease, RouteHost,
+    SteamBottleFacts, UninstallRoute,
 };
 use serde_json::{json, Map, Value};
 
@@ -77,6 +78,8 @@ struct World {
     crossover_installed: bool,
     monitor_phase: Option<String>,
     session_refusal: Option<String>,
+    /// The frames sent in the current step (the oracle's `peekEmits`).
+    emits: Mutex<Vec<Value>>,
 }
 
 impl World {
@@ -274,6 +277,11 @@ struct WorldFrontend(Arc<World>);
 impl Frontend for WorldFrontend {
     fn emit(&self, channel: &str, payload: Value) {
         if channel != SYNCING_CHANNEL {
+            let args = match &payload {
+                Value::Array(args) => Value::Array(args.clone()),
+                one => json!([one]),
+            };
+            locked(&self.0.emits).push(json!({ "channel": channel, "args": args }));
             self.0.scripted.emit(channel, payload);
         }
     }
@@ -389,6 +397,7 @@ impl Replay {
             crossover_installed: bridge["crossoverInstalled"] != Value::Bool(false),
             monitor_phase: bridge["monitorPhase"].as_str().map(str::to_string),
             session_refusal: bridge["sessionRefusal"].as_str().map(str::to_string),
+            emits: Mutex::new(Vec::new()),
         });
         ctx.owner = Arc::new(WorldOwner(world.clone()));
         ctx.store = Arc::new(WorldStore(world.clone()));
@@ -449,6 +458,7 @@ impl Replay {
     /// Runs one step's op; the answer as the TS recorded it.
     fn run(&self, op: &str, input: &Value) -> Value {
         *locked(&self.world.op_start) = self.ctx.clock.now_ms();
+        locked(&self.world.emits).clear();
         let ctx = &self.ctx;
         let host = &self.host;
         let enricher = &self.enricher;
@@ -461,9 +471,279 @@ impl Replay {
                 input.get("windowsBuildChosen"),
             )
             .to_json(),
-            other => panic!("op {other} is not replayed yet"),
+            "bottle-eligible" => {
+                route::bottle_eligibility_verdict(ctx, host, enricher, &input["appId"])
+            }
+            "is-native" => {
+                let app_id = input["appId"].as_str().unwrap_or_default();
+                json!(route::is_native(
+                    ctx.platform == "darwin",
+                    ctx.owner.metadata(app_id).as_ref()
+                ))
+            }
+            "clear-stale" => {
+                let app_id = input["appId"].as_str().unwrap_or_default();
+                let clears = u64::from(route::clear_stale_bridge_verdict(ctx, app_id));
+                json!({ "scanClears": clears })
+            }
+            "install-route" => self.install(input),
+            "uninstall-route" => self.uninstall(input),
+            "launch-route" => self.launch(input),
+            other => panic!("op {other} is not a route op"),
         }
     }
+
+    fn forced_now(&self, app_id: &str) -> bool {
+        route::is_forced_windows_via_bottle(
+            self.ctx.platform == "darwin",
+            self.ctx.owner.metadata(app_id).as_ref(),
+        )
+    }
+
+    /// `markForcedWindowsViaBottle`, after a done, not-deferred forced-Windows terminal.
+    fn mark_forced(&self, app_id: &str) {
+        let mut metadata = locked(&self.world.metadata);
+        let entry = metadata.entry(app_id.to_string()).or_insert_with(
+            || json!({ "art_cover": "", "art_square": "", "extra": { "reqs": [] } }),
+        );
+        entry["forcedWindowsViaBottle"] = json!(true);
+    }
+
+    /// `install(game, args)` as 90.2-18 runs it around `route::install_route`: the `user-install` auth
+    /// trigger, the stale-verdict clear, the resume pre-step, the capture, the route, then the frame and
+    /// the stubbed terminal each route names (every terminal answers done), and the forced-Windows mark.
+    fn install(&self, input: &Value) -> Value {
+        let ctx = &self.ctx;
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        let _ = ctx.auth.note("user-install");
+        route::clear_stale_bridge_verdict(ctx, app_id);
+        let resume_pending = ctx
+            .owner
+            .entry(app_id)
+            .and_then(|e| e.pointer("/install/steamResumePending").cloned())
+            .is_some_and(|v| v == Value::Bool(true));
+        if resume_pending {
+            let _ = ctx.install.resume(json!({ "appId": app_id }));
+        }
+        self.enricher.ensure_platforms_captured(ctx, app_id);
+        let force_requested =
+            input.pointer("/args/steamForceWindowsViaBottle") == Some(&Value::Bool(true));
+        let answer = route::install_route(ctx, &self.host, app_id, force_requested);
+        assert!(
+            !answer.native_orphan,
+            "no route case records a demoted native copy"
+        );
+        let forced = answer.verdict.is_some() && answer.force_windows_via_bottle;
+        let done = json!({ "status": "done", "deferredToSetup": false });
+        let deferred = json!({ "status": "done", "deferredToSetup": true });
+        let error =
+            |key: &str| json!({ "status": "error", "deferredToSetup": false, "error": key });
+        let (terminal, own) = match answer.route {
+            InstallRoute::SessionRefused { .. } => (None, error(route::ERROR_NOT_SIGNED_IN)),
+            InstallRoute::CrossoverRequired => (None, error(route::ERROR_CROSSOVER_REQUIRED)),
+            InstallRoute::Notice { notice } => {
+                ctx.frontend.emit(route::NOTICE_CHANNEL, notice);
+                (None, deferred)
+            }
+            InstallRoute::SetupRequired => {
+                ctx.frontend
+                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+                (None, deferred)
+            }
+            InstallRoute::Bridge => {
+                if forced {
+                    self.mark_forced(app_id);
+                }
+                (Some(terminal("bridge-install", Value::Null)), done)
+            }
+            InstallRoute::Bottle {
+                target_steamapps_dir,
+            } => {
+                if forced {
+                    self.mark_forced(app_id);
+                }
+                let args = json!({
+                    "os": "windows",
+                    "targetSteamappsDirOverride": target_steamapps_dir.to_string_lossy(),
+                    "pollerSource": "bottle",
+                });
+                (Some(terminal("depot", args)), done)
+            }
+            InstallRoute::Native { os } => {
+                let args =
+                    json!({ "os": os, "targetSteamappsDirOverride": null, "pollerSource": null });
+                (Some(terminal("depot", args)), done)
+            }
+            InstallRoute::Handoff {
+                experimental_install_app,
+            } => {
+                let path = input
+                    .pointer("/args/path")
+                    .cloned()
+                    .unwrap_or_else(|| json!(""));
+                let args = json!({
+                    "appId": app_id,
+                    "experimentalInstallApp": experimental_install_app,
+                    "path": path,
+                });
+                (Some(terminal("handoff", args)), json!({ "status": "done" }))
+            }
+        };
+        route_answer(terminal, self.emitted(), forced, own)
+    }
+
+    /// `uninstall(game, args)` around `route::uninstall_route`, with the stubbed terminals.
+    fn uninstall(&self, input: &Value) -> Value {
+        let ctx = &self.ctx;
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        let (terminal, own) = match route::uninstall_route(ctx, &self.host, &self.enricher, app_id)
+        {
+            UninstallRoute::Bridge { .. } => (
+                Some(terminal("bridge-uninstall", Value::Null)),
+                json!({ "refused": false }),
+            ),
+            UninstallRoute::BottleSetupRequired => {
+                ctx.frontend
+                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+                (None, json!({ "refused": true }))
+            }
+            UninstallRoute::Bottle => (
+                Some(terminal("bottle-uninstall", Value::Null)),
+                json!({ "refused": false }),
+            ),
+            UninstallRoute::Native { gamelib_delete } => {
+                // No route case holds a pending adoption record, so the unadopted direct removal
+                // never applies and an off setting delegates.
+                let mode = if gamelib_delete {
+                    "gamelib"
+                } else {
+                    "delegate"
+                };
+                (
+                    Some(terminal("native-uninstall", json!({ "mode": mode }))),
+                    json!({ "refused": false }),
+                )
+            }
+            UninstallRoute::Refused { stderr } => {
+                (None, json!({ "refused": true, "stderr": stderr }))
+            }
+        };
+        route_answer(terminal, self.emitted(), self.forced_now(app_id), own)
+    }
+
+    /// `launch(game)` as 90.2-17 runs it around `route::launch_route`: the `user-play` auth trigger, the
+    /// stale-verdict clear, the capture, the route, then the stubbed terminals (the update gate and the
+    /// adoption gate answer the step's `updateGate` / `adoptionGate`, default launch / proceed).
+    fn launch(&self, input: &Value) -> Value {
+        let ctx = &self.ctx;
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        let _ = ctx.auth.note("user-play");
+        route::clear_stale_bridge_verdict(ctx, app_id);
+        self.enricher.ensure_platforms_captured(ctx, app_id);
+        let mut terminals: Vec<Value> = Vec::new();
+        let launched = match route::launch_route(ctx, &self.host, app_id) {
+            Ok(LaunchRoute::Native) => match steam_url(ctx.platform, app_id) {
+                None => false,
+                Some(url) => {
+                    terminals.push(terminal("adoption-gate", Value::Null));
+                    match input["adoptionGate"].as_str().unwrap_or("proceed") {
+                        "launched" => true,
+                        "opened-steam" | "refused" => false,
+                        _ => {
+                            let _ = ctx.opener.open(&url);
+                            terminals.push(terminal("launch-watch", Value::Null));
+                            true
+                        }
+                    }
+                }
+            },
+            Ok(LaunchRoute::BottleMonitorLive { .. }) => true,
+            Ok(LaunchRoute::Bridge { .. }) => {
+                terminals.push(terminal("bridge-update-gate", Value::Null));
+                if input["updateGate"] == json!("abort") {
+                    false
+                } else {
+                    terminals.push(terminal("bridge-launch", Value::Null));
+                    true
+                }
+            }
+            Ok(LaunchRoute::BottleSetupRequired) => {
+                ctx.frontend
+                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+                false
+            }
+            Ok(LaunchRoute::BottledSteam) => {
+                terminals.push(terminal("bottled-steam-launch", Value::Null));
+                true
+            }
+            Ok(LaunchRoute::CrossoverRequired { .. }) => false,
+            Err(reason) => panic!("launch_route failed: {reason}"),
+        };
+        let names: Vec<Value> = terminals.iter().map(|t| t["name"].clone()).collect();
+        let mut answer = route_answer(
+            terminals.last().cloned(),
+            self.emitted(),
+            self.forced_now(app_id),
+            json!({}),
+        );
+        answer["terminals"] = Value::Array(names);
+        answer["launched"] = json!(launched);
+        answer
+    }
+
+    /// The frames this step sent so far, as `{ channel, args }`.
+    fn emitted(&self) -> Vec<Value> {
+        locked(&self.world.emits).clone()
+    }
+}
+
+/// One stubbed terminal as the oracle records it.
+fn terminal(name: &str, args: Value) -> Value {
+    json!({ "name": name, "args": args })
+}
+
+/// `buildSteamProtocolUrl(isWindows ? 'launch' : 'rungameid', appId)`.
+fn steam_url(platform: &str, app_id: &str) -> Option<String> {
+    if !route::numeric_app_id(app_id) {
+        return None;
+    }
+    Some(if platform == "win32" {
+        format!("steam://launch/{app_id}/Dialog")
+    } else {
+        format!("steam://rungameid/{app_id}")
+    })
+}
+
+/// The oracle's `routeAnswer`: the terminal reached (or `null`), the notice sent, whether it deferred to
+/// setup, and the Windows-via-bottle flag that routed it, with the op's own members over them.
+fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: Value) -> Value {
+    let notice = emits
+        .iter()
+        .find(|e| e["channel"] == route::NOTICE_CHANNEL)
+        .map(|e| e["args"][0].clone())
+        .unwrap_or(Value::Null);
+    let setup = emits.iter().any(|e| e["channel"] == route::SETUP_CHANNEL);
+    let route_name = match &terminal {
+        Some(t) => t["name"].clone(),
+        None if !notice.is_null() => json!("notice"),
+        None if setup => json!("bottle-setup"),
+        None => json!("none"),
+    };
+    let deferred = own["deferredToSetup"] == Value::Bool(true)
+        || (setup && own["refused"] == Value::Bool(true));
+    let mut answer = json!({
+        "route": route_name,
+        "forceWindowsViaBottle": forced,
+        "notice": notice,
+        "deferredToSetup": deferred,
+        "terminal": terminal.unwrap_or(Value::Null),
+    });
+    if let (Some(answer), Some(own)) = (answer.as_object_mut(), own.as_object()) {
+        for (k, v) in own {
+            answer.insert(k.clone(), v.clone());
+        }
+    }
+    answer
 }
 
 /// Replays one case; every problem is one line naming the case and step.
@@ -546,4 +826,25 @@ fn bridge_route_every_read_does_what_the_typescript_did() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(compared > 0, "no bridge-route case ran");
     report("route bridge-route", compared, compared);
+}
+
+/// Every recorded case, every op.
+#[test]
+fn every_route_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family_in(&golden_root(), "route");
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case) {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
+    report("route", compared, manifest.floor);
 }
