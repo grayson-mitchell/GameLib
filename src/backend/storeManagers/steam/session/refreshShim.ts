@@ -104,9 +104,12 @@ function buildRefreshRoots(deps: ManagerDeps): Roots {
   return { steamRoot, bottleSteamappsRoot, bridgeBottles, bridgeRootByApp }
 }
 
-type RefreshReply = { exec: ExecResult | null; bridgeAppIds: string[] }
+type RefreshReply = { exec: ExecResult; bridgeAppIds: string[] }
 
-/** Narrows what Rust answered. A reply that is not `{ exec, bridgeAppIds }` is a contract break, so it throws. */
+/**
+ * Narrows what Rust answered. A reply that is not `{ exec: { stdout, stderr }, bridgeAppIds }` is a contract break,
+ * so it throws: a null or partial `exec` included (quick 261205-402).
+ */
 function parseRefreshReply(raw: unknown): RefreshReply {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
     string,
@@ -114,36 +117,40 @@ function parseRefreshReply(raw: unknown): RefreshReply {
   >
   const exec = r.exec as Partial<ExecResult> | null | undefined
   const ids = r.bridgeAppIds
-  const execOk =
-    exec === null ||
-    (typeof exec === 'object' &&
-      typeof exec.stdout === 'string' &&
-      typeof exec.stderr === 'string')
   if (
-    !execOk ||
+    typeof exec !== 'object' ||
+    exec === null ||
+    typeof exec.stdout !== 'string' ||
+    typeof exec.stderr !== 'string' ||
     !Array.isArray(ids) ||
     ids.some((i) => typeof i !== 'string')
   ) {
     throw new Error('steamsvc_refresh answered a malformed reply')
   }
   return {
-    exec: exec
-      ? { stdout: exec.stdout ?? '', stderr: exec.stderr ?? '' }
-      : null,
+    exec: { stdout: exec.stdout, stderr: exec.stderr },
     bridgeAppIds: ids as string[]
   }
 }
 
 /**
  * One Steam Refresh: the roots and the in-flight native installs go to Rust in one `steamsvc_refresh` call, which
- * does the rest and answers the `ExecResult` (null for a refusal or a deferral) and the bridge app ids. A rejection
- * from Rust propagates (the Refresh failed). When bridge apps are held, the launch-target backfill then reads PICS over
- * the session the Refresh left open: fail-soft (P-03), the lease released in `finally`. It runs after the apply, not
- * before as the TypeScript Refresh ran it.
+ * does the rest and answers the `ExecResult` and the bridge app ids.
+ *
+ * The `ExecResult` is always an object (quick 261205-402): `N games synced` in `stdout` when it synced; otherwise an
+ * empty `stdout` and a `stderr` that opens with the reason word (`deferred`, `client-not-ready`, `logon-rejected`,
+ * `owned-apps-failed`, `sync-failed`) and adds `: <detail>` when there is one. A Refresh that did not sync still
+ * resolves: the renderer reads its reason from `steamSyncStatus`. A rejection means the call itself did not run (bad
+ * args, the services not installed, a malformed reply), and it propagates.
+ *
+ * When bridge apps are held, the launch-target backfill then reads PICS over the session the Refresh left open:
+ * fail-soft (P-03), the lease released in `finally`. It runs after the apply, not before as the TypeScript Refresh
+ * ran it. Rust answers no bridge app ids on an ending that did not sync, so the backfill runs only after a synced
+ * Refresh.
  */
 export async function refreshThroughRust(
   deps: ManagerDeps
-): Promise<ExecResult | null> {
+): Promise<ExecResult> {
   const reply = parseRefreshReply(
     await steamsvcRefresh(deps, {
       roots: buildRefreshRoots(deps),

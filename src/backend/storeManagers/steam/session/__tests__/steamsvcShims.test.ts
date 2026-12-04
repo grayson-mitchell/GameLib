@@ -104,7 +104,7 @@ describe('steamsvc shims', () => {
   })
 
   it('steamsvcRefresh sends the roots and the in-flight set on steamsvc_refresh and returns the reply', async () => {
-    const reply = { exec: null, bridgeAppIds: [] }
+    const reply = { exec: { stdout: '', stderr: 'deferred' }, bridgeAppIds: [] }
     const { rust, calls } = rustReturning(reply)
     const call = { roots: { steamRoot: '/steam' }, inFlight: ['480'] }
     await expect(steamsvcRefresh(rust, call)).resolves.toBe(reply)

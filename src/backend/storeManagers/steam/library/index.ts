@@ -68,7 +68,8 @@ export default class SteamLibraryManager implements LibraryManager {
     return new SteamGame(id, this.deps)
   }
 
-  async refresh(): Promise<ExecResult | null> {
+  /** A Refresh that did not sync resolves with its reason word in `stderr`; a rejection is a call that did not run. */
+  async refresh(): Promise<ExecResult> {
     return refreshThroughRust(this.deps)
   }
 

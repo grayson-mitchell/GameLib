@@ -104,7 +104,12 @@ async function sentRoots(
   return (call?.args[0] as { roots: Record<string, unknown> }).roots
 }
 
-const NOOP_REPLY = { [RUST_STEAMSVC_REFRESH]: { exec: null, bridgeAppIds: [] } }
+const NOOP_REPLY = {
+  [RUST_STEAMSVC_REFRESH]: {
+    exec: { stdout: '', stderr: 'deferred' },
+    bridgeAppIds: []
+  }
+}
 
 describe('the roots a Refresh sends (buildRefreshRoots)', () => {
   test('off macOS, or with no ready bridge bottle: the native root alone, no bridge fields', async () => {
@@ -199,27 +204,37 @@ describe('refreshThroughRust', () => {
     ])
   })
 
-  test('a refusal or a deferral answers null', async () => {
-    const { deps } = setup({
-      [RUST_STEAMSVC_REFRESH]: { exec: null, bridgeAppIds: [] }
-    })
-    await expect(refreshThroughRust(deps)).resolves.toBeNull()
+  test('a Refresh that did not sync answers its reason word in stderr', async () => {
+    for (const stderr of [
+      'deferred',
+      'logon-rejected',
+      'owned-apps-failed: ownedFailed',
+      'sync-failed: steamlib apply refused'
+    ]) {
+      const exec = { stdout: '', stderr }
+      const { deps } = setup({
+        [RUST_STEAMSVC_REFRESH]: { exec, bridgeAppIds: [] }
+      })
+      await expect(refreshThroughRust(deps)).resolves.toEqual(exec)
+    }
   })
 
   test('a rejection from Rust propagates, and a malformed reply throws', async () => {
     const failing = setup({
       [RUST_STEAMSVC_REFRESH]: () => {
-        throw new Error('sync failed')
+        throw new Error('steamsvc_refresh:bad-args')
       }
     })
     await expect(refreshThroughRust(failing.deps)).rejects.toThrow(
-      'sync failed'
+      'steamsvc_refresh:bad-args'
     )
     for (const reply of [
       undefined,
       {},
       { exec: 'x', bridgeAppIds: [] },
-      { exec: null, bridgeAppIds: [1] }
+      { exec: null, bridgeAppIds: [] },
+      { exec: { stdout: '' }, bridgeAppIds: [] },
+      { exec: { stdout: '', stderr: '' }, bridgeAppIds: [1] }
     ]) {
       const { deps } = setup({ [RUST_STEAMSVC_REFRESH]: reply })
       await expect(refreshThroughRust(deps)).rejects.toThrow('malformed reply')
