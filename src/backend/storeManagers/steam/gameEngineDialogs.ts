@@ -107,6 +107,48 @@ export async function drmOfflinePrecheck(
 }
 
 /**
+ * The dialog text and tag for a refused DRM-mode switch back to CrossOver. Pure, so its
+ * plain-text rendering (`escapeValue: false`, quick 261204-bjt) is tested without mocks.
+ */
+export function drmSwitchRefusalText(
+  reason: string,
+  title: string
+): { body: string; tag: string } {
+  let body: string
+  let tag: string
+  if (reason === 'dxvk-failed') {
+    body = i18next.t(
+      'gamelib:steam.engine.restoreFailed',
+      "GameLib couldn't finish switching {{title}} back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.",
+      { title, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-restore-failed'
+  } else if (reason === 'shared-bottle' || reason === 'bottle-busy') {
+    body = i18next.t(
+      'gamelib:steam.engine.sharedBottle',
+      "{{title}} is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
+      { title, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-shared-bottle'
+  } else if (reason === 'marker-newer') {
+    body = i18next.t(
+      'gamelib:steam.engine.markerNewer',
+      "{{title}}'s game files were last set up by a newer version of GameLib, so this version won't change its engine. Launch it with the engine it already uses, or update GameLib.",
+      { title, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-marker-newer'
+  } else {
+    body = i18next.t(
+      'gamelib:steam.engine.drmSwitchRefused',
+      "{{title}} could not start in Steam DRM mode because GameLib couldn't switch its game files back to CrossOver ({{reason}}). Close any game running from this bottle and try again.",
+      { title, reason, interpolation: { escapeValue: false } }
+    )
+    tag = 'engine-drm-switch-refused'
+  }
+  return { body, tag }
+}
+
+/**
  * Phase 76 (audit S9, D-01/D-03/D-05/D-06): after a healthy pre-flight, return the
  * bottle to CrossOver through the marker-based switch before a DRM-mode launch.
  * No decideLaunchEngine, no registry selection, no custom ledger (the switch's own
@@ -152,37 +194,7 @@ export async function prepareDrmBottleForCrossover(
     LogPrefix.Steam
   )
   const title = steamGame.getGameInfo().title
-  let body: string
-  let tag: string
-  if (prep.reason === 'dxvk-failed') {
-    body = i18next.t(
-      'gamelib:steam.engine.restoreFailed',
-      "GameLib couldn't finish switching {{title}} back to CrossOver, so it did not start. Check your connection and try again; GameLib retries the switch on the next launch.",
-      { title, interpolation: { escapeValue: false } }
-    )
-    tag = 'engine-restore-failed'
-  } else if (prep.reason === 'shared-bottle' || prep.reason === 'bottle-busy') {
-    body = i18next.t(
-      'gamelib:steam.engine.sharedBottle',
-      "{{title}} is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
-      { title, interpolation: { escapeValue: false } }
-    )
-    tag = 'engine-shared-bottle'
-  } else if (prep.reason === 'marker-newer') {
-    body = i18next.t(
-      'gamelib:steam.engine.markerNewer',
-      "{{title}}'s game files were last set up by a newer version of GameLib, so this version won't change its engine. Launch it with the engine it already uses, or update GameLib.",
-      { title, interpolation: { escapeValue: false } }
-    )
-    tag = 'engine-marker-newer'
-  } else {
-    body = i18next.t(
-      'gamelib:steam.engine.drmSwitchRefused',
-      "{{title}} could not start in Steam DRM mode because GameLib couldn't switch its game files back to CrossOver ({{reason}}). Close any game running from this bottle and try again.",
-      { title, reason: prep.reason, interpolation: { escapeValue: false } }
-    )
-    tag = 'engine-drm-switch-refused'
-  }
+  const { body, tag } = drmSwitchRefusalText(prep.reason, title)
   showEngineDialog(steamGame, title, body, tag)
   return { ok: false }
 }

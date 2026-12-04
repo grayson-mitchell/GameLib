@@ -5,36 +5,18 @@
  * (quick 261204-bjt; the Rust twin is gamelib-engine `step.rs`, quick 261204-7je).
  *
  * The real i18next is used, over the shipped en catalog, because the backend jest project's key-echo mock
- * (`src/backend/__mocks__/i18next.ts`) cannot see escaping.
+ * (`src/backend/__mocks__/i18next.ts`) cannot see escaping. The test drives the pure `drmSwitchRefusalText`, which
+ * `prepareDrmBottleForCrossover` passes straight to `showEngineDialog` (notify body and MESSAGE frame), so it needs no
+ * module mocks (backend-di-ceilings, quick 261205-01l).
  */
 import i18next from 'i18next'
 import Backend from 'i18next-fs-backend/cjs'
 import { join } from 'path'
-import { notify, showDialogBoxModalAuto } from 'backend/dialog/dialog'
-import type { CrossoverPreflight } from 'backend/enginewine/decision'
 import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
-import { prepareDrmBottleForCrossover } from '../gameEngineDialogs'
-import { prepareBottle } from '../engine/prepareBottle'
-import type SteamGame from '../games'
+import { drmSwitchRefusalText } from '../gameEngineDialogs'
 
 // The backend jest project shadows i18next with a key-echoing mock; escaping needs the real one.
 jest.unmock('i18next')
-
-jest.mock('backend/dialog/dialog', () => ({
-  notify: jest.fn(),
-  showDialogBoxModalAuto: jest.fn(() => true)
-}))
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  LogPrefix: { Steam: 'Steam' }
-}))
-jest.mock('backend/utils', () => ({ sendGameStatusUpdate: jest.fn() }))
-jest.mock('../engine/pinnedEngine', () => ({ pinnedEngineReader: jest.fn() }))
-jest.mock('../engine/prepareBottle', () => ({ prepareBottle: jest.fn() }))
-jest.mock('../engine/steamEngineDeps', () => ({
-  steamPrepareFacts: jest.fn(() => ({}))
-}))
 
 const LOCALES_DIR = join(
   __dirname,
@@ -70,33 +52,8 @@ async function initSidecarI18next(): Promise<void> {
 
 const T = "Baldur's Gate 3 / Director's Cut"
 
-function makeStub(): SteamGame {
-  return {
-    appId: '1000',
-    getGameInfo: () => ({ title: T }),
-    deps: {
-      appState: { raiseMainWindow: jest.fn() },
-      dialogs: { displayAcks: { newId: () => 'ack-1', track: jest.fn() } },
-      paths: {},
-      requestRustInvoke: jest.fn()
-    },
-    restorePinEngine: jest.fn()
-  } as unknown as SteamGame
-}
-
-const pre: Extract<CrossoverPreflight, { kind: 'healthy' }> = {
-  kind: 'healthy',
-  binDir: '/cx/bin',
-  build: '24.0',
-  trialDaysRemaining: null
-}
-
 beforeAll(async () => {
   await initSidecarI18next()
-})
-
-beforeEach(() => {
-  jest.clearAllMocks()
 })
 
 describe('prepareDrmBottleForCrossover refusals show the game title as written', () => {
@@ -117,26 +74,10 @@ describe('prepareDrmBottleForCrossover refusals show the game title as written',
       'game-running',
       "Baldur's Gate 3 / Director's Cut could not start in Steam DRM mode because GameLib couldn't switch its game files back to CrossOver (game-running). Close any game running from this bottle and try again."
     ]
-  ])('%s', async (reason, expected) => {
-    jest
-      .mocked(prepareBottle)
-      .mockResolvedValue({ ok: false, reason, detail: 'x' } as never)
-    const stub = makeStub()
+  ])('%s', (reason, expected) => {
+    const { body } = drmSwitchRefusalText(reason, T)
 
-    await expect(
-      prepareDrmBottleForCrossover(stub, 'bottle-1', pre)
-    ).resolves.toEqual({ ok: false })
-
-    expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify).toHaveBeenCalledWith(stub.deps, { title: T, body: expected })
-    expect(showDialogBoxModalAuto).toHaveBeenCalledTimes(1)
-    expect(showDialogBoxModalAuto).toHaveBeenCalledWith(stub.deps, {
-      title: T,
-      message: expected,
-      type: 'MESSAGE',
-      ackId: 'ack-1'
-    })
-    const body = jest.mocked(notify).mock.calls[0]?.[1].body
+    expect(body).toBe(expected)
     expect(body).not.toContain('&#')
     expect(body).not.toContain('&amp;')
   })
