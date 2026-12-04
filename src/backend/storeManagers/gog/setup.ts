@@ -218,8 +218,8 @@ export async function askSetupElevationRetry(
  * How long the permission notice gets on screen before the first UAC prompt (quick 261205-arm,
  * D-03). Long enough for the banner to slide in and its title to be read, and under Windows'
  * default 5 s notification display, so the banner is still up when the prompt dims the desktop.
- * One bounded wait during an install's setup, not boot work. The GOG uninstall waits the same
- * lead after its own notice (quick 261205-bgm, D-02).
+ * One bounded wait during an install's setup, not boot work. The GOG uninstall and DLC removal
+ * wait the same lead after their own notices (quick 261205-bgm, D-02).
  */
 export const SETUP_PERMISSION_NOTICE_LEAD_MS = 3_000
 
@@ -281,6 +281,30 @@ export function announceUninstallElevation(
     body: i18next.t(
       'gamelib:notify.gog.uninstallElevation.body',
       'GameLib needs it to uninstall {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }))
+}
+
+/**
+ * Sends an OS notification just before a DLC uninstaller's Windows permission prompt. An update
+ * that drops a DLC runs that DLC's uninstaller with the same single-step elevation as the
+ * uninstall, but the user chose Apply in Modify Install, not a removal, so nothing on screen says
+ * what the prompt is for (quick 261205-bgm, D-04). Same rules as the uninstall notice.
+ */
+export function announceDlcRemovalElevation(
+  deps: Pick<SetupDeps, 'notifications'>,
+  title: string
+): boolean {
+  return sendPermissionNotice(deps, 'DLC removal', () => ({
+    title: i18next.t(
+      'gamelib:notify.gog.dlcRemovalElevation.title',
+      'Windows will ask for permission',
+      { interpolation: { escapeValue: false } }
+    ),
+    body: i18next.t(
+      'gamelib:notify.gog.dlcRemovalElevation.body',
+      'GameLib needs it to remove DLC from {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.',
       { title, interpolation: { escapeValue: false } }
     )
   }))

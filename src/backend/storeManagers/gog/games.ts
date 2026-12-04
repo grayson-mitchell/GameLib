@@ -58,6 +58,7 @@ import {
   removeNonSteamGame
 } from 'backend/humbleshortcuts/shortcuts'
 import setup, {
+  announceDlcRemovalElevation,
   announceUninstallElevation,
   waitForPermissionNotice
 } from './setup'
@@ -1482,6 +1483,16 @@ export default class GOGGame implements Game {
             // Run uninstall on DLC
             const uninstallExeFile = uninstallerFile.replace('ini', 'exe')
             if (isWindows) {
+              // 261205-bgm (D-04): each DLC uninstaller is its own prompt, so each gets the notice
+              // and its lead.
+              const noticeTitle = resolveGameTitle(
+                this.deps.libraryManagers,
+                'gog',
+                this.id
+              )
+              if (announceDlcRemovalElevation(this.deps, noticeTitle)) {
+                await waitForPermissionNotice(this.deps)
+              }
               await runElevatedSteps(this.deps, [
                 {
                   filePath: uninstallExeFile,
