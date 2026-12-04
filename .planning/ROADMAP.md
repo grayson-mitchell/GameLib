@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 24/29 plans executed in 13 waves
+**Plans:** 25/29 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1436,7 +1436,7 @@ Plans:
 - [x] 90.2-24-PLAN.md — W8: the thin TS router and its D-04 gate
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 90.2-25-PLAN.md — W9: SC4 deletions, the adoption-state cutover, the port-complete gate
+- [x] 90.2-25-PLAN.md — W9: SC4 deletions, the adoption-state cutover, the port-complete gate
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 90.2-26-PLAN.md — W10: the 90.1 deferred sweep

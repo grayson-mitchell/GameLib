@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-24-PLAN.md
-last_updated: "2026-12-04T19:41:24.999Z"
+stopped_at: Completed 90.2-25-PLAN.md
+last_updated: "2026-12-04T20:43:25.757Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: a7f5b9642e9894d7938231b104b63bf0919b21b3
+state_head: 3634172f7e5a4f89134a4cf440d2a0cd5350bfcf
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 25 of 29
+Plan: 26 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -690,6 +690,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P22 | ~3h | 3 tasks | 23 files |
 | Phase 90.2 P23 | 19 min | 3 tasks | 22 files |
 | Phase 90.2 P24 | 31min | 3 tasks | 24 files |
+| Phase 90.2 P25 | 50min | 3 tasks | 153 files |
 
 ## Accumulated Context
 
@@ -1660,6 +1661,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-24: one flight-ending point (launchBridgeRouteInFlight, 97) serves Play and the one-shot; the without-Steam arm runs inside it
 - [Phase 90.2]: 90.2-24: the router's live-monitor check lives in the bridge helper before every handed bottle or bridge route (Rust's NoLiveBottleMonitors sees none)
 - [Phase 90.2]: 90.2-24: handleLaunch maps a rejected Play to { status: 'error' }
+- [Phase 90.2]: 90.2-25: Rust boot runs adoption::boot_migrate before boot_rewatch, replacing the deleted TS steam-adoption-resume step
+- [Phase 90.2]: 90.2-25: steamlaunchRoute rescheduled wiredIn 95 (installFormIpc, its planned first caller, is deleted; its reads went native in 90.2-22)
+- [Phase 90.2]: 90.2-25: launch flight begin/wait shims and the createRustLaunchFlights glue deleted with their last callers; the end shim stays for the bridge (97)
+- [Phase 90.2]: 90.2-25: steam_pending_adoption TS mirror deleted; its store-table row moves to genStoreTable EXTRA_ROWS for the Rust host
 
 ### Pending Todos
 
@@ -2021,8 +2026,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T19:41:16.225Z
-Stopped at: Completed 90.2-24-PLAN.md
+Last session: 2026-12-04T20:43:16.678Z
+Stopped at: Completed 90.2-25-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
