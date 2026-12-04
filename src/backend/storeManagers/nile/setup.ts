@@ -21,6 +21,7 @@ import {
 } from 'backend/launchEngineStep'
 import { t } from 'i18next'
 import { runPostInstallActionsWithRetry } from './windowsPostInstall'
+import { whileAwaitingUser } from 'backend/downloadmanager/installStallWatchdog'
 
 type NileSetupDeps = StatusUpdateDeps &
   RustInvokeDeps &
@@ -222,6 +223,30 @@ export default async function setup(
   )
 }
 
+/**
+ * Runs the Windows post-install programs with their Try again / Install anyway / Cancel question
+ * (quick 261205-cdu). Each program can raise its own UAC prompt, and the question waits on the user,
+ * all inside the stall-watchdog-wrapped `install()`, so the whole run pauses the install stall
+ * watchdog: a question left open past the no-progress window no longer fails the install.
+ */
+export async function runNileWindowsPostInstall(
+  deps: Pick<NileSetupDeps, 'appRuntime' | 'spawnAsync' | 'dialogs'>,
+  appName: string,
+  title: string,
+  basePath: string,
+  postInstall: FuelSchema['PostInstall']
+): Promise<NileSetupResult> {
+  return whileAwaitingUser(deps, appName, async () => {
+    const { blockingFailures } = await runPostInstallActionsWithRetry(
+      deps,
+      postInstall,
+      basePath,
+      () => askNileSetupRetry(deps, title)
+    )
+    return { blockingFailures }
+  })
+}
+
 async function runNileSetup(
   deps: NileSetupDeps,
   appName: string,
@@ -245,13 +270,13 @@ async function runNileSetup(
   // Windows: each program is waited for and judged by its exit code, and a failure asks
   // Try again / Install anyway / Cancel (quick 261203-nwx).
   if (isWindows) {
-    const { blockingFailures } = await runPostInstallActionsWithRetry(
+    return runNileWindowsPostInstall(
       deps,
-      postInstall,
+      appName,
+      title,
       basePath,
-      () => askNileSetupRetry(deps, title)
+      postInstall
     )
-    return { blockingFailures }
   }
 
   // Actual setup logic
