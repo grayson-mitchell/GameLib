@@ -24,7 +24,13 @@
  *   interface (`member: true`), whose file and name must exist.
  *
  * `deletedBy` is the phase that deletes the row: an integer in 90..99, or an inserted decimal phase the roadmap
- * declares (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`).
+ * declares (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`), or (90.2-14,
+ * ruling 7) an integer phase above 99 the roadmap declares with a `### Phase N:` heading (101).
+ *
+ * Amended 2026-12-04 (Phase 90.2, 90.2-14, D-07): every row dated 90.2 was re-checked against its importers by a raw
+ * pass (comments intact) beside `findImporters`. Rows whose callers all die in 90.2 stay 90.2; the others take their
+ * last surviving caller's phase, named in the row comment (census table in `90.2-14-SUMMARY.md`, 82-STATE-OWNERSHIP.md
+ * amended in the same commit).
  *
  * Re-scheduled 2026-12-02 (90-03, 90-CONTEXT D-07): each row carries the phase that ports its LAST TS caller, not the
  * 90 the Phase 89 plans guessed. `steamlibApplyRefresh` was the one 90 (its one caller, `rustRefresh.ts`, was deleted in
@@ -109,7 +115,7 @@ interface ScheduleRow extends Omit<ShimRow, 'shape'> {
     | 'callAndApplyFlag'
     | 'callAndApplyUpdate'
     | 'callAndApplyMacArch'
-  /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
+  /** The phase that deletes this row: an integer in 90..99, or an inserted decimal or later integer phase the roadmap declares. */
   deletedBy: number
 }
 
@@ -154,12 +160,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     callers: ['src/backend/sidecar/handlers.ts'],
     deletedBy: 90.2
   },
+  // 90.2-14 (H7, D-07): the Mac arch verdict listener 90.2 -> 96. Its consumer, promptI386Recovery in library/macArch.ts,
+  // re-enters install (forceUninstall then install) once the router owns install, and the reinstall can route to the
+  // bottle (96), so the listener lives with the bottle install. The adoption state listener stays 90.2: its consumers
+  // (adoptionStatus.ts, adoptionWatch.ts) die and 90.2-25 retires the frame.
   {
     name: 'registerSteamMacArchVerdictListener',
     file: `${MIRROR_DIR}/oneWayFrames.ts`,
     shape: 'listener',
     callers: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 90.2
+    deletedBy: 96
   },
   // 89-16 (D-01, D-02, D-10): the install and resume field groups' TS writers are typed async shims over the owner. Each
   // sends one call and applies the `{ rev, entry }` reply to the mirror before it resolves. 90-03 (D-07): each is deleted
@@ -173,7 +183,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_INSTALL_CLEAR',
     usedBy: ['src/backend/storeManagers/steam/games.ts'],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 4, D-07): 90.2 -> 98. games.ts dies in 90.2, but the router's non-routed forceUninstall member calls
+    // it (90.2-24, "steamlibInstallClear and its log"), and ruling 4 schedules those members for 98.
+    deletedBy: 98
   },
   {
     name: 'steamlibBridgeInstalled',
@@ -227,7 +239,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/library/index.ts',
       'src/backend/storeManagers/steam/library/installReconcile.ts'
     ],
-    deletedBy: 90.2
+    // 90.2-14 (H7, ruling 7, D-07): 90.2 -> 101. Both callers survive 90.2: library/index.ts (the LibraryManager's boot
+    // reconcile, 98) and installReconcile.ts, whose refreshInstallState is also moveNative.ts's reconcile collaborator
+    // (after a Move) and so lives to Phase 101. H7 proposed 98 from the manager alone; the raw census found moveNative.ts.
+    deletedBy: 101
   },
   // 89-18 (D-26, D-02, D-03 group 2): the session flags. The native install's run tokens are pushed to the owner, which
   // holds the in-flight flag the install poll reads (`StateSink::native_in_flight`); `steamlibSessionNative` applies no
@@ -319,7 +334,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/storeManagers/steam/library/macArch.ts',
       'src/backend/storeManagers/steam/macArchKnownFix.ts'
     ],
-    deletedBy: 90.2
+    // 90.2-14 (H7, D-07): 90.2 -> 96, with registerSteamMacArchVerdictListener. library/macArch.ts is the listener's
+    // consumer (96), and macArchKnownFix.ts is imported by the dying gameEligibility.ts and gameMetadata.ts and by
+    // oneWayFrames.ts (the listener, 96).
+    deletedBy: 96
   },
   // The per-session join tables (D-05): which installs and launches are in flight in this process. Rust holds the
   // owner's own flags; these join the TS install and launch flows to them until their TS moves. 90-03 (D-07): CENSUS
@@ -364,6 +382,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // only `games.ts` (90.2) imports.
   // 90.1-24 (2026-12-04): `startUninstallPolling` (and its companion `stopUninstallPolling`) is deleted with its last
   // caller, `gameUninstall.ts`, and its row with it: the one way this schedule's row count legitimately falls.
+  // 90.2-14 (H7, D-07): `startInstallPolling` is split from `isDelegatedInstallPolling`. The start's one caller left is
+  // installRouteShell.ts (the downloadmanager mentions are comments), which dies in 90.2, so it stays 90.2;
+  // `isDelegatedInstallPolling`, same file, is called by the cross-store dispatcher gamedetails/dispatch.ts (kill()),
+  // which ports with the shell cutover (98), so it is its own row at 98 and the file outlives 90.2.
+  // `readRunningAppId` 90.2 -> 101 (ruling 7): moveNative.ts (Phase 101) reads it; its other callers die in 90.2.
   {
     name: 'startInstallPolling',
     file: 'src/backend/storeManagers/steam/library/installPolling.ts',
@@ -372,11 +395,18 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 90.2
   },
   {
+    name: 'isDelegatedInstallPolling',
+    file: 'src/backend/storeManagers/steam/library/installPolling.ts',
+    shape: 'survivor',
+    why: D30,
+    deletedBy: 98
+  },
+  {
     name: 'readRunningAppId',
     file: 'src/backend/storeManagers/steam/library/runningPoll.ts',
     shape: 'survivor',
     why: D30,
-    deletedBy: 90.2
+    deletedBy: 101
   },
   {
     name: 'invokeSteamPoll',
@@ -506,8 +536,9 @@ function viewProblems(row: ScheduleRow, base: string = REPO_ROOT): string[] {
 const ROADMAP_FILE = '.planning/ROADMAP.md'
 
 /**
- * The legal `deletedBy` values: the integers 90..99 plus every inserted decimal phase the roadmap declares with a
- * `### Phase N.M:` heading whose N lies in 90..99. A missing roadmap contributes no decimal phase.
+ * The legal `deletedBy` values: the integers 90..99, every inserted decimal phase the roadmap declares with a
+ * `### Phase N.M:` heading whose N lies in 90..99, and (90.2-14, ruling 7) every integer phase above 99 the roadmap
+ * declares with a `### Phase N:` heading. A missing roadmap contributes no decimal and no later phase.
  */
 function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   const allowed = new Set<number>()
@@ -515,6 +546,10 @@ function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   for (const m of roadmap.matchAll(/^### Phase (\d+)\.(\d+):/gm)) {
     const major = Number(m[1])
     if (major >= 90 && major <= 99) allowed.add(Number(`${m[1]}.${m[2]}`))
+  }
+  for (const m of roadmap.matchAll(/^### Phase (\d+):/gm)) {
+    const phase = Number(m[1])
+    if (phase > 99) allowed.add(phase)
   }
   return allowed
 }
@@ -524,7 +559,10 @@ const ROADMAP_TEXT = existsSync(join(REPO_ROOT, ROADMAP_FILE))
   : ''
 const ALLOWED_DELETED_BY = allowedDeletedBy(ROADMAP_TEXT)
 
-/** Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares). */
+/**
+ * Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares) or a later integer
+ * phase the roadmap declares.
+ */
 function deletedByProblems(
   schedule: readonly ScheduleRow[],
   allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
@@ -533,7 +571,7 @@ function deletedByProblems(
     .filter((r) => !allowed.has(r.deletedBy))
     .map(
       (r) =>
-        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99`
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99 or a roadmap-declared phase above 99`
     )
 }
 
@@ -752,8 +790,9 @@ describe('steamLibShimSchedule', () => {
   })
 
   // 90.1-24 (2026-12-04): 89-15 scheduled four poll controls; `startUninstallPolling` is deleted with its last caller, so
-  // three remain and the floor is nine.
-  it('holds the rows 89-15 schedules: the mirror, two listeners, three join tables and the three surviving poll controls', () => {
+  // three remain and the floor is nine. 90.2-14 (H7): `isDelegatedInstallPolling` is split out of `startInstallPolling`'s
+  // file as its own row, so four.
+  it('holds the rows 89-15 schedules: the mirror, two listeners, three join tables and the four surviving poll controls', () => {
     const count = (shape: Shape) =>
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
@@ -761,7 +800,7 @@ describe('steamLibShimSchedule', () => {
     expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
-    ).toHaveLength(3)
+    ).toHaveLength(4)
     expect(SCHEDULE.length).toBeGreaterThanOrEqual(9)
   })
 
@@ -837,9 +876,11 @@ describe('steamLibShimSchedule', () => {
       steamlibBridgeFailed: 96,
       steamlibBridgeInstalled: 95,
       steamlibBridgeUninstalled: 95,
-      steamlibInstallClear: 90.2,
-      steamlibMacArch: 90.2,
-      steamlibReconcile: 90.2,
+      // 90.2-14 (D-07): the router's forceUninstall (ruling 4, 98); the i386 listener's consumer (96); moveNative.ts's
+      // reconcile collaborator (ruling 7, 101).
+      steamlibInstallClear: 98,
+      steamlibMacArch: 96,
+      steamlibReconcile: 101,
       steamlibUninstallObserve: 96,
       steamlibUpdateInvalidate: 95
     })
@@ -865,7 +906,8 @@ describe('steamLibShimSchedule', () => {
     // 90.1-26 (2026-12-04): observe, set-estimate and needs-PICS are deleted with updateDetection.ts.
     const expected: Record<string, number> = {
       steamlibUpdateInvalidate: 95,
-      steamlibMacArch: 90.2
+      // 90.2-14 (H7): with the i386 recovery listener, 96.
+      steamlibMacArch: 96
     }
     for (const [name, deletedBy] of Object.entries(expected)) {
       const row = SCHEDULE.find((r) => r.name === name)
@@ -873,12 +915,15 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('the three surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03, D-07; startUninstallPolling deleted 90.1-24)', () => {
+  it('the four surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24)', () => {
     const rows = SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       invokeSteamPoll: 95,
-      readRunningAppId: 90.2,
-      startInstallPolling: 90.2
+      // 90.2-14: moveNative.ts (ruling 7, Phase 101).
+      readRunningAppId: 101,
+      startInstallPolling: 90.2,
+      // 90.2-14 (H7): gamedetails/dispatch.ts kill() (98).
+      isDelegatedInstallPolling: 98
     })
   })
 
@@ -951,7 +996,7 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('every row is scheduled for deletion in a roadmap phase in 90..99', () => {
+  it('every row is scheduled for deletion in a roadmap phase in 90..99 or a declared phase above 99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
   })
 
@@ -1416,11 +1461,24 @@ export async function f(deps, input) {
 
     it('a deletedBy that is not a roadmap phase in 90..99 fails', () => {
       expect(deletedByProblems([row(90), row(99), row(96)])).toEqual([])
-      for (const bad of [89, 100, 0, 92.5, 90.4, Number.NaN]) {
+      // 90.2-14: 100 and 101 are declared by the real roadmap, so the undeclared later phase is 189.
+      for (const bad of [89, 189, 0, 92.5, 90.4, 101.5, Number.NaN]) {
         expect(deletedByProblems([row(bad)])).toHaveLength(1)
       }
       expect(deletedByProblems([row(90.4)])[0]).toMatch(
         /deletedBy 90\.4 is not a phase in 90\.\.99/
+      )
+    })
+
+    it('an integer phase above 99 passes only when the roadmap declares it (90.2-14, ruling 7)', () => {
+      const fixture = allowedDeletedBy(
+        '### Phase 101: Steam Verify & Move install\n### Phase 101.1: a decimal above the window\n'
+      )
+      expect(deletedByProblems([row(101)], fixture)).toEqual([])
+      expect(deletedByProblems([row(102)], fixture)).toHaveLength(1)
+      expect(deletedByProblems([row(101.1)], fixture)).toHaveLength(1)
+      expect(deletedByProblems([row(101)], allowedDeletedBy(''))).toHaveLength(
+        1
       )
     })
 
@@ -1435,9 +1493,12 @@ export async function f(deps, input) {
       )
     })
 
-    it('the real roadmap declares the inserted phases 90.1 and 90.2', () => {
-      for (const d of [90.1, 90.2]) expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+    it('the real roadmap declares the inserted phases 90.1 and 90.2 and the later phase 101', () => {
+      for (const d of [90.1, 90.2, 101]) {
+        expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+      }
       expect(ALLOWED_DELETED_BY.has(34.7)).toBe(false)
+      expect(ALLOWED_DELETED_BY.has(189)).toBe(false)
     })
   })
 

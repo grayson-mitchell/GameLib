@@ -264,30 +264,38 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallValidate',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_VALIDATE',
-    why: 'a Steam-registered verify (S19); gameMaintenance.ts is the one caller and is imported only by games.ts, which goes in 90.2 (90.1-03 difference 3)',
+    why: 'a Steam-registered verify (S19); gameMaintenance.ts (repair) is the one caller',
     usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. games.ts dies in 90.2, but the router's repair member calls
+    // gameMaintenance.repair (90.2-24), and Phase 101 replaces that repair (ROADMAP: "replaces the moveInstall stub and
+    // the bridge-DLL-only repair in steam/gameMaintenance.ts"), so gameMaintenance.ts is the surviving caller, to 101.
+    deletedBy: 101
   },
   {
     shape: 'shim',
     name: 'steaminstallHelperRequest',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_HELPER_REQUEST',
-    why: "InstallApp and MoveApp through the helper (S21, S22): the install route shell's adoption tail (kind install, 90.2) and moveNative.ts (kind move). Phase 101 replaces moveNative.ts, but this window admits 90..99 and its only importer gameMaintenance.ts hangs off games.ts (90.2), so 90.2 (90.1-03 difference 3)",
+    why: "InstallApp and MoveApp through the helper (S21, S22): the install route shell's adoption tail (kind install, 90.2) and moveNative.ts (kind move)",
     usedBy: [`${STEAM_DIR}/installRouteShell.ts`, `${STEAM_DIR}/moveNative.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. The install kind dies with the route shell (the adoption tail is Rust's,
+    // 90.2-13); the move kind survives in moveNative.ts, which the router's moveInstall reaches through gameMaintenance.ts
+    // (90.2-24) until Phase 101 (Steam Verify & Move install) replaces it. The window now admits 101.
+    deletedBy: 101
   },
   {
     shape: 'shim',
     name: 'steaminstallLibraryTargets',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_LIBRARY_TARGETS',
-    why: "the registered Steam libraries (S21, S23): moveNative.ts and the sidecar's verdict-coupled install-form channels (installFlowRegistration.ts, kept until 90.2). Not 101 for moveNative.ts, for the same reason as steaminstallHelperRequest (90.1-03 difference 3)",
+    why: "the registered Steam libraries (S21, S23): moveNative.ts and the sidecar's verdict-coupled install-form channels (installFlowRegistration.ts, kept until 90.2)",
     usedBy: [
       `${STEAM_DIR}/moveNative.ts`,
       'src/backend/sidecar/installFlowRegistration.ts'
     ],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. listSteamLibraryTargets goes native in 90.2-22; moveNative.ts survives to
+    // Phase 101 (Steam Verify & Move install), so it is the last caller.
+    deletedBy: 101
   },
   {
     shape: 'shim',
@@ -339,9 +347,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallPrescreen',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_PRESCREEN',
-    why: "the bridge steam_api prescreen (S13); its one caller is the install routing in the install route shell (installRouteShell.ts, 90.2), not the bridge install, so 90.2 rather than the bridge ops' 95",
+    why: 'the bridge steam_api prescreen (S13); its caller is the install routing in the install route shell (installRouteShell.ts)',
     usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (D-07): 90.2 -> 95. The route shell dies in 90.2, but 90.2-19 lifts the prescreen with its re-resolve
+    // into bridge/bridgeInstallPrescreen.ts (prescreenBridgeInstall, 95), the surviving caller.
+    deletedBy: 95
   },
   {
     shape: 'shim',
@@ -428,13 +438,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseExecReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_uninstall_native (uninstallRouteShell.ts, 90.1-24) and steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed; both callers go in 90.2',
+    why: 'narrows steaminstall_uninstall_native (uninstallRouteShell.ts, 90.1-24) and steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed',
     // 90.1-25: gameMaintenance.ts narrows a validate reply and lets Rust's rejection propagate.
     usedBy: [
       `${STEAM_DIR}/uninstallRouteShell.ts`,
       `${STEAM_DIR}/gameMaintenance.ts`
     ],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 7, D-07, STM-02-p3c): 90.2 -> 101. uninstallRouteShell.ts dies in 90.2; gameMaintenance.ts's repair
+    // survives behind the router (90.2-24) until Phase 101 replaces it, so the survivor's phase wins.
+    deletedBy: 101
   },
   {
     shape: 'survivor',
@@ -448,9 +460,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseMoveAppOutcome',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows a MoveApp helper request, failing to unavailable; moveNative.ts reads it (90.2, see steaminstallHelperRequest)',
+    why: 'narrows a MoveApp helper request, failing to unavailable; moveNative.ts reads it',
     usedBy: [`${STEAM_DIR}/moveNative.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallHelperRequest: moveNative.ts survives to Phase 101.
+    deletedBy: 101
   },
   {
     shape: 'survivor',
@@ -461,7 +474,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/moveNative.ts`,
       'src/backend/sidecar/installFlowRegistration.ts'
     ],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallLibraryTargets: moveNative.ts (Phase 101) is the last reader.
+    deletedBy: 101
   },
   {
     shape: 'survivor',
@@ -499,9 +513,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parsePrescreenReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_prescreen's verdict, failing to unknown; the install route shell (90.2) reads it",
+    why: "narrows steaminstall_prescreen's verdict, failing to unknown; the install route shell reads it",
     usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (D-07): 90.2 -> 95, with steaminstallPrescreen: bridge/bridgeInstallPrescreen.ts (90.2-19, 95) is the last reader.
+    deletedBy: 95
   },
   {
     shape: 'survivor',
@@ -885,8 +900,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'invokeSteamCm',
     file: `${SESSION_DIR}/leaseClient.ts`,
     from: `${STEAM_DIR}/cm/rustSteamCm.ts`,
-    why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store enrichment channels until 90.2 ports them',
-    deletedBy: 90.2
+    why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store channels',
+    // 90.2-14 (D-07): 90.2 -> 98. gameMetadata.ts dies with the Rust enrichment (90.2-09), but gameRequirements.ts's
+    // getSteamInstallSize (steamcm_store_appdetails) survives: the download queue (downloadqueue.ts, 93) and the sidecar's
+    // getSteamInstallSize channel (steamAuthFlowRegistration.ts, which Phase 98 SC4 replaces with every remaining
+    // sidecar registration) call it, and 98 is the later.
+    deletedBy: 98
   },
   // 90-19 (D-08, SC3): types the deleted userTypes.ts, cm/steamCmTypes.ts and tokenStore.ts still supplied. A type is not an
   // export value, so each row is a member row (the word must appear in the file). Each deletedBy is the phase of the row's
@@ -1364,15 +1383,17 @@ describe('steamServicesShimSchedule', () => {
       steaminstallUpdatePromptPlan: 96,
       steaminstallUpdatePromptAnswer: 96,
       steaminstallUninstallNative: 90.2,
-      steaminstallValidate: 90.2,
-      steaminstallHelperRequest: 90.2,
-      steaminstallLibraryTargets: 90.2,
+      // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
+      steaminstallValidate: 101,
+      steaminstallHelperRequest: 101,
+      steaminstallLibraryTargets: 101,
       steaminstallReadAcfInstalldir: 90.2,
       steaminstallReadAcfInstalledDepots: 95,
       steaminstallDownloadDepots: 95,
       steaminstallVerify: 95,
       steaminstallSelectFiles: 97,
-      steaminstallPrescreen: 90.2,
+      // 90.2-14: lifted into bridge/bridgeInstallPrescreen.ts (90.2-19).
+      steaminstallPrescreen: 95,
       steaminstallSharedRedist: 95,
       steaminstallEstimateUpdate: 95,
       steaminstallBridgeUpdateContext: 95
