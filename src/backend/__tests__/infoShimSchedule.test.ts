@@ -83,6 +83,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_INFO_RECENT_ADD',
     callers: [
       'src/backend/storeManagers/sideload/games.ts',
+      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
+      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts',
       'src/backend/storeManagers/steam/launchDispatch.ts'
     ],
     deletedBy: 90
@@ -94,6 +96,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_INFO_RECENT_REMOVE',
     callers: [
       'src/backend/storeManagers/sideload/games.ts',
+      // 90.2-24: the bridge branch of the router's Play writes the recent game Rust does not (a handed-off launch).
+      'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts',
       'src/backend/storeManagers/steam/launchDispatch.ts'
     ],
     deletedBy: 92

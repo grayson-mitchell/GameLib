@@ -618,7 +618,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'uninstallBridgeGame',
     file: `${STEAM_DIR}/uninstallBridge.ts`,
     why: "the bridge half of the uninstall (the per-game bridge bottle or the legacy shared bottle's install root and manifest), moved unchanged; the route shell calls it, and it goes with the bridge (95)",
-    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; the shell goes in 90.2-25.
+    usedBy: [
+      `${STEAM_DIR}/router/steamRouter.ts`,
+      `${STEAM_DIR}/uninstallRouteShell.ts`
+    ],
     deletedBy: 95
   },
   {
@@ -626,7 +630,20 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'uninstallBottleGameDirectly',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
     why: 'the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged; the route shell calls it, and it goes with the bottle (96)',
-    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    // 90.2-24: the router's uninstall calls it on Rust's `bottle` answer; the shell goes in 90.2-25.
+    usedBy: [
+      `${STEAM_DIR}/router/steamRouter.ts`,
+      `${STEAM_DIR}/uninstallRouteShell.ts`
+    ],
+    deletedBy: 96
+  },
+  // 90.2-24: the router's `bottle-unprovisioned` uninstall answer, lifted unchanged from the route shell's branch.
+  {
+    shape: 'survivor',
+    name: 'requestBottleSetupForUninstall',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: 'the guided bottle-setup request for an uninstall of a bottle-eligible title whose bottle was never provisioned; the router calls it on that Rust answer, and it goes with the bottle (96)',
+    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
     deletedBy: 96
   },
   {

@@ -143,11 +143,7 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
 // (mocked) client. ─────────────────────────────────────────────────────────
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import {
-  answerLaunchFlights,
-  bootFresh,
-  writeInvoke
-} from './helpers/sidecarHarness'
+import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import { createTestAnonymousClient } from 'backend/testUtils/testAnonymousClient'
 
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
@@ -286,54 +282,62 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     })
   })
 
-  // Test 2 (action flow): dispatching a `launch` invoke frame for a
-  // numeric-appId steam game produces an `openExternal` RPC frame whose URL
-  // matches ^steam://rungameid/\d+$.
-  it('Test 2 (action flow): launch invoke for a numeric appId emits a validated steam://rungameid/<id> openExternal frame', async () => {
+  /** Answers each `steamlaunch_play` rustInvoke frame with `reply` (the Rust Play, 90.2-24); returns those frames. */
+  function answerSteamPlay(
+    input: import('stream').PassThrough,
+    frames: Array<Record<string, unknown>>,
+    reply: { ok: true; result: unknown } | { ok: false; error: string }
+  ): Array<Record<string, unknown>> {
+    const calls = frames.filter(
+      (frame) =>
+        frame.kind === 'rustInvoke' && frame.channel === 'steamlaunch_play'
+    )
+    for (const call of calls)
+      input.write(`${JSON.stringify({ id: call.id, ...reply })}\n`)
+    return calls
+  }
+
+  // Test 2 (action flow): dispatching a `launch` invoke frame for a numeric-appId steam game is one Rust Play with
+  // that appId (90.2-24). Rust builds and opens the steam://rungameid/<id> URL itself (the Rust launch golden set holds
+  // it), so the sidecar emits no openExternal frame of its own, and a launched Play answers done.
+  it('Test 2 (action flow): launch invoke for a numeric appId is one Rust Play with that appId, answering done', async () => {
     const { input, frames } = boot()
     writeInvoke(input, 'launch-1', 'launch', [
       { appName: '999002', runner: 'steam' }
     ])
     await flush()
-    // The Steam dispatch leads its flight in Rust: answer the begin, let the launch run, answer the end (88.3-18).
-    answerLaunchFlights(input, frames)
-    await flush()
-    answerLaunchFlights(input, frames)
+    const calls = answerSteamPlay(input, frames, { ok: true, result: true })
     await flush()
 
-    const openExternal = frames.find((frame) => frame.kind === 'openExternal')
-    expect(openExternal).toBeDefined()
-    const url = (openExternal?.args as unknown[])[0] as string
-    expect(url).toMatch(/^steam:\/\/rungameid\/\d+$/)
-    expect(url).toBe('steam://rungameid/999002')
-
-    const response = frames.find((frame) => frame.id === 'launch-1')
-    expect(response).toMatchObject({
+    expect(calls.map((frame) => frame.args)).toEqual([[{ appId: '999002' }]])
+    expect(
+      frames.find((frame) => frame.kind === 'openExternal')
+    ).toBeUndefined()
+    expect(frames.find((frame) => frame.id === 'launch-1')).toMatchObject({
       id: 'launch-1',
       ok: true,
       result: { status: 'done' }
     })
   })
 
-  // Test 3 (guard): a non-numeric appId does NOT emit an openExternal frame
-  // (buildSteamProtocolUrl T-03-01 guard holds through the sidecar).
-  it('Test 3 (guard): launch invoke for a non-numeric appId does not emit an openExternal frame', async () => {
+  // Test 3 (guard): a non-numeric appId opens nothing (T-03-01, T-90.2-55): Rust's Play refuses it at its u32 parse,
+  // and the refusal reaches the renderer as the error status, not a rejected invoke.
+  it('Test 3 (guard): launch invoke for a non-numeric appId opens nothing and answers the error status', async () => {
     const { input, frames } = boot()
     writeInvoke(input, 'launch-2', 'launch', [
       { appName: '../../etc/passwd', runner: 'steam' }
     ])
     await flush()
-    // The Steam dispatch leads its flight in Rust: answer the begin, let the launch run, answer the end (88.3-18).
-    answerLaunchFlights(input, frames)
-    await flush()
-    answerLaunchFlights(input, frames)
+    answerSteamPlay(input, frames, {
+      ok: false,
+      error: 'steamlaunch_play: appId is not a u32'
+    })
     await flush()
 
-    const openExternal = frames.find((frame) => frame.kind === 'openExternal')
-    expect(openExternal).toBeUndefined()
-
-    const response = frames.find((frame) => frame.id === 'launch-2')
-    expect(response).toMatchObject({
+    expect(
+      frames.find((frame) => frame.kind === 'openExternal')
+    ).toBeUndefined()
+    expect(frames.find((frame) => frame.id === 'launch-2')).toMatchObject({
       id: 'launch-2',
       ok: true,
       result: { status: 'error' }

@@ -300,8 +300,12 @@ const FUNNEL_SHIM_IMPORTERS: readonly string[] = [
 ]
 
 // 88.3-18: the importers of `launchrust/flights.ts`, every one counted per file. The app runtime builds the boot's launch
-// single-flight with `createRustLaunchFlights`; the three flight shims are called only from inside that glue.
-const FLIGHTS_SHIM_IMPORTERS: readonly string[] = ['src/backend/appRuntime.ts']
+// single-flight with `createRustLaunchFlights`; begin and wait are called only from inside that glue. 90.2-24: the
+// router's bridge branch (`bridge/bridgeLaunchRoute.ts`) calls `launchFlightEnd` on the flight Rust adopted for it.
+const FLIGHTS_SHIM_IMPORTERS: readonly string[] = [
+  'src/backend/appRuntime.ts',
+  'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts'
+]
 
 // 88.3-16: the importers of `launchrust/launcher.ts`, every one counted per file. `createStoreManagers` builds the launcher, the
 // service types name its interface and the prepare adapters read its deps (88.3-17 deleted the test-facing TS funnel that extended them).
@@ -1354,7 +1358,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // adoption restart in adoptionStatus.ts, directLaunch/) die, and Play, Restart and launch-without-Steam enter the flight
   // in Rust (90.2-13, 90.2-17). `end` survives: the bridge launch branch ends the flight Rust adopted for it through this
   // shim (D-16; bridge/bridgeLaunchRoute.ts, 96), and so does the bridge launch-without-Steam arm in
-  // bridge/directLaunchBridge.ts (ruling 6, 90.2-24, 97). The later caller wins: 90.2 -> 97.
+  // bridge/directLaunchBridge.ts (ruling 6, 97), through that same one ending point (90.2-24: the arm runs inside
+  // `launchBridgeRouteInFlight`, which ends the flight once). The later caller wins: 90.2 -> 97.
   {
     name: 'launchFlightBegin',
     file: 'src/backend/launchrust/flights.ts',

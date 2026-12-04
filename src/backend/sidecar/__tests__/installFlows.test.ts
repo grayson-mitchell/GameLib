@@ -20,7 +20,7 @@
  * production conf-backed store runs.
  *
  * Mocked only at the DEEPEST boundary this plan's own module docstring names:
- *   - `storeManagers/steam/games` (the `SteamGame` class) — a factory mock
+ *   - `storeManagers/steam/router/steamRouter` (the `SteamRouterGame` class, 90.2-24) — a factory mock
  *     whose `install`/`update`/`uninstall`/`getGameInfo` are plain jest.fn()s
  *     exposed on the mocked constructor's own `__mocks` property (avoids the
  *     babel-jest-hoist "mock"-prefix TDZ hazard of referencing outer consts
@@ -161,7 +161,8 @@ jest.mock('backend/config', () => {
 // Plan 34.6-06 (REQ-34.6-04): moveInstall/importGame/getSettings added to the
 // same __mocks factory shape — the deepest boundary these two new channels
 // touch, mirroring install/update/uninstall/getGameInfo exactly.
-jest.mock('../../storeManagers/steam/games', () => {
+// 90.2-24: `LibraryManager.getGame` answers the Steam router (`SteamRouterGame`), so the router is the boundary mocked.
+jest.mock('../../storeManagers/steam/router/steamRouter', () => {
   const install = jest.fn()
   const update = jest.fn()
   const uninstall = jest.fn()
@@ -187,7 +188,7 @@ jest.mock('../../storeManagers/steam/games', () => {
     importGame,
     getSettings
   }
-  return { __esModule: true, default: ctor }
+  return { __esModule: true, SteamRouterGame: ctor }
 })
 
 // ── backend/dialog/dialog mock narrow override, real module (mirrors
@@ -236,7 +237,7 @@ let writeConfig: typeof import('backend/utils').writeConfig
 let createGlobalConfig: typeof import('backend/config').createGlobalConfig
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
-let SteamGame: typeof import('../../storeManagers/steam/games').default
+let SteamGame: typeof import('../../storeManagers/steam/router/steamRouter').SteamRouterGame
 let showDialogBoxModalAuto: typeof import('../../dialog/dialog').showDialogBoxModalAuto
 let notify: typeof import('../../dialog/dialog').notify
 let loggerModule: typeof import('../../logger')
@@ -256,7 +257,8 @@ function freshRegistry(): void {
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
   ).createTestSteamSession()
-  SteamGame = require('../../storeManagers/steam/games').default
+  SteamGame =
+    require('../../storeManagers/steam/router/steamRouter').SteamRouterGame
   ;({ showDialogBoxModalAuto, notify } = require('../../dialog/dialog'))
   loggerModule = require('../../logger')
   /* eslint-enable @typescript-eslint/no-require-imports */

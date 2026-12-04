@@ -365,10 +365,20 @@ async function handleLaunch(
     }
     // 90.2-24 (SC3): the Steam router's Play is one Rust call (the single flight, the route, the recent game) and,
     // for a bridge or bottle route, the TS bridge branch inside the flight Rust adopted.
-    const launched = await deps.managers.library.steam
-      .getGame(appName)
-      .launch(undefined as unknown as LogWriter)
-    return { status: launched ? 'done' : 'error' }
+    // 90.2-24: a Play Rust refuses (a non-numeric appId fails its u32 parse, T-90.2-55) or a lost rustInvoke rejects;
+    // the renderer still gets the error status every other runner's failed launch answers, never a rejected invoke.
+    try {
+      const launched = await deps.managers.library.steam
+        .getGame(appName)
+        .launch(undefined as unknown as LogWriter)
+      return { status: launched ? 'done' : 'error' }
+    } catch (err) {
+      logWarning(
+        [`launch failed runner=${runner} appName=${appName}:`, err],
+        RunnerToLogPrefixMap[runner]
+      )
+      return { status: 'error' }
+    }
   }
 
   // Every other runner delegates to launchEventCallback — see the import

@@ -182,7 +182,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: LIBRARY_SHIMS,
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_INSTALL_CLEAR',
-    usedBy: ['src/backend/storeManagers/steam/games.ts'],
+    usedBy: [
+      'src/backend/storeManagers/steam/games.ts',
+      'src/backend/storeManagers/steam/router/steamRouter.ts'
+    ],
     // 90.2-14 (ruling 4, D-07): 90.2 -> 98. games.ts dies in 90.2, but the router's non-routed forceUninstall member calls
     // it (90.2-24, "steamlibInstallClear and its log"), and ruling 4 schedules those members for 98.
     deletedBy: 98

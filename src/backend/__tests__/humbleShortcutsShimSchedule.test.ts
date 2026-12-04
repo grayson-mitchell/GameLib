@@ -146,7 +146,9 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/sideload/library.ts',
-  'src/backend/storeManagers/steam/games.ts'
+  'src/backend/storeManagers/steam/games.ts',
+  // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
+  'src/backend/storeManagers/steam/router/steamRouter.ts'
 ]
 
 export const SCHEDULE: readonly ScheduleRow[] = [

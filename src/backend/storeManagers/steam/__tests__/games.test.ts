@@ -11401,6 +11401,16 @@ describe('promptI386Recovery() — MAC32-03 i386 recovery (CONTEXT D-6)', () => 
     const installBottleNative = trackSpy(
       depotTerminalSpy('bottle')
     ).mockResolvedValue({ status: 'done' } as any)
+    // 90.2-24: the recovery's install() is the Steam router's, whose route is Rust's install_route; it answers the
+    // bottle route for this confirmed-32-bit title with the bottle pinned, and the TS bottle half runs it.
+    const steamlaunchInstall = trackSpy(
+      jest.spyOn(launchShims, 'steamlaunchInstall')
+    ).mockResolvedValue({
+      route: 'bottle',
+      forceWindowsViaBottle: false,
+      notice: null,
+      nativeOrphan: false
+    })
 
     await macArch.promptI386Recovery(steamTestDeps, APP_ID)
 
@@ -11413,9 +11423,15 @@ describe('promptI386Recovery() — MAC32-03 i386 recovery (CONTEXT D-6)', () => 
     expect(library.has(APP_ID)).toBe(true)
     expect(library.get(APP_ID)?.is_installed).toBe(false)
     // install(): routes through the bottle (mac_arch:'32' → isBottleEligible())
+    expect(steamlaunchInstall).toHaveBeenCalledWith(
+      steamTestDeps,
+      APP_ID,
+      expect.anything()
+    )
     expect(shellOpenExternal).not.toHaveBeenCalled()
     expect(installBottleNative).toHaveBeenCalledTimes(1)
     installBottleNative.mockRestore()
+    steamlaunchInstall.mockRestore()
   })
 
   it('cancelled dialog — neither forceUninstall() nor install() is invoked, mac_arch 32 stays cached', async () => {

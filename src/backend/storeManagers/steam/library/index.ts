@@ -8,8 +8,8 @@ import {
 } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import SteamGame from '../games'
 import { SteamRouterGame } from '../router/steamRouter'
+import { findSteamGameInfo } from '../router/memberReads'
 import { steamlibReconcile } from '../mirror/libraryShims'
 import { refreshThroughRust } from '../session/refreshShim'
 import { refreshInstallState, verifyFlippedNative } from './installReconcile'
@@ -77,19 +77,16 @@ export default class SteamLibraryManager implements LibraryManager {
   }
 
   /**
-   * Returns the GameInfo for a given appName.  Delegates to SteamGame so that
-   * the lazy metadata fetch (artwork, description, genres — LIB-04) is
-   * triggered regardless of whether callers use the library manager or the
-   * per-game entry point. The library is the read-only mirror of Rust's owner (D-01),
-   * hydrated at boot; an app it does not hold is a miss.
+   * Returns the GameInfo for a given appName: the library mirror read `getGame(appName).findGameInfo()` makes, so the
+   * lazy metadata enrichment (artwork, description, genres — LIB-04, in Rust since 90.2) fires whether callers use the
+   * library manager or the per-game entry point. The library is the read-only mirror of Rust's owner (D-01), hydrated
+   * at boot; an app it does not hold is a miss.
    */
   getGameInfo(
     appName: string,
     _forceReload?: boolean
   ): SteamGameInfo | undefined {
-    // Delegate to SteamGame — reads shared library Map and fires lazy fetch
-    // (fetchMetadataIfNeeded) when art_cover is empty (plan 02-03)
-    const fromGame = new SteamGame(appName, this.deps).findGameInfo()
+    const fromGame = findSteamGameInfo(this.deps, appName)
     return fromGame?.app_name ? fromGame : undefined
   }
 

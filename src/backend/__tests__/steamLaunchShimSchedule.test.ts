@@ -4,7 +4,9 @@
  * and bottle code inside them does not port in 90.2: it moves, unchanged (H6, the 62-06 precedent), into bridge files the
  * bridge phases delete (96 launch and bottle lifecycle, 97 DRM mode, overlay and known fixes). This test schedules those
  * relocations, and (from 90.2-19, -21, -23 and -24) the router and the launch shims, so a moved piece cannot sit in a
- * bridge file unscheduled and cannot outlive its row.
+ * bridge file unscheduled and cannot outlive its row. 90.2-24 adds the D-04 source gate on the router itself: what it
+ * may import, the constructs it may not hold, at most one Rust call per member, and a scheduled row for each bridge or
+ * bottle branch it calls.
  *
  * It is `steamServicesShimSchedule.test.ts`'s relocated-row shape (90-19): each row names the export, the file it lives
  * in now, the file it moved out of (`from`), why it survives, the non-test files that name it (`usedBy`, exactly), and
@@ -34,7 +36,7 @@ import {
   writeFileSync
 } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { join, posix } from 'path'
 import * as ts from 'typescript'
 
 /** Non-test .ts/.tsx files under src and meta, measured 1,300+ at 90.2-16; the floor sits well under that. Never lower it. */
@@ -50,16 +52,17 @@ interface ScheduleRow {
    * `relocated`: a value (function or const) moved unchanged out of a file 90.2 deletes. `type`: an exported interface or
    * type alias (90.2-21's `SteamGameHandle`), checked against the file's type exports rather than its values.
    * `rust-shim` (90.2-23, D-23): one steamlaunch shim, exactly one `requestRustInvoke` on its row `channel` and one
-   * strict parse, returned. `reply`: the strict parser a shim answers through.
+   * strict parse, returned. `reply`: the strict parser a shim answers through. `router` (90.2-24): the Steam `Game`
+   * class itself, new code held to D-04 by the source gate below.
    */
-  shape: 'relocated' | 'type' | 'rust-shim' | 'reply'
+  shape: 'relocated' | 'type' | 'rust-shim' | 'reply' | 'router'
   /** The exported name. */
   name: string
   /** Repo-relative file holding it now. */
   file: string
   /**
    * A relocated or type row: the repo-relative file 90.2 deletes that it moved out of (a `type` row: the file whose
-   * class it narrows). A shim or reply row is new code and has none.
+   * class it narrows). A shim, reply or router row is new code and has none.
    */
   from?: string
   /** A rust-shim row: the `RUST_STEAMLAUNCH_*` constant its one call sends. */
@@ -123,6 +126,8 @@ const OVERLAY_USERS = {
  * whose class implements it until the router class (90.2-24) does.
  */
 const MEMBER_READS = `${STEAM_DIR}/router/memberReads.ts`
+/** The Steam `Game` (90.2-24, D-04): `LibraryManager.getGame` answers it. */
+const ROUTER = `${STEAM_DIR}/router/steamRouter.ts`
 
 /** The files that name each member read (90.2-23). */
 const MEMBER_READ_USERS = {
@@ -134,16 +139,20 @@ const MEMBER_READ_USERS = {
     `${STEAM_DIR}/gameLaunch.ts`,
     `${STEAM_DIR}/games.ts`,
     `${STEAM_DIR}/installRouteShell.ts`,
+    ROUTER,
     `${STEAM_DIR}/uninstallRouteShell.ts`
   ],
-  isNativeFromMirror: [`${STEAM_DIR}/games.ts`],
+  isNativeFromMirror: [`${STEAM_DIR}/games.ts`, ROUTER],
   // gameEligibility.ts: ensurePlatformsCaptured, the recorded TS capture twin, passes its own TS fetch as the trigger.
+  // library/index.ts: LibraryManager.getGameInfo, the same mirror read (90.2-24, no SteamGame built for it).
   findSteamGameInfo: [
     `${STEAM_DIR}/gameEligibility.ts`,
-    `${STEAM_DIR}/games.ts`
+    `${STEAM_DIR}/games.ts`,
+    `${STEAM_DIR}/library/index.ts`,
+    ROUTER
   ],
-  steamExtraInfo: [`${STEAM_DIR}/games.ts`],
-  isSteamGameAvailable: [`${STEAM_DIR}/games.ts`]
+  steamExtraInfo: [`${STEAM_DIR}/games.ts`, ROUTER],
+  isSteamGameAvailable: [`${STEAM_DIR}/games.ts`, ROUTER]
 } satisfies Record<string, readonly string[]>
 
 const HANDLE_USERS = [
@@ -162,8 +171,10 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
-  // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair.
+  // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair, and (90.2-24) the
+  // probes the bridge arm of the verdict reads over Rust's handed input.
   `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
+  `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
   `${STEAM_DIR}/gameBridgeLaunch.ts`,
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
@@ -177,6 +188,8 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
   `${STEAM_DIR}/playHere.ts`,
+  // 90.2-24: the router class implements it.
+  ROUTER,
   `${STEAM_DIR}/uninstallBottle.ts`,
   `${STEAM_DIR}/uninstallBridge.ts`,
   `${STEAM_DIR}/updateBridge.ts`,
@@ -212,7 +225,8 @@ const BRIDGE_FILES_FLOOR = 50
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
- * carries the plan that wires its first caller (the router, 90.2-24); the rest name their callers.
+ * carries the plan that wires its first caller; the rest name their callers (90.2-24: the router, and the bridge
+ * branch's fallback through Play inside the adopted flight).
  */
 const SHIM_ROWS: readonly ScheduleRow[] = (
   [
@@ -220,49 +234,56 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       name: 'steamlaunchPlay',
       channel: 'RUST_STEAMLAUNCH_PLAY',
       why: "one press of Play (dispatchSteamLaunch): the launch's boolean, or the flight handed to the TS bridge branch",
-      wiredIn: '90.2-24'
+      // bridgeLaunchRoute.ts names its answer type; directLaunchBridge.ts falls back to the Steam launch inside the
+      // adopted flight (its flightId) when the without-Steam arm does not apply or meets late Steam DRM.
+      usedBy: [
+        `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+        `${BRIDGE_DIR}/directLaunchBridge.ts`,
+        ROUTER
+      ]
     },
     {
       name: 'steamlaunchLaunchWithoutSteamOnce',
       channel: 'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
       why: 'the refused-restart notice\'s one-shot "Launch without Steam" (dispatchSteamLaunchWithoutSteamOnce)',
-      wiredIn: '90.2-24'
+      usedBy: [ROUTER]
     },
     {
       name: 'steamlaunchStop',
       channel: 'RUST_STEAMLAUNCH_STOP',
       why: "the non-bridge halves of SteamGame.stop(), before and after the bridge's own stop",
-      wiredIn: '90.2-24'
+      usedBy: [ROUTER]
     },
     {
       name: 'steamlaunchInstall',
       channel: 'RUST_STEAMLAUNCH_INSTALL',
       why: "SteamGame.install()'s route: the install's result, or the bridge or bottle route the TS half runs",
-      wiredIn: '90.2-24'
+      usedBy: [ROUTER]
     },
     {
       name: 'steamlaunchUninstall',
       channel: 'RUST_STEAMLAUNCH_UNINSTALL',
       why: "SteamGame.uninstall()'s route over the TS-only removal facts: the result, or the bridge or bottle removal",
-      wiredIn: '90.2-24'
+      usedBy: [ROUTER]
     },
     {
       name: 'steamlaunchUpdate',
       channel: 'RUST_STEAMLAUNCH_UPDATE',
       why: "SteamGame.update()'s route: the update's result, or the bridge update the TS runs",
-      wiredIn: '90.2-24'
+      usedBy: [ROUTER]
     },
     {
       name: 'steamlaunchRoute',
       channel: 'RUST_STEAMLAUNCH_ROUTE',
       why: 'the route reads the router branches on (launch, install, uninstall, the bridge-install reads, bridge-route, bottle-eligible, is-native)',
-      wiredIn: '90.2-24'
+      // The router branches on the answers instead; installFormIpc's reads are its first caller (90.2-25).
+      wiredIn: '90.2-25'
     },
     {
       name: 'steamlaunchDirectLaunchVerdict',
       channel: 'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
       why: 'whether a Mac-native copy can launch without Steam, or the bridge input for the TS bridge arm',
-      wiredIn: '90.2-24'
+      usedBy: [ROUTER]
     },
     {
       name: 'steamlaunchEnrich',
@@ -473,7 +494,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
     from: `${STEAM_DIR}/games.ts`,
     why: "the bridge-launched game's per-game bottle stop, helper and bottle process monitor, then a pending bottle or bridge launch monitor",
-    usedBy: [`${STEAM_DIR}/games.ts`],
+    // 90.2-24: the router's stop, between Rust's before-bridge and after-bridge phases.
+    usedBy: [`${STEAM_DIR}/games.ts`, ROUTER],
     deletedBy: 96
   },
   // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The
@@ -485,7 +507,18 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
     from: `${STEAM_DIR}/installRouteShell.ts`,
     why: 'the bridge and bottle install after the route answer (the CrossOver probe, removeDemotedNativeOrphan, the route notice, installBridgeGame, the bottle setup request, the bottled depot install and the forced mark), one function the router install member calls with the Rust answer',
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    // 90.2-24: the router's install, on Rust's bridge or bottle answer.
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`, ROUTER],
+    deletedBy: 96
+  },
+  // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
+  {
+    shape: 'relocated',
+    name: 'settleInstallAnswer',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    from: `${STEAM_DIR}/installRouteShell.ts`,
+    why: "the router install member's finished-answer arm: removeDemotedNativeOrphan when Rust flags nativeOrphan, then the result; the orphan removal is the bottle's (96)",
+    usedBy: [ROUTER],
     deletedBy: 96
   },
   // 90.2-19: the TS route answer the install shell hands installBottleOrBridge (the bridge verdict, the WR-08 keep-bottled
@@ -521,7 +554,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/uninstallRouteShell.ts`,
     why: 'the removal facts only the TS holds, which steaminstallUninstallNative takes beside the appId and mode: the native poll roots, isBridgeAuthoritativeForInstallState, collectKnownInstalls with titles and protectedRootsFor',
     // 90.2-23: steamlaunchUninstall takes its facts (a type import).
-    usedBy: [LAUNCH_SHIMS, `${STEAM_DIR}/uninstallRouteShell.ts`],
+    // 90.2-24: the router's uninstall gathers them for steamlaunchUninstall.
+    usedBy: [LAUNCH_SHIMS, ROUTER, `${STEAM_DIR}/uninstallRouteShell.ts`],
     deletedBy: 95
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
@@ -605,7 +639,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
     from: `${STEAM_DIR}/games.ts`,
     why: "getSettings' bottle arm: the bottle's GameSettings with the title's engine and overlay overrides merged",
-    usedBy: [`${STEAM_DIR}/games.ts`],
+    usedBy: [`${STEAM_DIR}/games.ts`, ROUTER],
     deletedBy: 96
   },
   {
@@ -616,6 +650,60 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "update's bridge arm: the opt-in DLC, unattended or user bridge update, or undefined when no bridge bottle holds it",
     usedBy: [`${STEAM_DIR}/games.ts`],
     deletedBy: 95
+  },
+  // 90.2-24: the same three bridge update runs, read from Rust's `bridge` update answer (the router's update member).
+  {
+    shape: 'relocated',
+    name: 'updateBridgeAnswer',
+    file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
+    from: `${STEAM_DIR}/games.ts`,
+    why: "the router update member's bridge arm: the opt-in DLC run with Rust's ids, the unattended run with its attempt noted first (CR-02), or the user run",
+    usedBy: [ROUTER],
+    deletedBy: 95
+  },
+  // 90.2-24 (D-16): the TS bridge branch of a Play or one-shot, inside the flight Rust adopted for it. It ends that flight
+  // once for both arms, so it lives until the later of them: the without-Steam arm (97).
+  {
+    shape: 'relocated',
+    name: 'launchBridgeRouteInFlight',
+    file: `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+    from: `${STEAM_DIR}/launchDispatch.ts`,
+    why: 'the handed route run inside the adopted flight (live monitor, the bridge launch, CrossOver-required, bottled Steam, or the without-Steam arm), the recent game on a launch, and the one flight end in a finally (T-90.2-54)',
+    usedBy: [ROUTER],
+    deletedBy: 97
+  },
+  // Ruling 6 (90.2-24): the bridge arm of Launch without Steam, moved out of directLaunch/launchWithoutSteam.ts, and the
+  // bridge arm of the verdict over the input Rust hands back. The bridge DRM slice ports them (97).
+  {
+    shape: 'relocated',
+    name: 'launchBridgeWithoutSteam',
+    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
+    from: `${STEAM_DIR}/directLaunch/launchWithoutSteam.ts`,
+    why: "the bridge launch without Steam over Rust's handed input: the verdict, the bridge launch with its args, and the fall back through steamlaunchPlay with the adopted flightId (verdict not applying, late Steam DRM); a one-shot never falls back (T-81-24)",
+    usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'bridgeDirectLaunchVerdict',
+    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
+    from: `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
+    why: "the router getDirectLaunchVerdict member's bridge arm: the verdict over the bridge input Rust handed back",
+    usedBy: [ROUTER],
+    deletedBy: 97
+  },
+  // 90.2-24 (SC3, D-04): the Steam Game itself. LibraryManager.getGame answers it; it goes with getGame (98). The D-04
+  // source gate below holds it thin.
+  {
+    shape: 'router',
+    name: 'SteamRouterGame',
+    file: ROUTER,
+    why: 'the Steam Game: one Rust shim call and one branch per routed member, one call per other member',
+    usedBy: [
+      `${STEAM_DIR}/library/index.ts`,
+      `${STEAM_DIR}/library/macArch.ts`
+    ],
+    deletedBy: 98
   },
   // D-23 (90.2-23): the strict parsers the shims answer through, deleted with them (98).
   ...REPLY_ROWS
@@ -890,6 +978,285 @@ function gamesImportProblems(files: readonly StrippedFile[]): string[] {
     .map((path) => `${path} imports games.ts; take a SteamGameHandle instead`)
 }
 
+/**
+ * D-04 (90.2-24): the modules the router may take a value from. The Rust shims and the member reads, the removal facts,
+ * the TS auto-update marker, the maintenance calls, the logger and the cross-store shortcut util; plus any bridge or
+ * bottle module (every file under `bridge/` and `BRIDGE_AND_BOTTLE_MODULES`), each of whose values is a branch row in
+ * `ROUTER_BRANCHES`. A type-only import may come from anywhere.
+ */
+const ROUTER_VALUE_MODULES: readonly string[] = [
+  'backend/logger',
+  'backend/humbleshortcuts/shortcuts',
+  `${STEAM_DIR}/autoUpdateAttempts`,
+  `${STEAM_DIR}/gameMaintenance`,
+  `${STEAM_DIR}/mirror/libraryShims`,
+  `${STEAM_DIR}/router/memberReads`,
+  `${STEAM_DIR}/router/uninstallFacts`,
+  `${SESSION_DIR}/launchShims`
+]
+
+/** The Rust shim modules: a call to a value imported from one is a Rust call (at most one per member, `stop` two). */
+const ROUTER_RUST_MODULES: readonly string[] = [
+  `${STEAM_DIR}/mirror/libraryShims`,
+  `${SESSION_DIR}/launchShims`
+]
+
+/** The one member that makes two Rust calls: Rust's before-bridge and after-bridge stop phases around the bridge's stop. */
+const ROUTER_TWO_RUST_CALLS: ReadonlySet<string> = new Set(['stop'])
+
+interface RouterBranch {
+  /** The bridge or bottle export the router calls. */
+  name: string
+  /** Its repo-relative file. */
+  file: string
+  /** The bridge phase that ports it away (95 install/update/verify, 96 launch and bottle lifecycle, 97 DRM/overlay). */
+  deletedBy: 95 | 96 | 97
+}
+
+/**
+ * Each bridge or bottle branch the router calls, with the phase that ports it (D-04: every bridge branch is a scheduled
+ * row). A branch that is also a row of this schedule must carry the same `deletedBy`; the rest are rows of
+ * `steamServicesShimSchedule.test.ts` (the uninstall halves) or scheduled with their file (`gameInstallBridge.ts`, 95).
+ */
+const ROUTER_BRANCHES: readonly RouterBranch[] = [
+  {
+    name: 'getBottleGameSettings',
+    file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
+    deletedBy: 96
+  },
+  {
+    name: 'launchBridgeRouteInFlight',
+    file: `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+    deletedBy: 97
+  },
+  {
+    name: 'bridgeDirectLaunchVerdict',
+    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
+    deletedBy: 97
+  },
+  {
+    name: 'stopBridgeSession',
+    file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
+    deletedBy: 96
+  },
+  {
+    name: 'updateBridgeAnswer',
+    file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
+    deletedBy: 95
+  },
+  {
+    name: 'installBottleOrBridge',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    deletedBy: 96
+  },
+  {
+    name: 'settleInstallAnswer',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    deletedBy: 96
+  },
+  {
+    name: 'uninstallBridgeGame',
+    file: `${STEAM_DIR}/uninstallBridge.ts`,
+    deletedBy: 95
+  },
+  {
+    name: 'requestBottleSetupForUninstall',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    deletedBy: 96
+  },
+  {
+    name: 'uninstallBottleGameDirectly',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    deletedBy: 96
+  },
+  {
+    name: 'ensureBuiltInEngineForInstall',
+    file: `${STEAM_DIR}/gameInstallBridge.ts`,
+    deletedBy: 95
+  }
+]
+
+interface RouterImport {
+  /** The imported module, repo-relative without extension (a relative specifier resolved; a bare one as written). */
+  module: string
+  /** The value names it imports (a type-only import or element contributes none). */
+  values: string[]
+}
+
+/** The router's imports, resolved against its own path. */
+function routerImports(file: string, sf: ts.SourceFile): RouterImport[] {
+  const out: RouterImport[] = []
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier))
+      continue
+    const spec = st.moduleSpecifier.text
+    const module = spec.startsWith('.')
+      ? posix.join(posix.dirname(file), spec)
+      : spec
+    const clause = st.importClause
+    const values: string[] = []
+    if (clause && !clause.isTypeOnly) {
+      if (clause.name) values.push(clause.name.text)
+      const bindings = clause.namedBindings
+      if (bindings && ts.isNamespaceImport(bindings))
+        values.push(bindings.name.text)
+      if (bindings && ts.isNamedImports(bindings))
+        for (const el of bindings.elements)
+          if (!el.isTypeOnly) values.push(el.name.text)
+    }
+    out.push({ module, values })
+  }
+  return out
+}
+
+/** A bridge or bottle module: a file under `bridge/` or one of `BRIDGE_AND_BOTTLE_MODULES`, extension-free. */
+const isBridgeOrBottleModule = (module: string): boolean =>
+  module.startsWith(`${BRIDGE_DIR}/`) ||
+  BRIDGE_AND_BOTTLE_MODULES.some((m) => m.replace(/\.ts$/, '') === module)
+
+/** The banned constructs under `node` (D-04: no orchestration), each named by its kind. */
+function bannedConstructs(node: ts.Node): string[] {
+  const found: string[] = []
+  const visit = (n: ts.Node): void => {
+    if (
+      ts.isForStatement(n) ||
+      ts.isForOfStatement(n) ||
+      ts.isForInStatement(n) ||
+      ts.isWhileStatement(n) ||
+      ts.isDoStatement(n)
+    )
+      found.push('a loop')
+    if (ts.isTryStatement(n)) found.push('a try')
+    if (
+      ts.isNewExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      (n.expression.text === 'Map' || n.expression.text === 'Set')
+    )
+      found.push(`new ${n.expression.text}`)
+    ts.forEachChild(n, visit)
+  }
+  visit(node)
+  return found
+}
+
+/** The class members of `sf`'s classes with a body, named: methods, accessors and arrow-valued properties. */
+function routerMembers(sf: ts.SourceFile): { name: string; body: ts.Node }[] {
+  const members: { name: string; body: ts.Node }[] = []
+  for (const st of sf.statements) {
+    if (!ts.isClassDeclaration(st)) continue
+    for (const m of st.members) {
+      const name =
+        m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))
+          ? m.name.text
+          : ts.isConstructorDeclaration(m)
+            ? 'constructor'
+            : '?'
+      if (
+        (ts.isMethodDeclaration(m) ||
+          ts.isConstructorDeclaration(m) ||
+          ts.isGetAccessorDeclaration(m)) &&
+        m.body
+      )
+        members.push({ name, body: m.body })
+      if (ts.isPropertyDeclaration(m) && m.initializer)
+        members.push({ name, body: m.initializer })
+    }
+  }
+  return members
+}
+
+/**
+ * Why the router is not D-04's thin shape: an import from a module it may not take a value from, a banned construct (a
+ * loop, a `try`, `new Map`/`new Set`) anywhere, a module-level `let`/`var`, or a member with more than one Rust call
+ * (`stop`: two). Each problem names the member or the import.
+ */
+function routerGateProblems(file: string, source: string): string[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const problems: string[] = []
+  const imports = routerImports(file, sf)
+  for (const imp of imports) {
+    if (imp.values.length === 0) continue
+    if (
+      !ROUTER_VALUE_MODULES.includes(imp.module) &&
+      !isBridgeOrBottleModule(imp.module)
+    )
+      problems.push(
+        `import ${imp.values.join(', ')} from ${imp.module}: not a shim, member read, bridge or bottle module, or allowed util`
+      )
+  }
+  for (const st of sf.statements) {
+    if (
+      ts.isVariableStatement(st) &&
+      (ts.getCombinedNodeFlags(st.declarationList) & ts.NodeFlags.Const) === 0
+    )
+      problems.push('module level: a let or var')
+    if (!ts.isClassDeclaration(st) && !ts.isImportDeclaration(st))
+      for (const what of bannedConstructs(st))
+        problems.push(`module level: ${what}`)
+  }
+  const rustNames = new Set(
+    imports
+      .filter((i) => ROUTER_RUST_MODULES.includes(i.module))
+      .flatMap((i) => i.values)
+  )
+  for (const member of routerMembers(sf)) {
+    for (const what of bannedConstructs(member.body))
+      problems.push(`${member.name}: ${what}`)
+    const rustCalls = callsUnder(member.body).filter((c) =>
+      rustNames.has(calleeName(c) ?? '')
+    ).length
+    const limit = ROUTER_TWO_RUST_CALLS.has(member.name) ? 2 : 1
+    if (rustCalls > limit)
+      problems.push(
+        `${member.name}: ${String(rustCalls)} Rust calls, more than ${String(limit)}`
+      )
+  }
+  return problems
+}
+
+/**
+ * Both directions between the router's bridge and bottle value imports and `ROUTER_BRANCHES` (by file and name), and
+ * each branch that is a row of `schedule` carries that row's `deletedBy`.
+ */
+function routerBranchProblems(
+  file: string,
+  source: string,
+  branches: readonly RouterBranch[],
+  schedule: readonly ScheduleRow[]
+): string[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const called = routerImports(file, sf)
+    // gameMaintenance.ts is listed among the bridge and bottle modules for the games.ts gate, but the router takes it as
+    // an allowed module (the maintenance calls: move, verify, save sync), not as a bridge branch.
+    .filter(
+      (i) =>
+        isBridgeOrBottleModule(i.module) &&
+        !ROUTER_VALUE_MODULES.includes(i.module)
+    )
+    .flatMap((i) => i.values.map((v) => `${i.module}.ts#${v}`))
+  const listed = branches.map((b) => key(b.file, b.name))
+  const problems = [
+    ...called
+      .filter((k) => !listed.includes(k))
+      .map(
+        (k) => `${k}: a bridge or bottle branch with no ROUTER_BRANCHES row`
+      ),
+    ...listed
+      .filter((k) => !called.includes(k))
+      .map((k) => `${k}: a ROUTER_BRANCHES row the router does not call`)
+  ]
+  for (const b of branches) {
+    const row = schedule.find((r) => r.file === b.file && r.name === b.name)
+    if (row && row.deletedBy !== b.deletedBy)
+      problems.push(
+        `${key(b.file, b.name)}: branch deletedBy ${String(b.deletedBy)} but its schedule row says ${String(row.deletedBy)}`
+      )
+  }
+  return problems.sort()
+}
+
+const ROUTER_SOURCE = readFileSync(join(REPO_ROOT, ROUTER), 'utf8')
+
 const planted = (path: string, code: string): StrippedFile => ({
   path,
   raw: code,
@@ -993,6 +1360,37 @@ describe('steamLaunchShimSchedule', () => {
 
   it('no bridge or bottle module imports games.ts', () => {
     expect(gamesImportProblems(allWalk.files)).toEqual([])
+  })
+
+  // D-04 (90.2-24, T-90.2-56): the router stays a router, and each bridge branch it calls is scheduled.
+  it('the router imports only shims, member reads, bridge and bottle modules and the allowed utils, holds no loop, try, new Map/Set or module-level let, and makes at most one Rust call per member (stop: two)', () => {
+    expect(routerGateProblems(ROUTER, ROUTER_SOURCE)).toEqual([])
+  })
+
+  it('anti-vacuity: the router gate read the router class and its routed members', () => {
+    const sf = ts.createSourceFile(
+      ROUTER,
+      ROUTER_SOURCE,
+      ts.ScriptTarget.Latest,
+      true
+    )
+    const names = routerMembers(sf).map((m) => m.name)
+    for (const member of [
+      'launch',
+      'launchWithoutSteam',
+      'install',
+      'update',
+      'uninstall',
+      'stop',
+      'getDirectLaunchVerdict'
+    ])
+      expect(names).toContain(member)
+  })
+
+  it('every bridge or bottle branch the router calls is a ROUTER_BRANCHES row in 95..97, matching its schedule row', () => {
+    expect(
+      routerBranchProblems(ROUTER, ROUTER_SOURCE, ROUTER_BRANCHES, SCHEDULE)
+    ).toEqual([])
   })
 })
 
@@ -1210,6 +1608,115 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
     expect(launchCallProblems([], [shim]).orphaned).toEqual([
       `${LAUNCH_SHIMS}#steamlaunchX -> RUST_STEAMLAUNCH_X`
     ])
+  })
+
+  describe('the D-04 router gate', () => {
+    const header = [
+      "import { steamlaunchStop, steamlaunchInstall } from '../session/launchShims'",
+      "import { stopBridgeSession } from '../bridge/bridgeStopProbe'",
+      "import type { InstallArgs } from 'common/types'"
+    ].join('\n')
+    const routerOf = (body: string, preamble = ''): string =>
+      `${header}\n${preamble}\nexport class R {\n${body}\n}\n`
+    const clean = routerOf(
+      [
+        '  async install(args: InstallArgs) { const a = await steamlaunchInstall(this.deps, this.appId, args); return a }',
+        "  async stop() { const b = await steamlaunchStop(this.deps, this.appId, 'before-bridge'); if (b.stopped !== null) return",
+        '    if (await stopBridgeSession(this)) return',
+        "    await steamlaunchStop(this.deps, this.appId, 'after-bridge') }"
+      ].join('\n')
+    )
+
+    it('a thin router passes, with two Rust calls in stop', () => {
+      expect(routerGateProblems(ROUTER, clean)).toEqual([])
+    })
+
+    // The mutation check the plan names: a planted try in a member is flagged, by member.
+    it('a planted try is flagged, naming its member', () => {
+      const planted = clean.replace(
+        'const a = await steamlaunchInstall(this.deps, this.appId, args); return a',
+        'try { return await steamlaunchInstall(this.deps, this.appId, args) } catch { return null }'
+      )
+      expect(planted).not.toBe(clean)
+      expect(routerGateProblems(ROUTER, planted)).toEqual(['install: a try'])
+    })
+
+    it('a loop, new Map, new Set and a module-level let are each flagged', () => {
+      expect(
+        routerGateProblems(
+          ROUTER,
+          routerOf(
+            '  update() { for (const x of [1]) void x; return new Set([new Map()]) }',
+            'let cache = 0'
+          )
+        )
+      ).toEqual([
+        'module level: a let or var',
+        'update: a loop',
+        'update: new Set',
+        'update: new Map'
+      ])
+    })
+
+    it('a second Rust call outside stop is flagged; a value from a disallowed module is flagged; a type import is not', () => {
+      expect(
+        routerGateProblems(
+          ROUTER,
+          routerOf(
+            '  async install(args: InstallArgs) { await steamlaunchInstall(this.deps, this.appId, args); return steamlaunchInstall(this.deps, this.appId, args) }'
+          )
+        )
+      ).toEqual(['install: 2 Rust calls, more than 1'])
+      expect(
+        routerGateProblems(
+          ROUTER,
+          routerOf(
+            '',
+            "import SteamGame from '../games'\nimport type { Game } from 'common/types/game_manager'"
+          )
+        )
+      ).toEqual([
+        `import SteamGame from ${STEAM_DIR}/games: not a shim, member read, bridge or bottle module, or allowed util`
+      ])
+    })
+
+    it('a bridge branch with no ROUTER_BRANCHES row, a row the router does not call, and a deletedBy off its schedule row are each named', () => {
+      const branch: RouterBranch = {
+        name: 'stopBridgeSession',
+        file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
+        deletedBy: 96
+      }
+      expect(routerBranchProblems(ROUTER, clean, [branch], [])).toEqual([])
+      expect(routerBranchProblems(ROUTER, clean, [], [])).toEqual([
+        `${BRIDGE_DIR}/bridgeStopProbe.ts#stopBridgeSession: a bridge or bottle branch with no ROUTER_BRANCHES row`
+      ])
+      expect(
+        routerBranchProblems(
+          ROUTER,
+          clean,
+          [branch, { ...branch, name: 'gone' }],
+          []
+        )
+      ).toEqual([
+        `${BRIDGE_DIR}/bridgeStopProbe.ts#gone: a ROUTER_BRANCHES row the router does not call`
+      ])
+      expect(
+        routerBranchProblems(
+          ROUTER,
+          clean,
+          [branch],
+          [
+            row({
+              name: 'stopBridgeSession',
+              file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
+              deletedBy: 97
+            })
+          ]
+        )
+      ).toEqual([
+        `${BRIDGE_DIR}/bridgeStopProbe.ts#stopBridgeSession: branch deletedBy 96 but its schedule row says 97`
+      ])
+    })
   })
 
   it('deletedBy accepts 90..99 and declared phases, and refuses the rest', () => {
