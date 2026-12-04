@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 7/29 plans executed in 13 waves
+**Plans:** 8/29 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1407,7 +1407,7 @@ Plans:
 - [x] 90.2-07-PLAN.md — W2: steamlib `bridge_running` set and its TS write sites (ruling 5)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 90.2-08-PLAN.md — W3: generated `shim_tables.rs` with a parity test (ruling 3)
+- [x] 90.2-08-PLAN.md — W3: generated `shim_tables.rs` with a parity test (ruling 3)
 - [ ] 90.2-09-PLAN.md — W3: Rust metadata enrichment
 - [ ] 90.2-11-PLAN.md — W3: process scan, stamped stop and the native stop cascade
 - [ ] 90.2-12-PLAN.md — W3: Mach-O probe and the Mac-native direct launch
