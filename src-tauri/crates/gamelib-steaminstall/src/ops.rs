@@ -552,8 +552,7 @@ fn route(
         }
         "steaminstall_read_acf_installdir" => {
             let a: AcfArgs = decode(op, args)?;
-            let dir = a.steamapps_dir(op)?;
-            Ok(location::read_acf_installdir(dir, &a.app_id).map_or(Value::Null, Value::String))
+            acf_installdir_reply(op, &a)
         }
         "steaminstall_read_acf_installed_depots" => {
             let a: AcfArgs = decode(op, args)?;
@@ -668,10 +667,59 @@ pub fn cancel_all_tracked() -> usize {
     cancel_tracked_where(|_| true)
 }
 
+/// `steaminstall_read_acf_installdir`'s reply. A non-numeric app id answers `null` before any path is
+/// built, as `read_acf_installed_depots` already does: the id goes into `appmanifest_<id>.acf`, so an
+/// unchecked one could name a file outside `steamapps_dir` (90.1 SECURITY TF-19-2).
+fn acf_installdir_reply(op: &str, a: &AcfArgs) -> Result<Value, String> {
+    let dir = a.steamapps_dir(op)?;
+    if !crate::select::js::is_digits(&a.app_id) {
+        return Ok(Value::Null);
+    }
+    Ok(location::read_acf_installdir(dir, &a.app_id).map_or(Value::Null, Value::String))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_acf_installdir_read_answers_null_for_a_non_numeric_app_id() {
+        let root = std::env::temp_dir().join(format!("gl-acf-installdir-{}", std::process::id()));
+        let steamapps = root.join("steamapps");
+        std::fs::create_dir_all(&steamapps).expect("mkdir");
+        // A planted manifest outside steamapps that a traversing id would otherwise reach.
+        std::fs::write(
+            root.join("x.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\"1\"\n\t\"installdir\"\t\"Escaped\"\n}\n",
+        )
+        .expect("write");
+        std::fs::write(
+            steamapps.join("appmanifest_70.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\"70\"\n\t\"installdir\"\t\"Half-Life\"\n}\n",
+        )
+        .expect("write");
+        let dir = steamapps.to_string_lossy().to_string();
+        let args = |app_id: &str| AcfArgs {
+            steamapps_dir: dir.clone(),
+            app_id: app_id.to_string(),
+        };
+        assert_eq!(
+            acf_installdir_reply("op", &args("70")),
+            Ok(json!("Half-Life"))
+        );
+        for bad in ["/../../x", "../x", "", "7O", "70 "] {
+            assert_eq!(
+                acf_installdir_reply("op", &args(bad)),
+                Ok(Value::Null),
+                "{bad:?}"
+            );
+        }
+        let _ = std::fs::remove_file(root.join("x.acf"));
+        let _ = std::fs::remove_file(steamapps.join("appmanifest_70.acf"));
+        let _ = std::fs::remove_dir(&steamapps);
+        let _ = std::fs::remove_dir(&root);
+    }
 
     #[test]
     fn ops_hold_the_twenty_three_channels() {
