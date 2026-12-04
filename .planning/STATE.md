@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
 Plan: 20 of 20
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-8rk: gog and nile auth sanitizers hold a line cut across reads and redact by key where no line parses
+Last activity: 2026-12-05 - Completed quick task 261205-9sp: the game page's bridge-route row refetches when a library push replaces its entry
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1698,6 +1698,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-3bv | Fix todo 2026-12-02-steam-metadata-refresh-apply-races-queued-ts-frame: apply_metadata_updates waits (≤2 s, QUEUED_WRITES_MAX) for every store frame the shell has received before its first compare, via a host-wide QueuedWritesFence that store_dispatch fills with Dispatcher::wait_received; residual (frame still in the sidecar's stdout pipe) documented in P-05 | 2026-12-05 | 5fc53d21b | — | [261205-3bv-steam-refresh-metadata-apply-order-the-c](./quick/261205-3bv-steam-refresh-metadata-apply-order-the-c/) |
 | 261205-402 | Fix todo 2026-12-02-steam-refresh-failure-answers-have-three-shapes: every Refresh ending answers exec {stdout, stderr} with the reason word (deferred/client-not-ready/logon-rejected/owned-apps-failed/sync-failed) in stderr, no `Error: ` prefix; apply failure resolves sync-failed instead of rejecting; goldens unchanged, 10 deltas recorded | 2026-12-05 | 6d39fa268 | — | [261205-402-steam-refresh-failure-answers-one-shape-](./quick/261205-402-steam-refresh-failure-answers-one-shape-/) |
 | 261205-8rk | Fix todo 2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines: a sanitized call holds the text after the last LF per pipe (MAX_HELD 1 MiB, flushed on sink drop) so a token object cut across reads is answered whole; the line-by-line fallback redacts the value after each token key in a run of lines that do not parse; recorded as golden/redaction delta (2 truncated-json vectors change) | 2026-12-05 | 3527f000f | — | [261205-8rk-fix-todo-planning-todos-pending-2026-12-](./quick/261205-8rk-fix-todo-planning-todos-pending-2026-12-/) |
+| 261205-9sp | Fix todo 2026-12-04-game-page-bridge-route-row-does-not-refetch-after-a-library-push: AppleWikiInfo selects this game's library-store entry via findLibraryGame (one-key object so useShallow compares by reference) and keys the bridge-route effect on [runner, app_name, libraryEntry], so any push for this game — incl. the forced-Windows clear's unchanged-field push — refetches; another game's push and identity-only re-renders do not; cancel guard kept; 7 jest tests, 4 mutations red | 2026-12-05 | 5da0ef64c | — | [261205-9sp-game-page-bridge-route-row-refetches-aft](./quick/261205-9sp-game-page-bridge-route-row-refetches-aft/) |
 
 ## Deferred Items
 
