@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-13-PLAN.md
-last_updated: "2026-12-04T13:28:45.727Z"
+stopped_at: Completed 90.2-14-PLAN.md
+last_updated: "2026-12-04T13:43:05.138Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 68c91f0103c900ce6a1ca735f71775509500ea76
+state_head: 5d23996bcab6d71511ad5ebc900761eee6a6c0cf
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 13 of 29
+Plan: 14 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -678,6 +678,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P11 | 20min | 3 tasks | 5 files |
 | Phase 90.2 P12 | 16min | 3 tasks | 3 files |
 | Phase 90.2 P13 | 15min | 3 tasks | 3 files |
+| Phase 90.2 P14 | 13 min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -1621,6 +1622,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-12: a bridge install answers DirectLaunchVerdict::Bridge(BridgeHandoff) after the host/route/install checks and before any cache read (ruling 6); 90.2-20 builds one DirectHost per boot (SteamcmLaunchPics, KnownFixDrmReader, SettingsSteamBottle, FunnelDirectGames, NoticeSeq)
 - [Phase 90.2]: 90.2-13: Restart Steam now refuses on running_bridged_app_id first (an owner Err also refuses: fail closed), then the Mac running-appId read, then an owed wrap; it runs in the shared Steam single flight, so a second press joins and Steam is relaunched once (STM-02-p3d)
 - [Phase 90.2]: 90.2-13: the steampoll adoption event is handled in process by adoption::on_adoption_state (notes and push seq in a per-boot AdoptionState); a registrant is held only while each adoption op runs, never for a watch's lifetime; 90.2-20 builds AdoptionHost and routes the event, 90.2-25 retires the TS frame
+- [Phase 90.2]: 90.2-14 census: steamlibReconcile is 101 and launchFlightEnd is 97 (not H7's 98/96); steaminstallValidate+parseExecReply 101 and invokeSteamCm 98 by census; isDelegatedInstallPolling split to its own row at 98; DELETED_IN_PHASE_90_2={steam_pending_adoption}; shim schedules admit ROADMAP-declared phases above 99
 
 ### Pending Todos
 
@@ -1982,8 +1984,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T13:28:36.843Z
-Stopped at: Completed 90.2-13-PLAN.md
+Last session: 2026-12-04T13:42:56.328Z
+Stopped at: Completed 90.2-14-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
