@@ -34,3 +34,28 @@ refused like Node). If supported, it needs its own quoting, because cmd.exe's ru
 The test table in `windows_quoting.rs` records, per row, what Node did and what Rust's std did with the same
 `echo.bat` and `echo.cmd`, so the decision can read the output of the Windows leg. Nothing to do for item 2 unless a
 program is found that parses its own command line instead of using the CRT.
+
+## Resolution (quick 261204-qmr, 2026-12-04)
+
+Closed 2026-12-04 by quick 261204-qmr (commits b72ea4a93, 42166540f).
+
+**Decision (item 1, the user's, 2026-12-04, D-01).** Batch-file launch targets stay refused on the direct path,
+matching Node. They are not run through cmd.exe and not rerouted to the PowerShell form, because cmd.exe's argument
+rules are not CommandLineToArgvW's and are an injection surface (T-88.2-20). The direct path is taken on Windows only
+when powershell.exe is not on PATH (`use_powershell`, cached per runner context), so on a stock install the
+`Start-Process` form still runs a batch file, unchanged.
+
+**What changed.** The result text stays `spawn EINVAL` (`BATCH_REFUSAL`, pinned to Node's text by
+`windows_quoting.rs`). `Run::refuse_batch_file` now writes `batch_refusal_explanation`, which names the batch file by
+its file name only, as one ERROR line to gamelib.log, immediately before `Error running command "...": spawn EINVAL`,
+and to the caller's writers (the game's launch log). Those are the surfaces because `error_handler` opens no modal for
+`spawn EINVAL` (it opens one only for a deleted game, a legendary `.py` traceback or missing credentials), so the logs
+are where a user actually sees the refusal; before this the launch log carried nothing after `Game Output:`. The
+result is untouched, so D-01 and the `windows_quoting.rs` pin hold. The tests are in `tests/batch_refusal.rs`: the
+explanation in the general log (file name only, no directory), in the game's launch log, and absent off Windows, on
+the PowerShell form and for an executable.
+
+**Item 2 (embedded quotes): no code change.** libuv's `"a\"b"` and Rust std's `a\"b` differ only in command-line
+bytes. `windows_quoting.rs` asserts on a real exe, for every row, that the CRT parses both to the same argument, so no
+runner argument is mangled. Reopen only if a launch target is found that parses its own command line instead of using
+the CRT.
