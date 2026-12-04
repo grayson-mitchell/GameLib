@@ -6,10 +6,10 @@ current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-26-PLAN.md
-last_updated: "2026-12-04T21:27:19.849Z"
+last_updated: "2026-12-04T22:21:27.150Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: cf44aacfcf2794e9c802bea73d0ec8cf35ab9281
+state_head: 399249f37299c27c04a342ed2c9ca06432a0018e
 progress:
   total_phases: 26
   completed_phases: 23
@@ -1831,6 +1831,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261129-cn5 | The hostile-archive install case reaches the ../x path check it is named for | 2026-11-29 | ff807c30f | — | .planning/quick/261129-cn5-fix-the-todo-at-planning-todos-pending-2026-11-25-overlay-in |
 | 261129-cn7 | A cache clear landing in a GOG refresh drops that pass and runs it again; overlapping refreshes share one pass | 2026-11-29 | 5a3221450 | — | .planning/quick/261129-cn7-fix-the-todo-at-planning-todos-pending-2026-11-25-version-ch |
 | 261129-cn8 | A tier-1 known fix's envVariables reaches the game's env only as a string map (Rust, TS settle, Steam bridge) | 2026-11-29 | 5d0ecd4a2 | — | .planning/quick/261129-cn8-fix-the-todo-at-planning-todos-pending-2026-11-25-known-fix |
+| 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
 
 ## Deferred Items
 
