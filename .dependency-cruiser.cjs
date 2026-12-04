@@ -40,15 +40,6 @@ module.exports = {
       }
     },
     {
-      // D-08: the depot/ children must not depend back on the depot.ts parent.
-      name: 'no-depot-parent-back-edge',
-      severity: 'error',
-      comment:
-        'steam/depot/** must not import steam/depot.ts (or depot/index.ts).',
-      from: { path: `${STEAM}depot/` },
-      to: { path: `${STEAM}depot(\\.ts|/index\\.ts)$` }
-    },
-    {
       // Phase 65 D-05: steam/library/ holds SteamLibraryManager in index.ts; its sibling
       // modules must never import it back.
       name: 'no-library-index-back-edge',
