@@ -149,7 +149,12 @@ fn blank(text: &str) -> bool {
 }
 
 /// `resolveSteamLaunchedInstallFolder`: the first library whose ACF names a safe installdir for the app.
-fn resolve_install_folder(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> Option<String> {
+/// Shared with the launch watch (90.2-10).
+pub(crate) fn resolve_install_folder(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    app_id: &str,
+) -> Option<String> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

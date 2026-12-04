@@ -1,26 +1,110 @@
-//! The launch watch: the running-app poll after a launch, the hold and its release (filled by 90.2-10).
+//! The per-launch watch (90.2-10): the port of `steamLaunchWatch.ts`, the Playing signal for a game
+//! launched through Steam (`steam://rungameid` on macOS and Linux, `steam://launch` on Windows).
+//!
+//! macOS `registry.vdf` carries no RunningAppID, so this watch is what moves a Steam launch from
+//! `launching` to `playing` to `done` and keeps Stop reachable. It is the only status sender for a Steam
+//! launch between the click and these frames (Steam launches bypass the launcher), and it holds Launching.
+//!
+//! - posix (darwin, linux): every `pollMs` it asks the RunningAppID poller whether it reports the appId
+//!   (the hand-back), then scans the install folder ([`procscan::pids_running_from_folder_within`]). It
+//!   sends `playing` when pids appear and one `done` once `goneScans` scans in a row find none.
+//! - win32, Searching: every `pollMs` it reads Steam's RunningAppID (`steampoll_read_running_app_id`) and
+//!   runs one CIM scan only once Steam reports the appId. `maxEmptyWhileReported` empty scans while Steam
+//!   reports it end the watch with no status of its own (the game lives outside the install folder).
+//! - win32, Tracking: every `alivePollMs` it probes the tracked pids in process
+//!   ([`StampedKill::stamp_of`](crate::ports::StampedKill::stamp_of) against the stamp the scan found each
+//!   with). When all are gone, one confirm scan finds a successor (a launcher chain, a self-restart) or the
+//!   watch sends `done`.
+//!
+//! The wire (D-15: the `gameStatusUpdate` name and payload, to the frontend and the app-runtime bus):
+//! normal `[launching, playing, done]`; Stop during Launching `[launching]` and Stop's own `done`; never
+//! detected (the start window, no install folder, an unexpected failure, the win32 bail with the poller
+//! not reading the appId) `[launching, done]`; already running at Play (the poller reports the appId) no
+//! `launching`; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
+//! on win32, where the watch holds the poller's claim ([`RunningClaims`]) until it ends.
+//!
+//! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
+//! the install folder is resolved). [`WatchStart::wait_decided`] lets the launch op wait for that
+//! decision, bounded by `decideWaitMs`, so Play never blocks past it.
+//!
+//! Exit (D-19). The watch runs on its own thread (`steamlaunch-watch-<appId>`), holds a `Shutdown`
+//! [`Registrant`] for its whole life and never waits on anything but its own naps, which run in slices of
+//! at most [`CANCEL_SLICE`] on the ctx's [`Clock`](crate::ports::Clock): a slice ends at once when the
+//! shutdown token fires, and a cancel ([`cancel_watch`]) is seen at the next slice. Every process run is a
+//! `Helper` spawn inside `procscan`; the watch signals nothing. At exit the thread is detached: it drops
+//! its registrant within one slice of the token, well inside `ExitBudget::DEFAULT`.
 //!
 //! 90.2-11 put the registry here first, because Stop cancels a watch: [`WatchRegistry`] holds one
-//! [`WatchHandle`] per appId (the TS `SteamLaunchWatchRegistry`), each with its own cancel token and its
-//! "has shown `launching`" flag, and [`cancel_watch`] is `cancelSteamLaunchWatch`. The registry is a
-//! per-boot value the shell builds once and hands to Stop (`stop::StopHost`) and to the watch, since the
-//! `LaunchCtx` in `ports.rs` takes no new member.
+//! [`WatchHandle`] per appId (the TS `SteamLaunchWatchRegistry`), and [`cancel_watch`] is
+//! `cancelSteamLaunchWatch`. The registry is the per-boot one in [`StopHost`], shared by Stop and the
+//! watch ([`WatchHost`] wraps that host).
+//!
+//! Recorded TS behaviours kept (D-18, 90.2-02's quirks 7 to 10): a win32 watch with no install folder
+//! sends no frame (the claim lands after the run has finished, so the late decision is dropped and the
+//! claim is released `false`); a claim that lands after the decide wait still sends `launching`; a posix
+//! relaunch while playing sends a second `playing`; a game already running at Play on posix ends the
+//! watch at its first look and sends nothing.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
+
+use gamelib_core::shutdown::Registrant;
+use serde_json::{json, Value};
 
 pub use gamelib_launch::CancellationToken;
+
+use crate::ports::{Clock, LaunchCtx};
+use crate::procscan::{self, StampedPid};
+use crate::stop::{self, StopHost, GAME_STATUS_UPDATE};
+
+/// The longest one nap slice: a cancel is seen within this, a shutdown at once (the ctx's clock races
+/// the token).
+pub const CANCEL_SLICE: Duration = Duration::from_millis(100);
+/// How often [`WatchStart::wait_decided`] looks at the clock while it waits.
+const DECIDE_SLICE: Duration = Duration::from_millis(20);
+/// The registrant every running watch holds.
+pub const WATCH_REGISTRANT: &str = "steamlaunch-watch";
+
+const LAST_APP_ID: &str = "steampoll_running_last_app_id";
+const READ_RUNNING_APP_ID: &str = "steampoll_read_running_app_id";
+const RUNNING_HOLD: &str = "steampoll_running_hold";
+const RUNNING_RELEASE: &str = "steampoll_running_release";
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// One running launch watch: its cancel token and whether it has shown `launching`.
+// ---------------------------------------------------------------------------------------------
+// The registry (90.2-11) and the per-watch state
+// ---------------------------------------------------------------------------------------------
+
+/// What one watch has done so far (the TS closure's flags).
+#[derive(Default)]
+struct RunState {
+    /// The start of the start window: the watch's start, moved by a relaunch (`origin`).
+    origin_ms: u64,
+    /// A relaunch while playing: send `playing` again at the next look.
+    reassert: bool,
+    launching_sent: bool,
+    playing_sent: bool,
+    done_sent: bool,
+    /// The run has ended: nothing may send `launching` from now on.
+    finished: bool,
+    /// `launching` was sent or decided against, or the watch ended (`launchingDecided`).
+    decided: bool,
+    /// The watch has finished, its fallback frame and its claim release included (`settled`).
+    settled: bool,
+}
+
+/// One running launch watch: its cancel token, whether it has shown `launching`, and its run state.
 #[derive(Default)]
 pub struct WatchHandle {
     token: CancellationToken,
     shown: AtomicBool,
+    state: Mutex<RunState>,
+    changed: Condvar,
 }
 
 impl WatchHandle {
@@ -45,6 +129,35 @@ impl WatchHandle {
     pub fn is_cancelled(&self) -> bool {
         self.token.is_cancelled()
     }
+
+    /// Whether the watch has sent `launching` or decided not to (the flag only; [`WatchStart::decided`]
+    /// adds the decide-wait bound).
+    pub fn decided(&self) -> bool {
+        self.state().decided
+    }
+
+    /// Whether the watch has finished.
+    pub fn settled(&self) -> bool {
+        self.state().settled
+    }
+
+    /// A second Play while this watch runs (`noteRelaunch`): the start window restarts at `now_ms`, and
+    /// a watch already playing sends `playing` again at its next look.
+    pub fn note_relaunch(&self, now_ms: u64) {
+        let mut st = self.state();
+        st.origin_ms = now_ms;
+        if st.playing_sent {
+            st.reassert = true;
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, RunState> {
+        locked(&self.state)
+    }
+
+    fn notify(&self) {
+        self.changed.notify_all();
+    }
 }
 
 /// The running launch watches by appId.
@@ -61,6 +174,17 @@ impl WatchRegistry {
     /// Registers `handle` as `app_id`'s watch, answering the one it replaced.
     pub fn insert(&self, app_id: &str, handle: Arc<WatchHandle>) -> Option<Arc<WatchHandle>> {
         locked(&self.watches).insert(app_id.to_string(), handle)
+    }
+
+    /// Registers `handle` as `app_id`'s watch unless one is running, in one step: `None` when it was
+    /// registered, else the running watch (left in place).
+    pub fn insert_new(&self, app_id: &str, handle: Arc<WatchHandle>) -> Option<Arc<WatchHandle>> {
+        let mut watches = locked(&self.watches);
+        if let Some(running) = watches.get(app_id) {
+            return Some(running.clone());
+        }
+        watches.insert(app_id.to_string(), handle);
+        None
     }
 
     /// `app_id`'s running watch.
@@ -90,6 +214,7 @@ pub struct WatchCancel {
 }
 
 /// `cancelSteamLaunchWatch`: cancels `app_id`'s running watch, if any, and drops it from the registry.
+/// The watch sends nothing more; Stop owns the terminal frame.
 pub fn cancel_watch(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
     let Some(handle) = locked(&registry.watches).remove(app_id) else {
         return WatchCancel {
@@ -99,9 +224,768 @@ pub fn cancel_watch(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
     };
     let shown = handle.shown();
     handle.token.cancel();
+    handle.notify();
     WatchCancel {
         cancelled: true,
         shown,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The poller claim (win32)
+// ---------------------------------------------------------------------------------------------
+
+type OnLand = Box<dyn FnOnce(Option<u64>) + Send + 'static>;
+
+enum ClaimState {
+    /// The hold has been sent and has not answered: what to run once it does, in order.
+    Pending(Vec<OnLand>),
+    /// The claim id the hold answered, `None` for a failed or empty hold (nothing to release).
+    Landed(Option<u64>),
+}
+
+/// The RunningAppID poller's claim on one appId (`PollerRelease`). The watch decides on `launching` and
+/// sends the release only once the claim has landed, in that order.
+#[derive(Clone)]
+pub struct ClaimTicket {
+    cell: Arc<Mutex<ClaimState>>,
+}
+
+impl ClaimTicket {
+    /// A claim that has landed with `claim_id`.
+    pub fn landed(claim_id: Option<u64>) -> ClaimTicket {
+        ClaimTicket {
+            cell: Arc::new(Mutex::new(ClaimState::Landed(claim_id))),
+        }
+    }
+
+    /// A claim still in flight; [`ClaimTicket::land`] settles it.
+    pub fn pending() -> ClaimTicket {
+        ClaimTicket {
+            cell: Arc::new(Mutex::new(ClaimState::Pending(Vec::new()))),
+        }
+    }
+
+    /// Settles a pending claim with `claim_id` and runs what waited for it, on this thread, in order. A
+    /// claim that has already landed keeps its first id.
+    pub fn land(&self, claim_id: Option<u64>) {
+        let queued = {
+            let mut state = locked(&self.cell);
+            match &mut *state {
+                ClaimState::Landed(_) => return,
+                ClaimState::Pending(queued) => {
+                    let queued = std::mem::take(queued);
+                    *state = ClaimState::Landed(claim_id);
+                    queued
+                }
+            }
+        };
+        for then in queued {
+            then(claim_id);
+        }
+    }
+
+    /// Whether the claim has landed.
+    pub fn is_landed(&self) -> bool {
+        matches!(*locked(&self.cell), ClaimState::Landed(_))
+    }
+
+    /// Runs `then` with the claim id now when the claim has landed, else once it does.
+    fn when_landed(&self, then: OnLand) {
+        let claim_id = {
+            let mut state = locked(&self.cell);
+            match &mut *state {
+                ClaimState::Pending(queued) => {
+                    queued.push(then);
+                    return;
+                }
+                ClaimState::Landed(claim_id) => *claim_id,
+            }
+        };
+        then(claim_id);
+    }
+}
+
+/// How a win32 watch takes the poller's claim (`pollerHold`): `steampoll_running_hold` through
+/// [`LaunchCtx::poll`]. ports.rs is frozen, so this narrow seam lives here.
+pub trait RunningClaims: Send + Sync + 'static {
+    /// Sends the hold for `app_id` and answers its ticket.
+    fn hold(&self, ctx: &LaunchCtx, app_id: &str) -> ClaimTicket;
+}
+
+/// The production claim: the steampoll hold is an in-process call, so the ticket has landed when it is
+/// answered. A failed hold is logged and leaves nothing to release (the TS `rustPollerHold`).
+pub struct PollRunningClaims;
+
+impl RunningClaims for PollRunningClaims {
+    fn hold(&self, ctx: &LaunchCtx, app_id: &str) -> ClaimTicket {
+        match ctx
+            .poll
+            .op(RUNNING_HOLD, json!({ "appId": app_id_number(app_id) }))
+        {
+            Ok(claim_id) => ClaimTicket::landed(claim_id.as_u64()),
+            Err(e) => {
+                log::warn!("SteamGame.watch: running poll claim for {app_id} failed: {e}");
+                ClaimTicket::landed(None)
+            }
+        }
+    }
+}
+
+/// `Number(appId)` on the wire: the number, or `null` for a non-numeric appId.
+fn app_id_number(app_id: &str) -> Value {
+    app_id
+        .parse::<u64>()
+        .map(Value::from)
+        .unwrap_or(Value::Null)
+}
+
+/// JavaScript's `String(value)` for a poller reply.
+fn js_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Options, the host and the start answer
+// ---------------------------------------------------------------------------------------------
+
+/// The watch's options (`SteamLaunchWatchOptions`), each with its TS default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WatchOptions {
+    /// `pollMs`: the search interval (2000).
+    pub poll: Duration,
+    /// `startWindowMs`: how long a watch looks for the game before it gives up (90000).
+    pub start_window: Duration,
+    /// `psTimeoutMs`: the bound of each scan's listings; `None` is 5000 on posix, 15000 on win32.
+    pub ps_timeout: Option<Duration>,
+    /// `goneScans`: empty posix scans in a row that end a playing game (2).
+    pub gone_scans: u32,
+    /// `maxScanFailures`: failed scans in a row that end a playing game (10).
+    pub max_scan_failures: u32,
+    /// `alivePollMs`: the win32 tracking interval (500).
+    pub alive_poll: Duration,
+    /// `maxEmptyWhileReported`: empty win32 scans tolerated while Steam reports the appId (5).
+    pub max_empty_while_reported: u32,
+    /// `decideWaitMs`: the bound on [`WatchStart::wait_decided`] (1000).
+    pub decide_wait: Duration,
+}
+
+impl Default for WatchOptions {
+    fn default() -> WatchOptions {
+        WatchOptions {
+            poll: Duration::from_millis(2_000),
+            start_window: Duration::from_millis(90_000),
+            ps_timeout: None,
+            gone_scans: 2,
+            max_scan_failures: 10,
+            alive_poll: Duration::from_millis(500),
+            max_empty_while_reported: 5,
+            decide_wait: Duration::from_millis(1_000),
+        }
+    }
+}
+
+impl WatchOptions {
+    /// The options from the wire object (`{pollMs, startWindowMs, ...}`): a member that is absent or
+    /// not a non-negative integer keeps its default (the TS `??`).
+    pub fn from_json(opts: &Value) -> WatchOptions {
+        let ms = |key: &str| opts.get(key).and_then(Value::as_u64);
+        let count = |key: &str| {
+            opts.get(key)
+                .and_then(Value::as_u64)
+                .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        };
+        let d = WatchOptions::default();
+        WatchOptions {
+            poll: ms("pollMs").map_or(d.poll, Duration::from_millis),
+            start_window: ms("startWindowMs").map_or(d.start_window, Duration::from_millis),
+            ps_timeout: ms("psTimeoutMs").map(Duration::from_millis),
+            gone_scans: count("goneScans").unwrap_or(d.gone_scans),
+            max_scan_failures: count("maxScanFailures").unwrap_or(d.max_scan_failures),
+            alive_poll: ms("alivePollMs").map_or(d.alive_poll, Duration::from_millis),
+            max_empty_while_reported: count("maxEmptyWhileReported")
+                .unwrap_or(d.max_empty_while_reported),
+            decide_wait: ms("decideWaitMs").map_or(d.decide_wait, Duration::from_millis),
+        }
+    }
+
+    fn ps_timeout_for(&self, win: bool) -> Duration {
+        self.ps_timeout
+            .unwrap_or(Duration::from_millis(if win { 15_000 } else { 5_000 }))
+    }
+}
+
+/// What a watch reads beyond the [`LaunchCtx`]: the per-boot [`StopHost`] (its Steam libraries, its
+/// process facts and the one [`WatchRegistry`] Stop cancels through) and the poller claim.
+#[derive(Clone)]
+pub struct WatchHost {
+    pub stop: StopHost,
+    pub claims: Arc<dyn RunningClaims>,
+}
+
+impl WatchHost {
+    /// The production host over the per-boot `stop` host.
+    pub fn new(stop: StopHost) -> WatchHost {
+        WatchHost {
+            stop,
+            claims: Arc::new(PollRunningClaims),
+        }
+    }
+}
+
+/// How [`start_watch`] began.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WatchStatus {
+    /// A new watch runs.
+    Started,
+    /// A watch for the appId was already running; it took the relaunch (`noteRelaunch`).
+    AlreadyWatching,
+    /// The watch thread could not be started; nothing watches the launch.
+    NotStarted,
+}
+
+impl WatchStatus {
+    /// The TS status (`started`, `already-watching`), and `not-started`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WatchStatus::Started => "started",
+            WatchStatus::AlreadyWatching => "already-watching",
+            WatchStatus::NotStarted => "not-started",
+        }
+    }
+}
+
+/// What [`start_watch`] answers (`StartSteamLaunchWatchResult`).
+pub struct WatchStart {
+    pub status: WatchStatus,
+    handle: Option<Arc<WatchHandle>>,
+    clock: Arc<dyn Clock>,
+    /// When the decide wait ends (the ctx clock's ms), for a started watch.
+    decide_by_ms: Option<u64>,
+}
+
+impl WatchStart {
+    /// The watch this start began or joined.
+    pub fn handle(&self) -> Option<&Arc<WatchHandle>> {
+        self.handle.as_ref()
+    }
+
+    /// `launchingDecided` has settled: the watch sent `launching` or decided not to, was cancelled or
+    /// ended, or the decide wait has passed. Always `true` for a start that began no watch.
+    pub fn decided(&self) -> bool {
+        let (Some(handle), Some(by)) = (&self.handle, self.decide_by_ms) else {
+            return true;
+        };
+        handle.decided() || handle.is_cancelled() || self.clock.now_ms() >= by
+    }
+
+    /// `settled`: the watch has finished. A start that joined a running watch answers that watch's.
+    pub fn settled(&self) -> bool {
+        self.handle.as_ref().is_none_or(|h| h.settled())
+    }
+
+    /// Blocks until [`WatchStart::decided`], so the launch op returns only once the watch has decided on
+    /// `launching`; never past the decide wait.
+    pub fn wait_decided(&self) {
+        let Some(handle) = &self.handle else {
+            return;
+        };
+        let mut st = handle.state();
+        loop {
+            if st.decided || handle.is_cancelled() {
+                return;
+            }
+            let Some(by) = self.decide_by_ms else {
+                return;
+            };
+            let now = self.clock.now_ms();
+            if now >= by {
+                return;
+            }
+            let left = Duration::from_millis(by - now).min(DECIDE_SLICE);
+            st = handle
+                .changed
+                .wait_timeout(st, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The watch
+// ---------------------------------------------------------------------------------------------
+
+/// `startSteamLaunchWatch`: starts the per-launch watch for `app_id`, or hands a second Play to the one
+/// already running. Never blocks: the watch runs on its own thread; [`WatchStart::wait_decided`] waits
+/// for its `launching` decision.
+pub fn start_watch(
+    ctx: &LaunchCtx,
+    host: &WatchHost,
+    app_id: &str,
+    opts: WatchOptions,
+) -> WatchStart {
+    let clock = ctx.clock.clone();
+    let now = clock.now_ms();
+    let handle = WatchHandle::new();
+    handle.state().origin_ms = now;
+    if let Some(running) = host.stop.watches.insert_new(app_id, handle.clone()) {
+        running.note_relaunch(now);
+        return WatchStart {
+            status: WatchStatus::AlreadyWatching,
+            handle: Some(running),
+            clock,
+            decide_by_ms: None,
+        };
+    }
+    let registrant = ctx.register(WATCH_REGISTRANT);
+    let watch = Arc::new(Watch {
+        ctx: ctx.clone(),
+        host: host.clone(),
+        app_id: app_id.to_string(),
+        opts,
+        handle: handle.clone(),
+        win: ctx.platform == "win32",
+    });
+    let name: String = app_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(24)
+        .collect();
+    let spawned = std::thread::Builder::new()
+        .name(format!("steamlaunch-watch-{name}"))
+        .spawn(move || watch.run(registrant));
+    if let Err(e) = spawned {
+        log::warn!("SteamGame.watch: could not start for {app_id}: {e}");
+        host.stop.watches.remove_if(app_id, &handle);
+        let mut st = handle.state();
+        st.finished = true;
+        st.decided = true;
+        st.settled = true;
+        drop(st);
+        handle.notify();
+        return WatchStart {
+            status: WatchStatus::NotStarted,
+            handle: None,
+            clock,
+            decide_by_ms: None,
+        };
+    }
+    WatchStart {
+        status: WatchStatus::Started,
+        handle: Some(handle),
+        clock,
+        decide_by_ms: Some(now.saturating_add(opts.decide_wait.as_millis() as u64)),
+    }
+}
+
+/// One running watch, shared by its thread and the claim's callbacks.
+struct Watch {
+    ctx: LaunchCtx,
+    host: WatchHost,
+    app_id: String,
+    opts: WatchOptions,
+    handle: Arc<WatchHandle>,
+    win: bool,
+}
+
+impl Watch {
+    /// The thread: the claim (win32), the search and the tracking, then [`Watch::finish`]. The
+    /// registrant is held until the thread ends.
+    fn run(self: Arc<Self>, registrant: Registrant) {
+        log::info!(
+            "SteamGame.watch: watching Steam-launched appId {}",
+            self.app_id
+        );
+        let ticket = self
+            .win
+            .then(|| self.host.claims.hold(&self.ctx, &self.app_id));
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.clone().search(ticket.as_ref())
+        }));
+        if ran.is_err() {
+            log::warn!(
+                "SteamGame.watch: launch watch for {} failed: it panicked",
+                self.app_id
+            );
+        }
+        self.finish(ticket.as_ref());
+        drop(registrant);
+    }
+
+    fn search(self: Arc<Self>, ticket: Option<&ClaimTicket>) {
+        if ticket.is_none() {
+            // posix takes no claim and decides at once.
+            self.decide_launching();
+        }
+        let folder = stop::resolve_install_folder(&self.ctx, &self.host.stop, &self.app_id);
+        if let Some(ticket) = ticket {
+            if folder.is_none() {
+                // The run is over before the claim's decision: it may send nothing (quirk 7).
+                self.handle.state().finished = true;
+            }
+            let me = self.clone();
+            ticket.when_landed(Box::new(move |_| me.decide_launching()));
+        }
+        let Some(folder) = folder else {
+            log::info!(
+                "SteamGame.watch: no install folder for appId {}; not watching",
+                self.app_id
+            );
+            return;
+        };
+        if self.stopped() {
+            return;
+        }
+        if self.win {
+            self.run_win32(&folder);
+        } else {
+            self.run_posix(&folder);
+        }
+    }
+
+    /// Cancelled by Stop, or exit has begun.
+    fn stopped(&self) -> bool {
+        self.handle.is_cancelled() || self.ctx.shutting_down()
+    }
+
+    /// Sleeps `duration` on the ctx's clock in slices of at most [`CANCEL_SLICE`]. `false` when the
+    /// watch was cancelled or exit began, `true` when the whole duration passed.
+    fn nap(&self, duration: Duration) -> bool {
+        let deadline = self
+            .ctx
+            .clock
+            .now_ms()
+            .saturating_add(duration.as_millis() as u64);
+        loop {
+            if self.stopped() {
+                return false;
+            }
+            let now = self.ctx.clock.now_ms();
+            if now >= deadline {
+                return true;
+            }
+            let left = Duration::from_millis(deadline - now).min(CANCEL_SLICE);
+            if !self.ctx.clock.sleep(left) {
+                return false;
+            }
+        }
+    }
+
+    /// `sendGameStatusUpdate` for a Steam app (D-15): the frame to the frontend and the event to the bus.
+    fn send(&self, status: &str) {
+        let payload = json!({ "appName": self.app_id, "runner": "steam", "status": status });
+        self.ctx
+            .frontend
+            .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));
+        self.ctx.frontend.bus(GAME_STATUS_UPDATE, payload);
+    }
+
+    /// Runs `step` on the run state under its lock and sends the status it names, still under the lock,
+    /// so no other frame of this watch interleaves.
+    fn transition(&self, step: impl FnOnce(&mut RunState) -> Option<&'static str>) {
+        let mut st = self.handle.state();
+        if let Some(status) = step(&mut st) {
+            self.send(status);
+        }
+        drop(st);
+        self.handle.notify();
+    }
+
+    /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`.
+    fn poller_reports(&self) -> bool {
+        self.ctx
+            .poll
+            .op(LAST_APP_ID, Value::Null)
+            .is_ok_and(|last| js_string(&last) == self.app_id)
+    }
+
+    /// `readRunningAppId`: Steam's RunningAppID, 0 when none or unreadable.
+    fn read_running_app_id(&self) -> u64 {
+        self.ctx
+            .poll
+            .op(READ_RUNNING_APP_ID, json!({ "strict": false }))
+            .ok()
+            .and_then(|id| id.as_u64())
+            .unwrap_or(0)
+    }
+
+    /// `decideLaunching`: send `launching` unless the poller reports the game (it was running before
+    /// this Play), or the watch was cancelled, has sent `playing` or `done`, or has finished.
+    fn decide_launching(&self) {
+        let reports = self.poller_reports();
+        let stopped = self.stopped();
+        let shown = &self.handle;
+        self.transition(|st| {
+            st.decided = true;
+            if reports || stopped || st.done_sent || st.playing_sent || st.finished {
+                return None;
+            }
+            st.launching_sent = true;
+            shown.mark_shown();
+            Some("launching")
+        });
+    }
+
+    fn send_done(&self) {
+        self.transition(|st| {
+            st.done_sent = true;
+            Some("done")
+        });
+    }
+
+    /// Sends `playing` again after a relaunch (`reassert`).
+    fn reassert(&self) {
+        self.transition(|st| std::mem::take(&mut st.reassert).then_some("playing"));
+    }
+
+    /// `true` once the start window has passed since the origin.
+    fn window_passed(&self) -> bool {
+        let origin = self.handle.state().origin_ms;
+        self.ctx.clock.now_ms().saturating_sub(origin) >= self.opts.start_window.as_millis() as u64
+    }
+
+    fn playing_sent(&self) -> bool {
+        self.handle.state().playing_sent
+    }
+
+    fn scan(&self, folder: &str) -> Result<Vec<StampedPid>, String> {
+        procscan::pids_running_from_folder_within(
+            &self.ctx,
+            self.host.stop.procs.as_ref(),
+            folder,
+            Some(self.opts.ps_timeout_for(self.win)),
+        )
+    }
+
+    fn listed(pids: &[StampedPid]) -> String {
+        pids.iter()
+            .map(|p| p.pid.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// `runPosix`.
+    fn run_posix(&self, folder: &str) {
+        let app_id = &self.app_id;
+        let mut gone = 0u32;
+        let mut fails = 0u32;
+        loop {
+            if !self.nap(self.opts.poll) {
+                return;
+            }
+            if self.poller_reports() {
+                return;
+            }
+            self.reassert();
+            let pids = match self.scan(folder) {
+                Ok(pids) => Some(pids),
+                Err(e) => {
+                    fails += 1;
+                    if self.stopped() {
+                        return;
+                    }
+                    if self.playing_sent() && fails >= self.opts.max_scan_failures {
+                        log::warn!("SteamGame.watch: appId {app_id}: {fails} consecutive scan failures ({e}); ending watch");
+                        self.send_done();
+                        return;
+                    }
+                    None
+                }
+            };
+            if self.stopped() {
+                return;
+            }
+            if let Some(pids) = pids {
+                fails = 0;
+                if !pids.is_empty() {
+                    gone = 0;
+                    let listed = Self::listed(&pids);
+                    let shown = &self.handle;
+                    self.transition(|st| {
+                        if st.playing_sent {
+                            return None;
+                        }
+                        st.playing_sent = true;
+                        shown.mark_shown();
+                        log::info!(
+                            "SteamGame.watch: appId {app_id} running: pids [{listed}] under {folder}"
+                        );
+                        Some("playing")
+                    });
+                    continue;
+                }
+                if self.playing_sent() {
+                    gone += 1;
+                    if gone >= self.opts.gone_scans {
+                        log::info!("SteamGame.watch: appId {app_id} no longer running");
+                        self.send_done();
+                        return;
+                    }
+                }
+            }
+            if !self.playing_sent() && self.window_passed() {
+                log::info!("SteamGame.watch: appId {app_id}: no process within start window");
+                return;
+            }
+        }
+    }
+
+    /// `runWin32`: Searching, then Tracking.
+    fn run_win32(&self, folder: &str) {
+        let app_id = &self.app_id;
+        let wanted = app_id.parse::<u64>().ok();
+        let mut tracked: Vec<StampedPid>;
+        let mut empties = 0u32;
+
+        // Searching: a cheap RunningAppID read gates each CIM scan.
+        loop {
+            if !self.nap(self.opts.poll) {
+                return;
+            }
+            let running = self.read_running_app_id();
+            if self.stopped() {
+                return;
+            }
+            if wanted == Some(running) {
+                // A failed scan here is retried at the next look. The TS counted it, but the count was
+                // reset by the success that ends Searching, so Tracking always starts from 0.
+                let pids = self.scan(folder).ok();
+                if self.stopped() {
+                    return;
+                }
+                if let Some(pids) = pids {
+                    if !pids.is_empty() {
+                        let listed = Self::listed(&pids);
+                        tracked = pids;
+                        let shown = &self.handle;
+                        self.transition(|st| {
+                            shown.mark_shown();
+                            st.playing_sent = true;
+                            st.reassert = false;
+                            log::info!(
+                                "SteamGame.watch: appId {app_id} running: pids [{listed}] under {folder}"
+                            );
+                            Some("playing")
+                        });
+                        break;
+                    }
+                    empties += 1;
+                    if empties >= self.opts.max_empty_while_reported {
+                        log::info!("SteamGame.watch: appId {app_id}: Steam reports it running but no process under {folder}; leaving it to the RunningAppID poller");
+                        return;
+                    }
+                }
+            } else {
+                empties = 0;
+            }
+            if self.window_passed() {
+                log::info!("SteamGame.watch: appId {app_id}: no process within start window");
+                return;
+            }
+        }
+
+        // Tracking: in-process liveness by start stamp, one confirm scan when every pid is gone.
+        let mut fails = 0u32;
+        loop {
+            if !self.nap(self.opts.alive_poll) {
+                return;
+            }
+            self.reassert();
+            tracked.retain(|t| self.ctx.kill.stamp_of(t.pid) == Some(t.stamp));
+            if !tracked.is_empty() {
+                continue;
+            }
+            let pids = match self.scan(folder) {
+                Ok(pids) => Some(pids),
+                Err(e) => {
+                    fails += 1;
+                    if self.stopped() {
+                        return;
+                    }
+                    if fails >= self.opts.max_scan_failures {
+                        log::warn!("SteamGame.watch: appId {app_id}: {fails} consecutive scan failures ({e}); ending watch");
+                        self.send_done();
+                        return;
+                    }
+                    None
+                }
+            };
+            if self.stopped() {
+                return;
+            }
+            let Some(pids) = pids else {
+                continue;
+            };
+            fails = 0;
+            if !pids.is_empty() {
+                log::info!(
+                    "SteamGame.watch: appId {app_id}: tracked pids exited; now tracking [{}]",
+                    Self::listed(&pids)
+                );
+                tracked = pids;
+                continue;
+            }
+            log::info!("SteamGame.watch: appId {app_id} no longer running");
+            self.send_done();
+            return;
+        }
+    }
+
+    /// The TS `finally`: the run is over, the registry forgets it, a watch that showed `launching` and
+    /// never resolved it ends Launching (as Playing on posix when the poller already reads the game),
+    /// and the claim is released (`true` when the watch sent `done` or was cancelled).
+    fn finish(&self, ticket: Option<&ClaimTicket>) {
+        let cancelled = self.handle.is_cancelled();
+        let (terminal, fallback) = {
+            let mut st = self.handle.state();
+            st.finished = true;
+            st.decided = true;
+            (
+                st.done_sent || cancelled,
+                st.launching_sent
+                    && !st.playing_sent
+                    && !st.done_sent
+                    && !cancelled
+                    && !self.ctx.shutting_down(),
+            )
+        };
+        self.handle.notify();
+        self.host.stop.watches.remove_if(&self.app_id, &self.handle);
+        if fallback {
+            let app_id = &self.app_id;
+            if !self.poller_reports() {
+                log::info!(
+                    "SteamGame.watch: appId {app_id}: not detected running; ending Launching"
+                );
+                self.send("done");
+            } else if !self.win {
+                // posix holds no claim, so the poller's own `playing` may predate our `launching`.
+                log::info!("SteamGame.watch: appId {app_id}: the RunningAppID poller reports it running; ending Launching as Playing");
+                self.send("playing");
+            }
+        }
+        if let Some(ticket) = ticket {
+            let poll = self.ctx.poll.clone();
+            let app_id = self.app_id.clone();
+            ticket.when_landed(Box::new(move |claim_id| {
+                let Some(claim_id) = claim_id else {
+                    return;
+                };
+                let release = poll.op(
+                    RUNNING_RELEASE,
+                    json!({ "claimId": claim_id, "terminalSent": terminal }),
+                );
+                if let Err(e) = release {
+                    log::warn!("SteamGame.watch: running poll release for {app_id} failed: {e}");
+                }
+            }));
+        }
+        self.handle.state().settled = true;
+        self.handle.notify();
     }
 }
 
@@ -137,5 +1021,37 @@ mod tests {
         registry.insert("1", new.clone());
         assert!(!registry.remove_if("1", &old));
         assert!(registry.remove_if("1", &new));
+    }
+
+    #[test]
+    fn insert_new_leaves_the_running_watch() {
+        let registry = WatchRegistry::new();
+        let first = WatchHandle::new();
+        assert!(registry.insert_new("1", first.clone()).is_none());
+        let running = registry.insert_new("1", WatchHandle::new());
+        assert!(running.is_some_and(|r| Arc::ptr_eq(&r, &first)));
+    }
+
+    #[test]
+    fn options_read_the_wire_and_keep_the_defaults() {
+        let opts = WatchOptions::from_json(&json!({ "startWindowMs": 6000, "pollMs": "x" }));
+        assert_eq!(opts.start_window, Duration::from_millis(6_000));
+        assert_eq!(opts.poll, Duration::from_millis(2_000));
+        assert_eq!(opts.ps_timeout_for(false), Duration::from_millis(5_000));
+        assert_eq!(opts.ps_timeout_for(true), Duration::from_millis(15_000));
+    }
+
+    #[test]
+    fn a_pending_claim_runs_what_waited_in_order_once_it_lands() {
+        let ticket = ClaimTicket::pending();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        for n in 0..2 {
+            let seen = seen.clone();
+            ticket.when_landed(Box::new(move |id| locked(&seen).push((n, id))));
+        }
+        assert!(locked(&seen).is_empty() && !ticket.is_landed());
+        ticket.land(Some(7));
+        ticket.land(Some(8));
+        assert_eq!(*locked(&seen), vec![(0, Some(7)), (1, Some(7))]);
     }
 }

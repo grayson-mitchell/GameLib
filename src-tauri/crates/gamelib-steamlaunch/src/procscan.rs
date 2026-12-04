@@ -423,6 +423,7 @@ fn resolve_relative_argv_pids(
     facts: &dyn ProcFacts,
     folder: &str,
     candidates: &[u32],
+    bound: Duration,
 ) -> Vec<u32> {
     if candidates.is_empty() {
         return Vec::new();
@@ -458,11 +459,9 @@ fn resolve_relative_argv_pids(
             .iter()
             .map(|s| s.to_string())
             .collect();
-            let out = ctx.spawner.spawn(SpawnRequest::helper_output(
-                "steamlaunch-lsof",
-                argv,
-                PS_TIMEOUT,
-            ));
+            let out =
+                ctx.spawner
+                    .spawn(SpawnRequest::helper_output("steamlaunch-lsof", argv, bound));
             // lsof exits 1 when a listed pid has exited.
             if out.timed_out || !matches!(out.code, Some(0) | Some(1)) {
                 return Vec::new();
@@ -498,6 +497,18 @@ pub fn find_pids_running_from_folder(
     facts: &dyn ProcFacts,
     folder: &str,
 ) -> Result<Vec<u32>, String> {
+    find_pids_running_from_folder_within(ctx, facts, folder, None)
+}
+
+/// [`find_pids_running_from_folder`] with the TS `timeoutMs` option: `bound` is the bound of every
+/// listing the scan runs (`ps` and `lsof` on posix, the CIM listing on win32), `None` for the defaults
+/// ([`PS_TIMEOUT`], [`PROCESS_LIST_TIMEOUT`]). The launch watch passes its `psTimeoutMs` (90.2-10).
+pub fn find_pids_running_from_folder_within(
+    ctx: &LaunchCtx,
+    facts: &dyn ProcFacts,
+    folder: &str,
+    bound: Option<Duration>,
+) -> Result<Vec<u32>, String> {
     let exclude = &ctx.self_pids;
     if ctx.platform == "win32" {
         normalize_windows_folder(folder)?;
@@ -515,7 +526,7 @@ pub fn find_pids_running_from_folder(
         let out = ctx.spawner.spawn(SpawnRequest::helper_output(
             "steamlaunch-process-list",
             argv,
-            PROCESS_LIST_TIMEOUT,
+            bound.unwrap_or(PROCESS_LIST_TIMEOUT),
         ));
         if out.timed_out || out.code != Some(0) {
             return Err(listing_failed("process list", out.code, out.timed_out));
@@ -523,15 +534,14 @@ pub fn find_pids_running_from_folder(
         return windows_process_list_pids_in_folder(&out.stdout, folder, exclude);
     }
     normalize_posix_folder(folder)?;
+    let bound = bound.unwrap_or(PS_TIMEOUT);
     let argv = ["/bin/ps", "-A", "-ww", "-o", "pid=,args="]
         .iter()
         .map(|s| s.to_string())
         .collect();
-    let out = ctx.spawner.spawn(SpawnRequest::helper_output(
-        "steamlaunch-ps",
-        argv,
-        PS_TIMEOUT,
-    ));
+    let out = ctx
+        .spawner
+        .spawn(SpawnRequest::helper_output("steamlaunch-ps", argv, bound));
     if out.timed_out || out.code != Some(0) {
         return Err(listing_failed("ps", out.code, out.timed_out));
     }
@@ -543,7 +553,7 @@ pub fn find_pids_running_from_folder(
     if candidates.is_empty() {
         return Ok(direct);
     }
-    let resolved = resolve_relative_argv_pids(ctx, facts, folder, &candidates);
+    let resolved = resolve_relative_argv_pids(ctx, facts, folder, &candidates, bound);
     let all: BTreeSet<u32> = direct.into_iter().chain(resolved).collect();
     Ok(all.into_iter().collect())
 }
@@ -556,7 +566,18 @@ pub fn pids_running_from_folder(
     facts: &dyn ProcFacts,
     folder: &str,
 ) -> Result<Vec<StampedPid>, String> {
-    let mut pids = find_pids_running_from_folder(ctx, facts, folder)?;
+    pids_running_from_folder_within(ctx, facts, folder, None)
+}
+
+/// [`pids_running_from_folder`] with an explicit listing bound (the TS `psTimeoutMs`, see
+/// [`find_pids_running_from_folder_within`]).
+pub fn pids_running_from_folder_within(
+    ctx: &LaunchCtx,
+    facts: &dyn ProcFacts,
+    folder: &str,
+    bound: Option<Duration>,
+) -> Result<Vec<StampedPid>, String> {
+    let mut pids = find_pids_running_from_folder_within(ctx, facts, folder, bound)?;
     if ctx.platform == "linux" {
         let real = facts.realpath(folder);
         let roots = [format!("{folder}/"), format!("{real}/")];
