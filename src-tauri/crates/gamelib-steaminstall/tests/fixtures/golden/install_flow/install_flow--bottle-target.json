@@ -1,0 +1,560 @@
+{
+  "family": "install_flow",
+  "case": "install_flow--bottle-target",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "100": {
+        "app_name": "100",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "config": {
+                "installdir": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "windows"
+                  }
+                },
+                "102": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000102",
+                      "size": 1020
+                    }
+                  },
+                  "config": {
+                    "oslist": "windows"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101",
+              "102"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101,
+              102
+            ]
+          }
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "appId": "100",
+        "os": "windows",
+        "targetSteamappsDirOverride": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+        "pollerSource": "bottle",
+        "installArgs": {
+          "path": "<HOME>/Library/Application Support/Steam",
+          "platformToInstall": "Mac"
+        }
+      },
+      "result": {
+        "result": {
+          "status": "done"
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_ensure_client_ready",
+          "args": [
+            "100"
+          ],
+          "reply": {
+            "ready": true
+          }
+        },
+        {
+          "channel": "steamlib_session_native",
+          "args": [
+            {
+              "appId": "100",
+              "token": 1,
+              "op": "begin"
+            }
+          ],
+          "reply": {
+            "rev": 1001,
+            "inFlight": true,
+            "aborted": false,
+            "bridgeFailed": false
+          }
+        },
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 1000
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                100
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "100": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "Oracle Game"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "channel": "steamlib_resume",
+          "args": [
+            {
+              "appId": "100",
+              "op": "markStarted",
+              "targetSteamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+              "installdir": "Oracle Game",
+              "installedAtStart": false
+            }
+          ],
+          "reply": {
+            "rev": 1002,
+            "entry": {
+              "app_name": "100",
+              "art_cover": "",
+              "art_square": "",
+              "install": {
+                "steamResumePending": true,
+                "steamResumeTargetSteamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "steamResumeInstalldir": "Oracle Game",
+                "steamResumeInstalledAtStart": false
+              },
+              "is_installed": false,
+              "title": "Oracle Game",
+              "canRunOffline": true,
+              "runner": "steam"
+            }
+          }
+        },
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 2,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 1000
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 2,
+              "apps": [
+                100
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "100": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Game"
+                    },
+                    "config": {
+                      "installdir": "Oracle Game"
+                    },
+                    "depots": {
+                      "101": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000101",
+                            "size": 1010
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "102": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000102",
+                            "size": 1020
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "branches": {
+                        "public": {
+                          "buildid": "9001"
+                        }
+                      }
+                    }
+                  },
+                  "depotOrder": [
+                    "101",
+                    "102"
+                  ]
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 2,
+              "apps": [],
+              "packages": [
+                1000
+              ],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {
+                "1000": {
+                  "packageinfo": {
+                    "appids": [
+                      100
+                    ],
+                    "depotids": [
+                      101,
+                      102
+                    ]
+                  }
+                }
+              },
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 2,
+              "appId": 100,
+              "depotId": 101
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e000000000000000000000000000000000000000000000000000000000065"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 2,
+              "appId": 100,
+              "depotId": 102
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e000000000000000000000000000000000000000000000000000000000066"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_content_servers",
+          "args": [
+            {
+              "leaseId": 2,
+              "appId": 100
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "Host": "cdn-a.oracle.invalid",
+                "type": "CDN",
+                "https_support": "mandatory",
+                "weightedload": "130"
+              },
+              {
+                "Host": "cache-b.oracle.invalid",
+                "type": "SteamCache",
+                "https_support": "optional",
+                "weightedload": 200
+              }
+            ]
+          }
+        },
+        {
+          "channel": "depot_job_run",
+          "args": [
+            {
+              "jobId": "<UUID-1>",
+              "mode": "install",
+              "appId": "100",
+              "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Oracle Game",
+              "depots": [
+                {
+                  "depotId": "101",
+                  "manifestId": "9000000000000000101",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000000065",
+                  "ownerAppId": "100",
+                  "fromManifest": null
+                },
+                {
+                  "depotId": "102",
+                  "manifestId": "9000000000000000102",
+                  "requestCode": null,
+                  "key": "fa4e000000000000000000000000000000000000000000000000000000000066",
+                  "ownerAppId": "100",
+                  "fromManifest": null
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "selectPaths": null,
+              "finalize": {
+                "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "installdir": "Oracle Game",
+                "name": "Oracle Game",
+                "buildid": "9001",
+                "lastOwner": null,
+                "allowFullOwnership": true
+              },
+              "limits": null,
+              "retiredDepots": []
+            }
+          ],
+          "reply": {
+            "jobId": "<UUID-1>",
+            "status": "completed",
+            "failures": [],
+            "allFilesVerified": true,
+            "allModesApplied": true,
+            "attemptedDepots": [],
+            "skippedDepots": [],
+            "acf": {
+              "stateFlags": "4",
+              "sizeOnDisk": "4096"
+            },
+            "missing": null,
+            "files": null,
+            "stats": {
+              "bytesFetched": 4096,
+              "chunksFetched": 4,
+              "containers": {
+                "vz": 0,
+                "vsza": 0,
+                "pk": 0
+              },
+              "machoExecApplied": 0,
+              "shebangExecApplied": 0,
+              "pathCollisions": 0,
+              "elapsedMs": 1200
+            }
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 2
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "steamlib_resume",
+          "args": [
+            {
+              "appId": "100",
+              "op": "clear"
+            }
+          ],
+          "reply": {
+            "rev": 1003,
+            "entry": {
+              "app_name": "100",
+              "art_cover": "",
+              "art_square": "",
+              "install": {
+                "steamResumePending": false
+              },
+              "is_installed": false,
+              "title": "Oracle Game",
+              "canRunOffline": true,
+              "runner": "steam"
+            }
+          }
+        },
+        {
+          "channel": "steampoll_install_start",
+          "args": [
+            {
+              "appId": "100",
+              "title": "Oracle Game",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-100/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "options": {
+                "source": "bottle",
+                "isNativeHandoff": true,
+                "skippedDepots": []
+              }
+            }
+          ],
+          "reply": false
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "steamlib_session_native",
+          "args": [
+            {
+              "appId": "100",
+              "token": 1,
+              "op": "end"
+            }
+          ],
+          "reply": {
+            "rev": 1004,
+            "inFlight": false,
+            "aborted": false,
+            "bridgeFailed": false
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

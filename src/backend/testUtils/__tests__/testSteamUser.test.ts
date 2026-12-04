@@ -1,9 +1,8 @@
 /**
  * `createTestSteamUser` (Phase 90, 90-17, P-01): the consumer-test Steam session is the real `SteamSessionShim` over a
- * scripted rustInvoke. A depot acquire reaches Rust as one `steamsvc_session_acquire`, and the client the depot code
- * then reads (`getDepotClient`) is the lease the reply carried.
+ * scripted rustInvoke. An acquire reaches Rust as one `steamsvc_session_acquire`, and `getClient()` then reads the
+ * lease the reply carried (90.1-26: the depot code's `getDepotClient` wrapper is deleted with `depot/`).
  */
-import { getDepotClient } from 'backend/storeManagers/steam/depot/plan'
 import { createTestStores } from '../testServices'
 import {
   createInertTestSteamUser,
@@ -14,7 +13,7 @@ import {
 const STEAM_ID = '76561190000000001'
 
 describe('createTestSteamUser', () => {
-  it('acquires over one steamsvc_session_acquire and hands the depot code the lease client', async () => {
+  it('acquires over one steamsvc_session_acquire and hands out the lease client', async () => {
     const calls: Array<{ channel: string; args: unknown[] }> = []
     const steamUser = createTestSteamUser({
       stores: createTestStores(),
@@ -42,7 +41,7 @@ describe('createTestSteamUser', () => {
 
     expect(lease.ok).toBe(true)
     expect(calls.map((c) => c.channel)).toEqual(['steamsvc_session_acquire'])
-    expect(getDepotClient(steamUser)).toBe(steamUser.getClient())
+    expect(steamUser.getClient()).not.toBeNull()
     if (lease.ok) lease.release()
     expect(calls.map((c) => c.channel)).toEqual([
       'steamsvc_session_acquire',

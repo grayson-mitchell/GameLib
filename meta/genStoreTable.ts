@@ -102,9 +102,10 @@ const ACCOUNT_CONFIG_DIRS = new Set([
 /**
  * Rows no TS construction in `registeredStores.json` reaches.
  *
- * `steam_update_prompt_ack` and `steam_engine_notices` are CacheStores built through a helper the
- * registration scan does not see; `EXPECTED_KINDS` in `storeKinds.test.ts` names both as user-state
- * and 82-STATE-OWNERSHIP lists them under "Persisted stores". `uploadedLogs` flipped to the native
+ * `steam_update_prompt_ack` and `steam_engine_notices` were CacheStores built through a helper the
+ * registration scan did not see; both lost their TS stores (87-56c and 90.1-26: the engine notices and the
+ * update prompt's acks are Rust's), and their rows stay for the Rust host. 82-STATE-OWNERSHIP lists them
+ * under "Persisted stores". `uploadedLogs` flipped to the native
  * logger in Phase 84 (no TS store is built for it any more) and uses a literal URL as a key, so its
  * dot paths are off. `store/migrations` lost its TS store in 85-21 with the TS migration system (D-06);
  * the file stays on disk (D-07) and its row stays so the table still records that Rust never opens it
@@ -117,7 +118,13 @@ const ACCOUNT_CONFIG_DIRS = new Set([
  * stay cache rows and keep their `tsNames`. Each later 86 delete (86-24) adds its store here.
  */
 const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
-  ...['steam_update_prompt_ack', 'steam_engine_notices'].map((name) => ({
+  // 90.2-25: `steam_pending_adoption` lost its TS store with the Mac Steam adoption TS (the watch list is Rust's,
+  // gamelib-steamlaunch `adoption`); its row stays here for the Rust host, user-state as before.
+  ...[
+    'steam_update_prompt_ack',
+    'steam_engine_notices',
+    'steam_pending_adoption'
+  ].map((name) => ({
     key: `store_cache/${name}`,
     dir: 'store_cache',
     name,

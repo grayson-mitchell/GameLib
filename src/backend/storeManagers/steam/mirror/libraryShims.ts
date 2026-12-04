@@ -3,13 +3,11 @@ import type { SteamGameInfo } from 'common/types/steam'
 import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
   RUST_STEAMLIB_RECONCILE,
-  RUST_STEAMLIB_RESUME,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   type RustSteamLibChannel
 } from 'common/types/sidecarTransport'
@@ -85,30 +83,6 @@ async function callAndApply<C extends RustSteamLibChannel>(
   return entry
 }
 
-/** One resume-group op (`markStarted` writes the crash breadcrumb; the rest clear or flag it). */
-export type SteamLibResumeOp =
-  | {
-      op: 'markStarted'
-      targetSteamappsDir: string
-      installdir: string
-      installedAtStart: boolean
-    }
-  | { op: 'clear' | 'markIncomplete' | 'clearPending' }
-
-/**
- * The resume group: the install-start breadcrumb and the resumable flag. `markStarted` persists immediately in Rust
- * (260821-rb5), so awaiting it before the download starts leaves the breadcrumb on disk for a kill -9 a moment later.
- */
-export async function steamlibResume(
-  deps: ShimDeps,
-  appId: string,
-  resumeOp: SteamLibResumeOp
-): Promise<SteamGameInfo | null> {
-  return callAndApply(deps, RUST_STEAMLIB_RESUME, appId, [
-    { appId, ...resumeOp }
-  ])
-}
-
 /** `forceUninstall`: the entry is kept and marked not installed, with its install fields dropped. */
 export async function steamlibInstallClear(
   deps: ShimDeps,
@@ -153,21 +127,6 @@ export async function steamlibUninstallObserve(
   const bridgeAuthoritative = isBridgeAuthoritativeForInstallState(deps, appId)
   return callAndApply(deps, RUST_STEAMLIB_UNINSTALL_OBSERVE, appId, [
     { appId, source, roots, bridgeAuthoritative }
-  ])
-}
-
-/**
- * The enrichment apply (D-10, RESEARCH Pitfall 3): the owner merges an enriched game's owner_meta keys into the entry
- * it holds now and pushes it. The game was built before the fetch, so it is never written whole over the live entry,
- * and an install that landed meanwhile is never reverted. The `steam_metadata` write stays with the caller until 90.
- */
-export async function steamlibApplyEnrichment(
-  deps: ShimDeps,
-  appId: string,
-  game: SteamGameInfo
-): Promise<SteamGameInfo | null> {
-  return callAndApply(deps, RUST_STEAMLIB_APPLY_ENRICHMENT, appId, [
-    { appId, game }
   ])
 }
 

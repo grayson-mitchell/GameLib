@@ -8,7 +8,7 @@ import {
  * Unit tests for quick-260821-le0 — closes the 32-bit Mac Steam orphan
  * defect: the Apple Silicon host gate, the shared multi-root
  * enumerate/remove primitives, the route-time auto-cleanup inside
- * SteamGame.install(), and the "Remove all copies" IPC seam.
+ * the install's route-time cleanup (`settleInstallAnswer`), and the "Remove all copies" IPC seam.
  *
  * Mock strategy mirrors library.test.ts / games.test.ts (this repo's own
  * established pattern for this directory):
@@ -34,10 +34,11 @@ import { getSteamLibraries } from 'backend/utils'
 import * as uninstallPollingModule from '../library/uninstallPolling'
 import * as acfState from '../library/acfState'
 import type { AcfSource } from '../library/installRoot'
-import SteamGame from '../games'
+import { settleInstallAnswer } from '../bottleInstallRoute'
+import { SteamRouterGame } from '../router/steamRouter'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
-import { removeAllSteamInstallCopies } from '../removeAllCopies'
+import { removeAllSteamInstallCopies } from '../uninstallBottle'
 import type { Stores } from 'backend/services/types'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -185,11 +186,6 @@ jest.mock('../bottledSteam', () => ({
   tellBottledSteamToUninstall: jest.fn()
 }))
 
-// ── depot mock ─────────────────────────────────────────────────────────────────
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
 // ── backend/launcher mock ─────────────────────────────────────────────────────
 
 // ── bridge/* mocks ─────────────────────────────────────────────────────────────
@@ -214,16 +210,11 @@ jest.mock('../nativeInstallSetting', () => ({
   isSteamNativeInstallEnabled: jest.fn(),
   isSteamNativeDeleteEnabled: jest.fn()
 }))
-jest.mock('../nativeDelete', () => ({ decideSteamNativeDelete: jest.fn() }))
 
 // ── clientSetup / installLocation mocks (Plan 09/10 seams) ──────────────────
 jest.mock('../session/steamsvcShims', () => ({
-  steamsvcEnsureClientReady: jest.fn(),
   // A plain function, not a jest.fn: the trigger shim chains `.catch` on it, and resetMocks wipes a jest.fn's reply.
   steamsvcNoteAuthTrigger: () => Promise.resolve({})
-}))
-jest.mock('../installLocation', () => ({
-  resolveSteamInstallTarget: jest.fn()
 }))
 
 // ── axios mock (games.ts's fetchMetadataIfNeeded — not exercised by any test
@@ -613,8 +604,12 @@ describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
   })
 })
 
-// ── Task 2: SteamGame.install() — removeDemotedNativeOrphan ─────────────────
-describe('SteamGame.install() route-time auto-cleanup (Task 2)', () => {
+// ── Task 2: the install's route-time cleanup — removeDemotedNativeOrphan ─────
+// 90.2-25: the install route is Rust's (`steamlaunch_install`), which flags a demoted native copy (`nativeOrphan`) and
+// leaves its removal to the TS (`settleInstallAnswer`, and `installBottleOrBridge` before the route answer). These
+// cases drive that removal with a flagged answer; its own three gates (Apple silicon, mac_arch 32, a native install)
+// are re-checked in TS.
+describe('route-time auto-cleanup (Task 2)', () => {
   const APP_ID = '63000'
 
   function libraryEntry(overrides: Record<string, unknown> = {}) {
@@ -683,7 +678,13 @@ describe('SteamGame.install() route-time auto-cleanup (Task 2)', () => {
     }))
     const removeSpy = jest.spyOn(acfState, 'removeSteamInstallCopy')
 
-    const result = await new SteamGame(APP_ID, steamTestDeps).install({} as any)
+    const result = await settleInstallAnswer(
+      new SteamRouterGame(APP_ID, steamTestDeps),
+      {
+        result: { status: 'done', deferredToSetup: true },
+        nativeOrphan: true
+      }
+    )
 
     expect(removeSpy).toHaveBeenCalledTimes(1)
     expect(removeSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
@@ -707,7 +708,10 @@ describe('SteamGame.install() route-time auto-cleanup (Task 2)', () => {
       'backend/constants/environment'
     ).isAppleSiliconMac = false
 
-    await new SteamGame(APP_ID, steamTestDeps).install({} as any)
+    await settleInstallAnswer(new SteamRouterGame(APP_ID, steamTestDeps), {
+      result: { status: 'done', deferredToSetup: true },
+      nativeOrphan: true
+    })
 
     expect(removeSpy).not.toHaveBeenCalled()
     expect(removeCalls()).toHaveLength(0)
@@ -731,7 +735,10 @@ describe('SteamGame.install() route-time auto-cleanup (Task 2)', () => {
     nativeInstalledReplies()
     const removeSpy = jest.spyOn(acfState, 'removeSteamInstallCopy')
 
-    await new SteamGame(APP_ID, steamTestDeps).install({} as any)
+    await settleInstallAnswer(new SteamRouterGame(APP_ID, steamTestDeps), {
+      result: { status: 'done', deferredToSetup: true },
+      nativeOrphan: true
+    })
 
     expect(removeSpy).not.toHaveBeenCalled()
     removeSpy.mockRestore()
@@ -741,7 +748,13 @@ describe('SteamGame.install() route-time auto-cleanup (Task 2)', () => {
     // No scripted read: Rust answers absent for the native root.
     const removeSpy = jest.spyOn(acfState, 'removeSteamInstallCopy')
 
-    const result = await new SteamGame(APP_ID, steamTestDeps).install({} as any)
+    const result = await settleInstallAnswer(
+      new SteamRouterGame(APP_ID, steamTestDeps),
+      {
+        result: { status: 'done', deferredToSetup: true },
+        nativeOrphan: true
+      }
+    )
 
     expect(removeSpy).not.toHaveBeenCalled()
     expect(result).toEqual({ status: 'done', deferredToSetup: true })
@@ -757,7 +770,13 @@ describe('SteamGame.install() route-time auto-cleanup (Task 2)', () => {
       'backend/logger'
     )
 
-    const result = await new SteamGame(APP_ID, steamTestDeps).install({} as any)
+    const result = await settleInstallAnswer(
+      new SteamRouterGame(APP_ID, steamTestDeps),
+      {
+        result: { status: 'done', deferredToSetup: true },
+        nativeOrphan: true
+      }
+    )
 
     expect(logWarning).toHaveBeenCalled()
     expect(result).toEqual({ status: 'done', deferredToSetup: true })

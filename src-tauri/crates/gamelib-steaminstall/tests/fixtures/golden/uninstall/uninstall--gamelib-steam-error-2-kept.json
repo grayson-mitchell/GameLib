@@ -1,0 +1,148 @@
+{
+  "family": "uninstall",
+  "case": "uninstall--gamelib-steam-error-2-kept",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "enableSteamNativeDelete": true
+    },
+    "library": {
+      "730": {
+        "app_name": "730",
+        "art_cover": "https://oracle.invalid/730/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+          "platform": "Mac"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 730",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "730": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_730.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game": "#!/bin/sh\n",
+      "Library/Application Support/Steam/steamapps/common/Oracle Game/data/level1.pak": "PAK",
+      "GameLib/steam-bridge/gamelib-steam-bridge-helper": "#!/bin/sh\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "uninstallNative",
+      "input": {
+        "appId": "730",
+        "mode": "gamelib"
+      },
+      "result": {
+        "result": {
+          "stdout": "",
+          "stderr": "Steam refused to uninstall 730 (error 2)",
+          "refused": true
+        },
+        "entry": {
+          "app_name": "730",
+          "art_cover": "https://oracle.invalid/730/header.jpg",
+          "art_square": "",
+          "install": {
+            "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+            "platform": "Mac"
+          },
+          "is_installed": true,
+          "title": "Oracle Game 730",
+          "canRunOffline": true,
+          "runner": "steam"
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_read_running_app_id",
+          "args": [
+            {
+              "strict": true
+            }
+          ],
+          "reply": 0
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 41
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "730",
+              "title": "Oracle Game 730",
+              "kind": "uninstall-steam-error",
+              "code": 2,
+              "seq": 41
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "args="
+          ],
+          "timeoutMs": 2000,
+          "reply": {
+            "stdout": "/sbin/launchd\n/usr/sbin/cfprefsd agent\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HOME>/GameLib/steam-bridge/gamelib-steam-bridge-helper",
+            "--steam-uninstallapp",
+            "730"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "{\"result\":\"error\",\"eAppUpdateError\":2,\"installedApps\":3}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

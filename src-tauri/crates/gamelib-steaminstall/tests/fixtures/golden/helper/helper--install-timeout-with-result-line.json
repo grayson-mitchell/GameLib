@@ -1,0 +1,63 @@
+{
+  "family": "helper",
+  "case": "helper--install-timeout-with-result-line",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamInstallApp",
+      "input": {
+        "appId": "100"
+      },
+      "result": {
+        "outcome": {
+          "kind": "ok",
+          "folderIndex": 0
+        },
+        "run": [
+          {
+            "timeoutMs": 30000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": false
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-installapp",
+            "100"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"folderIndex\":0}\n",
+            "stderr": "",
+            "code": 143,
+            "timedOut": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

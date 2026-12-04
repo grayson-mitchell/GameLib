@@ -1,0 +1,217 @@
+//! The native uninstall terminals (90.1-13), ported from `gameUninstall.ts` and replayed from
+//! golden/uninstall: [`uninstall_native`] in mode `gamelib` (the "Delete Steam games directly in
+//! GameLib" setting ON: `uninstallNativeInGameLib`), `direct` (the removal leg the route shell calls for
+//! an install the running Steam never adopted: `removeNativeInstallDirectly`) and `delegate` (setting
+//! OFF: `steam://uninstall/<id>` and the uninstall poll start).
+//!
+//! The route shell (TS until 90.2) decides bridge, bottle or native and reads the pending-adoption
+//! record; it calls this op only for a native-root install. The op re-checks what makes it safe on its
+//! own: the library entry's `install_path` must resolve inside a registered native library (the TS
+//! `root === null` refusal) and the appId must be numeric before any URL or path is built from it.
+//!
+//! The reply is the TS `ExecResult` (`{ stdout, stderr, refused?, failed? }`), plus
+//! `clearPendingAdoption: true` wherever the TS cleared the pending-adoption record (see `delete.rs`).
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::delete::{
+    decide_native_delete, exec_flagged, exec_ok_clearing_adoption, exec_refused, is_numeric_app_id,
+    push_request_notice, remove_native_install_directly, send_done, title_of, unwatch_adoption,
+    NativeDeleteDecision, RemovalInputs,
+};
+use crate::location::{normalize_lexical, steam_libraries};
+use crate::ports::InstallCtx;
+
+/// Which native terminal the route shell asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UninstallMode {
+    /// Setting ON: running check, Steam's UninstallApp, the guarded delete as the fallback.
+    Gamelib,
+    /// The guarded removal leg alone (an unadopted GameLib install).
+    Direct,
+    /// Setting OFF: hand the uninstall to Steam and poll for it.
+    Delegate,
+}
+
+/// `steaminstall_uninstall_native`'s argument: the app, the mode and the shell's removal inputs.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallArgs {
+    pub app_id: String,
+    pub mode: UninstallMode,
+    #[serde(flatten)]
+    pub inputs: RemovalInputs,
+}
+
+/// Where an install path lives (`resolveInstallRoot`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstallRoot {
+    Bottle,
+    Native,
+}
+
+/// `isPathContainedIn`: `candidate` strictly inside `root` (both already resolved).
+fn is_path_contained_in(root: &Path, candidate: &Path) -> bool {
+    candidate
+        .strip_prefix(root)
+        .is_ok_and(|rel| rel.components().next().is_some())
+}
+
+/// `path.resolve`: absolute and normalised.
+fn resolve(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        normalize_lexical(path)
+    } else {
+        normalize_lexical(&std::env::current_dir().unwrap_or_default().join(path))
+    }
+}
+
+/// `resolveInstallRoot`: on macOS the CrossOver bottle's `steamapps/common` first, then every
+/// registered native library's `steamapps/common`; `None` when `install_path` is in neither (the caller
+/// must refuse, never guess). Containment is by path components, never a string prefix.
+pub fn resolve_install_root(
+    ctx: &InstallCtx,
+    inputs: &RemovalInputs,
+    install_path: Option<&str>,
+) -> Option<InstallRoot> {
+    let install_path = install_path.filter(|p| !p.trim().is_empty())?;
+    let candidate = resolve(Path::new(install_path));
+    if ctx.platform == "darwin" {
+        if let Some(bottle) = inputs.roots.bottle_steamapps_root.as_deref() {
+            if is_path_contained_in(&resolve(&Path::new(bottle).join("common")), &candidate) {
+                return Some(InstallRoot::Bottle);
+            }
+        }
+    }
+    steam_libraries(&inputs.roots.steam_root)
+        .iter()
+        .any(|library| {
+            let common = resolve(&Path::new(library).join("steamapps").join("common"));
+            is_path_contained_in(&common, &candidate)
+        })
+        .then_some(InstallRoot::Native)
+}
+
+/// The library entry's `install.install_path`.
+fn entry_install_path(ctx: &InstallCtx, app_id: &str) -> Option<String> {
+    ctx.owner
+        .entry(app_id)?
+        .get("install")?
+        .get("install_path")?
+        .as_str()
+        .map(str::to_string)
+}
+
+/// `startUninstallPollingAfterHandoff`: the Rust uninstall poll, after the uninstall was handed to
+/// Steam. A failed start is logged, never reported as a failed uninstall (80-REVIEW C-WR-03).
+fn start_uninstall_polling_after_handoff(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) {
+    let args = json!({
+        "appId": app_id,
+        "title": title_of(ctx, app_id),
+        "roots": inputs.roots,
+        "source": "native",
+        "intervalMs": 3000,
+        "bridgeAuthoritative": inputs.bridge_authoritative,
+    });
+    if let Err(e) = ctx.poll.op("steampoll_uninstall_start", args) {
+        log::warn!(
+            "SteamGame: uninstall poll start failed for appId {app_id} after the Steam hand-off: {e}"
+        );
+    }
+}
+
+/// `uninstallNativeInGameLib`: the setting-ON route. Every refusal sends `done` itself, because
+/// uninstaller.ts suppresses it for Steam.
+fn uninstall_native_in_gamelib(
+    ctx: &InstallCtx,
+    app_id: &str,
+    install_path: Option<&str>,
+    inputs: &RemovalInputs,
+) -> Value {
+    let refuse = |reason: String| {
+        log::warn!("SteamGame: {reason}");
+        send_done(ctx, app_id);
+        exec_refused(&reason)
+    };
+    match decide_native_delete(ctx, app_id, install_path) {
+        NativeDeleteDecision::SteamUninstalled => {
+            start_uninstall_polling_after_handoff(ctx, app_id, inputs);
+            unwatch_adoption(ctx, app_id);
+            exec_ok_clearing_adoption()
+        }
+        NativeDeleteDecision::Fallback { why } => {
+            log::info!("SteamGame: deleting appId {app_id} in GameLib ({why})");
+            remove_native_install_directly(ctx, app_id, inputs)
+        }
+        NativeDeleteDecision::RefusedRunning => {
+            push_request_notice(ctx, app_id, "uninstall-refused-running", None);
+            refuse(format!("Refused to uninstall: {app_id} is running"))
+        }
+        NativeDeleteDecision::SteamError { code } => {
+            push_request_notice(ctx, app_id, "uninstall-steam-error", Some(code));
+            refuse(format!(
+                "Steam refused to uninstall {app_id} (error {code})"
+            ))
+        }
+        NativeDeleteDecision::Refused { reason } => {
+            push_request_notice(ctx, app_id, "uninstall-check-failed", None);
+            refuse(format!("Refused to uninstall: {reason} for appId {app_id}"))
+        }
+    }
+}
+
+/// The delegate terminal: open `steam://uninstall/<id>` (built only from a numeric appId, T-03-01),
+/// start the uninstall poll, and stop the adoption watch. The state is never flipped here (D-02): the
+/// poll flips it when Steam removes the manifest.
+fn delegate_to_steam(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) -> Value {
+    let url = format!("steam://uninstall/{app_id}");
+    log::info!("SteamGame: delegating uninstall for appId {app_id} via {url}");
+    if let Err(e) = ctx.opener.open(&url) {
+        log::warn!("SteamGame: could not open {url} for appId {app_id}: {e}");
+        return exec_flagged(&format!("Failed to open {url}: {e}"), "failed");
+    }
+    start_uninstall_polling_after_handoff(ctx, app_id, inputs);
+    unwatch_adoption(ctx, app_id);
+    exec_ok_clearing_adoption()
+}
+
+/// `steaminstall_uninstall_native`: one native-root uninstall in the mode the route shell chose. Never
+/// panics and never errors: every outcome is an `ExecResult` (see the module doc).
+pub fn uninstall_native(ctx: &InstallCtx, args: &UninstallArgs) -> Value {
+    let app_id = args.app_id.as_str();
+    let install_path = entry_install_path(ctx, app_id);
+    match resolve_install_root(ctx, &args.inputs, install_path.as_deref()) {
+        Some(InstallRoot::Native) => {}
+        Some(InstallRoot::Bottle) => {
+            log::warn!(
+                "SteamGame: native uninstall refused for appId {app_id}: the install_path resolves inside the CrossOver bottle"
+            );
+            return exec_refused(&format!(
+                "Refused to uninstall: install_path resolves inside the CrossOver bottle, not a native library, for appId {app_id}"
+            ));
+        }
+        None => {
+            log::warn!(
+                "SteamGame: uninstall() refused for appId {app_id}: install_path does not resolve inside any known root (bottle or native library)"
+            );
+            return exec_refused(&format!(
+                "Refused to uninstall: install_path does not resolve inside any known root for appId {app_id}"
+            ));
+        }
+    }
+    if !is_numeric_app_id(app_id) {
+        log::warn!("SteamGame: rejected non-numeric appId \"{app_id}\": not constructing a steam:// URL (T-03-01)");
+        return exec_refused(&format!("Invalid appId: {app_id}"));
+    }
+    match args.mode {
+        UninstallMode::Gamelib => {
+            uninstall_native_in_gamelib(ctx, app_id, install_path.as_deref(), &args.inputs)
+        }
+        UninstallMode::Direct => remove_native_install_directly(ctx, app_id, &args.inputs),
+        UninstallMode::Delegate => delegate_to_steam(ctx, app_id, &args.inputs),
+    }
+}

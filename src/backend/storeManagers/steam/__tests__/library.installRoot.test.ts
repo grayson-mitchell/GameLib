@@ -120,12 +120,6 @@ jest.mock('../bridgeBottle', () => ({
   resolveBridgeBottleName: jest.fn()
 }))
 
-// ── depot mock — downloadSteamDepots
-// (must NEVER be invoked from startup resume — Pitfall 4, no silent re-download) ─
-jest.mock('../depot', () => ({
-  downloadSteamDepots: jest.fn()
-}))
-
 // ── backend/launcher mock — runWineCommand (D-05 no-auto-drive regression) ────
 
 // ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────
@@ -143,14 +137,6 @@ jest.mock('../bridge/launchTarget', () => ({
 }))
 jest.mock('../platformCapture', () => ({
   createPlatformCaptureQueue: () => ({})
-}))
-// D-UAT-13: the install poller asks which Steam client PIDs are alive when a
-// native handoff finalizes. A bare jest.fn() resolves undefined = "inconclusive"
-// = fail open (no hold), so every pre-existing test keeps its old behaviour;
-// the D-UAT-13 describe below drives it explicitly. Never a real child spawn.
-// quick 261029-sex: bare jest.fn = undefined = no live signal = ACF behaviour.
-jest.mock('../steamClientProcess', () => ({
-  listSteamClientPids: jest.fn()
 }))
 
 /** Bottle steamapps root used consistently across the bottle-path tests below. */

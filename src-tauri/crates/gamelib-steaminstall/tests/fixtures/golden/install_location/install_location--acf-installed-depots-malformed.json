@@ -1,0 +1,36 @@
+{
+  "family": "install_location",
+  "case": "install_location--acf-installed-depots-malformed",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/appmanifest_440.acf": "\"NotAppState\"\n{\n\t\"buildid\"\t\t\"1\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "readAcfInstalledDepots",
+      "input": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "appId": "440"
+      },
+      "result": {
+        "installedDepots": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "family": "install_location",
+  "case": "install_location--sanitize-reserved-windows-name",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "CON",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "CON",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "nul",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "nul",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "COM1",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "COM1",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "LPT1.txt",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "LPT1.txt",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

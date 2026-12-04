@@ -1,0 +1,85 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--retire-gone-depots",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decideRetirement",
+      "input": {
+        "appId": "10",
+        "oldGidByDepot": [
+          [
+            "17",
+            "9000000000000000017"
+          ],
+          [
+            "16",
+            "9000000000000000016"
+          ],
+          [
+            "11",
+            "9000000000000000011"
+          ]
+        ],
+        "refs": {
+          "depots": [
+            {
+              "depotId": "11"
+            }
+          ],
+          "skippedDepots": [],
+          "branchDepotIds": [
+            "11"
+          ],
+          "fetchedDlcAppIds": [
+            "500"
+          ],
+          "branchDepotListComplete": true
+        },
+        "acfDlcOwner": [
+          [
+            "17",
+            "500"
+          ]
+        ]
+      },
+      "result": {
+        "retire": [
+          {
+            "depotId": "17",
+            "gid": "9000000000000000017",
+            "ownerAppId": "500"
+          },
+          {
+            "depotId": "16",
+            "gid": "9000000000000000016",
+            "ownerAppId": "10"
+          }
+        ],
+        "kept": [
+          {
+            "depotId": "11",
+            "reason": "selected"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -40,19 +40,6 @@ export const okBottleGateTransport: RustInvokeDeps['requestRustInvoke'] = (
   return Promise.reject(new Error(`testEngineTransport: unexpected ${channel}`))
 }
 
-const TEST_ENGINE_CHANNELS: ReadonlySet<string> = new Set([
-  RUST_STORE_VERSION_GATE,
-  RUST_ENGINE_LEDGER_MARK_RUNNING,
-  RUST_ENGINE_LEDGER_MARK_STOPPED,
-  RUST_ENGINE_SELECTION_CLEAR,
-  RUST_ENGINE_CX_RESOLVE_BIN_DIR
-])
-
-/** Whether `okBottleGateTransport` answers the channel (a test routing several fakes by channel asks this). */
-export function isTestEngineChannel(channel: string): boolean {
-  return TEST_ENGINE_CHANNELS.has(channel)
-}
-
 /**
  * The transport a Steam test passes as `requestRustInvoke`, in the shape the slices take. The selection view is
  * emptied here so no test sees another's selection.

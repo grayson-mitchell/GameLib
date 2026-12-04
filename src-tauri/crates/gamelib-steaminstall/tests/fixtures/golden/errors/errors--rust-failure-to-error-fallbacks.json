@@ -1,0 +1,233 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error-fallbacks",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "decode_failed",
+        "message": "rust says decode_failed",
+        "code": "ECONNRESET",
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says decode_failed",
+          "props": {
+            "code": "decode_failed"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "decode_failed",
+        "message": "rust says decode_failed",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says decode_failed",
+          "props": {
+            "code": "decode_failed"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "size_mismatch",
+        "message": "rust says size_mismatch",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says size_mismatch",
+          "props": {
+            "code": "size_mismatch"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "cdn_http",
+        "message": "rust says cdn_http",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "CDN 0: rust says cdn_http",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "cdn_http",
+        "message": "CDN 404 chunk gone",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "CDN 404 chunk gone",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "manifest_unavailable",
+        "message": "rust says manifest_unavailable",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says manifest_unavailable",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "stall",
+        "message": "rust says stall",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says stall",
+          "props": {
+            "isStall": true,
+            "msSinceProgress": 0
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,10 +1,6 @@
 import { createTestSteamLibraryState } from 'backend/testUtils/steamLibrarySeed'
 import * as logger from 'backend/logger'
 import type { ManagerDeps } from 'backend/services/types'
-import {
-  startUninstallPolling,
-  stopUninstallPolling
-} from '../library/uninstallPolling'
 import { noticeSeq } from '../noticeSeq'
 import {
   readMacRunningAppId,
@@ -12,7 +8,6 @@ import {
   readRunningAppIdOrThrow,
   type RunningPollProbeDeps
 } from '../library/runningPoll'
-import { steamLaunchWatchDeps } from '../steamLaunchedDeps'
 
 beforeEach(() => {
   jest.spyOn(logger, 'logDebug').mockImplementation(() => undefined)
@@ -35,7 +30,6 @@ function makeDeps(result: unknown = null) {
       getSteamBottleSettings: () => ({ wineCrossoverBottle: 'GameLibSteam' })
     },
     stores: { steam: { steamMetadataStore: { get: () => undefined } } },
-    libraryManagers: { steam: { launchWatches: new Map() } },
     steamSession: {
       libraryState: createTestSteamLibraryState([['10', { title: 'Ten' }]])
     },
@@ -45,46 +39,8 @@ function makeDeps(result: unknown = null) {
 }
 
 describe('uninstall API', () => {
-  beforeEach(() => {
-    jest.useFakeTimers()
-  })
-  afterEach(() => {
-    jest.useRealTimers()
-  })
-
-  it('rust: start sends steampoll_uninstall_start and creates no TS timer', async () => {
-    const { deps, calls } = makeDeps()
-    await startUninstallPolling(deps, '10', { source: 'native' })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.channel).toBe('steampoll_uninstall_start')
-    expect(calls[0]?.args[0]).toMatchObject({
-      appId: '10',
-      title: 'Ten',
-      roots: { steamRoot: '/steam' },
-      source: 'native',
-      intervalMs: 3000,
-      bridgeAuthoritative: false
-    })
-    expect(jest.getTimerCount()).toBe(0)
-  })
-
-  it('rust: a bare number is the interval', async () => {
-    const { deps, calls } = makeDeps()
-    await startUninstallPolling(deps, '10', 500)
-    expect(calls[0]?.args[0]).toMatchObject({
-      intervalMs: 500,
-      source: 'native'
-    })
-  })
-
-  it('rust: stop sends steampoll_uninstall_stop', async () => {
-    const { deps, calls } = makeDeps()
-    await stopUninstallPolling(deps, '10')
-    expect(calls).toEqual([
-      { channel: 'steampoll_uninstall_stop', args: [{ appId: '10' }] }
-    ])
-  })
-
+  // 90.1-24: startUninstallPolling and stopUninstallPolling are retired with their last caller (gameUninstall.ts); the
+  // uninstall poll start after a hand-off is Rust's (`uninstall.rs`, golden uninstall--delegate-*).
   it('rust: the notice seq comes from steampoll_next_notice_seq', async () => {
     const { deps, calls } = makeDeps(42)
     expect(await noticeSeq({ deps } as never)).toBe(42)
@@ -158,64 +114,6 @@ describe('running probe and poll', () => {
       'boom'
     )
   })
-
-  it('rust: pollerHold claims once and releases once with the claim id', async () => {
-    const { deps, calls } = makeDeps(5)
-    const watch = steamLaunchWatchDeps(deps)
-    const release = watch.pollerHold('10')
-    release(true)
-    release(false)
-    await new Promise((r) => setImmediate(r))
-    expect(calls).toEqual([
-      { channel: 'steampoll_running_hold', args: [{ appId: 10 }] },
-      {
-        channel: 'steampoll_running_release',
-        args: [{ claimId: 5, terminalSent: true }]
-      }
-    ])
-  })
-
-  it('C-WR-04 a rejected hold is handled at once and releases nothing', async () => {
-    const warn = jest
-      .spyOn(logger, 'logWarning')
-      .mockImplementation(() => undefined)
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown) => unhandled.push(reason)
-    process.on('unhandledRejection', onUnhandled)
-    try {
-      const calls: string[] = []
-      const deps = {
-        ...makeDeps().deps,
-        requestRustInvoke: (channel: string) => {
-          calls.push(channel)
-          return Promise.reject(new Error('hold failed'))
-        }
-      } as unknown as ManagerDeps
-      const release = steamLaunchWatchDeps(deps).pollerHold('10')
-      // The launch watch runs for minutes before it releases; no handler may be missing meanwhile.
-      await new Promise((r) => setImmediate(r))
-      await new Promise((r) => setImmediate(r))
-      expect(unhandled).toEqual([])
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('running poll claim for 10 failed'),
-        expect.anything()
-      )
-      release(true)
-      await new Promise((r) => setImmediate(r))
-      expect(calls).toEqual(['steampoll_running_hold'])
-    } finally {
-      process.off('unhandledRejection', onUnhandled)
-    }
-  })
-
-  it('rust: pollerReports reads steampoll_running_last_app_id', async () => {
-    const { deps, calls } = makeDeps(10)
-    const watch = steamLaunchWatchDeps(deps)
-    expect(await watch.pollerReports('10')).toBe(true)
-    expect(await watch.pollerReports('11')).toBe(false)
-    expect(calls[0]).toEqual({
-      channel: 'steampoll_running_last_app_id',
-      args: []
-    })
-  })
+  // 90.2-25: the launch watch's poller hold and report (`steamLaunchedDeps.ts`) went with the TS launch watch; Rust's
+  // `gamelib-steamlaunch` `watch.rs` claims the running poll itself (golden launch_watch).
 })

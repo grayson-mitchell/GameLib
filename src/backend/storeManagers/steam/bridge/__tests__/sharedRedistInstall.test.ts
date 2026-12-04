@@ -43,8 +43,12 @@ beforeEach(() => {
 })
 import { classifySharedRedist } from '../sharedRedists'
 import type { InstallScriptEntry } from '../sharedRedists'
-import type { SharedRedistDepot, SharedRedistDownloadResult } from '../../depot'
-import { downloadSharedRedistDepots } from '../../depot'
+import type { parseSharedRedistReply } from '../../session/installReplies'
+import { createSharedRedistLocks } from '../sharedRedistLocks'
+import {
+  RUST_STEAMINSTALL_CANCEL,
+  RUST_STEAMINSTALL_SHARED_REDIST
+} from 'common/types/sidecarTransport'
 import { readKnownFixProfile } from 'backend/launchrust/knownFixTwins'
 import { sendGameStatusUpdate } from 'backend/utils'
 import { logWarning } from 'backend/logger'
@@ -59,7 +63,6 @@ jest.mock('backend/logger', () => ({
   logError: jest.fn(),
   LogPrefix: { Steam: 'Steam' }
 }))
-jest.mock('../../depot', () => ({ downloadSharedRedistDepots: jest.fn() }))
 jest.mock('backend/utils', () => ({ sendGameStatusUpdate: jest.fn() }))
 jest.mock('backend/launchrust/knownFixTwins', () => ({
   readKnownFixProfile: jest.fn()
@@ -80,11 +83,36 @@ jest.mock('../../bridgeBottle', () => ({
 let mockSupportDir = ''
 
 const mockedRun = jest.fn()
+/**
+ * 90.1-23: the shared redist download is `steaminstall_shared_redist`. `mockedDownload` scripts what that channel
+ * answers (it is handed the call's args); `steaminstall_cancel` is recorded in `cancels`; every other channel is
+ * Rust's ledger gate (`gateRust`).
+ */
+const mockedDownload = jest.fn()
+const cancels: unknown[] = []
 const DEPS = {
   commandRunner: { runWineCommand: mockedRun },
   spawnAsync: jest.fn(),
-  requestRustInvoke: (...a: Parameters<typeof gateRust.requestRustInvoke>) =>
-    gateRust.requestRustInvoke(...a),
+  requestRustInvoke: (...a: Parameters<typeof gateRust.requestRustInvoke>) => {
+    const [channel, args] = a as unknown as [string, unknown[]]
+    if (channel === RUST_STEAMINSTALL_SHARED_REDIST) {
+      return mockedDownload(args[0]) as ReturnType<
+        typeof gateRust.requestRustInvoke
+      >
+    }
+    if (channel === RUST_STEAMINSTALL_CANCEL) {
+      cancels.push(args[0])
+      return Promise.resolve(true) as ReturnType<
+        typeof gateRust.requestRustInvoke
+      >
+    }
+    return gateRust.requestRustInvoke(...a)
+  },
+  steamInstallRuntime: {
+    get sharedRedistLocks() {
+      return mockLocks
+    }
+  },
   paths: {
     get steamSupportPath() {
       return mockSupportDir
@@ -95,7 +123,10 @@ const DEPS = {
     typeof createTestBridgeRuntime
   >['sharedRedist']['installSteamBridgeSharedRedists']
 >[0]
-const mockedDownload = downloadSharedRedistDepots as jest.Mock
+/** One fresh lock table per test, as one boot's install runtime holds one. */
+let mockLocks = createSharedRedistLocks()
+type SharedRedistDownloadResult = ReturnType<typeof parseSharedRedistReply>
+type SharedRedistDepot = SharedRedistDownloadResult['depots'][number]
 const mockedFixes = readKnownFixProfile as jest.Mock
 const mockedStatus = sendGameStatusUpdate as jest.Mock
 const mockedWarn = logWarning as jest.Mock
@@ -202,6 +233,8 @@ const installerCalls = () =>
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockLocks = createSharedRedistLocks()
+  cancels.length = 0
   bottleDir = mkdtempSync(join(tmpdir(), 'rkj-redist-bottle-'))
   mockSupportDir = mkdtempSync(join(tmpdir(), 'rkj-redist-support-'))
   mockedBottleDir.mockReturnValue(bottleDir)
@@ -312,13 +345,11 @@ describe('installSteamBridgeSharedRedists', () => {
       depotIds: ['228990'],
       skipped: []
     })
-    expect(mockedDownload).toHaveBeenCalledWith(
-      APP,
-      expect.objectContaining({
-        optInDepotIds: [],
-        cacheSteamappsDir: join(mockSupportDir, 'sharedRedist', 'steamapps')
-      })
-    )
+    expect(mockedDownload).toHaveBeenCalledWith({
+      gameAppId: APP,
+      optInDepotIds: [],
+      cacheSteamappsDir: join(mockSupportDir, 'sharedRedist', 'steamapps')
+    })
   })
 
   it('H2: fallback-engine settings pass the engine wineserver to both session-end calls', async () => {
@@ -537,8 +568,7 @@ describe('installSteamBridgeSharedRedists', () => {
     mockedDownload.mockResolvedValue(ok([dx(), net452()]))
     await installSteamBridgeSharedRedists(DEPS, APP, SETTINGS)
     expect(mockedDownload).toHaveBeenCalledWith(
-      APP,
-      expect.objectContaining({ optInDepotIds: ['229004'] })
+      expect.objectContaining({ gameAppId: APP, optInDepotIds: ['229004'] })
     )
     // DirectX is already in the ledger; only the real .NET entry runs (noop is XP-only).
     expect(installerCalls()).toEqual([
@@ -904,14 +934,58 @@ describe('installSteamBridgeSharedRedists', () => {
   })
 
   describe('cancellation (WR-06)', () => {
-    it('passes the signal to the download', async () => {
+    it('an abort during the download sends steaminstall_cancel for the app (90.1-23)', async () => {
       const ctl = new AbortController()
-      mockedDownload.mockResolvedValue(ok([]))
-      await installSteamBridgeSharedRedists(DEPS, APP, SETTINGS, ctl.signal)
-      expect(mockedDownload).toHaveBeenCalledWith(
-        APP,
-        expect.objectContaining({ signal: ctl.signal })
+      let finish: (v: unknown) => void = () => undefined
+      mockedDownload.mockImplementation(
+        () =>
+          new Promise((res) => {
+            finish = res
+          })
       )
+      const p = installSteamBridgeSharedRedists(DEPS, APP, SETTINGS, ctl.signal)
+      await yieldUntil(() => mockedDownload.mock.calls.length > 0)
+      ctl.abort()
+      expect(cancels).toEqual([{ appId: APP }])
+      finish({ status: 'offline', depots: [], failed: [], skipped: [] })
+      await p
+      expect(mockedRun).not.toHaveBeenCalled()
+    })
+
+    it('an already-aborted signal downloads nothing and settles nothing', async () => {
+      const ctl = new AbortController()
+      ctl.abort()
+      mockedDownload.mockResolvedValue(ok([dx()]))
+      await installSteamBridgeSharedRedists(DEPS, APP, SETTINGS, ctl.signal)
+      expect(mockedDownload).not.toHaveBeenCalled()
+      expect(mockedRun).not.toHaveBeenCalled()
+      expect(settledOf()).toBeUndefined()
+    })
+
+    it('holds the shared-redist index lock around the download (D-09)', async () => {
+      let release: () => void = () => undefined
+      const held = mockLocks.withSharedRedistLock(
+        `index:${join(mockSupportDir, 'sharedRedist', 'steamapps')}`,
+        () =>
+          new Promise<void>((res) => {
+            release = res
+          })
+      )
+      mockedDownload.mockResolvedValue(ok([]))
+      const p = installSteamBridgeSharedRedists(DEPS, APP, SETTINGS)
+      await new Promise((r) => setImmediate(r))
+      expect(mockedDownload).not.toHaveBeenCalled()
+      release()
+      await held
+      await p
+      expect(mockedDownload).toHaveBeenCalledTimes(1)
+    })
+
+    it('a malformed download reply is offline: nothing runs or settles', async () => {
+      mockedDownload.mockResolvedValue({ status: 'ok', depots: [{ id: 1 }] })
+      await installSteamBridgeSharedRedists(DEPS, APP, SETTINGS)
+      expect(mockedRun).not.toHaveBeenCalled()
+      expect(existsSync(ledgerPath())).toBe(false)
     })
 
     it('stops before the next entry once aborted, and does not settle', async () => {
@@ -1506,13 +1580,13 @@ describe('Phase 54: allowLogon threading', () => {
       skipped: []
     })
     await installSteamBridgeSharedRedists(DEPS, APP, SETTINGS)
-    expect(mockedDownload.mock.calls[0][1].allowLogon).toBeUndefined()
+    expect(mockedDownload.mock.calls[0][0].allowLogon).toBeUndefined()
 
     mockedDownload.mockClear()
     await installSteamBridgeSharedRedists(DEPS, APP, SETTINGS, undefined, {
       allowLogon: true
     })
-    expect(mockedDownload.mock.calls[0][1].allowLogon).toBe(true)
+    expect(mockedDownload.mock.calls[0][0].allowLogon).toBe(true)
   })
 
   it('a Play-time call joining an install-time in-flight run returns the same promise', () => {

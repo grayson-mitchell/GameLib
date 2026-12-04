@@ -19,9 +19,10 @@
  *      to every test that only asserts the NEW key.
  *   3. `library.ts` references the new key by its literal string, so a
  *      rename in one file cannot silently desync from the catalog.
- *   4. `depotErrors.ts` still references `depotBlocked` literally, proving
- *      the residual EResult-40 terminal path was not accidentally
- *      repointed at the new key.
+ *   4. The depot error classifier still references `depotBlocked` literally,
+ *      proving the residual EResult-40 terminal path was not accidentally
+ *      repointed at the new key. Since 90.1-26 the classifier is Rust's
+ *      (`gamelib-steaminstall/src/errors.rs`; `depotErrors.ts` is deleted).
  *
  * Each predicate below is proven non-vacuous with an in-test known-bad
  * specimen. A census that has never been shown to fail is not evidence
@@ -40,9 +41,10 @@ const POLL_SOURCE_PATH = join(
   REPO_ROOT,
   'src-tauri/crates/gamelib-steampoll/src/effects.rs'
 )
-const DEPOT_ERRORS_TS_PATH = join(
+// 90.1-26 (2026-12-04): depotErrors.ts is deleted; its classification is the Rust port's errors.rs.
+const DEPOT_ERRORS_PATH = join(
   REPO_ROOT,
-  'src/backend/storeManagers/steam/depotErrors.ts'
+  'src-tauri/crates/gamelib-steaminstall/src/errors.rs'
 )
 
 const ORIGINAL_DEPOT_BLOCKED_VALUE =
@@ -122,9 +124,9 @@ describe('steamDepotSkipCopyCensus (23.2-04, D-06/D-07): the depot-skip notice c
     })
   })
 
-  describe('4. depotErrors.ts still references depotBlocked literally', () => {
+  describe('4. the depot error classifier (errors.rs) still references depotBlocked literally', () => {
     const depotErrorsSource = stripSourceComments(
-      readFileSync(DEPOT_ERRORS_TS_PATH, 'utf-8')
+      readFileSync(DEPOT_ERRORS_PATH, 'utf-8')
     )
 
     it('the literal key string is present, non-comment', () => {

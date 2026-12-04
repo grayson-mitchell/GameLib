@@ -317,18 +317,9 @@ export function createSteamStores(deps: StoreFamilyDeps) {
     null,
     { root: deps.root, kind: 'cache' }
   )
-  // ── quick 261029-ji2: pending Mac Steam adoption records ────────────────────
-  // One record per appId GameLib downloaded itself while Mac Steam was running.
-  // A DEDICATED store (not a field on steamMetadataStore, whose whole-entry
-  // replace would drop it). Indefinite lifespan: it must survive a GameLib
-  // restart, and it is cleared on uninstall / adoption.
-  // Read through the injected `Stores['steam']` slice (`pendingAdoptionStoreFrom`
-  // in macSteamAdoption.ts).
-  const steamPendingAdoptionStore = new CacheStore<unknown>(
-    'steam_pending_adoption',
-    null,
-    { root: deps.root, kind: 'user-state' }
-  )
+  // 90.2-25: the quick 261029-ji2 pending Mac Steam adoption records (`steam_pending_adoption`) lost their TS mirror
+  // with macSteamAdoption.ts and its readers; the adoption watch list is Rust's (gamelib-steamlaunch `adoption`), and the
+  // `storeTable.json` row stays for the Rust host.
   // ── Phase 57: persisted "known-fix report sent" records (D-16/D-17) ─────────
   // Read through the injected `Stores['steam']` slice (`knownFixReportDeps` in
   // backend/knownFixReport.ts).
@@ -337,15 +328,9 @@ export function createSteamStores(deps: StoreFamilyDeps) {
     null,
     { root: deps.root, kind: 'user-state' }
   )
-  // ── Phase 74 D-06: "Don't ask again for this build" acknowledgements ────────
-  // appId -> the target build id the user dismissed the pre-launch update
-  // prompt for. Read through the injected `Stores['steam']` slice
-  // (`readUpdatePromptAck` in updatePromptAck.ts).
-  const steamUpdatePromptAckStore = new CacheStore<unknown>(
-    'steam_update_prompt_ack',
-    null,
-    { root: deps.root, kind: 'user-state' }
-  )
+  // 90.1-26: the Phase 74 "Don't ask again for this build" acknowledgements (`steam_update_prompt_ack`) lost their TS
+  // mirror with updatePromptAck.ts; the prompt decision and the ack are Rust's (gamelib-steaminstall), and the
+  // `storeTable.json` row stays for the Rust host.
   // ── quick 261117-p38: "Launch without Steam" eligibility verdicts ──────────
   // appId -> { v, kind, installPath, buildid, verdict } (directLaunchVerdict.ts).
   const steamDirectLaunchVerdictStore = new CacheStore<unknown>(
@@ -358,9 +343,7 @@ export function createSteamStores(deps: StoreFamilyDeps) {
     configStore,
     steamBottleConfigStore,
     steamMetadataStore,
-    steamPendingAdoptionStore,
     steamKnownFixReportStore,
-    steamUpdatePromptAckStore,
     steamDirectLaunchVerdictStore
   }
 }

@@ -1,0 +1,114 @@
+{
+  "family": "install_job",
+  "case": "install_job--lease-refused",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "userData": {
+        "steamId": "76561197960265729"
+      },
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "windows"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  },
+                  "beta": {
+                    "buildid": "9002"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101
+            ]
+          }
+        },
+        "acquireReplies": [
+          {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        ]
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "downloadSteamDepotsRust",
+      "input": {
+        "appId": "100",
+        "opts": {
+          "os": "windows",
+          "language": "english"
+        }
+      },
+      "result": {
+        "status": "error",
+        "error": "gamelib:steam.download.error.notSignedIn",
+        "errorAction": "signIn"
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

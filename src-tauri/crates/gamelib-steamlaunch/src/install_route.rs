@@ -1,0 +1,435 @@
+//! The install route: the non-bridge half of the install route shell (90.2-18, ruling 1, D-05).
+//!
+//! What moved here: `installRouteShell.ts` `install()` for every route that is not the bridge or the Steam
+//! bottle, with its native terminal (`installNative` over `installFlight.ts` `installDepotDownload`) and the
+//! Mac Steam adoption tail that follows it (`adoptionTail`, ported as [`adoption::adoption_tail`]). In the
+//! TS order: the `user-install` auth trigger, the stale-verdict clear, the resume pre-step, platform
+//! capture, then [`route::install_route`] and the terminal it names.
+//!
+//! | Route | What runs here |
+//! | --- | --- |
+//! | native | `steaminstall_install` (the host's depot OS), then on a done reply with a manifest the adoption tail and the delegated poll (`steampoll_install_start`, `isNativeHandoff = !adopted`) |
+//! | hand-off | `steaminstall_handoff` with the experimental InstallApp setting (read by the route, its one reader) |
+//! | setup required | the `steamBottleSetupRequired` frame, `{ status: 'done', deferredToSetup: true }` |
+//! | CrossOver required | `{ status: 'error', error: <gamelib:steam.install.crossoverRequired> }` |
+//! | prescreen lease refused | `{ status: 'error', error: <gamelib:steam.download.error.notSignedIn> }` |
+//! | bridge, bottle (with or without a notice) | nothing: [`InstallAnswer::Route`] |
+//!
+//! The bridge and the bottle stay bridge TS until 95/96 (D-04): for them this op answers `{ route,
+//! forceWindowsViaBottle, notice }` and runs no install step. The notice frame, the bridge install, the
+//! bottled depot install and the forced-Windows mark are the TS half's (`installBottleOrBridge`, 90.2-19).
+//!
+//! The demoted native copy (`removeDemotedNativeOrphan`). Its removal needs the removal facts only the TS
+//! holds (the known installs and protected roots that bound a delete), so the route only finds it and every
+//! answer carries `nativeOrphan`; the TS removes the copy when it is set. A finding never changes the route.
+//!
+//! Shutdown (D-19). The op holds a Registrant for its whole run. The depot install runs in the install
+//! crate's run registry, so the existing `steaminstall_cancel` and the sidecar-EOF `cancel_all` reach it;
+//! the adoption tail holds its own registrant while it works. Nothing here spawns or sleeps.
+//!
+//! Secret hygiene (T-28-04): log lines carry an appId or a reason word, never an argument or a path.
+
+use std::sync::Arc;
+
+use serde_json::{json, Map, Value};
+
+use crate::adoption::{self, AdoptionHost};
+use crate::enrich::Enricher;
+use crate::ports::LaunchCtx;
+use crate::route::{self, InstallRoute, Route, RouteHost};
+
+/// The `steampoll_install_start` channel (`startInstallPolling`).
+const INSTALL_START: &str = "steampoll_install_start";
+
+/// `installResultForRefusal`'s copy.
+const NOT_SIGNED_IN_DEFAULT: &str =
+    "You are not signed in to Steam, so this download could not start.";
+/// `crossoverRequiredError`'s copy.
+const CROSSOVER_REQUIRED_DEFAULT: &str =
+    "CrossOver is required to install Windows games on macOS. Install it from codeweavers.com, then try again.";
+/// `genericInstallError`: what an install reads when the install crate's reply could not be read.
+pub const ERROR_GENERIC: &str = "gamelib:steam.download.error.genericV2";
+const GENERIC_DEFAULT: &str = "The Steam download failed.";
+
+/// What an install reads beyond the [`LaunchCtx`]. The shell builds one per boot (90.2-20) over the same
+/// `Enricher`, `RouteHost` and `AdoptionHost` the other ops use.
+#[derive(Clone)]
+pub struct InstallHost {
+    pub enricher: Arc<Enricher>,
+    pub route: Arc<RouteHost>,
+    pub adoption: AdoptionHost,
+}
+
+/// The bridge or bottle half the TS runs (D-04).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouteAnswer {
+    /// `bridge` or `bottle`: the verdict's route.
+    pub route: &'static str,
+    /// The Windows-via-bottle override was requested and accepted.
+    pub force_windows_via_bottle: bool,
+    /// The `steamBridgeRouteNotice` payload owed before any install, `None` when none is owed. With a
+    /// notice the TS sends it and answers `{ status: 'done', deferredToSetup: true }`.
+    pub notice: Option<Value>,
+    /// The bottled depot install's target (the Steam bottle's steamapps), set only for a bottle route
+    /// with no notice.
+    pub target_steamapps_dir: Option<String>,
+}
+
+/// What [`install`] answers.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InstallAnswer {
+    /// The install ran (or was refused) here: the TS `InstallResult`.
+    Done { result: Value, native_orphan: bool },
+    /// A bridge or bottle route: nothing ran; the TS half runs it.
+    Route {
+        answer: RouteAnswer,
+        native_orphan: bool,
+    },
+}
+
+impl InstallAnswer {
+    /// Whether the route found a demoted native copy for the TS to remove (`removeDemotedNativeOrphan`).
+    pub fn native_orphan(&self) -> bool {
+        match self {
+            InstallAnswer::Done { native_orphan, .. }
+            | InstallAnswer::Route { native_orphan, .. } => *native_orphan,
+        }
+    }
+
+    /// The wire answer: `{ result, nativeOrphan }`, or `{ route, forceWindowsViaBottle, notice,
+    /// nativeOrphan }` with `targetSteamappsDir` on a bottle install.
+    pub fn to_json(&self) -> Value {
+        match self {
+            InstallAnswer::Done {
+                result,
+                native_orphan,
+            } => json!({ "result": result, "nativeOrphan": native_orphan }),
+            InstallAnswer::Route {
+                answer,
+                native_orphan,
+            } => {
+                let mut out = json!({
+                    "route": answer.route,
+                    "forceWindowsViaBottle": answer.force_windows_via_bottle,
+                    "notice": answer.notice,
+                    "nativeOrphan": native_orphan,
+                });
+                if let Some(dir) = &answer.target_steamapps_dir {
+                    out["targetSteamappsDir"] = json!(dir);
+                }
+                out
+            }
+        }
+    }
+}
+
+/// `{ status: 'error', error }` with the catalog's text for `key`.
+pub(crate) fn error_result(ctx: &LaunchCtx, key: &str, default: &str) -> Value {
+    json!({ "status": "error", "error": ctx.catalog.t(key, default, &Map::new()) })
+}
+
+/// `genericInstallError`.
+pub(crate) fn generic_error(ctx: &LaunchCtx) -> Value {
+    let mut out = error_result(ctx, ERROR_GENERIC, GENERIC_DEFAULT);
+    out["errorAction"] = json!("retry");
+    out
+}
+
+/// A type check on one optional `InstallResult` member.
+type MemberCheck = fn(&Value) -> bool;
+
+/// `narrowInstallResult`: the known members of one `InstallResult`, copied with their types checked; `None`
+/// when it is not one (a known member of the wrong type fails the whole result).
+pub fn narrow_install_result(raw: &Value) -> Option<Value> {
+    let raw = raw.as_object()?;
+    let status = raw.get("status").and_then(Value::as_str)?;
+    if !matches!(status, "done" | "error" | "abort") {
+        return None;
+    }
+    let mut out = Map::new();
+    out.insert("status".to_string(), json!(status));
+    let checks: [(&str, MemberCheck); 5] = [
+        ("error", Value::is_string),
+        ("deferredToSetup", Value::is_boolean),
+        ("installdirFallbackUsed", Value::is_boolean),
+        ("errorAction", |v| {
+            matches!(v.as_str(), Some("retry" | "signIn" | "none"))
+        }),
+        ("handedOffToSteam", Value::is_boolean),
+    ];
+    for (key, check) in checks {
+        if let Some(value) = raw.get(key) {
+            if !check(value) {
+                return None;
+            }
+            out.insert(key.to_string(), value.clone());
+        }
+    }
+    Some(Value::Object(out))
+}
+
+/// The manifest a finished native install hands the adoption tail (Phase 81 D-14).
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstallHandoff {
+    pub manifest_path: String,
+    pub skipped_depots: Vec<String>,
+}
+
+/// `parseInstallReply`: `steaminstall_install` and `steaminstall_handoff` narrowed. A malformed reply or a
+/// rejection is the generic install error with no hand-off, so no adoption tail runs over a guessed manifest.
+pub fn parse_install_reply(
+    ctx: &LaunchCtx,
+    reply: Result<Value, String>,
+) -> (Value, Option<InstallHandoff>) {
+    let failed = || (generic_error(ctx), None);
+    let Ok(Value::Object(reply)) = reply else {
+        return failed();
+    };
+    let Some(result) = reply.get("result").and_then(narrow_install_result) else {
+        return failed();
+    };
+    let Some(handoff) = reply.get("handoff") else {
+        return (result, None);
+    };
+    let manifest = handoff.get("manifestPath").and_then(Value::as_str);
+    let skipped = handoff
+        .get("skippedDepots")
+        .and_then(Value::as_array)
+        .and_then(|list| {
+            list.iter()
+                .map(|v| v.as_str().map(str::to_string))
+                .collect::<Option<Vec<String>>>()
+        });
+    match (manifest, skipped) {
+        (Some(manifest), Some(skipped)) => (
+            result,
+            Some(InstallHandoff {
+                manifest_path: manifest.to_string(),
+                skipped_depots: skipped,
+            }),
+        ),
+        _ => failed(),
+    }
+}
+
+/// The resume pre-step: a startup-detected interrupted install (`steamResumePending`) runs the
+/// verify-and-finalize pass first, unless a native run for the app is live (its own breadcrumb, not a
+/// leftover). A failure never blocks the install.
+fn resume_pre_step(ctx: &LaunchCtx, app_id: &str) {
+    let pending = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.pointer("/install/steamResumePending").cloned())
+        == Some(Value::Bool(true));
+    if !pending || gamelib_steaminstall::install::run_info(app_id).is_some() {
+        return;
+    }
+    if let Err(reason) = ctx.install.resume(json!({ "appId": app_id })) {
+        log::warn!(
+            "SteamGame: resume-surface finalize failed for appId {app_id}, continuing to normal install: {reason}"
+        );
+    }
+}
+
+/// `installNative`: the depot install for the host's depot OS into the native library, then on a done
+/// reply with a manifest the adoption tail and the delegated poll.
+fn install_native(
+    ctx: &LaunchCtx,
+    host: &InstallHost,
+    app_id: &str,
+    os: &str,
+    args: &Value,
+) -> Value {
+    let install_args = match args {
+        Value::Object(_) => args.clone(),
+        _ => json!({}),
+    };
+    let reply = ctx.install.install(json!({
+        "appId": app_id,
+        "os": os,
+        "targetSteamappsDirOverride": null,
+        "pollerSource": null,
+        "installArgs": install_args,
+    }));
+    let (result, handoff) = parse_install_reply(ctx, reply);
+    if let Some(handoff) = handoff.filter(|_| result["status"] == "done") {
+        let adopted = adoption::adoption_tail(ctx, &host.adoption, app_id, &handoff.manifest_path);
+        start_install_poll(ctx, host, app_id, !adopted, &handoff.skipped_depots);
+    }
+    result
+}
+
+/// `startInstallPolling(appId, { isNativeHandoff, skippedDepots })`: once Steam has adopted the install its
+/// ACF is Steam's, so the flag is set only when it has not. A failure is logged; the install stays done.
+fn start_install_poll(
+    ctx: &LaunchCtx,
+    host: &InstallHost,
+    app_id: &str,
+    is_native_handoff: bool,
+    skipped_depots: &[String],
+) {
+    let Some(roots) = route::poll_roots(ctx, &host.route, app_id) else {
+        log::warn!("SteamGame: no Steam root for appId {app_id}; the install poll was not started");
+        return;
+    };
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    let args = json!({
+        "appId": app_id,
+        "title": title,
+        "roots": roots,
+        "options": { "isNativeHandoff": is_native_handoff, "skippedDepots": skipped_depots },
+    });
+    if let Err(reason) = ctx.poll.op(INSTALL_START, args) {
+        log::warn!("SteamGame: the install poll for appId {app_id} did not start: {reason}");
+    }
+}
+
+/// `steaminstall_handoff`: the client gate, the opt-in InstallApp route, else `steam://install`, then the
+/// delegated ACF poll, all in the install crate.
+fn handoff(ctx: &LaunchCtx, app_id: &str, experimental_install_app: bool, args: &Value) -> Value {
+    let mut request = json!({
+        "appId": app_id,
+        "experimentalInstallApp": experimental_install_app,
+    });
+    if let Some(path) = args.get("path").filter(|p| !p.is_null()) {
+        request["path"] = path.clone();
+    }
+    parse_install_reply(ctx, ctx.install.handoff(request)).0
+}
+
+/// `install(game, args)` for every non-bridge route (see the module table). `args` is the renderer's
+/// `InstallArgs`; only `steamForceWindowsViaBottle` (exactly `true`) and `path` are read here, and the
+/// whole object travels to the depot install.
+pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) -> InstallAnswer {
+    let _work = ctx.register("steam-install");
+    if let Err(reason) = ctx.auth.note("user-install") {
+        log::warn!("SteamGame: the user-install auth trigger was refused: {reason}");
+    }
+    route::clear_stale_bridge_verdict(ctx, app_id);
+    resume_pre_step(ctx, app_id);
+    host.enricher.ensure_platforms_captured(ctx, app_id);
+
+    let force_requested = args.get("steamForceWindowsViaBottle") == Some(&Value::Bool(true));
+    let answer = route::install_route(ctx, &host.route, app_id, force_requested);
+    let native_orphan = answer.native_orphan;
+    let force = answer.force_windows_via_bottle;
+    let done = |result: Value| InstallAnswer::Done {
+        result,
+        native_orphan,
+    };
+    let verdict_route = || match answer.verdict.as_ref().map(|v| v.route) {
+        Some(Route::Bridge) => "bridge",
+        _ => "bottle",
+    };
+    let route_answer =
+        |route: &'static str, notice: Option<Value>, target: Option<String>| InstallAnswer::Route {
+            answer: RouteAnswer {
+                route,
+                force_windows_via_bottle: force,
+                notice,
+                target_steamapps_dir: target,
+            },
+            native_orphan,
+        };
+
+    match answer.route.clone() {
+        InstallRoute::SessionRefused { .. } => done(error_result(
+            ctx,
+            route::ERROR_NOT_SIGNED_IN,
+            NOT_SIGNED_IN_DEFAULT,
+        )),
+        InstallRoute::CrossoverRequired => done(error_result(
+            ctx,
+            route::ERROR_CROSSOVER_REQUIRED,
+            CROSSOVER_REQUIRED_DEFAULT,
+        )),
+        InstallRoute::Notice { notice } => {
+            log::info!(
+                "SteamGame: appId {app_id} {} route requires a user notice before any install -- deferring to the in-app dialog",
+                verdict_route()
+            );
+            route_answer(verdict_route(), Some(notice), None)
+        }
+        InstallRoute::Bridge => route_answer("bridge", None, None),
+        InstallRoute::SetupRequired => {
+            log::info!(
+                "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of installing"
+            );
+            ctx.frontend
+                .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+            done(json!({ "status": "done", "deferredToSetup": true }))
+        }
+        InstallRoute::Bottle {
+            target_steamapps_dir,
+        } => route_answer(
+            "bottle",
+            None,
+            Some(target_steamapps_dir.to_string_lossy().into_owned()),
+        ),
+        InstallRoute::Native { os } => done(install_native(ctx, host, app_id, os, args)),
+        InstallRoute::Handoff {
+            experimental_install_app,
+        } => done(handoff(ctx, app_id, experimental_install_app, args)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_route_narrows_an_install_result_as_the_ts_did() {
+        assert_eq!(
+            narrow_install_result(&json!({ "status": "done", "extra": 1 })),
+            Some(json!({ "status": "done" })),
+            "an unknown member is dropped"
+        );
+        assert_eq!(
+            narrow_install_result(&json!({
+                "status": "error", "error": "x", "errorAction": "signIn", "deferredToSetup": false
+            })),
+            Some(json!({
+                "status": "error", "error": "x", "errorAction": "signIn", "deferredToSetup": false
+            }))
+        );
+        assert!(narrow_install_result(&json!({ "status": "ok" })).is_none());
+        assert!(narrow_install_result(&json!({ "status": "done", "error": 1 })).is_none());
+        assert!(
+            narrow_install_result(&json!({ "status": "error", "errorAction": "later" })).is_none()
+        );
+        assert!(narrow_install_result(&json!([])).is_none());
+    }
+
+    #[test]
+    fn install_route_answer_wire_shape() {
+        let route = InstallAnswer::Route {
+            answer: RouteAnswer {
+                route: "bottle",
+                force_windows_via_bottle: true,
+                notice: None,
+                target_steamapps_dir: Some("/b/steamapps".to_string()),
+            },
+            native_orphan: false,
+        };
+        assert_eq!(
+            route.to_json(),
+            json!({
+                "route": "bottle", "forceWindowsViaBottle": true, "notice": null,
+                "nativeOrphan": false, "targetSteamappsDir": "/b/steamapps"
+            })
+        );
+        let done = InstallAnswer::Done {
+            result: json!({ "status": "done" }),
+            native_orphan: true,
+        };
+        assert!(done.native_orphan());
+        assert_eq!(
+            done.to_json(),
+            json!({ "result": { "status": "done" }, "nativeOrphan": true })
+        );
+    }
+}

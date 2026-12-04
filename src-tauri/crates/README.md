@@ -14,7 +14,7 @@ The app crate (`src-tauri`) stays the workspace root. Each port adds:
 | `src-tauri/crates/<name>`     | Tauri-free library. No `tauri` dependency, ever.              |
 | `src-tauri/crates/<name>-cli` | Optional bin, only if `meta/` tools need the code headlessly. |
 
-Current crates: `gamelib-scan`, `gamelib-depot`, `gamelib-steamfiles`, `gamelib-steampoll` and `gamelib-steamcm`, each with a `-cli`, and `gamelib-steamlib` (the Steam library state owner, Phase 89, no `-cli`; see the Phase 89 paragraph below), `gamelib-steamsvc` (the Steam services, Phase 90, no `-cli`; see the Phase 90 paragraph below), and the library-only `gamelib-i18n`, `gamelib-core` (traits and the shutdown budget), `gamelib-proc` (process spawning, tracking and killing), `gamelib-safety` (destructive-path guards), `gamelib-log` (the native log writer, Phase 84: format, rotation, frame contract and the renderer sanitiser, byte-equal to the TS golden), `gamelib-store` with a `gamelib-store-cli` (the native store owner, Phase 85: ordered JSON with JS number text and key order, dot-prop 6 paths and the atomic write, byte-equal to the TS golden), `gamelib-info` with a `gamelib-info-cli` (the leaf information and cache services, Phase 86: the TS `CacheStore` semantics over the store host, an `Http` seam with a request-pinning replay, and the op dispatcher) `gamelib-engine` with a `gamelib-engine-cli` (the engine services, Phase 87: the pinned fallback engine table read from `src/common/enginePins.json`, engine selection and the tool resolvers, behind the same op dispatcher), `gamelib-wine` with a `gamelib-wine-cli` (the wine, bottle and runtime services, Phase 87; may depend on `gamelib-engine`, never the reverse), `gamelib-knownfix` with a `gamelib-knownfix-cli` (the known-fix services, Phase 88: the overlay catalogue read from `src/common/knownFixOverlayCatalogue.json`, the file the TS reads too; may depend on `gamelib-engine` and `gamelib-wine`, never the reverse), `gamelib-launch` with a `gamelib-launch-cli` (the launch services, Phase 88: the dispatch skeleton and an empty op list until 88.1; may depend on the engine, wine and known-fix crates, never the reverse), `gamelib-humble` (the Humble Bundle session, library sync and key redeem, Phase 94), `gamelib-shortcuts` (the `.app`, Desktop and Steam `shortcuts.vdf` shortcut writes and icon generation, Phase 94; its own `rust-version` is 1.87 for `icns`), neither of those two depending on the other, `tauri` or `keyring`, and `gamelib-testutil` (test fixtures such as `FakeHome`). Section 2c covers core and proc.
+Current crates: `gamelib-scan`, `gamelib-depot`, `gamelib-steamfiles`, `gamelib-steampoll` and `gamelib-steamcm`, each with a `-cli`, and `gamelib-steamlib` (the Steam library state owner, Phase 89, no `-cli`; see the Phase 89 paragraph below), `gamelib-steamsvc` (the Steam services, Phase 90, no `-cli`; see the Phase 90 paragraph below), `gamelib-steaminstall` (Steam install, update, uninstall, verify and the depot path, Phase 90.1, no `-cli`; see the Phase 90.1 paragraph below), `gamelib-steamlaunch` (Steam launch, stop, the launch watch, the Mac-native direct launch, Mac Steam adoption and the route verdict, Phase 90.2, no `-cli`; see the Phase 90.2 paragraph below), and the library-only `gamelib-i18n`, `gamelib-core` (traits and the shutdown budget), `gamelib-proc` (process spawning, tracking and killing), `gamelib-safety` (destructive-path guards), `gamelib-log` (the native log writer, Phase 84: format, rotation, frame contract and the renderer sanitiser, byte-equal to the TS golden), `gamelib-store` with a `gamelib-store-cli` (the native store owner, Phase 85: ordered JSON with JS number text and key order, dot-prop 6 paths and the atomic write, byte-equal to the TS golden), `gamelib-info` with a `gamelib-info-cli` (the leaf information and cache services, Phase 86: the TS `CacheStore` semantics over the store host, an `Http` seam with a request-pinning replay, and the op dispatcher) `gamelib-engine` with a `gamelib-engine-cli` (the engine services, Phase 87: the pinned fallback engine table read from `src/common/enginePins.json`, engine selection and the tool resolvers, behind the same op dispatcher), `gamelib-wine` with a `gamelib-wine-cli` (the wine, bottle and runtime services, Phase 87; may depend on `gamelib-engine`, never the reverse), `gamelib-knownfix` with a `gamelib-knownfix-cli` (the known-fix services, Phase 88: the overlay catalogue read from `src/common/knownFixOverlayCatalogue.json`, the file the TS reads too; may depend on `gamelib-engine` and `gamelib-wine`, never the reverse), `gamelib-launch` with a `gamelib-launch-cli` (the launch services, Phase 88: the dispatch skeleton and an empty op list until 88.1; may depend on the engine, wine and known-fix crates, never the reverse), `gamelib-humble` (the Humble Bundle session, library sync and key redeem, Phase 94), `gamelib-shortcuts` (the `.app`, Desktop and Steam `shortcuts.vdf` shortcut writes and icon generation, Phase 94; its own `rust-version` is 1.87 for `icns`), neither of those two depending on the other, `tauri` or `keyring`, and `gamelib-testutil` (test fixtures such as `FakeHome`). Section 2c covers core and proc.
 
 Phase 80 is complete: `gamelib-steampoll` (with `gamelib-steampoll-cli`) is the only implementation of the Steam install, uninstall, update and running polls, the restart hold and the download monitor, and `gamelib-i18n` translates their notification text in Rust. The TS poll loops and the `GAMELIB_STEAM_POLLS` flag are deleted.
 
@@ -22,8 +22,12 @@ Phase 89 is complete: `gamelib-steamlib` is the one owner of the Steam library, 
 
 Phase 90 adds `gamelib-steamsvc` (no `-cli`): the Steam services above the 89 owner and the CM client, that is the refresh-token source, the auth trigger and boot probe, configure and the session lifecycle, sign-in and sign-out, redeem, the Refresh inputs and the Refresh, and the guided client install. It has no `tauri` and no `keyring` dependency and reads no environment variable: the secret store, the config document, the emitter and the process spawner are the ports in `src/ports.rs`, which the shell implements. It calls `gamelib-steamcm` (through `gamelib_steamcm::asyncapi`, so a native handler on a tokio thread never meets the sync facade's `steamcm:nested-runtime` refusal) and `gamelib-steamlib`; neither calls it and nothing depends on it but the shell. Its goldens are recorded from the TypeScript under `tests/fixtures/golden/<family>/` and replayed through the one loader and scripted ports in `tests/common/mod.rs`. It sets `rust-version = "1.89"`, the same exception as `gamelib-steamcm` (steam-vent needs 1.88).
 
+Phase 90.1 adds `gamelib-steaminstall` (no `-cli`): the Steam install, update, uninstall and verify orchestration and the depot path, above the Phase 90 services, the CM client, the depot crate, the 89 owner and the poll crate. It has no `tauri` and no `keyring` dependency and reads no environment variable: the frontend emitter, the URL opener, the helper runner, the update-prompt ack document and the install paths are the ports in `src/ports.rs`, which the shell implements; `src/prod.rs` holds the Tauri-free rest. Its op entry points are synchronous and never run inside an async task: a CM or services future goes through `gamelib_steamcm::asyncapi::call_blocking` (legal from a plain thread and from a `spawn_blocking` worker, where the sync facade and `asyncapi::block_on` refuse with `steamcm:nested-runtime`), and a depot job through `gamelib_depot::dispatch`. Nothing depends on it but the shell, and none of the crates it calls calls it. Its goldens are recorded from the TypeScript under `tests/fixtures/golden/<family>/` and replayed through the one loader and scripted ports in `tests/common/mod.rs`. It sets `rust-version = "1.89"`, the same exception as `gamelib-steamcm` and `gamelib-steamsvc`.
+
+Phase 90.2 adds `gamelib-steamlaunch` (no `-cli`): the Steam launch path above the 89 owner, the Phase 90.1 install crate, the launch funnel's flights (`gamelib-launch`), the poll crate and the CM client, that is the route verdict, metadata and platform capture, Play and its single flight, the per-launch watch, Stop for Steam-launched games, the Mac-native direct launch and Mac Steam adoption with restart-on-Play. It has no `tauri` and no `keyring` dependency: the shell builds its ports and per-boot hosts once (`ctx::production`) and calls it through nine `steamlaunch_*` channels. It calls the crates above directly, none of them calls it, and nothing depends on it but the shell. Its goldens are recorded from the TypeScript under `tests/fixtures/golden/<family>/` and replayed through the one loader and scripted ports in `tests/common/mod.rs`. It sets `rust-version = "1.89"`, the same exception as `gamelib-steaminstall`.
+
 Every crate sets `rust-version = "1.77.2"` and the two `[lints.clippy]` deny lines
-(`dbg_macro`, `todo`). Exception: `gamelib-depot`, `gamelib-depot-cli` and `gamelib-steamsvc` set `rust-version = "1.89"`
+(`dbg_macro`, `todo`). Exception: `gamelib-depot`, `gamelib-depot-cli`, `gamelib-steamsvc`, `gamelib-steaminstall` and `gamelib-steamlaunch` set `rust-version = "1.89"`
 because their dependencies need it (aes 0.9: 1.89; cbc, sha1, prost: 1.85). Adding a crate or dependency changes `Cargo.lock`: update
 `EXPECTED_LOCKFILE_CRATE_NAMES` in the same commit (`cargoFeatures.test.ts` fails otherwise).
 
@@ -505,3 +509,185 @@ Lessons:
   transport keeps its crate op, and the parity test names the kept and the retired ops separately.
 - Prove a token channel is gone from the generated contract, not from the TypeScript that no longer
   calls it.
+
+## 15. Seventh worked example: Steam install, update, uninstall and the depot path (Phase 90.1)
+
+`gamelib-steaminstall` is the Tauri-free home of the Steam install path that ran in the sidecar: native depot install,
+the setting-OFF hand-off to Steam, resume and cancel-delete, update detection, the update itself and its estimate, the
+pre-launch update prompt's decision, uninstall, verify, the redistributables (including the 228980 shared-redist
+download, D-09) and the bridge's depot jobs. The shell installs it in-process (`steaminstall_dispatch.rs`); the
+TypeScript `depot/`, `depotRust/`, the install, update and uninstall flows and the sixteen named helper files are
+deleted by name with their sidecar registrations. History lives in
+`.planning/phases/90.1-steam-install-update-uninstall-and-the-depot-path/`. Phase 90.1 is the second third of STM-02;
+like 90 it has no live gate of its own (D-03), and its live proof rides 90.2's gate. The recipe grew in these ways:
+
+- **Ports, and a narrow CM port of its own.** The crate calls `gamelib-steamcm`, `gamelib-steamsvc`,
+  `gamelib-steamlib`, `gamelib-depot`, `gamelib-steamfiles`, `gamelib-steampoll`, `gamelib-safety`, `gamelib-store`,
+  `gamelib-i18n` and `gamelib-core`, and none of them calls back; nothing
+  but the shell depends on it (D-04, D-17). `ports.rs` names the seams (`InstallCm`, `LibOwner`, `PollOps`,
+  `SafetyOps`, `HelperRun`, `Frontend`, `Opener`, `PromptAcks`, `Sleeper` and the job runner) and `InstallCtx`
+  bundles them; `prod.rs` holds the Tauri-free production implementations. Phase 90's `CmPort` was not extended: the
+  crate owns `InstallCm`, which takes leases through the services' session policy and reads through
+  `gamelib_steamcm::asyncapi`, so the four existing `CmPort` impls were left alone.
+- **The sync-entry rule and `call_blocking`.** Every op entry point is synchronous and runs on its own plain thread or
+  a `spawn_blocking` worker, never inside an async context. A CM or services future goes through
+  `asyncapi::call_blocking`, which spawns it on the steamcm runtime and waits off-runtime on a oneshot (measured: a
+  tokio `blocking_recv` is accepted on another runtime's `spawn_blocking` worker, where `asyncapi::block_on` refuses
+  with `steamcm:nested-runtime`). `tests/call_blocking.rs` pins it.
+- **The in-process depot host.** `host.rs`'s `InProcessJobHost` implements `gamelib-depot`'s `JobHost` with no Node
+  round trip: progress goes to the crate's sink and the manifest request code is asked of the CM in-process, for each
+  depot's owner app on the plan's branch (a `CodeScope`), with the TS reply mapping (EResult 40 blocked,
+  `transient:<kind>` otherwise). The install-root guard runs before a job starts. `ShellJobHost` and its four
+  `rpc_depot_*` handlers are deleted (SC2).
+- **The progress mapper and the `steamInstallProgress` frame.** `progress.rs` turns depot events into the
+  renderer's `progressUpdate` payload (percent, bytes, rate, ETA, with the TS caps and the unchanged-counter resend)
+  and emits it to the renderer. The sidecar bus copy goes as one ack-less `steamInstallProgress { event, payload }`
+  frame, which the sidecar's listener (`session/installProgressFrames.ts`) validates strictly and re-emits under the
+  payload's own name. The `gameStatusUpdate` bus mirror is not sent: it had no consumer.
+- **Errors through the catalog.** `errors.rs` ports the depot error classifier (EResult, code, stall and text
+  precedence) and the outcome mapping, and renders the user copy through `gamelib-i18n`'s catalog: the shell builds a
+  default catalog at boot with no I/O and swaps in the profile language's catalog per op. Errors carry fixed codes; no
+  depot key, refresh token, request code or CDN URL is logged or formatted into one (T-28-04).
+- **The shell channels and their timeouts.** Twenty-three strict `steaminstall_*` rustInvoke channels. The strict
+  re-decode bounds every string in UTF-16 units (65,536 for paths, 64 for ids) and every list; an id is bounded text,
+  not a digit pattern, so a bad id still gets the crate op's own refusal. Ten long ops (install, resume, the native
+  update, the native uninstall, validate, the helper request, the depot download, verify, select files and the shared
+  redist) have no shell timeout and five take the 10-minute ceiling. The helper port spawns through `gamelib-proc`
+  (Helper class) and admits only the guarded bundled helper and exact fixed probe argvs. Sidecar EOF and app exit
+  cancel every install run and every tracked cancellable op inside the existing depot drain, with no added wait.
+- **A scheduled TypeScript shim layer.** TS that 90.2 and Phases 93 to 101 still call reaches Rust through
+  `session/installShims.ts` (23 shims, one returned `requestRustInvoke` call each) and `session/installReplies.ts`
+  (narrowers that fail closed to a fixed answer). Each is a row in `steamServicesShimSchedule.test.ts` with its
+  `deletedBy` at the phase of its last TS caller.
+- **The interim route shells (user ruling 1).** `install()`'s routing (bridge, bottle or native, the bridge prescreen,
+  the native-install setting) and the Mac Steam adoption tail are lifted unchanged into `installRouteShell.ts`; the
+  uninstall routing and the adoption-dependent native branch into `uninstallRouteShell.ts`. Both are new scheduled
+  files deleted in 90.2, not a renamed `games.ts` (D-08). The bridge and bottle halves moved unchanged into
+  `uninstallBridge.ts` (95) and `uninstallBottle.ts` (96), and the native install in flight into `installFlight.ts`
+  (95). The native terminals they call are Rust.
+- **The update-prompt split (user ruling 2).** Rust decides (`update_prompt_plan`: abort notice, launch or ask) from
+  the queue facts the TS caller passes in, and records the answer (`update_prompt_answer`, the ack only for "don't ask
+  again"). The dialog and the queue add stay TS in `launchUpdateGate.ts`, split from `gameLaunch.ts` because that file
+  sits at the steam/ 1,000-line ceiling; it goes with `gameLaunch.ts` in 90.2. Rust never calls the queue.
+- **The retired channels.** The four `depot_*` job channels (`depot_job_run`, `depot_job_cancel`, `depot_finalize`,
+  `depot_manifest_summary`) and the three Node callback channels are gone at every layer: the constants, the
+  channel lists, the zod entries, the generated contract and the router arms. `depot_dispatch.rs` keeps the
+  `steam_api` pin resolve and the EOF job cancel. The renderer's two Steam-only install reads (`getSteamUpdateInfo`,
+  `getSteamOptInDlc`) are native channels.
+- **Goldens recorded from the TypeScript.** Sixteen families under `tests/fixtures/golden` (`install_location`,
+  `plan_select`, `plan_build`, `install_job`, `bridge_job`, `install_flow`, `resume_cancel`, `progress`, `errors`,
+  `helper`, `update_detect`, `update_estimate`, `update_native`, `uninstall`, `validate`, `redist`), 437 cases, each
+  family with a `MANIFEST.json` count and floor and a `golden_<family>.rs` replay. Every case carries a gate-item tag;
+  `tests/gate_tags.rs` holds each 90.2 gate item 90.1 localises at five cases or more, and the crate doc maps the
+  items to families and case ids.
+- **The deletion gates.** `steamInstallPortComplete.test.ts` asserts every deleted path is gone, resolves every import,
+  require, dynamic import and mock specifier against the importing file so a deleted module cannot return however it
+  is spelled, scans the shell's Rust for `ShellJobHost`, keeps the crate, the manifests, the shim layer, the route
+  shells and the scheduled stragglers, and fails a planted empty walk. `depotPortComplete.test.ts` and
+  `depotChannelParity.test.ts` pin the depot side. `pnpm find-deadcode` and `backend-di-ceilings` stay green.
+
+Planning decisions (recorded here so 90.2 and the later phases read them; the same list is the dated amendment at the
+end of `90-CONTEXT.md`):
+
+| ID         | Decision                                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruling 1   | User-approved. `install()` and `uninstall()` routing and the Mac Steam adoption tail stay TS in the interim route shells `installRouteShell.ts` and `uninstallRouteShell.ts` (`deletedBy` 90.2), a user-ruled exception to D-04, D-05 and D-22 for 90.1; the ROADMAP Phase 90.1 SC4 and the Phase 90.2 SC4 sentence say so.                                    |
+| Ruling 2   | User-approved. The update prompt is split: Rust plans and records the answer, the TS caller keeps the dialog and the queue add (`launchUpdateGate.ts`, 90.2). `steam_update_prompt_ack`'s TS mirror went in 90.1 with its last readers.                                                                                                                        |
+| CmPort     | Surfaced. `gamelib-steamsvc`'s `CmPort` is not extended; the crate owns the narrow `InstallCm` port.                                                                                                                                                                                                                                                           |
+| Reads      | Surfaced. The three verdict-coupled renderer reads (`listSteamLibraryTargets`, `getSteamInstallAppTargets`, `getSteamDeleteRoute`) stay sidecar-registered until 90.2 ports the bottle verdict (D-05); `steamRemoveAllCopies` stays TS, relocated into `uninstallBottle.ts` (96), because its sweep removes the per-game bridge bottle.                        |
+| D-09       | Surfaced. The 228980 download is a Rust op (`steaminstall_shared_redist`), but the TS `withSharedRedistLock` (keyed on the resolved cache dir) stays around that one call until 95; `bridge/sharedRedistLocks.ts` moved unchanged. The crate takes no cross-call lock (a coarser serialisation, filed as a todo).                                              |
+| Twin       | Surfaced. `sanitizeInstalldir`, `fallbackInstalldirFor` and `UnsafeInstalldirError` stay as a sync pure TS twin in `installdirShape.ts` (87 D-24 precedent) for `bridge/launchTarget.ts` (95) and `steamLaunchedDeps.ts` (90.2), parity-tested against every `install_location` sanitize and fallback case; an async shim would change synchronous call sites. |
+| Stragglers | Scheduled by last caller (D-07): `installFormIpc.ts` 90.2 (the route verdict), `setupDownloads.ts` and `safeSteamRemove.ts` 96, `autoUpdateAttempts.ts` 98 (a sync per-boot map `library/index.ts` reads), and `steamInstallRuntime.ts` shrunk to the redist locks, the auto-update marker, the notice seq and the adoption push state.                        |
+| isNative   | Surfaced. `getSteamOptInDlc` needs the registered copy's `isNative` (bottle eligibility, still TS): the shell computes a second copy from the steamlib metadata entry with the TS rule until 90.2 ports the verdict (todo filed).                                                                                                                              |
+| Helper     | Surfaced. The helper port's allowlist was widened by exact argv only: `/bin/ps` (empty environment), the two `pgrep` probes, `tasklist`, the PowerShell free-space read and `df -P -k <one absolute dir>`.                                                                                                                                                     |
+| Cancel     | Surfaced. A cancellable-op registry in `ops.rs` (validate, helper requests, bridge depot jobs, verify, select files, prescreen, estimate, shared redist), so `steaminstall_cancel`, sidecar EOF and exit reach every long op, not only the install run.                                                                                                        |
+| Deferred   | Logged in `deferred-items.md`, not swept in 90.1: the four steamlib channels whose shims left in 90.1-26, `steamsvcEnsureClientReady` (no caller), `getClient` (re-scheduled to 97), and the dead `no-depot-parent-back-edge` dependency-cruiser rule. Swept in 90.2-26, bar `getClient`, which stays 97.                                                      |
+
+Lessons:
+
+- A sync, pure, throwing helper with synchronous callers does not become an async shim: keep a parity-tested twin and
+  schedule it with its last caller.
+- Measure a deletion gate's list from the phase's own deletion commits, and resolve import specifiers against the
+  importing file, or a re-import under another spelling slips past.
+- A port's argument list grows with what only TypeScript knows (settings, the known installs, `isNative`): pass those
+  in per op and name the TS owner, rather than reading them in Rust before their owner is ported.
+
+## 16. Eighth worked example: Steam launch, Mac Steam adoption and the router (Phase 90.2)
+
+`gamelib-steamlaunch` is the Tauri-free home of the Steam launch path that ran in the sidecar: the route verdict
+(install, uninstall, launch and the bridge route), metadata and platform capture, Play with its single flight, the
+per-launch watch, Stop for Steam-launched games, the Mac-native "Launch without Steam" and its v4 verdict cache, and
+Mac Steam adoption with restart-on-Play. The shell installs it in-process (`steamlaunch_dispatch.rs`) behind nine
+`steamlaunch_*` channels (`route`, `enrich`, `install`, `uninstall`, `update`, `play`,
+`launch_without_steam_once`, `direct_launch_verdict`, `stop`). The TypeScript `games.ts`, `gameLaunch.ts`,
+`launchDispatch.ts`, the launch watch, `directLaunch/`, the five adoption files, the two interim route shells,
+`gameEligibility.ts`, `gameMetadata.ts`, `bridgeRouteVerdict.ts` and `installFormIpc.ts` are deleted by name.
+History lives in `.planning/phases/90.2-steam-launch-mac-steam-adoption-and-the-router/`. Phase 90.2 is the last third
+of STM-02 and carries the live gate that 90 and 90.1 deferred to it (D-03, `90.2-HUMAN-UAT.md`). The recipe grew in
+these ways:
+
+- **Ports frozen early, hosts built once.** `ports.rs` was written first (90.2-05) and frozen, so every later module
+  that needed more declared a narrow trait of its own (`MetadataWrite`, `KnownFixMacArch`, `LaunchPics`,
+  `KnownFixDrm`, `SteamBottle`, `AcfParse`, `RunningClaims`, `PlayTerminals`) and takes a per-boot host beside the
+  `LaunchCtx`: `Enricher`, `StopHost`, `WatchHost`, `DirectHost`, `AdoptionHost`, `RouteHost`, `InstallHost` and
+  `PlayHost`. `ctx::production` builds each exactly once and `Hosts::assemble` wires the sharing (one watch registry
+  for Stop and the watch, one notice seq, one flights table for Play and the funnel); a shell test pins every share.
+- **The router seam (D-04).** `router/steamRouter.ts` (`SteamRouterGame`) replaces `games.ts`. Each routed member is
+  one Rust call and one branch: Rust answers, and a bridge, bottle or CrossOver-required answer goes to the TS half
+  that is still scheduled (95, 96, 97). Stop is split at the bridge point: Rust's before-bridge phase (which also
+  cancels a delegated install), the TS `stopBridgeSession` (96), then Rust's after-bridge phase. A source-shape gate
+  in `steamLaunchShimSchedule.test.ts` refuses a loop, a `try`, module state or a second Rust call in a member, and
+  checks that every branch the router calls is a scheduled row. The non-routed `Game` members read the mirrors with
+  the Rust rule (`router/memberReads.ts`, ruling 4) and replay the recorded `route` goldens to prove it (Pitfall 6).
+- **The stamped kill (D-19).** Stopping a game Steam launched cannot signal its process group (it may be Steam's), and
+  the convention forbids a hand-rolled kill, so `gamelib-proc` gained `terminate_stamped_pids`: per pid, refusing
+  `pid <= 1`, re-checking the start stamp before each signal, SIGTERM then a grace then SIGKILL, and the stamped
+  TerminateProcess on Windows after the caller's polite `taskkill`. The process scan returns `(pid, start_time)`.
+  The Mac-native direct launch is a `SpawnClass::Game` spawn tracked in the funnel's table, so Stop ends it with the
+  game-tree kill and a user Stop never reads as "needs Steam".
+- **The adopted flight (D-16).** Play leads or joins the one Rust single-flight table in process. A bridge route
+  answers a hand-off (`{ route, flightId }`): Rust adopts the flight's guard, the TS bridge branch runs, and the TS
+  ends the flight through `launch_flight_end` (97) with `{ rejected: true }` if it threw. A joiner waits the leader's
+  whole dispatch, so `steamlaunch_play` and the one-shot are unbounded channels.
+- **Ops on a per-session Shutdown.** Each op runs against a Shutdown bound to the current sidecar session, so sidecar
+  EOF cancels a parked Play, a watch or an adoption wait without cancelling the app; each op also holds a
+  `steamlaunch-op` registrant on `global()`, and the exit drain closes the registry within its bound.
+- **Opener or Helper, as recorded.** Restart Steam now, the 1026 edge and Open Steam reopen Steam through the Rust
+  opener; only the macOS `steam://exit` and the Play gate's `steam://rungameid` are `open -g` Helper spawns, and the
+  goldens bound the spawns exactly.
+- **Goldens recorded from the TypeScript.** Eight families under `tests/fixtures/golden` (`route` 105, `launch` 30,
+  `launch_watch` 23, `stop` 35, `direct_launch` 43, `adoption` 59, `enrich` 25, `update_route` 19; 339 cases), each
+  with a `MANIFEST.json` count and floor and a `golden_<family>.rs` replay, plus `golden_install_route.rs` over the
+  install and uninstall steps end to end. `tests/gate_tags.rs` holds `refresh-during-install` (13 cases) and
+  `mac-steam-managed` (66) at five or more, and the crate doc maps every family to its floor and its replaying test.
+- **The deletion gate.** `steamLaunchPortComplete.test.ts` lists each deleted source with its paired tests and
+  recorders, resolves every import form against the deleted set, refuses an empty list, walk or relocation census,
+  requires `getGame` to answer a `SteamRouterGame`, and finds no 90.2 row left in seven schedule tables. The goldens
+  stay as Rust fixtures (`KEPT_GOLDENS`).
+
+Planning decisions (recorded here so Phases 95 to 101 read them; the same list is the dated amendment at the end of
+`90-CONTEXT.md`):
+
+| ID          | Decision                                                                                                                                                                                                                                                                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruling 3    | User-approved. The shim export tables are twinned in Rust (`shim_tables.rs`, generated by `meta/gen_vtables`), held by `shimTablesRustParity.test.ts`; the whole route verdict is Rust and TS passes no `scanCovered`.                                                                                                |
+| Ruling 4    | User-approved. The non-routed `Game` members are mirror reads (`router/memberReads.ts`, 97 and 98) or one-call shims (98), replayed against the recorded `route` cases.                                                                                                                                               |
+| Ruling 5    | User-approved. A steamlib `bridge_running` owner flag, set and cleared by bridge TS through one shim pair (96). Restart-on-Play reads it first and fails closed: a non-zero answer or an owner error refuses before any poll.                                                                                         |
+| Ruling 6    | User-approved. Only the Mac-native direct-launch arm is Rust; the bridge arm lives in `bridge/directLaunchBridge.ts` (97) and the `steam_direct_launch_verdict` mirror row moved to 97.                                                                                                                               |
+| Ruling 7    | User-approved. Move (`moveNative.ts`) and its rows go to Phase 101.                                                                                                                                                                                                                                                   |
+| Ruling 8    | User-approved. The native route never prompted for an update before launch (`launch--native-update-pending-no-prompt` records no plan call and no dialog), so the Rust Play op answers none; the bridge keeps its TS dialog in `bridge/bridgeLaunchUpdateGate.ts` (96), with the prompt plan and answer shims (96).   |
+| Reschedules | D-07 per last caller, each with its dated `82-STATE-OWNERSHIP.md` row: `steamlibReconcile` 101 (not H7's 98), `launchFlightEnd` 97 (not 96), `steaminstallValidate` and `parseExecReply` 101, `invokeSteamCm` 98, `installDepotDownload` (`installFlight.ts`) 95 -> 96, the Move rows 101, the update-prompt rows 96. |
+| Update      | The update leg is Rust (`update_route.rs`): the native update and the route; a bridge answer goes to the TS `updateBridgeGame` (95), and the auto-update attempt marker stays TS (98).                                                                                                                                |
+| Boot        | `adoption::boot_migrate` runs in Rust boot before `boot_rewatch`; the TS `steam-adoption-resume` step is deleted.                                                                                                                                                                                                     |
+| Monitors    | The bottle and bridge launch monitors are sidecar state with no Rust source: `NoLiveBottleMonitors` answers none, and the router checks its own monitor phase before a handed route.                                                                                                                                  |
+| Channels    | `launch_flight_begin` and `launch_flight_wait` lost their last TS caller in 90.2-25 but stay registered: retiring them is a todo (`2026-12-05-retire-the-launch-flight-begin-and-wait-rustinvoke-channels.md`), not done in the close-out plan.                                                                       |
+| D-18        | 54 recorded quirks are kept and filed as todos, never fixed here; the divergences the port made (u32 appIds in launch URLs, the opt-in DLC id parse and the smaller ones) are listed in the `90-CONTEXT.md` amendment.                                                                                                |
+
+Lessons:
+
+- Freeze the port file early, and let each module declare the narrow trait it needs: the per-boot hosts then say
+  exactly what is shared, and a shell test can prove each share.
+- Record the bridge half as a named hand-off in the goldens, not as a stub that returns: the replay then plays the TS
+  tail and proves the flight is ended once, by the id Rust adopted.
+- A close-out plan proves the head; it should not land an IPC contract change of its own right before the signed
+  build. File it.

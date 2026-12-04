@@ -104,15 +104,13 @@ jest.mock('../../launchrust/launcher', () => ({
 }))
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────────────────
-import {
-  answerLaunchFlights,
-  bootFresh,
-  writeInvoke
-} from './helpers/sidecarHarness'
+import { bootFresh, writeInvoke } from './helpers/sidecarHarness'
 import type { SteamGameInfo } from 'common/types/steam'
 import {
   RUST_INFO_RECENT_ADD,
-  RUST_MAIN_WINDOW_HIDE
+  RUST_MAIN_WINDOW_HIDE,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_PLAY
 } from 'common/types/sidecarTransport'
 
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
@@ -251,28 +249,46 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     )
   })
 
-  // Test C (Steam parity): a numeric appId Steam launch still emits
-  // steam://rungameid/<id> and responds { status: 'done' } — the same assertion
-  // skeletonFlows.test.ts Test 2 makes, restated here so THIS file alone can detect a
-  // Steam regression from a change scoped to this test file's own mocks.
-  it("Test C: a launch invoke for runner='steam' still emits steam://rungameid/<id> and responds done", async () => {
+  /** Answers each `channel` rustInvoke frame with `answer` (Rust's steamlaunch ops, 90.2-24); returns those frames. */
+  function answerRust(
+    input: import('stream').PassThrough,
+    frames: Array<Record<string, unknown>>,
+    channel: string,
+    answer: unknown
+  ): Array<Record<string, unknown>> {
+    const calls = frames.filter(
+      (frame) => frame.kind === 'rustInvoke' && frame.channel === channel
+    )
+    for (const call of calls) {
+      input.write(
+        `${JSON.stringify({ id: call.id, ok: true, result: answer })}\n`
+      )
+    }
+    return calls
+  }
+  const answerSteamPlay = (
+    input: import('stream').PassThrough,
+    frames: Array<Record<string, unknown>>,
+    answer: unknown
+  ) => answerRust(input, frames, RUST_STEAMLAUNCH_PLAY, answer)
+
+  // Test C (Steam parity, 90.2-24 SC3): a Steam launch invoke is the Steam router's Play, one `steamlaunch_play` call
+  // with the appId. The steam:// URL, the flight and the watch are Rust's now (golden launch family), so the sidecar
+  // opens nothing itself, and the launch answers done when Rust answers true.
+  it("Test C: a launch invoke for runner='steam' is one steamlaunch_play call and responds done", async () => {
     const { input, frames } = boot()
     writeInvoke(input, 'launch-steam-1', 'launch', [
       { appName: '999002', runner: 'steam' }
     ])
     await flush()
-    // The Steam dispatch leads its flight in Rust: answer the begin, let the launch run, answer the end (88.3-18).
-    answerLaunchFlights(input, frames)
-    await flush()
-    answerLaunchFlights(input, frames)
+    const plays = answerSteamPlay(input, frames, true)
     await flush()
 
     expect(launchEventCallbackMock).not.toHaveBeenCalled()
-
-    const openExternal = frames.find((frame) => frame.kind === 'openExternal')
-    expect(openExternal).toBeDefined()
-    const url = (openExternal?.args as unknown[])[0] as string
-    expect(url).toBe('steam://rungameid/999002')
+    expect(plays.map((frame) => frame.args)).toEqual([[{ appId: '999002' }]])
+    expect(
+      frames.find((frame) => frame.kind === 'openExternal')
+    ).toBeUndefined()
 
     const response = frames.find((frame) => frame.id === 'launch-steam-1')
     expect(response).toMatchObject({
@@ -282,22 +298,11 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     })
   })
 
-  // Test D (Phase 35 plan 20, D-35-19-06, live-gate criterion 6): the cross-regression this
-  // gap-closure plan exists to fix. Before `dispatchSteamLaunch`, `handleLaunch`'s Steam branch
-  // called `game.launch()` and returned directly, writing NO `games.recent` entry — the exact
-  // A/B gap the live gate recorded (`store/config.json` written for a GOG launch, not for two
-  // Steam launches). The `addRecentGame` shim is real and unmocked here (its write is now Rust's), so
-  // this proves the effect reaches the booted transport through the production sidecar wiring.
-  it("Test D: a launch invoke for runner='steam' records exactly one recent-games entry with runner='steam' (D-35-19-06)", async () => {
-    // `SteamGame.launch()` (games.ts) dispatches purely off the numeric appId — it never reads
-    // the library cache, which is why Test C above needs no seeding. `getGameInfo()` (called by
-    // `dispatchSteamLaunch` for the `addRecentGame` side effect under test HERE) is different: on
-    // a cache miss it returns `{} as GameInfo` (see that method's own comment on the
-    // steam-library-22-games-missing fallback), which is exactly what produced this test's
-    // original RED (`{ appName: undefined, runner: undefined }`). Seeding the library mirror —
-    // the only library `getGameInfo()` reads (the store fallback is gone, 89-20) — mirrors a real installed title
-    // already known to the library, which is the only realistic precondition for a user to have
-    // requested this launch in the first place.
+  // Test D (Phase 35 plan 20, D-35-19-06, live-gate criterion 6; 90.2-24): a Steam launch records exactly one
+  // recent-games entry. Rust's Play writes it for every launch it answers itself (`play.rs` `add_recent`), so the
+  // sidecar must add none of its own: a second write here is the double entry this guards. The TS bridge branch's one
+  // write (a launch inside an adopted flight) is the router test's (`steamRouter.test.ts`).
+  it("Test D: a Steam launch Rust answered adds no recent-games entry of the sidecar's own (Rust's Play writes the one)", async () => {
     steamLibrary.set('999003', {
       app_name: '999003',
       title: 'Test D Steam Game',
@@ -310,10 +315,7 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
       { appName: '999003', runner: 'steam' }
     ])
     await flush()
-    // The Steam dispatch leads its flight in Rust: answer the begin, let the launch run, answer the end (88.3-18).
-    answerLaunchFlights(input, frames)
-    await flush()
-    answerLaunchFlights(input, frames)
+    expect(answerSteamPlay(input, frames, true)).toHaveLength(1)
     await flush()
 
     const response = frames.find(
@@ -324,17 +326,48 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
       ok: true,
       result: { status: 'done' }
     })
-
-    // 86-09: the recent list lives in Rust now. The launch records it through the one typed
-    // `info_recent_add` call, so the proof is the rustInvoke frame the booted transport emitted.
     const recentAdds = frames.filter(
       (frame) =>
         frame.kind === 'rustInvoke' && frame.channel === RUST_INFO_RECENT_ADD
     )
-    expect(recentAdds).toHaveLength(1)
-    expect(recentAdds[0]?.args).toEqual([
-      { appName: '999003', title: 'Test D Steam Game', runner: 'steam' }
-    ])
+    expect(recentAdds).toHaveLength(0)
+  })
+
+  // Phase 81 D-05 / 90.2-24: the refused-restart notice's one-shot is the router's `launchWithoutSteam()`, one
+  // `steamlaunch_launch_without_steam_once` call; the appId is still checked here first (T-81-23).
+  it('steamLaunchWithoutSteamOnce is one Rust one-shot call with the appId, answering its boolean', async () => {
+    const { input, frames } = boot()
+    writeInvoke(input, 'once-1', 'steamLaunchWithoutSteamOnce', ['999004'])
+    await flush()
+    const calls = answerRust(
+      input,
+      frames,
+      RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+      false
+    )
+    await flush()
+    expect(calls.map((frame) => frame.args)).toEqual([[{ appId: '999004' }]])
+    expect(frames.find((frame) => frame.id === 'once-1')).toMatchObject({
+      ok: true,
+      result: false
+    })
+  })
+
+  it('steamLaunchWithoutSteamOnce refuses a non-numeric appId before any Rust call', async () => {
+    const { input, frames } = boot()
+    writeInvoke(input, 'once-bad', 'steamLaunchWithoutSteamOnce', ['../x'])
+    await flush()
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.kind === 'rustInvoke' &&
+          frame.channel === RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE
+      )
+    ).toEqual([])
+    // The channel schema refuses it at the boundary (the handler's own regex is the second check).
+    expect(frames.find((frame) => frame.id === 'once-bad')).toMatchObject({
+      ok: false
+    })
   })
 
   // quick 261108-kpc: "Hide GameLib for every launch" must also cover in-app Steam launches,

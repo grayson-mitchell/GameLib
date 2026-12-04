@@ -1,0 +1,40 @@
+{
+  "family": "errors",
+  "case": "errors--classify-not-signed-in-wins-over-disk-full",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "ENOSPC: no authenticated Steam CM connection to write"
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.notSignedIn",
+        "default": "You are not signed in to Steam, so this download could not start.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.notSignedIn",
+        "action": "signIn",
+        "classifiedKey": "steam.download.error.notSignedIn",
+        "message": "gamelib:steam.download.error.notSignedIn"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

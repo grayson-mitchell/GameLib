@@ -8,7 +8,10 @@ import { dirname } from 'node:path'
 import { GameSettings } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
-import { markBridgeFailedThisSession } from './gameSessionState'
+import {
+  markBridgeFailedThisSession,
+  syncBridgeRunning
+} from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
 import {
   dropEngineSelection,
@@ -43,7 +46,7 @@ import {
   isDirectLaunchEarlyExit,
   pushDirectLaunchNotice,
   reportDirectLaunchEarlyExit
-} from './directLaunch/directLaunchOutcome'
+} from './bridge/bridgeDirectLaunchOutcome'
 import { drmStepError } from './bridge/drm/steamclientLayerMode'
 import { resolveBridgeLaunchWorkingDir } from './bridge/launchTarget'
 import {
@@ -57,10 +60,13 @@ import {
   relogDrmTrace,
   type DrmWineLaunch
 } from './gameDrmLaunch'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { resolveBridgeGameInstallRoot } from './bridgeInstallState'
-import { maybeNotifyDrmModeFailed, onBridgeLaunchDeadline } from './gameLaunch'
-import { notifyOverlaySetupFailed } from './gameLaunchOverlay'
+import {
+  maybeNotifyDrmModeFailed,
+  onBridgeLaunchDeadline
+} from './bridge/bridgeLaunchNotices'
+import { notifyOverlaySetupFailed } from './bridge/overlay/launchOverlay'
 /**
  * Phase 60 (D-10): how long after the process monitor reports the game gone we
  * wait for the wine wrapper's exit code before deciding on lifetime alone.
@@ -93,7 +99,7 @@ export function withUserGameEnv(
 }
 
 async function readUserGameEnv(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<GameSettings['enviromentOptions'] | undefined> {
   try {
     const gameConfig = steamGame.deps.gameConfigs.get(steamGame.appId)
@@ -109,7 +115,7 @@ async function readUserGameEnv(
 }
 
 export async function fireBridgeWineLaunch(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   bridgeBottleSettingsIn: GameSettings,
   drm?: DrmWineLaunch,
@@ -160,6 +166,7 @@ export async function fireBridgeWineLaunch(
       steamGame.deps.steamSession.gameSession.bridgeLaunchBottles.delete(
         steamGame.appId
       )
+      syncBridgeRunning(steamGame.deps, steamGame.appId)
     }
   }
   // D-15: the trace is re-logged once, when the game is gone.
@@ -613,6 +620,7 @@ export async function fireBridgeWineLaunch(
       steamGame.appId,
       launchRecord
     )
+    syncBridgeRunning(steamGame.deps, steamGame.appId)
     if (drm) {
       logInfo(drm.anchorLine, LogPrefix.Steam)
       logInfo(

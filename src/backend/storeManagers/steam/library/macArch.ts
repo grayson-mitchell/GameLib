@@ -1,7 +1,7 @@
 import { InstallArgs } from 'common/types'
 import { promptMac32WindowsReinstall } from 'backend/utils/macArch'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import SteamGame from '../games'
+import { SteamRouterGame } from '../router/steamRouter'
 import type { ManagerDeps } from 'backend/services/types'
 import type { AcfSource } from './installRoot'
 import { RUST_STEAMPOLL_MAC_ARCH_VERDICT } from 'common/types/sidecarTransport'
@@ -125,7 +125,8 @@ export async function promptI386Recovery(
     `Steam: user confirmed i386 recovery for appId ${appId} — force-uninstalling the native copy and reinstalling via the bottle`,
     LogPrefix.Steam
   )
-  const game = new SteamGame(appId, deps)
+  // 90.2-24: the router, so the reinstall routes through Rust's install route like any other.
+  const game = new SteamRouterGame(appId, deps)
   await game.forceUninstall()
   await game.install({} as InstallArgs)
 }

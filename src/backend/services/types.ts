@@ -223,12 +223,11 @@ export interface ManagerDeps {
 }
 
 /** The members of the boot-owned SteamSessionShim that production consumers call (D-66.3-16, P-01). */
-export type SteamUserSlice = Pick<
+type SteamUserSlice = Pick<
   SteamSessionShim,
   | 'acquireAuthenticated'
   | 'acquireOpenAuthenticated'
   | 'getClient'
-  | 'getPersistedSteamId64'
   | 'isLoggedIn'
   | 'dropLeases'
 >
@@ -264,11 +263,6 @@ export interface SteamSessionServices {
 /** What a Steam function reads from the boot-owned library map and metadata-slot limiter. */
 export interface SteamLibraryStateDeps {
   steamSession: Pick<SteamSessionServices, 'libraryState'>
-}
-
-/** What a Steam function reads from the boot-owned per-session game maps. */
-export interface SteamGameSessionDeps {
-  steamSession: Pick<SteamSessionServices, 'gameSession'>
 }
 
 /**

@@ -468,11 +468,6 @@ export type BottleSettingsDeps = {
   >
 }
 
-/** What a consumer that reads the bottle's readiness and settings needs. */
-export type BottleReadyDeps = {
-  steamBottle: Pick<SteamBottle, 'getSteamBottleSettings' | 'isBottleReady'>
-}
-
 /** The bottle slice the Steam engine deps add to the generic engine services (66.3-15). */
 export type SteamEngineBottle = {
   steamBottle: Pick<SteamBottle, 'persistedWineBins' | 'resolveCrossoverWine'>

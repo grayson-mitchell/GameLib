@@ -1,0 +1,385 @@
+{
+  "family": "plan_build",
+  "case": "plan_build--opt-in-retired-depots",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "extended": {
+                "listofdlc": "500"
+              },
+              "depots": {
+                "501": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000501",
+                      "size": 5010
+                    }
+                  },
+                  "config": {
+                    "optionaldlc": "500"
+                  }
+                },
+                "502": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000502",
+                      "size": 5020
+                    }
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "501",
+              "502"
+            ]
+          },
+          "500": {
+            "appinfo": {
+              "common": {
+                "name": "Soundtrack"
+              },
+              "extended": {
+                "optionaldlc": "1"
+              },
+              "depots": {}
+            },
+            "depotOrder": []
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100,
+              500
+            ],
+            "depotids": [
+              501,
+              502
+            ]
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "planBuild",
+      "input": {
+        "appId": "100",
+        "opts": {
+          "os": "windows",
+          "language": "english",
+          "oldGidByDepot": [
+            [
+              "501",
+              "9000000000000000501"
+            ],
+            [
+              "502",
+              "9000000000000000502"
+            ]
+          ],
+          "chosenOptInDlc": []
+        }
+      },
+      "result": {
+        "refs": {
+          "appId": "100",
+          "name": "Oracle Game",
+          "buildid": "9001",
+          "branch": "public",
+          "depots": [
+            {
+              "depotId": "502",
+              "gid": "9000000000000000502",
+              "key": "fa4e0000000000000000000000000000000000000000000000000000000001f6",
+              "ownerAppId": "100",
+              "appinfoRank": 1
+            }
+          ],
+          "skippedDepots": [],
+          "optInRetiredDepots": [
+            {
+              "depotId": "501",
+              "ownerAppId": "100"
+            }
+          ],
+          "branchDepotIds": [
+            "501",
+            "502"
+          ],
+          "fetchedDlcAppIds": [
+            "500"
+          ],
+          "branchDepotListComplete": true
+        },
+        "hosts": {
+          "hosts": [
+            "cdn-a.oracle.invalid",
+            "cache-b.oracle.invalid"
+          ],
+          "weightedLoads": [
+            [
+              "cdn-a.oracle.invalid",
+              130
+            ],
+            [
+              "cache-b.oracle.invalid",
+              200
+            ]
+          ],
+          "hostMeta": [
+            [
+              "cdn-a.oracle.invalid",
+              {
+                "httpsSupport": "mandatory",
+                "usetokenauth": false,
+                "type": "CDN"
+              }
+            ],
+            [
+              "cache-b.oracle.invalid",
+              {
+                "httpsSupport": "optional",
+                "usetokenauth": false,
+                "type": "SteamCache"
+              }
+            ]
+          ]
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 1000
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                100
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "100": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Game"
+                    },
+                    "extended": {
+                      "listofdlc": "500"
+                    },
+                    "depots": {
+                      "501": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000501",
+                            "size": 5010
+                          }
+                        },
+                        "config": {
+                          "optionaldlc": "500"
+                        }
+                      },
+                      "502": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000502",
+                            "size": 5020
+                          }
+                        }
+                      },
+                      "branches": {
+                        "public": {
+                          "buildid": "9001"
+                        }
+                      }
+                    }
+                  },
+                  "depotOrder": [
+                    "501",
+                    "502"
+                  ]
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [],
+              "packages": [
+                1000
+              ],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {
+                "1000": {
+                  "packageinfo": {
+                    "appids": [
+                      100,
+                      500
+                    ],
+                    "depotids": [
+                      501,
+                      502
+                    ]
+                  }
+                }
+              },
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                500
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "500": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Soundtrack"
+                    },
+                    "extended": {
+                      "optionaldlc": "1"
+                    },
+                    "depots": {}
+                  },
+                  "depotOrder": []
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 100,
+              "depotId": 502
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e0000000000000000000000000000000000000000000000000000000001f6"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_content_servers",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 100
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "Host": "cdn-a.oracle.invalid",
+                "type": "CDN",
+                "https_support": "mandatory",
+                "weightedload": "130"
+              },
+              {
+                "Host": "cache-b.oracle.invalid",
+                "type": "SteamCache",
+                "https_support": "optional",
+                "weightedload": 200
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "family": "update_estimate",
+  "case": "update_estimate--estimate-sign-in-unavailable",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "440": {
+        "app_name": "440",
+        "art_cover": "https://oracle.invalid/440/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 440",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "440": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      },
+      "steamUpdateOwner": {
+        "440": {
+          "state": {
+            "appId": "440",
+            "kind": "bridge",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953540000
+          },
+          "picsAt": 1795953540000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steam.exe": "MZ",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Bridge Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"441\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"7234567890123456789\"\n\t\t\t\"size\"\t\t\"1048576\"\n\t\t}\n\t\t\"442\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"7234567890123456790\"\n\t\t\t\"size\"\t\t\"2097152\"\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "estimateBridgeUpdate",
+      "input": {
+        "appId": "440",
+        "opts": {},
+        "timeoutMs": 60000
+      },
+      "result": {
+        "result": {
+          "error": "Steam sign-in unavailable (not-signed-in)"
+        },
+        "mirror": {
+          "appId": "440",
+          "kind": "bridge",
+          "state": "stale",
+          "installedBuild": "100",
+          "targetBuild": "200",
+          "branch": "public",
+          "checkedAt": 1795953540000
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "440"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "refusal": "not-signed-in"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

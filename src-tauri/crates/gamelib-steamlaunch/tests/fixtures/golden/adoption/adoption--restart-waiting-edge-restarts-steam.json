@@ -1,0 +1,521 @@
+{
+  "family": "adoption",
+  "case": "adoption--restart-waiting-edge-restarts-steam",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "appFolder": "<HOME>/Library/Application Support/GameLib"
+      }
+    },
+    "library": {
+      "900200": {
+        "app_name": "900200",
+        "art_cover": "https://oracle.invalid/900200/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 900200",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamPendingAdoption": {},
+      "acfMtimeMs": 1795950000000
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_900200.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"0\"\n}\n"
+    },
+    "metadata": {
+      "900200": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "steam": {
+        "running": true,
+        "pid": 4242,
+        "quitAfterMs": 12000
+      },
+      "running": [],
+      "runningAppId": 0,
+      "wrapOwed": false,
+      "acfReadFails": false,
+      "signedIn": null,
+      "directApplies": false
+    }
+  },
+  "steps": [
+    {
+      "op": "restart-now",
+      "input": {
+        "appId": "900200"
+      },
+      "result": {
+        "answer": "relaunched",
+        "terminals": [],
+        "record": null,
+        "status": {
+          "pending": false,
+          "steamSignedIn": null
+        }
+      },
+      "rust": [
+        {
+          "channel": "launch_flight_begin",
+          "args": [
+            {
+              "runner": "steam",
+              "appName": "900200"
+            }
+          ],
+          "reply": {
+            "lead": "00000000000000000000000000000001"
+          }
+        },
+        {
+          "channel": "steampoll_status",
+          "args": [],
+          "reply": {
+            "installs": [
+              {
+                "appId": "900200",
+                "delegatedToSteamClient": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steampoll_read_running_app_id",
+          "args": [
+            {
+              "strict": false
+            }
+          ],
+          "reply": 0
+        },
+        {
+          "channel": "launch_flight_end",
+          "args": [
+            {
+              "flightId": "00000000000000000000000000000001",
+              "result": {
+                "steamRestart": true
+              }
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [
+        "steam://open/main"
+      ],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/open",
+            "-g",
+            "steam://exit"
+          ],
+          "class": "helper",
+          "timeoutMs": null,
+          "reply": null
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        },
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 1,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 12000
+    }
+  ]
+}

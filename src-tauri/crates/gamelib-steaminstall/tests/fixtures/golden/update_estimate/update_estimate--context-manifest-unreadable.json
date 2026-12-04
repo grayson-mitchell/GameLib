@@ -1,0 +1,58 @@
+{
+  "family": "update_estimate",
+  "case": "update_estimate--context-manifest-unreadable",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "440": {
+        "app_name": "440",
+        "art_cover": "https://oracle.invalid/440/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 440",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "440": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steam.exe": "MZ",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf": "\u0000{{{"
+    }
+  },
+  "steps": [
+    {
+      "op": "resolveBridgeUpdateContext",
+      "input": {
+        "appId": "440"
+      },
+      "result": {
+        "error": "The install manifest could not be read"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

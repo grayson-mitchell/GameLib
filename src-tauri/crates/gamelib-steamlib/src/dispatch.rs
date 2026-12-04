@@ -31,15 +31,21 @@ use crate::owner::{OpReply, Owner};
 use crate::persist::PersistClass;
 use crate::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
 use crate::refresh::{RefreshInput, RefreshReply};
-use crate::session::{BridgeFailedOp, NativeOp, SessionReply};
+use crate::session::{bridge_app_id, BridgeFailedOp, BridgeRunningOp, NativeOp, SessionReply};
 use crate::updates::{PicsInput, UpdateEstimate, UpdateKind, UpdateObservation, UpdateReply};
 
-/// Ops reachable from the shell. Keep sorted.
+/// Ops reachable by name, from the shell's rustInvoke arms or an in-process caller. Keep sorted.
+///
+/// Not every op is a rustInvoke channel: `steamlib_apply_refresh` (90-19) is reached only in process from
+/// `gamelib-steamsvc`, and `steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe` and
+/// `steamlib_update_set_estimate` (90.2-26) only from `gamelib-steaminstall`. `steamLibChannelParity.test.ts` names
+/// them as retired channels.
 pub const OPS: &[&str] = &[
     "steamlib_apply_enrichment",
     "steamlib_apply_refresh",
     "steamlib_bridge_failed",
     "steamlib_bridge_installed",
+    "steamlib_bridge_running",
     "steamlib_bridge_uninstalled",
     "steamlib_install_clear",
     "steamlib_install_set",
@@ -376,6 +382,20 @@ struct BridgeFailedArgs {
 }
 
 #[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum WireBridgeRunningOp {
+    Set,
+    Clear,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BridgeRunningArgs {
+    app_id: String,
+    op: WireBridgeRunningOp,
+}
+
+#[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 enum WirePicsOutcome {
     NotAsked,
@@ -514,6 +534,22 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
                 &a.install_path,
                 PersistClass::Coalesced,
             )))
+        }
+        "steamlib_bridge_running" => {
+            // Ruling 5: the TS writes the union of its two bridge tables here after each change. The owner refuses 0
+            // and an appId past `u32::MAX` as well as a non-numeric one (T-90.2-15).
+            let a: BridgeRunningArgs = parse(op, args)?;
+            numeric_app_id(op, &a.app_id)?;
+            bridge_app_id(&a.app_id).ok_or_else(|| bad_args(op))?;
+            let owner = owner_for(op)?;
+            let which = match a.op {
+                WireBridgeRunningOp::Set => BridgeRunningOp::Set,
+                WireBridgeRunningOp::Clear => BridgeRunningOp::Clear,
+            };
+            let running = owner
+                .bridge_running(&a.app_id, which)
+                .ok_or_else(|| bad_args(op))?;
+            Ok(json!({ "appId": a.app_id, "running": running }))
         }
         "steamlib_bridge_uninstalled" => {
             let a: AppOnly = parse(op, args)?;

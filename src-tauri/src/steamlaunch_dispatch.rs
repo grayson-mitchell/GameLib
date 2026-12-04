@@ -1,0 +1,2343 @@
+//! The Steam launch, Mac Steam adoption and route ops (Phase 90.2, 90.2-20): the shell's half of
+//! `gamelib-steamlaunch`. [`install_steamlaunch`] builds the crate's one context and its per-boot hosts over
+//! the production ports at boot; each `steamlaunch_*` `rustInvoke` arm decodes its generated Args and runs
+//! the crate's op through the one op registry.
+//!
+//! The shell's own ports (the crate defines the trait, this module answers it): the frontend frame, the
+//! vetted `steam://` opener, the OS notification, the Steam window raise, the online monitor, the engine's
+//! ops, the bottle monitors and the authenticated-session lease. Two are stated limits, not stubs that pass:
+//!
+//! - **The bottle monitors** ([`NoLiveBottleMonitors`]) answer "none live". The monitors are the sidecar's
+//!   (`bottleProcessMonitor.ts`), with no Rust source to read; the route then reads the bottle's own facts.
+//!   The TS router (90.2-24) checks its own monitor phase before it asks (carry-forward).
+//! - **The app-runtime bus** ([`LaunchFrontend::bus`]) is dropped: no listener of the bus's
+//!   `gameStatusUpdate` exists in the sidecar, and the frame half reaches the renderer.
+//!
+//! Lifetime (D-19): the op registry tracks every op on the app's shutdown and runs it against the current
+//! sidecar session ([`gamelib_steamlaunch::ctx`]). [`on_sidecar_eof_steamlaunch`] cancels that session (a
+//! cancel and no wait) and [`steamlaunch_exit_drain`] closes the registry and joins what is left inside the
+//! drain bound `handle_exit` hands it.
+//!
+//! Secret hygiene (T-28-04): nothing here logs an argument, a path or a token; errors are fixed codes.
+
+use super::*;
+use gamelib_core::shutdown::global;
+use gamelib_steamlaunch::ctx::{Installed, Production, ShellContexts, ShellPorts, ShellReaders};
+use gamelib_steamlaunch::ops::OpRegistry;
+use gamelib_steamlaunch::ports::{
+    EngineOps, Frontend as LaunchFrontendPort, LaunchCtx, LaunchPaths, NetworkState, Notifier,
+    Opener as LaunchOpenerPort, SteamWindow, NOT_READY,
+};
+use gamelib_steamlaunch::route::{AuthLease, BottleMonitors, LeaseRelease};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// The Steam account document, which holds the Steam bottle's row.
+const STEAM_CONFIG_ROW: &str = "steam_store/config";
+/// The Steam metadata cache the enricher writes (`store_cache/steam_metadata.json`).
+const STEAM_METADATA_ROW: &str = "store_cache/steam_metadata";
+/// The refusal a lease answers while the Steam services are not installed (`CLIENT_NOT_READY`).
+const LEASE_NOT_READY: &str = "client-not-ready";
+
+/// The `platform` an op branches on: the TS `process.platform`.
+const fn launch_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else {
+        "linux"
+    }
+}
+
+/// The `arch` an op reads: the TS `process.arch`.
+fn launch_arch() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86_64") {
+        "x64"
+    } else {
+        std::env::consts::ARCH
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shell's ports
+// ---------------------------------------------------------------------------------------------
+
+/// A frontend payload as the emitter's argument list: an array is the rest arguments, anything else one.
+fn launch_frontend_args(payload: Value) -> Vec<Value> {
+    match payload {
+        Value::Array(items) => items,
+        other => vec![other],
+    }
+}
+
+/// The renderer frame. The app-runtime bus event is dropped (module doc).
+struct LaunchFrontend {
+    emitter: TauriFrontendEmitter,
+}
+
+impl LaunchFrontendPort for LaunchFrontend {
+    fn emit(&self, channel: &str, payload: Value) {
+        gamelib_core::emitter::FrontendEmitter::emit(
+            &self.emitter,
+            channel,
+            launch_frontend_args(payload),
+        );
+    }
+
+    fn bus(&self, _event: &str, _payload: Value) {}
+}
+
+/// Opens a `steam://` URL through the vetted opener (`open_external`'s scheme allowlist). The opener's own
+/// error text is not carried: it can name the URL.
+struct LaunchOpener {
+    app: AppHandle,
+}
+
+impl LaunchOpenerPort for LaunchOpener {
+    fn open(&self, url: &str) -> Result<(), String> {
+        open_external(url.to_string(), self.app.clone())
+            .map_err(|_| "steamlaunch:open-failed".to_string())
+    }
+}
+
+/// The OS notification, through the one delivery path (`show_notification`).
+struct LaunchNotifier {
+    app: AppHandle,
+}
+
+impl Notifier for LaunchNotifier {
+    fn show(&self, title: &str, body: &str) -> Result<Value, String> {
+        show_notification(&self.app, Some(title), Some(body)).map(Value::String)
+    }
+}
+
+/// `steam_window_raise` (Open Steam).
+struct LaunchSteamWindow;
+
+impl SteamWindow for LaunchSteamWindow {
+    fn raise(&self) -> Result<Value, String> {
+        rpc_steam_window_raise(&[])
+    }
+}
+
+/// The online monitor's last answer, as the engine holds it. Offline only once the monitor said so.
+struct LaunchNetwork;
+
+impl NetworkState for LaunchNetwork {
+    fn offline(&self) -> bool {
+        engine_dispatch::engine_ctx().is_some_and(|engine| !engine.is_online())
+    }
+}
+
+/// The engine's ops (`engine_cx_resolve_bin_dir`, the CrossOver preflight) over the installed engine
+/// context. The crate's ops run on the dispatcher's worker thread, so `dispatch_sync` drives them.
+struct LaunchEngine;
+
+impl EngineOps for LaunchEngine {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        let engine = engine_dispatch::engine_ctx().ok_or_else(|| format!("{op}:not-ready"))?;
+        gamelib_engine::dispatch_sync(op, &[args], engine)
+    }
+}
+
+/// The bottle monitors live in the sidecar with no Rust source (module doc): none is live from here.
+struct NoLiveBottleMonitors;
+
+impl BottleMonitors for NoLiveBottleMonitors {
+    fn phase(&self, _app_id: &str) -> Option<String> {
+        None
+    }
+}
+
+/// `steamUser.acquireAuthenticated`: a lease from the installed Steam services' session policy, released
+/// through it. The refusal is the policy's own word.
+struct ServicesAuthLease;
+
+impl AuthLease for ServicesAuthLease {
+    fn acquire(&self, reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+        use gamelib_steamsvc::session::AcquireReply;
+        let svc =
+            gamelib_steamsvc::services::current().ok_or_else(|| LEASE_NOT_READY.to_string())?;
+        let reason = reason.to_string();
+        let policy = svc.clone();
+        let reply = gamelib_steamcm::asyncapi::call_blocking(async move {
+            policy.policy.acquire(&reason).await
+        });
+        match reply {
+            Ok(AcquireReply::Granted(grant)) => {
+                let lease_id = grant.lease_id;
+                Ok(Box::new(move || {
+                    if gamelib_steamcm::asyncapi::call_blocking(async move {
+                        svc.policy.release(lease_id).await
+                    })
+                    .is_err()
+                    {
+                        shell_log("Steam launch: the lease release did not complete");
+                    }
+                }))
+            }
+            Ok(AcquireReply::Refused(refusal)) => Err(refusal.as_str().to_string()),
+            Err(_) => {
+                shell_log("Steam launch: the session acquire did not complete");
+                Err(LEASE_NOT_READY.to_string())
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------------------------
+
+/// The op registry, one per process, its ops holding registrants on the app's shutdown.
+fn registry() -> &'static OpRegistry {
+    static REGISTRY: OnceLock<OpRegistry> = OnceLock::new();
+    REGISTRY.get_or_init(|| OpRegistry::new(global().clone()))
+}
+
+/// The `steam_store/config` document as one object, `None` when it cannot be opened.
+fn steam_config(user_data: &Path) -> Option<Value> {
+    let store = open_steam_store(user_data, STEAM_CONFIG_ROW)?;
+    Some(Value::Object(
+        store
+            .snapshot()
+            .into_iter()
+            .map(|(key, value)| (key, value.to_value()))
+            .collect(),
+    ))
+}
+
+/// The Steam bottle's stored `wineCrossoverBottle`, raw (the TS `stored_name`).
+fn stored_steam_bottle(user_data: &Path) -> Option<String> {
+    open_steam_store(user_data, STEAM_CONFIG_ROW)?
+        .get("wineCrossoverBottle")?
+        .as_str()
+        .map(str::to_string)
+}
+
+/// The built 64-bit bridge shim (`builtBridgeShim64Path`: `<public>/bin/<arch>/darwin/steam_api64.dll`).
+fn built_bridge_shim64(app: &AppHandle) -> PathBuf {
+    let (app_root, asset_dir) = app_root_and_asset_dir(app);
+    app_root
+        .join(asset_dir)
+        .join("bin")
+        .join(launch_arch())
+        .join("darwin")
+        .join("steam_api64.dll")
+}
+
+/// Boot (D-19): builds the one launch context and every per-boot host over the production ports, and
+/// installs them. Bounded: it opens the Steam metadata store and nothing else; no process starts and
+/// nothing waits. Call once, after `install_steaminstall` (it reads the install path's settings and
+/// catalog) and after the launch funnel, the known-fix and info contexts. `false` when one of those is
+/// missing (every `steamlaunch_*` channel then answers `steamlaunch:not-ready`) or it was already
+/// installed.
+pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
+    let missing = |what: &str| {
+        shell_eprintln!("[shell] steamlaunch not installed: no {what}");
+        false
+    };
+    let Some(home) = std::env::var("HOME")
+        .ok()
+        .or_else(|| std::env::var("USERPROFILE").ok())
+        .filter(|h| !h.is_empty())
+    else {
+        return missing("home directory");
+    };
+    let Some(funnel) = launch_dispatch::launch_ctx() else {
+        return missing("launch funnel");
+    };
+    let Some(known_fix) = knownfix_dispatch::knownfix_ctx() else {
+        return missing("known-fix context");
+    };
+    let Some(info) = info_dispatch::info_ctx() else {
+        return missing("info context");
+    };
+    let Some(metadata) = open_steam_store(user_data, STEAM_METADATA_ROW) else {
+        return missing("Steam metadata store");
+    };
+    let known_fix = (**known_fix).clone();
+    let paths = LaunchPaths {
+        home: PathBuf::from(home),
+        // `user_data` is both the user-data directory and the app folder (store_boot).
+        app_folder: user_data.to_path_buf(),
+        user_data: user_data.to_path_buf(),
+        fixes: known_fix.paths.fixes.clone(),
+        bundled_fixes: known_fix.paths.bundled.clone().unwrap_or_default(),
+        local_fixes: known_fix.paths.local.clone(),
+        built_bridge_shim64: built_bridge_shim64(app),
+    };
+    let config_dir = user_data.to_path_buf();
+    let bottle_dir = user_data.to_path_buf();
+    let mut installed = gamelib_steamlaunch::ctx::production(Production {
+        ports: ShellPorts {
+            frontend: Arc::new(LaunchFrontend {
+                emitter: TauriFrontendEmitter(app.clone()),
+            }),
+            opener: Arc::new(LaunchOpener { app: app.clone() }),
+            notifier: Arc::new(LaunchNotifier { app: app.clone() }),
+            steam_window: Arc::new(LaunchSteamWindow),
+            network: Arc::new(LaunchNetwork),
+            engine: Arc::new(LaunchEngine),
+            monitors: Arc::new(NoLiveBottleMonitors),
+            lease: Arc::new(ServicesAuthLease),
+        },
+        contexts: ShellContexts {
+            funnel: Arc::clone(funnel),
+            info: Arc::clone(info),
+            known_fix,
+            store_host: Arc::clone(store_boot::host()),
+            metadata,
+        },
+        readers: ShellReaders {
+            install_settings: Box::new(|| op_settings().unwrap_or_default()),
+            default_steam_path: Box::new(|| op_settings().map(|s| s.default_steam_path)),
+            steam_bottle_name: Arc::new(move || stored_steam_bottle(&bottle_dir)),
+            steam_config: Box::new(move || steam_config(&config_dir)),
+            // The env the TS game inherited: the sidecar's, which is the shell's own plus GameLib's
+            // `GAMELIB_*` sidecar handshake variables (none of them a game's concern). Read per launch.
+            game_env: Box::new(|| std::env::vars().collect()),
+            system_root: std::env::var("SystemRoot").ok().filter(|s| !s.is_empty()),
+        },
+        paths,
+        catalog: op_catalog().unwrap_or_default(),
+        platform: launch_platform(),
+        arch: launch_arch(),
+        // The shell's own pid. The sidecar runs from the app bundle, never from a game folder, so a
+        // folder scan cannot match it.
+        self_pids: vec![std::process::id()],
+        app_shutdown: global().clone(),
+    });
+    // Each op reads the catalog in the profile's language now, as the install ops do.
+    let bind = Arc::clone(&installed.bind);
+    installed.bind = Arc::new(move |base, session| {
+        let mut ctx = bind(base, session);
+        if let Some(catalog) = op_catalog() {
+            ctx.catalog = catalog;
+        }
+        ctx
+    });
+    let done = gamelib_steamlaunch::ctx::install(Arc::new(installed));
+    shell_eprintln!(
+        "[shell] steamlaunch: {}",
+        if done {
+            "context installed"
+        } else {
+            "context was already installed"
+        }
+    );
+    done
+}
+
+/// The one bounded boot pass (D-19, D-12): re-watches the stored pending adoptions on a thread of its own,
+/// so boot never waits on it. The pass never waits on Steam, holds a registrant while it runs and logs a
+/// count only. A no-op before [`install_steamlaunch`].
+pub(crate) fn start_steamlaunch_boot_pass() {
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("steamlaunch-boot".into())
+        .spawn(
+            move || match gamelib_steamlaunch::ops::boot(&installed, registry()) {
+                Ok(n) => shell_log(&format!("steamlaunch boot: {n} pending adoptions watched")),
+                Err(_) => shell_log("steamlaunch boot: skipped (shutting down)"),
+            },
+        );
+    if spawned.is_err() {
+        shell_log("steamlaunch boot: the boot pass did not start");
+    }
+}
+
+/// The steampoll adoption watch's event (`{appId, adopted, signedIn}`), handled in process over the boot's
+/// one `AdoptionHost` (`adoption::on_adoption_state`). The steamlib owner's sink queues it as its adoption frame
+/// (`gamelib_steamlib::sink::ADOPTION_STATE_FRAME`), and the shell's owner host hands it here instead of to the
+/// sidecar (90.2-25 retired the TS `steamAdoptionState` listener in the same change, so every reading is handled
+/// exactly once).
+pub(crate) fn on_steamlaunch_adoption_event(payload: &Value) {
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return;
+    };
+    if gamelib_steamlaunch::ops::adoption_event(&installed, registry(), payload).is_err() {
+        shell_log("steamlaunch adoption event: skipped (shutting down)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sidecar EOF and exit (D-19)
+// ---------------------------------------------------------------------------------------------
+
+/// Sidecar stdout ended: no caller remains for any `steamlaunch_*` op, so the session they run against is
+/// cancelled (each op, watch and wait ends at its next check) and a fresh one opened for the next sidecar.
+/// A cancel and no wait. Logs the count only.
+pub(crate) fn on_sidecar_eof_steamlaunch() -> usize {
+    let n = registry().cancel_all();
+    shell_log(&format!("steam launch ops cancelled on sidecar EOF: {n}"));
+    n
+}
+
+/// Exit: closes the registry, cancels the session and joins the ops, watches and adoption waits inside
+/// `bound`. `true` when something was still running at the bound, so the drain holds itself open and the
+/// deadline line names it.
+pub(crate) fn steamlaunch_exit_drain(bound: Duration) -> bool {
+    !registry().exit_drain(bound).is_empty()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The handlers
+// ---------------------------------------------------------------------------------------------
+
+/// Runs `channel`'s crate op over `installed` through `registry`. Logs the channel and one outcome word.
+fn run_launch_op(
+    channel: &str,
+    installed: Option<&Installed>,
+    registry: &OpRegistry,
+    args: &[Value],
+) -> Result<Value, String> {
+    let out = gamelib_steamlaunch::ops::dispatch(channel, installed, registry, args);
+    shell_eprintln!(
+        "[shell] {channel}: {}",
+        if out.is_ok() { "answered" } else { "refused" }
+    );
+    out
+}
+
+/// Runs `channel`'s crate op over the installed context and the process's registry.
+fn run_installed(channel: &str, args: &[Value]) -> Result<Value, String> {
+    let installed = gamelib_steamlaunch::ctx::current();
+    run_launch_op(channel, installed.as_deref(), registry(), args)
+}
+
+/// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`), or a late-Steam-DRM
+/// fallback inside an adopted flight (`flightId`).
+pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchPlayArgs::from_args(args)?;
+    run_installed("steamlaunch_play", args)
+}
+
+/// `steamlaunch_launch_without_steam_once`: the refused-restart notice's one-shot "Launch without Steam".
+pub(crate) fn rpc_steamlaunch_launch_without_steam_once(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchLaunchWithoutSteamOnceArgs::from_args(args)?;
+    run_installed("steamlaunch_launch_without_steam_once", args)
+}
+
+/// `steamlaunch_stop`: the non-bridge half of a Stop, before or after the bridge's own stop.
+pub(crate) fn rpc_steamlaunch_stop(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchStopArgs::from_args(args)?;
+    run_installed("steamlaunch_stop", args)
+}
+
+/// `steamlaunch_install`: the install route, for as long as its route, prescreen and adoption tail take.
+pub(crate) fn rpc_steamlaunch_install(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchInstallArgs::from_args(args)?;
+    run_installed("steamlaunch_install", args)
+}
+
+/// `steamlaunch_uninstall`: the uninstall route over the removal facts the router gathered.
+pub(crate) fn rpc_steamlaunch_uninstall(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchUninstallArgs::from_args(args)?;
+    run_installed("steamlaunch_uninstall", args)
+}
+
+/// `steamlaunch_update`: the update route.
+pub(crate) fn rpc_steamlaunch_update(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchUpdateArgs::from_args(args)?;
+    run_installed("steamlaunch_update", args)
+}
+
+/// `steamlaunch_route`: one route read.
+pub(crate) fn rpc_steamlaunch_route(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchRouteArgs::from_args(args)?;
+    run_installed("steamlaunch_route", args)
+}
+
+/// `steamlaunch_direct_launch_verdict`: whether a Mac-native copy can launch without Steam.
+pub(crate) fn rpc_steamlaunch_direct_launch_verdict(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchDirectLaunchVerdictArgs::from_args(args)?;
+    run_installed("steamlaunch_direct_launch_verdict", args)
+}
+
+/// `steamlaunch_enrich`: `fetchMetadataIfNeeded` for one game.
+pub(crate) fn rpc_steamlaunch_enrich(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchEnrichArgs::from_args(args)?;
+    run_installed("steamlaunch_enrich", args)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The renderer's native invokes (90.2-22, D-06): the `steamlaunch` slice
+// ---------------------------------------------------------------------------------------------
+
+/// A refused renderer argument: the zod path and code the sidecar's tuple answered, never the value.
+type ArgRejection = (&'static str, &'static str);
+
+/// `z.string().regex(/^\d{1,10}$/)` (`steamAppIdArg`) at `path`.
+fn digit_app_id(value: &Value, path: &'static str) -> Result<String, ArgRejection> {
+    match value {
+        Value::String(text) if gamelib_steamlaunch::adoption::is_steam_app_id_arg(text) => {
+            Ok(text.clone())
+        }
+        Value::String(_) => Err((path, "invalid_format")),
+        _ => Err((path, "invalid_type")),
+    }
+}
+
+/// The adoption channels' tuple, `[steamAppIdArg()]`: exactly one digit-string appId.
+fn decode_adoption_app_id(args: &[Value]) -> Result<String, ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [app_id] => digit_app_id(app_id, "0"),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// Runs one native read over `installed` (`None` before the boot: [`NOT_READY`]), tracked by `registry` like
+/// an op (it holds the app's registrant for as long as it runs) and bound to its session.
+fn run_native_core<F>(
+    channel: &'static str,
+    installed: Option<&Installed>,
+    registry: &OpRegistry,
+    read: F,
+) -> Result<Value, String>
+where
+    F: FnOnce(&LaunchCtx, &Installed) -> Value,
+{
+    let installed = installed.ok_or_else(|| NOT_READY.to_string())?;
+    let tracked = registry.begin(channel)?;
+    let ctx = installed.bind(tracked.session());
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(&ctx, installed)))
+        .map_err(|_| format!("{channel}:panic"));
+    drop(tracked);
+    out
+}
+
+/// Runs one native read on the blocking pool (the crate blocks on its ports) over the installed launch path
+/// and the process's registry. There is no sidecar fallback (D-06). Logs the channel and one outcome word.
+async fn run_native<F>(channel: &'static str, read: F) -> Result<Value, String>
+where
+    F: FnOnce(&LaunchCtx, &Installed) -> Value + Send + 'static,
+{
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let installed = gamelib_steamlaunch::ctx::current();
+        run_native_core(channel, installed.as_deref(), registry(), read)
+    })
+    .await
+    .unwrap_or_else(|_| Err(format!("{channel}: the read did not finish")));
+    shell_eprintln!(
+        "[shell] {channel}: {}",
+        if out.is_ok() { "answered" } else { "refused" }
+    );
+    out
+}
+
+/// The TS handler's fail-closed catch: any failure (not ready, shutting down, a panic) answers `closed`.
+fn or_closed(out: Result<Value, String>, closed: Value) -> Value {
+    out.unwrap_or(closed)
+}
+
+/// The native `steamAdoptionStatus` handler (the game page's pending-adoption note): `adoption_status` over
+/// the boot's one `AdoptionHost`, `{ pending, steamSignedIn }`, byte-equal to `answerSteamAdoptionStatus`.
+/// Like it, any failure answers "not pending".
+pub(crate) fn steam_adoption_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamAdoptionStatus";
+        let app_id = decode_adoption_app_id(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            adoption_status_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(
+            out,
+            gamelib_steamlaunch::adoption::AdoptionStatus::NOT_PENDING.to_json(),
+        ))
+    })
+}
+
+fn adoption_status_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    gamelib_steamlaunch::adoption::adoption_status(ctx, &installed.hosts.adoption, app_id).to_json()
+}
+
+/// The native `steamAdoptionRestartNow` handler (the note's "Restart Steam now", D-02): `adoption::restart_now`
+/// over the boot's `AdoptionHost`, serialised with Play through the shared Steam flight. The crate decides
+/// (a bridged game running or a bridged launch in flight is refused, replayed as the TS did) and its spawns
+/// are Helper-class with fixed argv. Answers the `SteamAdoptionRestartOutcome` word; any failure answers
+/// `error`, as `answerSteamAdoptionRestartNow`'s catch did.
+pub(crate) fn steam_adoption_restart_now(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamAdoptionRestartNow";
+        let app_id = decode_adoption_app_id(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            restart_now_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(out, json!("error")))
+    })
+}
+
+fn restart_now_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    json!(
+        gamelib_steamlaunch::adoption::restart_now(ctx, &installed.hosts.adoption, app_id).as_str()
+    )
+}
+
+/// The native `steamAdoptionOpenSteam` handler (the note's "Open Steam", D-03): `adoption::open_steam`, which
+/// raises Steam's window on Windows and Linux and opens `steam://open/main` through the vetted opener. It never
+/// rejects and answers nothing, as `answerSteamAdoptionOpenSteam` did.
+pub(crate) fn steam_adoption_open_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamAdoptionOpenSteam";
+        let app_id = decode_adoption_app_id(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, _installed| {
+            gamelib_steamlaunch::adoption::open_steam(ctx, &app_id);
+            Value::Null
+        })
+        .await;
+        Ok(or_closed(out, Value::Null))
+    })
+}
+
+/// zod's string length: UTF-16 code units.
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// The `isSteamBottleEligible` tuple, `[nonEmptyString(64)]`: one string of 1 to 64 UTF-16 units. Whether it
+/// is a numeric id is the read's own question (a non-numeric one answers the closed verdict).
+fn decode_eligibility_app_name(args: &[Value]) -> Result<String, ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [Value::String(text)] if text.is_empty() => Err(("0", "too_small")),
+        [Value::String(text)] if utf16_len(text) > 64 => Err(("0", "too_big")),
+        [Value::String(text)] => Ok(text.clone()),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// The `getSteamBridgeRoute` tuple, `[steamAppIdArg(), optionalArg(z.boolean())]`: the appId and the choice
+/// as given (`None` absent, else `null` or a boolean), because only an absent choice lets a forced-Windows copy
+/// route by its location, as the TS `windowsBuildChosen === undefined` read it.
+fn decode_bridge_route(args: &[Value]) -> Result<(String, Option<Value>), ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [_, _, _, ..] => Err(("(args)", "too_big")),
+        [app_id, rest @ ..] => {
+            let app_id = digit_app_id(app_id, "0")?;
+            let choice = match rest.first() {
+                None => None,
+                Some(value @ (Value::Null | Value::Bool(_))) => Some(value.clone()),
+                Some(_) => return Err(("1", "invalid_type")),
+            };
+            Ok((app_id, choice))
+        }
+    }
+}
+
+/// `getSteamBottleEligibilityVerdict`'s closed verdict for a non-numeric appName: a rejected request, not an
+/// unknown depot state (no depot facts, no bottle name), and nothing read.
+fn closed_eligibility_verdict() -> Value {
+    json!({
+        "eligible": false,
+        "hasWindowsDepot": false,
+        "hasMacDepot": false,
+        "platformsCaptured": false,
+    })
+}
+
+/// The native `isSteamBottleEligible` handler (the install form's verdict): `route::bottle_eligibility_verdict`
+/// over the boot's route host and enricher (the platforms captured first), `{ eligible, hasWindowsDepot,
+/// hasMacDepot, platformsCaptured, wineVersion?, bottleName, bridgeRoute? }`, byte-equal to the TS. A non-numeric
+/// appName answers the closed verdict and reads nothing.
+pub(crate) fn is_steam_bottle_eligible(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "isSteamBottleEligible";
+        let app_name = decode_eligibility_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        if !gamelib_steamlaunch::route::numeric_app_id(&app_name) {
+            shell_log(
+                "getSteamBottleEligibilityVerdict: rejected non-numeric appName (T-34.13-07-01)",
+            );
+            return Ok(closed_eligibility_verdict());
+        }
+        run_native(CHANNEL, move |ctx, installed| {
+            eligibility_reply(ctx, installed, &app_name)
+        })
+        .await
+    })
+}
+
+fn eligibility_reply(ctx: &LaunchCtx, installed: &Installed, app_name: &str) -> Value {
+    gamelib_steamlaunch::route::bottle_eligibility_verdict(
+        ctx,
+        &installed.hosts.route,
+        &installed.hosts.enricher,
+        &json!(app_name),
+    )
+}
+
+/// The native `getSteamBridgeRoute` handler (the install dialog's bridge-vs-bottle verdict):
+/// `route::bridge_route_verdict` with the optional Windows-build choice kept, byte-equal to the TS
+/// `getBridgeRouteVerdict`'s `SteamBridgeRouteVerdict`. `setSteamBridgeUserRoute` (a bridge write) stays on the
+/// sidecar.
+pub(crate) fn get_steam_bridge_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamBridgeRoute";
+        let (app_id, choice) = decode_bridge_route(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        run_native(CHANNEL, move |ctx, installed| {
+            bridge_route_reply(ctx, installed, &app_id, choice.as_ref())
+        })
+        .await
+    })
+}
+
+fn bridge_route_reply(
+    ctx: &LaunchCtx,
+    installed: &Installed,
+    app_id: &str,
+    choice: Option<&Value>,
+) -> Value {
+    gamelib_steamlaunch::route::bridge_route_verdict(
+        ctx,
+        &installed.hosts.route,
+        &installed.hosts.enricher,
+        &json!(app_id),
+        choice,
+    )
+    .to_json()
+}
+
+/// The install form's and the delete route's tuple, `[optionalArg(z.string().max(64))]`: absent or `null` is
+/// `None`, else a string of at most 64 UTF-16 units. Whether it is a numeric id is each read's own question.
+fn decode_optional_app_name(args: &[Value]) -> Result<Option<String>, ArgRejection> {
+    match args {
+        [] | [Value::Null] => Ok(None),
+        [Value::String(text)] if utf16_len(text) > 64 => Err(("0", "too_big")),
+        [Value::String(text)] => Ok(Some(text.clone())),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// `app_name` when it is a numeric Steam appId (`/^\d+$/`), the TS handlers' shape check.
+fn numeric_app_name(app_name: Option<&str>) -> Option<&str> {
+    app_name.filter(|name| gamelib_steamlaunch::route::numeric_app_id(name))
+}
+
+/// The registered Steam libraries an install can target (`steaminstall`'s `list_steam_library_targets` over
+/// the install path's `defaultSteamPath`, the discovered root when none is stored): `[{ path, steamappsDir,
+/// isPrimary }]`, primary first. No install context, or a path that does not encode, is no targets, as the TS
+/// read's rejection was.
+fn registered_library_targets() -> Value {
+    op_settings()
+        .and_then(|settings| {
+            serde_json::to_value(gamelib_steaminstall::location::list_steam_library_targets(
+                &settings.default_steam_path,
+            ))
+            .ok()
+        })
+        .unwrap_or_else(|| json!([]))
+}
+
+/// `listSteamLibraryTargets`'s decision (quick 261030-o77): with the native-install opt-in ON every caller gets
+/// the targets; otherwise only a numeric appName whose copy is bottle-eligible does (a bottle-routed title always
+/// uses GameLib's depot installer), and anything else is `[]`, the frontend's one OFF signal. The verdict is asked
+/// only for a numeric appName.
+fn library_targets_answer(
+    native_install: bool,
+    app_name: Option<&str>,
+    eligible: impl FnOnce(&str) -> bool,
+    list: impl FnOnce() -> Value,
+) -> Value {
+    if native_install {
+        return list();
+    }
+    match numeric_app_name(app_name) {
+        Some(app_id) if eligible(app_id) => list(),
+        _ => json!([]),
+    }
+}
+
+/// `getSteamInstallAppTargets`'s closed reply: not the InstallApp route.
+fn closed_install_app_targets() -> Value {
+    json!({ "installAppRoute": false, "libraries": [] })
+}
+
+/// `getSteamInstallAppTargets`'s decision (quick 261105-upw): the InstallApp route only with the experimental
+/// setting on (macOS), the native-install opt-in OFF, a numeric appName and a copy that is NOT bottle-eligible
+/// (a Mac-native title); then the registered libraries. Every other case is the closed reply.
+fn install_app_targets_answer(
+    experimental_install_app: bool,
+    native_install: bool,
+    app_name: Option<&str>,
+    eligible: impl FnOnce(&str) -> bool,
+    list: impl FnOnce() -> Value,
+) -> Value {
+    if !experimental_install_app || native_install {
+        return closed_install_app_targets();
+    }
+    match numeric_app_name(app_name) {
+        Some(app_id) if !eligible(app_id) => {
+            json!({ "installAppRoute": true, "libraries": list() })
+        }
+        _ => closed_install_app_targets(),
+    }
+}
+
+/// The native `listSteamLibraryTargets` handler (the install dialog's library picker): the native-install
+/// setting, the Rust eligibility verdict (`route::check_bottle_eligibility`, the platforms captured first) and
+/// the registered libraries, byte-equal to the TS. Every failure is `[]` (the TS fail-closed catch).
+pub(crate) fn list_steam_library_targets(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "listSteamLibraryTargets";
+        let app_name = decode_optional_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            library_targets_reply(ctx, installed, app_name.as_deref())
+        })
+        .await;
+        Ok(or_closed(out, json!([])))
+    })
+}
+
+fn library_targets_reply(ctx: &LaunchCtx, installed: &Installed, app_name: Option<&str>) -> Value {
+    library_targets_answer(
+        gamelib_steamlaunch::route::native_install_enabled(ctx),
+        app_name,
+        |app_id| {
+            gamelib_steamlaunch::route::check_bottle_eligibility(
+                ctx,
+                &installed.hosts.enricher,
+                app_id,
+            )
+        },
+        registered_library_targets,
+    )
+}
+
+/// The native `getSteamInstallAppTargets` handler (the install modal's InstallApp discriminator): the experimental
+/// InstallApp and native-install settings, the Rust eligibility verdict and the registered libraries, byte-equal
+/// to the TS. Every failure is the closed reply.
+pub(crate) fn get_steam_install_app_targets(
+    _ctx: Arc<NativeCtx>,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamInstallAppTargets";
+        let app_name = decode_optional_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            install_app_targets_reply(ctx, installed, app_name.as_deref())
+        })
+        .await;
+        Ok(or_closed(out, closed_install_app_targets()))
+    })
+}
+
+fn install_app_targets_reply(
+    ctx: &LaunchCtx,
+    installed: &Installed,
+    app_name: Option<&str>,
+) -> Value {
+    install_app_targets_answer(
+        gamelib_steamlaunch::route::experimental_install_app(ctx),
+        gamelib_steamlaunch::route::native_install_enabled(ctx),
+        app_name,
+        |app_id| {
+            gamelib_steamlaunch::route::check_bottle_eligibility(
+                ctx,
+                &installed.hosts.enricher,
+                app_id,
+            )
+        },
+        registered_library_targets,
+    )
+}
+
+/// `getSteamDeleteRoute`'s closed reply: GameLib does not delete and Steam's own dialog does not confirm, so the
+/// renderer shows its modal.
+fn closed_delete_route() -> Value {
+    json!({ "gamelibDelete": false, "delegated": false })
+}
+
+/// `getSteamDeleteRoute`'s decision (quick 261106-s3n + 261112-90h), each fact read only when the earlier ones let
+/// it through: a bridge-bottle copy, or one whose install path is not in a native library (the Steam bottle, or
+/// no known root), is closed; a native copy with the native-delete setting is `gamelibDelete`; a native copy with
+/// a pending adoption record is closed (conservative: GameLib removes it directly); otherwise only Steam's own
+/// `steam://uninstall` dialog confirms (`delegated`).
+fn delete_route_answer(
+    in_bridge_bottle: impl FnOnce() -> bool,
+    install_root: impl FnOnce() -> Option<&'static str>,
+    native_delete: impl FnOnce() -> bool,
+    pending_adoption: impl FnOnce() -> bool,
+) -> Value {
+    if in_bridge_bottle() || install_root() != Some("native") {
+        return closed_delete_route();
+    }
+    if native_delete() {
+        return json!({ "gamelibDelete": true, "delegated": false });
+    }
+    if pending_adoption() {
+        return closed_delete_route();
+    }
+    json!({ "gamelibDelete": false, "delegated": true })
+}
+
+/// The native `getSteamDeleteRoute` handler (how will this Steam uninstall run?): the bridge install bottle, the
+/// install root the library entry's `install_path` resolves inside (`route::install_root_of`), the native-delete
+/// setting and the pending adoption record, byte-equal to the TS. A read-only route query: no Steam pid probe and
+/// no platforms capture. A non-numeric appName and every failure answer the closed reply.
+pub(crate) fn get_steam_delete_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamDeleteRoute";
+        let app_name = decode_optional_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let Some(app_id) = numeric_app_name(app_name.as_deref()).map(str::to_string) else {
+            return Ok(closed_delete_route());
+        };
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            delete_route_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(out, closed_delete_route()))
+    })
+}
+
+fn delete_route_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    delete_route_answer(
+        || {
+            gamelib_steaminstall::bridge_facts::find_bridge_install_bottle(&ctx.paths.home, app_id)
+                .is_some()
+        },
+        || gamelib_steamlaunch::route::install_root_of(ctx, &installed.hosts.route, app_id),
+        || gamelib_steamlaunch::route::native_delete_enabled(ctx),
+        || gamelib_steamlaunch::adoption::read_pending(ctx, app_id).is_some(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_steamlaunch::adoption::AcfParse;
+    use gamelib_steamlaunch::ctx::{bind_shutdown_only, HostParts, Hosts};
+    use gamelib_steamlaunch::direct::{
+        DirectGames, DirectHost, DirectRun, KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit,
+        SteamBottle,
+    };
+    use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+    use gamelib_steamlaunch::play::AdoptedFlights;
+    use gamelib_steamlaunch::ports::{
+        AuthTrigger, FlightBegin, Flights, GameSpawn, GameStarted, InstallOps, LaunchCtx,
+        LaunchOwner, LaunchStore, LaunchStoreName, OnGameExit, PollOps, ProcSpawn, Recent, Signal,
+        Signalled, SpawnOutput, SpawnRequest, StampedKill, StoreEnrich, NOT_READY,
+    };
+    use gamelib_steamlaunch::procscan::ProcFacts;
+    use gamelib_steamlaunch::prod::{StdFiles, SystemClock};
+    use gamelib_steamlaunch::route::{RouteHost, SteamBottleFacts};
+    use gamelib_steamlaunch::stop::{SteamLibraries, StopHost, TrackedRuns};
+    use gamelib_steamlaunch::watch::{WatchOptions, WatchRegistry};
+    use serde_json::json;
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    /// How a scripted flight answers a join.
+    #[derive(Clone, Copy)]
+    enum Join {
+        /// The leader settled `true`.
+        Launched,
+        /// The leader never settles: the wait ends only when the session is cancelled.
+        Forever,
+    }
+
+    /// Every port answered in memory. The flights always join (so Play answers without leading a launch),
+    /// and a `Forever` wait parks until the session token it was bound to is cancelled.
+    struct Fake {
+        join: Join,
+        session: Option<Shutdown>,
+        waiting: Option<mpsc::Sender<()>>,
+        /// `store_cache/steam_pending_adoption`, appId -> record (a golden case's seed).
+        pending: Option<Value>,
+        /// The `steam_metadata` entry every appId reads.
+        meta: Option<Value>,
+        /// The library entry's `install.install_path` every appId reads.
+        install_path: Option<String>,
+        /// The global settings.
+        settings: Option<Value>,
+    }
+
+    impl Fake {
+        fn new(join: Join) -> Fake {
+            Fake {
+                join,
+                session: None,
+                waiting: None,
+                pending: None,
+                meta: None,
+                install_path: None,
+                settings: None,
+            }
+        }
+    }
+
+    impl LaunchOwner for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:owner".to_string())
+        }
+        fn entry(&self, app_id: &str) -> Option<Value> {
+            let mut entry = json!({ "app_name": app_id, "runner": "steam", "title": "A Game" });
+            if let Some(path) = &self.install_path {
+                entry["install"] = json!({ "install_path": path });
+            }
+            Some(entry)
+        }
+        fn metadata(&self, _app_id: &str) -> Option<Value> {
+            self.meta.clone()
+        }
+        fn bridge_failed(&self, _app_id: &str) -> bool {
+            false
+        }
+        fn running_bridged_app_id(&self) -> Result<u32, String> {
+            Ok(0)
+        }
+    }
+    impl PollOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:poll".to_string())
+        }
+    }
+    impl InstallOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:install".to_string())
+        }
+    }
+    impl StoreEnrich for Fake {
+        fn enrich(&self, _args: Value, _bound: Duration) -> Result<Value, String> {
+            Err("fake:enrich".to_string())
+        }
+    }
+    impl AuthTrigger for Fake {
+        fn note(&self, _trigger: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl EngineOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:engine".to_string())
+        }
+    }
+    impl Flights for Fake {
+        fn begin(&self, _runner: &str, _app_name: &str) -> Result<FlightBegin, String> {
+            Ok(FlightBegin::Join(
+                "0123456789abcdef0123456789abcdef".to_string(),
+            ))
+        }
+        fn wait(&self, _join_id: &str) -> Result<Value, String> {
+            match self.join {
+                Join::Launched => Ok(Value::Bool(true)),
+                Join::Forever => {
+                    let token = self.session.as_ref().expect("a bound session").token();
+                    if let Some(waiting) = &self.waiting {
+                        let _ = waiting.send(());
+                    }
+                    while !token.is_cancelled() {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err("launch single flight: shutdown".to_string())
+                }
+            }
+        }
+        fn end(&self, _flight_id: &str, _result: Value) -> bool {
+            false
+        }
+        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
+            Err("fake:flights".to_string())
+        }
+    }
+    impl Recent for Fake {
+        fn add(&self, _args: Value) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl Notifier for Fake {
+        fn show(&self, _title: &str, _body: &str) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+    impl SteamWindow for Fake {
+        fn raise(&self) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+    impl LaunchFrontendPort for Fake {
+        fn emit(&self, _channel: &str, _payload: Value) {}
+        fn bus(&self, _event: &str, _payload: Value) {}
+    }
+    impl LaunchOpenerPort for Fake {
+        fn open(&self, _url: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl NetworkState for Fake {
+        fn offline(&self) -> bool {
+            false
+        }
+    }
+    impl ProcSpawn for Fake {
+        fn spawn(&self, _req: SpawnRequest) -> SpawnOutput {
+            SpawnOutput::default()
+        }
+        fn spawn_game(
+            &self,
+            _game: GameSpawn,
+            _on_exit: OnGameExit,
+        ) -> Result<GameStarted, String> {
+            Err("fake:spawn".to_string())
+        }
+    }
+    impl StampedKill for Fake {
+        fn stamp_of(&self, _pid: u32) -> Option<u64> {
+            None
+        }
+        fn signal(&self, _pid: u32, _stamp: u64, _sig: Signal) -> Result<Signalled, String> {
+            Ok(Signalled::Gone)
+        }
+    }
+    impl LaunchStore for Fake {
+        fn get(&self, store: LaunchStoreName, key: &str) -> Option<Value> {
+            match store {
+                LaunchStoreName::PendingAdoption => self.pending.as_ref()?.get(key).cloned(),
+                LaunchStoreName::DirectLaunchVerdict => None,
+            }
+        }
+        fn set(&self, _store: LaunchStoreName, _key: &str, _value: Value) -> Result<(), String> {
+            Ok(())
+        }
+        fn remove(&self, _store: LaunchStoreName, _key: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn keys(&self, _store: LaunchStoreName) -> Vec<String> {
+            Vec::new()
+        }
+        fn global_settings(&self) -> Option<Value> {
+            self.settings.clone()
+        }
+        fn game_settings(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(
+            &self,
+            _app_id: &str,
+            _record: Option<Value>,
+        ) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+    impl MetadataWrite for Fake {
+        fn set_if_unchanged(
+            &self,
+            _app_id: &str,
+            _expected: Option<&Value>,
+            _entry: Value,
+            _now_ms: u64,
+        ) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+    impl KnownFixMacArch for Fake {
+        fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+            Ok(None)
+        }
+    }
+    impl SteamLibraries for Fake {
+        fn steam_libraries(&self) -> Result<Vec<String>, String> {
+            Ok(Vec::new())
+        }
+    }
+    impl ProcFacts for Fake {
+        fn read_exe(&self, _pid: u32) -> Option<String> {
+            None
+        }
+        fn realpath(&self, path: &str) -> String {
+            path.to_string()
+        }
+        fn system_root(&self) -> Option<String> {
+            None
+        }
+    }
+    impl TrackedRuns for Fake {
+        fn kill_tracked(&self, _runner: &str, _key: &str) -> Result<usize, String> {
+            Ok(0)
+        }
+    }
+    impl LaunchPics for Fake {
+        fn launch_product_info(&self, _app_id: u32) -> Result<Option<Value>, String> {
+            Ok(None)
+        }
+    }
+    impl KnownFixDrm for Fake {
+        fn drm(&self, _app_id: &str) -> Result<Option<Value>, String> {
+            Ok(None)
+        }
+    }
+    impl SteamBottle for Fake {
+        fn stored_name(&self) -> Option<String> {
+            None
+        }
+    }
+    impl DirectGames for Fake {
+        fn start(
+            &self,
+            _ctx: &LaunchCtx,
+            _run: DirectRun,
+            _on_exit: OnDirectExit,
+        ) -> Result<GameStarted, String> {
+            Err("fake:direct".to_string())
+        }
+    }
+    impl SteamBottleFacts for Fake {
+        fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+            false
+        }
+        fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+            false
+        }
+        fn wine_bin_hints(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn wine_version(&self) -> Option<Value> {
+            None
+        }
+    }
+    impl BottleMonitors for Fake {
+        fn phase(&self, _app_id: &str) -> Option<String> {
+            None
+        }
+    }
+    impl AuthLease for Fake {
+        fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+            Err("signed-out".to_string())
+        }
+    }
+    impl AcfParse for Fake {
+        fn parse(&self, _content: &[u8]) -> Result<(Option<u32>, String), String> {
+            Err("fake:acf".to_string())
+        }
+    }
+    impl AdoptedFlights for Fake {
+        fn is_adopted(&self, _flight_id: &str, _runner: &str, _app_id: &str) -> bool {
+            false
+        }
+    }
+
+    /// A macOS arm64 ctx over `fake` and its own [`Shutdown`] (never the process-wide token).
+    fn scripted_ctx(fake: &Arc<Fake>) -> LaunchCtx {
+        let shutdown = Shutdown::new();
+        LaunchCtx {
+            owner: fake.clone(),
+            poll: fake.clone(),
+            install: fake.clone(),
+            enrich: fake.clone(),
+            auth: fake.clone(),
+            engine: fake.clone(),
+            flights: fake.clone(),
+            recent: fake.clone(),
+            notifier: fake.clone(),
+            steam_window: fake.clone(),
+            frontend: fake.clone(),
+            opener: fake.clone(),
+            network: fake.clone(),
+            spawner: fake.clone(),
+            kill: fake.clone(),
+            store: fake.clone(),
+            clock: Arc::new(SystemClock::new(shutdown.clone())),
+            files: Arc::new(StdFiles),
+            paths: LaunchPaths {
+                home: PathBuf::from("/nonexistent-home"),
+                app_folder: PathBuf::from("/nonexistent-app"),
+                user_data: PathBuf::from("/nonexistent-app"),
+                fixes: PathBuf::from("/nonexistent-app/fixes"),
+                bundled_fixes: PathBuf::from("/nonexistent-public/fixes"),
+                local_fixes: PathBuf::from("/nonexistent-app/fixes/local"),
+                built_bridge_shim64: PathBuf::from("/nonexistent-public/steam_api64.dll"),
+            },
+            catalog: Arc::new(gamelib_i18n::Catalog::default()),
+            platform: "darwin",
+            arch: "arm64",
+            self_pids: Vec::new(),
+            shutdown,
+        }
+    }
+
+    /// The hosts over `fake`, wired by the same [`Hosts::assemble`] the production boot uses.
+    fn scripted_hosts(fake: &Arc<Fake>) -> Hosts {
+        let stop = StopHost {
+            libraries: fake.clone(),
+            procs: fake.clone(),
+            tracked: fake.clone(),
+            watches: Arc::new(WatchRegistry::new()),
+        };
+        Hosts::assemble(HostParts {
+            enricher: Enricher::new(fake.clone(), fake.clone()),
+            stop,
+            direct: DirectHost {
+                pics: fake.clone(),
+                known_fix: fake.clone(),
+                steam_bottle: fake.clone(),
+                games: fake.clone(),
+                notice_seq: Arc::new(NoticeSeq::new()),
+            },
+            route: RouteHost {
+                known_fix_drm: fake.clone(),
+                steam_bottle: fake.clone(),
+                bottle: fake.clone(),
+                monitors: fake.clone(),
+                lease: fake.clone(),
+                shim64_path: PathBuf::from("/nonexistent-public/steam_api64.dll"),
+            },
+            acf: fake.clone(),
+            system_root: None,
+            adopted: fake.clone(),
+            watch_options: WatchOptions::default(),
+        })
+    }
+
+    /// A launch path over one scripted [`Fake`], bound by swapping the shutdown only.
+    fn scripted(join: Join) -> Installed {
+        scripted_over(Fake::new(join))
+    }
+
+    /// A launch path over `fake`, bound by swapping the shutdown only.
+    fn scripted_over(fake: Fake) -> Installed {
+        let fake = Arc::new(fake);
+        Installed {
+            base: scripted_ctx(&fake),
+            hosts: scripted_hosts(&fake),
+            bind: Arc::new(bind_shutdown_only),
+        }
+    }
+
+    #[test]
+    fn steamlaunch_play_answers_not_ready_before_the_boot() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let args = [json!({ "appId": "70" })];
+        assert_eq!(
+            run_launch_op("steamlaunch_play", None, &registry, &args).unwrap_err(),
+            NOT_READY
+        );
+        // The production arm too: nothing installs the launch path in the shell's test binary.
+        assert_eq!(rpc_steamlaunch_play(&args).unwrap_err(), NOT_READY);
+    }
+
+    #[test]
+    fn steamlaunch_play_refuses_a_bad_app_id_at_the_generated_decode_or_the_crate() {
+        for bad in [
+            json!({ "appId": 70 }),
+            json!({ "appId": "70", "flightId": 7 }),
+            json!({ "nope": true }),
+        ] {
+            assert!(rpc_steamlaunch_play(&[bad]).is_err());
+        }
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        for bad in ["7x", "99999999999", ""] {
+            assert_eq!(
+                run_launch_op(
+                    "steamlaunch_play",
+                    Some(&installed),
+                    &registry,
+                    &[json!({ "appId": bad })]
+                )
+                .unwrap_err(),
+                "steamlaunch_play:bad-args"
+            );
+        }
+    }
+
+    #[test]
+    fn steamlaunch_play_answers_a_play_answer_over_the_scripted_hosts() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        let answer = run_launch_op(
+            "steamlaunch_play",
+            Some(&installed),
+            &registry,
+            &[json!({ "appId": "70" })],
+        )
+        .expect("a Play answer");
+        // A joiner answers the leader's settled boolean (`PlayAnswer::Done(true)`).
+        assert_eq!(
+            answer,
+            gamelib_steamlaunch::play::PlayAnswer::Done(true).to_json()
+        );
+        assert_eq!(registry.in_flight(), 0);
+    }
+
+    #[test]
+    fn the_hosts_share_what_the_boot_says_they_share() {
+        let installed = scripted(Join::Launched);
+        let hosts = &installed.hosts;
+        // The watch and the adoption host share the stop host's registry and libraries, the adoption host the
+        // direct host's notice seq, and install, route and play one enricher and one route host.
+        assert!(Arc::ptr_eq(&hosts.watch.stop.watches, &hosts.stop.watches));
+        assert!(Arc::ptr_eq(
+            &hosts.adoption.libraries,
+            &hosts.stop.libraries
+        ));
+        assert!(Arc::ptr_eq(
+            &hosts.adoption.notice_seq,
+            &hosts.direct.notice_seq
+        ));
+        assert!(Arc::ptr_eq(&hosts.install.enricher, &hosts.enricher));
+        assert!(Arc::ptr_eq(&hosts.play.enricher, &hosts.enricher));
+        assert!(Arc::ptr_eq(&hosts.install.route, &hosts.route));
+        assert!(Arc::ptr_eq(&hosts.play.route, &hosts.route));
+        assert!(Arc::ptr_eq(
+            &hosts.install.adoption.state,
+            &hosts.adoption.state
+        ));
+    }
+
+    type Rpc = fn(&[Value]) -> Result<Value, String>;
+
+    /// Every arm with a payload its generated decode accepts.
+    fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
+        let facts = json!({
+            "roots": { "steamRoot": "/s" },
+            "bridgeAuthoritative": false,
+            "knownInstalls": null,
+            "protectedRoots": []
+        });
+        vec![
+            (
+                "steamlaunch_direct_launch_verdict",
+                rpc_steamlaunch_direct_launch_verdict,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_enrich",
+                rpc_steamlaunch_enrich,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_install",
+                rpc_steamlaunch_install,
+                vec![json!({ "appId": "70", "args": { "path": "/g" } })],
+            ),
+            (
+                "steamlaunch_launch_without_steam_once",
+                rpc_steamlaunch_launch_without_steam_once,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_play",
+                rpc_steamlaunch_play,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_route",
+                rpc_steamlaunch_route,
+                vec![json!({ "appId": "70", "op": "launch" })],
+            ),
+            (
+                "steamlaunch_stop",
+                rpc_steamlaunch_stop,
+                vec![json!({ "appId": "70", "phase": "before-bridge" })],
+            ),
+            (
+                "steamlaunch_uninstall",
+                rpc_steamlaunch_uninstall,
+                vec![json!({ "appId": "70", "facts": facts })],
+            ),
+            (
+                "steamlaunch_update",
+                rpc_steamlaunch_update,
+                vec![json!({ "appId": "70", "unattended": true })],
+            ),
+        ]
+    }
+
+    #[test]
+    fn steamlaunch_ops_equal_the_generated_and_the_ts_channels() {
+        let mut generated: Vec<&str> = RustInvokeChannel::ALL
+            .iter()
+            .map(|c| c.as_str())
+            .filter(|name| name.starts_with("steamlaunch_"))
+            .collect();
+        generated.sort_unstable();
+        assert_eq!(generated, gamelib_steamlaunch::ops::OPS);
+        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
+        let mut declared: Vec<&str> = ts
+            .split('\'')
+            .filter(|word| {
+                word.starts_with("steamlaunch_")
+                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            })
+            .collect();
+        declared.sort_unstable();
+        declared.dedup();
+        assert_eq!(declared, gamelib_steamlaunch::ops::OPS);
+        let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(names, gamelib_steamlaunch::ops::OPS);
+    }
+
+    #[test]
+    fn every_steamlaunch_arm_answers_not_ready_before_the_boot() {
+        for (name, rpc, args) in every_channel() {
+            assert_eq!(rpc(&args), Err(NOT_READY.to_string()), "{name}");
+        }
+    }
+
+    #[test]
+    fn every_steamlaunch_arm_refuses_drift_at_its_generated_decode() {
+        for (name, rpc, _) in every_channel() {
+            for bad in [vec![], vec![json!({})], vec![json!({ "appId": 70 })]] {
+                assert!(rpc(&bad).is_err(), "{name}");
+                assert_ne!(rpc(&bad), Err(NOT_READY.to_string()), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_steamlaunch_op_is_decoded_strictly_by_the_crate_after_the_generated_decode() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        // Each passes the generated decode's shape but not the crate's: an appId that is not a u32, an unknown
+        // phase, `windowsBuildChosen` on a read that does not take it.
+        let drift = [
+            ("steamlaunch_enrich", json!({ "appId": "4294967296" })),
+            (
+                "steamlaunch_stop",
+                json!({ "appId": "70", "phase": "during" }),
+            ),
+            (
+                "steamlaunch_route",
+                json!({ "appId": "70", "op": "launch", "windowsBuildChosen": true }),
+            ),
+            (
+                "steamlaunch_uninstall",
+                json!({ "appId": "70", "facts": { "roots": {} } }),
+            ),
+        ];
+        for (name, args) in drift {
+            assert_eq!(
+                run_launch_op(name, Some(&installed), &registry, &[args]).unwrap_err(),
+                format!("{name}:bad-args")
+            );
+        }
+    }
+
+    #[test]
+    fn the_route_reads_answer_over_the_scripted_hosts() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        let route = |op: &str| {
+            run_launch_op(
+                "steamlaunch_route",
+                Some(&installed),
+                &registry,
+                &[json!({ "appId": "70", "op": op })],
+            )
+        };
+        // No metadata entry on a Mac host: native, not bottle-eligible.
+        assert_eq!(route("is-native"), Ok(json!(true)));
+        // No bridge bottle holds appId 70 under the scripted home: the native update, repair and move.
+        for op in ["update", "repair", "move"] {
+            assert_eq!(route(op), Ok(json!({ "kind": "native" })), "{op}");
+        }
+        assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// A launch path whose flights wait until the session they were bound to is cancelled, and say when they
+    /// started waiting.
+    fn parked() -> (Installed, mpsc::Receiver<()>) {
+        let (tx, rx) = mpsc::channel();
+        let fake = Arc::new(Fake::new(Join::Forever));
+        let base = scripted_ctx(&fake);
+        let hosts = scripted_hosts(&fake);
+        let tx = Mutex::new(tx);
+        let bind: gamelib_steamlaunch::ctx::Bind = Arc::new(move |base, session| {
+            let mut ctx = bind_shutdown_only(base, session);
+            ctx.flights = Arc::new(Fake {
+                join: Join::Forever,
+                session: Some(session.clone()),
+                waiting: Some(tx.lock().unwrap_or_else(|e| e.into_inner()).clone()),
+                pending: None,
+                meta: None,
+                install_path: None,
+                settings: None,
+            });
+            ctx
+        });
+        (Installed { base, hosts, bind }, rx)
+    }
+
+    fn time(start: Instant) -> Duration {
+        start.elapsed()
+    }
+
+    #[test]
+    fn the_eof_cancel_ends_a_parked_play_and_the_next_op_runs_on_a_fresh_session() {
+        let registry = Arc::new(OpRegistry::new(Shutdown::new()));
+        let (installed, started) = parked();
+        let installed = Arc::new(installed);
+        let worker = {
+            let registry = Arc::clone(&registry);
+            let installed = Arc::clone(&installed);
+            std::thread::spawn(move || {
+                run_launch_op(
+                    "steamlaunch_play",
+                    Some(&installed),
+                    &registry,
+                    &[json!({ "appId": "70" })],
+                )
+            })
+        };
+        started
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the play parked");
+        assert_eq!(registry.in_flight(), 1);
+        let t0 = Instant::now();
+        assert_eq!(registry.cancel_all(), 1);
+        let out = worker.join().expect("the play thread");
+        assert!(out.is_err(), "a cancelled play answers an error");
+        assert!(time(t0) < Duration::from_secs(2), "{:?}", time(t0));
+        assert_eq!(registry.in_flight(), 0);
+        // The registry is open again for the next sidecar, on a session that is not cancelled.
+        assert!(!registry.session().token().is_cancelled());
+    }
+
+    #[test]
+    fn the_exit_drain_ends_a_parked_play_inside_the_drain_budget() {
+        let registry = Arc::new(OpRegistry::new(Shutdown::new()));
+        let (installed, started) = parked();
+        let installed = Arc::new(installed);
+        let worker = {
+            let registry = Arc::clone(&registry);
+            let installed = Arc::clone(&installed);
+            std::thread::spawn(move || {
+                run_launch_op(
+                    "steamlaunch_play",
+                    Some(&installed),
+                    &registry,
+                    &[json!({ "appId": "70" })],
+                )
+            })
+        };
+        started
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the play parked");
+        // The drain stage's share of `ExitBudget::DEFAULT` (5 s less the 1.5 s child grace).
+        let bound = Duration::from_millis(3_500);
+        let t0 = Instant::now();
+        assert!(registry.exit_drain(bound).is_empty());
+        assert!(time(t0) < bound, "{:?}", time(t0));
+        assert!(worker.join().expect("the play thread").is_err());
+        // Closed: no op begins once exit began.
+        assert_eq!(
+            run_launch_op(
+                "steamlaunch_play",
+                Some(&installed),
+                &registry,
+                &[json!({ "appId": "70" })],
+            )
+            .unwrap_err(),
+            gamelib_steamlaunch::ops::SHUTTING_DOWN
+        );
+    }
+
+    #[test]
+    fn the_shell_hooks_are_no_ops_before_the_boot_and_wait_for_nothing() {
+        // Nothing installs the launch path in the shell's test binary: the boot pass and the adoption event return at
+        // once, and the EOF hook and the exit drain find no op in flight on the process's registry.
+        start_steamlaunch_boot_pass();
+        on_steamlaunch_adoption_event(&json!({ "appId": "70", "adopted": true, "signedIn": true }));
+        let t0 = Instant::now();
+        assert_eq!(on_sidecar_eof_steamlaunch(), 0);
+        assert!(time(t0) < Duration::from_secs(1));
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The renderer's native invokes (90.2-22)
+    // -----------------------------------------------------------------------------------------
+
+    /// Drives a native handler to its answer, as the router's `sidecar_invoke` awaits it.
+    fn native(
+        handler: fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture,
+        args: Vec<Value>,
+    ) -> Result<Value, String> {
+        struct NoHost;
+        impl crate::native_router::NativeHost for NoHost {
+            fn open_url(&self, _url: String) {}
+            fn reveal_path(&self, _path: String) {}
+        }
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        tauri::async_runtime::block_on(handler(ctx, args))
+    }
+
+    /// The invalid-args marker naming `channel`, `path` and `code`, never the value.
+    fn assert_refused(out: Result<Value, String>, channel: &str, path: &str, code: &str) {
+        let err = out.expect_err("refused");
+        assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+        let payload: Value =
+            serde_json::from_str(err[IPC_INVALID_ARGS_MARKER.len()..].trim()).expect("payload");
+        assert_eq!(payload["channel"], channel, "{err}");
+        assert_eq!(payload["paths"], json!([path]), "{err}");
+        assert_eq!(payload["codes"], json!([code]), "{err}");
+    }
+
+    /// One recorded golden case of the crate's adoption family.
+    fn golden_adoption(case: &str) -> Value {
+        let path = format!(
+            "{}/crates/gamelib-steamlaunch/tests/fixtures/golden/adoption/adoption--{case}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("golden case"))
+            .expect("golden json")
+    }
+
+    /// The zod tuple the sidecar's `steamAdoption*` channels took, `[z.string().regex(/^\d{1,10}$/)]`.
+    #[test]
+    fn steamlaunch_dispatch_adoption_app_id_decodes_as_the_zod_tuple_did() {
+        assert_eq!(decode_adoption_app_id(&[json!("570")]), Ok("570".into()));
+        assert_eq!(
+            decode_adoption_app_id(&[json!("4294967296")]),
+            Ok("4294967296".into())
+        );
+        assert_eq!(decode_adoption_app_id(&[]), Err(("(args)", "too_small")));
+        assert_eq!(
+            decode_adoption_app_id(&[json!("570"), Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+        for bad in ["", "57a", "-1", "12345678901", " 570"] {
+            assert_eq!(
+                decode_adoption_app_id(&[json!(bad)]),
+                Err(("0", "invalid_format")),
+                "{bad:?}"
+            );
+        }
+        for bad in [json!(570), Value::Null, json!(true)] {
+            assert_eq!(decode_adoption_app_id(&[bad]), Err(("0", "invalid_type")));
+        }
+    }
+
+    /// The recorded `steamAdoptionStatus` cases (`golden/adoption`, the TS `answerSteamAdoptionStatus`)
+    /// replayed through the native handler's read: the stored record and the signed-in note seeded as the
+    /// crate's golden runner seeds them, the reply compared with the recorded answer.
+    #[test]
+    fn steamlaunch_dispatch_adoption_status_replays_the_recorded_cases() {
+        for case in [
+            "status-pending-signed-out",
+            "status-pending-signed-in-unknown",
+            "status-no-record",
+            "status-malformed-record",
+        ] {
+            let golden = golden_adoption(case);
+            let step = &golden["steps"][0];
+            assert_eq!(step["op"], "status", "{case}");
+            let app_id = step["input"]["appId"].as_str().expect("appId").to_string();
+            let mut fake = Fake::new(Join::Launched);
+            fake.pending = Some(golden["seed"]["stores"]["steamPendingAdoption"].clone());
+            let installed = scripted_over(fake);
+            if let Some(signed_in) = golden["seed"]["bridge"]["signedIn"].as_bool() {
+                installed
+                    .hosts
+                    .adoption
+                    .state
+                    .set_signed_in(&app_id, Some(signed_in));
+            }
+            let registry = OpRegistry::new(Shutdown::new());
+            let reply = run_native_core(
+                "steamAdoptionStatus",
+                Some(&installed),
+                &registry,
+                |ctx, i| adoption_status_reply(ctx, i, &app_id),
+            );
+            assert_eq!(reply, Ok(step["result"]["answer"].clone()), "{case}");
+            assert_eq!(registry.in_flight(), 0, "{case}");
+        }
+    }
+
+    #[test]
+    fn steamlaunch_dispatch_adoption_status_refuses_a_bad_id_and_answers_not_pending_before_boot() {
+        // The recorded bad-appid case is an eleven-digit id: the zod regex refused it before the TS handler, and
+        // so does the native decode, naming the path and the code only.
+        let golden = golden_adoption("status-bad-appid");
+        let bad = golden["steps"][0]["input"]["appId"].clone();
+        let out = native(steam_adoption_status, vec![bad]);
+        let err = out.clone().unwrap_err();
+        assert!(!err.contains("12345678901"), "{err}");
+        assert_refused(out, "steamAdoptionStatus", "0", "invalid_format");
+        assert_refused(
+            native(steam_adoption_status, vec![]),
+            "steamAdoptionStatus",
+            "(args)",
+            "too_small",
+        );
+        // Nothing installs the launch path in the shell's test binary: the TS catch's "not pending".
+        assert_eq!(
+            native(steam_adoption_status, vec![json!("570")]),
+            Ok(json!({ "pending": false, "steamSignedIn": null }))
+        );
+        // A registry closed for exit refuses the read too; the handler maps that to the closed reply.
+        let registry = OpRegistry::new(Shutdown::new());
+        registry.exit_drain(Duration::ZERO);
+        let installed = scripted(Join::Launched);
+        assert!(run_native_core(
+            "steamAdoptionStatus",
+            Some(&installed),
+            &registry,
+            |_, _| { Value::Null }
+        )
+        .is_err());
+    }
+
+    /// The two adoption actions answer their TS closed replies before the boot (the TS catches), refuse a bad id
+    /// at the decode, and run the crate's action over the scripted hosts: the restart joins the shared Steam flight
+    /// the scripted flights always lead elsewhere (`in-progress`), and Open Steam answers nothing.
+    #[test]
+    fn steamlaunch_dispatch_adoption_actions_answer_as_the_ts_handlers_did() {
+        assert_eq!(
+            native(steam_adoption_restart_now, vec![json!("570")]),
+            Ok(json!("error"))
+        );
+        assert_eq!(
+            native(steam_adoption_open_steam, vec![json!("570")]),
+            Ok(Value::Null)
+        );
+        for (channel, handler) in [
+            (
+                "steamAdoptionRestartNow",
+                steam_adoption_restart_now as fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture,
+            ),
+            ("steamAdoptionOpenSteam", steam_adoption_open_steam),
+        ] {
+            assert_refused(
+                native(handler, vec![json!("abc")]),
+                channel,
+                "0",
+                "invalid_format",
+            );
+            assert_refused(
+                native(handler, vec![json!(570)]),
+                channel,
+                "0",
+                "invalid_type",
+            );
+            assert_refused(native(handler, vec![]), channel, "(args)", "too_small");
+        }
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        assert_eq!(
+            run_native_core(
+                "steamAdoptionRestartNow",
+                Some(&installed),
+                &registry,
+                |ctx, i| { restart_now_reply(ctx, i, "570") }
+            ),
+            Ok(json!("in-progress"))
+        );
+        assert_eq!(
+            run_native_core(
+                "steamAdoptionOpenSteam",
+                Some(&installed),
+                &registry,
+                |ctx, _| {
+                    gamelib_steamlaunch::adoption::open_steam(ctx, "570");
+                    Value::Null
+                }
+            ),
+            Ok(Value::Null)
+        );
+        assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// The zod tuples the sidecar took: `isSteamBottleEligible` `[nonEmptyString(64)]` and `getSteamBridgeRoute`
+    /// `[steamAppIdArg(), optionalArg(z.boolean())]` (the ipcSchemas/steamAuth vectors).
+    #[test]
+    fn steamlaunch_dispatch_verdict_reads_decode_as_the_zod_tuples_did() {
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("570")]),
+            Ok("570".into())
+        );
+        // Not numeric, but a valid argument: the read answers the closed verdict.
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("abc")]),
+            Ok("abc".into())
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("")]),
+            Err(("0", "too_small"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("1".repeat(65))]),
+            Err(("0", "too_big"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!(570)]),
+            Err(("0", "invalid_type"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[]),
+            Err(("(args)", "too_small"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("570"), json!("x")]),
+            Err(("(args)", "too_big"))
+        );
+
+        assert_eq!(
+            decode_bridge_route(&[json!("570")]),
+            Ok(("570".into(), None))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), json!(true)]),
+            Ok(("570".into(), Some(json!(true))))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), json!(false)]),
+            Ok(("570".into(), Some(json!(false))))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), Value::Null]),
+            Ok(("570".into(), Some(Value::Null)))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("abc")]),
+            Err(("0", "invalid_format"))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!(570)]),
+            Err(("0", "invalid_type"))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), json!("yes")]),
+            Err(("1", "invalid_type"))
+        );
+        assert_eq!(decode_bridge_route(&[]), Err(("(args)", "too_small")));
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), Value::Null, Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+    }
+
+    /// Moved from steamAuthFlows.test.ts (34.13-07): `isSteamBottleEligible` with the bare appName `570` answers
+    /// the verdict object. Over a captured Windows-only entry the copy is bottle-eligible, the bottle name is the
+    /// default, and the bridge route rides along; a non-numeric appName answers the closed verdict before the
+    /// boot (nothing read), and a numeric one before the boot rejects as the TS read did.
+    #[test]
+    fn steamlaunch_dispatch_is_steam_bottle_eligible_answers_the_verdict_object() {
+        let mut fake = Fake::new(Join::Launched);
+        fake.meta = Some(json!({
+            "platformsCaptured": true,
+            "is_mac_native": false,
+            "is_windows_native": true
+        }));
+        let installed = scripted_over(fake);
+        let registry = OpRegistry::new(Shutdown::new());
+        let verdict = run_native_core(
+            "isSteamBottleEligible",
+            Some(&installed),
+            &registry,
+            |ctx, i| eligibility_reply(ctx, i, "570"),
+        )
+        .expect("a verdict");
+        assert_eq!(verdict["eligible"], true, "{verdict}");
+        assert_eq!(verdict["bottleName"], "GameLibSteam", "{verdict}");
+        assert_eq!(verdict["hasWindowsDepot"], true, "{verdict}");
+        assert_eq!(verdict["hasMacDepot"], false, "{verdict}");
+        assert_eq!(verdict["platformsCaptured"], true, "{verdict}");
+        let route = run_native_core(
+            "getSteamBridgeRoute",
+            Some(&installed),
+            &registry,
+            |ctx, i| bridge_route_reply(ctx, i, "570", None),
+        )
+        .expect("a route");
+        assert_eq!(verdict["bridgeRoute"], route, "{verdict}");
+        assert_eq!(registry.in_flight(), 0);
+
+        assert_eq!(
+            native(is_steam_bottle_eligible, vec![json!("abc")]),
+            Ok(closed_eligibility_verdict())
+        );
+        assert_eq!(
+            native(is_steam_bottle_eligible, vec![json!("570")]),
+            Err(NOT_READY.to_string())
+        );
+        assert_refused(
+            native(is_steam_bottle_eligible, vec![json!("")]),
+            "isSteamBottleEligible",
+            "0",
+            "too_small",
+        );
+    }
+
+    /// `getSteamBridgeRoute` over the scripted hosts: no entry on a Mac host is not eligible for a bottle, so the
+    /// verdict is the TS `not-eligible` with no reason; the choice is passed as given.
+    #[test]
+    fn steamlaunch_dispatch_get_steam_bridge_route_answers_the_verdict() {
+        let installed = scripted(Join::Launched);
+        let registry = OpRegistry::new(Shutdown::new());
+        for choice in [
+            None,
+            Some(Value::Null),
+            Some(json!(true)),
+            Some(json!(false)),
+        ] {
+            let verdict = run_native_core(
+                "getSteamBridgeRoute",
+                Some(&installed),
+                &registry,
+                |ctx, i| bridge_route_reply(ctx, i, "570", choice.as_ref()),
+            )
+            .expect("a verdict");
+            assert_eq!(verdict["route"], "not-eligible", "{verdict}");
+            assert_eq!(verdict["installedIn"], Value::Null, "{verdict}");
+        }
+        assert_eq!(
+            native(get_steam_bridge_route, vec![json!("570"), json!(true)]),
+            Err(NOT_READY.to_string())
+        );
+        assert_refused(
+            native(get_steam_bridge_route, vec![json!("570"), json!("yes")]),
+            "getSteamBridgeRoute",
+            "1",
+            "invalid_type",
+        );
+    }
+
+    /// The tuple the three install-form and delete-route channels took, `[optionalArg(z.string().max(64))]` (the
+    /// ipcSchemas/install vectors).
+    #[test]
+    fn steamlaunch_dispatch_optional_app_name_decodes_as_the_zod_tuple_did() {
+        assert_eq!(decode_optional_app_name(&[]), Ok(None));
+        assert_eq!(decode_optional_app_name(&[Value::Null]), Ok(None));
+        assert_eq!(
+            decode_optional_app_name(&[json!("570")]),
+            Ok(Some("570".into()))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("")]),
+            Ok(Some(String::new()))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("abc")]),
+            Ok(Some("abc".into()))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("1".repeat(65))]),
+            Err(("0", "too_big"))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!(570)]),
+            Err(("0", "invalid_type"))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("570"), Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+    }
+
+    fn fake_target() -> Value {
+        json!([{
+            "path": "/fake/steam/library",
+            "steamappsDir": "/fake/steam/library/steamapps",
+            "isPrimary": true
+        }])
+    }
+
+    /// Moved from installFlows.test.ts (Test 1, 1b and quick 261030-o77): `listSteamLibraryTargets`.
+    #[test]
+    fn steamlaunch_dispatch_library_targets_answer_as_the_ts_handler_did() {
+        let asked = std::cell::Cell::new(false);
+        let ask = |eligible: bool| {
+            let asked = &asked;
+            move |app_id: &str| {
+                assert_eq!(app_id, "570");
+                asked.set(true);
+                eligible
+            }
+        };
+        // Test 1: the opt-in OFF with no appName is [].
+        assert_eq!(
+            library_targets_answer(false, None, ask(true), fake_target),
+            json!([])
+        );
+        assert!(!asked.get());
+        // Test 1b / toggle ON: the registered libraries for any caller, the verdict never asked.
+        for app_name in [None, Some("570"), Some("abc")] {
+            assert_eq!(
+                library_targets_answer(true, app_name, ask(false), fake_target),
+                fake_target()
+            );
+        }
+        assert!(!asked.get());
+        // A bottle-eligible appName gets the targets; a Mac-native one gets [].
+        assert_eq!(
+            library_targets_answer(false, Some("570"), ask(true), fake_target),
+            fake_target()
+        );
+        assert!(asked.replace(false));
+        assert_eq!(
+            library_targets_answer(false, Some("570"), ask(false), fake_target),
+            json!([])
+        );
+        assert!(asked.replace(false));
+        // A malformed appName gets [] without asking the verdict.
+        for bad in ["", "12; rm -rf /", "abc"] {
+            assert_eq!(
+                library_targets_answer(false, Some(bad), ask(true), fake_target),
+                json!([])
+            );
+        }
+        assert!(!asked.get());
+        // A non-string appName is refused at the decode; every failure (a panicking verdict, not ready) is [].
+        assert_refused(
+            native(list_steam_library_targets, vec![json!(123)]),
+            "listSteamLibraryTargets",
+            "0",
+            "invalid_type",
+        );
+        assert_eq!(
+            native(list_steam_library_targets, vec![json!("570")]),
+            Ok(json!([]))
+        );
+        let installed = scripted(Join::Launched);
+        let registry = OpRegistry::new(Shutdown::new());
+        let out = run_native_core(
+            "listSteamLibraryTargets",
+            Some(&installed),
+            &registry,
+            |_, _| library_targets_answer(false, Some("570"), |_| panic!("boom"), fake_target),
+        );
+        assert_eq!(or_closed(out, json!([])), json!([]));
+        // Over the scripted hosts with the opt-in OFF: no metadata entry on a Mac host is not bottle-eligible.
+        let mut fake = Fake::new(Join::Launched);
+        fake.settings = Some(json!({ "enableSteamNativeInstall": false }));
+        let installed = scripted_over(fake);
+        assert_eq!(
+            run_native_core(
+                "listSteamLibraryTargets",
+                Some(&installed),
+                &registry,
+                |ctx, i| { library_targets_reply(ctx, i, Some("570")) }
+            ),
+            Ok(json!([]))
+        );
+        assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// Moved from installFlows.test.ts (quick 261105-upw): `getSteamInstallAppTargets`.
+    #[test]
+    fn steamlaunch_dispatch_install_app_targets_answer_as_the_ts_handler_did() {
+        let closed = closed_install_app_targets();
+        let asked = std::cell::Cell::new(false);
+        let ask = |eligible: bool| {
+            let asked = &asked;
+            move |_: &str| {
+                asked.set(true);
+                eligible
+            }
+        };
+        // Feature ON, native OFF, a Mac-native title: the InstallApp route with the libraries.
+        assert_eq!(
+            install_app_targets_answer(true, false, Some("570"), ask(false), fake_target),
+            json!({ "installAppRoute": true, "libraries": fake_target() })
+        );
+        assert!(asked.replace(false));
+        // No registered libraries: the route with an empty list.
+        assert_eq!(
+            install_app_targets_answer(true, false, Some("570"), ask(false), || json!([])),
+            json!({ "installAppRoute": true, "libraries": [] })
+        );
+        assert!(asked.replace(false));
+        // Feature OFF, or native ON: closed, the verdict not asked.
+        assert_eq!(
+            install_app_targets_answer(false, false, Some("570"), ask(false), fake_target),
+            closed
+        );
+        assert_eq!(
+            install_app_targets_answer(true, true, Some("570"), ask(false), fake_target),
+            closed
+        );
+        assert!(!asked.get());
+        // A bottle-eligible title: closed.
+        assert_eq!(
+            install_app_targets_answer(true, false, Some("570"), ask(true), fake_target),
+            closed
+        );
+        assert!(asked.replace(false));
+        // No appName or a malformed one: closed without asking.
+        for bad in [None, Some(""), Some("12; rm -rf /"), Some("abc")] {
+            assert_eq!(
+                install_app_targets_answer(true, false, bad, ask(false), fake_target),
+                closed
+            );
+        }
+        assert!(!asked.get());
+        assert_refused(
+            native(get_steam_install_app_targets, vec![json!(123)]),
+            "getSteamInstallAppTargets",
+            "0",
+            "invalid_type",
+        );
+        // Not ready (and any other failure): closed.
+        assert_eq!(
+            native(get_steam_install_app_targets, vec![json!("570")]),
+            Ok(closed.clone())
+        );
+        // Over the scripted hosts: the experimental setting on a Mac host, native OFF, no metadata (Mac native).
+        let mut fake = Fake::new(Join::Launched);
+        fake.settings = Some(json!({
+            "enableSteamNativeInstall": false,
+            "steamExperimentalInstallApp": true
+        }));
+        let installed = scripted_over(fake);
+        let registry = OpRegistry::new(Shutdown::new());
+        let reply = run_native_core(
+            "getSteamInstallAppTargets",
+            Some(&installed),
+            &registry,
+            |ctx, i| install_app_targets_reply(ctx, i, Some("570")),
+        )
+        .expect("a reply");
+        assert_eq!(reply["installAppRoute"], true, "{reply}");
+        assert!(reply["libraries"].is_array(), "{reply}");
+        // The experimental setting unset: closed.
+        let installed = scripted(Join::Launched);
+        assert_eq!(
+            run_native_core(
+                "getSteamInstallAppTargets",
+                Some(&installed),
+                &registry,
+                |ctx, i| { install_app_targets_reply(ctx, i, Some("570")) }
+            ),
+            Ok(closed)
+        );
+    }
+
+    /// Moved from installFlows.test.ts (quick 261106-s3n): `getSteamDeleteRoute`'s decision, each fact read only
+    /// when the earlier ones let it through.
+    #[test]
+    fn steamlaunch_dispatch_delete_route_answers_as_the_ts_handler_did() {
+        let closed = closed_delete_route();
+        let delegated = json!({ "gamelibDelete": false, "delegated": true });
+        let gamelib = json!({ "gamelibDelete": true, "delegated": false });
+        // Setting ON + native root + no bridge bottle.
+        assert_eq!(
+            delete_route_answer(|| false, || Some("native"), || true, || panic!()),
+            gamelib
+        );
+        // Setting OFF + native, no pending adoption: delegated.
+        assert_eq!(
+            delete_route_answer(|| false, || Some("native"), || false, || false),
+            delegated
+        );
+        // A bridge bottle copy: closed whatever the setting, nothing else read.
+        assert_eq!(
+            delete_route_answer(|| true, || panic!(), || panic!(), || panic!()),
+            closed
+        );
+        // Setting OFF + native + a pending adoption: closed.
+        assert_eq!(
+            delete_route_answer(|| false, || Some("native"), || false, || true),
+            closed
+        );
+        // The bottle root or no known root: closed.
+        for root in [Some("bottle"), None] {
+            assert_eq!(
+                delete_route_answer(|| false, || root, || panic!(), || panic!()),
+                closed
+            );
+        }
+        // A bad appName, or none: closed before anything is read (no boot needed).
+        for args in [
+            vec![json!("abc")],
+            vec![],
+            vec![json!("5;70")],
+            vec![Value::Null],
+        ] {
+            assert_eq!(native(get_steam_delete_route, args), Ok(closed.clone()));
+        }
+        assert_refused(
+            native(get_steam_delete_route, vec![json!(570)]),
+            "getSteamDeleteRoute",
+            "0",
+            "invalid_type",
+        );
+        // Never rejects: not ready is the closed reply.
+        assert_eq!(
+            native(get_steam_delete_route, vec![json!("570")]),
+            Ok(closed)
+        );
+    }
+
+    /// `getSteamDeleteRoute` over the scripted hosts: the library entry's install path in the system Steam library
+    /// (no `libraryfolders.vdf` under the empty `defaultSteamPath`) resolves native, so the settings and the pending
+    /// record decide; a path outside every root, or none, is closed.
+    #[test]
+    fn steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let run = |fake: Fake| {
+            let installed = scripted_over(fake);
+            run_native_core(
+                "getSteamDeleteRoute",
+                Some(&installed),
+                &registry,
+                |ctx, i| delete_route_reply(ctx, i, "570"),
+            )
+            .expect("a reply")
+        };
+        let native_copy = |settings: Value| {
+            let mut fake = Fake::new(Join::Launched);
+            fake.install_path = Some("/usr/share/steam/steamapps/common/Dota".into());
+            fake.settings = Some(settings);
+            fake
+        };
+        assert_eq!(
+            run(native_copy(json!({ "enableSteamNativeDelete": true }))),
+            json!({ "gamelibDelete": true, "delegated": false })
+        );
+        // Unset follows enableSteamNativeInstall.
+        assert_eq!(
+            run(native_copy(json!({ "enableSteamNativeInstall": true }))),
+            json!({ "gamelibDelete": true, "delegated": false })
+        );
+        assert_eq!(
+            run(native_copy(json!({ "enableSteamNativeInstall": false }))),
+            json!({ "gamelibDelete": false, "delegated": true })
+        );
+        let mut pending = native_copy(json!({ "enableSteamNativeDelete": false }));
+        pending.pending = Some(json!({ "570": {
+            "steamPid": 4242,
+            "manifestPath": "/fake/steamapps/appmanifest_570.acf",
+            "baseline": { "content": "", "mtimeMs": 1 }
+        }}));
+        assert_eq!(run(pending), closed_delete_route());
+        let mut elsewhere = native_copy(json!({ "enableSteamNativeDelete": true }));
+        elsewhere.install_path = Some("/somewhere/else/Dota".into());
+        assert_eq!(run(elsewhere), closed_delete_route());
+        let mut no_path = Fake::new(Join::Launched);
+        no_path.settings = Some(json!({ "enableSteamNativeDelete": true }));
+        assert_eq!(run(no_path), closed_delete_route());
+        assert_eq!(registry.in_flight(), 0);
+    }
+}

@@ -1,0 +1,1730 @@
+//! The route verdict: bridge, bottle or native, and the answers the install, uninstall and launch routes
+//! give before their terminal (90.2-15, STM-02).
+//!
+//! What moved here: `gameEligibility.ts` (bottle eligibility, the forced-Windows gate, `isNative`, the
+//! bridge-route input and the stale-verdict clear), `bridge/bridgeRoute.ts` (`resolveBridgeRoute`, the
+//! first-match-wins row table), `bridgeRouteVerdict.ts` (`getBridgeRouteVerdict`, fail-closed on a bad
+//! appId), the `.bridge` verdict shape of `bridge/bridgeVerdict.ts`, the bundled allowlist of
+//! `bridge/allowlist.ts`, and the branch `installRouteShell.ts`, `uninstallRouteShell.ts` and
+//! `gameLaunch.ts` `launch()` each take before their terminal.
+//!
+//! Nothing here emits a frame or runs a terminal: each route answers what the TS branch decided, and the
+//! caller (the install, uninstall and Play ops) sends the frame and runs the terminal. The only writes are
+//! the stale-verdict clear and the prescreen's `steamApi`, both through [`LaunchStore`]'s `.bridge` record,
+//! exactly where the TS wrote them.
+//!
+//! [`LaunchStore`]: crate::ports::LaunchStore
+
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use gamelib_steaminstall::bridge_facts::{
+    bottle_steam_root, bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle,
+    is_bridge_bottle_ready, sanitize_bottle_name,
+};
+use gamelib_steaminstall::location::{normalize_lexical, steam_libraries};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+use crate::direct::{KnownFixDrm, SteamBottle, DEFAULT_STEAM_BOTTLE};
+use crate::enrich::{depot_signal_captured, Enricher};
+use crate::ports::LaunchCtx;
+use crate::shim_tables;
+
+// ---------------------------------------------------------------------------------------------
+// The host facts the route reads that no port carries
+// ---------------------------------------------------------------------------------------------
+
+/// The Phase 17 Steam bottle (`GameLibSteam`) as `steamBottle` answered it in the TS.
+pub trait SteamBottleFacts: Send + Sync + 'static {
+    /// `isBottleReady`: the bottle was created and holds the bottled `steam.exe`.
+    fn is_ready(&self, ctx: &LaunchCtx) -> bool;
+    /// `isCrossoverInstalled`: a CrossOver install can be located.
+    fn crossover_installed(&self, ctx: &LaunchCtx) -> bool;
+    /// `steamWineBinHints`: the persisted `wineVersion.bin` of the Steam bottle row, when one is set.
+    fn wine_bin_hints(&self) -> Vec<String>;
+    /// The Steam bottle row's raw `wineVersion` (`get_nodefault`), `None` when unset.
+    fn wine_version(&self) -> Option<Value>;
+}
+
+/// The bottle process monitors (`steamLaunchRuntime.monitors.getBottleProcessMonitorPhase`): the phase of
+/// a live monitor for the appId (`starting` or `running`), `None` when none is live.
+pub trait BottleMonitors: Send + Sync + 'static {
+    fn phase(&self, app_id: &str) -> Option<String>;
+}
+
+/// Releases an authenticated-session lease.
+pub type LeaseRelease = Box<dyn FnOnce() + Send>;
+
+/// `steamUser.acquireAuthenticated({ reason, appName })`: an authenticated Steam session lease, or the
+/// refusal reason (`signed-out`, ...) when none can be had.
+pub trait AuthLease: Send + Sync + 'static {
+    fn acquire(&self, reason: &str, app_id: &str) -> Result<LeaseRelease, String>;
+}
+
+/// The facts the route reads beside [`LaunchCtx`]. Build one per boot.
+pub struct RouteHost {
+    /// The known-fix catalogue's `drm` (the CEG row).
+    pub known_fix_drm: Arc<dyn KnownFixDrm>,
+    /// The stored Steam bottle name.
+    pub steam_bottle: Arc<dyn SteamBottle>,
+    /// The Steam bottle's readiness and CrossOver.
+    pub bottle: Arc<dyn SteamBottleFacts>,
+    /// The bottle process monitors (the launch single-flight).
+    pub monitors: Arc<dyn BottleMonitors>,
+    /// The prescreen's authenticated lease.
+    pub lease: Arc<dyn AuthLease>,
+    /// `builtBridgeShim64Path`: the built 64-bit shim, present or not.
+    pub shim64_path: PathBuf,
+}
+
+/// [`SteamBottleFacts`] over the Steam bottle config row the shell hands in (read on every call) and the
+/// fake-free file checks: ready is `cxbottle.conf` plus the bottled `steam.exe` (`isBottleProvisioned &&
+/// existsSync(getBottleSteamExePath)`), and CrossOver is the engine's `engine_cx_resolve_bin_dir` lookup
+/// with the persisted wine binary as its hint (a failed lookup is "not installed", as the TS folded it).
+/// The TS readiness check's self-heal of the stored `provisioned` flag is not done here; that flag stays
+/// with the bottle TS.
+pub struct ConfigSteamBottleFacts {
+    read: Box<dyn Fn() -> Option<Value> + Send + Sync>,
+}
+
+impl ConfigSteamBottleFacts {
+    pub fn new(read: Box<dyn Fn() -> Option<Value> + Send + Sync>) -> ConfigSteamBottleFacts {
+        ConfigSteamBottleFacts { read }
+    }
+
+    fn row_str(&self, key: &str) -> Option<String> {
+        (self.read)().and_then(|row| row.get(key)?.as_str().map(str::to_string))
+    }
+}
+
+impl SteamBottleFacts for ConfigSteamBottleFacts {
+    fn is_ready(&self, ctx: &LaunchCtx) -> bool {
+        let name = self
+            .row_str("wineCrossoverBottle")
+            .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string());
+        let home = ctx.paths.home.as_path();
+        is_bridge_bottle_ready(home, &name)
+            && bottle_steam_root(home, &name).join("steam.exe").exists()
+    }
+
+    fn crossover_installed(&self, ctx: &LaunchCtx) -> bool {
+        let args = json!({ "hintWineBins": self.wine_bin_hints() });
+        matches!(
+            ctx.engine.op("engine_cx_resolve_bin_dir", args),
+            Ok(Value::String(dir)) if !dir.is_empty()
+        )
+    }
+
+    fn wine_bin_hints(&self) -> Vec<String> {
+        self.wine_version()
+            .and_then(|v| v.get("bin")?.as_str().map(str::to_string))
+            .filter(|bin| !bin.is_empty())
+            .into_iter()
+            .collect()
+    }
+
+    fn wine_version(&self) -> Option<Value> {
+        (self.read)()
+            .and_then(|row| row.get("wineVersion").cloned())
+            .filter(|v| !v.is_null())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small reads
+// ---------------------------------------------------------------------------------------------
+
+/// `NUMERIC_APP_ID` (`/^\d+$/`): any run of ASCII digits, so an appId outside u32 passes.
+pub fn numeric_app_id(app_id: &str) -> bool {
+    !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_mac(ctx: &LaunchCtx) -> bool {
+    ctx.platform == "darwin"
+}
+
+fn is_true(entry: &Value, key: &str) -> bool {
+    entry.get(key) == Some(&Value::Bool(true))
+}
+
+/// JavaScript truthiness of one JSON value.
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// A setting read with `??`: an absent or `null` member is `None`.
+fn setting(ctx: &LaunchCtx, key: &str) -> Option<Value> {
+    ctx.store
+        .global_settings()
+        .and_then(|s| s.get(key).cloned())
+        .filter(|v| !v.is_null())
+}
+
+/// `isSteamNativeInstallEnabled`: `enableSteamNativeInstall ?? true`. Public for the install form's Steam
+/// target reads (90.2-22).
+pub fn native_install_enabled(ctx: &LaunchCtx) -> bool {
+    setting(ctx, "enableSteamNativeInstall").is_none_or(|v| truthy(&v))
+}
+
+/// `isSteamNativeDeleteEnabled`: `enableSteamNativeDelete ?? isSteamNativeInstallEnabled`. Public for the
+/// renderer's delete-route read (90.2-22).
+pub fn native_delete_enabled(ctx: &LaunchCtx) -> bool {
+    setting(ctx, "enableSteamNativeDelete")
+        .map_or_else(|| native_install_enabled(ctx), |v| truthy(&v))
+}
+
+/// `isSteamExperimentalInstallAppEnabled`: macOS and the setting exactly `true`. Public for the update
+/// route's hand-off to Steam (90.2-18).
+pub fn experimental_install_app(ctx: &LaunchCtx) -> bool {
+    is_mac(ctx) && setting(ctx, "steamExperimentalInstallApp") == Some(Value::Bool(true))
+}
+
+fn path_text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// `path.resolve(p)`: absolute and normalised, a relative path taken from the working directory.
+fn resolve_path(path: &str) -> PathBuf {
+    let path = Path::new(path);
+    if path.is_absolute() {
+        normalize_lexical(path)
+    } else {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        normalize_lexical(&cwd.join(path))
+    }
+}
+
+/// `isPathContainedIn(root, candidate)`: `relative(root, candidate)` is not empty, its first segment is
+/// not `..` (quick 261204-9n7, merged in 90.2-28: a `..x` folder is inside) and it is not absolute. Both
+/// are already resolved.
+fn is_path_contained_in(root: &Path, candidate: &Path) -> bool {
+    match candidate.strip_prefix(root) {
+        Ok(rest) => match rest.components().next() {
+            None => false,
+            Some(Component::Normal(_)) => true,
+            Some(_) => false,
+        },
+        Err(_) => false,
+    }
+}
+
+/// The Steam bottle's name: the stored one when it is plain, else [`DEFAULT_STEAM_BOTTLE`].
+fn steam_bottle_name(host: &RouteHost) -> String {
+    host.steam_bottle
+        .stored_name()
+        .filter(|name| sanitize_bottle_name(name) == Some(name.as_str()))
+        .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string())
+}
+
+/// `getBottleSteamappsRoot`: the Steam bottle's own `steamapps`.
+fn steam_bottle_steamapps(ctx: &LaunchCtx, host: &RouteHost) -> PathBuf {
+    bottle_steamapps_dir(&ctx.paths.home, &steam_bottle_name(host))
+}
+
+/// The `steam_metadata` entry of `app_id`.
+fn metadata(ctx: &LaunchCtx, app_id: &str) -> Option<Value> {
+    ctx.owner.metadata(app_id)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Eligibility (`gameEligibility.ts`)
+// ---------------------------------------------------------------------------------------------
+
+/// `isBottleEligibleFromPlatforms`: on macOS, a confirmed 32-bit Mac build (`mac_arch === '32'`) or
+/// captured platforms with no Mac build (`platformsCaptured === true && is_mac_native === false`).
+/// Strict equality: a missing or other-typed field never re-routes.
+pub fn is_bottle_eligible_from_platforms(is_mac: bool, entry: Option<&Value>) -> bool {
+    if !is_mac {
+        return false;
+    }
+    let Some(entry) = entry else {
+        return false;
+    };
+    entry.get("mac_arch").and_then(Value::as_str) == Some("32")
+        || (is_true(entry, "platformsCaptured")
+            && entry.get("is_mac_native") == Some(&Value::Bool(false)))
+}
+
+/// `isForcedWindowsViaBottle`: on macOS, a forced-Windows install committed this copy to the Steam bottle
+/// (`forcedWindowsViaBottle === true`).
+pub fn is_forced_windows_via_bottle(is_mac: bool, entry: Option<&Value>) -> bool {
+    is_mac && entry.is_some_and(|e| is_true(e, "forcedWindowsViaBottle"))
+}
+
+/// `isBottleEligible`: eligible from its platforms, or forced Windows via the bottle.
+pub fn is_bottle_eligible(is_mac: bool, entry: Option<&Value>) -> bool {
+    is_bottle_eligible_from_platforms(is_mac, entry) || is_forced_windows_via_bottle(is_mac, entry)
+}
+
+/// `SteamGame.isNative()`: `!isBottleEligible`. Any host but macOS, and a game with no entry, is native.
+/// The one copy of this rule (the shell's opt-in DLC read calls it too).
+pub fn is_native(is_mac: bool, entry: Option<&Value>) -> bool {
+    !is_bottle_eligible(is_mac, entry)
+}
+
+/// [`is_bottle_eligible`] over the ctx's platform and the owner's entry, read now (no capture).
+pub fn bottle_eligible_now(ctx: &LaunchCtx, app_id: &str) -> bool {
+    is_bottle_eligible(is_mac(ctx), metadata(ctx, app_id).as_ref())
+}
+
+/// `checkBottleEligibility`: the platforms captured first, then [`is_bottle_eligible`].
+pub fn check_bottle_eligibility(ctx: &LaunchCtx, enricher: &Enricher, app_id: &str) -> bool {
+    enricher.ensure_platforms_captured(ctx, app_id);
+    bottle_eligible_now(ctx, app_id)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The `.bridge` verdict (`bridge/bridgeVerdict.ts`)
+// ---------------------------------------------------------------------------------------------
+
+/// The scanned arch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScanArch {
+    X86,
+    X64,
+}
+
+/// `scan.status`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScanStatus {
+    Clean,
+    Miss,
+}
+
+/// `scan.managedScan`: a Mono scan's counts, or an il2cpp title the scan did not read.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ManagedScan {
+    Mono {
+        assemblies: f64,
+        #[serde(rename = "unservedFamilyImports")]
+        unserved_family_imports: f64,
+    },
+    Il2cpp {
+        reason: String,
+    },
+}
+
+/// One original file's fingerprint.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Fingerprint {
+    pub size: f64,
+    pub sha1: String,
+}
+
+/// `bridge.scan`: the post-install import scan.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanVerdict {
+    pub status: ScanStatus,
+    pub arch: ScanArch,
+    pub missing_symbols: Vec<String>,
+    pub interface_versions: Map<String, Value>,
+    pub stubbed_interfaces: Vec<String>,
+    pub shim_export_set_version: String,
+    pub scanned_at: String,
+    #[serde(default)]
+    pub drm_wrapper: Option<DrmWrapper>,
+    #[serde(default)]
+    pub managed_scan: Option<ManagedScan>,
+    #[serde(default)]
+    pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
+}
+
+/// `scan.drmWrapper`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DrmWrapper {
+    Steamstub,
+}
+
+/// `bridge.steamApi`: the prescreen's (or the scan's) steam_api bitness.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SteamApi {
+    None,
+    X86,
+    X64,
+    Both,
+    Unknown,
+}
+
+impl SteamApi {
+    /// `parsePrescreenReply`: the four answers it knows, else `unknown`.
+    pub fn from_prescreen(reply: &Value) -> SteamApi {
+        match reply.as_str() {
+            Some("none") => SteamApi::None,
+            Some("x86") => SteamApi::X86,
+            Some("x64") => SteamApi::X64,
+            Some("both") => SteamApi::Both,
+            _ => SteamApi::Unknown,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SteamApi::None => "none",
+            SteamApi::X86 => "x86",
+            SteamApi::X64 => "x64",
+            SteamApi::Both => "both",
+            SteamApi::Unknown => "unknown",
+        }
+    }
+}
+
+/// `bridge.userRoute`, and a route verdict's `userRoute`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UserRoute {
+    Bottle,
+    Bridge,
+}
+
+/// `bridge.drm`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VerdictDrm {
+    Ceg,
+}
+
+/// `bridge.mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BridgeMode {
+    SteamclientLayer,
+    Tcp,
+}
+
+/// `bridge.launchTarget`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct LaunchTarget {
+    pub executable: String,
+    pub installdir: String,
+    #[serde(default)]
+    pub workingdir: Option<String>,
+}
+
+/// The serde twin of the `.bridge` zod schema (`bridgeVerdictSchema`). As zod's non-strict objects do, an
+/// unknown member is dropped, not refused; a known member of the wrong type, an enum value outside its
+/// set, an explicit `null` where zod takes `optional()`, a `launchTarget` string outside 1..=512 UTF-16
+/// units or a Mono count that is not a non-negative integer refuses the whole record, which then reads as
+/// never scanned. Build it through [`parse_bridge_verdict`], which applies the rules serde does not.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeVerdict {
+    #[serde(default)]
+    pub scan: Option<ScanVerdict>,
+    #[serde(default)]
+    pub steam_api: Option<SteamApi>,
+    #[serde(default)]
+    pub user_route: Option<UserRoute>,
+    #[serde(default)]
+    pub notice_acknowledged_for: Option<String>,
+    #[serde(default)]
+    pub limited_notice_shown: Option<bool>,
+    #[serde(default)]
+    pub identity_fallback: Option<bool>,
+    #[serde(default)]
+    pub launch_target: Option<LaunchTarget>,
+    #[serde(default)]
+    pub drm: Option<VerdictDrm>,
+    #[serde(default)]
+    pub mode: Option<BridgeMode>,
+    #[serde(default)]
+    pub interface_versions: Option<Map<String, Value>>,
+    #[serde(default)]
+    pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
+}
+
+const VERDICT_OPTIONALS: [&str; 11] = [
+    "scan",
+    "steamApi",
+    "userRoute",
+    "noticeAcknowledgedFor",
+    "limitedNoticeShown",
+    "identityFallback",
+    "launchTarget",
+    "drm",
+    "mode",
+    "interfaceVersions",
+    "originalFingerprints",
+];
+
+const SCAN_OPTIONALS: [&str; 3] = ["drmWrapper", "managedScan", "originalFingerprints"];
+
+/// A present member that is `null` (zod's `optional()` takes `undefined`, never `null`).
+fn has_null(object: &Map<String, Value>, keys: &[&str]) -> bool {
+    keys.iter().any(|k| object.get(*k) == Some(&Value::Null))
+}
+
+/// `z.record(z.string(), z.string())`: an object whose every value is a string.
+fn string_record(value: Option<&Value>) -> bool {
+    value.is_none_or(|v| {
+        v.as_object()
+            .is_some_and(|m| m.values().all(Value::is_string))
+    })
+}
+
+fn utf16_len_ok(s: &str) -> bool {
+    (1..=512).contains(&s.encode_utf16().count())
+}
+
+fn non_negative_int(n: f64) -> bool {
+    n >= 0.0 && n.fract() == 0.0
+}
+
+/// The zod rules serde does not apply (see [`BridgeVerdict`]).
+fn zod_rules_hold(verdict: &BridgeVerdict, raw: &Map<String, Value>) -> bool {
+    if has_null(raw, &VERDICT_OPTIONALS) || !string_record(raw.get("interfaceVersions")) {
+        return false;
+    }
+    if let Some(scan) = raw.get("scan").and_then(Value::as_object) {
+        if has_null(scan, &SCAN_OPTIONALS) || !string_record(scan.get("interfaceVersions")) {
+            return false;
+        }
+    }
+    if let Some(target) = raw.get("launchTarget").and_then(Value::as_object) {
+        if target.get("workingdir") == Some(&Value::Null) {
+            return false;
+        }
+    }
+    if let Some(target) = &verdict.launch_target {
+        if !utf16_len_ok(&target.executable)
+            || !utf16_len_ok(&target.installdir)
+            || target
+                .workingdir
+                .as_deref()
+                .is_some_and(|w| !utf16_len_ok(w))
+        {
+            return false;
+        }
+    }
+    match verdict.scan.as_ref().and_then(|s| s.managed_scan.as_ref()) {
+        Some(ManagedScan::Mono {
+            assemblies,
+            unserved_family_imports,
+        }) => non_negative_int(*assemblies) && non_negative_int(*unserved_family_imports),
+        Some(ManagedScan::Il2cpp { reason }) => reason == "il2cpp: not scanned",
+        None => true,
+    }
+}
+
+/// `bridgeVerdictSchema.safeParse(raw)`: the verdict, or `None` when the record fails the shape (logged).
+pub fn parse_bridge_verdict(raw: &Value) -> Option<BridgeVerdict> {
+    let object = raw.as_object()?;
+    let verdict: BridgeVerdict = serde_json::from_value(raw.clone()).ok()?;
+    zod_rules_hold(&verdict, object).then_some(verdict)
+}
+
+/// `readBridgeVerdict`: `None` for a non-numeric appId, no entry, a falsy `.bridge`, or a record that
+/// fails the shape (logged: it reads as never scanned).
+pub fn read_bridge_verdict(ctx: &LaunchCtx, app_id: &str) -> Option<BridgeVerdict> {
+    if !numeric_app_id(app_id) {
+        return None;
+    }
+    let raw = ctx.store.bridge_record(app_id).filter(truthy)?;
+    let parsed = parse_bridge_verdict(&raw);
+    if parsed.is_none() {
+        log::warn!(
+            "bridgeVerdict: appId {app_id} -- stored bridge verdict failed shape validation, treating as never-scanned"
+        );
+    }
+    parsed
+}
+
+// ---------------------------------------------------------------------------------------------
+// The allowlist (`bridge/allowlist.ts`)
+// ---------------------------------------------------------------------------------------------
+
+/// The bundled bridge allowlist, the same file the TypeScript `bridgeAllowlist` imports
+/// (`src/backend/storeManagers/steam/bridge/bridge-allowlist.json`, compiled in as the
+/// gamelib-steamsvc `refresh_inputs.rs` precedent does).
+const ALLOWLIST_JSON: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../src/backend/storeManagers/steam/bridge/bridge-allowlist.json"
+));
+
+/// A known-bad reason (`SteamBridgeKnownBadReason`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KnownBadReason {
+    DrmWrapped,
+    Win64Only,
+    P2pRequired,
+    DoesNotRun,
+}
+
+#[derive(Deserialize)]
+struct AllowlistEntry {
+    #[serde(rename = "appId")]
+    app_id: String,
+}
+
+#[derive(Deserialize)]
+struct KnownBadEntry {
+    #[serde(rename = "appId")]
+    app_id: String,
+    reason: KnownBadReason,
+}
+
+#[derive(Deserialize)]
+struct AllowlistFile {
+    version: u64,
+    seed: Vec<AllowlistEntry>,
+    #[serde(rename = "knownBad")]
+    known_bad: Vec<KnownBadEntry>,
+}
+
+struct Allowlist {
+    seed: Vec<String>,
+    known_bad: Vec<(String, KnownBadReason)>,
+}
+
+/// The parsed allowlist. The TS refuses to load a malformed file (`bridgeAllowlistSchema.parse` at module
+/// load); a file that does not parse here is logged and reads as empty, so no app is a seed or known-bad.
+fn allowlist() -> &'static Allowlist {
+    static LIST: OnceLock<Allowlist> = OnceLock::new();
+    LIST.get_or_init(
+        || match serde_json::from_str::<AllowlistFile>(ALLOWLIST_JSON) {
+            Ok(file) if file.version == 2 => Allowlist {
+                seed: file.seed.into_iter().map(|e| e.app_id).collect(),
+                known_bad: file
+                    .known_bad
+                    .into_iter()
+                    .map(|e| (e.app_id, e.reason))
+                    .collect(),
+            },
+            _ => {
+                log::warn!(
+                    "bridge allowlist: the bundled file did not parse; no seed or known-bad ids"
+                );
+                Allowlist {
+                    seed: Vec::new(),
+                    known_bad: Vec::new(),
+                }
+            }
+        },
+    )
+}
+
+/// `bridgeAllowlist.has(appId)`: a seed id.
+pub fn allowlist_is_seed(app_id: &str) -> bool {
+    allowlist().seed.iter().any(|id| id == app_id)
+}
+
+/// `bridgeAllowlist.knownBadReason(appId)`.
+pub fn allowlist_known_bad_reason(app_id: &str) -> Option<KnownBadReason> {
+    allowlist()
+        .known_bad
+        .iter()
+        .find(|(id, _)| id == app_id)
+        .map(|(_, reason)| *reason)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The scan-miss coverage (`bridge/shimCoverage.ts` `isScanVerdictNowCovered`)
+// ---------------------------------------------------------------------------------------------
+
+/// `isScanVerdictNowCovered`: every missing entry is in the SCANNED arch's export set or its served
+/// interface versions (arch-scoped, CR-01: an x86 miss of an x64-only symbol is never covered).
+pub fn is_scan_verdict_now_covered(arch: ScanArch, missing: &[String]) -> bool {
+    let (exports, served) = match arch {
+        ScanArch::X86 => (shim_tables::SHIM86_EXPORTS, shim_tables::SHIM86_SERVED),
+        ScanArch::X64 => (shim_tables::SHIM64_EXPORTS, shim_tables::SHIM64_SERVED),
+    };
+    missing.iter().all(|entry| {
+        exports.contains(&entry.as_str()) || served.iter().any(|(version, _, _)| version == entry)
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The route verdict (`bridge/bridgeRoute.ts`)
+// ---------------------------------------------------------------------------------------------
+
+/// Where a new install of the title goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Route {
+    Bridge,
+    Bottle,
+    NotEligible,
+}
+
+/// Why (`SteamBridgeRouteReason`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RouteReason {
+    FailedThisSession,
+    UserForcedBottle,
+    KnownBad,
+    Win64NoShim,
+    UserForcedBridge,
+    ScanMiss,
+    Seed,
+    NoSteamApi,
+    ScanClean,
+    PendingScan,
+}
+
+impl RouteReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RouteReason::FailedThisSession => "failed-this-session",
+            RouteReason::UserForcedBottle => "user-forced-bottle",
+            RouteReason::KnownBad => "known-bad",
+            RouteReason::Win64NoShim => "win64-no-shim",
+            RouteReason::UserForcedBridge => "user-forced-bridge",
+            RouteReason::ScanMiss => "scan-miss",
+            RouteReason::Seed => "seed",
+            RouteReason::NoSteamApi => "no-steam-api",
+            RouteReason::ScanClean => "scan-clean",
+            RouteReason::PendingScan => "pending-scan",
+        }
+    }
+}
+
+/// Where this install's bits already live.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InstalledIn {
+    Bridge,
+    Bottle,
+}
+
+/// `SteamBridgeRouteVerdict`, serialised as the TS answered it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteVerdict {
+    pub route: Route,
+    pub reason: Option<RouteReason>,
+    pub known_bad_reason: Option<KnownBadReason>,
+    pub missing_symbols: Vec<String>,
+    pub notice_required: bool,
+    pub stubbed_interfaces: Vec<String>,
+    pub identity_fallback: bool,
+    pub user_route: Option<UserRoute>,
+    pub installed_in: Option<InstalledIn>,
+}
+
+impl RouteVerdict {
+    /// The fail-closed answer to a bad appId.
+    pub fn rejected() -> RouteVerdict {
+        RouteVerdict {
+            route: Route::NotEligible,
+            reason: None,
+            known_bad_reason: None,
+            missing_symbols: Vec::new(),
+            notice_required: false,
+            stubbed_interfaces: Vec::new(),
+            identity_fallback: false,
+            user_route: None,
+            installed_in: None,
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or(Value::Null)
+    }
+}
+
+/// `BridgeRouteInput`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BridgeRouteInput {
+    pub platforms_bottle_eligible: bool,
+    pub is_seed: bool,
+    pub known_bad_reason: Option<KnownBadReason>,
+    /// The known fix says `drm: 'ceg'`.
+    pub known_fix_ceg: bool,
+    pub verdict: Option<BridgeVerdict>,
+    pub failed_this_session: bool,
+    pub win64_shim_present: bool,
+}
+
+/// The reasons a user notice names (`NOTICE_REASONS`).
+pub const NOTICE_REASONS: [RouteReason; 3] = [
+    RouteReason::KnownBad,
+    RouteReason::ScanMiss,
+    RouteReason::Win64NoShim,
+];
+
+fn acknowledged(verdict: Option<&BridgeVerdict>, reason: RouteReason) -> bool {
+    verdict
+        .and_then(|v| v.notice_acknowledged_for.as_deref())
+        .is_some_and(|ack| ack == reason.as_str())
+}
+
+/// `resolveBridgeRoute`: first match wins, in the TS row order (1 not eligible, 2 failed this session,
+/// 3 user-forced bottle, 4 known-bad CEG, 5 win64 without the 64-bit shim, 6 user-forced bridge, 7 an
+/// uncovered scan miss, 8 seed, 9 no steam_api, 10 a clean scan, 11 pending scan).
+pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
+    let verdict = input.verdict.as_ref();
+    let user_route = verdict.and_then(|v| v.user_route);
+    let known_bad_reason =
+        if verdict.and_then(|v| v.drm) == Some(VerdictDrm::Ceg) || input.known_fix_ceg {
+            Some(KnownBadReason::DrmWrapped)
+        } else {
+            input.known_bad_reason
+        };
+    let shared = RouteVerdict {
+        stubbed_interfaces: verdict
+            .and_then(|v| v.scan.as_ref())
+            .map(|s| s.stubbed_interfaces.clone())
+            .unwrap_or_default(),
+        identity_fallback: verdict.and_then(|v| v.identity_fallback).unwrap_or(false),
+        user_route,
+        ..RouteVerdict::rejected()
+    };
+    let to = |route: Route,
+              reason: RouteReason,
+              known_bad: Option<KnownBadReason>,
+              missing: Vec<String>,
+              notice: bool| RouteVerdict {
+        route,
+        reason: Some(reason),
+        known_bad_reason: known_bad,
+        missing_symbols: missing,
+        notice_required: notice,
+        ..shared.clone()
+    };
+    let bridge_known_bad_notice = known_bad_reason.is_some()
+        && user_route != Some(UserRoute::Bridge)
+        && !acknowledged(verdict, RouteReason::KnownBad);
+
+    // 1.
+    if !input.platforms_bottle_eligible {
+        return shared;
+    }
+    // 2.
+    if input.failed_this_session {
+        return to(
+            Route::Bottle,
+            RouteReason::FailedThisSession,
+            None,
+            Vec::new(),
+            false,
+        );
+    }
+    // 3.
+    if user_route == Some(UserRoute::Bottle) {
+        return to(
+            Route::Bottle,
+            RouteReason::UserForcedBottle,
+            None,
+            Vec::new(),
+            false,
+        );
+    }
+    // 4.
+    if known_bad_reason == Some(KnownBadReason::DrmWrapped) && user_route != Some(UserRoute::Bridge)
+    {
+        return to(
+            Route::Bottle,
+            RouteReason::KnownBad,
+            known_bad_reason,
+            Vec::new(),
+            !acknowledged(verdict, RouteReason::KnownBad),
+        );
+    }
+    let scan = verdict.and_then(|v| v.scan.as_ref());
+    let scan_miss = scan.is_some_and(|s| {
+        s.status == ScanStatus::Miss && !is_scan_verdict_now_covered(s.arch, &s.missing_symbols)
+    });
+    let missing = match scan {
+        Some(s) if scan_miss => s.missing_symbols.clone(),
+        _ => Vec::new(),
+    };
+    // 5.
+    let is_x64 = verdict.and_then(|v| v.steam_api) == Some(SteamApi::X64)
+        || scan.is_some_and(|s| s.arch == ScanArch::X64);
+    if is_x64 && !input.win64_shim_present {
+        return to(
+            Route::Bottle,
+            RouteReason::Win64NoShim,
+            known_bad_reason,
+            missing,
+            !acknowledged(verdict, RouteReason::Win64NoShim),
+        );
+    }
+    // 6.
+    if user_route == Some(UserRoute::Bridge) {
+        return to(
+            Route::Bridge,
+            RouteReason::UserForcedBridge,
+            known_bad_reason,
+            missing,
+            bridge_known_bad_notice,
+        );
+    }
+    // 7. A title the launch runs in steamclient-layer DRM mode (`resolveBridgeMode`: a SteamStub
+    // wrapper, no CEG markers) owes no notice.
+    if let Some(scan) = scan.filter(|_| scan_miss) {
+        let drm_mode = scan.drm_wrapper == Some(DrmWrapper::Steamstub);
+        return to(
+            Route::Bridge,
+            RouteReason::ScanMiss,
+            known_bad_reason,
+            missing,
+            !drm_mode && !acknowledged(verdict, RouteReason::ScanMiss),
+        );
+    }
+    // 8.
+    if input.is_seed {
+        return to(
+            Route::Bridge,
+            RouteReason::Seed,
+            known_bad_reason,
+            Vec::new(),
+            bridge_known_bad_notice,
+        );
+    }
+    // 9.
+    if verdict.and_then(|v| v.steam_api) == Some(SteamApi::None) {
+        return to(
+            Route::Bridge,
+            RouteReason::NoSteamApi,
+            known_bad_reason,
+            Vec::new(),
+            bridge_known_bad_notice,
+        );
+    }
+    // 10.
+    if scan.is_some_and(|s| s.status == ScanStatus::Clean) {
+        return to(
+            Route::Bridge,
+            RouteReason::ScanClean,
+            known_bad_reason,
+            Vec::new(),
+            bridge_known_bad_notice,
+        );
+    }
+    // 11.
+    to(
+        Route::Bridge,
+        RouteReason::PendingScan,
+        known_bad_reason,
+        Vec::new(),
+        bridge_known_bad_notice,
+    )
+}
+
+/// `knownFixSaysCeg`: the known fix says `drm: 'ceg'`; a catalogue that cannot be read is false, logged.
+fn known_fix_says_ceg(host: &RouteHost, app_id: &str) -> bool {
+    match host.known_fix_drm.drm(app_id) {
+        Ok(drm) => drm == Some(json!("ceg")),
+        Err(reason) => {
+            log::warn!(
+                "Steam: could not read known fixes for appId {app_id} while checking drm: {reason}"
+            );
+            false
+        }
+    }
+}
+
+/// `assembleBridgeRouteInput`, over the state now (no capture).
+pub fn assemble_route_input(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    app_id: &str,
+    windows_build_chosen: bool,
+) -> BridgeRouteInput {
+    BridgeRouteInput {
+        platforms_bottle_eligible: is_bottle_eligible_from_platforms(
+            is_mac(ctx),
+            metadata(ctx, app_id).as_ref(),
+        ) || windows_build_chosen,
+        is_seed: allowlist_is_seed(app_id),
+        known_bad_reason: allowlist_known_bad_reason(app_id),
+        known_fix_ceg: known_fix_says_ceg(host, app_id),
+        verdict: read_bridge_verdict(ctx, app_id),
+        failed_this_session: ctx.owner.bridge_failed(app_id),
+        win64_shim_present: ctx.files.stat(&host.shim64_path).is_some(),
+    }
+}
+
+/// `bridgeRoute`: the verdict over the state now (no capture).
+pub fn bridge_route(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    app_id: &str,
+    windows_build_chosen: bool,
+) -> RouteVerdict {
+    resolve_bridge_route(&assemble_route_input(
+        ctx,
+        host,
+        app_id,
+        windows_build_chosen,
+    ))
+}
+
+/// `checkBridgeRoute`: the platforms captured first, then [`bridge_route`].
+pub fn check_bridge_route(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    enricher: &Enricher,
+    app_id: &str,
+    windows_build_chosen: bool,
+) -> RouteVerdict {
+    enricher.ensure_platforms_captured(ctx, app_id);
+    bridge_route(ctx, host, app_id, windows_build_chosen)
+}
+
+/// `getBridgeRouteVerdict(appId, windowsBuildChosen)`, the install dialog's read. `app_id` is the
+/// untrusted renderer value: anything but a numeric string answers the fail-closed `not-eligible` verdict
+/// and reads nothing. `windows_build_chosen` is `None` when the argument was absent; only a JSON `true`
+/// counts as the explicit choice (on macOS, when the captured platforms have a Windows depot), and only
+/// an absent one lets a forced-Windows copy that sits in a bridge bottle route by its location.
+pub fn bridge_route_verdict(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    enricher: &Enricher,
+    app_id: &Value,
+    windows_build_chosen: Option<&Value>,
+) -> RouteVerdict {
+    let Some(app_id) = app_id.as_str().filter(|id| numeric_app_id(id)) else {
+        log::warn!("getBridgeRouteVerdict: rejected non-string or non-numeric appId (D-51-09)");
+        return RouteVerdict::rejected();
+    };
+    let home = ctx.paths.home.as_path();
+    let mut explicit_choice = false;
+    if windows_build_chosen == Some(&Value::Bool(true)) && is_mac(ctx) {
+        enricher.ensure_platforms_captured(ctx, app_id);
+        explicit_choice = metadata(ctx, app_id).is_some_and(|e| is_true(&e, "is_windows_native"));
+    }
+    let location_choice = windows_build_chosen.is_none()
+        && is_forced_windows_via_bottle(is_mac(ctx), metadata(ctx, app_id).as_ref())
+        && find_bridge_install_bottle(home, app_id).is_some();
+    let mut verdict = check_bridge_route(
+        ctx,
+        host,
+        enricher,
+        app_id,
+        explicit_choice || location_choice,
+    );
+    verdict.installed_in = if find_bridge_install_bottle(home, app_id).is_some() {
+        Some(InstalledIn::Bridge)
+    } else if ctx
+        .owner
+        .entry(app_id)
+        .is_some_and(|e| is_true(&e, "is_installed"))
+        && check_bottle_eligibility(ctx, enricher, app_id)
+    {
+        Some(InstalledIn::Bottle)
+    } else {
+        None
+    };
+    verdict
+}
+
+// ---------------------------------------------------------------------------------------------
+// The stale-verdict clear (`clearStaleBridgeVerdict`)
+// ---------------------------------------------------------------------------------------------
+
+/// `clearStaleBridgeVerdict` (D-51-07): a persisted scan miss the current shim now covers is cleared
+/// before any routing reads it, in one write (`clearBridgeScanVerdict`): the stored `.bridge` record loses
+/// `scan`, keeping every other member and lifting the scan's non-empty `interfaceVersions` and
+/// `originalFingerprints` to the top level. `true` when the miss was covered and the clear was made.
+pub fn clear_stale_bridge_verdict(ctx: &LaunchCtx, app_id: &str) -> bool {
+    let Some(scan) = read_bridge_verdict(ctx, app_id).and_then(|v| v.scan) else {
+        return false;
+    };
+    if scan.status != ScanStatus::Miss
+        || !is_scan_verdict_now_covered(scan.arch, &scan.missing_symbols)
+    {
+        return false;
+    }
+    let Some(Value::Object(mut record)) = ctx.store.bridge_record(app_id) else {
+        return false;
+    };
+    let raw_scan = record.remove("scan");
+    for key in ["interfaceVersions", "originalFingerprints"] {
+        if let Some(Value::Object(kept)) = raw_scan.as_ref().and_then(|s| s.get(key)) {
+            if !kept.is_empty() {
+                record.insert(key.to_string(), Value::Object(kept.clone()));
+            }
+        }
+    }
+    match ctx
+        .store
+        .replace_bridge_record(app_id, Some(Value::Object(record)))
+    {
+        Ok(_) => log::info!(
+            "SteamGame: appId {app_id} — bridge verdict auto-cleared (D-51-07), the current shim now covers: {}",
+            scan.missing_symbols.join(", ")
+        ),
+        Err(reason) => {
+            log::warn!("SteamGame: appId {app_id} — clearing the covered bridge verdict failed: {reason}")
+        }
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------------------------
+// The install form's eligibility read (`installFormIpc.ts` `getSteamBottleEligibilityVerdict`)
+// ---------------------------------------------------------------------------------------------
+
+/// `getSteamBottleEligibilityVerdict(appName)`: `{ eligible, hasWindowsDepot, hasMacDepot,
+/// platformsCaptured, wineVersion?, bottleName, bridgeRoute? }`. `app_name` is the untrusted renderer
+/// value: anything but a numeric string answers `eligible: false` with no depot facts and reads nothing.
+/// The bridge route is carried only when eligible.
+pub fn bottle_eligibility_verdict(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    enricher: &Enricher,
+    app_name: &Value,
+) -> Value {
+    let Some(app_id) = app_name.as_str().filter(|id| numeric_app_id(id)) else {
+        log::warn!(
+            "getSteamBottleEligibilityVerdict: rejected non-string or non-numeric appName (T-34.13-07-01)"
+        );
+        return json!({
+            "eligible": false,
+            "hasWindowsDepot": false,
+            "hasMacDepot": false,
+            "platformsCaptured": false,
+        });
+    };
+    let eligible = check_bottle_eligibility(ctx, enricher, app_id);
+    let cached = metadata(ctx, app_id);
+    let mut out = Map::new();
+    out.insert("eligible".into(), json!(eligible));
+    out.insert(
+        "hasWindowsDepot".into(),
+        json!(cached
+            .as_ref()
+            .is_some_and(|e| is_true(e, "is_windows_native"))),
+    );
+    out.insert(
+        "hasMacDepot".into(),
+        json!(cached.as_ref().is_some_and(|e| is_true(e, "is_mac_native"))),
+    );
+    out.insert(
+        "platformsCaptured".into(),
+        json!(depot_signal_captured(cached.as_ref())),
+    );
+    if let Some(wine_version) = host.bottle.wine_version() {
+        out.insert("wineVersion".into(), wine_version);
+    }
+    out.insert(
+        "bottleName".into(),
+        json!(host
+            .steam_bottle
+            .stored_name()
+            .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string())),
+    );
+    if eligible {
+        let verdict = bridge_route_verdict(ctx, host, enricher, &json!(app_id), None);
+        out.insert("bridgeRoute".into(), verdict.to_json());
+    }
+    Value::Object(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The install route (`installRouteShell.ts` `install()`, before its terminal)
+// ---------------------------------------------------------------------------------------------
+
+/// The error a refused prescreen lease answers (`installResultForRefusal`), an i18n key.
+pub const ERROR_NOT_SIGNED_IN: &str = "gamelib:steam.download.error.notSignedIn";
+/// The error a bottled install without CrossOver answers (`crossoverRequiredError`), an i18n key.
+pub const ERROR_CROSSOVER_REQUIRED: &str = "gamelib:steam.install.crossoverRequired";
+
+/// The frame a user notice is sent on.
+pub const NOTICE_CHANNEL: &str = "steamBridgeRouteNotice";
+/// The frame guided bottle setup is requested on.
+pub const SETUP_CHANNEL: &str = "steamBottleSetupRequired";
+
+const ACF_READ_STATE: &str = "steampoll_acf_read_state";
+
+/// Where an install goes, as `install()` decided before its terminal. The caller sends the frame and
+/// runs the terminal each variant names.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InstallRoute {
+    /// The prescreen's authenticated lease was refused: `{ status: 'error', error: ERROR_NOT_SIGNED_IN }`.
+    SessionRefused { reason: String },
+    /// CrossOver is missing and the route is not the bridge: `{ status: 'error', error:
+    /// ERROR_CROSSOVER_REQUIRED }`.
+    CrossoverRequired,
+    /// A user notice is owed first: send [`NOTICE_CHANNEL`] with `notice`, answer `{ status: 'done',
+    /// deferredToSetup: true }`.
+    Notice { notice: Value },
+    /// `installBridgeGame`; a done, not-deferred result of a forced-Windows install marks the copy
+    /// `forcedWindowsViaBottle`.
+    Bridge,
+    /// The Steam bottle is not provisioned: send [`SETUP_CHANNEL`] with `{ appName }`, answer `{ status:
+    /// 'done', deferredToSetup: true }`.
+    SetupRequired,
+    /// The bottled depot install (`installBottleNative`): `os: 'windows'` into the Steam bottle's
+    /// steamapps, poller source `bottle`; a done, not-deferred forced-Windows result marks the copy.
+    Bottle { target_steamapps_dir: PathBuf },
+    /// The native depot install (`installNative`) for the host's depot OS.
+    Native { os: &'static str },
+    /// The `steam://install` hand-off (`steaminstall_handoff`) with the experimental InstallApp setting.
+    Handoff { experimental_install_app: bool },
+}
+
+/// [`install_route`]'s answer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstallRouteAnswer {
+    pub route: InstallRoute,
+    /// The Windows-via-bottle override was requested and accepted (macOS, a Windows depot captured).
+    pub force_windows_via_bottle: bool,
+    /// The bridge verdict that routed a bottle-path install (`None` on the native and hand-off paths).
+    pub verdict: Option<RouteVerdict>,
+    /// `removeDemotedNativeOrphan`: on Apple silicon, a `mac_arch: '32'` title whose native copy is still
+    /// installed. The caller removes that copy (`removeSteamInstallCopy(appId, 'native')`, with its
+    /// safety pre-checks) and goes on; the route does not depend on it.
+    pub native_orphan: bool,
+}
+
+/// `hostSteamDepotOs`: the depot OS for the ctx's platform.
+pub fn host_steam_depot_os(ctx: &LaunchCtx) -> &'static str {
+    match ctx.platform {
+        "darwin" => "macos",
+        "linux" => "linux",
+        _ => "windows",
+    }
+}
+
+/// The bridge bottle's name for `app_id` (`getBridgeBottleSettings`): the bottle that holds its install,
+/// else its per-game name.
+fn bridge_bottle_for(ctx: &LaunchCtx, app_id: &str) -> Option<String> {
+    find_bridge_install_bottle(&ctx.paths.home, app_id).or_else(|| bridge_bottle_name_for(app_id))
+}
+
+/// `pollRootsFor(appId, 'native')`: the native Steam root (quotes stripped) and the bottle roots, best
+/// effort. `None` when `defaultSteamPath` is unset. Public for the install route's delegated poll start
+/// (90.2-18), which reads the same roots.
+pub fn poll_roots(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<Value> {
+    let steam_root = setting(ctx, "defaultSteamPath")?
+        .as_str()?
+        .replace('\'', "");
+    let bridge = bridge_bottle_for(ctx, app_id)
+        .map(|name| path_text(&bottle_steamapps_dir(&ctx.paths.home, &name)));
+    Some(json!({
+        "steamRoot": steam_root,
+        "bottleSteamappsRoot": path_text(&steam_bottle_steamapps(ctx, host)),
+        "bridgeSteamappsRoot": bridge,
+    }))
+}
+
+/// `removeDemotedNativeOrphan`'s check: Apple silicon, `mac_arch === '32'`, and the native ACF says
+/// installed. Every failure is logged and reads as no orphan.
+fn demoted_native_orphan(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
+    if !(is_mac(ctx) && ctx.arch == "arm64") {
+        return false;
+    }
+    if metadata(ctx, app_id).and_then(|e| e.get("mac_arch").cloned()) != Some(json!("32")) {
+        return false;
+    }
+    let Some(roots) = poll_roots(ctx, host, app_id) else {
+        return false;
+    };
+    let args = json!({ "roots": roots, "appId": app_id, "source": "native" });
+    match ctx.poll.op(ACF_READ_STATE, args) {
+        Ok(reply) => reply.get("state") == Some(&json!("installed")),
+        Err(reason) => {
+            log::warn!(
+                "SteamGame: removeDemotedNativeOrphan for appId {app_id} could not read the native ACF: {reason}"
+            );
+            false
+        }
+    }
+}
+
+/// `hasBottledSteamCopy`: the library entry's resume breadcrumb names the Steam bottle's steamapps.
+fn has_bottled_steam_copy(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
+    let Some(breadcrumb) = ctx.owner.entry(app_id).and_then(|e| {
+        e.pointer("/install/steamResumeTargetSteamappsDir")?
+            .as_str()
+            .map(str::to_string)
+    }) else {
+        return false;
+    };
+    if breadcrumb.is_empty() {
+        return false;
+    }
+    resolve_path(&breadcrumb) == resolve_path(&path_text(&steam_bottle_steamapps(ctx, host)))
+}
+
+/// `steaminstall_prescreen` under the authenticated lease, persisting the answer as `bridge.steamApi`
+/// (`setBridgeSteamApiPrescreen`). `Err` carries the lease's refusal.
+fn prescreen(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Result<(), String> {
+    let release = host.lease.acquire("prescreen", app_id)?;
+    let target = bridge_bottle_name_for(app_id)
+        .map(|name| path_text(&bottle_steamapps_dir(&ctx.paths.home, &name)))
+        .unwrap_or_default();
+    let mut opts = json!({
+        "os": "windows",
+        "targetSteamappsDir": target,
+        "installdir": app_id,
+    });
+    if let Some(path) = ctx
+        .store
+        .global_settings()
+        .and_then(|s| s.get("defaultSteamPath").cloned())
+    {
+        opts["defaultSteamPath"] = path;
+    }
+    let steam_api = match ctx
+        .install
+        .prescreen(json!({ "appId": app_id, "opts": opts }))
+    {
+        Ok(reply) => SteamApi::from_prescreen(&reply),
+        Err(_) => SteamApi::Unknown,
+    };
+    let mut record = match ctx.store.bridge_record(app_id) {
+        Some(Value::Object(record)) => record,
+        _ => Map::new(),
+    };
+    record.insert("steamApi".into(), json!(steam_api.as_str()));
+    match ctx
+        .store
+        .replace_bridge_record(app_id, Some(Value::Object(record)))
+    {
+        Ok(true) => {}
+        Ok(false) => log::warn!(
+            "SteamGame: appId {app_id} has no metadata entry; the prescreen's steamApi was not recorded"
+        ),
+        Err(reason) => log::warn!("SteamGame: recording appId {app_id}'s prescreen failed: {reason}"),
+    }
+    release();
+    Ok(())
+}
+
+/// The `steamBridgeRouteNotice` payload of `verdict`.
+fn notice_payload(app_id: &str, verdict: &RouteVerdict, force: bool) -> Value {
+    let reason = verdict
+        .reason
+        .filter(|r| NOTICE_REASONS.contains(r))
+        .unwrap_or(RouteReason::KnownBad);
+    let mut notice = json!({
+        "appName": app_id,
+        "reason": reason.as_str(),
+        "knownBadReason": verdict.known_bad_reason,
+        "missingSymbols": verdict.missing_symbols,
+        "route": verdict.route,
+        "userRoute": verdict.user_route,
+    });
+    if force {
+        notice["forceWindowsViaBottle"] = json!(true);
+    }
+    notice
+}
+
+/// `install()`'s route, after the caller's auth trigger, stale-verdict clear, resume pre-step and
+/// platform capture: the Windows-via-bottle override gate, then (through the bottle) the CrossOver fact,
+/// the demoted-native check, the bridge verdict with the bottled-copy keep (WR-08), the prescreen of a
+/// never-scanned title, the CrossOver refusal, the notice, the bridge, the setup request and the bottled
+/// depot; else the native depot when native installs are on, else the hand-off.
+pub fn install_route(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    app_id: &str,
+    force_requested: bool,
+) -> InstallRouteAnswer {
+    let mac = is_mac(ctx);
+    let entry = metadata(ctx, app_id);
+    let windows_depot = entry
+        .as_ref()
+        .is_some_and(|e| is_true(e, "is_windows_native"));
+    let force = force_requested && mac && windows_depot;
+    if force_requested && !force {
+        log::warn!(
+            "SteamGame: appId {app_id} requested a Windows-via-bottle install override but it was rejected (isMac={mac}, is_windows_native={windows_depot}) — falling through to legacy routing"
+        );
+    }
+    let answer = |route: InstallRoute, verdict: Option<RouteVerdict>, native_orphan: bool| {
+        InstallRouteAnswer {
+            route,
+            force_windows_via_bottle: force,
+            verdict,
+            native_orphan,
+        }
+    };
+
+    if force || is_bottle_eligible(mac, entry.as_ref()) {
+        let crossover_missing = mac && !host.bottle.crossover_installed(ctx);
+        let native_orphan = demoted_native_orphan(ctx, host, app_id);
+        let mut verdict = bridge_route(ctx, host, app_id, force);
+        if verdict.route == Route::Bridge
+            && verdict.reason != Some(RouteReason::UserForcedBridge)
+            && has_bottled_steam_copy(ctx, host, app_id)
+        {
+            log::info!(
+                "SteamGame: appId {app_id} already has bits in the GameLibSteam bottle -- keeping the bottled install path (51-REVIEW WR-08)"
+            );
+            verdict.route = Route::Bottle;
+            verdict.notice_required = false;
+        }
+        if verdict.route == Route::Bridge
+            && verdict.reason == Some(RouteReason::PendingScan)
+            && read_bridge_verdict(ctx, app_id)
+                .and_then(|v| v.steam_api)
+                .is_none()
+        {
+            if let Err(reason) = prescreen(ctx, host, app_id) {
+                log::warn!(
+                    "SteamGame: appId {app_id} install refused, no authenticated Steam session ({reason})"
+                );
+                return answer(
+                    InstallRoute::SessionRefused { reason },
+                    Some(verdict),
+                    native_orphan,
+                );
+            }
+            verdict = bridge_route(ctx, host, app_id, force);
+        }
+        if crossover_missing && verdict.route != Route::Bridge {
+            log::warn!(
+                "SteamGame: CrossOver is not installed — bottled-Steam install of appId {app_id} stopped (precondition, not a bridge failure)"
+            );
+            return answer(
+                InstallRoute::CrossoverRequired,
+                Some(verdict),
+                native_orphan,
+            );
+        }
+        if verdict.route != Route::NotEligible
+            && verdict.notice_required
+            && verdict.reason.is_some()
+        {
+            let notice = notice_payload(app_id, &verdict, force);
+            return answer(
+                InstallRoute::Notice { notice },
+                Some(verdict),
+                native_orphan,
+            );
+        }
+        if verdict.route == Route::Bridge {
+            return answer(InstallRoute::Bridge, Some(verdict), native_orphan);
+        }
+        if !host.bottle.is_ready(ctx) {
+            return answer(InstallRoute::SetupRequired, Some(verdict), native_orphan);
+        }
+        let target_steamapps_dir = steam_bottle_steamapps(ctx, host);
+        return answer(
+            InstallRoute::Bottle {
+                target_steamapps_dir,
+            },
+            Some(verdict),
+            native_orphan,
+        );
+    }
+
+    if native_install_enabled(ctx) {
+        return answer(
+            InstallRoute::Native {
+                os: host_steam_depot_os(ctx),
+            },
+            None,
+            false,
+        );
+    }
+    answer(
+        InstallRoute::Handoff {
+            experimental_install_app: experimental_install_app(ctx),
+        },
+        None,
+        false,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// The uninstall route (`uninstallRouteShell.ts` `uninstall()`, before its terminal)
+// ---------------------------------------------------------------------------------------------
+
+/// Where an uninstall goes. The caller runs the terminal each variant names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UninstallRoute {
+    /// `uninstallBridgeGame`: the copy sits in this bridge bottle.
+    Bridge { bottle: String },
+    /// Bottle-eligible and the Steam bottle is not provisioned: send [`SETUP_CHANNEL`] with `{ appName }`,
+    /// answer `{ stdout: '', stderr: '', refused: true }`.
+    BottleSetupRequired,
+    /// `uninstallBottleGameDirectly`: `install_path` is inside the Steam bottle's `steamapps/common`.
+    Bottle,
+    /// The native uninstall: `gamelib_delete` is `isSteamNativeDeleteEnabled` (mode `gamelib`); when
+    /// false the caller tries the unadopted direct removal first, then mode `delegate`.
+    Native { gamelib_delete: bool },
+    /// Refused, with this stderr: no `install_path` inside a known root, or a non-numeric appId.
+    Refused { stderr: String },
+}
+
+/// Which known root `install_path` resolves inside (`resolveInstallRoot`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InstallRoot {
+    Bottle,
+    Native,
+}
+
+/// `resolveInstallRoot`: on macOS the Steam bottle's `steamapps/common` first, then each Steam library's
+/// `steamapps/common`; `None` for an empty path or one outside them all.
+fn resolve_install_root(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    install_path: Option<&str>,
+) -> Option<InstallRoot> {
+    let install_path = install_path.filter(|p| !p.trim().is_empty())?;
+    let resolved = resolve_path(install_path);
+    if is_mac(ctx) {
+        let bottle_common = normalize_lexical(&steam_bottle_steamapps(ctx, host).join("common"));
+        if is_path_contained_in(&bottle_common, &resolved) {
+            return Some(InstallRoot::Bottle);
+        }
+    }
+    let default_steam_path = setting(ctx, "defaultSteamPath")
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default();
+    steam_libraries(&default_steam_path)
+        .iter()
+        .any(|library| {
+            let common = resolve_path(library).join("steamapps").join("common");
+            is_path_contained_in(&common, &resolved)
+        })
+        .then_some(InstallRoot::Native)
+}
+
+/// The root `app_id`'s recorded `install_path` resolves inside (`resolveInstallRoot` over the library entry's
+/// `install.install_path`, as `getSteamDeleteRoute` read it): `Some("bottle")`, `Some("native")`, or `None` for no
+/// path or one outside every known root. Reads no metadata and captures nothing.
+pub fn install_root_of(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<&'static str> {
+    let install_path = ctx.owner.entry(app_id).and_then(|e| {
+        e.pointer("/install/install_path")?
+            .as_str()
+            .map(str::to_string)
+    });
+    resolve_install_root(ctx, host, install_path.as_deref()).map(|root| match root {
+        InstallRoot::Bottle => "bottle",
+        InstallRoot::Native => "native",
+    })
+}
+
+/// `uninstall()`'s route: the platforms captured, then a bridge install bottle first, the unprovisioned
+/// bottle, and the root `install_path` resolves inside (`install_path` is the routing truth, never the
+/// title's attributes).
+pub fn uninstall_route(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    enricher: &Enricher,
+    app_id: &str,
+) -> UninstallRoute {
+    enricher.ensure_platforms_captured(ctx, app_id);
+    if let Some(bottle) = find_bridge_install_bottle(&ctx.paths.home, app_id) {
+        return UninstallRoute::Bridge { bottle };
+    }
+    if bottle_eligible_now(ctx, app_id) && !host.bottle.is_ready(ctx) {
+        log::info!(
+            "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of uninstalling"
+        );
+        return UninstallRoute::BottleSetupRequired;
+    }
+    let install_path = ctx.owner.entry(app_id).and_then(|e| {
+        e.pointer("/install/install_path")?
+            .as_str()
+            .map(str::to_string)
+    });
+    match resolve_install_root(ctx, host, install_path.as_deref()) {
+        Some(InstallRoot::Bottle) => UninstallRoute::Bottle,
+        Some(InstallRoot::Native) if !numeric_app_id(app_id) => UninstallRoute::Refused {
+            stderr: format!("Invalid appId: {app_id}"),
+        },
+        Some(InstallRoot::Native) => UninstallRoute::Native {
+            gamelib_delete: native_delete_enabled(ctx),
+        },
+        None => {
+            log::warn!(
+                "SteamGame: uninstall() refused for appId {app_id} — install_path does not resolve inside any known root (bottle or native library)"
+            );
+            UninstallRoute::Refused {
+                stderr: format!(
+                    "Refused to uninstall: install_path does not resolve inside any known root for appId {app_id}"
+                ),
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launch route (`gameLaunch.ts` `launch()`, before its terminal)
+// ---------------------------------------------------------------------------------------------
+
+const PREFLIGHT_CROSSOVER: &str = "engine_preflight_crossover";
+const PREFLIGHT_KINDS: [&str; 4] = ["healthy", "expired", "broken", "missing"];
+
+/// Where a Play goes. The caller runs the terminal each variant names.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LaunchRoute {
+    /// Not bottle-eligible: the Steam protocol launch (the adoption gate, the `steam://` URL for the
+    /// platform, the watch). A non-numeric appId builds no URL and answers false.
+    Native,
+    /// A bottle monitor for the appId is live (`starting` or `running`): no second dispatch, answer true.
+    BottleMonitorLive { phase: String },
+    /// The bits sit in this bridge bottle: the update gate, then `launchBridgeGame`. A bridge failure
+    /// earlier this session retries the bridge (`retry_after_failure`), never bottled Steam.
+    Bridge {
+        bottle: String,
+        retry_after_failure: bool,
+    },
+    /// The Steam bottle is not provisioned: send [`SETUP_CHANNEL`] with `{ appName }`, answer false.
+    BottleSetupRequired,
+    /// CrossOver passed its pre-flight: `tellBottledSteamToLaunch`, answer whether it was done.
+    BottledSteam,
+    /// The CrossOver pre-flight answered something other than healthy:
+    /// `notifyCrossoverRequired('bottled', preflight)`, the launch-done frame, answer false.
+    CrossoverRequired { preflight: Value },
+}
+
+/// `launch()`'s route, after the caller's auth trigger, stale-verdict clear and platform capture. On the
+/// bottled-Steam path it runs the engine's CrossOver pre-flight; a pre-flight that fails or answers a
+/// kind it does not know is an `Err` (the TS rejected the launch).
+pub fn launch_route(
+    ctx: &LaunchCtx,
+    host: &RouteHost,
+    app_id: &str,
+) -> Result<LaunchRoute, String> {
+    if !bottle_eligible_now(ctx, app_id) {
+        return Ok(LaunchRoute::Native);
+    }
+    if let Some(phase) = host.monitors.phase(app_id) {
+        log::info!("SteamGame: appId {app_id} launch already {phase} — not dispatching another");
+        return Ok(LaunchRoute::BottleMonitorLive { phase });
+    }
+    if let Some(bottle) = find_bridge_install_bottle(&ctx.paths.home, app_id) {
+        let failed = ctx.owner.bridge_failed(app_id);
+        let needs_windows_steam_client =
+            read_bridge_verdict(ctx, app_id).and_then(|v| v.drm) == Some(VerdictDrm::Ceg);
+        if !(failed && needs_windows_steam_client) {
+            if failed {
+                log::info!(
+                    "SteamGame: appId {app_id} bridge failed earlier this session but its bits live in {bottle}; retrying the bridge launch, never bottled Steam"
+                );
+            }
+            return Ok(LaunchRoute::Bridge {
+                bottle,
+                retry_after_failure: failed,
+            });
+        }
+    }
+    if !host.bottle.is_ready(ctx) {
+        log::info!(
+            "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of launching"
+        );
+        return Ok(LaunchRoute::BottleSetupRequired);
+    }
+    let bottle_name = host
+        .steam_bottle
+        .stored_name()
+        .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string());
+    let args = json!({ "bottleName": bottle_name, "hintWineBins": host.bottle.wine_bin_hints() });
+    let preflight = ctx.engine.op(PREFLIGHT_CROSSOVER, args)?;
+    let kind = preflight.get("kind").and_then(Value::as_str);
+    match kind {
+        Some("healthy") => Ok(LaunchRoute::BottledSteam),
+        Some(kind) if preflight.is_object() && PREFLIGHT_KINDS.contains(&kind) => {
+            Ok(LaunchRoute::CrossoverRequired { preflight })
+        }
+        _ => Err("steamlaunch:preflight-malformed".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::*;
+
+    /// `SteamGame.isNative()` as `gameEligibility.ts` decides it (moved from the shell's opt-in read,
+    /// which now calls this one copy).
+    #[test]
+    fn route_is_native_follows_the_bottle_eligibility_verdict() {
+        let mac = |meta: Value| is_native(true, Some(&meta));
+        // Any host but macOS is native, whatever the entry says.
+        assert!(is_native(
+            false,
+            Some(&json!({ "mac_arch": "32", "forcedWindowsViaBottle": true }))
+        ));
+        // No entry, or an entry with nothing confirmed: native.
+        assert!(is_native(true, None));
+        assert!(mac(json!({})));
+        // A never-captured entry's default is_mac_native false is ambiguous on its own (D-11).
+        assert!(mac(json!({ "is_mac_native": false })));
+        assert!(mac(
+            json!({ "platformsCaptured": false, "is_mac_native": false })
+        ));
+        assert!(mac(
+            json!({ "platformsCaptured": true, "is_mac_native": true })
+        ));
+        // Confirmed not native.
+        assert!(!mac(
+            json!({ "platformsCaptured": true, "is_mac_native": false })
+        ));
+        // MAC32-02: a confirmed 32-bit Mac build, whatever its platforms say.
+        assert!(!mac(json!({ "mac_arch": "32", "is_mac_native": true })));
+        assert!(mac(json!({ "mac_arch": "64" })));
+        // D-17: a forced-Windows install committed to the Steam bottle.
+        assert!(!mac(json!({ "forcedWindowsViaBottle": true })));
+        // Strict equality: other types never re-route.
+        assert!(mac(json!({ "forcedWindowsViaBottle": "true" })));
+        assert!(mac(json!({ "mac_arch": 32 })));
+        assert!(mac(
+            json!({ "platformsCaptured": 1, "is_mac_native": false })
+        ));
+    }
+
+    #[test]
+    fn route_scan_coverage_is_arch_scoped() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(is_scan_verdict_now_covered(
+            ScanArch::X86,
+            &names(&["SteamAPI_Init"])
+        ));
+        assert!(is_scan_verdict_now_covered(ScanArch::X86, &[]));
+        assert!(!is_scan_verdict_now_covered(
+            ScanArch::X86,
+            &names(&["SteamAPI_OracleNeverExported"])
+        ));
+    }
+
+    #[test]
+    fn route_verdict_twin_mirrors_zod() {
+        let base = json!({ "steamApi": "x86", "somethingNew": 1 });
+        assert_eq!(
+            parse_bridge_verdict(&base).and_then(|v| v.steam_api),
+            Some(SteamApi::X86),
+            "an unknown member is dropped, not refused"
+        );
+        assert!(parse_bridge_verdict(&json!({ "steamApi": "arm" })).is_none());
+        assert!(parse_bridge_verdict(&json!({ "userRoute": null })).is_none());
+        assert!(parse_bridge_verdict(&json!({ "identityFallback": "true" })).is_none());
+        assert!(parse_bridge_verdict(&json!({
+            "launchTarget": { "executable": "", "installdir": "x" }
+        }))
+        .is_none());
+        assert!(parse_bridge_verdict(&json!([])).is_none());
+    }
+
+    /// Quick 261204-9n7 (merged in 90.2-28): `isPathContainedIn` compares the first segment, so a folder
+    /// named like `..x` is inside; the root itself and a sibling are not.
+    #[test]
+    fn a_folder_that_only_begins_with_two_dots_is_contained() {
+        let root = Path::new("/b/steamapps/common");
+        assert!(is_path_contained_in(
+            root,
+            Path::new("/b/steamapps/common/..x")
+        ));
+        assert!(is_path_contained_in(
+            root,
+            Path::new("/b/steamapps/common/..x/game")
+        ));
+        assert!(!is_path_contained_in(root, root));
+        assert!(!is_path_contained_in(root, Path::new("/b/steamapps/other")));
+    }
+}

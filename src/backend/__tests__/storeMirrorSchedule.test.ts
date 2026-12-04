@@ -37,6 +37,18 @@
  * `steam_update_prompt_ack` and `steam_direct_launch_verdict` move 90 -> 90.2, because none has a bridge reader and their
  * last readers are 90.2 TS (`updateLaunchPrompt.ts` is imported only by `gameLaunch.ts`). `90.2` is a roadmap decimal
  * phase; the table parser reads it with `Number`. 82-STATE-OWNERSHIP.md moved with this file in the same commit.
+ *
+ * Amended 2026-12-03 (Phase 90.1, 90.1-03, D-07): `steam_update_prompt_ack` moves 90.2 -> 90.1, because the 90.1 census
+ * found no TS reader after 90.1: the store's only reader is `updatePromptAck.ts`, imported only by `updateLaunchPrompt.ts`,
+ * and both are deleted in 90.1 when the update-prompt decision and the ack move to Rust (user ruling 2; `gameLaunch.ts`
+ * keeps only the dialog and the queue add, through shims). `steam_pending_adoption` stays 90.2. 82-STATE-OWNERSHIP.md
+ * moved with this file in the same commit.
+ *
+ * Amended 2026-12-04 (Phase 90.2, 90.2-14, ruling 6, D-07): `steam_direct_launch_verdict` moves 90.2 -> 97, because
+ * 90.2 ports only the Mac-native direct-launch arm (90.2-12) and the bridge arm's `computeBridge` moves unchanged to
+ * `bridge/directLaunchBridge.ts` (97, 90.2-16), which reads the verdict. `steam_pending_adoption` stays 90.2 (its
+ * readers are all 90.2 TS) and is listed in `DELETED_IN_PHASE_90_2` for 90.2-25. 82-STATE-OWNERSHIP.md moved with this
+ * file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -103,6 +115,26 @@ const DELETED_IN_PHASE_89: ReadonlySet<string> = new Set([
   'steam_sync'
 ])
 
+/**
+ * Mirrors a Phase 90.1 plan has already deleted, on the same terms as `DELETED_IN_PHASE_86`: the schedule cell is 90.1,
+ * 90.1 is not finished, and `CURRENT_PHASE` stays 85. 90.1-26 (2026-12-04): `steam_update_prompt_ack` (its one reader,
+ * `updatePromptAck.ts`, and that file's one importer, `updateLaunchPrompt.ts`, are deleted; the prompt decision and the
+ * ack are `gamelib-steaminstall`'s), its `storeTable.json` row in `EXTRA_ROWS` for the Rust host.
+ */
+const DELETED_IN_PHASE_90_1: ReadonlySet<string> = new Set([
+  'steam_update_prompt_ack'
+])
+
+/**
+ * Mirrors a Phase 90.2 plan has already deleted, on the same terms as `DELETED_IN_PHASE_90_1` (90.2-14 census, D-07:
+ * every reader was SC4 TS). 90.2-25 (2026-12-05): `steam_pending_adoption` (its readers, `adoptionStatus`,
+ * `adoptionWatch`, `macSteamAdoption`, `playAdoption`, the two route shells and the adoption-state listener, are deleted;
+ * Rust holds the adoption watch list, 90.2-13), its `storeTable.json` row in `EXTRA_ROWS` for the Rust host.
+ */
+const DELETED_IN_PHASE_90_2: ReadonlySet<string> = new Set([
+  'steam_pending_adoption'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -133,9 +165,10 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   steam_metadata: 97,
   steam_sync: 89,
   steam_pending_adoption: 90.2,
-  steam_update_prompt_ack: 90.2,
+  steam_update_prompt_ack: 90.1,
   steam_known_fix_reports: 97,
-  steam_direct_launch_verdict: 90.2,
+  // 90.2-14 (ruling 6): the bridge arm reads it from bridge/directLaunchBridge.ts until the DRM slice.
+  steam_direct_launch_verdict: 97,
   steam_engine_notices: 87,
   gog_api_info: 92,
   gog_achievements: 92,
@@ -182,16 +215,12 @@ const SETTINGS_OWNERSHIP_ROW: Readonly<Record<string, string>> = {
 
 /**
  * TS mirrors no registration in registeredStores.json reaches, named by the class or construction
- * that is the mirror. The two caches are CacheStores built through a helper the registration scan
- * does not see; the settings documents are the config classes.
+ * that is the mirror: the settings documents are the config classes. (The `steam_update_prompt_ack` cache, built
+ * through a helper the registration scan does not see, was the last such cache; 90.1-26 deleted it.)
  */
 const DOCUMENTED_CLASSES: Readonly<
   Record<string, { file: string; code: string }>
 > = {
-  steam_update_prompt_ack: {
-    file: 'src/backend/storeManagers/steam/stores.ts',
-    code: "'steam_update_prompt_ack'"
-  },
   'settings/global': {
     file: 'src/backend/config.ts',
     code: 'abstract class GlobalConfig'
@@ -333,7 +362,9 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_86,
           ...DELETED_IN_PHASE_87,
           ...DELETED_IN_PHASE_88,
-          ...DELETED_IN_PHASE_89
+          ...DELETED_IN_PHASE_89,
+          ...DELETED_IN_PHASE_90_1,
+          ...DELETED_IN_PHASE_90_2
         ])
       )
     ).toEqual([])
@@ -357,6 +388,32 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     for (const store of DELETED_IN_PHASE_89) {
       expect([store, SCHEDULE[store]]).toEqual([store, 89])
       expect([store, registered.has(store)]).toEqual([store, false])
+    }
+  })
+
+  it('every store a Phase 90.1 plan deleted is scheduled for 90.1, has no registration and no documented class', () => {
+    for (const store of DELETED_IN_PHASE_90_1) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 90.1])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+    }
+  })
+
+  it('DELETED_IN_PHASE_90_2 lists every mirror scheduled for 90.2 and no other (D-07, SC4)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 90.2)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_90_2].sort())
+  })
+
+  it('every store a Phase 90.2 plan deleted is scheduled for 90.2, has no registration and no documented class', () => {
+    expect(DELETED_IN_PHASE_90_2.size).toBeGreaterThan(0)
+    for (const store of DELETED_IN_PHASE_90_2) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 90.2])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
   })
 

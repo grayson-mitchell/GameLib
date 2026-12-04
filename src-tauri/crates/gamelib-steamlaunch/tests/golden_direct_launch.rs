@@ -1,0 +1,351 @@
+//! The `direct_launch` golden family (90.2-03) replayed through `gamelib_steamlaunch::direct` and
+//! `gamelib_steamlaunch::macho` (90.2-12).
+//!
+//! Every case runs in a fresh fake HOME (`tests/common`): the `seed.files` are written there, and so is
+//! the oracle's install world (`seed.bridge`): each `binaries` entry from its recorded bytes (`hex`), each
+//! `dirs` entry as an empty folder and `fill` as `count` empty files (`f00000`, ...) in one folder. The
+//! Mach-O probes then read real files through [`Files`](gamelib_steamlaunch::ports::Files). Each step's
+//! `rust` entries (the ACF read, the notice seq) are answered in order, its `spawns` are asserted (argv,
+//! class `game`, no bound) and `emits` and `bus` are compared, and so is its `result`.
+//!
+//! How the oracle's (`steamLaunchDirect.oracle.test.ts`) hand-offs map onto the Rust:
+//!
+//! - **`anon-pics`.** The anonymous client's `get('launch-target')` and `getProductInfo([appId], [], true)`
+//!   are one [`LaunchPics::launch_product_info`] here (steamcm connects on demand). The replay's port
+//!   records both terminals for a read the Rust made, the first alone when the seed has no anonymous
+//!   client (`no-client`), and answers the seeded reply (`no-entry`, `public-only`, `rejects`, an
+//!   `appinfo`).
+//! - **`bridge-verdict`.** A bridge install is answered [`DirectLaunchVerdict::Bridge`]: the replay
+//!   records the hand-off's input as the terminal and plays the TS bridge arm's answer
+//!   (`seed.bridge.bridgeVerdict`), as the router will hand it on (90.2-17).
+//! - **`bridge-launch` / `steam-launch`.** [`DirectLaunchOutcome::Bridge`] and
+//!   [`DirectLaunchOutcome::ViaSteam`] are the router's to act on; the replay plays what the TS did with
+//!   them (`seed.bridge.bridgeLaunch`, the normal Steam launch answering `true`).
+//! - **`run`.** The TS `runner.run` options are the replay's [`DirectGames`] record: `cwd` and `track` as
+//!   the Rust asked for them, and `timeout: {none}` and `resolveOn: 'exit'`, which [`DirectGames::start`]
+//!   always means (no bound, a leader exit). A run is recorded before it is spawned, so a failed spawn
+//!   still holds one, as the TS recorded it.
+//! - **`exit`.** The recorded exit (`{afterMs, result: {code, killedByUs}}`) ends the run the launch
+//!   started, at `afterMs` on the step's clock.
+//! - **`cached`.** The `steam_direct_launch_verdict` record after the step (the recorded `files.created`
+//!   names the same store file).
+
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
+use gamelib_steamlaunch::direct::{
+    self, DirectExit, DirectGames, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, DirectRun,
+    KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit, SteamBottle,
+};
+use gamelib_steamlaunch::ports::{GameSpawn, GameStarted, LaunchCtx, LaunchStoreName, ProcSpawn};
+use gamelib_steamlaunch::stop::STEAM_DIRECT_TRACK_RUNNER;
+use serde_json::{json, Value};
+
+/// The appId every recorded case is about.
+const APP: &str = "900500";
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The oracle's world around the ports, shared by the narrow ports below.
+struct World {
+    scripted: Arc<Scripted>,
+    local_fixes: PathBuf,
+    terminals: Mutex<Vec<Value>>,
+    runs: Mutex<Vec<Value>>,
+    exits: Mutex<Vec<OnDirectExit>>,
+}
+
+impl World {
+    fn terminal(&self, name: &str, args: Value) {
+        locked(&self.terminals).push(json!({ "name": name, "args": args }));
+    }
+}
+
+struct Pics(Arc<World>);
+
+impl LaunchPics for Pics {
+    fn launch_product_info(&self, app_id: u32) -> Result<Option<Value>, String> {
+        let world = &self.0;
+        world.terminal(
+            "anon-pics",
+            json!({ "op": "get", "reason": "launch-target" }),
+        );
+        let pics = world.scripted.bridge().get("pics").cloned();
+        let pics = pics.unwrap_or_else(|| json!("no-entry"));
+        if pics == json!("no-client") {
+            return Ok(None);
+        }
+        world.terminal(
+            "anon-pics",
+            json!({ "op": "getProductInfo", "apps": [app_id], "packages": [], "tokens": true }),
+        );
+        match pics.as_str() {
+            Some("rejects") => Err("oracle: PICS unreachable".to_string()),
+            Some("no-entry") => Ok(Some(json!({ "apps": {} }))),
+            Some("public-only") => Ok(Some(
+                json!({ "apps": { app_id.to_string(): { "appinfo": { "public_only": "1" } } } }),
+            )),
+            _ => Ok(Some(
+                json!({ "apps": { app_id.to_string(): { "appinfo": pics["appinfo"] } } }),
+            )),
+        }
+    }
+}
+
+/// The local known-fix layer the oracle seeded (`<localFixes>/<appId>-steam.json`).
+struct LocalFixes(Arc<World>);
+
+impl KnownFixDrm for LocalFixes {
+    fn drm(&self, app_id: &str) -> Result<Option<Value>, String> {
+        let path = self.0.local_fixes.join(format!("{app_id}-steam.json"));
+        let Ok(text) = fs::read_to_string(path) else {
+            return Ok(None);
+        };
+        let fix: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        Ok(fix.get("drm").cloned())
+    }
+}
+
+/// The oracle stores no `wineCrossoverBottle`: the default bottle.
+struct NoStoredBottle;
+
+impl SteamBottle for NoStoredBottle {
+    fn stored_name(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The tracked run over the scripted [`ProcSpawn::spawn_game`], recording the TS run options.
+struct Games(Arc<World>);
+
+impl DirectGames for Games {
+    fn start(
+        &self,
+        ctx: &LaunchCtx,
+        run: DirectRun,
+        on_exit: OnDirectExit,
+    ) -> Result<GameStarted, String> {
+        let world = &self.0;
+        locked(&world.runs).push(json!({
+            "cwd": run.cwd.to_string_lossy(),
+            "track": { "runner": STEAM_DIRECT_TRACK_RUNNER, "key": run.app_id },
+            "timeout": { "none": true, "reason": "a game session lasts as long as the player keeps it open" },
+            "resolveOn": "exit",
+        }));
+        let game = GameSpawn {
+            argv: run.argv,
+            cwd: Some(run.cwd),
+            env: Vec::new(),
+            capture: ctx
+                .paths
+                .app_folder
+                .join("launches")
+                .join("steam-direct.out"),
+        };
+        let started = world.scripted.spawn_game(game, Box::new(|_| {}))?;
+        locked(&world.exits).push(on_exit);
+        Ok(started)
+    }
+}
+
+/// Writes the oracle's install world into the fake HOME.
+fn materialise(case: &GoldenCase, home: &FakeHome) {
+    let bridge = &case.seed.bridge;
+    let at = |rel: &str| {
+        rel.split('/')
+            .fold(home.path().to_path_buf(), |path, part| path.join(part))
+    };
+    if let Some(binaries) = bridge.get("binaries").and_then(Value::as_object) {
+        for (rel, bin) in binaries {
+            let hex = bin["hex"].as_str().expect("a binary's hex");
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+                .collect();
+            let path = at(rel);
+            fs::create_dir_all(path.parent().expect("a parent")).expect("binary folder");
+            fs::write(&path, bytes).expect("write a binary");
+        }
+    }
+    if let Some(dirs) = bridge.get("dirs").and_then(Value::as_array) {
+        for dir in dirs {
+            fs::create_dir_all(at(dir.as_str().expect("a dir"))).expect("create a dir");
+        }
+    }
+    if let Some(fill) = bridge.get("fill").filter(|f| f.is_object()) {
+        let dir = at(fill["dir"].as_str().expect("fill.dir"));
+        fs::create_dir_all(&dir).expect("fill folder");
+        for i in 0..fill["count"].as_u64().expect("fill.count") {
+            fs::write(dir.join(format!("f{i:05}")), b"").expect("fill file");
+        }
+    }
+}
+
+/// `toView` of a recorded TS verdict.
+fn view_of(verdict: &Value) -> Value {
+    if verdict["applies"] == json!(true) {
+        json!({ "applies": true, "kind": verdict["kind"], "warning": verdict["warning"] })
+    } else {
+        json!({ "applies": false, "reason": verdict["reason"] })
+    }
+}
+
+/// What the TS bridge arm and the router do with a bridge launch hand-off (90.2-17's to wire).
+fn play_bridge_launch(world: &World) -> bool {
+    let bridge = world.scripted.bridge();
+    let verdict = &bridge["bridgeVerdict"];
+    if verdict["applies"] != json!(true) {
+        world.terminal("steam-launch", json!({ "appId": APP }));
+        return true;
+    }
+    world.terminal(
+        "bridge-launch",
+        json!({ "appId": APP, "withoutSteam": { "args": verdict["launch"]["args"] } }),
+    );
+    let launched = bridge["bridgeLaunch"]["launched"] == json!(true);
+    if !launched && bridge["bridgeLaunch"]["needsSteam"] == json!(true) {
+        world.terminal("steam-launch", json!({ "appId": APP }));
+        return true;
+    }
+    launched
+}
+
+fn replay(case: &GoldenCase) -> Vec<String> {
+    let home = FakeHome::for_case(case);
+    materialise(case, &home);
+    let scripted = Scripted::new(case, &home);
+    let ctx = build_ctx(case, &scripted, &home);
+    let world = Arc::new(World {
+        scripted: scripted.clone(),
+        local_fixes: ctx.paths.local_fixes.clone(),
+        terminals: Mutex::new(Vec::new()),
+        runs: Mutex::new(Vec::new()),
+        exits: Mutex::new(Vec::new()),
+    });
+    let host = Arc::new(DirectHost {
+        pics: Arc::new(Pics(world.clone())),
+        known_fix: Arc::new(LocalFixes(world.clone())),
+        steam_bottle: Arc::new(NoStoredBottle),
+        games: Arc::new(Games(world.clone())),
+        notice_seq: Arc::new(NoticeSeq::new()),
+    });
+
+    let mut problems = Vec::new();
+    for (i, step) in case.steps.iter().enumerate() {
+        let at = format!("{} step {i} ({})", case.case, step.op);
+        scripted.begin(step);
+        locked(&world.terminals).clear();
+        locked(&world.runs).clear();
+        let app_id = step.input["appId"].as_str().unwrap_or(APP);
+        let mut result = match step.op.as_str() {
+            "verdict" => {
+                let verdict = match direct::direct_launch_verdict(&ctx, &host, app_id) {
+                    DirectLaunchVerdict::Answered(v) => v.to_json(),
+                    DirectLaunchVerdict::Bridge(handoff) => {
+                        world.terminal("bridge-verdict", handoff.to_json());
+                        scripted.bridge()["bridgeVerdict"].clone()
+                    }
+                };
+                json!({ "verdict": verdict, "view": view_of(&verdict) })
+            }
+            "launch" => {
+                let answer = match direct::launch_without_steam(&ctx, &host, app_id) {
+                    DirectLaunchOutcome::Started => true,
+                    DirectLaunchOutcome::NotStarted => false,
+                    DirectLaunchOutcome::ViaSteam { .. } => {
+                        world.terminal("steam-launch", json!({ "appId": app_id }));
+                        true
+                    }
+                    DirectLaunchOutcome::Bridge(handoff) => {
+                        world.terminal("bridge-verdict", handoff.to_json());
+                        play_bridge_launch(&world)
+                    }
+                };
+                let run = Value::Array(locked(&world.runs).drain(..).collect());
+                json!({ "answer": answer, "run": run })
+            }
+            "exit" => {
+                let exit = &step.input["result"];
+                let on_exit = {
+                    let mut exits = locked(&world.exits);
+                    (!exits.is_empty()).then(|| exits.remove(0))
+                };
+                match on_exit {
+                    Some(on_exit) => on_exit(DirectExit {
+                        code: exit["code"].as_i64().map(|c| c as i32),
+                        killed_by_us: exit["killedByUs"] == json!(true),
+                    }),
+                    None => problems.push(format!("{at}: no started run to end")),
+                }
+                json!({})
+            }
+            other => {
+                problems.push(format!("{at}: unknown op {other}"));
+                continue;
+            }
+        };
+        result["terminals"] = Value::Array(locked(&world.terminals).drain(..).collect());
+        if step.op == "verdict" {
+            result["cached"] = scripted
+                .store(LaunchStoreName::DirectLaunchVerdict)
+                .get(app_id)
+                .cloned()
+                .unwrap_or(Value::Null);
+        }
+        let got = home.normalise(&result);
+        if got != step.result {
+            problems.push(format!(
+                "{at}: result recorded {}, the Rust answered {got}",
+                step.result
+            ));
+        }
+        if let Err(lines) = scripted.finish() {
+            problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
+        }
+    }
+    problems
+}
+
+fn one(case_id: &str) {
+    let (cases, _) = load_family_in(&golden_root(), "direct_launch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == case_id)
+        .unwrap_or_else(|| panic!("no direct_launch case {case_id}"));
+    let problems = replay(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The tracer: an arm64 thin binary that loads only libSystem applies with no warning, and the verdict
+/// is cached under the ACF buildid.
+#[test]
+fn mac_native_arm64_clean_applies_and_is_cached() {
+    one("dl--arm64-clean-applies-and-is-cached");
+}
+
+/// Every recorded case: the verdicts, the cache, the launch and the early-exit report.
+#[test]
+fn every_direct_launch_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family_in(&golden_root(), "direct_launch");
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case) {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
+    report("direct_launch", compared, manifest.floor);
+}

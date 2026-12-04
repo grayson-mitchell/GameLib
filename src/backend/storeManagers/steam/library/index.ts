@@ -8,25 +8,21 @@ import {
 } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import SteamGame from '../games'
+import { SteamRouterGame } from '../router/steamRouter'
+import { findSteamGameInfo } from '../router/memberReads'
 import { steamlibReconcile } from '../mirror/libraryShims'
 import { refreshThroughRust } from '../session/refreshShim'
 import { refreshInstallState, verifyFlippedNative } from './installReconcile'
-import { detectSteamUpdates, type SteamUpdateState } from '../updateDetection'
+import { steaminstallDetectUpdates } from '../session/installShims'
+import { parseUpdateStates } from '../session/installReplies'
+import type { SteamUpdateState } from '../mirror/updateTypes'
 import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
-import type { SteamLaunchWatchRegistry } from '../steamLaunchWatch'
 
 /** The collaborators SteamLibraryManager uses; narrowed by its own plan. */
 export type SteamManagerDeps = ManagerDeps
 
 export default class SteamLibraryManager implements LibraryManager {
   constructor(private readonly deps: SteamManagerDeps) {}
-
-  /**
-   * Per-boot holder of the Steam launch watches (261111-9mj). An instance
-   * field by design, not module state (backend-di-ceilings).
-   */
-  readonly launchWatches: SteamLaunchWatchRegistry = new Map()
 
   /**
    * On startup: the owner serves the persisted library at once (it hydrates the mirror at boot), then one bounded boot
@@ -64,8 +60,9 @@ export default class SteamLibraryManager implements LibraryManager {
     }
   }
 
-  getGame(id: string): SteamGame {
-    return new SteamGame(id, this.deps)
+  /** The thin router over Rust's Steam launch, install and route ops (90.2-24, SC3). */
+  getGame(id: string): SteamRouterGame {
+    return new SteamRouterGame(id, this.deps)
   }
 
   /** A Refresh that did not sync resolves with its reason word in `stderr`; a rejection is a call that did not run. */
@@ -74,19 +71,16 @@ export default class SteamLibraryManager implements LibraryManager {
   }
 
   /**
-   * Returns the GameInfo for a given appName.  Delegates to SteamGame so that
-   * the lazy metadata fetch (artwork, description, genres — LIB-04) is
-   * triggered regardless of whether callers use the library manager or the
-   * per-game entry point. The library is the read-only mirror of Rust's owner (D-01),
-   * hydrated at boot; an app it does not hold is a miss.
+   * Returns the GameInfo for a given appName: the library mirror read `getGame(appName).findGameInfo()` makes, so the
+   * lazy metadata enrichment (artwork, description, genres — LIB-04, in Rust since 90.2) fires whether callers use the
+   * library manager or the per-game entry point. The library is the read-only mirror of Rust's owner (D-01), hydrated
+   * at boot; an app it does not hold is a miss.
    */
   getGameInfo(
     appName: string,
     _forceReload?: boolean
   ): SteamGameInfo | undefined {
-    // Delegate to SteamGame — reads shared library Map and fires lazy fetch
-    // (fetchMetadataIfNeeded) when art_cover is empty (plan 02-03)
-    const fromGame = new SteamGame(appName, this.deps).findGameInfo()
+    const fromGame = findSteamGameInfo(this.deps, appName)
     return fromGame?.app_name ? fromGame : undefined
   }
 
@@ -126,9 +120,17 @@ export default class SteamLibraryManager implements LibraryManager {
    */
   private pendingDetection: Promise<SteamUpdateState[]> | undefined
 
+  /**
+   * One whole-library detection pass, in Rust (`steaminstall_detect_updates`, 90.1-25). A malformed reply is no
+   * states; a rejection propagates to the callers' own catch, which logs it as the TS pass's failure did.
+   */
+  private detectUpdates(): Promise<SteamUpdateState[]> {
+    return steaminstallDetectUpdates(this.deps).then(parseUpdateStates)
+  }
+
   /** Phase 74: stale appIds (bridge and registered) for the badge list; 'unknown' is never listed (D-15). */
   async listUpdateableGames(): Promise<string[]> {
-    const p = detectSteamUpdates(this.deps)
+    const p = this.detectUpdates()
     this.pendingDetection = p
     // Nobody may await it (no auto list follows): never an unhandled rejection.
     p.catch(() => undefined)
@@ -145,7 +147,7 @@ export default class SteamLibraryManager implements LibraryManager {
 
   /** Phase 74 D-02: only bridge games are ever queued without a click; CR-02 drops an already-attempted build. */
   async listAutoUpdateableGames(): Promise<string[]> {
-    const p = this.pendingDetection ?? detectSteamUpdates(this.deps)
+    const p = this.pendingDetection ?? this.detectUpdates()
     this.pendingDetection = undefined
     try {
       const out: string[] = []

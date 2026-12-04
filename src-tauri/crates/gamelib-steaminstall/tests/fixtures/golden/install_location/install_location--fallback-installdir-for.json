@@ -1,0 +1,99 @@
+{
+  "family": "install_location",
+  "case": "install_location--fallback-installdir-for",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "fallbackInstalldirFor",
+      "input": {
+        "appId": "440"
+      },
+      "result": "app_440",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "fallbackInstalldirFor",
+      "input": {
+        "appId": "abc"
+      },
+      "result": "app_abc",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "fallbackInstalldirFor",
+      "input": {
+        "appId": "../x"
+      },
+      "result": "app____x",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "fallbackInstalldirFor",
+      "input": {
+        "appId": ""
+      },
+      "result": "app_unknown",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "fallbackInstalldirFor",
+      "input": {
+        "appId": "a.b/c\\d"
+      },
+      "result": "app_a_b_c_d",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

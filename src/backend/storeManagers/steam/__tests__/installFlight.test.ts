@@ -1,0 +1,311 @@
+/**
+ * installFlight.ts (Phase 90.1, 90.1-22): the TS join over `nativeInstallsInFlight` in front of the Rust install op.
+ *
+ * Over a scripted rustInvoke (no module mocks): two concurrent callers make ONE `steaminstall_install` call and run the
+ * caller's tail ONCE (T-23-12, T-90.1-67); an abort sends `steaminstall_cancel` without awaiting it (T-90.1-66, the
+ * sidecar exit contract); a call with no tail (the bridge's depot leg) runs none; a torn-down run is waited out before
+ * a fresh one (T-23-15); the table and the abort registration are cleaned on every exit (T-23-13).
+ */
+import type { InstallArgs } from 'common/types'
+import { createTestAbortRegistry } from 'backend/testUtils/testAbortRegistry'
+import { createSteamGameSessionState } from '../gameSessionState'
+import {
+  installDepotDownload,
+  installResultForRefusal,
+  type InstallFlightReply
+} from '../installFlight'
+import type { SteamGameHandle } from '../router/steamGameHandle'
+
+const APP_ID = '100'
+const ARGS = { path: '/Steam', platformToInstall: 'Mac' } as InstallArgs
+
+interface Call {
+  channel: string
+  args: unknown[]
+}
+
+/** A rustInvoke whose `steaminstall_install` answers only when the test releases it; every other channel is held. */
+function scriptedRust() {
+  const calls: Call[] = []
+  let releaseInstall: (reply: unknown) => void = () => undefined
+  const installReply = new Promise<unknown>((resolve) => {
+    releaseInstall = resolve
+  })
+  const requestRustInvoke = (
+    channel: string,
+    args: unknown[]
+  ): Promise<unknown> => {
+    calls.push({ channel, args })
+    if (channel === 'steaminstall_install') return installReply
+    // steaminstall_cancel never answers: a caller that awaited it would hang.
+    return new Promise<unknown>(() => undefined)
+  }
+  return {
+    calls,
+    release: (reply: unknown) => releaseInstall(reply),
+    requestRustInvoke
+  }
+}
+
+function gameOver(rust: ReturnType<typeof scriptedRust>) {
+  const deps = {
+    requestRustInvoke: rust.requestRustInvoke,
+    aborts: createTestAbortRegistry(),
+    steamSession: { gameSession: createSteamGameSessionState() }
+  }
+  return { appId: APP_ID, deps } as unknown as SteamGameHandle & {
+    deps: typeof deps
+  }
+}
+
+const of = (calls: Call[], channel: string) =>
+  calls.filter((c) => c.channel === channel)
+
+const HANDOFF_REPLY = {
+  result: { status: 'done' },
+  handoff: {
+    manifestPath: '/Steam/steamapps/appmanifest_100.acf',
+    skippedDepots: ['102']
+  }
+}
+
+describe('installFlight.installDepotDownload', () => {
+  it('two concurrent callers make one steaminstall_install call and run the tail once', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    const tails: InstallFlightReply[] = []
+    const afterRun = (reply: InstallFlightReply): Promise<void> => {
+      tails.push(reply)
+      return Promise.resolve()
+    }
+
+    const first = installDepotDownload(game, ARGS, { os: 'macos', afterRun })
+    const second = installDepotDownload(game, ARGS, { os: 'macos', afterRun })
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(true)
+    rust.release(HANDOFF_REPLY)
+
+    const [a, b] = await Promise.all([first, second])
+    expect(a).toEqual({ status: 'done' })
+    expect(b).toBe(a)
+    expect(of(rust.calls, 'steaminstall_install')).toEqual([
+      {
+        channel: 'steaminstall_install',
+        args: [
+          {
+            appId: APP_ID,
+            os: 'macos',
+            targetSteamappsDirOverride: null,
+            pollerSource: null,
+            installArgs: { ...ARGS }
+          }
+        ]
+      }
+    ])
+    expect(tails).toEqual([
+      {
+        result: { status: 'done' },
+        handoff: {
+          manifestPath: '/Steam/steamapps/appmanifest_100.acf',
+          skippedDepots: ['102']
+        }
+      }
+    ])
+    // T-23-13: the table and the abort registration are gone once the run settles.
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(false)
+    expect(game.deps.aborts.getSignal(APP_ID)).toBeUndefined()
+  })
+
+  it('an abort sends steaminstall_cancel fire-and-forget; the run settles on what Rust answers', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    const run = installDepotDownload(game, ARGS, { os: 'macos' })
+    await Promise.resolve()
+
+    // What SteamGame.stop() does for a native install in flight.
+    game.deps.steamSession.gameSession.nativeInstallsInFlight.markAborted(
+      APP_ID
+    )
+    game.deps.aborts.call(APP_ID)
+
+    expect(of(rust.calls, 'steaminstall_cancel')).toEqual([
+      { channel: 'steaminstall_cancel', args: [{ appId: APP_ID }] }
+    ])
+    // The cancel never answers; the run still settles, so nothing awaited it.
+    rust.release({ result: { status: 'abort' } })
+    await expect(run).resolves.toEqual({ status: 'abort' })
+    expect(
+      game.deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)
+    ).toBe(false)
+  })
+
+  it('the bridge depot leg (no tail) sends its target and poller source and runs no tail', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    const run = installDepotDownload(game, ARGS, {
+      targetSteamappsDirOverride: '/Bottles/b/drive_c/Steam/steamapps',
+      os: 'windows',
+      pollerSource: 'bridge'
+    })
+    rust.release({ result: { status: 'done' } })
+    await expect(run).resolves.toEqual({ status: 'done' })
+    expect(of(rust.calls, 'steaminstall_install')[0]?.args).toEqual([
+      {
+        appId: APP_ID,
+        os: 'windows',
+        targetSteamappsDirOverride: '/Bottles/b/drive_c/Steam/steamapps',
+        pollerSource: 'bridge',
+        installArgs: { ...ARGS }
+      }
+    ])
+    expect(of(rust.calls, 'steaminstall_cancel')).toEqual([])
+  })
+
+  it('the guard is per appId: installs of two apps both run (T-23-12)', async () => {
+    const calls: Call[] = []
+    const requestRustInvoke = (
+      channel: string,
+      args: unknown[]
+    ): Promise<unknown> => {
+      calls.push({ channel, args })
+      return Promise.resolve({ result: { status: 'done' } })
+    }
+    const deps = {
+      requestRustInvoke,
+      aborts: createTestAbortRegistry(),
+      steamSession: { gameSession: createSteamGameSessionState() }
+    }
+    const a = { appId: '100', deps } as unknown as SteamGameHandle
+    const b = { appId: '200', deps } as unknown as SteamGameHandle
+    await Promise.all([
+      installDepotDownload(a, ARGS, { os: 'macos' }),
+      installDepotDownload(b, ARGS, { os: 'macos' })
+    ])
+    expect(
+      of(calls, 'steaminstall_install').map(
+        (c) => (c.args[0] as { appId: string }).appId
+      )
+    ).toEqual(['100', '200'])
+  })
+
+  it('a rejected install call or a throwing tail still releases the table, so a later install runs again (T-23-13)', async () => {
+    let attempt = 0
+    const calls: Call[] = []
+    const requestRustInvoke = (
+      channel: string,
+      args: unknown[]
+    ): Promise<unknown> => {
+      calls.push({ channel, args })
+      attempt += 1
+      return attempt === 1
+        ? Promise.reject(new Error('steaminstall:not-ready'))
+        : Promise.resolve({ result: { status: 'done' } })
+    }
+    const deps = {
+      requestRustInvoke,
+      aborts: createTestAbortRegistry(),
+      steamSession: { gameSession: createSteamGameSessionState() }
+    }
+    const game = { appId: APP_ID, deps } as unknown as SteamGameHandle
+
+    // A rejection is narrowed to the generic install error, not thrown.
+    const first = await installDepotDownload(game, ARGS, { os: 'macos' })
+    expect(first.status).toBe('error')
+    expect(deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)).toBe(
+      false
+    )
+    await expect(
+      installDepotDownload(game, ARGS, {
+        os: 'macos',
+        afterRun: () => Promise.reject(new Error('tail failed'))
+      })
+    ).rejects.toThrow('tail failed')
+    expect(deps.steamSession.gameSession.isNativeInstallInFlight(APP_ID)).toBe(
+      false
+    )
+    expect(deps.aborts.getSignal(APP_ID)).toBeUndefined()
+    expect(of(calls, 'steaminstall_install')).toHaveLength(2)
+  })
+
+  it('an already-aborted signal starts nothing', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      installDepotDownload(game, ARGS, {
+        os: 'windows',
+        signal: controller.signal
+      })
+    ).resolves.toEqual({ status: 'abort' })
+    expect(rust.calls).toEqual([])
+  })
+
+  it('a torn-down run is waited out before a fresh run starts (T-23-15)', async () => {
+    const calls: Call[] = []
+    const releases: Array<(reply: unknown) => void> = []
+    const requestRustInvoke = (
+      channel: string,
+      args: unknown[]
+    ): Promise<unknown> => {
+      calls.push({ channel, args })
+      if (channel !== 'steaminstall_install') {
+        return new Promise<unknown>(() => undefined)
+      }
+      return new Promise<unknown>((resolve) => releases.push(resolve))
+    }
+    const deps = {
+      requestRustInvoke,
+      aborts: createTestAbortRegistry(),
+      steamSession: { gameSession: createSteamGameSessionState() }
+    }
+    const game = { appId: APP_ID, deps } as unknown as SteamGameHandle
+
+    const first = installDepotDownload(game, ARGS, { os: 'macos' })
+    deps.steamSession.gameSession.nativeInstallsInFlight.markAborted(APP_ID)
+    deps.aborts.call(APP_ID)
+    const second = installDepotDownload(game, ARGS, { os: 'macos' })
+    await Promise.resolve()
+    // The second caller does not join the tearing-down run, and does not start until it ends.
+    expect(of(calls, 'steaminstall_install')).toHaveLength(1)
+
+    releases[0]?.({ result: { status: 'abort' } })
+    await expect(first).resolves.toEqual({ status: 'abort' })
+    for (let i = 0; i < 5 && releases.length < 2; i++) await Promise.resolve()
+    expect(of(calls, 'steaminstall_install')).toHaveLength(2)
+    releases[1]?.({ result: { status: 'done' } })
+    await expect(second).resolves.toEqual({ status: 'done' })
+  })
+
+  it('a malformed reply fails closed to the generic install error and hands the tail no handoff', async () => {
+    const rust = scriptedRust()
+    const game = gameOver(rust)
+    const tails: InstallFlightReply[] = []
+    const run = installDepotDownload(game, ARGS, {
+      os: 'macos',
+      afterRun: (reply) => {
+        tails.push(reply)
+        return Promise.resolve()
+      }
+    })
+    rust.release({ result: { status: 'maybe' } })
+    const result = await run
+    expect(result.status).toBe('error')
+    expect(result.errorAction).toBe('retry')
+    expect(tails).toHaveLength(1)
+    expect(tails[0]?.handoff).toBeUndefined()
+  })
+})
+
+describe('installFlight.installResultForRefusal', () => {
+  it('maps a refused lease to the not-signed-in install error', () => {
+    const game = { appId: APP_ID } as unknown as SteamGameHandle
+    const result = installResultForRefusal(game, 'not-signed-in')
+    expect(result.status).toBe('error')
+    expect(typeof result.error).toBe('string')
+    expect(result.error).not.toBe('')
+  })
+})

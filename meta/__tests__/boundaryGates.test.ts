@@ -212,20 +212,6 @@ describe('dependency-cruiser boundary rules (seeded violations)', () => {
     )
   })
 
-  test('no-depot-parent-back-edge fires on depot/a.ts -> ../depot', () => {
-    withSeededRoot(
-      {
-        [`${SM}/steam/depot.ts`]: `export const x = 1\n`,
-        [`${SM}/steam/depot/a.ts`]: `import '../depot'\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('no-depot-parent-back-edge')
-      }
-    )
-  })
-
   test('no-library-index-back-edge fires on library/a.ts -> ./index', () => {
     withSeededRoot(
       {

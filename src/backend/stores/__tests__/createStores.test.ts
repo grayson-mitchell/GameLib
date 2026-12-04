@@ -149,20 +149,14 @@ describe('createStores', () => {
   // 87-56c: the `steam_engine_notices` cache lost its TS registration (the engine state is Rust's); its file name
   // stays on disk and its `storeTable.json` row stays for the Rust host, so no cache of that name is built here.
   const fixtureCaches = fixture.filter((entry) => entry.registeredAs === null)
-  // Phase 74 (D-06) added the pre-launch update prompt's "don't ask again" acknowledgements.
-  const UPDATE_PROMPT_ACK_CACHE = 'steam_update_prompt_ack'
+  // 90.1-26: the Phase 74 (D-06) `steam_update_prompt_ack` cache, the one cache built outside the fixture, lost its TS
+  // registration with updatePromptAck.ts (the prompt and the ack are Rust's); its `storeTable.json` row stays.
 
   it('builds exactly the fixture cache stores, each declared with the fixture kind', () => {
     const built = builtCacheStores()
     expect([...built.keys()].sort()).toEqual(
-      [
-        ...new Set(fixtureCaches.map((entry) => entry.options.name)),
-        UPDATE_PROMPT_ACK_CACHE
-      ].sort()
+      [...new Set(fixtureCaches.map((entry) => entry.options.name))].sort()
     )
-    expect(
-      kindOf(defined(built.get(UPDATE_PROMPT_ACK_CACHE), 'update prompt ack'))
-    ).toBe('user-state')
     for (const entry of fixtureCaches) {
       const name = defined(entry.options.name, 'fixture cache name')
       expect(kindOf(defined(built.get(name), name))).toBe(
@@ -174,6 +168,11 @@ describe('createStores', () => {
   it('builds no steam_engine_notices cache: the engine state and its notices are Rust-owned (87-56c)', () => {
     const built = builtCacheStores()
     expect(built.has('steam_engine_notices')).toBe(false)
+  })
+
+  it('builds no steam_update_prompt_ack cache: the update prompt and its ack are Rust-owned (90.1-26)', () => {
+    const built = builtCacheStores()
+    expect(built.has('steam_update_prompt_ack')).toBe(false)
   })
 
   it('builds no umu, wikigameinfo or crossover_index cache: the wiki and CrossOver slices are Rust-owned (86-24)', () => {

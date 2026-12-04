@@ -31,34 +31,29 @@ const bootstrapSource = (): string =>
   readFileSync(join(__dirname, '../bootstrap.ts'), 'utf-8')
 
 describe('boot steamcm wiring (90-17)', () => {
+  // 90.2-25: steam-adoption-resume went too; Rust's steamlaunch boot pass migrates the restart holds and re-watches
+  // every pending-adoption record (`gamelib-steamlaunch` `ops::boot`, `adoption::boot_migrate`/`boot_rewatch`).
   it.each([
     'steam-token-store',
     'steamcm-configure',
     'mac-steam-online-restore',
-    'orphaned-token-cleanup'
+    'orphaned-token-cleanup',
+    'steam-adoption-resume'
   ])('the %s step is gone', (name) => {
     expect(stepNames()).not.toContain(name)
     expect(bootstrapSource()).not.toContain(`name: '${name}'`)
   })
 
-  it('keeps the Steam steps that stayed: session state, anonymous source, user shim, adoption resume', () => {
+  it('keeps the Steam steps that stayed: session state, anonymous source, user shim', () => {
     const names = stepNames()
     for (const name of [
       'steam-session-state',
       'steam-anonymous-client',
       'steam-user',
-      'steam-adoption-resume',
       'secret-stores'
     ]) {
       expect(names).toContain(name)
     }
-  })
-
-  it('orders steam-adoption-resume directly after steam-library-mirror, after rpc-server (Phase 81 D-07)', () => {
-    const names = stepNames()
-    const at = (n: string) => names.indexOf(n)
-    expect(at('steam-adoption-resume')).toBe(at('steam-library-mirror') + 1)
-    expect(at('steam-adoption-resume')).toBeGreaterThan(at('rpc-server'))
   })
 
   it('the source has no configure gate, configure or wrap-restore channel and no token store slot', () => {

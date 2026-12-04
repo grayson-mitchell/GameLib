@@ -1,0 +1,115 @@
+{
+  "family": "launch",
+  "case": "launch--without-steam-setting-direct",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "gameSettings": {
+        "launchWithoutSteam": true
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900200": {
+        "app_name": "900200",
+        "art_cover": "https://oracle.invalid/900200/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 900200",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
+    "metadata": {
+      "900200": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "bottleReady": true,
+      "updateState": null
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "900200",
+        "handOffs": {}
+      },
+      "result": {
+        "answer": true,
+        "terminals": [
+          {
+            "name": "direct-launch",
+            "args": {
+              "appId": "900200"
+            }
+          }
+        ],
+        "dialogs": []
+      },
+      "rust": [
+        {
+          "channel": "launch_flight_begin",
+          "args": [
+            {
+              "runner": "steam",
+              "appName": "900200"
+            }
+          ],
+          "reply": {
+            "lead": "00000000000000000000000000000001"
+          }
+        },
+        {
+          "channel": "info_recent_add",
+          "args": [
+            {
+              "appName": "900200",
+              "title": "Oracle Game 900200",
+              "runner": "steam"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "launch_flight_end",
+          "args": [
+            {
+              "flightId": "00000000000000000000000000000001",
+              "result": true
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -68,7 +68,8 @@ const hostSlices = {
     has: () => false,
     call: (id: string) => callAbortController(id)
   },
-  config: {} as never,
+  // 90.1-25: the cancelled-install delete reads the protected roots from settings.
+  config: { getSettings: () => ({}) } as never,
   dialogs: {} as never,
   appState: {} as never,
   notifications: {} as never,
@@ -166,16 +167,6 @@ jest.mock('backend/storeManagers/gog/redist', () => ({
 
 jest.mock('backend/storeManagers/steam/gameRequirements', () => ({
   getSteamInstallSize: jest.fn().mockResolvedValue('20 GB')
-}))
-
-jest.mock('backend/storeManagers/steam/cancelDelete', () => ({
-  deleteCancelledSteamInstall: jest.fn(() =>
-    Promise.resolve({ status: 'deleted' })
-  )
-}))
-
-jest.mock('backend/storeManagers/steam/queueHeadRevalidation', () => ({
-  steamQueueHeadAlreadyInstalled: jest.fn().mockResolvedValue(false)
 }))
 
 jest.mock('fs', () => ({
@@ -825,41 +816,94 @@ describe('downloadqueue.ts — quick 261121-97s: a Steam-client hand-off is "han
   })
 })
 
+// 90.1-25 (D-23): the Steam checks the queue makes are `steaminstall_*` channels; the specs script what each answers
+// and read what the queue sent, never what the Rust op does inside (its goldens pin that).
+function rustCalls(channel: string): unknown[] {
+  return jest
+    .mocked(hostSlices.requestRustInvoke)
+    .mock.calls.filter(([name]) => name === channel)
+    .map(([, args]) => (args as unknown[])[0])
+}
+
+function scriptRust(answers: Record<string, (args: unknown) => unknown>) {
+  jest
+    .mocked(hostSlices.requestRustInvoke)
+    .mockImplementation((channel: string, args: unknown[]) => {
+      const answer = answers[channel]
+      return answer
+        ? Promise.resolve().then(() => answer(args[0]))
+        : Promise.resolve(undefined)
+    })
+}
+
+const flush = async () => new Promise((resolve) => setImmediate(resolve))
+
 describe('downloadqueue.ts — quick-261027-cux: Steam Delete Files routing', () => {
   beforeEach(() => {
     jest.resetModules()
     jest.clearAllMocks()
     for (const key of Object.keys(__store)) delete __store[key]
+    scriptRust({
+      steaminstall_delete_cancelled: () => ({ status: 'deleted' })
+    })
   })
 
-  it('steam head with removeDownloaded calls deleteCancelledSteamInstall once and never removeFolder', async () => {
+  it('steam head with removeDownloaded sends steaminstall_delete_cancelled once and never removeFolder', async () => {
     __store.queue = [makeQueueElement('1091500')]
     __store.finished = []
-    const { deleteCancelledSteamInstall } =
-      await import('backend/storeManagers/steam/cancelDelete')
     const { removeFolder } = await import('../../utils')
     const { cancelCurrentDownload } = await makeQueue()
 
     cancelCurrentDownload({ removeDownloaded: true })
+    await flush()
 
-    expect(deleteCancelledSteamInstall).toHaveBeenCalledTimes(1)
-    expect(deleteCancelledSteamInstall).toHaveBeenCalledWith(
-      expect.anything(),
-      '1091500'
-    )
+    const sent = rustCalls('steaminstall_delete_cancelled')
+    expect(sent).toHaveLength(1)
+    // The removal inputs only the TS holds: a library map that cannot be listed is `null` (the safety check refuses
+    // it), and the protected roots from settings and app paths.
+    expect(sent[0]).toEqual({
+      appId: '1091500',
+      knownInstalls: null,
+      protectedRoots: []
+    })
     expect(removeFolder).not.toHaveBeenCalled()
   })
 
-  it('steam head without removeDownloaded never calls deleteCancelledSteamInstall', async () => {
+  it('steam head without removeDownloaded never sends steaminstall_delete_cancelled', async () => {
     __store.queue = [makeQueueElement('1091500')]
     __store.finished = []
-    const { deleteCancelledSteamInstall } =
-      await import('backend/storeManagers/steam/cancelDelete')
     const { cancelCurrentDownload } = await makeQueue()
 
     cancelCurrentDownload({ removeDownloaded: false })
+    await flush()
 
-    expect(deleteCancelledSteamInstall).not.toHaveBeenCalled()
+    expect(rustCalls('steaminstall_delete_cancelled')).toHaveLength(0)
+  })
+
+  it('T-90.1-74: a rejected delete is a refusal: logged, nothing removed, nothing thrown', async () => {
+    __store.queue = [makeQueueElement('1091500')]
+    __store.finished = []
+    scriptRust({
+      steaminstall_delete_cancelled: () => {
+        throw new Error('steaminstall:not-ready')
+      }
+    })
+    const { removeFolder } = await import('../../utils')
+    const { logWarning } = await import('backend/logger')
+    const { cancelCurrentDownload } = await makeQueue()
+
+    cancelCurrentDownload({ removeDownloaded: true })
+    await flush()
+
+    expect(rustCalls('steaminstall_delete_cancelled')).toHaveLength(1)
+    expect(removeFolder).not.toHaveBeenCalled()
+    expect(logWarning).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        'SteamCancelDelete: no reply for appId',
+        '1091500'
+      ]),
+      'DownloadManager'
+    )
   })
 
   it('non-steam head with removeDownloaded keeps the folder_name/removeFolder path', async () => {
@@ -868,20 +912,19 @@ describe('downloadqueue.ts — quick-261027-cux: Steam Delete Files routing', ()
     __store.queue = [gogElement]
     __store.finished = []
     gameGetGameInfoMock.mockReturnValue({ folder_name: 'GogFolder' })
-    const { deleteCancelledSteamInstall } =
-      await import('backend/storeManagers/steam/cancelDelete')
     const { removeFolder } = await import('../../utils')
     jest.mocked(removeFolder).mockResolvedValue(undefined)
     const { cancelCurrentDownload } = await makeQueue()
 
     cancelCurrentDownload({ removeDownloaded: true })
+    await flush()
 
     expect(removeFolder).toHaveBeenCalledWith(
       expect.anything(),
       '/mock/install/path',
       'GogFolder'
     )
-    expect(deleteCancelledSteamInstall).not.toHaveBeenCalled()
+    expect(rustCalls('steaminstall_delete_cancelled')).toHaveLength(0)
   })
 })
 
@@ -901,15 +944,15 @@ describe('downloadqueue.ts — todo 2026-11-09: stale already-installed Steam he
     )
   })
 
-  async function load(stale: string[]) {
+  async function load(
+    stale: string[],
+    answer: (appId: string) => unknown = (appId) => stale.includes(appId)
+  ) {
     const { installQueueElement, updateQueueElement } = await import('../utils')
-    const { steamQueueHeadAlreadyInstalled } =
-      await import('backend/storeManagers/steam/queueHeadRevalidation')
-    jest
-      .mocked(steamQueueHeadAlreadyInstalled)
-      .mockImplementation((_deps, appId) =>
-        Promise.resolve(stale.includes(appId))
-      )
+    scriptRust({
+      steaminstall_queue_head_installed: (args) =>
+        answer((args as { appId: string }).appId)
+    })
     jest
       .mocked(installQueueElement)
       .mockResolvedValue({ status: 'done', deferredToSetup: false } as never)
@@ -920,7 +963,6 @@ describe('downloadqueue.ts — todo 2026-11-09: stale already-installed Steam he
     return {
       installQueueElement,
       updateQueueElement,
-      steamQueueHeadAlreadyInstalled,
       ...queue
     }
   }
@@ -943,6 +985,11 @@ describe('downloadqueue.ts — todo 2026-11-09: stale already-installed Steam he
     expect(finished).not.toContain('108600')
     expect(finished).toContain('DREDGE')
     expect(__store.queue).toEqual([])
+    // The head's facts go to Rust whole, as the TS check took them.
+    expect(rustCalls('steaminstall_queue_head_installed')[0]).toEqual({
+      appId: '108600',
+      params: makeQueueElement('108600').params
+    })
   })
 
   it('drops a lone stale head at startup instead of surfacing it as resumable', async () => {
@@ -968,6 +1015,25 @@ describe('downloadqueue.ts — todo 2026-11-09: stale already-installed Steam he
     expect(installQueueElement).toHaveBeenCalledTimes(1)
   })
 
+  it('T-90.1-74: a rejected or malformed queue-head reply keeps the head (starts it)', async () => {
+    for (const answer of [
+      () => {
+        throw new Error('steaminstall:not-ready')
+      },
+      () => 'true',
+      () => ({ installed: true })
+    ]) {
+      __store.queue = [makeQueueElement('108600')]
+      __store.finished = []
+      const { initQueue, installQueueElement } = await load([], answer)
+
+      await initQueue()
+
+      expect(installQueueElement).toHaveBeenCalledTimes(1)
+      jest.mocked(installQueueElement).mockClear()
+    }
+  })
+
   it('update elements and non-Steam runners never call the helper', async () => {
     const update = makeQueueElement('108600')
     update.type = 'update'
@@ -975,11 +1041,11 @@ describe('downloadqueue.ts — todo 2026-11-09: stale already-installed Steam he
     gog.params.runner = 'gog'
     __store.queue = [update, gog]
     __store.finished = []
-    const { initQueue, steamQueueHeadAlreadyInstalled } = await load(['108600'])
+    const { initQueue } = await load(['108600'])
 
     await initQueue()
 
-    expect(steamQueueHeadAlreadyInstalled).not.toHaveBeenCalled()
+    expect(rustCalls('steaminstall_queue_head_installed')).toHaveLength(0)
   })
 })
 

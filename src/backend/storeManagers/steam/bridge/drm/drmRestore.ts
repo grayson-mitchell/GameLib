@@ -21,10 +21,13 @@ import {
   resolveWalkRoot
 } from '../bridgeScan'
 import { isGameLibShimBytes, probeOriginalBackup } from '../shimOriginals'
-import { restoreBridgeSteamApiOriginals } from '../originalRestore'
+import {
+  restoreBridgeSteamApiOriginals,
+  type RestoreConfig
+} from '../originalRestore'
 import { BRIDGE_CONFIG_FILENAME } from '../bridgeConfig'
 import { isPhase52ForwarderBytes } from './drmRegistry'
-import type { DownloadSteamDepotsOpts } from '../../depot/planModel'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { StageDrmBottleDeps } from './stageDrmTypes'
 
 const ORIGINAL_SUFFIX = '.gamelib-orig'
@@ -62,9 +65,10 @@ export function readHeadCapped(path: string, maxBytes: number): Buffer | null {
 }
 
 export type WalkCtx = {
-  installRuntime: DownloadSteamDepotsOpts['installRuntime']
-  steamUser: DownloadSteamDepotsOpts['steamUser']
-  config: DownloadSteamDepotsOpts['config']
+  /** The rustInvoke transport the original restore's select-files shim sends on (90.1-23). */
+  rust: RustInvokeDeps
+  /** The setting the select-files plan reads, typed by the select-files shim's args (90.1-23). */
+  config: RestoreConfig
   appId: string
   bottleDir: string
   exePath: string
@@ -114,8 +118,7 @@ export async function restoreDrmOriginals(
     let states = shims.map((d) => probeOriginalBackup(ctx.bottleDir, d.path))
     if (states.includes('no-backup')) {
       await (ctx.deps.restoreOriginals ?? restoreBridgeSteamApiOriginals)({
-        installRuntime: ctx.installRuntime,
-        steamUser: ctx.steamUser,
+        rust: ctx.rust,
         config: ctx.config,
         appId: ctx.appId,
         bottleDir: ctx.bottleDir,

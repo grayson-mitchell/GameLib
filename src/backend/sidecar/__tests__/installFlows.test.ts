@@ -20,7 +20,7 @@
  * production conf-backed store runs.
  *
  * Mocked only at the DEEPEST boundary this plan's own module docstring names:
- *   - `storeManagers/steam/games` (the `SteamGame` class) — a factory mock
+ *   - `storeManagers/steam/router/steamRouter` (the `SteamRouterGame` class, 90.2-24) — a factory mock
  *     whose `install`/`update`/`uninstall`/`getGameInfo` are plain jest.fn()s
  *     exposed on the mocked constructor's own `__mocks` property (avoids the
  *     babel-jest-hoist "mock"-prefix TDZ hazard of referencing outer consts
@@ -149,37 +149,9 @@ jest.mock('backend/config', () => {
   return { createGlobalConfig }
 })
 
-// ── installFormIpc — quick 261030-o77: the toggle-OFF listSteamLibraryTargets
-// path asks the backend-authoritative bottle-eligibility verdict. Only that one
-// export is controllable; everything else stays real. ────────────────────────
-jest.mock('../../storeManagers/steam/installFormIpc', () => ({
-  ...jest.requireActual('../../storeManagers/steam/installFormIpc'),
-  getSteamBottleEligibilityVerdict: jest.fn()
-}))
-
-// ── quick 261105-upw: the InstallApp-route discriminator reads the backend-only
-// setting through this one function; controllable here regardless of host isMac.
-jest.mock('../../storeManagers/steam/experimentalInstallAppSetting', () => ({
-  isSteamExperimentalInstallAppEnabled: jest.fn()
-}))
-
-// ── quick 261106-s3n: getSteamDeleteRoute reads bridge-bottle presence and the
-// install root through these two seams; both controllable. ───────────────────
-jest.mock('../../storeManagers/steam/bottle', () => ({
-  __esModule: true,
-  ...jest.requireActual('../../storeManagers/steam/bottle')
-}))
-jest.mock('../../storeManagers/steam/bridgeBottle', () => ({
-  createDrmBridgeRunners: jest.requireActual(
-    '../../storeManagers/steam/bridgeBottle'
-  ).createDrmBridgeRunners,
-  findBridgeInstallBottle: jest.fn()
-}))
-jest.mock('../../storeManagers/steam/library/installRoot', () => ({
-  __esModule: true,
-  ...jest.requireActual('../../storeManagers/steam/library/installRoot'),
-  resolveInstallRoot: jest.fn()
-}))
+// 90.2-22: listSteamLibraryTargets, getSteamInstallAppTargets and getSteamDeleteRoute went native (the Rust
+// `steamlaunch` slice), so the eligibility-verdict, InstallApp-setting, bridge-bottle and install-root seams they
+// read are no longer mocked here; their cases moved to `steamlaunch_dispatch.rs`'s handler tests.
 
 // ── SteamGame — the deepest boundary this plan's install/uninstall/updateGame
 // channels touch. Mocked so a real `install` invoke never reaches the real
@@ -189,7 +161,8 @@ jest.mock('../../storeManagers/steam/library/installRoot', () => ({
 // Plan 34.6-06 (REQ-34.6-04): moveInstall/importGame/getSettings added to the
 // same __mocks factory shape — the deepest boundary these two new channels
 // touch, mirroring install/update/uninstall/getGameInfo exactly.
-jest.mock('../../storeManagers/steam/games', () => {
+// 90.2-24: `LibraryManager.getGame` answers the Steam router (`SteamRouterGame`), so the router is the boundary mocked.
+jest.mock('../../storeManagers/steam/router/steamRouter', () => {
   const install = jest.fn()
   const update = jest.fn()
   const uninstall = jest.fn()
@@ -215,7 +188,7 @@ jest.mock('../../storeManagers/steam/games', () => {
     importGame,
     getSettings
   }
-  return { __esModule: true, default: ctor }
+  return { __esModule: true, SteamRouterGame: ctor }
 })
 
 // ── backend/dialog/dialog mock narrow override, real module (mirrors
@@ -243,10 +216,6 @@ jest.mock('../../dialog/dialog', () => ({
 }))
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import {
-  steamLibraryTestHandle,
-  type SteamLibraryTestHandle
-} from 'backend/testUtils/steamLibrarySeed'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -266,14 +235,9 @@ let i18next: typeof import('i18next').default
 let getSteamLibraries: typeof import('backend/utils').getSteamLibraries
 let writeConfig: typeof import('backend/utils').writeConfig
 let createGlobalConfig: typeof import('backend/config').createGlobalConfig
-let getSteamBottleEligibilityVerdict: typeof import('../../storeManagers/steam/installFormIpc').getSteamBottleEligibilityVerdict
-let isSteamExperimentalInstallAppEnabled: typeof import('../../storeManagers/steam/experimentalInstallAppSetting').isSteamExperimentalInstallAppEnabled
-let findBridgeInstallBottle: typeof import('../../storeManagers/steam/bridgeBottle').findBridgeInstallBottle
-let resolveInstallRoot: typeof import('../../storeManagers/steam/library/installRoot').resolveInstallRoot
 // One boot-owned Steam session cluster per case (D-05, D-66.3-13); the boot is handed it as a prebuilt service.
 let steamSession: import('backend/services/types').SteamSessionServices
-let steamLibraryMap: SteamLibraryTestHandle
-let SteamGame: typeof import('../../storeManagers/steam/games').default
+let SteamGame: typeof import('../../storeManagers/steam/router/steamRouter').SteamRouterGame
 let showDialogBoxModalAuto: typeof import('../../dialog/dialog').showDialogBoxModalAuto
 let notify: typeof import('../../dialog/dialog').notify
 let loggerModule: typeof import('../../logger')
@@ -290,23 +254,11 @@ function freshRegistry(): void {
   i18next = require('i18next').default ?? require('i18next')
   ;({ getSteamLibraries, writeConfig } = require('backend/utils'))
   ;({ createGlobalConfig } = require('backend/config'))
-  ;({
-    getSteamBottleEligibilityVerdict
-  } = require('../../storeManagers/steam/installFormIpc'))
-  ;({
-    isSteamExperimentalInstallAppEnabled
-  } = require('../../storeManagers/steam/experimentalInstallAppSetting'))
-  ;({
-    findBridgeInstallBottle
-  } = require('../../storeManagers/steam/bridgeBottle'))
-  ;({
-    resolveInstallRoot
-  } = require('../../storeManagers/steam/library/installRoot'))
   steamSession = (
     require('backend/testUtils/testSteamSession') as typeof import('backend/testUtils/testSteamSession')
   ).createTestSteamSession()
-  steamLibraryMap = steamLibraryTestHandle(steamSession.libraryState)
-  SteamGame = require('../../storeManagers/steam/games').default
+  SteamGame =
+    require('../../storeManagers/steam/router/steamRouter').SteamRouterGame
   ;({ showDialogBoxModalAuto, notify } = require('../../dialog/dialog'))
   loggerModule = require('../../logger')
   /* eslint-enable @typescript-eslint/no-require-imports */
@@ -317,8 +269,20 @@ function freshRegistry(): void {
   steamGameMocks = (SteamGame as unknown as MockedSteamGame).__mocks
 }
 
+/**
+ * The Steam manager's update listing is a Rust detection pass (`steaminstall_detect_updates`), answered with no
+ * states. 90.2-22: the library-targets channels went native, so no case here asks `steaminstall_library_targets`;
+ * it is still answered (with none) so a stray ask resolves rather than hangs.
+ */
 const boot = () =>
-  bootFresh({ reuseRegistry: true, services: { steamSession } })
+  bootFresh({
+    reuseRegistry: true,
+    services: { steamSession },
+    rustAnswers: {
+      steaminstall_library_targets: () => [],
+      steaminstall_detect_updates: () => []
+    }
+  })
 
 // Plan 34.6-19 (REQ-34.6-05): the fork's own installFlows catalog strings,
 // read from the REAL public/locales/en/gamelib.json (four levels up from
@@ -413,343 +377,27 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     })
   })
 
-  // Test 1: listSteamLibraryTargets resolves an array (not the unported
-  // marker), and mirrors Electron's own isSteamNativeInstallEnabled() gate —
-  // [] with the opt-in OFF.
-  it('Test 1: listSteamLibraryTargets resolves [] with the native-install opt-in OFF (mirrors Electron gate)', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'targets-off-1', 'listSteamLibraryTargets', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'targets-off-1')
-    expect(response).toMatchObject({
-      id: 'targets-off-1',
-      ok: true,
-      result: []
-    })
-  })
-
-  it('Test 1b: listSteamLibraryTargets resolves the real registered-library array with the opt-in ON', async () => {
-    mockSettings({ enableSteamNativeInstall: true, autoUpdateGames: false })
-    jest.mocked(getSteamLibraries).mockResolvedValue(['/fake/steam/library'])
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'targets-on-1', 'listSteamLibraryTargets', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'targets-on-1') as
-      | { ok: boolean; result: Array<{ path: string; isPrimary: boolean }> }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toEqual([
-      {
-        path: '/fake/steam/library',
-        steamappsDir: '/fake/steam/library/steamapps',
-        isPrimary: true
-      }
-    ])
-  })
-
-  describe('quick 261030-o77: listSteamLibraryTargets with the toggle OFF', () => {
-    const invokeTargets = async (args: unknown[]) => {
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/fake/steam/library'])
+  // 90.2-22: Test 1 / 1b, 90.1-25 and the quick 261030-o77, 261106-s3n and 261105-upw cases moved to the Rust handler
+  // tests in `steamlaunch_dispatch.rs` with their channels (the `steamlaunch` slice); the sidecar registers none of
+  // them now.
+  it.each([
+    'listSteamLibraryTargets',
+    'getSteamInstallAppTargets',
+    'getSteamDeleteRoute'
+  ])(
+    '90.2-22: %s driven as an invoke is an unported channel, never a handler',
+    async (channel) => {
       const { input, frames } = boot()
-      writeInvoke(input, 'targets-o77', 'listSteamLibraryTargets', args)
+      writeInvoke(input, 'native-only-1', channel, ['570'])
       await flush()
-      return (
-        frames.find((frame) => frame.id === 'targets-o77') as
-          | { ok: boolean; result: unknown[] }
-          | undefined
-      )?.result
-    }
 
-    beforeEach(() => {
-      mockSettings({ enableSteamNativeInstall: false, autoUpdateGames: false })
-      jest.mocked(getSteamBottleEligibilityVerdict).mockReset()
-    })
-
-    it('a bottle-eligible appName gets the library targets', async () => {
-      jest
-        .mocked(getSteamBottleEligibilityVerdict)
-        .mockResolvedValue({ eligible: true } as never)
-      const result = await invokeTargets(['570'])
-      expect(getSteamBottleEligibilityVerdict).toHaveBeenCalledWith(
-        expect.anything(),
-        '570'
-      )
-      expect(result).toEqual([
-        {
-          path: '/fake/steam/library',
-          steamappsDir: '/fake/steam/library/steamapps',
-          isPrimary: true
-        }
-      ])
-    })
-
-    it('a mac-native (not bottle-eligible) appName gets []', async () => {
-      jest
-        .mocked(getSteamBottleEligibilityVerdict)
-        .mockResolvedValue({ eligible: false } as never)
-      expect(await invokeTargets(['570'])).toEqual([])
-    })
-
-    it('no appName gets [] without asking the verdict', async () => {
-      expect(await invokeTargets([])).toEqual([])
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-
-    it.each([[''], ['12; rm -rf /'], ['abc'], [null]])(
-      'a malformed appName (%p) gets [] without asking the verdict',
-      async (bad) => {
-        expect(await invokeTargets([bad])).toEqual([])
-        expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-      }
-    )
-
-    // Phase 67: a non-string appName never reaches the handler; the sidecar's schema check
-    // answers with an error frame (no result) before the verdict is consulted.
-    it('a non-string appName (123) is rejected at the IPC boundary', async () => {
-      expect(await invokeTargets([123])).toBeUndefined()
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-
-    it('a throwing verdict fails to []', async () => {
-      jest
-        .mocked(getSteamBottleEligibilityVerdict)
-        .mockRejectedValue(new Error('boom'))
-      expect(await invokeTargets(['570'])).toEqual([])
-    })
-
-    it('toggle ON still returns targets for any appName without asking the verdict', async () => {
-      mockSettings({ enableSteamNativeInstall: true, autoUpdateGames: false })
-      const result = await invokeTargets(['570'])
-      expect(result).toHaveLength(1)
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('quick 261106-s3n: getSteamDeleteRoute', () => {
-    const invokeRoute = async (
-      args: unknown[],
-      mac = false,
-      pendingAdoption = false
-    ) => {
-      const { input, frames, services } = boot()
-      // The store is file-backed under the shared fake HOME, so clear any earlier case's record.
-      const pendingStore = services.stores.steam.steamPendingAdoptionStore
-      pendingStore.delete('570')
-      if (pendingAdoption) {
-        // A real record in the boot's own store: readPendingAdoption validates its shape.
-        pendingStore.set('570', {
-          steamPid: 4242,
-          manifestPath: '/fake/steamapps/appmanifest_570.acf',
-          baseline: { content: '', mtimeMs: 1 }
-        })
-      }
-      // isMac flips only after boot: Mac boot paths (dxmt) must not run here. The
-      // releases-info listener would act on the mocked (empty) release data once isMac
-      // is true, so detach it from the boot's own event bus (no module mock needed).
-      services.appRuntime.events.removeAllListeners('releasesInfoReady')
-      jest.requireMock('backend/constants/environment').isMac = mac
-      writeInvoke(input, 'route-s3n', 'getSteamDeleteRoute', args)
-      await flush()
-      return (
-        frames.find((frame) => frame.id === 'route-s3n') as
-          | { ok: boolean; result: unknown }
-          | undefined
-      )?.result
-    }
-
-    const closedReply = { gamelibDelete: false, delegated: false }
-    const delegatedReply = { gamelibDelete: false, delegated: true }
-
-    beforeEach(() => {
-      mockSettings({ enableSteamNativeDelete: true, autoUpdateGames: false })
-      jest.mocked(findBridgeInstallBottle).mockReturnValue(null)
-      jest.mocked(resolveInstallRoot).mockResolvedValue('native')
-      steamLibraryMap.set('570', {
-        install: { install_path: '/fake/steam/library/steamapps/common/Dota' }
-      } as never)
-    })
-
-    afterEach(() => {
-      jest.requireMock('backend/constants/environment').isMac = false
-      steamLibraryMap.delete('570')
-    })
-
-    it('setting ON + native root + no bridge bottle -> gamelibDelete true', async () => {
-      expect(await invokeRoute(['570'])).toEqual({
-        gamelibDelete: true,
-        delegated: false
-      })
-      expect(resolveInstallRoot).toHaveBeenCalledWith(
-        expect.anything(),
-        '/fake/steam/library/steamapps/common/Dota'
-      )
-    })
-
-    // One boot per case (D-08): the on/off halves of "follows enableSteamNativeInstall" are
-    // two cases, because a second boot in one registry throws.
-    it('setting unset follows enableSteamNativeInstall: on -> true', async () => {
-      mockSettings({ enableSteamNativeInstall: true, autoUpdateGames: false })
-      expect(await invokeRoute(['570'])).toEqual({
-        gamelibDelete: true,
-        delegated: false
-      })
-    })
-
-    it('setting unset follows enableSteamNativeInstall: off -> delegated', async () => {
-      mockSettings({ enableSteamNativeInstall: false, autoUpdateGames: false })
-      expect(await invokeRoute(['570'])).toEqual(delegatedReply)
-    })
-
-    it('setting OFF + native, no pending adoption -> delegated true', async () => {
-      mockSettings({ enableSteamNativeDelete: false, autoUpdateGames: false })
-      expect(await invokeRoute(['570'])).toEqual(delegatedReply)
-      expect(resolveInstallRoot).toHaveBeenCalled()
-    })
-
-    it('bridge bottle install -> not delegated, whatever the setting', async () => {
-      mockSettings({ enableSteamNativeDelete: false, autoUpdateGames: false })
-      jest.mocked(findBridgeInstallBottle).mockReturnValue('GameLibSteamBridge')
-      expect(await invokeRoute(['570'])).toEqual(closedReply)
-    })
-
-    it('setting OFF + native + Mac + pending adoption -> not delegated', async () => {
-      mockSettings({ enableSteamNativeDelete: false, autoUpdateGames: false })
-      expect(await invokeRoute(['570'], true, true)).toEqual(closedReply)
-    })
-
-    it('setting OFF + native + Mac + no record -> delegated', async () => {
-      mockSettings({ enableSteamNativeDelete: false, autoUpdateGames: false })
-      expect(await invokeRoute(['570'], true)).toEqual(delegatedReply)
-    })
-
-    it.each(['bottle', null] as const)('root %s -> false', async (root) => {
-      jest.mocked(resolveInstallRoot).mockResolvedValue(root)
-      expect(await invokeRoute(['570'])).toEqual(closedReply)
-    })
-
-    it.each([[['abc']], [[]], [['5;70']]])(
-      'bad appName %j -> false',
-      async (args) => {
-        expect(await invokeRoute(args)).toEqual(closedReply)
-      }
-    )
-
-    // Phase 67: a non-string appName is rejected by the schema check before the handler runs.
-    it('a non-string appName ([570]) is rejected at the IPC boundary', async () => {
-      expect(await invokeRoute([570])).toBeUndefined()
-    })
-
-    it('never rejects: a throwing resolver is a closed reply', async () => {
-      jest.mocked(resolveInstallRoot).mockRejectedValue(new Error('boom'))
-      expect(await invokeRoute(['570'])).toEqual(closedReply)
-    })
-  })
-
-  describe('quick 261105-upw: getSteamInstallAppTargets', () => {
-    const closed = { installAppRoute: false, libraries: [] }
-    const invokeInstallApp = async (args: unknown[]) => {
-      jest.mocked(getSteamLibraries).mockResolvedValue(['/fake/steam/library'])
-      const { input, frames } = boot()
-      writeInvoke(input, 'targets-upw', 'getSteamInstallAppTargets', args)
-      await flush()
-      return (
-        frames.find((frame) => frame.id === 'targets-upw') as
-          | { ok: boolean; result: unknown }
-          | undefined
-      )?.result
-    }
-
-    beforeEach(() => {
-      jest.mocked(isSteamExperimentalInstallAppEnabled).mockReturnValue(true)
-      mockSettings({ enableSteamNativeInstall: false, autoUpdateGames: false })
-      jest.mocked(getSteamBottleEligibilityVerdict).mockReset()
-      jest
-        .mocked(getSteamBottleEligibilityVerdict)
-        .mockResolvedValue({ eligible: false } as never)
-    })
-
-    it('feature ON, native OFF, mac-native title -> InstallApp route with libraries', async () => {
-      expect(await invokeInstallApp(['570'])).toEqual({
-        installAppRoute: true,
-        libraries: [
-          {
-            path: '/fake/steam/library',
-            steamappsDir: '/fake/steam/library/steamapps',
-            isPrimary: true
-          }
-        ]
-      })
-    })
-
-    it('feature OFF -> closed, verdict not asked', async () => {
-      jest.mocked(isSteamExperimentalInstallAppEnabled).mockReturnValue(false)
-      expect(await invokeInstallApp(['570'])).toEqual(closed)
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-
-    it('native ON -> closed, verdict not asked', async () => {
-      mockSettings({ enableSteamNativeInstall: true, autoUpdateGames: false })
-      expect(await invokeInstallApp(['570'])).toEqual(closed)
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-
-    it('bottle-eligible title -> closed', async () => {
-      jest
-        .mocked(getSteamBottleEligibilityVerdict)
-        .mockResolvedValue({ eligible: true } as never)
-      expect(await invokeInstallApp(['570'])).toEqual(closed)
-    })
-
-    it('throwing verdict -> closed', async () => {
-      jest
-        .mocked(getSteamBottleEligibilityVerdict)
-        .mockRejectedValue(new Error('boom'))
-      expect(await invokeInstallApp(['570'])).toEqual(closed)
-    })
-
-    it('no appName -> closed without asking the verdict', async () => {
-      expect(await invokeInstallApp([])).toEqual(closed)
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-
-    it.each([[''], ['12; rm -rf /'], ['abc'], [null]])(
-      'a malformed appName (%p) -> closed without asking the verdict',
-      async (bad) => {
-        expect(await invokeInstallApp([bad])).toEqual(closed)
-        expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-      }
-    )
-
-    // Phase 67: a non-string appName is rejected by the schema check before the handler runs.
-    it('a non-string appName (123) is rejected at the IPC boundary', async () => {
-      expect(await invokeInstallApp([123])).toBeUndefined()
-      expect(getSteamBottleEligibilityVerdict).not.toHaveBeenCalled()
-    })
-
-    it('no registered libraries -> InstallApp route with empty libraries', async () => {
-      jest.mocked(getSteamLibraries).mockResolvedValue([])
-      const { input, frames } = boot()
-      writeInvoke(input, 'targets-upw2', 'getSteamInstallAppTargets', ['570'])
-      await flush()
-      const reply = frames.find((f) => f.id === 'targets-upw2') as
-        | { result: unknown }
+      const response = frames.find((frame) => frame.id === 'native-only-1') as
+        | { ok?: boolean; error?: string }
         | undefined
-      expect(reply?.result).toEqual({ installAppRoute: true, libraries: [] })
-    })
-
-    it('listSteamLibraryTargets stays [] on the InstallApp route (sign-in signal unchanged)', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'targets-upw3', 'listSteamLibraryTargets', ['570'])
-      await flush()
-      const reply = frames.find((f) => f.id === 'targets-upw3') as
-        | { result: unknown }
-        | undefined
-      expect(reply?.result).toEqual([])
-    })
-  })
+      expect(response?.ok).toBe(false)
+      expect(response?.error ?? '').toContain(UNPORTED_CHANNEL_MARKER)
+    }
+  )
 
   // REMOVED (Phase 32 Plan 02, D-01): this suite used to cover Test 2/3,
   // CR-01 (install/updateGame non-steam rejection), CR-02/Gap-1 (error/abort/

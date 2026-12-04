@@ -1,0 +1,895 @@
+{
+  "family": "redist",
+  "case": "redist--classify-vectors",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "directx",
+        "scriptPath": "_CommonRedist\\DirectX\\Jun2010\\installscript.vdf",
+        "entries": [
+          {
+            "name": "dxsetup",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+                "command": "/silent"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "directx",
+        "label": "DirectX Jun2010"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "vcredist-cmd",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x86 Update 3 14.0.24215.0",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\Microsoft Visual C++ 2015 x86.cmd"
+              }
+            ],
+            "requirementOs": null
+          },
+          {
+            "name": "x64 Update 3 14.0.24215.0",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\Microsoft Visual C++ 2015 x64.cmd"
+              }
+            ],
+            "requirementOs": {
+              "is64BitWindows": "1"
+            }
+          }
+        ]
+      },
+      "result": {
+        "kind": "vcredist",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "vcredist-exe",
+        "scriptPath": "_CommonRedist\\vcredist\\2010\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x86",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2010",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x86.exe",
+                "command": "/quiet /norestart"
+              }
+            ],
+            "requirementOs": null
+          },
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2010",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2010\\vcredist_x64.exe",
+                "command": "/quiet /norestart"
+              }
+            ],
+            "requirementOs": {
+              "is64BitWindows": "1"
+            }
+          }
+        ]
+      },
+      "result": {
+        "kind": "vcredist",
+        "label": "vcredist 2010"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "vcredist-2022",
+        "scriptPath": "_CommonRedist\\vcredist\\2022\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x86 14.51.36247.0",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2022\\Microsoft Visual C++ 2022 x86.cmd"
+              }
+            ],
+            "requirementOs": null
+          },
+          {
+            "name": "x64 14.51.36247.0",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2022\\Microsoft Visual C++ 2022 x64.cmd"
+              }
+            ],
+            "requirementOs": {
+              "is64BitWindows": "1"
+            }
+          }
+        ]
+      },
+      "result": {
+        "kind": "vcredist",
+        "label": "vcredist 2022"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "dotnet-other",
+        "scriptPath": "_CommonRedist\\DotNet\\4.5.2\\installscript.vdf",
+        "entries": [
+          {
+            "name": "4.5.2",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\.NET\\4.5.2",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.5.2\\noop.cmd"
+              }
+            ],
+            "requirementOs": {
+              "osType": "Windows XP"
+            }
+          },
+          {
+            "name": "4.5.2",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\.NET\\4.5.2",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.5.2\\Microsoft .NET Framework 4.5.2.cmd"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "DotNet 4.5.2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "dotnet-4.8-other",
+        "scriptPath": "_CommonRedist\\DotNet\\4.8\\installscript.vdf",
+        "entries": [
+          {
+            "name": "4.8",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\.NET\\4.8",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.8\\noop.cmd"
+              }
+            ],
+            "requirementOs": {
+              "osType": "Windows XP"
+            }
+          },
+          {
+            "name": "4.8",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\.NET\\4.8",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DotNet\\4.8\\Microsoft .NET Framework 4.8.cmd"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "DotNet 4.8"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "physx-other",
+        "scriptPath": "_CommonRedist\\PhysX\\9.14.0702\\installscript.vdf",
+        "entries": [
+          {
+            "name": "9.14.0702",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\PhysX",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "msiexec",
+                "command": "/i \"%INSTALLDIR%\\_CommonRedist\\PhysX\\9.14.0702\\PhysX-9.14.0702-SystemSoftware.msi\" /quiet /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "PhysX 9.14.0702"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "forward-slash-path",
+        "scriptPath": "_CommonRedist/DirectX/Jun2010/installscript.vdf",
+        "entries": [
+          {
+            "name": "dxsetup",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+                "command": "/silent"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "directx",
+        "label": "DirectX Jun2010"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "family-case-insensitive",
+        "scriptPath": "_CommonRedist\\VCRedist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\VCRedist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "vcredist",
+        "label": "VCRedist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "path-no-match",
+        "scriptPath": "redist\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "path-too-deep",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\x\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "entries-null",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": null
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "entries-empty",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": []
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "duplicate-names",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "X64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          },
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "no-has-run-key",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "has-run-key-other-family",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc_redist.x64.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "no-processes",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "process-outside-family",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "process-dot-dot",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\..\\..\\evil.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "process-cmd-metachar",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\a&b.cmd",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "process-second-percent",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\%TEMP%.exe",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "vcredist-msi",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\vcredist\\2015\\vc.msi",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "directx-not-dxsetup",
+        "scriptPath": "_CommonRedist\\DirectX\\Jun2010\\installscript.vdf",
+        "entries": [
+          {
+            "name": "dxsetup",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\other.exe"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "DirectX Jun2010"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifySharedRedist",
+      "input": {
+        "vector": "bare-msiexec",
+        "scriptPath": "_CommonRedist\\vcredist\\2015\\installscript.vdf",
+        "entries": [
+          {
+            "name": "x64",
+            "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2015",
+            "minimumHasRunValue": 1,
+            "processes": [
+              {
+                "process": "msiexec",
+                "command": "/q /norestart"
+              }
+            ],
+            "requirementOs": null
+          }
+        ]
+      },
+      "result": {
+        "kind": "other",
+        "label": "vcredist 2015"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

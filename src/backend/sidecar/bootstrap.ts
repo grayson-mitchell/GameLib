@@ -84,10 +84,6 @@ import {
   crossoverHintWineBins
 } from '../storeManagers/steam/engine/crossoverBinDir'
 import {
-  migrateRestartHolds,
-  resumeAdoptionWatches
-} from '../storeManagers/steam/adoptionWatch'
-import {
   createSidecarHumbleSecretStore,
   startSidecarHumbleSecretStore,
   type SidecarHumbleSecretStore
@@ -312,7 +308,6 @@ export const BOOT_STEP_NAMES = [
   'rpc-server',
   'protocol-url-handler',
   'steam-library-mirror',
-  'steam-adoption-resume',
   'secret-stores',
   'online-monitor',
   'anticheat-listener',
@@ -1677,18 +1672,13 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'app-runtime',
-      // Builds the app runtime of this boot (D-05, 66.4-17): event bus, frontend-ready flag and the launch
-      // single-flight glue. The flight table itself is Rust's (88.3-18, D-04): the glue reads the host's
-      // transport at call time, so no TS table exists.
+      // Builds the app runtime of this boot (D-05, 66.4-17): event bus and frontend-ready flag. The launch
+      // single-flight glue left it in 90.2-25: the flight table is Rust's (88.3-18, D-04), and so is every
+      // launch that enters it.
       // Construction only: no I/O, no timer, no listener. After 'abort-registry', before
-      // 'store-managers' (and every consumer of the bus, flags and flights).
+      // 'store-managers' (and every consumer of the bus and flags).
       run: (_ctx, _io, state) => {
-        state.services.appRuntime =
-          prebuilt.appRuntime ??
-          createAppRuntime({
-            transport: () => requireHost(state),
-            warn: (message) => logWarning(message, LogPrefix.Steam)
-          })
+        state.services.appRuntime = prebuilt.appRuntime ?? createAppRuntime()
       }
     },
     {
@@ -1942,20 +1932,14 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-install-runtime',
-      // Builds the one Steam install runtime of this boot (D-05, 66.4-09): the depot appinfo order tap,
-      // the CDN auth schema cache, the shared-redist lock table, the Rust depot job registry, the install
-      // and uninstall poll registries and the restart-hold bookkeeping. Construction allocates empty maps,
-      // sets and counters only: no I/O, no timer, no handle, so the sidecar exit contract holds. After
-      // 'steam-bridge-runtime' and before 'store-managers' so ManagerDeps carries it. Depot jobs and poll
-      // timers are released at stdin EOF by the install AbortControllers and the poll's own unref'd interval.
+      // Builds the one Steam install runtime of this boot (D-05, 66.4-09): the shared-redist lock table,
+      // the unattended-update marker, the notice seq and the adoption push state (S29; the depot appinfo
+      // order tap and the Rust depot job registry left with depot/ and depotRust/ in 90.1-26). Construction
+      // allocates empty maps and counters only: no I/O, no timer, no handle, so the sidecar exit contract
+      // holds. After 'steam-bridge-runtime' and before 'store-managers' so ManagerDeps carries it.
       run: (_ctx, _io, state) => {
         state.services.steamInstallRuntime =
-          prebuilt.steamInstallRuntime ??
-          createSteamInstallRuntime({
-            requestRustInvoke: requireHost(state).requestRustInvoke,
-            sendFrontendMessage: requireHost(state).sendFrontendMessage,
-            appRuntime: requireAppRuntime(state)
-          })
+          prebuilt.steamInstallRuntime ?? createSteamInstallRuntime()
       }
     },
     {
@@ -2487,40 +2471,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           services.host,
           services.steamSession.libraryState.library
         )
-      }
-    },
-    {
-      name: 'steam-adoption-resume',
-      // Phase 81 (D-07): Rust's adoption watch list is in memory, so every stored pending-adoption
-      // record is re-registered once per boot (a record whose manifest is gone is cleared instead).
-      // D-12, D-13: first, the restart holds an older build persisted (steam_restart_hold.json)
-      // become pending-adoption records and the old file is discarded, so no persisted hold survives
-      // this boot. Migration never quits or signals Steam. It is crash-safe: the file is discarded
-      // only after every record was written, so a crash in between re-runs on the next boot and
-      // overwrites the same records, and a failed drain never deletes the file. The resume then
-      // watches the migrated records along with the rest.
-      // rustInvoke is bounded by RUST_INVOKE_TIMEOUT_MS and both halves make a bounded number of
-      // invokes per stored record, so this is bounded boot work (sidecar exit contract, half 2); no
-      // timer or handle is created and every rejection is caught. It must run after 'rpc-server'
-      // (requestRustInvoke writes frames).
-      run: (_ctx, _io, state) => {
-        const { host, stores, config, steamInstallRuntime } =
-          requireServices(state)
-        const adoptionDeps = {
-          requestRustInvoke: host.requestRustInvoke,
-          sendFrontendMessage: host.sendFrontendMessage,
-          steamInstallRuntime,
-          stores,
-          config
-        }
-        void migrateRestartHolds(adoptionDeps)
-          .then(() => resumeAdoptionWatches(adoptionDeps))
-          .catch((err: unknown) => {
-            logWarning(
-              `[Steam] adoption watch resume failed: ${String(err)}`,
-              LogPrefix.Steam
-            )
-          })
       }
     },
     {

@@ -104,10 +104,11 @@
 //! ## The two one-way frames (D-27)
 //!
 //! `steamAdoptionState` (`sink::ADOPTION_STATE_FRAME`, `[{appId, adopted, signedIn}]`) and
-//! `steamMacArchVerdict` (`mac_arch::MAC_ARCH_VERDICT_FRAME`) go to the sidecar with no ack, retry or outbox.
-//! The first feeds the adoption page status and the second starts the i386 recovery prompt; both are TS state
-//! that stays until 90, and both listeners are schedule-test rows deleted there. Nothing in the shell or the
-//! sidecar waits on either.
+//! `steamMacArchVerdict` (`mac_arch::MAC_ARCH_VERDICT_FRAME`) go to the owner host with no ack, retry or outbox.
+//! The first feeds the adoption page status: the shell's host hands it in process to the steamlaunch slice
+//! (90.2-25), which retired the sidecar's listener. The second goes to the sidecar and starts the i386 recovery
+//! prompt, TS state that stays until its schedule row's phase. Nothing in the shell or the sidecar waits on
+//! either.
 //!
 //! ## What the polls call (D-10, D-26, `sink.rs`)
 //!

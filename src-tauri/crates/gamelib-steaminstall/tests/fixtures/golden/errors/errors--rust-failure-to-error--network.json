@@ -1,0 +1,106 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--network",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "network",
+        "message": "rust says network",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "fetch failed: rust says network",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "network",
+        "message": "read ECONNRESET",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "read ECONNRESET",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "network",
+        "message": "rust says network",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

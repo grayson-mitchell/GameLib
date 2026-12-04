@@ -153,6 +153,8 @@ mod steam_secrets;
 mod steam_window;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
+mod steaminstall_dispatch;
+mod steamlaunch_dispatch;
 mod steamlib_dispatch;
 mod steampoll_dispatch;
 mod steamsvc_dispatch;
@@ -186,6 +188,8 @@ use single_instance::*;
 use steam_window::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
+use steaminstall_dispatch::*;
+use steamlaunch_dispatch::*;
 use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
@@ -345,7 +349,7 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // the Location row while the runner was still rewriting the install record. Added on shape,
     // not timed.
     "changeInstallPath",
-    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/removeAllCopies.ts`)
+    // Phase 100 CR-02. `removeAllSteamInstallCopies` (`storeManagers/steam/uninstallBottle.ts`)
     // deletes every recorded install root in turn and then polls once. That is the `uninstall`
     // shape (deleting a large directory) multiplied by the number of roots. The danger zone gains
     // an inline failure for it in plan 100-14, and a 60s rejection there would be false. Added on
@@ -980,6 +984,9 @@ fn handle_exit(
         (
             "depot",
             Box::new(|bound| {
+                // Phase 90.1 (90.1-19, D-19): the Steam install runs and ops are cancelled first, inside this drain: a
+                // cancel and no wait, so the depot wait below covers their jobs and no drain stage is added.
+                cancel_install_runs();
                 if gamelib_depot::registry::cancel_all_and_wait(bound) > 0 {
                     hold_exit_drain_open();
                 }
@@ -997,6 +1004,17 @@ fn handle_exit(
             "steampoll",
             Box::new(|bound| {
                 if steampoll_exit_shutdown(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
+        // Phase 90.2 (90.2-20, D-19, T-90.2-45): the Steam launch ops stop beginning, their session is cancelled (each op,
+        // watch and adoption wait ends at its next check) and the drain joins what is left inside the bound it is handed;
+        // an op still running at the bound holds the drain open so the deadline line names `steamlaunch`.
+        (
+            "steamlaunch",
+            Box::new(|bound| {
+                if steamlaunch_exit_drain(bound) {
                     hold_exit_drain_open();
                 }
             }),
@@ -1988,6 +2006,22 @@ fn run_setup(
             // thread of their own (D-19): setup does not wait for them.
             steamsvc_dispatch::start_steamsvc_boot_jobs();
         }
+        // Phase 90.1 (90.1-19, SC2): the one Steam install context, over the services, the owner, the poll and safety
+        // dispatch and the depot crate. Builds ports and installs them, nothing else: no file, no process, no wait.
+        steaminstall_dispatch::install_steaminstall(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        );
+        // Phase 90.2 (90.2-20, D-19): the one Steam launch context and its per-boot hosts, over the launch funnel, the
+        // known-fix, info and install contexts just built. One store open and nothing else: no process, no wait.
+        if steamlaunch_dispatch::install_steamlaunch(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        ) {
+            // The one bounded boot pass (D-19): the stored pending adoptions re-watched, on a thread of its own, never
+            // waiting on Steam; setup does not wait for it.
+            steamlaunch_dispatch::start_steamlaunch_boot_pass();
+        }
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2485,6 +2519,7 @@ mod tests {
     const SHELL_SOURCE_FILES: &[&str] = &[
         "main.rs",
         "app_lifecycle.rs",
+        "art_scheme.rs",
         "clipboard.rs",
         "dialogs.rs",
         "engine_dispatch.rs",
@@ -2520,6 +2555,8 @@ mod tests {
         "depot_dispatch.rs",
         "scan_dispatch.rs",
         "steamfiles_dispatch.rs",
+        "steaminstall_dispatch.rs",
+        "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
         "steam_secrets.rs",
         "steampoll_dispatch.rs",
@@ -2559,6 +2596,7 @@ mod tests {
     const SHELL_SOURCE_PARTS: &[&str] = &[
         include_str!("main.rs"),
         include_str!("app_lifecycle.rs"),
+        include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),
         include_str!("engine_dispatch.rs"),
@@ -2594,6 +2632,8 @@ mod tests {
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
+        include_str!("steaminstall_dispatch.rs"),
+        include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
         include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),

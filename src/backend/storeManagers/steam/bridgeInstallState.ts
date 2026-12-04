@@ -1,7 +1,7 @@
 /**
  * Bridge install state lifted out of gameInstall (65-11, D-12 step 4): the DRM
  * signal / prescreen persistence and the installed/uninstalled library flips.
- * Leaf: takes `steamGame`, references SteamGame only via `import type`.
+ * Leaf: takes `steamGame`, a `SteamGameHandle` (90.2-21, D-04), via `import type`.
  */
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { logWarning, LogPrefix } from 'backend/logger'
@@ -17,7 +17,7 @@ import {
   steamlibBridgeInstalled,
   steamlibBridgeUninstalled
 } from './mirror/libraryShims'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 /**
  * Quick 261024-br4: persists `placeShimForGame`'s Steam DRM signal
@@ -28,7 +28,7 @@ import type SteamGame from './games'
  * (D-51-11), which is logged and honoured.
  */
 export function persistBridgeDrmSignal(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   drm: { kind: 'ceg'; markers: string[] } | null | undefined,
   caller: 'installBridgeGame' | 'launchBridgeGame'
 ): string[] | null {
@@ -77,7 +77,7 @@ export function persistBridgeDrmSignal(
  * upgraded to the scanned arch when the placement found a real import.
  */
 export function reconcileBridgePrescreen(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   shimResult: {
     status: string
     verdict?: { arch: 'x86' | 'x64' }
@@ -118,7 +118,7 @@ export function reconcileBridgePrescreen(
  * an assumption of trust.
  */
 export function resolveBridgeGameInstallRoot(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   bottleNameOverride?: string
 ): string | undefined {
@@ -162,7 +162,7 @@ export function resolveBridgeGameInstallRoot(
  * resolves once its reply is in the mirror.
  */
 export async function markBridgeGameInstalled(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   installPath: string
 ): Promise<void> {
   await steamlibBridgeInstalled(steamGame.deps, steamGame.appId, installPath)
@@ -184,7 +184,7 @@ export async function markBridgeGameInstalled(
  * there is no TS status send here.
  */
 export async function markBridgeGameUninstalled(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<void> {
   await steamlibBridgeUninstalled(steamGame.deps, steamGame.appId)
 }

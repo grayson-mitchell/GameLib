@@ -16,7 +16,7 @@ import { RUST_STEAMFILES_READ_INSTALLSCRIPT } from 'common/types/sidecarTranspor
 import { invokeSteamFiles } from '../localFiles/rustSteamFiles'
 
 /** The Steamworks Common Redistributables app that owns every shared redist depot. */
-export const STEAM_COMMON_REDIST_APP_ID = '228980'
+const STEAM_COMMON_REDIST_APP_ID = '228980'
 
 /**
  * The Windows version a bridge bottle reports, for `Requirement_OS { OSType }` checks
@@ -57,7 +57,7 @@ const FORBIDDEN_CHARS = /["\r\n\0]/
 const CMD_META = /[&|<>^()%!@"]/
 
 /** True when `s` holds a character cmd.exe would interpret on a `cmd /c` line. */
-export function hasCmdMetachar(s: string): boolean {
+function hasCmdMetachar(s: string): boolean {
   return CMD_META.test(s)
 }
 const COMMON_REDIST_KEY_PREFIX =

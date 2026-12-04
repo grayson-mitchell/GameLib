@@ -26,8 +26,10 @@ import {
 } from './bridge/drm/steamclientLayerMode'
 import { resolveBridgeLaunchExe } from './bridge/launchTarget'
 import { ensureBridgeHelperReady } from './bridge/helperProcess'
-import { createOtherSessionGuard } from './bridge/otherSessionPlaying'
-import { createSteamInstallAppRun } from './steamInstallApp'
+import {
+  createOtherSessionGuard,
+  createSteamInstallAppRun
+} from './bridge/otherSessionPlaying'
 import { createBridgeWaitNotice } from './bridgeWaitNotice'
 import { writeBridgeConfig } from './bridge/bridgeConfig'
 import {
@@ -35,7 +37,7 @@ import {
   writeBridgeScanVerdict,
   writeBridgeModeVerdict
 } from './bridge/bridgeVerdict'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import {
   persistBridgeDrmSignal,
   reconcileBridgePrescreen,
@@ -45,17 +47,19 @@ import {
   maybeNotifyBridgeLimited,
   maybeNotifyDrmModeFailed,
   notifyCrossoverRequired,
-  readLaunchExeCegMarkers,
   selectLaunchEngine,
-  sendLaunchDone,
+  sendLaunchDone
+} from './bridge/bridgeLaunchNotices'
+import {
+  readLaunchExeCegMarkers,
   launchDrmModeGame
-} from './gameLaunch'
+} from './bridge/drm/drmModeLaunch'
 import {
   drmOfflinePrecheck,
   prepareDrmBottleForCrossover
 } from './gameEngineDialogs'
 import { fireBridgeWineLaunch } from './gameBridgeWineLaunch'
-import { prepareTcpOverlay } from './gameLaunchOverlay'
+import { prepareTcpOverlay } from './bridge/overlay/launchOverlay'
 
 /**
  * quick 261117-p38: `withoutSteam` runs the exe in its bridge bottle with no
@@ -70,7 +74,7 @@ export interface BridgeLaunchOptions {
  * reading, see createOtherSessionGuard). It asks the helper's `--steam-playing-session`, which
  * registers nothing, so asking is always safe.
  */
-function createLaunchOtherSessionGuard(steamGame: SteamGame) {
+function createLaunchOtherSessionGuard(steamGame: SteamGameHandle) {
   return createOtherSessionGuard({
     appId: steamGame.appId,
     paths: steamGame.deps.paths,
@@ -84,7 +88,7 @@ function createLaunchOtherSessionGuard(steamGame: SteamGame) {
  * launch must not go ahead; the dialog is already sent.
  */
 async function otherSessionBlocksDrmLaunch(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<boolean> {
   const verdict = await createLaunchOtherSessionGuard(steamGame)()
   if (verdict.kind !== 'playing') return false
@@ -97,7 +101,7 @@ async function otherSessionBlocksDrmLaunch(
 }
 
 export async function launchBridgeGameBody(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   // G25: one fresh connectivity check at Play (the monitor can be stale); the launch-target

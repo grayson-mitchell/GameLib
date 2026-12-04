@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_SESSION_NATIVE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -10,7 +11,8 @@ import type { SteamLibraryStateDeps } from 'backend/services/types'
 
 /**
  * The typed async shims over the owner's session flags (`gamelib-steamlib` `session.rs`, Phase 89, D-26, D-03 group 2).
- * Two flags live there: which apps have a native install in flight, and which apps' bridge failed this session. The
+ * Three flags live there: which apps have a native install in flight, which apps' bridge failed this session, and
+ * (90.2-07, ruling 5) which apps have a bridged launch starting or running. The
  * promise-bearing join tables (`nativeInstallsInFlight`, `bridgeLaunchesInFlight`, `bridgeLaunchBottles`) stay in the TS
  * and are never awaited here: a shim awaits Rust, so it must never run inside the single-flight guard (RESEARCH
  * Pitfall 1). Each shim is scheduled for deletion in `steamLibShimSchedule.test.ts` (Phase 90 moves the TS callers into
@@ -85,5 +87,32 @@ export async function steamlibBridgeFailed(
 ): Promise<void> {
   return callAndApplyFlag(deps, RUST_STEAMLIB_BRIDGE_FAILED, appId, [
     { appId, op }
+  ])
+}
+
+/**
+ * Adds `appId` to the owner's bridge-running set (`steamlib_bridge_running`, 90.2-07, ruling 5): a bridged launch of
+ * it is in `bridgeLaunchesInFlight` or `bridgeLaunchBottles`. The Mac Steam restart check reads the set in Rust, so the
+ * TS never answers a call from Rust about its tables. Applies no reply: the mirror holds nothing of it.
+ */
+export async function steamlibBridgeRunningSet(
+  deps: RustInvokeDeps,
+  appId: string
+): Promise<void> {
+  await deps.requestRustInvoke(RUST_STEAMLIB_BRIDGE_RUNNING, [
+    { appId, op: 'set' }
+  ])
+}
+
+/**
+ * Removes `appId` from the owner's bridge-running set (`steamlib_bridge_running`, 90.2-07, ruling 5): no bridged launch
+ * of it is left in either table. Applies no reply.
+ */
+export async function steamlibBridgeRunningClear(
+  deps: RustInvokeDeps,
+  appId: string
+): Promise<void> {
+  await deps.requestRustInvoke(RUST_STEAMLIB_BRIDGE_RUNNING, [
+    { appId, op: 'clear' }
   ])
 }

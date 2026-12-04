@@ -1,0 +1,184 @@
+{
+  "family": "launch_watch",
+  "case": "watch--win32-claim-lands-after-decide-wait",
+  "tag": "none",
+  "platform": "win32",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "C:\\Steam"
+        ],
+        "installdir": "Oracle Game",
+        "lastAppId": 0,
+        "running": 0,
+        "alive": [],
+        "exes": {},
+        "holdPending": true
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "900300",
+        "opts": {}
+      },
+      "result": {
+        "status": "started",
+        "decided": false,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_hold",
+          "args": [
+            {
+              "appId": 900300
+            }
+          ]
+        },
+        {
+          "channel": "steaminstall_read_acf_installdir",
+          "args": [
+            {
+              "steamappsDir": "C:\\Steam/steamapps",
+              "appId": "900300"
+            }
+          ],
+          "reply": "Oracle Game"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1000
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 500,
+        "set": {
+          "landClaim": true
+        }
+      },
+      "result": {
+        "decided": true,
+        "settled": false,
+        "watching": true
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_last_app_id",
+          "args": [],
+          "reply": 0
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900300",
+              "runner": "steam",
+              "status": "launching"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900300",
+            "runner": "steam",
+            "status": "launching"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "cancel",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "cancelled": true,
+        "shown": true,
+        "decided": true,
+        "settled": true,
+        "watching": false
+      },
+      "rust": [
+        {
+          "channel": "steampoll_running_release",
+          "args": [
+            {
+              "claimId": 7,
+              "terminalSent": true
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}

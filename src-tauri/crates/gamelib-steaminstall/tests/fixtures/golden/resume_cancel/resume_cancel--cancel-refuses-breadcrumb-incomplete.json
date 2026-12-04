@@ -1,0 +1,117 @@
+{
+  "family": "resume_cancel",
+  "case": "resume_cancel--cancel-refuses-breadcrumb-incomplete",
+  "tag": "crash-boot-reconcile",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "100": {
+        "app_name": "100",
+        "art_cover": "",
+        "art_square": "",
+        "install": {
+          "steamResumePending": true,
+          "steamResumeTargetSteamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+          "steamResumeInstalldir": "   ",
+          "steamResumeInstalledAtStart": false
+        },
+        "is_installed": false,
+        "title": "Oracle Game",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "config": {
+                "installdir": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "macos"
+                  }
+                },
+                "102": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000102",
+                      "size": 1020
+                    }
+                  },
+                  "config": {
+                    "oslist": "macos"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101",
+              "102"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101,
+              102
+            ]
+          }
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/common/Oracle Game/bin/game": "partial bytes\n",
+      "Library/Application Support/Steam/steamapps/common/Oracle Game/data/pak0": "partial bytes\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_100.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"100\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"9001\"\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_100.acf.tmp": "tmp\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "deleteCancelledSteamInstall",
+      "input": {
+        "appId": "100"
+      },
+      "result": {
+        "status": "refused",
+        "reason": "breadcrumb incomplete"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

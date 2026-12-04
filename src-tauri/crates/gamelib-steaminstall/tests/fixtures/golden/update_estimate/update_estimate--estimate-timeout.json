@@ -1,0 +1,368 @@
+{
+  "family": "update_estimate",
+  "case": "update_estimate--estimate-timeout",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "440": {
+        "app_name": "440",
+        "art_cover": "https://oracle.invalid/440/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 440",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "440": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      },
+      "steamUpdateOwner": {
+        "440": {
+          "state": {
+            "appId": "440",
+            "kind": "bridge",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953540000
+          },
+          "picsAt": 1795953540000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steam.exe": "MZ",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Bridge Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"441\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"7234567890123456789\"\n\t\t\t\"size\"\t\t\"1048576\"\n\t\t}\n\t\t\"442\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"7234567890123456790\"\n\t\t\t\"size\"\t\t\"2097152\"\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "estimateBridgeUpdate",
+      "input": {
+        "appId": "440",
+        "opts": {},
+        "timeoutMs": 60000
+      },
+      "result": {
+        "result": {
+          "error": "Update size estimate timed out after 60 s"
+        },
+        "mirror": {
+          "appId": "440",
+          "kind": "bridge",
+          "state": "stale",
+          "installedBuild": "100",
+          "targetBuild": "200",
+          "branch": "public",
+          "checkedAt": 1795953540000
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "440"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 1000
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                440
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "440": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Bridge Game"
+                    },
+                    "config": {
+                      "installdir": "Oracle Bridge Game"
+                    },
+                    "extended": {
+                      "listofdlc": "4401"
+                    },
+                    "depots": {
+                      "441": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000441",
+                            "size": 1048576
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "442": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000442",
+                            "size": 2097152
+                          }
+                        },
+                        "config": {
+                          "oslist": "windows"
+                        }
+                      },
+                      "4411": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000004411",
+                            "size": 1000
+                          }
+                        },
+                        "dlcappid": "4401",
+                        "config": {
+                          "oslist": "windows",
+                          "optionaldlc": "4401"
+                        }
+                      },
+                      "branches": {
+                        "public": {
+                          "buildid": "200"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [],
+              "packages": [
+                1000
+              ],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {
+                "1000": {
+                  "packageinfo": {
+                    "appids": [
+                      440,
+                      4401
+                    ],
+                    "depotids": [
+                      441,
+                      442,
+                      443,
+                      4411
+                    ]
+                  }
+                }
+              },
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                4401
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "4401": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Soundtrack"
+                    },
+                    "extended": {
+                      "optionaldlc": "1"
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 440,
+              "depotId": 441
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e0000000000000000000000000000000000000000000000000000000001b9"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 440,
+              "depotId": 442
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e0000000000000000000000000000000000000000000000000000000001ba"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_content_servers",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 440
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "Host": "cdn-a.oracle.invalid",
+                "type": "CDN",
+                "https_support": "mandatory",
+                "weightedload": "130"
+              },
+              {
+                "Host": "cache-b.oracle.invalid",
+                "type": "SteamCache",
+                "https_support": "optional",
+                "weightedload": 200
+              }
+            ]
+          }
+        },
+        {
+          "channel": "depot_manifest_summary",
+          "args": [
+            {
+              "appId": "440",
+              "depots": [
+                {
+                  "depotId": "441",
+                  "manifestId": "9000000000000000441",
+                  "requestCode": null,
+                  "key": "fa4e0000000000000000000000000000000000000000000000000000000001b9",
+                  "ownerAppId": "440",
+                  "fromManifest": "7234567890123456789"
+                },
+                {
+                  "depotId": "442",
+                  "manifestId": "9000000000000000442",
+                  "requestCode": null,
+                  "key": "fa4e0000000000000000000000000000000000000000000000000000000001ba",
+                  "ownerAppId": "440",
+                  "fromManifest": "7234567890123456790"
+                }
+              ],
+              "hosts": [
+                {
+                  "host": "cdn-a.oracle.invalid",
+                  "vhost": null,
+                  "kind": "CDN",
+                  "httpsSupport": "mandatory",
+                  "useTokenAuth": true,
+                  "weightedLoad": 130
+                },
+                {
+                  "host": "cache-b.oracle.invalid",
+                  "vhost": null,
+                  "kind": "SteamCache",
+                  "httpsSupport": "optional",
+                  "useTokenAuth": false,
+                  "weightedLoad": 200
+                }
+              ],
+              "patterns": [],
+              "jobId": "summary-440-<UUID-1>"
+            }
+          ]
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 60000
+    }
+  ]
+}

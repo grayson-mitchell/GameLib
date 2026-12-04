@@ -9,7 +9,8 @@ import i18next from 'i18next'
 import { logInfo, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
 import { launchBridgeGameBody } from './gameBridgeLaunch'
-import type SteamGame from './games'
+import { syncBridgeRunning } from './gameSessionState'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import type { BridgeLaunchOptions } from './gameBridgeLaunch'
 
 /**
@@ -37,7 +38,7 @@ import type { BridgeLaunchOptions } from './gameBridgeLaunch'
  *
  */
 export function launchBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   const appId = steamGame.appId
@@ -61,10 +62,12 @@ export function launchBridgeGame(
   }
   const run = runBridgeLaunch(steamGame, opts)
   bridgeLaunchesInFlight.set(appId, run)
+  syncBridgeRunning(steamGame.deps, appId)
   run
     .finally(() => {
       if (bridgeLaunchesInFlight.get(appId) === run) {
         bridgeLaunchesInFlight.delete(appId)
+        syncBridgeRunning(steamGame.deps, appId)
       }
     })
     .catch(() => undefined)
@@ -76,8 +79,8 @@ export function launchBridgeGame(
  * must not outlive a launch that did not start. A started launch keeps it
  * until the process monitor's onStopped clears it.
  */
-export async function runBridgeLaunch(
-  steamGame: SteamGame,
+async function runBridgeLaunch(
+  steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {
   let started = false

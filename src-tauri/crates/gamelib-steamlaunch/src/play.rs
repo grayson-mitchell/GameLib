@@ -1,0 +1,627 @@
+//! Play: the Steam launch dispatch over the route verdict, joining the one Rust launch single flight
+//! (90.2-17, STM-02, D-16, H10).
+//!
+//! What moved here: `launchDispatch.ts` (`dispatchSteamLaunch`, `enterSteamFlight`, `runDispatch`) and
+//! the non-bridge half of `gameLaunch.ts` `launch()` (the user-play auth trigger, the stale-verdict clear,
+//! the platform capture, the route, the adoption Play gate, the per-OS `steam://` URL, the opener and the
+//! launch watch).
+//!
+//! Single flight first (H10, 90.1 WR-03): [`play`] enters the Steam flight for the appId before it reads
+//! a setting, routes, opens a URL or spawns anything, so a second Play from any entry point joins the one
+//! in flight whichever branch it took. A joiner is told once that the game is already starting and is
+//! answered with the leader's result. A Play that joined Restart Steam now (the restart settles the
+//! flight with `adoption::restart_flight_value()`, never a boolean) enters the flight again, silently, for
+//! its own launch (quick 261128-dtg). The loop is bounded by the restarts the user starts.
+//!
+//! The bridge (D-16, ruling 8): a bridge, bottled-Steam or CrossOver-required route, and the bridge arm of
+//! "Launch without Steam", stay TypeScript (96). The leader hands its flight to the TS bridge branch with
+//! [`Flights::adopt_guard`] and answers [`PlayAnswer::Handoff`] (`{ route, flightId }`); the TS ends the
+//! flight through `launch_flight_end`. Neither answer carries an update prompt: the native route never
+//! asked one (D-18) and the bridge branch keeps its TS dialog. When the TS bridge arm falls back to a
+//! normal Steam launch (late Steam DRM), it calls [`play`] again with the adopted flight id; that call runs
+//! the launch inside the same flight without entering it.
+//!
+//! [`Flights::adopt_guard`]: crate::ports::Flights::adopt_guard
+//!
+//! The hand-offs a Play reaches (the adoption gate, the launch watch, the direct launch) go through
+//! [`PlayTerminals`], whose production impl ([`RustTerminals`]) calls `adoption`, `watch` and `direct`.
+//! They are the TS oracle's stubbed terminals (`steamLaunchPlay.oracle.test.ts`), so the `launch` golden
+//! family replays this module whole.
+
+use std::sync::Arc;
+
+use gamelib_launch::funnel::flights::{ABANDONED, SHUTDOWN};
+use serde_json::{json, Map, Value};
+
+use crate::adoption::{self, AdoptionHost, PlayGate};
+use crate::direct::{
+    self, BridgeHandoff, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
+};
+use crate::enrich::Enricher;
+use crate::ports::{FlightBegin, LaunchCtx, SpawnRequest};
+use crate::route::{self, LaunchRoute, RouteHost};
+use crate::watch::{self, WatchHost, WatchOptions};
+
+/// The single-flight runner every Steam launch and restart shares.
+pub const STEAM_RUNNER: &str = "steam";
+/// The auth trigger a Play notes (`noteSteamAuthTrigger('user-play')`).
+pub const USER_PLAY_TRIGGER: &str = "user-play";
+/// The opener the macOS runner spawns for a background `steam:` open (`openUrlDetached`).
+pub const MAC_OPENER: &str = "/usr/bin/open";
+/// The `ChildSet` label of that background open.
+pub const OPEN_LABEL: &str = "steam-open";
+/// The registrant a leading Play holds until its flight is settled or handed on.
+pub const PLAY_REGISTRANT: &str = "steamlaunch-play";
+/// The notice a joiner gets (`gamelib:steam.bridge.alreadyLaunching`) and its inline default.
+pub const ALREADY_LAUNCHING_KEY: &str = "gamelib:steam.bridge.alreadyLaunching";
+pub const ALREADY_LAUNCHING_DEFAULT: &str =
+    "This game is already starting. Wait for its window to open.";
+/// The `Err` of a [`play`] handed a flight id that is not a live adopted flight of its app.
+pub const NOT_ADOPTED: &str = "steamlaunch:flight-not-adopted";
+/// What a leader whose launch failed settles its flight with, so its joiners (Rust or TS) reject
+/// (`launchrust/flights.ts`'s `REJECTED_MARKER`).
+pub fn rejected_marker() -> Value {
+    json!({ "rejected": true })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The terminals and the host
+// ---------------------------------------------------------------------------------------------
+
+/// The hand-offs a Play reaches. The production impl is [`RustTerminals`]; the `launch` golden replay
+/// stubs them exactly where the TS oracle did.
+pub trait PlayTerminals: Send + Sync + 'static {
+    /// `gatePlayOnAdoption`. A `Launched` gate has already started the launch watch.
+    fn adoption_gate(&self, ctx: &LaunchCtx, app_id: &str) -> Result<PlayGate, String>;
+    /// `watchSteamLaunch`: starts the per-launch watch and returns once it decided on `launching`. Never
+    /// fails a launch.
+    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str);
+    /// `getSteamDirectLaunchVerdict`.
+    fn direct_verdict(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict;
+    /// `launchWithoutSteam`.
+    fn launch_without_steam(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchOutcome;
+}
+
+/// [`PlayTerminals`] over `adoption::play_gate`, `watch::start_watch` and `direct`. Build one per boot
+/// over the per-boot hosts (90.2-20): the `WatchHost` must share the `StopHost` Stop uses.
+pub struct RustTerminals {
+    pub adoption: AdoptionHost,
+    pub direct: Arc<DirectHost>,
+    pub watch: WatchHost,
+    pub watch_options: WatchOptions,
+}
+
+impl PlayTerminals for RustTerminals {
+    fn adoption_gate(&self, ctx: &LaunchCtx, app_id: &str) -> Result<PlayGate, String> {
+        // A refused restart offers "Launch without Steam" only when the verdict applies here; a bridge
+        // install is never offered it from this gate (only native installs carry a pending adoption).
+        let applies = || {
+            matches!(
+                direct::direct_launch_verdict(ctx, &self.direct, app_id),
+                DirectLaunchVerdict::Answered(Verdict::Applies { .. })
+            )
+        };
+        let gate = adoption::play_gate(ctx, &self.adoption, app_id, &applies);
+        if gate == PlayGate::Launched {
+            // `gatePlayOnAdoption` watched the relaunch itself before it answered `launched`.
+            self.launch_watch(ctx, app_id);
+        }
+        Ok(gate)
+    }
+
+    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str) {
+        watch::start_watch(ctx, &self.watch, app_id, self.watch_options).wait_decided();
+    }
+
+    fn direct_verdict(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict {
+        direct::direct_launch_verdict(ctx, &self.direct, app_id)
+    }
+
+    fn launch_without_steam(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchOutcome {
+        direct::launch_without_steam(ctx, &self.direct, app_id)
+    }
+}
+
+/// Whether a flight id is one this crate adopted ([`Flights::adopt_guard`]) for (`runner`, `app_id`) and
+/// the table still holds. Production: `prod::FunnelFlights`.
+///
+/// [`Flights::adopt_guard`]: crate::ports::Flights::adopt_guard
+pub trait AdoptedFlights: Send + Sync + 'static {
+    fn is_adopted(&self, flight_id: &str, runner: &str, app_id: &str) -> bool;
+}
+
+/// What a Play reads beyond the [`LaunchCtx`]. The shell builds one per boot (90.2-20) over the same
+/// `Enricher` and `RouteHost` the other ops use; `adopted` is the same `FunnelFlights` as `ctx.flights`.
+#[derive(Clone)]
+pub struct PlayHost {
+    pub enricher: Arc<Enricher>,
+    pub route: Arc<RouteHost>,
+    pub terminals: Arc<dyn PlayTerminals>,
+    pub adopted: Arc<dyn AdoptedFlights>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// The answer
+// ---------------------------------------------------------------------------------------------
+
+/// What the TS bridge branch runs with a handed-on flight.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Handoff {
+    /// `launchBridgeRoute` for this route (only [`LaunchRoute::Bridge`], [`LaunchRoute::BottledSteam`] and
+    /// [`LaunchRoute::CrossoverRequired`] are handed on): the bridge update gate then `launchBridgeGame`,
+    /// `tellBottledSteamToLaunch`, or the CrossOver notice and the launch-done frame.
+    Route(LaunchRoute),
+    /// The bridge arm of "Launch without Steam" (90.2-12's `DirectLaunchOutcome::Bridge`): the TS bridge
+    /// verdict over `input`, then `launchBridgeGame({ withoutSteam })`. `once` is the refused-restart
+    /// notice's one-shot: a verdict that does not apply answers `false` and launches nothing (no Steam
+    /// fallback, T-81-24).
+    WithoutSteam { input: BridgeHandoff, once: bool },
+}
+
+impl Handoff {
+    /// The wire `route`.
+    pub fn to_json(&self) -> Value {
+        match self {
+            Handoff::Route(route) => route_json(route),
+            Handoff::WithoutSteam { input, once } => json!({
+                "kind": "bridge-without-steam",
+                "input": input.to_json(),
+                "once": once,
+            }),
+        }
+    }
+}
+
+fn route_json(route: &LaunchRoute) -> Value {
+    match route {
+        LaunchRoute::Native => json!({ "kind": "native" }),
+        LaunchRoute::BottleMonitorLive { phase } => {
+            json!({ "kind": "bottle-monitor-live", "phase": phase })
+        }
+        LaunchRoute::Bridge {
+            bottle,
+            retry_after_failure,
+        } => json!({
+            "kind": "bridge",
+            "bottle": bottle,
+            "retryAfterFailure": retry_after_failure,
+        }),
+        LaunchRoute::BottleSetupRequired => json!({ "kind": "bottle-setup-required" }),
+        LaunchRoute::BottledSteam => json!({ "kind": "bottled-steam" }),
+        LaunchRoute::CrossoverRequired { preflight } => {
+            json!({ "kind": "crossover-required", "preflight": preflight })
+        }
+    }
+}
+
+/// What a Play answered.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayAnswer {
+    /// The launch's own result (`true`: started or already live), or the value a joined leader settled.
+    Done(bool),
+    /// The flight was handed to the TS bridge branch, which ends `flight_id` (a table id) through
+    /// `launch_flight_end`. No update prompt rides on it (ruling 8 parity).
+    Handoff { handoff: Handoff, flight_id: String },
+}
+
+impl PlayAnswer {
+    /// The wire answer: the boolean, or `{ route, flightId }`.
+    pub fn to_json(&self) -> Value {
+        match self {
+            PlayAnswer::Done(launched) => json!(launched),
+            PlayAnswer::Handoff { handoff, flight_id } => {
+                json!({ "route": handoff.to_json(), "flightId": flight_id })
+            }
+        }
+    }
+}
+
+/// What the lead's body decided.
+enum Ran {
+    Done(bool),
+    Handoff(Handoff),
+}
+
+/// How a Play entered the Steam flight.
+enum Entered {
+    /// It leads, with this flight id.
+    Lead(String),
+    /// It joined a launch, which settled this value.
+    Answered(Value),
+}
+
+/// The lead's body: a Play dispatch or the one-shot without Steam.
+type Body = fn(&LaunchCtx, &PlayHost, &str) -> Result<Ran, String>;
+
+// ---------------------------------------------------------------------------------------------
+// Play
+// ---------------------------------------------------------------------------------------------
+
+/// `dispatchSteamLaunch`: one press of Play for `app_id`. Enters the Steam flight before anything else;
+/// the leader runs the dispatch and settles the flight with its boolean (or hands it to the TS bridge
+/// branch), a joiner answers the leader's result.
+///
+/// `flight_id` is the late-Steam-DRM fallback's (see the module doc): an adopted flight of this app the
+/// TS bridge arm still holds. The Steam launch then runs inside that flight without entering it, and the
+/// TS ends the flight and writes the recent game. An id that is not a live adopted flight of `app_id` is
+/// refused ([`NOT_ADOPTED`]) with nothing run; it never falls back to a fresh enter.
+pub fn play(
+    ctx: &LaunchCtx,
+    host: &PlayHost,
+    app_id: &str,
+    flight_id: Option<&str>,
+) -> Result<PlayAnswer, String> {
+    let entered = match flight_id {
+        None => enter_steam_flight(ctx, app_id)?,
+        Some(flight_id) => return play_in_adopted_flight(ctx, host, app_id, flight_id),
+    };
+    match entered {
+        Entered::Lead(flight_id) => lead(ctx, host, app_id, &flight_id, run_dispatch),
+        Entered::Answered(answer) => Ok(joined(app_id, answer)),
+    }
+}
+
+/// `dispatchSteamLaunchWithoutSteamOnce` (Phase 81 D-05): the refused-restart notice's one-shot "Launch
+/// without Steam". It shares the Steam flight with Play (a second press joins and is told once), and a
+/// press during Restart Steam now waits it out first. The leader re-derives the direct-launch verdict at
+/// click time (T-81-24): a game that does not qualify answers `false` and nothing is launched, with no
+/// Steam fallback. A qualifying one launches once through `direct::launch_without_steam` (the Mac-native
+/// launch), and a bridge install hands the flight to the TS bridge arm (`once: true`). The per-game
+/// setting is never changed here (D-06).
+pub fn launch_without_steam_once(
+    ctx: &LaunchCtx,
+    host: &PlayHost,
+    app_id: &str,
+) -> Result<PlayAnswer, String> {
+    match enter_steam_flight(ctx, app_id)? {
+        Entered::Lead(flight_id) => lead(ctx, host, app_id, &flight_id, once_without_steam),
+        Entered::Answered(answer) => Ok(joined(app_id, answer)),
+    }
+}
+
+/// The one-shot's body: the verdict, the launch, then the recent game after a launch.
+fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    let handoff = |input| Ran::Handoff(Handoff::WithoutSteam { input, once: true });
+    let ran = match host.terminals.direct_verdict(ctx, app_id) {
+        DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
+            log::info!(
+                "dispatchSteamLaunchWithoutSteamOnce: appId {app_id} does not qualify for a direct launch ({}); nothing launched",
+                reason.as_str()
+            );
+            Ran::Done(false)
+        }
+        DirectLaunchVerdict::Bridge(input) => handoff(input),
+        DirectLaunchVerdict::Answered(Verdict::Applies { .. }) => {
+            match host.terminals.launch_without_steam(ctx, app_id) {
+                DirectLaunchOutcome::Started => Ran::Done(true),
+                DirectLaunchOutcome::NotStarted => Ran::Done(false),
+                // The TS `launchWithoutSteam` ran the normal Steam launch when the qualifying verdict
+                // had no launch binary by the time it launched; kept as it was (D-18).
+                DirectLaunchOutcome::ViaSteam { .. } => launch(ctx, host, app_id)?,
+                DirectLaunchOutcome::Bridge(input) => handoff(input),
+            }
+        }
+    };
+    if matches!(ran, Ran::Done(true)) {
+        add_recent(ctx, app_id);
+    }
+    Ok(ran)
+}
+
+/// The late-Steam-DRM fallback: the Steam launch inside a flight the TS bridge arm holds.
+fn play_in_adopted_flight(
+    ctx: &LaunchCtx,
+    host: &PlayHost,
+    app_id: &str,
+    flight_id: &str,
+) -> Result<PlayAnswer, String> {
+    if !host.adopted.is_adopted(flight_id, STEAM_RUNNER, app_id) {
+        log::warn!(
+            "dispatchSteamLaunch: appId {app_id}: refused a fallback launch for a flight that is not an adopted flight of this app"
+        );
+        return Err(NOT_ADOPTED.to_string());
+    }
+    let _work = ctx.register(PLAY_REGISTRANT);
+    Ok(match launch(ctx, host, app_id)? {
+        Ran::Done(launched) => PlayAnswer::Done(launched),
+        Ran::Handoff(handoff) => PlayAnswer::Handoff {
+            handoff,
+            flight_id: flight_id.to_string(),
+        },
+    })
+}
+
+/// `enterSteamFlight`: leads or joins the Steam flight for `app_id`. A first-round joiner is told once
+/// that the game is already starting. A join that answers the restart's value enters again, silently.
+fn enter_steam_flight(ctx: &LaunchCtx, app_id: &str) -> Result<Entered, String> {
+    let mut first_round = true;
+    loop {
+        if ctx.shutting_down() {
+            return Err(flight_error(app_id, "the app is shutting down (shutdown)"));
+        }
+        let join_id = match ctx.flights.begin(STEAM_RUNNER, app_id)? {
+            FlightBegin::Lead(flight_id) => return Ok(Entered::Lead(flight_id)),
+            FlightBegin::Join(join_id) => join_id,
+        };
+        if first_round {
+            notify_already_launching(ctx, app_id);
+        }
+        let answer = match ctx.flights.wait(&join_id) {
+            Ok(Value::String(word)) if word == ABANDONED => {
+                return Err(flight_error(
+                    app_id,
+                    "the leader ended without a result (abandoned)",
+                ))
+            }
+            Ok(answer) => answer,
+            Err(reason) if reason == ABANDONED => {
+                return Err(flight_error(
+                    app_id,
+                    "the leader ended without a result (abandoned)",
+                ))
+            }
+            Err(reason) if reason.contains(SHUTDOWN) => {
+                return Err(flight_error(app_id, "the app is shutting down (shutdown)"))
+            }
+            Err(reason) => return Err(reason),
+        };
+        if is_only_true_member(&answer, "rejected") {
+            return Err(flight_error(
+                app_id,
+                "the leader's launch rejected (rejected)",
+            ));
+        }
+        if answer != adoption::restart_flight_value() {
+            return Ok(Entered::Answered(answer));
+        }
+        log::info!(
+            "dispatchSteamLaunch: appId {app_id} waited out a Restart Steam now; entering the Steam flight for its own launch (quick 261128-dtg)"
+        );
+        first_round = false;
+    }
+}
+
+/// The joiner's error, in `launchrust/flights.ts`'s words.
+fn flight_error(app_id: &str, what: &str) -> String {
+    format!("launch single flight {STEAM_RUNNER}:{app_id}: {what}")
+}
+
+/// A one-member object whose member is `true` (`isRejectedMarker`).
+fn is_only_true_member(value: &Value, member: &str) -> bool {
+    value
+        .as_object()
+        .is_some_and(|o| o.len() == 1 && o.get(member) == Some(&Value::Bool(true)))
+}
+
+/// A joiner's answer: the leader's boolean. The TS handed any other value through as it was, which its
+/// callers read as falsy for `null`; anything not `true` answers `false` here.
+fn joined(app_id: &str, answer: Value) -> PlayAnswer {
+    match answer {
+        Value::Bool(launched) => PlayAnswer::Done(launched),
+        other => {
+            log::warn!(
+                "dispatchSteamLaunch: appId {app_id}: the joined leader settled a non-boolean ({}); answering false",
+                if other.is_null() { "null" } else { "a value" }
+            );
+            PlayAnswer::Done(false)
+        }
+    }
+}
+
+/// `notifyAlreadyLaunching`: one OS notice with the library title and the catalog's
+/// `alreadyLaunching` text. Never fails the joiner.
+fn notify_already_launching(ctx: &LaunchCtx, app_id: &str) {
+    log::info!(
+        "dispatchSteamLaunch: appId {app_id} launch already in progress; joining it (WR-03)"
+    );
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    let body = ctx.catalog.t(
+        ALREADY_LAUNCHING_KEY,
+        ALREADY_LAUNCHING_DEFAULT,
+        &Map::new(),
+    );
+    if let Err(reason) = ctx.notifier.show(&title, &body) {
+        log::warn!("dispatchSteamLaunch: already-launching notice failed: {reason}");
+    }
+}
+
+/// Runs `body` as the flight's leader and settles the flight with its result: the boolean, the rejected
+/// marker when it failed, or, for a hand-off, the flight adopted for the TS bridge branch (an adopt that
+/// fails settles the flight rejected and fails the Play, so no flight is left open).
+fn lead(
+    ctx: &LaunchCtx,
+    host: &PlayHost,
+    app_id: &str,
+    flight_id: &str,
+    body: Body,
+) -> Result<PlayAnswer, String> {
+    let _work = ctx.register(PLAY_REGISTRANT);
+    let end = |result: Value| {
+        if !ctx.flights.end(flight_id, result) {
+            log::warn!("dispatchSteamLaunch: appId {app_id}: the Steam flight could not be ended");
+        }
+    };
+    match body(ctx, host, app_id) {
+        Ok(Ran::Done(launched)) => {
+            end(json!(launched));
+            Ok(PlayAnswer::Done(launched))
+        }
+        Ok(Ran::Handoff(handoff)) => match ctx.flights.adopt_guard(flight_id) {
+            Ok(adopted) => Ok(PlayAnswer::Handoff {
+                handoff,
+                flight_id: adopted,
+            }),
+            Err(reason) => {
+                log::warn!(
+                    "dispatchSteamLaunch: appId {app_id}: the flight could not be handed to the bridge branch: {reason}"
+                );
+                end(rejected_marker());
+                Err(reason)
+            }
+        },
+        Err(reason) => {
+            end(rejected_marker());
+            Err(reason)
+        }
+    }
+}
+
+/// `runDispatch`: the per-game `launchWithoutSteam` setting picks the launch (unreadable settings count
+/// as off, D-06: the one decision point), and a launch that started goes first in the recent games. A
+/// hand-off's recent game is the TS bridge branch's.
+fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    let ran = if ctx.store.launch_without_steam(app_id) {
+        without_steam(ctx, host, app_id)?
+    } else {
+        launch(ctx, host, app_id)?
+    };
+    if matches!(ran, Ran::Done(true)) {
+        add_recent(ctx, app_id);
+    }
+    Ok(ran)
+}
+
+/// `launchWithoutSteam` as Play's setting branch (90.2-12's outcome mapping): started answers true,
+/// not started false, nothing to launch without Steam runs the normal Steam launch, and a bridge
+/// install goes to the TS bridge arm.
+fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    Ok(match host.terminals.launch_without_steam(ctx, app_id) {
+        DirectLaunchOutcome::Started => Ran::Done(true),
+        DirectLaunchOutcome::NotStarted => Ran::Done(false),
+        DirectLaunchOutcome::ViaSteam { .. } => return launch(ctx, host, app_id),
+        DirectLaunchOutcome::Bridge(input) => {
+            Ran::Handoff(Handoff::WithoutSteam { input, once: false })
+        }
+    })
+}
+
+/// `SteamGame.launch()`: the auth trigger, the stale-verdict clear and the platform capture, then the
+/// route. A failed CrossOver pre-flight read fails the launch (the TS rejected).
+fn launch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    // quick-260817-d61: Play is a deliberate Steam action (the keyring deferral gate opens).
+    if let Err(reason) = ctx.auth.note(USER_PLAY_TRIGGER) {
+        log::warn!("SteamGame: appId {app_id}: noting the user-play auth trigger failed: {reason}");
+    }
+    // D-51-07: before any routing decision reads the persisted verdict.
+    route::clear_stale_bridge_verdict(ctx, app_id);
+    host.enricher.ensure_platforms_captured(ctx, app_id);
+    Ok(match route::launch_route(ctx, &host.route, app_id)? {
+        LaunchRoute::Native => native(ctx, host, app_id)?,
+        // quick/261024-gvu: a live bottle or bridge monitor keeps owning the status.
+        LaunchRoute::BottleMonitorLive { .. } => Ran::Done(true),
+        LaunchRoute::BottleSetupRequired => {
+            ctx.frontend
+                .emit(route::SETUP_CHANNEL, json!([{ "appName": app_id }]));
+            Ran::Done(false)
+        }
+        handed @ (LaunchRoute::Bridge { .. }
+        | LaunchRoute::BottledSteam
+        | LaunchRoute::CrossoverRequired { .. }) => Ran::Handoff(Handoff::Route(handed)),
+    })
+}
+
+/// The native route: the per-OS URL, the adoption gate, the background open and the watch. No update
+/// prompt (ruling 8: the TS native path never asked one).
+fn native(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    let Some(url) = protocol_url(ctx.platform, app_id) else {
+        return Ok(Ran::Done(false));
+    };
+    log::info!("SteamGame: launching appId {app_id} via {url}");
+    // Phase 81 D-14: an install the running Steam never adopted restarts Steam once first.
+    match host.terminals.adoption_gate(ctx, app_id)? {
+        PlayGate::Launched => return Ok(Ran::Done(true)),
+        PlayGate::OpenedSteam | PlayGate::Refused => return Ok(Ran::Done(false)),
+        PlayGate::Proceed => {}
+    }
+    open_in_background(ctx, &url);
+    // The launch answers only once the watch has decided on `launching` (quick 261119-p3z).
+    host.terminals.launch_watch(ctx, app_id);
+    Ok(Ran::Done(true))
+}
+
+/// `buildSteamProtocolUrl(isWindows ? 'launch' : 'rungameid', appId)`: Windows takes
+/// `steam://launch/<id>/Dialog` (no "Starting game" window, quick 261029-i1n), macOS and Linux
+/// `steam://rungameid/<id>`. `None` for an appId that is not a u32 written in decimal digits (T-03-01,
+/// T-90.2-38): every variable byte of the URL is a digit.
+pub fn protocol_url(platform: &str, app_id: &str) -> Option<String> {
+    if !route::numeric_app_id(app_id) || app_id.parse::<u32>().is_err() {
+        log::warn!(
+            "SteamGame: rejected non-numeric appId {:?} — not constructing steam:// URL (T-03-01)",
+            app_id.chars().take(32).collect::<String>()
+        );
+        return None;
+    }
+    Some(if platform == "win32" {
+        format!("steam://launch/{app_id}/Dialog")
+    } else {
+        format!("steam://rungameid/{app_id}")
+    })
+}
+
+/// `openExternal(url, { activate: false })`: macOS spawns a detached `/usr/bin/open -g <url>` helper
+/// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Fire and forget, as
+/// the TS was: a failure is logged and never fails the launch.
+fn open_in_background(ctx: &LaunchCtx, url: &str) {
+    if ctx.platform == "darwin" {
+        let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
+            OPEN_LABEL,
+            vec![MAC_OPENER.to_string(), "-g".to_string(), url.to_string()],
+        ));
+        if !out.stderr.is_empty() {
+            log::warn!("[host] openExternal: background open failed");
+        }
+        return;
+    }
+    if let Err(reason) = ctx.opener.open(url) {
+        log::warn!("[host] openExternal: could not open a steam: URL: {reason}");
+    }
+}
+
+/// `addRecentGame(deps, game.getGameInfo())`: `{appName, title, runner}` from the library entry, each
+/// member only when the entry has it (`{}` for a game the library does not hold). Bookkeeping: a
+/// failure is logged and never turns a launch into a failure.
+fn add_recent(ctx: &LaunchCtx, app_id: &str) {
+    let mut args = Map::new();
+    if let Some(entry) = ctx.owner.entry(app_id) {
+        for (key, member) in [
+            ("appName", "app_name"),
+            ("title", "title"),
+            ("runner", "runner"),
+        ] {
+            if let Some(value) = entry.get(member).filter(|v| !v.is_null()) {
+                args.insert(key.to_string(), value.clone());
+            }
+        }
+    }
+    if let Err(reason) = ctx.recent.add(Value::Object(args)) {
+        log::warn!("dispatchSteamLaunch: addRecentGame failed: {reason}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn play_protocol_url_is_per_os_and_digits_only() {
+        assert_eq!(
+            protocol_url("darwin", "900200").as_deref(),
+            Some("steam://rungameid/900200")
+        );
+        assert_eq!(
+            protocol_url("linux", "900200").as_deref(),
+            Some("steam://rungameid/900200")
+        );
+        assert_eq!(
+            protocol_url("win32", "900200").as_deref(),
+            Some("steam://launch/900200/Dialog")
+        );
+        for bad in ["", "not-numeric", "12 3", "1/2", "-1", "99999999999"] {
+            assert_eq!(protocol_url("darwin", bad), None, "{bad}");
+        }
+    }
+}

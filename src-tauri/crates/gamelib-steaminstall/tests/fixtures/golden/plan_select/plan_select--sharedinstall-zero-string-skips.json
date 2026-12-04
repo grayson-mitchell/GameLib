@@ -1,0 +1,88 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--sharedinstall-zero-string-skips",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectAllDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "271": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000271",
+                  "size": 271
+                }
+              },
+              "sharedinstall": "0"
+            },
+            "272": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000272",
+                  "size": 272
+                }
+              },
+              "sharedinstall": 0
+            },
+            "273": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000273",
+                  "size": 273
+                }
+              }
+            }
+          }
+        },
+        "dlcInfos": null,
+        "owned": {
+          "apps": [
+            100
+          ],
+          "depots": [
+            271,
+            272,
+            273
+          ]
+        },
+        "opts": {
+          "os": "windows"
+        },
+        "baseAppId": "100"
+      },
+      "result": [
+        {
+          "id": "272",
+          "manifest": "9000000000000000272",
+          "size": 272,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "273",
+          "manifest": "9000000000000000273",
+          "size": 273,
+          "ownerAppId": "100"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

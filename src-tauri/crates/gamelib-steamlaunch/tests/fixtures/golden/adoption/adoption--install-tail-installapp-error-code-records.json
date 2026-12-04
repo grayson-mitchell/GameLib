@@ -1,0 +1,249 @@
+{
+  "family": "adoption",
+  "case": "adoption--install-tail-installapp-error-code-records",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+        "steamExperimentalInstallApp": true
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "appFolder": "<HOME>/Library/Application Support/GameLib"
+      }
+    },
+    "library": {
+      "900200": {
+        "app_name": "900200",
+        "art_cover": "https://oracle.invalid/900200/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 900200",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamPendingAdoption": {},
+      "acfMtimeMs": 1795950000000
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_900200.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"0\"\n}\n"
+    },
+    "metadata": {
+      "900200": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "steam": {
+        "running": true,
+        "pid": 4242,
+        "quitAfterMs": 12000
+      },
+      "running": [],
+      "runningAppId": 0,
+      "wrapOwed": false,
+      "acfReadFails": false,
+      "signedIn": null,
+      "directApplies": false
+    }
+  },
+  "steps": [
+    {
+      "op": "install-tail",
+      "input": {
+        "appId": "900200",
+        "handoff": "manifest"
+      },
+      "result": {
+        "answer": {
+          "status": "done"
+        },
+        "terminals": [
+          {
+            "name": "depot",
+            "args": {
+              "os": "macos",
+              "reply": {
+                "result": {
+                  "status": "done"
+                },
+                "handoff": {
+                  "manifestPath": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_900200.acf",
+                  "skippedDepots": []
+                }
+              }
+            }
+          }
+        ],
+        "record": {
+          "steamPid": 4242,
+          "manifestPath": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_900200.acf",
+          "baseline": {
+            "mtimeMs": 1795950000000,
+            "content": "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"0\"\n}\n",
+            "stateFlags": 1026,
+            "buildid": "0"
+          },
+          "recordedAt": 1795953600000
+        },
+        "status": {
+          "pending": true,
+          "steamSignedIn": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-install"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_mac_arch",
+          "args": [
+            {
+              "appId": "900200",
+              "op": "seedKnownFix",
+              "saysMac32": false
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": {
+              "app_name": "900200",
+              "art_cover": "https://oracle.invalid/900200/header.jpg",
+              "art_square": "",
+              "install": {
+                "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+              },
+              "is_installed": true,
+              "title": "Oracle Game 900200",
+              "canRunOffline": true,
+              "runner": "steam"
+            }
+          }
+        },
+        {
+          "channel": "steaminstall_helper_request",
+          "args": [
+            {
+              "kind": "install",
+              "appId": "900200",
+              "libraryPath": "<HOME>/Library/Application Support/Steam"
+            }
+          ],
+          "reply": {
+            "kind": "error",
+            "code": 8
+          }
+        },
+        {
+          "channel": "steampoll_adoption_read",
+          "args": [
+            {
+              "appId": "900200",
+              "manifestPath": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_900200.acf",
+              "baselineContent": "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"0\"\n}\n",
+              "recordedAtMs": 1795953600000,
+              "steamPid": 4242,
+              "installAppFallback": true
+            }
+          ],
+          "reply": {
+            "adopted": false,
+            "signedIn": true,
+            "steamRunning": true,
+            "helperState": null,
+            "evidence": null
+          }
+        },
+        {
+          "channel": "steampoll_adoption_watch",
+          "args": [
+            {
+              "appId": "900200",
+              "manifestPath": "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_900200.acf",
+              "baselineContent": "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"0\"\n}\n",
+              "recordedAtMs": 1795953600000,
+              "steamPid": 4242,
+              "installAppFallback": true
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steampoll_install_start",
+          "args": [
+            {
+              "appId": "900200",
+              "title": "Oracle Game 900200",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900200/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "options": {
+                "isNativeHandoff": true,
+                "skippedDepots": []
+              }
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamAdoptionStatusChanged",
+          "args": [
+            {
+              "appName": "900200",
+              "pending": true,
+              "steamSignedIn": true,
+              "seq": 1
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/pgrep",
+            "-x",
+            "steam_osx"
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "4242\n",
+            "stderr": "",
+            "timedOut": false
+          }
+        }
+      ],
+      "kills": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_pending_adoption.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

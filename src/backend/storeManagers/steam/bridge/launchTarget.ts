@@ -42,7 +42,7 @@ import {
 import type { SteamUserSliceDeps } from 'backend/services/types'
 import { readBridgeVerdict, setBridgeLaunchTarget } from './bridgeVerdict'
 import type { SteamStoresDeps } from '../library/installRoot'
-import { sanitizeInstalldir } from '../installLocation'
+import { sanitizeInstalldir } from '../installdirShape'
 import { getBottleSteamappsDir } from '../bottle'
 import { getBridgeBottleSettings, type BridgeBottleDeps } from '../bridgeBottle'
 import {

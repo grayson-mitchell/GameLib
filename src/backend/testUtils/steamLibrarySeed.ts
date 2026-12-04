@@ -16,7 +16,7 @@ import {
   createSteamLibraryState,
   type SteamLibraryState
 } from '../storeManagers/steam/state'
-import type { SteamUpdateState } from '../storeManagers/steam/updateDetection'
+import type { SteamUpdateState } from '../storeManagers/steam/mirror/updateTypes'
 
 /**
  * The Map read surface the suites use, plus the three test writes. `set` and `delete` and

@@ -1,8 +1,10 @@
 /**
  * Verify of a bridge-installed game (quick 261120-p2j): Mac Steam never sees a bridge bottle's
  * `steamapps`, so GameLib is the only verifier. A chunk-level Rust depot job runs over the ACF's
- * InstalledDepots GIDs (depotRust/verify.ts): it fetches only chunks whose SHA-1 fails, keeps the
- * installed build, and never touches files the manifests do not own.
+ * InstalledDepots GIDs (`steaminstall_verify`, `gamelib-steaminstall` bridge_ops): it fetches only
+ * chunks whose SHA-1 fails, keeps the installed build, and never touches files the manifests do not own.
+ * 90.1-23: the context, the installed-depot read and the job are Rust ops reached through the steaminstall
+ * shims, each reply narrowed fail-closed; an abort sends `steaminstall_cancel` without awaiting it.
  *
  * Order: refuse while running -> refuse while an install or update is in flight -> register this
  * run in nativeInstallsInFlight (so an auto-update or install joins it instead of racing on the
@@ -16,32 +18,35 @@
 import type { ExecResult } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { runBridgeUpdateFollowUps } from './bridge/bridgeUpdateFollowUps'
-import { verifyInstalledDepotsRust } from './depotRust/verify'
-import { resolveBridgeUpdateContext } from './depotRust/updateEstimate'
-import { readAcfInstalledDepots } from './acfInstalledDepots'
+import {
+  steaminstallBridgeUpdateContext,
+  steaminstallCancel,
+  steaminstallReadAcfInstalledDepots,
+  steaminstallVerify
+} from './session/installShims'
+import {
+  parseAcfInstalledDepotsReply,
+  parseBridgeUpdateContext,
+  parseDepotOutcome
+} from './session/installReplies'
 import { isBridgeGameRunning } from './updateBridge'
 
-/** The collaborators a bridge verify reaches; a test passes fakes instead of mocking the modules. */
+/** The TS collaborators a bridge verify reaches; a test passes fakes instead of mocking the modules. The Rust ops are
+ * reached through `deps.requestRustInvoke`, which a test scripts per channel. */
 interface VerifyBridgeCollaborators {
   isRunning: typeof isBridgeGameRunning
-  resolveContext: typeof resolveBridgeUpdateContext
-  readInstalledDepots: typeof readAcfInstalledDepots
-  verifyDepots: typeof verifyInstalledDepotsRust
   runFollowUps: typeof runBridgeUpdateFollowUps
 }
 
 const defaultCollaborators: VerifyBridgeCollaborators = {
   isRunning: isBridgeGameRunning,
-  resolveContext: resolveBridgeUpdateContext,
-  readInstalledDepots: readAcfInstalledDepots,
-  verifyDepots: verifyInstalledDepotsRust,
   runFollowUps: runBridgeUpdateFollowUps
 }
 
 export async function verifyBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   collab: VerifyBridgeCollaborators = defaultCollaborators
 ): Promise<ExecResult> {
   const { deps, appId } = steamGame
@@ -85,19 +90,22 @@ export async function verifyBridgeGame(
 }
 
 async function runBridgeVerify(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   title: string,
   collab: VerifyBridgeCollaborators
 ): Promise<ExecResult> {
   const { deps, appId } = steamGame
 
-  const ctx = await collab.resolveContext(steamGame)
+  const ctx = await steaminstallBridgeUpdateContext(deps, appId).then(
+    parseBridgeUpdateContext,
+    parseBridgeUpdateContext
+  )
   if ('error' in ctx) throw new Error(ctx.error)
-  const installed = await collab.readInstalledDepots(
+  const installed = await steaminstallReadAcfInstalledDepots(
     deps,
     ctx.steamappsDir,
     appId
-  )
+  ).then(parseAcfInstalledDepotsReply, parseAcfInstalledDepotsReply)
   if (!installed) throw new Error('The install manifest could not be read')
 
   const reused =
@@ -105,25 +113,31 @@ async function runBridgeVerify(
   const signal = reused
     ? deps.aborts.getSignal(appId)
     : deps.aborts.create(appId).signal
+  const onAbort = () => {
+    void steaminstallCancel(deps, appId).catch(() => undefined)
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
   try {
     logInfo(
       `verifyBridgeGame: appId ${appId} starting verify (branch ${ctx.branch}, build ${installed.buildid ?? 'unknown'}, ${installed.installedDepots.length} depot(s))`,
       LogPrefix.Steam
     )
-    const outcome = await collab.verifyDepots(appId, {
-      installRuntime: deps.steamInstallRuntime,
-      steamUser: deps.steamUser,
-      config: deps.config,
-      targetSteamappsDir: ctx.steamappsDir,
-      installdir: ctx.installdir,
-      os: 'windows',
-      branch: ctx.branch,
-      signal,
+    const outcome = await steaminstallVerify(deps, {
+      appId,
+      opts: {
+        os: 'windows',
+        branch: ctx.branch,
+        targetSteamappsDir: ctx.steamappsDir,
+        installdir: ctx.installdir,
+        defaultSteamPath: deps.config.getSettings().defaultSteamPath
+      },
       installed: {
-        buildid: installed.buildid,
+        ...(installed.buildid !== undefined
+          ? { buildid: installed.buildid }
+          : {}),
         depots: installed.installedDepots
       }
-    })
+    }).then(parseDepotOutcome, parseDepotOutcome)
 
     // The job was attempted: re-place the shim and re-check the shared-redist ledger whatever
     // the outcome.
@@ -133,7 +147,8 @@ async function runBridgeVerify(
       bridgeBottleName: ctx.bridgeBottleName
     })
 
-    if (outcome.status === 'cancelled') {
+    // An abort that raced a finished job still reports cancelled.
+    if (outcome.status === 'cancelled' || signal?.aborted === true) {
       throw new Error(`Verify of ${title} was cancelled`)
     }
     if (outcome.status === 'error') {
@@ -159,6 +174,7 @@ async function runBridgeVerify(
     }
     return { stdout: lines.join('\n'), stderr: '' }
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     if (!reused && signal && deps.aborts.getSignal(appId) === signal) {
       deps.aborts.delete(appId)
     }

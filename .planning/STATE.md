@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 90
-current_phase_name: Steam services and TypeScript depot path
+current_phase: "90.2"
+current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90-19-PLAN.md
-last_updated: "2026-12-04T06:59:12.965Z"
-last_activity: 2026-12-02
-last_activity_desc: Phase 90 execution started
-state_head: 8a57c15c7802cf5d73f658204dca9f7f59309861
+stopped_at: Completed 90.2-27-PLAN.md
+last_updated: "2026-12-04T23:21:52.101Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 90.2 execution started
+state_head: 2bc47cd23d3cef04c63452e599bf2917a6f5ed40
 progress:
   total_phases: 26
   completed_phases: 23
-  total_plans: 364
+  total_plans: 421
   completed_plans: 531
   percent: 88
 ---
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90 — Steam services and TypeScript depot path
+**Current focus:** Phase 90.2 — Steam launch, Mac Steam adoption and the router
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,8 +76,8 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
-Plan: 20 of 20
+Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
+Plan: 28 of 29
 Status: Ready to execute
 Last activity: 2026-12-05 - Completed quick task 261205-cdu: the install stall watchdog pauses while a GOG or Amazon setup waits on the user
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -639,6 +639,60 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90 P17 | 23 min | 3 tasks | 79 files |
 | Phase 90 P18 | 20 min | 3 tasks | 46 files |
 | Phase 90 P19 | 31min | 3 tasks | 58 files |
+| Phase 90.1 P01 | 11 min | 3 tasks | 94 files |
+| Phase 90.1 P02 | 20min | 3 tasks | 41 files |
+| Phase 90.1 P03 | 9 min | 3 tasks | 20 files |
+| Phase 90.1 P04 | 13min | 3 tasks | 56 files |
+| Phase 90.1 P05 | 16min | 3 tasks | 67 files |
+| Phase 90.1 P06 | 11min | 3 tasks | 103 files |
+| Phase 90.1 P07 | 12min | 3 tasks | 81 files |
+| Phase 90.1 P08 | 15 min | 3 tasks | 73 files |
+| Phase 90.1 P09 | 18 min | 3 tasks | 14 files |
+| Phase 90.1 P10 | 21min | 3 tasks | 3 files |
+| Phase 90.1 P11 | 15min | 3 tasks | 10 files |
+| Phase 90.1 P12 | 18min | 3 tasks | 12 files |
+| Phase 90.1 P13 | 18min | 3 tasks | 9 files |
+| Phase 90.1 P14 | 19 min | 3 tasks | 6 files |
+| Phase 90.1 P15 | 1h 23m | 3 tasks | 7 files |
+| Phase 90.1 P16 | 1h 30m | 3 tasks | 9 files |
+| Phase 90.1 P17 | 42min | 3 tasks | 14 files |
+| Phase 90.1 P18 | 69 min | 3 tasks | 9 files |
+| Phase 90.1 P19 | 35min | 3 tasks | 14 files |
+| Phase 90.1 P20 | 16min | 3 tasks | 17 files |
+| Phase 90.1 P21 | 13min | 3 tasks | 5 files |
+| Phase 90.1 P22 | 31min | 3 tasks | 31 files |
+| Phase 90.1 P23 | 24min | 3 tasks | 29 files |
+| Phase 90.1 P24 | 22min | 3 tasks | 25 files |
+| Phase 90.1 P25 | 31min | 3 tasks | 23 files |
+| Phase 90.1 P26 | 34min | 3 tasks | 144 files |
+| Phase 90.1 P27 | 11min | 3 tasks | 13 files |
+| Phase 90.2 P01 | 13min | 3 tasks | 111 files |
+| Phase 90.2 P02 | 7min | 2 tasks | 57 files |
+| Phase 90.2 P03 | 10min | 2 tasks | 82 files |
+| Phase 90.2 P04 | 11min | 2 tasks | 88 files |
+| Phase 90.2 P05 | 27min | 3 tasks | 28 files |
+| Phase 90.2 P06 | 32min | 2 tasks | 6 files |
+| Phase 90.2 P07 | 27min | 3 tasks | 23 files |
+| Phase 90.2 P08 | 6 min | 2 tasks | 4 files |
+| Phase 90.2 P09 | 11min | 2 tasks | 3 files |
+| Phase 90.2 P11 | 20min | 3 tasks | 5 files |
+| Phase 90.2 P12 | 16min | 3 tasks | 3 files |
+| Phase 90.2 P13 | 15min | 3 tasks | 3 files |
+| Phase 90.2 P14 | 13 min | 3 tasks | 5 files |
+| Phase 90.2 P10 | 18 min | 2 tasks | 4 files |
+| Phase 90.2 P15 | 63 min | 3 tasks | 4 files |
+| Phase 90.2 P16 | 22 min | 3 tasks | 25 files |
+| Phase 90.2 P17 | 34min | 3 tasks | 4 files |
+| Phase 90.2 P18 | 23min | 3 tasks | 27 files |
+| Phase 90.2 P19 | 11min | 2 tasks | 10 files |
+| Phase 90.2 P20 | 30min | 3 tasks | 14 files |
+| Phase 90.2 P21 | 35 min | 3 tasks | 32 files |
+| Phase 90.2 P22 | ~3h | 3 tasks | 23 files |
+| Phase 90.2 P23 | 19 min | 3 tasks | 22 files |
+| Phase 90.2 P24 | 31min | 3 tasks | 24 files |
+| Phase 90.2 P25 | 50min | 3 tasks | 153 files |
+| Phase 90.2 P26 | 38min | 3 tasks | 17 files |
+| Phase 90.2 P27 | 109min | 3 tasks | 65 files |
 
 ## Accumulated Context
 
@@ -1473,6 +1527,150 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90]: 90-19: no rustInvoke channel accepts or returns a Steam refresh token: 20 steamcm_* channels and steamlib_apply_refresh are unregistered, the crate ops stay for the CLI and in-process callers
 - [Phase 90]: 90-19: the bundled-helper guard guards the in-process Refresh host (guarded_helper_path in steamsvc_dispatch.rs); steamsvc args carry no helper path, so TS cannot name one
 - [Phase 90]: 90-19: SidecarKeyringTokenStore and the dev vault's Steam token member are deleted; keyring tests run the generic slot store over a stand-in slot, electronUntouched re-pinned
+- [Phase 90.1]: 90.1-01: the steaminstall oracle harness answers steamfiles_* from the seeded fake HOME (fsBackedSteamFiles plus a localconfig hex reader); goldens never record steamfiles_* in rust
+- [Phase 90.1]: 90.1-01: install_location refuses a host where /usr/share/steam exists (getSteamLibraries reads it unconditionally); 7 D-18 candidates listed in 90.1-01-SUMMARY for the Rust plans to file
+- [Phase 90.1]: 90.1-02: asyncapi::call_blocking (oneshot blocking_recv on the steamcm runtime) is legal from a spawn_blocking worker of another runtime, where block_on refuses with steamcm:nested-runtime (A1 answered; no mpsc fallback needed)
+- [Phase 90.1]: 90.1-02: InstallCm::acquire carries appName (every TS install caller sends it to steamsvc_session_acquire), so a recorded acquire maps 1:1; production ignores it
+- [Phase 90.1]: 90.1-02: the in-process SafetyWire refuses an app-data removal (safety_remove_tree:app-data-via-shell), since it skips the shell's store pause and eviction
+- [Phase 90.1]: 90.1-03: steam_update_prompt_ack's TS mirror is deleted in 90.1 (its only readers updatePromptAck.ts and updateLaunchPrompt.ts leave in 90.1, ruling 2); steamlibUninstallObserve is 96 and steamlibUpdateInvalidate 95 (their callers outlive 90.1)
+- [Phase 90.1]: 90.1-03: noteSteamAuthTrigger and steamsvcNoteAuthTrigger are 98, not 90.2: library/index.ts notes 'startup' through them until the shell cutover
+- [Phase 90.1]: 90.1-03: S21 shim rows cannot use deletedBy 101 (the session schedule accepts 90..99): moveNative.ts and gameMaintenance.ts hang off games.ts (90.2); findImporters misses installFlowRegistration.ts imports, so censuses need a raw-text pass
+- [Phase 90.1]: 90.1-04: golden/plan_build's planBuild step is the CM half of downloadSteamDepotsRust up to the job (appId guard, abort check, user-install lease, abort check, buildDepotRefs, content servers when a depot is kept, abort check, release), driven through the exported pieces in production order
+- [Phase 90.1]: 90.1-04: there is no steamcm_licenses call since Phase 90; the licence list arrives in the steamsvc_session_acquire reply, so plan_build records that reply and the package product_info read in its place
+- [Phase 90.1]: 90.1-04: install_job/bridge_job error strings are the TS rendering with no i18n catalog (the i18next key, or key plus detail), the same rendered form golden/errors records; 90.1-12 compares against errors.rs with no catalog
+- [Phase 90.1]: 90.1-04: the zero-depot cancelled finalize is reachable in TS only by an abort after the plan's last check; the case injects it with a spy on buildDepotRefs, the window a Rust cancel token can hit
+- [Phase 90.1]: 90.1-05: install_flow records the install op as { result, handoff? }; the handoff is read from the TS adoption tail's own inputs and the tail's Rust calls are kept out of the golden
+- [Phase 90.1]: 90.1-05: install_flow records the steamlib_session_native begin/aborted/end pushes as production sends them; the Rust single-flight registry owns the equivalent
+- [Phase 90.1]: 90.1-05: the two-call single-flight cases are op installConcurrent and the hand-off route is op handoffInstall ({ appId, experimentalInstallApp }, { result })
+- [Phase 90.1]: 90.1-05: cancel-delete reaches only safety_check_removal (its delete is rmSync in the Phase 75 critical section); golden/resume_cancel scripts it per case
+- [Phase 90.1]: 90.1-06: golden/progress bus keeps only progressUpdate-<appName> (gameStatusUpdate mirror asserted equal to its emit, then dropped; A4), so the Rust frame count equals the progressUpdate emit count
+- [Phase 90.1]: 90.1-06: golden/errors classify answers are { key, default, params, rendered, action, classifiedKey, message }: key is the i18next lookup key, classifiedKey the classifier's semantic key, rendered the no-catalog return of t
+- [Phase 90.1]: 90.1-06: the over-long library path is pinned in moveRegisteredSteamGame (moveNative.ts), where the TS refuses it; requestSteamMoveApp has no length check. TS callHelper ignores code:null while the Rust install twin answers helper-failed (D-18, medium): helper.rs must copy or record a delta
+- [Phase 90.1]: 90.1-07: update prompt goldens split along ruling 2 — input holds the queue facts (inFlight, queuedUpdate, queueRunning, queueState), result.decision is abort-notice/ask/launch; the Rust replay compares the decision and the ack store document only
+- [Phase 90.1]: 90.1-07: the update oracles script the owner's steamlib_update_* cache with a TS port of updates.rs, and answer the host probes (pgrep/tasklist, df/powershell) off the record so every CI host records the same goldens
+- [Phase 90.1]: 90.1-08: uninstall goldens record input { appId, mode } (gamelib | direct | delegate); the route shell's calls (the known-fix steamlib_mac_arch seed, and for direct the pending-adoption reads) are kept out of rust, and the guarded removal records safety_check_removal then steampoll_acf_remove_copy (Rust deletes) then steamlib_uninstall_observe
+- [Phase 90.1]: 90.1-08: redist step results are { result, components, jobs, index, indexWrites }; the FIFO property is asserted on depot_job_run order (the locked section), since depot_manifest_summary runs before the lock in TS
+- [Phase 90.1]: 90.1-09: depot selection enumerates integer-like keys numerically (Object.entries order) and never reads depotOrder; the recorded TS selected 7, 45, 123 for a depotOrder of 123, 7, 45, so depotOrder stays a recorded fact (AppinfoOrder)
+- [Phase 90.1]: 90.1-09: resolve_steam_install_target takes defaultSteamPath as an argument and reaches the open-session installdir fallback only through InstallCm::acquire_open, never a new logon
+- [Phase 90.1]: 90.1-09: sanitize_installdir containment is 'exactly one plain path component equal to the candidate' (platform-independent) and returns the TS UnsafeInstalldirError text verbatim
+- [Phase 90.1]: 90.1-10: InProcessJobHost carries a CodeScope (branch, depot->owner app) beside new(job_id, lease_id, app_id, cm, sink); with_scope() asks request codes for each depot's owner on the plan's branch as requestCodeRefresher did
+- [Phase 90.1]: 90.1-10: the request-code mapping follows the TS end to end from the typed CM reply: decimal non-zero code Some, else None; EResult 40 BLOCKED_REPLY; leaseUnknown transient:not_signed_in; timeout/network transient:<kind>; anything else transient:failed; wrong shape depot:bad-reply
+- [Phase 90.1]: 90.1-11: classify_depot_error takes a &Thrown (the JS value), not a &str: the TS classifier branches on eresult, code and isStall properties
+- [Phase 90.1]: 90.1-11: Rust sends only progressUpdate-<appName> to the bus, one per progressUpdate emit; the gameStatusUpdate bus mirror is dropped (A4: no consumer)
+- [Phase 90.1]: 90.1-11: the stall copy uses i18next's _one/_other plural lookup with an English-only rule (todo filed for CLDR plurals in gamelib-i18n)
+- [Phase 90.1]: 90.1-12: Acquired::Granted carries the acquire reply's licence list and build_depot_refs takes a PlanLease {lease_id, licenses}; since Phase 90 there is no steamcm_licenses call on the install path
+- [Phase 90.1]: 90.1-12: job ids are injected (JobArgs.job_id, a new_id function on download_steam_depots and prescreen_bridge_depots; production passes job::random_job_id) and build_depot_job returns a DepotJobRequest whose Debug redacts the keys
+- [Phase 90.1]: 90.1-12: download_steam_depots (the Rust downloadSteamDepotsRust) lives in job.rs for 90.1-15/18; the retry pause goes through the Sleeper port, so a cancel during it is honoured within 500 ms (todo filed)
+- [Phase 90.1]: 90.1-13: steaminstall_uninstall_native args carry the shell's RemovalInputs (poll roots, bridgeAuthoritative, knownInstalls with titles, protectedRoots; absent knownInstalls fails closed, home-derived protected roots always added); the reply carries clearPendingAdoption: true where the TS cleared the record, and Rust already did steampoll_adoption_unwatch, so the 90.1-24 shell clears the record and pushes status without unwatching
+- [Phase 90.1]: 90.1-13: helper requests are ported from the TS and ignore the exit code (not delegated to the steampoll twin, which answers helper-failed on a missing code); the helper path reaches Rust only via HelperRun::helper_path, and the 90.1-19 HelperRun port must also admit /bin/ps under a fake HOME and override run_cancellable
+- [Phase 90.1]: 90.1-14: detect_updates and update_prompt_plan take an UpdateSettings { default_steam_path, steam_bottle } beside their arg structs (InstallCtx carries no settings); the library a full pass walks comes from the new LibOwner::app_ids (prod reads steamlib_snapshot)
+- [Phase 90.1]: 90.1-14: the update prompt plan answers abort-notice { messageKey, title, body } / launch / ask { messageKey, title, message, targetBuild }; update_prompt_answer takes play-anyway | update-now | dont-ask-again, writes the ack only for dont-ask-again and answers queue-update for Update now (dialog and queue add stay TS, ruling 2)
+- [Phase 90.1]: 90.1-14: the Steam-not-running probe runs pgrep/tasklist through ctx.helper (HelperRun), the delete.rs ps precedent; Windows uses the fixed C:\Windows\System32\tasklist.exe (no environment reads)
+- [Phase 90.1]: 90.1-15: install(ctx, settings, args) and handoff_install(ctx, settings, args) take UpdateSettings (defaultSteamPath, the Steam bottle); install_with adds the job-id namer a replay needs
+- [Phase 90.1]: 90.1-15: the native run's steamlib_session_native begin/aborted/end pushes go through LibOwner::op with a per-boot token; begin follows the client gate as recorded, and a cancel before begin is pushed right after it
+- [Phase 90.1]: 90.1-15: the install single-flight registry is process-wide (cancel(app_id), cancel_all(), run_info); a caller waiting out a teardown looks again and joins a run another waiter started, so two fresh runs never overlap
+- [Phase 90.1]: 90.1-15: a failed owner write (markStarted, clear, markIncomplete) or bottle/bridge poll start ends the install with an error; a target override is accepted only as a GameLib bottle's steamapps, checked before any port call (T-90.1-39)
+- [Phase 90.1]: 90.1-16: cancel-delete removes the partial root, the manifest .tmp and the manifest in one safety_remove_tree (the guard re-checks every target, D-14) instead of the TS rmSync; no file is removed directly in the crate (T-90.1-44)
+- [Phase 90.1]: 90.1-16: CancelDeleteArgs takes the shell's cross-store knownInstalls (with titles) and protectedRoots, as an uninstall's RemovalInputs does; an absent list is unreadable and refuses unknown
+- [Phase 90.1]: 90.1-16: the resume locates its target from the ACF in a registered library (the TS locateDownloadingTarget), not from the breadcrumb, as recorded; resume, cancel-delete and queue-head take UpdateSettings like install, and resume holds a shutdown registrant and watch that cancels its verify job (D-19)
+- [Phase 90.1]: 90.1-17: the owner's cached update state is a port read (LibOwner::update_state from the steamlib snapshot), not a channel; the opt-in ownership read takes the open grant's licences through InstallCm::acquire_open_licensed
+- [Phase 90.1]: 90.1-17: the update estimate takes the full signed-in acquire the recording holds; only the opt-in read and the info read without computeSize are acquire-free (T-90.1-46)
+- [Phase 90.1]: 90.1-17: free bytes are the TS getDiskInfo probe (df / Get-CimInstance) through HelperRun in update_info.rs; OptInArgs carries an optional isNative the shell passes in 90.1-20
+- [Phase 90.1]: 90.1-18: redist.rs takes no cross-call lock (D-09); the TS lock around the whole call serialises until 95, and the concurrent golden replays as two sequential calls
+- [Phase 90.1]: 90.1-18: an existing shared-redist index that cannot be read is never overwritten (the write fails, the depot goes to failed); corrupt JSON still reads as {} and is replaced
+- [Phase 90.1]: 90.1-18: bridge_ops::select_files refuses a path outside the depot root before any lease or job (T-90.1-50), a change from the TS
+- [Phase 90.1]: 90.1-19: ops::dispatch takes Option<&InstallCtx> and the shell-read UpdateSettings (defaultSteamPath, Steam bottle) per op; boot installs the context with no I/O (Catalog::default, cache dir on first job)
+- [Phase 90.1]: 90.1-19: the shell helper port admits the guarded bundled helper plus exact probe argvs (ps with an empty env, pgrep, tasklist, powershell, df -P -k <absolute dir>); anything else spawns nothing
+- [Phase 90.1]: 90.1-19: cancellable steaminstall ops are tracked by app (registrant + shutdown watch); steaminstall_cancel and the EOF/exit hooks reach them beside install::cancel_all, inside the depot drain with no new wait
+- [Phase 90.1]: 90.1-20: steamInstallProgress is a strict shell-only frame (event progressUpdate-<digits> naming the payload's game, the mapper's bounded payload); registerSteamInstallProgressListener re-emits it on appRuntime.events so withStallTimeout re-arms during a Rust install (deletedBy 93)
+- [Phase 90.1]: 90.1-20: getSteamUpdateInfo and getSteamOptInDlc are native invokes of an invoke-only steaminstall slice (no fallback); the shape the zod tuple refused is invalid_args, a non-digit appId answers null
+- [Phase 90.1]: 90.1-20: the native opt-in read passes the registered copy's isNative, computed in the shell from the steamlib steam_metadata entry with the TS isBottleEligible rule, until 90.2 ports the verdict (todo filed)
+- [Phase 90.1]: 90.1-21: steaminstall reply narrowers are synchronous over unknown and fail closed; a rejection is narrowed through shim(...).then(parseX, parseX), except validate, whose Rust rejection carries the user copy and propagates
+- [Phase 90.1]: 90.1-21: steaminstallPrescreen, HelperRequest, LibraryTargets and Validate are deletedBy 90.2 (route shell and games.ts callers; the schedule admits only 90..99, so not 101)
+- [Phase 90.1]: 90.1-22: installFlight.ts keeps the TS in-flight join and abort registration in front of steaminstall_install; the abort sends steaminstall_cancel fire-and-forget and the caller's tail runs inside the joined promise
+- [Phase 90.1]: 90.1-22: installRouteShell.ts (deletedBy 90.2) is install() lifted verbatim plus the adoption tail; resume, prescreen, hand-off and the tail's InstallApp go through the steaminstall shims
+- [Phase 90.1]: 90.1-22: routing specs needing module-mocked host flags stay in games.test.ts, re-scripted onto a channel-level steaminstall double (a new test file may not add jest.mock)
+- [Phase 90.1]: 90.1-23: the bridge ops (update, verify, shared redist, original restore) reach Rust through the steaminstall shims; each keeps its TS abort registration, whose listener sends steaminstall_cancel fire-and-forget
+- [Phase 90.1]: 90.1-23: relocated helpers keep one definition: updateDetection.ts re-exports getLastKnownSteamUpdateState (survivor row, deletedBy 98 for autoUpdateAttempts.ts) and installLocation.ts re-exports the sync installdir twin now in installdirShape.ts, until 90.1-26 deletes them
+- [Phase 90.1]: 90.1-23: the shared-redist lock moved to bridge/ byte-identical (D-09) and wraps steaminstall_shared_redist on the TS index key; steaminstallCancel is deletedBy 97 (originalRestore.ts sends it)
+- [Phase 90.1]: 90.1-24: the uninstall route shell (deletedBy 90.2) sends steaminstall_uninstall_native in mode gamelib, direct or delegate with the TS-only RemovalInputs; on clearPendingAdoption it deletes the record and pushes the status and does not unwatch (Rust did)
+- [Phase 90.1]: 90.1-24: startUninstallPolling and stopUninstallPolling deleted with their last caller; library/uninstallPolling.ts is a D-25 phase90-helper and the D-30 poll controls are three
+- [Phase 90.1]: 90.1-25: the update prompt's TS half (notice, dialog, queue add) is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the 1,000-line steam/ ceiling; it goes with gameLaunch.ts in 90.2
+- [Phase 90.1]: 90.1-25: the update prompt follows Rust's answer reply; a rejected or malformed answer launches and queues nothing, even after Update now (parseUpdatePromptAnswer's failure answer)
+- [Phase 90.1]: 90.1-25: createSteamInstallAppRun lives in bridge/otherSessionPlaying.ts (deletedBy 96); steamInstallApp.ts re-exports it for its own importers until 90.1-26 deletes it
+- [Phase 90.1]: 90.1-25: a Mac-native move's abort sends steaminstall_cancel fire-and-forget, ending the Rust helper wait; moveNative's library-list rejection still refuses the move
+- [Phase 90.1]: 90.1-26: the runtime shrink moved to Task 2 and optInDlc.ts, updateInfo.ts and the runners over steamInstallCm.ts were deleted or retired with depot/ and depotRust/, so each task commit compiles
+- [Phase 90.1]: 90.1-26: getPersistedSteamId64 deleted with its last callers; getClient re-scheduled 90.1 -> 97 (the Phase 90 lease-table goldens replay through it), its row carrying lastCallerDeletedIn
+- [Phase 90.1]: 90.1-26: the four steamlib shims whose last callers were deleted here (steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve, steamlibUpdateSetEstimate) left with them; their rustInvoke channels stay registered
+- [Phase 90.1]: 90.1-26: the steam_update_prompt_ack TS mirror cell deleted (storeMirrorSchedule DELETED_IN_PHASE_90_1); its storeTable row stays for the Rust host
+- [Phase 90.1]: 90.1-26: depotPortComplete moved depot/select, appinfoOrder and contentServers from KEPT to DELETED already (90.1-27 had planned it)
+- [Phase 90.1]: 90.1-27: the four depot_* rustInvoke channels and ShellJobHost retired at every layer; RUST_DEPOT_CHANNELS deleted, not left empty; depot_dispatch.rs keeps rpc_steam_api_pin_resolve and on_sidecar_eof_cancel_jobs
+- [Phase 90.1]: 90.1-27: steamInstallPortComplete resolves every import/require/mock specifier against the importing file and scans the shell's Rust too; SCANNED_FILES_FLOOR 1300 (measured 1343)
+- [Phase 90.1]: 90.1-27: gate_tags.rs reads its vocabulary from the TS oracle's GATE_TAGS; measured refresh-during-install 178, update-badge 108, crash-boot-reconcile 55, mac-steam-managed 25
+- [Phase 90.1]: 90.1-27: the 90.1-26 sweep items (four steamlib channels, steamsvcEnsureClientReady, getClient, the dependency-cruiser rule) stay logged in deferred-items: each reaches files outside the plan
+- [Phase 90.2]: 90.2-01: the route family is recorded through the real install/uninstall/launch shells with every terminal stubbed, so the golden pins the branch, not the terminal's work
+- [Phase 90.2]: 90.2-01: route golden steps record { answer, metadata } so hidden steam_metadata writes land in the golden
+- [Phase 90.2]: 90.2-01: the route floor is the recorded count, 105; 11 D-18 quirks listed in 90.2-01-SUMMARY for 90.2-27
+- [Phase 90.2]: 90.2-02: the launch family drives dispatchSteamLaunch whole; adoption gate, watch, direct launch and bridge terminals are named hand-offs; the single flight is recorded as launch_flight_* Rust calls
+- [Phase 90.2]: 90.2-02: the launch_watch family runs over the production steamLaunchWatchDeps with only host facts (platform, pidAlive, readExe, realpath, selfPids, getSteamLibraries) replaced; floors launch 30, launch_watch 23
+- [Phase 90.2]: 90.2-03: the stop family drives SteamGame.stop() whole over the production stop wire with only host facts replaced; the bridge half (96) is recorded only as stubbed hand-offs; the stop floor is 35
+- [Phase 90.2]: 90.2-03: the direct_launch family pins only the Mac-native arm through getSteamDirectLaunchVerdict / launchWithoutSteam; a kind-bridge input is a stubbed bridge-verdict hand-off (ruling 6); process.platform, process.arch and the walk's readdir order are the case's; the floor is 43
+- [Phase 90.2]: 90.2-04: ruling 5's bridged session is seeded as seed.bridge.running, a list of { appId, bottle, phase } (spawned = bridgeLaunchBottles, in-flight = bridgeLaunchesInFlight); the adoption refusal reads it before any Rust running-app read
+- [Phase 90.2]: 90.2-04: adoption and enrich floors are the recorded counts (59, 25); adoption restart cases are recorded on darwin and linux only (the win32 tasklist path depends on the host SystemRoot)
+- [Phase 90.2]: 90.2-05: gamelib-steamlaunch ports.rs holds 18 traits (PollOps, EngineOps, AuthTrigger, SteamWindow, NetworkState beyond the plan list) because the goldens record those channels and no later plan edits ports.rs
+- [Phase 90.2]: 90.2-05: StoreEnrich prod runs gamelib_steamcm::dispatch on its own thread with recv_timeout (the facade refuses inside a runtime; store_enrich needs steamcm's private HTTP client)
+- [Phase 90.2]: 90.2-05: prod running_bridged_app_id answers steamlaunch:not-ready until a prod.rs editor wires 90.2-07's owner method; no plan names that wiring yet
+- [Phase 90.2]: 90.2-06: terminate_stamped_pids Terminated = ended inside the grace after the polite request; on Windows the polite request is the caller's taskkill spawn, so Windows also waits the grace before TerminateProcess
+- [Phase 90.2]: 90.2-06: StampedSignal::Term is cfg(unix); a posix EPERM answers NotOurs, ESRCH answers Gone; adopt_guard debug-asserts the guard came from the same table
+- [Phase 90.2]: 90.2-07: syncBridgeRunning serialises its set/clear pushes on a per-session promise chain (bridgeRunningSync), because the shell runs each rustInvoke on its own thread and an unchained set then clear could land reversed
+- [Phase 90.2]: 90.2-07: the stop oracle stubs syncBridgeRunning as bridge-half bookkeeping (96), so the 90.2-03 stop goldens 90.2-11 replays are unchanged
+- [Phase 90.2]: 90.2-07: prod LaunchOwner::running_bridged_app_id now reads owner().running_bridged_app_id(); not-ready only before the owner is installed (closes the 90.2-05 unwired stub)
+- [Phase 90.2]: 90.2-08: shim_tables.rs served rows derive from the manifests (family = cfgFamilyName, wire iff any method is wire), not from the TS maps; the parity test compares two independent derivations
+- [Phase 90.2]: 90.2-08: the generator emits rustfmt's own tuple layout (fn_call_width 60) so shim_tables.rs is cargo-fmt-stable without #[rustfmt::skip]
+- [Phase 90.2]: 90.2-09: capture state is an Enricher built once per boot and passed beside the LaunchCtx (ports.rs is frozen); 90.2-20's ctx.rs builds it over StoreMetadataWrite and KnownFixReader
+- [Phase 90.2]: 90.2-09: the steam_metadata merge is a MetadataWrite compare-and-set (the Refresh set_if_unchanged precedent); the library entry is written only through steamlib_apply_enrichment (D-17)
+- [Phase 90.2]: 90.2-09: the capture wait polls Clock every 100 ms against a 15 s Clock deadline (keeps the recorded 14999/15000/15001 boundary); a fetch and the capture poll each hold a steamlaunch-enrich registrant and race the token
+- [Phase 90.2]: 90.2-11: Stop's host facts (Steam libraries, /proc exe, realpath, SystemRoot, tracked-run kill, watch registry) are narrow traits in a per-boot StopHost beside LaunchCtx; stop_native runs in two phases split at the bridge half (before-bridge, after-bridge)
+- [Phase 90.2]: 90.2-11: ProcStampedKill::signal is gamelib_proc::signal_stamped_pid; Term is unix-only, the Windows polite close is the caller's taskkill /PID before TerminateProcess
+- [Phase 90.2]: 90.2-12: the direct-launch run is a DirectGames narrow trait (ProcSpawn::spawn_game cannot register a tracked run or report killedByUs); FunnelDirectGames spawns SpawnClass::Game through the funnel, registers it under steam-direct/appId and waits with no registrant
+- [Phase 90.2]: 90.2-12: a bridge install answers DirectLaunchVerdict::Bridge(BridgeHandoff) after the host/route/install checks and before any cache read (ruling 6); 90.2-20 builds one DirectHost per boot (SteamcmLaunchPics, KnownFixDrmReader, SettingsSteamBottle, FunnelDirectGames, NoticeSeq)
+- [Phase 90.2]: 90.2-13: Restart Steam now refuses on running_bridged_app_id first (an owner Err also refuses: fail closed), then the Mac running-appId read, then an owed wrap; it runs in the shared Steam single flight, so a second press joins and Steam is relaunched once (STM-02-p3d)
+- [Phase 90.2]: 90.2-13: the steampoll adoption event is handled in process by adoption::on_adoption_state (notes and push seq in a per-boot AdoptionState); a registrant is held only while each adoption op runs, never for a watch's lifetime; 90.2-20 builds AdoptionHost and routes the event, 90.2-25 retires the TS frame
+- [Phase 90.2]: 90.2-14 census: steamlibReconcile is 101 and launchFlightEnd is 97 (not H7's 98/96); steaminstallValidate+parseExecReply 101 and invokeSteamCm 98 by census; isDelegatedInstallPolling split to its own row at 98; DELETED_IN_PHASE_90_2={steam_pending_adoption}; shim schedules admit ROADMAP-declared phases above 99
+- [Phase 90.2]: 90.2-10: start_watch takes a WatchHost (the per-boot StopHost plus RunningClaims); 90.2-20 builds ONE WatchHost per boot from the same StopHost Stop uses, so cancel_watch reaches the running watch; 90.2-17 calls start_watch then wait_decided (bounded by decideWaitMs) and never fails a launch on a watch problem
+- [Phase 90.2]: 90.2-10: the win32 poller claim is a narrow RunningClaims seam (PollRunningClaims lands in process at once; a pending ClaimTicket keeps the two decide-wait goldens replayable); procscan gained *_within scan variants carrying the watch's psTimeoutMs (5000 posix, 15000 win32) while Stop keeps 2000
+- [Phase 90.2]: 90.2-15: the route verdict, bottle eligibility and the install/uninstall/launch route answers are Rust (route.rs, 105/105 route goldens); the shell's opt-in isNative calls route::is_native, the one Rust copy
+- [Phase 90.2]: 90.2-15: the CrossOver-installed fact is Rust (engine_cx_resolve_bin_dir via ConfigSteamBottleFacts), so install_route answers crossover-required itself; 90.2-20 builds ONE RouteHost per boot
+- [Phase 90.2]: 90.2-16: stopBridgeSession holds the bridge-record teardown and the live bottle/bridge launch-monitor end; it resolves true when either ran
+- [Phase 90.2]: 90.2-16: directLaunchBridge.ts owns DirectLaunchBridgeProbes; the moved isOffline is exported as isSteamGameOffline; resolveInput and readPicsLaunchEntry stay in directLaunchProbes.ts (shared with the Mac-native arm)
+- [Phase 90.2]: 90.2-17: Play's terminal hand-offs go through a PlayTerminals port (RustTerminals in prod) so the launch golden family replays play.rs whole
+- [Phase 90.2]: 90.2-17: an adopted flight_id is checked live (FunnelFlights adopted ids + LaunchFlights::owned_key); mismatch is Err(steamlaunch:flight-not-adopted), never a fresh enter
+- [Phase 90.2]: 90.2-17: a lead whose body or adopt fails settles its flight with the rejected marker before returning Err
+- [Phase 90.2]: 90.2-18: Rust install/uninstall/update route ops answer bridge and bottle routes for the TS half (D-04); every install answer carries nativeOrphan for the TS removal; RemovalFacts deny unknown fields
+- [Phase 90.2]: 90.2-18: opt-in DLC ids are digit strings parsed to u32 and deduplicated; the auto-update attempt marker stays TS
+- [Phase 90.2]: 90.2-19: installBottleOrBridge reads its route answer through a thunk after the CrossOver probe and the demoted-orphan removal, keeping install()'s order (route goldens pin it); the router passes async () => Rust's answer. bottleOrBridgeRouteAnswer (deletedBy 90.2) dies with the shell; installDepotDownload 95 -> 96 (last caller bottleInstallRoute.ts).
+- [Phase 90.2]: 90.2-20: steamlaunch ops run on a per-sidecar-session Shutdown (ctx shutdown, clock and spawner rebound per op); EOF cancels the session, each op holds a global() registrant, and the exit drain joins within its bound
+- [Phase 90.2]: 90.2-20: steamlaunch_play and launch_without_steam_once are UNBOUNDED rustInvoke channels; route and direct_launch_verdict join install/uninstall/update on the long ceiling
+- [Phase 90.2]: 90.2-20: the bottle monitors answer none-live from Rust (sidecar state, no Rust source); the 90.2-24 router checks its own monitor phase first
+- [Phase 90.2]: 90.2-20: on_steamlaunch_adoption_event is built but the steampoll sink is not pointed at it; 90.2-25 cuts it over with the TS listener's deletion
+- [Phase 90.2]: 90.2-21: bridge and bottle TS takes SteamGameHandle (appId, deps, getGameInfo, findGameInfo, restorePinEngine); no widening needed. gameEligibility.bridgeRoute and directLaunchOutcome notice pair widened to the handle (types only). steamLaunchShimSchedule gates games.ts imports from bridge/ and 17 bridge/bottle modules.
+- [Phase 90.2]: 90.2-22: getSteamDeleteRoute ports the TS route query through route::install_root_of (bridge bottle, install root, native-delete setting, pending adoption), not uninstall_route, which also captures platforms and answers BottleSetupRequired
+- [Phase 90.2]: 90.2-22: steamlaunch native reads map every failure to the TS closed reply only where the TS caught (adoption, install-form targets, delete route); isSteamBottleEligible and getSteamBridgeRoute propagate Err
+- [Phase 90.2]: 90.2-23: the steamlaunch shims throw on a reply that fails its strict parse (never a default); they are rust-shim/reply schedule rows, not 90.1 shims (steamServicesShimSchedule skips launchShims.ts/launchReplies.ts)
+- [Phase 90.2]: 90.2-23: the sync SteamGame members read the mirrors (router/memberReads.ts); the TS bottle-eligibility rule is held to Rust's by a replay of every golden/route is-native and bottle-eligible case
+- [Phase 90.2]: 90.2-23: getGameInfo enriches in Rust (steamlaunchEnrich); ensurePlatformsCaptured keeps its recorded TS fetch until the router replaces it (possible overlapping fetch until 90.2-24)
+- [Phase 90.2]: 90.2-24: the router drops cancelDelegatedInstall; Rust's before-bridge stop phase cancels the delegated install
+- [Phase 90.2]: 90.2-24: one flight-ending point (launchBridgeRouteInFlight, 97) serves Play and the one-shot; the without-Steam arm runs inside it
+- [Phase 90.2]: 90.2-24: the router's live-monitor check lives in the bridge helper before every handed bottle or bridge route (Rust's NoLiveBottleMonitors sees none)
+- [Phase 90.2]: 90.2-24: handleLaunch maps a rejected Play to { status: 'error' }
+- [Phase 90.2]: 90.2-25: Rust boot runs adoption::boot_migrate before boot_rewatch, replacing the deleted TS steam-adoption-resume step
+- [Phase 90.2]: 90.2-25: steamlaunchRoute rescheduled wiredIn 95 (installFormIpc, its planned first caller, is deleted; its reads went native in 90.2-22)
+- [Phase 90.2]: 90.2-25: launch flight begin/wait shims and the createRustLaunchFlights glue deleted with their last callers; the end shim stays for the bridge (97)
+- [Phase 90.2]: 90.2-25: steam_pending_adoption TS mirror deleted; its store-table row moves to genStoreTable EXTRA_ROWS for the Rust host
+- [Phase 90.2]: 90.2-26: the four retired steamlib channels (resume, update_needs_pics, update_observe, update_set_estimate) keep their gamelib-steamlib crate ops and dispatch arms: gamelib-steaminstall calls each in process by op name; steamLibChannelParity names them in RETIRED_OPS
+- [Phase 90.2]: 90.2-26: steamsvc_ensure_client_ready retired with its uncalled shim; the service check stays, reached by steamClientSetupRecheck and the steaminstall port
+- [Phase 90.2]: 90.2-27: launch_flight_begin/wait not retired in the close-out plan (an IPC contract change right before the signed build); todo filed, a quick task after 90.2 or with launch_flight_end in 97
+- [Phase 90.2]: 90.2-27: candidate code head for 90.2-28 is 42dbb937a (gate at db2565916 plus a test-only logout race fix); known reds: gamelib-shell clippy, ipc_contract.rs fmt, 4 jest suites; the depot delta load flake is filed
 
 ### Pending Todos
 
@@ -1702,6 +1900,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-arm | Fix todo 2026-12-04-gog-setup-permission-notice-goes-out-the-same-second-as-the-uac-prompt: runGogSetup waits SETUP_PERMISSION_NOTICE_LEAD_MS (3 s, bounded ≤5 s by test) on the unref'd boot clock between the permission notice and the first elevated spawn, only when the notice went out; Try again gets no second notice and no wait; live check filed as 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | fb27c808a | — | [261205-arm-the-gog-setup-permission-notice-goes-out](./quick/261205-arm-the-gog-setup-permission-notice-goes-out/) |
 | 261205-bgm | Fix todo 2026-12-04-gog-uninstall-uac-prompt-names-windows-powershell-with-no-notice: GOG uninstall and each DLC uninstaller during an update send announceUninstallElevation's notice naming the game, then wait the 3 s SETUP_PERMISSION_NOTICE_LEAD_MS lead before the elevated launch; a throwing notice skips the wait and the uninstall still runs; live check extended in 2026-12-05-gog-setup-permission-notice-lead-live-check (items 4-7) | 2026-12-05 | 39d3a782e | — | [261205-bgm-gog-uninstall-sends-a-notice-naming-the-](./quick/261205-bgm-gog-uninstall-sends-a-notice-naming-the-/) |
 | 261205-cdu | Fix todo 2026-12-04-install-stall-watchdog-fails-a-gog-install-while-the-setup-retry-dialog-waits: new whileAwaitingUser emits installAwaitingUser-<app>; withStallTimeout clears its timer while a wait is open and re-arms the full 8 min after; GOG flushElevatedSetupSteps and Nile runNileWindowsPostInstall wrap UAC launches and retry questions; other runners unchanged; long-wait live check owed as item 8 of 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | 9dc6e9f6c | — | [261205-cdu-fix-todo-2026-12-04-the-install-stall-wa](./quick/261205-cdu-fix-todo-2026-12-04-the-install-stall-wa/) |
+| 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
 
 ## Deferred Items
 
@@ -1900,8 +2099,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-02T10:56:57.653Z
-Stopped at: Completed 90-19-PLAN.md
+Last session: 2026-12-04T23:21:43.039Z
+Stopped at: Completed 90.2-27-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

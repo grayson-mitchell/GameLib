@@ -1,0 +1,91 @@
+{
+  "family": "update_route",
+  "case": "update--native-update-malformed-reply",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {}
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "appId": "900300"
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "gamelib:steam.download.error.genericV2",
+          "errorAction": "retry"
+        },
+        "terminal": null
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-install"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900300/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "900300",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+            "buildid": "1001",
+            "targetBuildId": "1002",
+            "stateFlags": 6,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        },
+        {
+          "channel": "steaminstall_update_native",
+          "args": [
+            {
+              "appId": "900300",
+              "experimentalInstallApp": false
+            }
+          ],
+          "reply": {
+            "status": "finished"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

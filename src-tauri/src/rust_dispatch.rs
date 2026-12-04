@@ -142,26 +142,70 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibApplyEnrichment => rpc_steamlib_apply_enrichment(args),
         RustInvokeChannel::SteamlibBridgeFailed => rpc_steamlib_bridge_failed(args),
         RustInvokeChannel::SteamlibBridgeInstalled => rpc_steamlib_bridge_installed(args),
+        RustInvokeChannel::SteamlibBridgeRunning => rpc_steamlib_bridge_running(args),
         RustInvokeChannel::SteamlibBridgeUninstalled => rpc_steamlib_bridge_uninstalled(args),
         RustInvokeChannel::SteamlibInstallClear => rpc_steamlib_install_clear(args),
         RustInvokeChannel::SteamlibInstallSet => rpc_steamlib_install_set(args),
         RustInvokeChannel::SteamlibMacArch => rpc_steamlib_mac_arch(args),
         RustInvokeChannel::SteamlibReconcile => rpc_steamlib_reconcile(args),
-        RustInvokeChannel::SteamlibResume => rpc_steamlib_resume(args),
         RustInvokeChannel::SteamlibSessionNative => rpc_steamlib_session_native(args),
         RustInvokeChannel::SteamlibSnapshot => rpc_steamlib_snapshot(args),
         RustInvokeChannel::SteamlibUninstallObserve => rpc_steamlib_uninstall_observe(args),
         RustInvokeChannel::SteamlibUpdateInvalidate => rpc_steamlib_update_invalidate(args),
-        RustInvokeChannel::SteamlibUpdateNeedsPics => rpc_steamlib_update_needs_pics(args),
-        RustInvokeChannel::SteamlibUpdateObserve => rpc_steamlib_update_observe(args),
-        RustInvokeChannel::SteamlibUpdateSetEstimate => rpc_steamlib_update_set_estimate(args),
         RustInvokeChannel::SteamsvcProbeCredential => rpc_steamsvc_probe_credential(args),
         RustInvokeChannel::SteamsvcSessionAcquire => rpc_steamsvc_session_acquire(args),
         RustInvokeChannel::SteamsvcSessionAcquireOpen => rpc_steamsvc_session_acquire_open(args),
-        RustInvokeChannel::SteamsvcEnsureClientReady => rpc_steamsvc_ensure_client_ready(args),
         RustInvokeChannel::SteamsvcNoteAuthTrigger => rpc_steamsvc_note_auth_trigger(args),
         RustInvokeChannel::SteamsvcNoteRefreshTrigger => rpc_steamsvc_note_refresh_trigger(args),
         RustInvokeChannel::SteamsvcRefresh => rpc_steamsvc_refresh(args),
+        RustInvokeChannel::SteaminstallInstall => rpc_steaminstall_install(args),
+        RustInvokeChannel::SteaminstallHandoff => rpc_steaminstall_handoff(args),
+        RustInvokeChannel::SteaminstallCancel => rpc_steaminstall_cancel(args),
+        RustInvokeChannel::SteaminstallResume => rpc_steaminstall_resume(args),
+        RustInvokeChannel::SteaminstallDeleteCancelled => rpc_steaminstall_delete_cancelled(args),
+        RustInvokeChannel::SteaminstallQueueHeadInstalled => {
+            rpc_steaminstall_queue_head_installed(args)
+        }
+        RustInvokeChannel::SteaminstallDetectUpdates => rpc_steaminstall_detect_updates(args),
+        RustInvokeChannel::SteaminstallUpdateNative => rpc_steaminstall_update_native(args),
+        RustInvokeChannel::SteaminstallUpdatePromptPlan => {
+            rpc_steaminstall_update_prompt_plan(args)
+        }
+        RustInvokeChannel::SteaminstallUpdatePromptAnswer => {
+            rpc_steaminstall_update_prompt_answer(args)
+        }
+        RustInvokeChannel::SteaminstallUninstallNative => rpc_steaminstall_uninstall_native(args),
+        RustInvokeChannel::SteaminstallValidate => rpc_steaminstall_validate(args),
+        RustInvokeChannel::SteaminstallHelperRequest => rpc_steaminstall_helper_request(args),
+        RustInvokeChannel::SteaminstallLibraryTargets => rpc_steaminstall_library_targets(args),
+        RustInvokeChannel::SteaminstallReadAcfInstalldir => {
+            rpc_steaminstall_read_acf_installdir(args)
+        }
+        RustInvokeChannel::SteaminstallReadAcfInstalledDepots => {
+            rpc_steaminstall_read_acf_installed_depots(args)
+        }
+        RustInvokeChannel::SteaminstallDownloadDepots => rpc_steaminstall_download_depots(args),
+        RustInvokeChannel::SteaminstallVerify => rpc_steaminstall_verify(args),
+        RustInvokeChannel::SteaminstallSelectFiles => rpc_steaminstall_select_files(args),
+        RustInvokeChannel::SteaminstallPrescreen => rpc_steaminstall_prescreen(args),
+        RustInvokeChannel::SteaminstallSharedRedist => rpc_steaminstall_shared_redist(args),
+        RustInvokeChannel::SteaminstallEstimateUpdate => rpc_steaminstall_estimate_update(args),
+        RustInvokeChannel::SteaminstallBridgeUpdateContext => {
+            rpc_steaminstall_bridge_update_context(args)
+        }
+        RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
+        RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => {
+            rpc_steamlaunch_launch_without_steam_once(args)
+        }
+        RustInvokeChannel::SteamlaunchStop => rpc_steamlaunch_stop(args),
+        RustInvokeChannel::SteamlaunchInstall => rpc_steamlaunch_install(args),
+        RustInvokeChannel::SteamlaunchUninstall => rpc_steamlaunch_uninstall(args),
+        RustInvokeChannel::SteamlaunchUpdate => rpc_steamlaunch_update(args),
+        RustInvokeChannel::SteamlaunchRoute => rpc_steamlaunch_route(args),
+        RustInvokeChannel::SteamlaunchDirectLaunchVerdict => {
+            rpc_steamlaunch_direct_launch_verdict(args)
+        }
+        RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),
@@ -185,10 +229,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
         RustInvokeChannel::InfoWikiCacheClear => rpc_info_wiki_cache_clear(args),
         RustInvokeChannel::SteamApiPinResolve => rpc_steam_api_pin_resolve(args),
-        RustInvokeChannel::DepotFinalize => rpc_depot_finalize(args, app),
-        RustInvokeChannel::DepotJobCancel => rpc_depot_job_cancel(args),
-        RustInvokeChannel::DepotJobRun => rpc_depot_job_run(args, app),
-        RustInvokeChannel::DepotManifestSummary => rpc_depot_manifest_summary(args, app),
         RustInvokeChannel::StoreEmbedOpen => rpc_store_embed_open(args, app),
         RustInvokeChannel::StoreEmbedSetBounds => rpc_store_embed_set_bounds(args, app),
         RustInvokeChannel::StoreEmbedHide => rpc_store_embed_hide(args, app),

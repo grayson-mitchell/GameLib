@@ -1,0 +1,69 @@
+{
+  "family": "helper",
+  "case": "helper--uninstall-unavailable",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamUninstallApp",
+      "input": {
+        "appId": "100",
+        "platform": "darwin"
+      },
+      "result": {
+        "outcome": {
+          "kind": "unavailable",
+          "reason": "not-signed-in"
+        },
+        "run": [
+          {
+            "timeoutMs": 30000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": false
+          }
+        ],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: uninstall unavailable: not-signed-in (stderr: no user)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-uninstallapp",
+            "100"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "{\"result\":\"unavailable\",\"reason\":\"not-signed-in\"}\n",
+            "stderr": "no user",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

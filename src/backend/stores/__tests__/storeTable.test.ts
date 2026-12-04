@@ -51,7 +51,9 @@ describe('storeTable.json', () => {
   it('names every EXPECTED_KINDS store with the same kind', () => {
     const kinds = expectedKinds()
     const names = Object.keys(kinds)
-    // The parse cannot pass vacuously: the literal holds 41 names today. 43 -> 41 at Phase 89 plan 89-20 (2026-11-29): the literal lost `steam_library` and
+    // The parse cannot pass vacuously: the literal holds 39 names today. 40 -> 39 at Phase 90.2 plan 90.2-25 (2026-12-05):
+    // the literal lost `steam_pending_adoption` with its TS store (its row stays in EXTRA_ROWS). 41 -> 40 at Phase 90.1 plan 90.1-26 (2026-12-04):
+    // the literal lost `steam_update_prompt_ack` with its TS store (its row stays in EXTRA_ROWS). 43 -> 41 at Phase 89 plan 89-20 (2026-11-29): the literal lost `steam_library` and
     // `steam_sync` with their TS stores (their rows moved to EXTRA_ROWS). 45 -> 43 at Phase 88.1 plan 88.1-18
     // (2026-11-26): the literal lost `pci_ids_device` and `pci_ids_vendor` with their TS stores (their rows moved to
     // EXTRA_ROWS). 46 -> 45 at Phase 87 plan 87-56c
@@ -60,7 +62,7 @@ describe('storeTable.json', () => {
     // The literal held 47 names before that. 50 -> 47 at Phase 86 plan
     // 86-24 (2026-11-23): the literal lost `crossover_index`, `umu` and `wikigameinfo` with their TS
     // stores (their rows moved to EXTRA_ROWS). The floor tracks the list that plan shrank.
-    expect(names.length).toBeGreaterThanOrEqual(41)
+    expect(names.length).toBeGreaterThanOrEqual(39)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []
@@ -124,7 +126,11 @@ describe('storeTable.json', () => {
       'humble_store/config'
     ])
       expect(byKey(k).family).toBe('account')
-    for (const k of ['steam_update_prompt_ack', 'steam_engine_notices'])
+    for (const k of [
+      'steam_update_prompt_ack',
+      'steam_engine_notices',
+      'steam_pending_adoption'
+    ])
       expect(byKey(`store_cache/${k}`)).toMatchObject({
         kind: 'user-state',
         family: 'user-state'

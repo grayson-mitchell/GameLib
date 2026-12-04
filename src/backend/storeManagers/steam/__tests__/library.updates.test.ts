@@ -1,9 +1,9 @@
-/** Phase 74 plan 05: Steam listUpdateableGames / listAutoUpdateableGames delegate to detectSteamUpdates. */
+/**
+ * Phase 74 plan 05: Steam listUpdateableGames / listAutoUpdateableGames read one detection pass. 90.1-25: the pass is
+ * Rust's (`steaminstall_detect_updates`); the specs script what it answers and read what the manager sent.
+ */
 import SteamLibraryManager from '../library'
-import {
-  detectSteamUpdates,
-  getLastKnownSteamUpdateState
-} from '../updateDetection'
+import { getLastKnownSteamUpdateState } from '../mirror/updateShims'
 import { logInfo, logWarning } from 'backend/logger'
 import { createTestSteamInstallRuntime } from 'backend/testUtils/testSteamInstallRuntime'
 import { noteAutoUpdateAttempt } from '../autoUpdateAttempts'
@@ -14,17 +14,23 @@ jest.mock('backend/logger', () => ({
   logWarning: jest.fn(),
   LogPrefix: { Steam: 'Steam', Backend: 'Backend' }
 }))
-jest.mock('../updateDetection', () => ({
-  ...jest.requireActual('../updateDetection'),
-  detectSteamUpdates: jest.fn(),
+jest.mock('../mirror/updateShims', () => ({
+  ...jest.requireActual('../mirror/updateShims'),
   getLastKnownSteamUpdateState: jest.fn()
 }))
-jest.mock('../games', () => ({ __esModule: true, default: jest.fn() }))
 jest.mock('../library/acfState', () => ({ scanDownloadingAppIds: jest.fn() }))
 jest.mock('../session/refreshShim', () => ({ refreshThroughRust: jest.fn() }))
 jest.mock('../../../dialog/dialog', () => ({ notify: jest.fn() }))
 
-const detect = detectSteamUpdates as jest.Mock
+/**
+ * The rustInvoke transport: `detect` answers `steaminstall_detect_updates` with the argument the manager sent; any other
+ * channel rejects. A plain function, not a `jest.fn(impl)`: `resetMocks` would wipe the implementation.
+ */
+const detect = jest.fn()
+const requestRustInvoke = (channel: string, args: unknown[]) =>
+  channel === 'steaminstall_detect_updates'
+    ? Promise.resolve().then(() => detect(args[0]) as unknown)
+    : Promise.reject(new Error(`unscripted ${channel}`))
 
 function st(appId: string, kind: string, state: string, targetBuild = '9') {
   return {
@@ -33,13 +39,15 @@ function st(appId: string, kind: string, state: string, targetBuild = '9') {
     state,
     installedBuild: '1',
     targetBuild,
-    branch: 'public'
+    branch: 'public',
+    checkedAt: 1
   }
 }
 
 function makeLib() {
   return new SteamLibraryManager({
-    steamInstallRuntime: createTestSteamInstallRuntime()
+    steamInstallRuntime: createTestSteamInstallRuntime(),
+    requestRustInvoke
   } as never)
 }
 
@@ -58,6 +66,15 @@ describe('Steam update listing', () => {
 
   it('lists stale appIds of both kinds, sorted, excluding unknown/current', async () => {
     expect(await makeLib().listUpdateableGames()).toEqual(['10', '20', '30'])
+    // One whole-library pass: the shim's default `{}`.
+    expect(detect).toHaveBeenCalledWith({})
+  })
+
+  it('a malformed reply (one bad state) is no states, as a refused pass was', async () => {
+    detect.mockResolvedValue([st('10', 'bridge', 'stale'), { appId: '20' }])
+    const lib = makeLib()
+    expect(await lib.listUpdateableGames()).toEqual([])
+    expect(await lib.listAutoUpdateableGames()).toEqual([])
   })
 
   it('auto list holds only stale bridge appIds', async () => {

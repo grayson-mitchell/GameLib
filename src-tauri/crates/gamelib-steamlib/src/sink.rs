@@ -21,7 +21,8 @@ use crate::owner::Owner;
 use crate::persist::PersistClass;
 use crate::runs::{RunKind, RunToken};
 
-/// The one-way frame that carries an adoption reading to the sidecar: `[{appId, adopted, signedIn}]`.
+/// The one-way frame that carries an adoption reading to the owner host: `[{appId, adopted, signedIn}]`. The shell's
+/// host hands it in process to the steamlaunch slice (`adoption::on_adoption_state`, 90.2-25), not to the sidecar.
 pub const ADOPTION_STATE_FRAME: &str = "steamAdoptionState";
 
 fn run_kind(kind: PollRunKind) -> RunKind {
@@ -120,8 +121,9 @@ impl Owner {
                     "app {app_id}: a Mac arch verdict that is not 32 or 64 was ignored"
                 )),
             },
-            // D-27: the adoption record and the page status are TS state until Phase 90, so the owner
-            // forwards the reading and that is all: one frame, no ack, no retry, no outbox.
+            // D-27: the adoption record and the page status are the steamlaunch slice's (90.2-13), so the owner
+            // forwards the reading and that is all: one frame to its host, no ack, no retry, no outbox. The
+            // shell's host handles it in process (90.2-25); it no longer reaches the sidecar.
             StateEvent::AdoptionState {
                 adopted, signed_in, ..
             } => {

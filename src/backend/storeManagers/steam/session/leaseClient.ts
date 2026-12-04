@@ -23,8 +23,8 @@ import {
   RUST_STEAMCM_PRODUCT_INFO
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
-import type { RawContentServer } from '../depot/planModel'
 import type {
+  RawContentServer,
   RustSteamCmClientChannel,
   SteamCmArgsFor,
   SteamCmLicense,

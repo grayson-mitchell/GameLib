@@ -40,15 +40,6 @@ module.exports = {
       }
     },
     {
-      // D-08: the depot/ children must not depend back on the depot.ts parent.
-      name: 'no-depot-parent-back-edge',
-      severity: 'error',
-      comment:
-        'steam/depot/** must not import steam/depot.ts (or depot/index.ts).',
-      from: { path: `${STEAM}depot/` },
-      to: { path: `${STEAM}depot(\\.ts|/index\\.ts)$` }
-    },
-    {
       // Phase 65 D-05: steam/library/ holds SteamLibraryManager in index.ts; its sibling
       // modules must never import it back.
       name: 'no-library-index-back-edge',
@@ -75,7 +66,7 @@ module.exports = {
       comment:
         'Modules split out of steam/games.ts must not runtime-import games.ts.',
       from: {
-        path: `${STEAM}(game(Constants|SessionState|Requirements|ProtocolUrl|DrmLaunch|Eligibility|Install|Launch|LaunchOverlay|BridgeLaunch|Maintenance|Uninstall|InstallBridge|InstallDepot|BridgeWineLaunch|BridgeLaunchGate|Metadata)|bridgeInstallState)\\.ts$`
+        path: `${STEAM}(game(Constants|SessionState|Requirements|ProtocolUrl|DrmLaunch|Eligibility|Launch|LaunchOverlay|BridgeLaunch|Maintenance|Uninstall|InstallBridge|BridgeWineLaunch|BridgeLaunchGate|Metadata)|bridgeInstallState|installRouteShell|installFlight|uninstallRouteShell|uninstallBridge|uninstallBottle)\\.ts$`
       },
       to: {
         path: `${STEAM}games\\.ts$`,

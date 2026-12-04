@@ -9,7 +9,7 @@ import { notify, showDialogBoxModalAuto } from 'backend/dialog/dialog'
 import { sendGameStatusUpdate } from 'backend/utils'
 import type { CrossoverPreflight } from 'backend/enginewine/decision'
 import type { EngineSelection } from 'common/types/engine'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { pinnedEngineReader } from './engine/pinnedEngine'
 
 /**
@@ -21,7 +21,7 @@ import { pinnedEngineReader } from './engine/pinnedEngine'
  * ERROR frame stays escaped, as MessageBoxModal decodes it (quick 261204-bjt).
  */
 export function showEngineDialog(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   title: string,
   body: string,
   tag: string
@@ -57,7 +57,7 @@ export function showEngineDialog(
  * preflightCrossover; only refuses, never selects or switches anything.
  */
 export async function drmOfflinePrecheck(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bottleName: string,
   connectivity: { offline: boolean }
 ): Promise<{ ok: true } | { ok: false }> {
@@ -156,7 +156,7 @@ export function drmSwitchRefusalText(
  * one dialog and the caller sends the terminal done.
  */
 export async function prepareDrmBottleForCrossover(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bottleName: string,
   pre: Extract<CrossoverPreflight, { kind: 'healthy' }>
 ): Promise<{ ok: true } | { ok: false }> {

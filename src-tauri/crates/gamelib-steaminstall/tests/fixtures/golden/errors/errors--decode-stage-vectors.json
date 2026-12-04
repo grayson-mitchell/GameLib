@@ -1,0 +1,216 @@
+{
+  "family": "errors",
+  "case": "errors--decode-stage-vectors",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "bad_footer_magic"
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "unknown_container"
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "sha1_mismatch"
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "size_mismatch"
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "decode_failed"
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "ECONNRESET"
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "x",
+        "props": {
+          "code": "SHA1_MISMATCH"
+        }
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "error",
+        "message": "unknown_container"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "object",
+        "value": {
+          "code": "size_mismatch"
+        }
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isDecodeStageError",
+      "input": {
+        "form": "undefined"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

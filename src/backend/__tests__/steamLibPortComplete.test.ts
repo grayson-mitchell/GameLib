@@ -110,32 +110,34 @@ const SCOPED_FORBIDDEN: { word: string; applies: (path: string) => boolean }[] =
  * `@ts-expect-error` in its test).
  */
 const CONVERTED_FILES = [
-  'src/backend/storeManagers/steam/library/resumeBreadcrumbs.ts',
-  'src/backend/storeManagers/steam/library/resume.ts',
+  // 90.1-26 (2026-12-04): library/resumeBreadcrumbs.ts, cancelDelete.ts, queueHeadRevalidation.ts and updateDetection.ts
+  // are deleted (D-08; the resume breadcrumb, the cancel-delete, the queue-head check and the detection pass are Rust's).
+  // 90.1-22 (2026-12-03): library/resume.ts, gameInstallDepot.ts and gameInstall.ts are deleted (the install terminal and
+  // the resume are Rust's); their survivors, installRouteShell.ts and installFlight.ts, write no library either.
+  // 90.2-25 (2026-12-05): installRouteShell.ts, uninstallRouteShell.ts, gameMetadata.ts and games.ts are deleted (the
+  // install and uninstall routes, the enrichment and the Steam Game are Rust's and the router's).
+  'src/backend/storeManagers/steam/installFlight.ts',
   'src/backend/storeManagers/steam/library/uninstallPolling.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
-  'src/backend/storeManagers/steam/gameInstallDepot.ts',
   'src/backend/storeManagers/steam/gameInstallBridge.ts',
-  'src/backend/storeManagers/steam/gameUninstall.ts',
-  'src/backend/storeManagers/steam/gameInstall.ts',
-  'src/backend/storeManagers/steam/removeAllCopies.ts',
-  'src/backend/storeManagers/steam/cancelDelete.ts',
-  'src/backend/storeManagers/steam/queueHeadRevalidation.ts',
+  // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
+  // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
+  // no library either.
+  'src/backend/storeManagers/steam/uninstallBridge.ts',
+  'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/installReconcile.ts',
   'src/backend/storeManagers/steam/library/index.ts',
-  'src/backend/storeManagers/steam/gameMetadata.ts',
-  'src/backend/storeManagers/steam/games.ts',
+  'src/backend/storeManagers/steam/router/steamRouter.ts',
   'src/backend/storeManagers/steam/moveNative.ts',
   'src/backend/sidecar/steamFlowRegistration.ts',
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
-  'src/backend/storeManagers/steam/updateDetection.ts',
   'src/backend/storeManagers/steam/updateBridge.ts',
-  'src/backend/storeManagers/steam/updateNative.ts',
-  'src/backend/storeManagers/steam/depotRust/updateEstimate.ts',
+  // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
+  // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
   'src/backend/storeManagers/steam/mirror/updateShims.ts'
 ]
 
@@ -509,8 +511,8 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
  *
  * - `deleted`: the file is gone for good (SC2, SC4, D-30).
  * - `survivor`: a poll control or session join table that stays only because a Phase 90 TS caller needs it (D-30). Each
- *   names its row(s) in `steamLibShimSchedule.test.ts`'s SCHEDULE, which carry the phase that deletes it; the four
- *   poll controls are deleted by the phase of their last TS caller (90.1, 90.2, 95; D-07).
+ *   names its row(s) in `steamLibShimSchedule.test.ts`'s SCHEDULE, which carry the phase that deletes it; the poll
+ *   controls are deleted by the phase of their last TS caller (90.2, 95, 98, 101; D-07, re-checked by 90.2-14).
  * - `phase90-helper`: a non-state helper kept for Phase 90's Steam services, with its reason. It must not hold a
  *   module-level `Map`, `Set` or `WeakMap` (a state owner in disguise).
  */
@@ -532,13 +534,19 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   [`${LIB}/rustRefresh.ts`]: { disposition: 'deleted' },
   [`${LIB}/refresh.ts`]: { disposition: 'deleted' },
   // D-30 poll controls: the polls run in Rust; these start, stop and read them for Phase 90 TS callers.
+  // 90.2-14 (H7): `isDelegatedInstallPolling` is split out of this file's `startInstallPolling` row into its own row
+  // (gamedetails/dispatch.ts kill(), 98). 90.2-25: `startInstallPolling` is deleted with its last caller, the install
+  // route shell, so the file carries one row.
   [`${LIB}/installPolling.ts`]: {
     disposition: 'survivor',
-    rows: ['startInstallPolling']
+    rows: ['isDelegatedInstallPolling']
   },
+  // 90.1-24 (2026-12-04): `startUninstallPolling` is deleted with its last caller (`gameUninstall.ts`); what is left is
+  // `pollUninstallOnce`, one tick through the owner's `steamlibUninstallObserve` shim (its row, 96, is the shim's).
   [`${LIB}/uninstallPolling.ts`]: {
-    disposition: 'survivor',
-    rows: ['startUninstallPolling']
+    disposition: 'phase90-helper',
+    reason:
+      "pollUninstallOnce: one uninstall tick through the owner's steamlib_uninstall_observe shim; no TS poll state"
   },
   [`${LIB}/runningPoll.ts`]: {
     disposition: 'survivor',
@@ -568,11 +576,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     reason:
       'SteamLibraryManager, the LibraryManager facade the Phase 90 Steam services replace; every write goes through a shim'
   },
-  [`${LIB}/resume.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'resumes an interrupted install through the TS install flow (Phase 90) and writes through steamlibResume'
-  },
+  // Deleted in 90.1-22: the resume is Rust's (`steaminstall_resume`, gamelib-steaminstall resume.rs).
+  [`${LIB}/resume.ts`]: { disposition: 'deleted' },
   [`${LIB}/installRoot.ts`]: {
     disposition: 'phase90-helper',
     reason:
@@ -588,11 +593,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     reason:
       'pure builders of installed maps from ACF reads, called by the Phase 90 services'
   },
-  [`${LIB}/resumeBreadcrumbs.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'the resume breadcrumb writers, shims over the owner (steamlibResume); their callers are Phase 90 TS'
-  },
+  // Deleted in 90.1-26: the resume breadcrumb is Rust's (gamelib-steaminstall resume.rs and cancel_delete.rs).
+  [`${LIB}/resumeBreadcrumbs.ts`]: { disposition: 'deleted' },
   [`${LIB}/acfUpdateState.ts`]: {
     disposition: 'phase90-helper',
     reason: 'pure ACF update-field readers for the Phase 90 update service'
@@ -601,11 +603,8 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
     disposition: 'phase90-helper',
     reason: 'pure manifest StateFlags readers for the Phase 90 install services'
   },
-  [`${STEAM}/updateDetection.ts`]: {
-    disposition: 'phase90-helper',
-    reason:
-      'the ACF read, the batched PICS call and the Steam probe, with every state write a shim over the owner (D-31: badges are pulled)'
-  },
+  // Deleted in 90.1-26: the detection pass is Rust's (`steaminstall_detect_updates`, gamelib-steaminstall).
+  [`${STEAM}/updateDetection.ts`]: { disposition: 'deleted' },
   [`${STEAM}/state.ts`]: {
     disposition: 'phase90-helper',
     reason:
@@ -631,24 +630,23 @@ const ADJACENT: Readonly<Record<string, string>> = {
 const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
 
 /**
- * The four poll controls D-30 keeps for TS callers: file -> the schedule row and the phase that deletes it. D-30 named
- * Phase 90; Phase 90's D-07 re-scheduled each row to the phase of its last TS caller (90-03, P-12), so the phase is
- * 90.1 (uninstall), 90.2 (install, running poll) and 95 (the transport helper).
+ * The poll controls D-30 keeps for TS callers: schedule row -> its file and the phase that deletes it. D-30 named
+ * Phase 90; Phase 90's D-07 re-scheduled each row to the phase of its last TS caller (90-03, P-12).
+ * `startUninstallPolling` (90.1) is deleted with its last caller (90.1-24, 2026-12-04). 90.2-14's census (D-07)
+ * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2; 90.2-25
+ * deleted both); `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
+ * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` stays 95 (gameInstallBridge.ts).
  */
 const D30_POLL_CONTROLS: Readonly<
-  Record<string, { name: string; deletedBy: number }>
+  Record<string, { file: string; deletedBy: number }>
 > = {
-  [`${LIB}/installPolling.ts`]: {
-    name: 'startInstallPolling',
-    deletedBy: 90.2
+  isDelegatedInstallPolling: {
+    file: `${LIB}/installPolling.ts`,
+    deletedBy: 98
   },
-  [`${LIB}/uninstallPolling.ts`]: {
-    name: 'startUninstallPolling',
-    deletedBy: 90.1
-  },
-  [`${LIB}/runningPoll.ts`]: { name: 'readRunningAppId', deletedBy: 90.2 },
-  [`${STEAM}/pollRust/rustSteamPoll.ts`]: {
-    name: 'invokeSteamPoll',
+  readRunningAppId: { file: `${LIB}/runningPoll.ts`, deletedBy: 101 },
+  invokeSteamPoll: {
+    file: `${STEAM}/pollRust/rustSteamPoll.ts`,
     deletedBy: 95
   }
 }
@@ -837,9 +835,12 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     }
   })
 
-  it("D-30: each of the four poll controls is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07)", () => {
-    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(4)
-    for (const [file, { name, deletedBy }] of Object.entries(
+  it("D-30: each of the three surviving poll controls (three files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
+    // 90.2-25: 4 -> 3, startInstallPolling deleted with the install route shell.
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(3)
+    const files = new Set(Object.values(D30_POLL_CONTROLS).map((c) => c.file))
+    expect(files.size).toBe(3)
+    for (const [name, { file, deletedBy }] of Object.entries(
       D30_POLL_CONTROLS
     )) {
       expect({ file, disposition: CENSUS[file]?.disposition }).toEqual({
@@ -851,6 +852,21 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
         file,
         name,
         deletedBy
+      })
+    }
+    // Every row a poll-control file carries is a pinned poll control, so a row added beside one cannot go unpinned.
+    for (const file of files) {
+      const spec = CENSUS[file]
+      const rows = spec?.disposition === 'survivor' ? spec.rows : []
+      expect({
+        file,
+        rows: [...rows].sort()
+      }).toEqual({
+        file,
+        rows: Object.entries(D30_POLL_CONTROLS)
+          .filter(([, c]) => c.file === file)
+          .map(([n]) => n)
+          .sort()
       })
     }
   })
@@ -895,8 +911,10 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
       { name: 'z', file: 'e.ts', deletedBy: undefined }
     ])
     // anti-vacuity: the reader found the real schedule (26 rows at 89-21; 25 since 90-18 deleted the `steamlibApplyRefresh`
-    // row with its one caller). Never lower except by deleting a row with its last caller.
-    expect(facts.length).toBeGreaterThanOrEqual(25)
+    // row with its one caller). Never lower except by deleting a row with its last caller. 25 -> 21 at 90.1-26
+    // (2026-12-04): steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve and steamlibUpdateSetEstimate left with
+    // their last callers (library/resumeBreadcrumbs.ts, updateDetection.ts).
+    expect(facts.length).toBeGreaterThanOrEqual(21)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

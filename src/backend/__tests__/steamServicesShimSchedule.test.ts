@@ -6,6 +6,14 @@
  * unscheduled and cannot outlive its row. It is `steamLibShimSchedule.test.ts`'s shape (89-15), pointed at the session
  * directory and the `RUST_STEAMSVC_*` channels.
  *
+ * Amended 90.1-03 (D-23): the 90.1 survivors (install, update, uninstall and the depot path) reach Rust through scheduled
+ * shims in the same session directory on the `RUST_STEAMINSTALL_*` channels, so this one schedule covers both prefixes and
+ * stays the single both-direction gate over the directory (no second schedule competes for it).
+ *
+ * Amended 90.2-23 (D-23): the two steamlaunch files in the directory (`launchShims.ts`, `launchReplies.ts`) are gated by
+ * `steamLaunchShimSchedule.test.ts` instead, on the `RUST_STEAMLAUNCH_*` prefix; discovery here skips exactly those two
+ * files, so the directory is partitioned by file and still no export answers to two schedules.
+ *
  * It starts with ZERO rows. Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19);
  * until then the directory does not exist and no `RUST_STEAMSVC_*` call exists, so the discovery test passes because
  * there is nothing to discover. The planted fixtures below keep each detector proven rather than vacuous (82 D-05), so an
@@ -20,15 +28,23 @@
  *   naming: its word is shared with every other class (`getClient`, `isLoggedIn`), so each `usedBy` file must name it
  *   but others may. A survivor no file calls yet carries `wiredIn` (the plan that wires it) instead of `usedBy`, and no
  *   other file may name an export until that plan lands and drops `wiredIn` (a member's word is shared, so it is exempt).
+ *   A survivor whose last caller a deletion plan removed, kept for the reason its `why` states, carries
+ *   `lastCallerDeletedIn` (that plan) and an empty `usedBy` instead (90.1-26).
  * - relocated: a type or helper moved out of a file SC3 deletes by name (`from`), so its importers keep compiling
  *   until they port.
  *
  * `deletedBy` is the phase that deletes the row: an integer in 90..99, or an inserted decimal phase the roadmap declares
- * (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`).
+ * (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`), or (90.2-14, ruling 7) an
+ * integer phase above 99 the roadmap declares with a `### Phase N:` heading (101, Steam Verify & Move install).
+ *
+ * Amended 2026-12-04 (Phase 90.2, 90.2-14, D-07): every row dated 90.2 was re-checked against its importers by a raw
+ * pass (comments intact) beside `findImporters`. A row whose callers all die in 90.2 (SC4's deletion list) stays 90.2;
+ * any other row takes the phase of its last surviving caller, named in its row comment. The census table is in
+ * `90.2-14-SUMMARY.md`; 82-STATE-OWNERSHIP.md moved with this file in the same commits.
  *
  * Discovery, in both directions against the rows (by file and name): every exported value binding under
  * `src/backend/storeManagers/steam/session/`, and every function holding a `requestRustInvoke(RUST_STEAMSVC_*` call
- * outside that directory. A `register*` helper is covered by a row in the same file naming it in `wiring`; a boot pull
+ * outside that directory (and of `requestRustInvoke(RUST_STEAMINSTALL_*`, from 90.1). A `register*` helper is covered by a row in the same file naming it in `wiring`; a boot pull
  * and its bound are covered by `companions`. Survivor rows outside that directory are checked by file and name instead.
  *
  * Floor: the walk reads the non-test .ts/.tsx files under src/backend, as the steamLib schedule's does (611 when
@@ -59,7 +75,18 @@ const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [SESSION_DIR] as const
-const CHANNEL_PREFIXES = ['RUST_STEAMSVC_'] as const
+/** 90.1-03 (D-23): the steaminstall shims live in the session directory too, so this schedule gates both prefixes. */
+const CHANNEL_PREFIXES = ['RUST_STEAMSVC_', 'RUST_STEAMINSTALL_'] as const
+/**
+ * 90.2-23 (D-23): the steamlaunch shims and their parsers live in the session directory too, but on their own channel
+ * prefix (`RUST_STEAMLAUNCH_`) and with their own shape (one call and one strict parse), so their rows are in
+ * `steamLaunchShimSchedule.test.ts`, which gates these two files both ways. The directory is partitioned by file: no
+ * export is gated by both schedules, and none by neither.
+ */
+const LAUNCH_SCHEDULE_FILES: ReadonlySet<string> = new Set([
+  `${SESSION_DIR}/launchShims.ts`,
+  `${SESSION_DIR}/launchReplies.ts`
+])
 
 type Shape = 'shim' | 'listener' | 'survivor' | 'relocated'
 
@@ -69,7 +96,7 @@ interface ScheduleRow {
   name: string
   /** Repo-relative file holding it. */
   file: string
-  /** Shims: the `RUST_STEAMSVC_*` constant its one typed call sends. */
+  /** Shims: the `RUST_STEAMSVC_*` or `RUST_STEAMINSTALL_*` constant its one typed call sends. */
   channel?: string
   /** `register*` helpers in `file` that only install this row's listeners; covered by being named here. */
   wiring?: readonly string[]
@@ -83,9 +110,14 @@ interface ScheduleRow {
   usedBy?: readonly string[]
   /** Survivors no file calls yet: the plan that wires it. `usedBy` stays empty, and no file names an export, until that plan drops this. */
   wiredIn?: string
+  /**
+   * Survivors whose last production caller was deleted (the plan that deleted it) but that stay for a reason `why` states
+   * until `deletedBy`. `usedBy` stays empty, and no file names an export (a member's word is shared, so it is exempt).
+   */
+  lastCallerDeletedIn?: string
   /** Relocated: the repo-relative file SC3 deletes that the type or helper moved out of. */
   from?: string
-  /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
+  /** The phase that deletes this row: an integer in 90..99, or an inserted decimal or later integer phase the roadmap declares. */
   deletedBy: number
 }
 
@@ -100,6 +132,421 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/signInFrames.ts`,
     why: 'the sign-in-probe-state row flips at 94 (82 table, A7): the Rust sign-in changes reach the TS probe state through one ordered frame until its owner ports',
     deletedBy: 94
+  },
+  // 90.1-20 (Headline 4, Pitfall 1): a Rust install's progress reaches the TS stall watchdog's bus.
+  {
+    shape: 'listener',
+    name: 'registerSteamInstallProgressListener',
+    file: `${SESSION_DIR}/installProgressFrames.ts`,
+    why: "the download manager's stall watchdog (withStallTimeout) stays TS until 93; a Rust install's progress reaches its bus through one ordered frame until then",
+    deletedBy: 93
+  },
+  // 90.1-21 (D-23, D-07): the steaminstall shim layer. Each deletedBy is the phase of the row's LAST TS caller, from the
+  // 90.1-03 census; `usedBy` on a shim row names the intended callers (not checked, only a survivor's is).
+  {
+    shape: 'shim',
+    name: 'steaminstallInstall',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_INSTALL',
+    why: "one native depot install. Callers are installFlight.ts (the queue's native and bottle-native installs, 90.1-22) and gameInstallBridge.ts's depot leg through it; the bridge install (95) is last",
+    usedBy: [
+      `${STEAM_DIR}/installFlight.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`
+    ],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallCancel',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_CANCEL',
+    why: "cancels the app's install run and its tracked ops. installFlight.ts's abort listener sends it fire-and-forget (90.1-22) for the queue and the bridge install (gameInstallBridge.ts, 95), which is last; the bridge's abort listeners (updateBridge.ts, verifyBridge.ts, bridge/sharedRedistInstall.ts, 95; bridge/originalRestore.ts, 97) send it for the update's estimate and delta job, the verify, the redist download and the select-files restore (90.1-23). originalRestore.ts (imported only by the DRM files, 97) is now the last caller, so it is deleted in 97, not the census's 95 (D-07)",
+    usedBy: [
+      `${STEAM_DIR}/installFlight.ts`,
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/updateBridge.ts`,
+      `${STEAM_DIR}/verifyBridge.ts`,
+      `${STEAM_DIR}/bridge/sharedRedistInstall.ts`,
+      `${STEAM_DIR}/bridge/originalRestore.ts`,
+      // 90.1-25: moveNative.ts's abort listener ends a MoveApp helper wait (90.2, before 97).
+      `${STEAM_DIR}/moveNative.ts`
+    ],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseInstallReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts (95) reads it for the bridge install's depot leg",
+    // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off). 90.2-25: the route shell is
+    // deleted, so installFlight.ts is the one reader.
+    usedBy: [`${STEAM_DIR}/installFlight.ts`],
+    deletedBy: 95
+  },
+  // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
+  // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts and steamLaunchedDeps.ts: 90.2-25 deleted them, and with them
+  // the five shims only they called (handoff, resume, update-native, uninstall-native, read-acf-installdir).
+
+  {
+    shape: 'shim',
+    name: 'steaminstallDeleteCancelled',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_DELETE_CANCELLED',
+    why: "deletes a cancelled download's partial install (S1); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93",
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
+    deletedBy: 93
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallQueueHeadInstalled',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED',
+    why: 'whether the queue head is already a current full install (S2); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93',
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
+    deletedBy: 93
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallDetectUpdates',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_DETECT_UPDATES',
+    why: 'one update-detection pass (S3); the Steam library manager (library/index.ts) is the one caller and ports with the manager class in 98',
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
+    deletedBy: 98
+  },
+
+  {
+    shape: 'shim',
+    name: 'steaminstallUpdatePromptPlan',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
+    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is bridge/bridgeLaunchUpdateGate.ts (moved from launchUpdateGate.ts by 90.2-16, ruling 8), the bridge launch branch's one-caller helper",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
+    // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts
+    // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
+    deletedBy: 96
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallUpdatePromptAnswer',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
+    why: "records the update prompt's answer (S18, user ruling 2); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) is the one caller",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
+    // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
+    deletedBy: 96
+  },
+
+  {
+    shape: 'shim',
+    name: 'steaminstallValidate',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_VALIDATE',
+    why: 'a Steam-registered verify (S19); gameMaintenance.ts (repair) is the one caller',
+    usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. games.ts dies in 90.2, but the router's repair member calls
+    // gameMaintenance.repair (90.2-24), and Phase 101 replaces that repair (ROADMAP: "replaces the moveInstall stub and
+    // the bridge-DLL-only repair in steam/gameMaintenance.ts"), so gameMaintenance.ts is the surviving caller, to 101.
+    deletedBy: 101
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallHelperRequest',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_HELPER_REQUEST',
+    why: 'MoveApp through the helper (S22): moveNative.ts (kind move); the install kind went with the route shell (90.2-25)',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. The install kind dies with the route shell (the adoption tail is Rust's,
+    // 90.2-13); the move kind survives in moveNative.ts, which the router's moveInstall reaches through gameMaintenance.ts
+    // (90.2-24) until Phase 101 (Steam Verify & Move install) replaces it. The window now admits 101.
+    deletedBy: 101
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallLibraryTargets',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_LIBRARY_TARGETS',
+    // 90.2-22 (2026-12-05): the install-form channels went native (the `steamlaunch` slice), so moveNative.ts is the
+    // one caller left.
+    why: 'the registered Steam libraries (S21, S23): moveNative.ts reads them',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101. listSteamLibraryTargets goes native in 90.2-22; moveNative.ts survives to
+    // Phase 101 (Steam Verify & Move install), so it is the last caller.
+    deletedBy: 101
+  },
+
+  {
+    shape: 'shim',
+    name: 'steaminstallReadAcfInstalledDepots',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS',
+    why: 'the ACF installed-depots read (S8); verifyBridge.ts (the bridge verify, 95) is the one caller',
+    usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallDownloadDepots',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
+    why: "the bridge's depot download and update (S7); updateBridge.ts (95) is the one caller",
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallVerify',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_VERIFY',
+    why: 'the bridge verify job (S8); verifyBridge.ts (95) is the one caller',
+    usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallSelectFiles',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_SELECT_FILES',
+    why: "the original-file restore's selected-file download (S12); bridge/originalRestore.ts is the one caller, imported only by the DRM files (97, 90.1-03 difference 2)",
+    usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallSharedRedist',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_SHARED_REDIST',
+    why: 'the shared redist download (S11); bridge/sharedRedistInstall.ts is the one caller, inside the TS shared-redist lock that flips to Rust in 95',
+    usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallEstimateUpdate',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
+    why: "a bridge update's estimate (S7); updateBridge.ts (95) is the one caller",
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'shim',
+    name: 'steaminstallBridgeUpdateContext',
+    file: `${SESSION_DIR}/installShims.ts`,
+    channel: 'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT',
+    why: 'where a bridge install lives (S7, S8); updateBridge.ts and verifyBridge.ts (95) are the callers',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
+  // first caller, which then drops `wiredIn` for `usedBy`.
+
+  {
+    shape: 'survivor',
+    name: 'parseBooleanReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_queue_head_installed (the download queue, 93) and steaminstall_cancel (SteamGame.stop() and the bridge install's cancel, 95) to a boolean; anything but true is false",
+    // 90.1-25: wired by the download queue's head check. The cancel is sent fire-and-forget (installFlight.ts) and
+    // narrows nothing yet.
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseCancelDeleteReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_delete_cancelled, failing closed to a refusal that keeps every file; the download queue (93) reads it',
+    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
+    deletedBy: 93
+  },
+  {
+    shape: 'survivor',
+    name: 'parseUpdateStates',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_detect_updates to SteamUpdateState[], failing closed to none; the Steam library manager (library/index.ts, 98) reads it',
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseUpdatePromptPlan',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseUpdatePromptAnswer',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'parseExecReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed; its other reader, the uninstall route shell, went in 90.2-25',
+    // 90.1-25: gameMaintenance.ts narrows a validate reply and lets Rust's rejection propagate.
+    usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
+    // 90.2-14 (ruling 7, D-07, STM-02-p3c): 90.2 -> 101. uninstallRouteShell.ts dies in 90.2; gameMaintenance.ts's repair
+    // survives behind the router (90.2-24) until Phase 101 replaces it, so the survivor's phase wins.
+    deletedBy: 101
+  },
+
+  {
+    shape: 'survivor',
+    name: 'parseMoveAppOutcome',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows a MoveApp helper request, failing to unavailable; moveNative.ts reads it',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallHelperRequest: moveNative.ts survives to Phase 101.
+    deletedBy: 101
+  },
+  {
+    shape: 'survivor',
+    name: 'parseLibraryTargets',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    // 90.2-22 (2026-12-05): the sidecar's install-form channels went native; moveNative.ts is the one reader left.
+    why: 'narrows steaminstall_library_targets, whole or none; moveNative.ts reads it',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
+    // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallLibraryTargets: moveNative.ts (Phase 101) is the last reader.
+    deletedBy: 101
+  },
+
+  {
+    shape: 'survivor',
+    name: 'parseAcfInstalledDepotsReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_read_acf_installed_depots, failing to null (the full-download path); verifyBridge.ts (95) reads it',
+    usedBy: [`${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseDepotOutcome',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_download_depots and steaminstall_verify to the depot outcome, failing to the generic error; updateBridge.ts and verifyBridge.ts (95) read it',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseSelectFilesReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
+    usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'survivor',
+    name: 'parseSharedRedistReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_shared_redist, failing to offline (deferred, ledger unsettled); bridge/sharedRedistInstall.ts (95) reads it',
+    usedBy: [`${STEAM_DIR}/bridge/sharedRedistInstall.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseEstimateReply',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_estimate_update to the estimate or { error }; updateBridge.ts (95) reads it',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeUpdateContext',
+    file: `${SESSION_DIR}/installReplies.ts`,
+    why: 'narrows steaminstall_bridge_update_context to the context (its GIDs back in a Map) or { error }; updateBridge.ts and verifyBridge.ts (95) read it',
+    usedBy: [`${STEAM_DIR}/updateBridge.ts`, `${STEAM_DIR}/verifyBridge.ts`],
+    deletedBy: 95
+  },
+  // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
+  // directory, and the engine helper relocated out of the deleted gameInstall.ts.
+
+  {
+    shape: 'survivor',
+    name: 'installDepotDownload',
+    file: `${STEAM_DIR}/installFlight.ts`,
+    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; the install route shell's native terminal (90.2), the bridge install's depot leg (95) and the bottled depot install in bottleInstallRoute.ts (96) call it, and the bottle install (96) is last",
+    // 90.2-25: the install route shell's native terminal is deleted (Rust's steamlaunch_install runs it).
+    usedBy: [
+      `${STEAM_DIR}/gameInstallBridge.ts`,
+      `${STEAM_DIR}/bottleInstallRoute.ts`
+    ],
+    // 90.2-19 (D-07 per-last-caller): 95 -> 96. The bottle-native terminal moved out of installRouteShell.ts into
+    // bottleInstallRoute.ts (96), which outlives the bridge install (95).
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'installResultForRefusal',
+    file: `${STEAM_DIR}/installFlight.ts`,
+    why: 'maps a refused lease to the not-signed-in install error; the bridge install (its user-install lease, 95) calls it',
+    // 90.2-25: the bridge install prescreen (bridge/bridgeInstallPrescreen.ts) lost its caller with the install route
+    // shell and was deleted; Rust's route.rs prescreens.
+    usedBy: [`${STEAM_DIR}/gameInstallBridge.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'relocated',
+    name: 'ensureBuiltInEngineForInstall',
+    file: `${STEAM_DIR}/gameInstallBridge.ts`,
+    from: `${STEAM_DIR}/gameInstall.ts`,
+    why: 'the built-in engine an install or launch needs, through Rust; the router (restorePinEngine), the bridge launch engine choice and the bridge install call it, and it goes with the bridge install (95)',
+    deletedBy: 95
+  },
+  // 90.1-24 (user ruling 1, D-08): the TS that survives the uninstall cut. gameUninstall.ts, removeAllCopies.ts and
+  // nativeDelete.ts are deleted; the native terminals are Rust's (steaminstall_uninstall_native).
+
+  {
+    shape: 'survivor',
+    name: 'uninstallBridgeGame',
+    file: `${STEAM_DIR}/uninstallBridge.ts`,
+    why: "the bridge half of the uninstall (the per-game bridge bottle or the legacy shared bottle's install root and manifest), moved unchanged; the route shell calls it, and it goes with the bridge (95)",
+    // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; 90.2-25 deleted the shell.
+    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
+    deletedBy: 95
+  },
+  {
+    shape: 'survivor',
+    name: 'uninstallBottleGameDirectly',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: 'the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged; the route shell calls it, and it goes with the bottle (96)',
+    // 90.2-24: the router's uninstall calls it on Rust's `bottle` answer; 90.2-25 deleted the shell.
+    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
+    deletedBy: 96
+  },
+  // 90.2-24: the router's `bottle-unprovisioned` uninstall answer, lifted unchanged from the route shell's branch.
+  {
+    shape: 'survivor',
+    name: 'requestBottleSetupForUninstall',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: 'the guided bottle-setup request for an uninstall of a bottle-eligible title whose bottle was never provisioned; the router calls it on that Rust answer, and it goes with the bottle (96)',
+    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'failUninstall',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: "the in-app retry notice for a delete that errored, moved unchanged; the bridge half and the bottle half call it (Rust sends the native modes' own), and its last caller is the bottle half (96)",
+    usedBy: [`${STEAM_DIR}/uninstallBridge.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'survivor',
+    name: 'removeAllSteamInstallCopies',
+    file: `${STEAM_DIR}/uninstallBottle.ts`,
+    why: 'the steamRemoveAllCopies sweep, relocated unchanged out of removeAllCopies.ts; its sweep removes the per-game bridge bottle through bridgeBottleLifecycle.ts (96), so it stays sidecar-registered until 96',
+    usedBy: ['src/backend/sidecar/steamAuthFlowRegistration.ts'],
+    deletedBy: 96
   },
   // 90-16 (P-01, D-07): the session shim layer. Each deletedBy is the phase of the row's LAST TS caller, read at HEAD.
   {
@@ -141,17 +588,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'acquireAuthenticated',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the 90.1 depot and install files and the bridge install (gameInstallBridge.ts, 95), which is last',
+    why: 'one steamsvc_session_acquire, then the lease-bound client; the bridge install (gameInstallBridge.ts, 95) is the caller',
     usedBy: [
-      `${STEAM_DIR}/depot/plan.ts`,
-      `${STEAM_DIR}/depot/sharedRedist.ts`,
-      `${STEAM_DIR}/depotRust/install.ts`,
-      `${STEAM_DIR}/depotRust/secondary.ts`,
-      `${STEAM_DIR}/depotRust/updateEstimate.ts`,
-      `${STEAM_DIR}/depotRust/verify.ts`,
-      `${STEAM_DIR}/gameInstall.ts`,
-      `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/gameInstallDepot.ts`
+      // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and depotRust/{install,secondary,updateEstimate,verify}.ts
+      // are deleted with depot/ and depotRust/. 90.2-25: the bridge install prescreen (bridge/bridgeInstallPrescreen.ts,
+      // the route shell's prescreen lease) is deleted.
+      `${STEAM_DIR}/gameInstallBridge.ts`
     ],
     deletedBy: 95
   },
@@ -160,9 +602,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'getClient',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'the live client over the latest held lease (79 C1/CR-01); its one surviving caller is the depot plan (depot/plan.ts, 90.1)',
-    usedBy: [`${STEAM_DIR}/depot/plan.ts`],
-    deletedBy: 90.1
+    why: 'the live client over the latest held lease (79 C1/CR-01). Its one production caller, depot/plan.ts, is deleted; the member stays because the Phase 90 lease-table goldens (session--two-leases-latest-wins, session--no-lease-unknown) replay through it, so it goes with the session shim object and createLiveLeaseClient (97)',
+    usedBy: [],
+    // 90.1-26 (2026-12-04): re-scheduled 90.1 -> 97. The 90.1-03 census held 90.1 because depot/ was its only caller;
+    // deleting the member would retire those goldens' TS replay, which is not this phase's to do.
+    lastCallerDeletedIn: '90.1-26',
+    deletedBy: 97
   },
   // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
   // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
@@ -184,23 +629,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
     deletedBy: 94
   },
-  {
-    shape: 'shim',
-    name: 'steamsvcEnsureClientReady',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_ENSURE_CLIENT_READY',
-    why: 'the install-time native-client gate. Its callers are gameInstall.ts and gameInstallDepot.ts, both 90.1 (wired in 90-17)',
-    usedBy: [`${STEAM_DIR}/gameInstall.ts`, `${STEAM_DIR}/gameInstallDepot.ts`],
-    deletedBy: 90.1
-  },
+  // 90.2-26 (2026-12-05): the `steamsvcEnsureClientReady` row (deletedBy 90.1, no caller since 90.1-22) is deleted with
+  // its shim and the RUST_STEAMSVC_ENSURE_CLIENT_READY channel; the gate is in steaminstall_install and steaminstall_handoff.
   {
     shape: 'shim',
     name: 'steamsvcNoteAuthTrigger',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_NOTE_AUTH_TRIGGER',
-    why: 'notes a deliberate Steam trigger (game page, install, play). The one caller is the auth-trigger shim (90-18), whose noteSteamAuthTrigger the launch and game-page TS call until 90.2',
+    why: 'notes a deliberate Steam trigger (startup, game page, install, play). The one caller is the auth-trigger shim (90-18), whose noteSteamAuthTrigger the library manager calls at startup until the shell cutover (98)',
     usedBy: [`${SESSION_DIR}/authTriggerShim.ts`],
-    deletedBy: 90.2
+    // 90.1-03 (D-07): 90.2 -> 98 with its one caller, the noteSteamAuthTrigger member below (library/index.ts is last).
+    deletedBy: 98
   },
   {
     shape: 'shim',
@@ -237,14 +676,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'noteSteamAuthTrigger',
     file: `${SESSION_DIR}/authTriggerShim.ts`,
     member: true,
-    why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it until their files port in 90.1 and 90.2',
+    why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it; the install and play files port in 90.1 and 90.2, the library manager (startup) in the shell cutover (98)',
+    // 90.2-25: gameLaunch.ts, games.ts and installRouteShell.ts are deleted (Rust notes user-play and user-install); the
+    // game page's note moved with findSteamGameInfo into router/memberReads.ts (90.2-23).
     usedBy: [
-      `${STEAM_DIR}/gameInstall.ts`,
-      `${STEAM_DIR}/gameLaunch.ts`,
-      `${STEAM_DIR}/games.ts`,
-      `${STEAM_DIR}/library/index.ts`
+      `${STEAM_DIR}/library/index.ts`,
+      `${STEAM_DIR}/router/memberReads.ts`
     ],
-    deletedBy: 90.2
+    // 90.1-03 (D-07): 90.2 -> 98. The deciding caller is `library/index.ts` (the manager class, ported in 98), which
+    // notes 'startup' at init; gameInstall.ts (90.1) and gameLaunch.ts and games.ts (90.2) leave first.
+    deletedBy: 98
   },
   {
     shape: 'survivor',
@@ -271,28 +712,13 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'one steamsvc_session_acquire_open; the launch-path and DLC files reuse an install session and never open one. The bridge DRM files and originalRestore.ts reach it through DownloadSteamDepotsOpts[steamUser] (95 to 97), which is last',
     usedBy: [
-      `${STEAM_DIR}/bridge/launchTarget.ts`,
-      `${STEAM_DIR}/depot/sharedRedist.ts`,
-      `${STEAM_DIR}/installLocation.ts`,
-      `${STEAM_DIR}/optInDlc.ts`
+      // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts are deleted.
+      `${STEAM_DIR}/bridge/launchTarget.ts`
     ],
     deletedBy: 97
   },
-  {
-    shape: 'survivor',
-    name: 'getPersistedSteamId64',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: 'the config mirror userData.steamId, which stays until 96 (R2). Every caller is a 90.1 depot or install file',
-    usedBy: [
-      `${STEAM_DIR}/depot/plan.ts`,
-      `${STEAM_DIR}/depotRust/install.ts`,
-      `${STEAM_DIR}/depotRust/secondary.ts`,
-      `${STEAM_DIR}/depotRust/verify.ts`,
-      `${STEAM_DIR}/library/resume.ts`
-    ],
-    deletedBy: 90.1
-  },
+  // 90.1-26 (2026-12-04): the getPersistedSteamId64 member is deleted with its last callers (depot/plan.ts and
+  // depotRust/{install,secondary,verify}.ts), as the 90.1-03 census scheduled.
   {
     shape: 'survivor',
     name: 'isLoggedIn',
@@ -348,9 +774,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, deleted in 90-17 (its callers import it from anonPics.ts). The bridge launch target is the last reader (97)',
     usedBy: [
       `${STEAM_DIR}/bridge/launchTarget.ts`,
-      `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
-      `${STEAM_DIR}/installLocation.ts`,
-      `${STEAM_DIR}/optInDlc.ts`
+      // 90.2-25: the PICS launch-entry read moved out of directLaunch/directLaunchProbes.ts.
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`
+      // 90.1-26 (2026-12-04): installLocation.ts and optInDlc.ts are deleted.
     ],
     deletedBy: 97
   },
@@ -385,8 +811,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'invokeSteamCm',
     file: `${SESSION_DIR}/leaseClient.ts`,
     from: `${STEAM_DIR}/cm/rustSteamCm.ts`,
-    why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store enrichment channels until 90.2 ports them',
-    deletedBy: 90.2
+    why: 'the one typed rustInvoke call for the CM channels; gameMetadata.ts and gameRequirements.ts call it for the store channels',
+    // 90.2-14 (D-07): 90.2 -> 98. gameMetadata.ts dies with the Rust enrichment (90.2-09), but gameRequirements.ts's
+    // getSteamInstallSize (steamcm_store_appdetails) survives: the download queue (downloadqueue.ts, 93) and the sidecar's
+    // getSteamInstallSize channel (steamAuthFlowRegistration.ts, which Phase 98 SC4 replaces with every remaining
+    // sidecar registration) call it, and 98 is the later.
+    deletedBy: 98
   },
   // 90-19 (D-08, SC3): types the deleted userTypes.ts, cm/steamCmTypes.ts and tokenStore.ts still supplied. A type is not an
   // export value, so each row is a member row (the word must appear in the file). Each deletedBy is the phase of the row's
@@ -398,6 +828,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/cm/steamCmTypes.ts`,
     member: true,
     why: 'the wire envelope and result types of the lease-bound and anonymous CM channels; the lease client and the depot and metadata TS that read them (the bridge, 97, is last)',
+    deletedBy: 97
+  },
+  // 90.1-03 (Research Wave 0): the content-server shape the steamcm_content_servers result and the lease client type, moved
+  // out of depot/planModel.ts (90.1 deletes depot/) so nothing in session/ imports from a file this phase deletes.
+  {
+    shape: 'relocated',
+    name: 'RawContentServer',
+    file: `${SESSION_DIR}/steamCmTypes.ts`,
+    from: `${STEAM_DIR}/depot/planModel.ts`,
+    member: true,
+    why: 'the per-server shape of the steamcm_content_servers result; the lease client types its content-server callback with it, and goes with the session shim object and the other CM result types (97)',
     deletedBy: 97
   },
   {
@@ -415,7 +856,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/sessionTypes.ts`,
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
-    why: 'why an acquire was refused; the session shim and gameInstallDepot.ts (90.1) name it, the bridge install (97) is last',
+    why: 'why an acquire was refused; the session shim and installFlight.ts (95) name it, the bridge install (97) is last',
     deletedBy: 97
   },
   {
@@ -484,7 +925,11 @@ const inShimDir = (path: string): boolean =>
 function discover(files: readonly StrippedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
-    if (inShimDir(f.path) && /\.tsx?$/.test(f.path)) {
+    if (
+      inShimDir(f.path) &&
+      /\.tsx?$/.test(f.path) &&
+      !LAUNCH_SCHEDULE_FILES.has(f.path)
+    ) {
       for (const name of findExportedValues(f.path, f.code)) {
         found.add(key(f.path, name))
       }
@@ -503,7 +948,14 @@ function discover(files: readonly StrippedFile[]): string[] {
 function scheduledKeys(schedule: readonly ScheduleRow[]): string[] {
   const keys = new Set<string>()
   for (const row of schedule) {
-    if (row.shape === 'survivor' && !inShimDir(row.file)) continue
+    // A survivor or relocated row outside the shim directories is checked by file and name (existenceProblems), not
+    // discovered: discovery reads exports only inside them (90.1-22 relocated the first helper outside them).
+    if (
+      (row.shape === 'survivor' || row.shape === 'relocated') &&
+      !inShimDir(row.file)
+    ) {
+      continue
+    }
     // A member is not an export value, so discovery cannot find it: existenceProblems checks it instead.
     if (row.member) continue
     keys.add(key(row.file, row.name))
@@ -568,8 +1020,9 @@ function existenceProblems(
 const ROADMAP_FILE = '.planning/ROADMAP.md'
 
 /**
- * The legal `deletedBy` values: the integers 90..99 plus every inserted decimal phase the roadmap declares with a
- * `### Phase N.M:` heading whose N lies in 90..99. A missing roadmap contributes no decimal phase.
+ * The legal `deletedBy` values: the integers 90..99, every inserted decimal phase the roadmap declares with a
+ * `### Phase N.M:` heading whose N lies in 90..99, and (90.2-14, ruling 7) every integer phase above 99 the roadmap
+ * declares with a `### Phase N:` heading. A missing roadmap contributes no decimal and no later phase.
  */
 function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   const allowed = new Set<number>()
@@ -577,6 +1030,10 @@ function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   for (const m of roadmap.matchAll(/^### Phase (\d+)\.(\d+):/gm)) {
     const major = Number(m[1])
     if (major >= 90 && major <= 99) allowed.add(Number(`${m[1]}.${m[2]}`))
+  }
+  for (const m of roadmap.matchAll(/^### Phase (\d+):/gm)) {
+    const phase = Number(m[1])
+    if (phase > 99) allowed.add(phase)
   }
   return allowed
 }
@@ -586,7 +1043,10 @@ const ROADMAP_TEXT = existsSync(join(REPO_ROOT, ROADMAP_FILE))
   : ''
 const ALLOWED_DELETED_BY = allowedDeletedBy(ROADMAP_TEXT)
 
-/** Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares). */
+/**
+ * Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares) or a later integer
+ * phase the roadmap declares.
+ */
 function deletedByProblems(
   schedule: readonly ScheduleRow[],
   allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
@@ -595,7 +1055,7 @@ function deletedByProblems(
     .filter((r) => !allowed.has(r.deletedBy))
     .map(
       (r) =>
-        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99`
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99 or a roadmap-declared phase above 99`
     )
 }
 
@@ -642,6 +1102,19 @@ function survivorProblems(
   if ((row.why ?? '').length === 0) problems.push(`${label}: no why`)
   const usedBy = [...(row.usedBy ?? [])].sort()
   const actual = namedBy(files, row)
+  if (row.lastCallerDeletedIn !== undefined) {
+    if (usedBy.length > 0) {
+      problems.push(
+        `${label}: last caller deleted in '${row.lastCallerDeletedIn}' but usedBy is not empty`
+      )
+    }
+    if (actual.length > 0 && !row.member) {
+      problems.push(
+        `${label}: last caller deleted in '${row.lastCallerDeletedIn}' but named by [${actual.join(', ')}]`
+      )
+    }
+    return problems
+  }
   if (row.wiredIn !== undefined) {
     if (usedBy.length > 0) {
       problems.push(
@@ -776,8 +1249,62 @@ describe('steamServicesShimSchedule', () => {
     }
   })
 
-  it('every row is scheduled for deletion in a roadmap phase in 90..99', () => {
+  it('every row is scheduled for deletion in a roadmap phase in 90..99 or a declared phase above 99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+
+  it("the rows a 90.1 deletion touches carry their last caller's phase (re-scheduled 90.1-03, D-07)", () => {
+    const touched = [
+      'getClient',
+      'steamsvcNoteAuthTrigger',
+      'noteSteamAuthTrigger',
+      'acquireAuthenticated',
+      'steamsvcSessionAcquireOpen',
+      'acquireOpenAuthenticated',
+      'isPublicOnlyEntry',
+      'RawContentServer'
+    ]
+    const rows = SCHEDULE.filter((r) => touched.includes(r.name))
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
+      // 90.1-26 (2026-12-04): getClient re-scheduled 90.1 -> 97 (its row says why); getPersistedSteamId64 is deleted.
+      getClient: 97,
+      // 90.2-26 (2026-12-05): steamsvcEnsureClientReady (90.1) is deleted with its shim and channel.
+      steamsvcNoteAuthTrigger: 98,
+      noteSteamAuthTrigger: 98,
+      acquireAuthenticated: 95,
+      steamsvcSessionAcquireOpen: 97,
+      acquireOpenAuthenticated: 97,
+      isPublicOnlyEntry: 97,
+      RawContentServer: 97
+    })
+  })
+
+  it("every steaminstall shim carries its last caller's phase from the 90.1-03 census (90.1-21, D-07)", () => {
+    const rows = SCHEDULE.filter(
+      (r) => r.shape === 'shim' && r.channel?.startsWith('RUST_STEAMINSTALL_')
+    )
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
+      steaminstallInstall: 95,
+      // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
+      steaminstallCancel: 97,
+      steaminstallDeleteCancelled: 93,
+      steaminstallQueueHeadInstalled: 93,
+      steaminstallDetectUpdates: 98,
+      // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
+      steaminstallUpdatePromptPlan: 96,
+      steaminstallUpdatePromptAnswer: 96,
+      // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
+      steaminstallValidate: 101,
+      steaminstallHelperRequest: 101,
+      steaminstallLibraryTargets: 101,
+      steaminstallReadAcfInstalledDepots: 95,
+      steaminstallDownloadDepots: 95,
+      steaminstallVerify: 95,
+      steaminstallSelectFiles: 97,
+      steaminstallSharedRedist: 95,
+      steaminstallEstimateUpdate: 95,
+      steaminstallBridgeUpdateContext: 95
+    })
   })
 })
 
@@ -830,9 +1357,27 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       }
     })
 
-    it('a typed RUST_STEAMSVC_ call outside the session directory is discovered, one on another prefix is not', () => {
+    it('an export of the two steamlaunch files is not discovered here, and one in any other session file is (90.2-23)', () => {
+      expect(
+        discover([
+          planted(`${SESSION_DIR}/launchShims.ts`, 'export const a = 1'),
+          planted(`${SESSION_DIR}/launchReplies.ts`, 'export const b = 1'),
+          planted(`${SESSION_DIR}/launchOther.ts`, 'export const c = 1')
+        ])
+      ).toEqual([`${SESSION_DIR}/launchOther.ts#c`])
+    })
+
+    it('a typed RUST_STEAMSVC_ or RUST_STEAMINSTALL_ call outside the session directory is discovered, one on another prefix is not', () => {
       expect(
         discover([planted('src/backend/storeManagers/steam/x.ts', SHIM)])
+      ).toEqual(['src/backend/storeManagers/steam/x.ts#f'])
+      expect(
+        discover([
+          planted(
+            'src/backend/storeManagers/steam/x.ts',
+            SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMINSTALL_X')
+          )
+        ])
       ).toEqual(['src/backend/storeManagers/steam/x.ts#f'])
       for (const other of ['RUST_STEAMLIB_X', 'RUST_INFO_X']) {
         expect(
@@ -840,6 +1385,31 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
             planted('src/backend/x.ts', SHIM.replace('RUST_STEAMSVC_X', other))
           ])
         ).toEqual([])
+      }
+    })
+
+    it('a planted RUST_STEAMINSTALL_ shim in an unscheduled session file fails set equality with one problem (D-23)', () => {
+      const dir = dirOf()
+      try {
+        mkdirSync(join(dir, SESSION_DIR), { recursive: true })
+        writeFileSync(
+          join(dir, SESSION_DIR, 'installShims.ts'),
+          SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMINSTALL_X')
+        )
+        const walk = walkStripped(['src/backend'], {
+          base: dir,
+          ext: /\.tsx?$/
+        })
+        expect(walk.count).toBe(1)
+        expect(
+          findRustCalls(walk.files, CHANNEL_PREFIXES).map((c) => c.constant)
+        ).toEqual(['RUST_STEAMINSTALL_X'])
+        expect(diff(discover(walk.files), [])).toEqual({
+          unscheduled: [`${SESSION_DIR}/installShims.ts#f`],
+          orphaned: []
+        })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
       }
     })
 
@@ -938,6 +1508,12 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
     it('a conforming shim has no problems and a shim with two typed calls fails with one problem', () => {
       const shim = row({ shape: 'shim', name: 'f', channel: 'RUST_STEAMSVC_X' })
       expect(shimProblems(SHIM, shim)).toEqual([])
+      expect(
+        shimProblems(SHIM.replace('RUST_STEAMSVC_X', 'RUST_STEAMINSTALL_X'), {
+          ...shim,
+          channel: 'RUST_STEAMINSTALL_X'
+        })
+      ).toEqual([])
       const two =
         'export async function f(deps, a) { await deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]); return deps.requestRustInvoke(RUST_STEAMSVC_X, [{ a }]) }'
       expect(shimProblems(two, shim)).toHaveLength(1)
@@ -1055,12 +1631,29 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       expect(
         deletedByProblems([row({ deletedBy: 90 }), row({ deletedBy: 99 })])
       ).toEqual([])
-      for (const bad of [89, 100, 0, 92.5, 90.4, Number.NaN]) {
+      // 90.2-14: 100 and 101 are declared by the real roadmap, so the undeclared later phase is 189.
+      for (const bad of [89, 189, 0, 92.5, 90.4, 101.5, Number.NaN]) {
         expect(deletedByProblems([row({ deletedBy: bad })])).toHaveLength(1)
       }
       expect(deletedByProblems([row({ deletedBy: 90.4 })])[0]).toMatch(
         /deletedBy 90\.4 is not a phase in 90\.\.99/
       )
+    })
+
+    it('an integer phase above 99 passes only when the roadmap declares it (90.2-14, ruling 7)', () => {
+      const fixture = allowedDeletedBy(
+        '### Phase 101: Steam Verify & Move install\n### Phase 101.1: a decimal above the window\n'
+      )
+      expect(deletedByProblems([row({ deletedBy: 101 })], fixture)).toEqual([])
+      expect(
+        deletedByProblems([row({ deletedBy: 102 })], fixture)
+      ).toHaveLength(1)
+      expect(
+        deletedByProblems([row({ deletedBy: 101.1 })], fixture)
+      ).toHaveLength(1)
+      expect(
+        deletedByProblems([row({ deletedBy: 101 })], allowedDeletedBy(''))
+      ).toHaveLength(1)
     })
 
     it('an inserted decimal phase passes only when the roadmap declares it', () => {
@@ -1076,9 +1669,12 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       ).toHaveLength(1)
     })
 
-    it('the real roadmap declares the inserted phases 90.1 and 90.2', () => {
-      for (const d of [90.1, 90.2]) expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+    it('the real roadmap declares the inserted phases 90.1 and 90.2 and the later phase 101', () => {
+      for (const d of [90.1, 90.2, 101]) {
+        expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+      }
       expect(ALLOWED_DELETED_BY.has(34.7)).toBe(false)
+      expect(ALLOWED_DELETED_BY.has(189)).toBe(false)
     })
   })
 

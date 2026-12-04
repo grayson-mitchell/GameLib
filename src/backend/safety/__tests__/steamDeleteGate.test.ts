@@ -2,8 +2,11 @@
  * Phase 82 plan 09 (FND-02, D-05, D-16): the Steam uninstall, cancel-cleanup, bridge-bottle and
  * copy-removal files must hold no raw recursive delete. Every GameLib-side recursive delete there
  * goes through `guardedRemoveTree`, or is pre-checked by `checkRemoval` where a Node delete must
- * stay synchronous; the one such exception is named and justified below. A source scan, so a new
- * `rmSync(x, { recursive })` in these files fails here instead of shipping an unguarded delete.
+ * stay synchronous. A source scan, so a new `rmSync(x, { recursive })` in these files fails here instead of shipping an
+ * unguarded delete.
+ *
+ * 90.1-26 (2026-12-04): `cancelDelete.ts` is deleted (the cancel-delete is gamelib-steaminstall's `cancel_delete.rs`), and
+ * with it the one allowlisted exception, its Phase 75 critical-section delete. The allowlist is empty now.
  */
 import { readFileSync } from 'fs'
 import { join, sep } from 'path'
@@ -17,14 +20,17 @@ const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** Repo-relative, so the gate reads the same on every checkout. */
 const GUARDED_FILES = [
-  'src/backend/storeManagers/steam/gameUninstall.ts',
-  'src/backend/storeManagers/steam/cancelDelete.ts',
+  // 90.1-24: gameUninstall.ts was split into the route shell, the bridge half and the bottle half. 90.2-25 deleted the
+  // route shell; the router's uninstall member (Rust's steamlaunch_uninstall, then the bridge or bottle half) replaced it.
+  'src/backend/storeManagers/steam/router/steamRouter.ts',
+  'src/backend/storeManagers/steam/uninstallBridge.ts',
+  'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/library/acfState.ts'
 ]
 
-/** Four files are scanned; fewer means the list was emptied or a file moved. */
-const FLOOR = 4
+/** Five files are scanned (six until 90.1-26 deleted cancelDelete.ts); fewer means the list was emptied or a file moved. */
+const FLOOR = 5
 
 interface Allowed {
   file: string
@@ -33,14 +39,8 @@ interface Allowed {
   reason: string
 }
 
-const ALLOWED: Allowed[] = [
-  {
-    file: 'src/backend/storeManagers/steam/cancelDelete.ts',
-    fn: 'deleteCancelledSteamInstall',
-    reason:
-      'Phase 75 critical section: no await between the last in-flight check and the delete; pre-checked by gamelib-safety checkRemoval (D-16)'
-  }
-]
+/** A named, justified exception (a delete that must stay synchronous and is pre-checked). None since 90.1-26. */
+const ALLOWED: Allowed[] = []
 
 /** The name of the nearest `function name(` at or above a 1-based line. */
 function enclosingFunction(file: string, line: number): string | undefined {
@@ -74,20 +74,17 @@ const isAllowed = (d: RawRecursiveDelete): boolean =>
   )
 
 describe('Steam uninstall/cancel/copy files hold no raw recursive delete (82-09)', () => {
-  it('finds only the allowlisted cancel-delete critical-section delete', () => {
+  it('finds no raw recursive delete outside the allowlist', () => {
     const offenders = scan().filter((d) => !isAllowed(d))
     expect(offenders).toEqual([])
   })
 
-  it('the allowlist is not stale: the cancel-delete delete is still found, and only that one', () => {
+  it('the allowlist is not stale: every allowlisted delete is still found, and nothing else is', () => {
     const found = scan()
     const allowedFound = found.filter(isAllowed)
-    expect(ALLOWED).toHaveLength(1)
+    expect(ALLOWED).toHaveLength(0)
     expect(allowedFound).toHaveLength(ALLOWED.length)
     expect(found).toHaveLength(ALLOWED.length)
-    expect(allowedFound[0]?.file).toBe(
-      'src/backend/storeManagers/steam/cancelDelete.ts'
-    )
     for (const a of ALLOWED) expect(a.reason.length).toBeGreaterThan(40)
   })
 
@@ -104,7 +101,7 @@ describe('Steam uninstall/cancel/copy files hold no raw recursive delete (82-09)
         file
       )
       expect(injected).toHaveLength(1)
-      // Only cancelDelete's own function name is allowlisted; the injected text has none.
+      // Nothing is allowlisted, so the injected delete is an offender.
       expect(injected.filter((d) => !isAllowed(d))).toHaveLength(1)
       // The DI-converted shape (WR-07): a member call on an injected deps object.
       const di = findRawRecursiveDeletes(

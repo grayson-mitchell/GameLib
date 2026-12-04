@@ -1,0 +1,116 @@
+{
+  "family": "route",
+  "case": "route--row1-known-fix-seed-retracted-when-hint-gone",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "builtBridgeShim64Path": "<HOME>/GameLib.app/Contents/Resources/build/bin/arm64/darwin/steam_api64.dll",
+        "fixesPath": "<HOME>/Library/Application Support/GameLib/fixes",
+        "bundledFixesPath": "<HOME>/GameLib.app/Contents/Resources/build/fixes",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900100": {
+        "app_name": "900100",
+        "art_cover": "https://oracle.invalid/900100/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game 900100",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
+    "metadata": {
+      "900100": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true,
+        "mac_arch": "32",
+        "mac_arch_source": "known-fix"
+      }
+    },
+    "bridge": {
+      "failedThisSession": [],
+      "metadataFetch": null,
+      "bottleReady": true,
+      "crossoverInstalled": true,
+      "monitorPhase": null,
+      "sessionRefusal": null
+    }
+  },
+  "steps": [
+    {
+      "op": "bridge-route",
+      "input": {
+        "appId": "900100"
+      },
+      "result": {
+        "answer": {
+          "route": "not-eligible",
+          "reason": null,
+          "knownBadReason": null,
+          "missingSymbols": [],
+          "noticeRequired": false,
+          "stubbedInterfaces": [],
+          "identityFallback": false,
+          "userRoute": null,
+          "installedIn": null
+        },
+        "metadata": {
+          "platformsCaptured": true,
+          "is_mac_native": true,
+          "is_windows_native": true,
+          "mac_arch": "unknown"
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamlib_mac_arch",
+          "args": [
+            {
+              "appId": "900100",
+              "op": "seedKnownFix",
+              "saysMac32": false
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": {
+              "app_name": "900100",
+              "art_cover": "https://oracle.invalid/900100/header.jpg",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "Oracle Game 900100",
+              "canRunOffline": true,
+              "runner": "steam",
+              "mac_arch": "unknown"
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

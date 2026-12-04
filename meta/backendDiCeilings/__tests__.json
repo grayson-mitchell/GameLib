@@ -11,7 +11,7 @@
     "src/backend/__tests__/moveOnUnix.test.ts": 4,
     "src/backend/__tests__/notificationFailureLogging.test.ts": 3,
     "src/backend/__tests__/onlineMonitor.test.ts": 1,
-    "src/backend/__tests__/protocol.test.ts": 6,
+    "src/backend/__tests__/protocol.test.ts": 5,
     "src/backend/__tests__/steamBridgeKnownFixes.test.ts": 6,
     "src/backend/__tests__/storeChangeNotifier.test.ts": 1,
     "src/backend/__tests__/storeLaunchHooks.test.ts": 5,

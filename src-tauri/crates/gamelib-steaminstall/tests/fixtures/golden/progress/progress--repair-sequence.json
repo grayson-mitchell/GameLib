@@ -1,0 +1,262 @@
+{
+  "family": "progress",
+  "case": "progress--repair-sequence",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "createProgressBridge",
+      "input": {
+        "appName": "730",
+        "runner": "steam",
+        "opts": {
+          "repair": true
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-730",
+        "seq": 0,
+        "kind": "planned",
+        "totalBytes": 10485760,
+        "totalFiles": 3,
+        "depots": [
+          {
+            "depotId": "101",
+            "gid": "9000000000000000001",
+            "size": 10485760
+          }
+        ]
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "repairing"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-730",
+        "seq": 1,
+        "kind": "progress",
+        "doneBytes": 0,
+        "netBytes": 0,
+        "totalBytes": 10485760,
+        "filesDone": 0,
+        "filesTotal": 3,
+        "host": "cache1.steamcontent.example",
+        "elapsedMs": 0
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "progressUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "repairing",
+              "progress": {
+                "percent": 0,
+                "bytes": "0 B",
+                "downSpeed": 0,
+                "diskSpeed": 0,
+                "eta": ""
+              }
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "progressUpdate-730",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "repairing",
+            "progress": {
+              "percent": 0,
+              "bytes": "0 B",
+              "downSpeed": 0,
+              "diskSpeed": 0,
+              "eta": ""
+            }
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 10
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-730",
+        "seq": 2,
+        "kind": "progress",
+        "doneBytes": 5242880,
+        "netBytes": 0,
+        "totalBytes": 10485760,
+        "filesDone": 0,
+        "filesTotal": 3,
+        "host": "cache1.steamcontent.example",
+        "elapsedMs": 390
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "progressUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "repairing",
+              "progress": {
+                "percent": 50,
+                "bytes": "5 MiB",
+                "downSpeed": 0,
+                "diskSpeed": 12.82051282051282,
+                "eta": "00:00:00"
+              }
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "progressUpdate-730",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "repairing",
+            "progress": {
+              "percent": 50,
+              "bytes": "5 MiB",
+              "downSpeed": 0,
+              "diskSpeed": 12.82051282051282,
+              "eta": "00:00:00"
+            }
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 400
+    },
+    {
+      "op": "onEvent",
+      "input": {
+        "jobId": "job-730",
+        "seq": 3,
+        "kind": "progress",
+        "doneBytes": 10485760,
+        "netBytes": 1048576,
+        "totalBytes": 10485760,
+        "filesDone": 0,
+        "filesTotal": 3,
+        "host": "cache1.steamcontent.example",
+        "elapsedMs": 890
+      },
+      "result": {
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "progressUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "repairing",
+              "progress": {
+                "percent": 100,
+                "bytes": "10 MiB",
+                "downSpeed": 2,
+                "diskSpeed": 10,
+                "eta": ""
+              }
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "progressUpdate-730",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "repairing",
+            "progress": {
+              "percent": 100,
+              "bytes": "10 MiB",
+              "downSpeed": 2,
+              "diskSpeed": 10,
+              "eta": ""
+            }
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 900
+    }
+  ]
+}

@@ -46,12 +46,16 @@ const S = 'src/backend/storeManagers/steam/'
 // Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
 // session is Rust's; the one TS face of it is the shim below, and the anonymous PICS view lives in session/anonPics.ts.
 const ANON = `${S}session/anonPics.ts`
-const GAMES = `${S}games.ts`
-// 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts.
-const INSTALL = `${S}gameInstall.ts`
-// 65-11: gameInstall was split; the depot engine holds an acquireAuthenticated( call.
-const INSTALL_DEPOT = `${S}gameInstallDepot.ts`
+// 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24), whose getExtraInfo reads the mirror through
+// router/memberReads.ts's steamExtraInfo.
+const ROUTER = `${S}router/steamRouter.ts`
+const MEMBER_READS = `${S}router/memberReads.ts`
+// 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
+// gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
 const INSTALL_BRIDGE = `${S}gameInstallBridge.ts`
+// 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
+// the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts, and 90.2-25 deleted it with the
+// install route shell, its last caller (Rust's route.rs prescreens).
 
 // Every game*.ts module (the 62 split lifted games.ts into these), discovered
 // from the directory so a module dropping out of the walk fails must-scan.
@@ -66,40 +70,21 @@ const SESSION_SHIM = `${S}session/sessionShim.ts`
 
 const ACQUIRE_AUTH_ALLOW = [
   SESSION_SHIM,
-  // depot/plan.ts keeps only withPlanBuildRetry's reconnect lease. depot/outcome.ts left this
-  // list in 73-19: it delegates to depotRust/ and holds no lease of its own.
-  `${S}depot/plan.ts`,
-  `${S}depot/sharedRedist.ts`,
-  // Phase 73 plans 13/14: the Rust-pipeline entry points take the same authenticated lease
-  // depot/plan.ts does, for the CM half (appinfo, keys, request codes) before handing CDN work
-  // to Rust.
-  `${S}depotRust/install.ts`,
-  `${S}depotRust/secondary.ts`,
-  // Phase 74 plan 10 (D-09/D-14): the bridge update size estimate takes the same depot lease for
-  // its CM half (appinfo, request codes) before a manifest-to-manifest summary in Rust. It runs
-  // only from an explicit "Show update size" click or from updateBridgeGame itself, never on
-  // refresh or page open (updateInfo.ts gates it on computeSize).
-  `${S}depotRust/updateEstimate.ts`,
-  // quick 261120-p2j: the bridge Verify job takes the same depot lease for its CM half (appinfo,
-  // keys for installed depots, request codes) before the chunk-level repair in Rust. It runs only
-  // from an explicit Verify click (verifyBridge.ts), never on refresh or page open.
-  `${S}depotRust/verify.ts`,
-  INSTALL,
-  INSTALL_DEPOT,
+  // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
+  // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
+  // (gamelib-steaminstall).
   INSTALL_BRIDGE
 ]
 const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
   // 90-18: the bridge launch-target backfill after a Refresh leases the session the Refresh left open (P-03).
   `${S}session/refreshShim.ts`,
-  `${S}depot/sharedRedist.ts`,
-  `${S}installLocation.ts`,
-  `${S}bridge/launchTarget.ts`,
-  // quick 261122-rgi: opt-in DLC listing reads an ALREADY-open session, never logs on.
-  `${S}optInDlc.ts`
+  `${S}bridge/launchTarget.ts`
+  // 90.1-26 (2026-12-04): depot/sharedRedist.ts, installLocation.ts and optInDlc.ts (quick 261122-rgi's opt-in DLC
+  // listing) are deleted.
 ]
+// 90.1-26 (2026-12-04): installLocation.ts left this list when it was deleted (the install target is Rust's).
 const LAUNCH_PATH = [
-  `${S}installLocation.ts`,
   `${S}bridge/launchTarget.ts`,
   `${S}platformCapture.ts`,
   ANON,
@@ -162,15 +147,17 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(scannedRelPaths.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED)
   })
 
+  // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES).toContain(GAMES)
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(13)
+    expect(GAME_MODULES).toContain(INSTALL_BRIDGE)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(10)
   })
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
       ANON,
-      GAMES,
+      ROUTER,
+      MEMBER_READS,
       ...GAME_MODULES,
       ...ACQUIRE_AUTH_ALLOW,
       ...ACQUIRE_OPEN_ALLOW,
@@ -239,13 +226,20 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...hits.entries()]).toEqual([[INSTALL_BRIDGE, 1]])
   })
 
-  it('Rule J: getExtraInfo in games.ts calls nothing on SteamUser', () => {
-    const src = stripped.get(GAMES) ?? ''
-    const start = src.indexOf('async getExtraInfo(')
+  it("Rule J: the router's getExtraInfo, and the steamExtraInfo read it makes, call nothing on SteamUser", () => {
+    const router = stripped.get(ROUTER) ?? ''
+    const start = router.indexOf('getExtraInfo(): Promise<ExtraInfo> {')
     expect(start).toBeGreaterThanOrEqual(0)
-    const end = src.indexOf('\n  }\n', start)
+    const end = router.indexOf('\n  }\n', start)
     expect(end).toBeGreaterThan(start)
-    expect(src.slice(start, end)).not.toMatch(/SteamUser\./)
+    expect(router.slice(start, end)).toMatch(/steamExtraInfo\(/)
+    expect(router.slice(start, end)).not.toMatch(/SteamUser\./)
+    const reads = stripped.get(MEMBER_READS) ?? ''
+    const fn = reads.indexOf('export function steamExtraInfo(')
+    expect(fn).toBeGreaterThanOrEqual(0)
+    const fnEnd = reads.indexOf('\n}\n', fn)
+    expect(fnEnd).toBeGreaterThan(fn)
+    expect(reads.slice(fn, fnEnd)).not.toMatch(/SteamUser\./)
   })
 
   it('Rule M: the Rust lease client in session/leaseClient.ts never acquires a session itself (79-23, 90-19)', () => {

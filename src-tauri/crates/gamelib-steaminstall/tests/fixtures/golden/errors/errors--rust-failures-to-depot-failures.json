@@ -1,0 +1,117 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failures-to-depot-failures",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailuresToDepotFailures",
+      "input": [
+        {
+          "file": "a.bin",
+          "kind": "cdn_http",
+          "message": "rust says cdn_http",
+          "code": null,
+          "eresult": null,
+          "httpStatus": 502,
+          "scope": null,
+          "msSinceProgress": null
+        },
+        {
+          "file": null,
+          "kind": "stall",
+          "message": "rust says stall",
+          "code": null,
+          "eresult": null,
+          "httpStatus": null,
+          "scope": "run",
+          "msSinceProgress": 300000
+        },
+        {
+          "file": null,
+          "kind": "manifest_unavailable",
+          "message": "rust says manifest_unavailable",
+          "code": null,
+          "eresult": 40,
+          "httpStatus": null,
+          "scope": null,
+          "msSinceProgress": null
+        }
+      ],
+      "result": [
+        {
+          "file": "a.bin",
+          "error": "CDN 502: rust says cdn_http",
+          "cause": {
+            "error": {
+              "name": "Error",
+              "message": "CDN 502: rust says cdn_http",
+              "props": {
+                "status": 502
+              }
+            }
+          }
+        },
+        {
+          "file": "",
+          "error": "rust says stall",
+          "cause": {
+            "error": {
+              "name": "Error",
+              "message": "rust says stall",
+              "props": {
+                "isStall": true,
+                "msSinceProgress": 300000
+              }
+            }
+          },
+          "scope": "run"
+        },
+        {
+          "file": "",
+          "error": "rust says manifest_unavailable",
+          "cause": {
+            "error": {
+              "name": "Error",
+              "message": "rust says manifest_unavailable",
+              "props": {
+                "eresult": 40
+              }
+            }
+          }
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailuresToDepotFailures",
+      "input": [],
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -645,6 +645,14 @@ pub(crate) fn start_reader(
         // D-08: no consumer remains for any depot job's events or responses, so stop them all.
         // Runs for an intentional shutdown too; the exit path then waits for finalize.
         on_sidecar_eof_cancel_jobs();
+        // Phase 90.1 (90.1-19, D-19): no caller remains for a Steam install run or op either; cancel every one (no wait).
+        on_sidecar_eof_cancel_installs();
+        // Phase 90.2 (90.2-07, ruling 5): the bridge launch tables the owner's bridge-running set mirrors died with the
+        // sidecar; empty the set so a dead sidecar cannot refuse a Mac Steam restart for the rest of the boot.
+        on_sidecar_eof_steamlib();
+        // Phase 90.2 (90.2-20, D-19): no caller remains for a Steam launch, stop, install, route or enrich op either; cancel
+        // the session they run on (their watches and adoption waits end with it) and open a fresh one. No wait.
+        steamlaunch_dispatch::on_sidecar_eof_steamlaunch();
 
         // Leases never outlive a dead sidecar; owed goonline is paid (Pitfall 1, D-03).
         // D-01/D-02: an EOF outside an intentional shutdown means the sidecar died. Tell the user.

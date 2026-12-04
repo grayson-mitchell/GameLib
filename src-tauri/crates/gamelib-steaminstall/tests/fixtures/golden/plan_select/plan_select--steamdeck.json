@@ -1,0 +1,104 @@
+{
+  "family": "plan_select",
+  "case": "plan_select--steamdeck",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "selectAllDepots",
+      "input": {
+        "appinfo": {
+          "depots": {
+            "241": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000241",
+                  "size": 241
+                }
+              },
+              "config": {
+                "steamdeck": "1"
+              }
+            },
+            "242": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000242",
+                  "size": 242
+                }
+              },
+              "config": {
+                "steamdeck": 1
+              }
+            },
+            "243": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000243",
+                  "size": 243
+                }
+              },
+              "config": {
+                "steamdeck": "0"
+              }
+            },
+            "244": {
+              "manifests": {
+                "public": {
+                  "gid": "9000000000000000244",
+                  "size": 244
+                }
+              }
+            }
+          }
+        },
+        "dlcInfos": null,
+        "owned": {
+          "apps": [
+            100
+          ],
+          "depots": [
+            241,
+            242,
+            243,
+            244
+          ]
+        },
+        "opts": {
+          "os": "windows"
+        },
+        "baseAppId": "100"
+      },
+      "result": [
+        {
+          "id": "243",
+          "manifest": "9000000000000000243",
+          "size": 243,
+          "ownerAppId": "100"
+        },
+        {
+          "id": "244",
+          "manifest": "9000000000000000244",
+          "size": 244,
+          "ownerAppId": "100"
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1391,3 +1391,231 @@ fn adopted_member_outside_the_recorded_group_is_gone() {
         "a process outside the group is never signalled"
     );
 }
+
+// ---- 90.2 D-19: the stamped per-pid kill (`signal_stamped_pid`, `terminate_stamped_pids`) ----
+
+/// The stand-in in `mode`, spawned by the test with the fake profile applied and its pid
+/// registered with `strays`; `tweak` adjusts the command (a process group, a piped stdout).
+fn spawn_standin_mode(
+    home: &FakeHome,
+    mode: &str,
+    strays: &mut Strays,
+    tweak: impl FnOnce(&mut Command),
+) -> Child {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_gamelib-proc-standin"));
+    cmd.arg(mode)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    tweak(&mut cmd);
+    home.apply(&mut cmd);
+    let child = cmd.spawn().expect("spawn the stand-in");
+    strays.0.push(child.id());
+    child
+}
+
+/// `child`'s pid with the start stamp read now.
+fn stamped(child: &Child) -> gamelib_proc::StampedPid {
+    let pid = child.id();
+    let stamp = gamelib_proc::probe::start_time(pid).expect("a live child has a start stamp");
+    gamelib_proc::StampedPid { pid, stamp }
+}
+
+/// Waits for `child` to stop being alive, then reaps it so it leaves no zombie behind.
+fn wait_dead_and_reap(what: &str, child: &mut Child) {
+    let pid = child.id();
+    wait_until(what, || !is_alive(pid));
+    let _ = child.wait();
+}
+
+const NEVER_CANCELLED: &dyn Fn() -> bool = &|| false;
+
+/// `pid <= 1` is never signalled, even with the stamp the process really has.
+#[test]
+fn stamped_kill_refuses_pid_0_and_1() {
+    use gamelib_proc::{probe::start_time, StampedSignal};
+    use gamelib_proc::{signal_stamped_pid, terminate_stamped_pids, StampedOutcome, StampedPid};
+    for pid in [0u32, 1] {
+        let target = StampedPid {
+            pid,
+            stamp: start_time(pid).unwrap_or(0),
+        };
+        assert_eq!(
+            signal_stamped_pid(target, StampedSignal::Kill),
+            StampedOutcome::Refused,
+            "pid {pid}"
+        );
+    }
+    let both = [
+        StampedPid { pid: 0, stamp: 0 },
+        StampedPid {
+            pid: 1,
+            stamp: start_time(1).unwrap_or(0),
+        },
+    ];
+    assert_eq!(
+        terminate_stamped_pids(&both, Duration::from_millis(200), NEVER_CANCELLED),
+        vec![(0, StampedOutcome::Refused), (1, StampedOutcome::Refused)]
+    );
+}
+
+/// A stamp that is not the process's own (the shape of a reused pid) is `NotOurs` and the process
+/// lives; the real stamp then kills it, so the refusal is the stamp and not a broken kill.
+#[test]
+fn stamped_kill_skips_a_reused_pid() {
+    use gamelib_proc::StampedSignal;
+    use gamelib_proc::{signal_stamped_pid, terminate_stamped_pids, StampedOutcome, StampedPid};
+    let home = FakeHome::new("gamelib-proc-orphans");
+    let mut strays = Strays(Vec::new());
+    let mut child = spawn_standin_mode(&home, "idle", &mut strays, |_| {});
+    let real = stamped(&child);
+    let reused = StampedPid {
+        pid: real.pid,
+        stamp: real.stamp + 1,
+    };
+    assert_eq!(
+        signal_stamped_pid(reused, StampedSignal::Kill),
+        StampedOutcome::NotOurs
+    );
+    assert_eq!(
+        terminate_stamped_pids(&[reused], Duration::from_millis(300), NEVER_CANCELLED),
+        vec![(real.pid, StampedOutcome::NotOurs)]
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(is_alive(real.pid), "a reused pid must never be signalled");
+    assert!(
+        matches!(child.try_wait(), Ok(None)),
+        "the child is still running"
+    );
+
+    assert_eq!(
+        signal_stamped_pid(real, StampedSignal::Kill),
+        StampedOutcome::Killed
+    );
+    wait_dead_and_reap("the child to die on its real stamp", &mut child);
+}
+
+/// Posix: SIGTERM first; a target that ends on it is `Terminated`, a SIGTERM-ignoring one is
+/// SIGKILLed after the grace and is `Killed`.
+#[cfg(unix)]
+#[test]
+fn stamped_kill_terms_then_kills_a_term_ignoring_child() {
+    use gamelib_proc::{terminate_stamped_pids, StampedOutcome};
+    let home = FakeHome::new("gamelib-proc-orphans");
+    let mut strays = Strays(Vec::new());
+    let mut stubborn = spawn_standin_mode(&home, "stubborn", &mut strays, |cmd| {
+        cmd.stdout(Stdio::piped());
+    });
+    let mut ready = String::new();
+    BufReader::new(stubborn.stdout.take().expect("piped stdout"))
+        .read_line(&mut ready)
+        .expect("read ready");
+    assert_eq!(ready.trim(), "ready", "SIGTERM is ignored before the kill");
+    let mut polite = spawn_standin_mode(&home, "idle", &mut strays, |_| {});
+    let targets = [stamped(&stubborn), stamped(&polite)];
+
+    let grace = Duration::from_millis(600);
+    let started = Instant::now();
+    let outcomes = terminate_stamped_pids(&targets, grace, NEVER_CANCELLED);
+    assert_eq!(
+        outcomes,
+        vec![
+            (targets[0].pid, StampedOutcome::Killed),
+            (targets[1].pid, StampedOutcome::Terminated),
+        ]
+    );
+    assert!(
+        started.elapsed() >= grace,
+        "the SIGTERM-ignoring child gets the whole grace before SIGKILL"
+    );
+    wait_dead_and_reap("the stubborn child to die", &mut stubborn);
+    wait_dead_and_reap("the polite child to die", &mut polite);
+}
+
+/// Posix: the kill names one pid, never its group. Two children share a process group; only one
+/// is targeted, and its sibling lives.
+#[cfg(unix)]
+#[test]
+fn stamped_kill_spares_a_group_sibling() {
+    use gamelib_proc::{terminate_stamped_pids, StampedOutcome};
+    use std::os::unix::process::CommandExt;
+    let home = FakeHome::new("gamelib-proc-orphans");
+    let mut strays = Strays(Vec::new());
+    let mut target = spawn_standin_mode(&home, "idle", &mut strays, |cmd| {
+        cmd.process_group(0);
+    });
+    let pgid = target.id() as i32;
+    let mut sibling = spawn_standin_mode(&home, "idle", &mut strays, |cmd| {
+        cmd.process_group(pgid);
+    });
+    assert_eq!(
+        gamelib_proc::probe::pgid_of(sibling.id()),
+        Some(target.id()),
+        "the sibling is in the target's group"
+    );
+    let outcomes = terminate_stamped_pids(
+        &[stamped(&target)],
+        Duration::from_millis(1500),
+        NEVER_CANCELLED,
+    );
+    assert_eq!(outcomes, vec![(target.id(), StampedOutcome::Terminated)]);
+    wait_dead_and_reap("the targeted child to die", &mut target);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        is_alive(sibling.id()),
+        "a sibling in the same group is never signalled"
+    );
+    assert!(matches!(sibling.try_wait(), Ok(None)));
+    let _ = sibling.kill();
+    let _ = sibling.wait();
+}
+
+/// The grace stops as soon as `cancelled()` is true (the shutdown token fired): a SIGTERM-ignoring
+/// target is force-killed at once instead of after a long grace.
+#[cfg(unix)]
+#[test]
+fn stamped_kill_stops_the_grace_when_cancelled() {
+    use gamelib_proc::{terminate_stamped_pids, StampedOutcome};
+    let home = FakeHome::new("gamelib-proc-orphans");
+    let mut strays = Strays(Vec::new());
+    let mut stubborn = spawn_standin_mode(&home, "stubborn", &mut strays, |cmd| {
+        cmd.stdout(Stdio::piped());
+    });
+    let mut ready = String::new();
+    BufReader::new(stubborn.stdout.take().expect("piped stdout"))
+        .read_line(&mut ready)
+        .expect("read ready");
+    let target = stamped(&stubborn);
+    let started = Instant::now();
+    let outcomes = terminate_stamped_pids(&[target], Duration::from_secs(30), &|| true);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "a cancelled grace does not wait it out"
+    );
+    assert_eq!(outcomes, vec![(target.pid, StampedOutcome::Killed)]);
+    wait_dead_and_reap("the stubborn child to die", &mut stubborn);
+}
+
+/// Windows: no SIGTERM exists, so the caller's close request is the polite step. A target that
+/// ignores it (the idle stand-in gets none here) is ended by `TerminateProcess` after the grace,
+/// and a cancelled grace ends it at once.
+#[cfg(windows)]
+#[test]
+fn stamped_kill_terminates_on_windows() {
+    use gamelib_proc::{terminate_stamped_pids, StampedOutcome};
+    let home = FakeHome::new("gamelib-proc-orphans");
+    let mut strays = Strays(Vec::new());
+    let mut first = spawn_standin_mode(&home, "idle", &mut strays, |_| {});
+    let mut second = spawn_standin_mode(&home, "idle", &mut strays, |_| {});
+    let a = stamped(&first);
+    let outcomes = terminate_stamped_pids(&[a], Duration::from_millis(300), NEVER_CANCELLED);
+    assert_eq!(outcomes, vec![(a.pid, StampedOutcome::Killed)]);
+    wait_dead_and_reap("the first child to die", &mut first);
+
+    let b = stamped(&second);
+    let started = Instant::now();
+    let outcomes = terminate_stamped_pids(&[b], Duration::from_secs(30), &|| true);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(outcomes, vec![(b.pid, StampedOutcome::Killed)]);
+    wait_dead_and_reap("the second child to die", &mut second);
+}

@@ -1,0 +1,106 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--path_traversal",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "path_traversal",
+        "message": "rust says path_traversal",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says path_traversal",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "path_traversal",
+        "message": "path traversal rejected",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "path traversal rejected",
+          "props": {}
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "path_traversal",
+        "message": "rust says path_traversal",
+        "code": null,
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "steam.download.error.unsafePath",
+        "default": "The download contained an unsafe file path and was stopped.",
+        "params": null,
+        "rendered": "steam.download.error.unsafePath",
+        "action": "none",
+        "classifiedKey": "steam.download.error.unsafePath",
+        "message": "steam.download.error.unsafePath"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

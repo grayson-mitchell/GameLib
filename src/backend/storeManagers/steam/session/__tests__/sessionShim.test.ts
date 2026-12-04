@@ -247,23 +247,6 @@ describe('createSteamSessionShim config mirror reads and probe', () => {
     stores.steam.configStore.delete('isLoggedIn')
   })
 
-  it('getPersistedSteamId64 is the numeric userData.steamId, else undefined', () => {
-    const { shim, stores } = makeShim({})
-    stores.steam.configStore.delete('userData')
-    expect(shim.getPersistedSteamId64()).toBeUndefined()
-    stores.steam.configStore.set('userData', {
-      username: 'u',
-      steamId: STEAM_ID
-    })
-    expect(shim.getPersistedSteamId64()).toBe(STEAM_ID)
-    stores.steam.configStore.set('userData', {
-      username: 'u',
-      steamId: 'not-a-number'
-    })
-    expect(shim.getPersistedSteamId64()).toBeUndefined()
-    stores.steam.configStore.delete('userData')
-  })
-
   it('probeCredentialPresence is the one steamsvc_probe_credential answer, anything else unknown', async () => {
     for (const answer of ['healthy', 'expired', 'unknown']) {
       const { shim, calls } = makeShim({ steamsvc_probe_credential: answer })

@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 226 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 250 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -539,8 +539,19 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
     // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
     // token (P-11).
-    // Quick 261204-l6w: 226 -> 227, launch_games_list.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(227)
+    // Phase 90.1 plan 19 (2026-12-04): 226 -> 227, steaminstall_install.
+    // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
+    // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
+    // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
+    // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
+    // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
+    // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
+    // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep): gamelib-steaminstall
+    // records the estimate on the owner in process, so the crate op stays and no TS caller reaches the channel.
+    // Phase 90.2 plan 26 task 2 (2026-12-05): 254 -> 250, steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe
+    // (crate ops kept for gamelib-steaminstall's in-process callers) and steamsvc_ensure_client_ready (no caller).
+    // Quick 261204-l6w (merged in 90.2-28): 250 -> 251, launch_games_list.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(251)
     expect(router).not.toContain('_ =>')
   })
 
@@ -809,15 +820,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // rust-mode case for the sidecar side. NOT ATTEMPTED here: a live sidecar round trip.
       'store_read_only_notice',
 
-      // Phase 73 plan 12 (D-03, D-06, D-08) -- three pass-through arms into the Tauri-free
-      // `gamelib-depot` crate, one per RUST_DEPOT_* channel. PROVEN: `depotChannelParity.test.ts`
-      // pins arms == crate OPS == RUST_DEPOT_CHANNELS, and the shell tests in depot_dispatch.rs
-      // cover the install-root guard and the sidecar-EOF cancel. NOT ATTEMPTED here: a live
-      // job round trip; that is the live gate in plans 17/18.
-      'depot_finalize',
-      'depot_job_cancel',
-      'depot_job_run',
-      'depot_manifest_summary',
+      // Phase 73 plan 12 (D-03, D-06, D-08) added four pass-through arms into `gamelib-depot`
+      // (depot_finalize, depot_job_cancel, depot_job_run, depot_manifest_summary). Phase 90.1 plan 27
+      // (2026-12-04, SC2) retired all four: gamelib-steaminstall runs depot jobs in process, and
+      // `depotChannelParity.test.ts` pins that no constant, allowlist entry or arm remains.
 
       // Phase 75 plan 12 (P75-F) -- ten pass-through arms into the Tauri-free `gamelib-steamfiles`
       // crate. PROVEN: `steamFilesChannelParity.test.ts` pins arms == crate OPS minus CLI-only ==
@@ -888,27 +894,68 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlib_apply_enrichment',
       'steamlib_bridge_failed',
       'steamlib_bridge_installed',
+      // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
+      // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
+      'steamlib_bridge_running',
       'steamlib_bridge_uninstalled',
       'steamlib_install_clear',
       'steamlib_mac_arch',
       'steamlib_reconcile',
-      'steamlib_resume',
       'steamlib_session_native',
       'steamlib_snapshot',
       'steamlib_uninstall_observe',
       'steamlib_update_invalidate',
-      'steamlib_update_needs_pics',
-      'steamlib_update_observe',
-      'steamlib_update_set_estimate',
+      // Phase 90.2 plan 26 (2026-12-05): steamlib_resume, steamlib_update_needs_pics, steamlib_update_observe and
+      // steamlib_update_set_estimate are retired as channels (the 90.1 deferred sweep). `steamLibChannelParity.test.ts`
+      // pins that no constant, allowlist entry or arm remains; the crate ops stay for gamelib-steaminstall's in-process
+      // callers.
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
       'steamsvc_probe_credential',
       'steamsvc_session_acquire',
       'steamsvc_session_acquire_open',
-      'steamsvc_ensure_client_ready',
+      // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
+      // process inside steaminstall_install and steaminstall_handoff.
       'steamsvc_note_auth_trigger',
       'steamsvc_note_refresh_trigger',
       'steamsvc_refresh',
+      // Phase 90.1 plan 19: the Steam install ops. PROVEN: `steaminstall_dispatch::tests` drives each arm's two decodes, the
+      // not-ready answer and a scripted crate answer over fake ports; `gamelib-steaminstall`'s goldens replay the crate.
+      'steaminstall_bridge_update_context',
+      'steaminstall_cancel',
+      'steaminstall_delete_cancelled',
+      'steaminstall_detect_updates',
+      'steaminstall_download_depots',
+      'steaminstall_estimate_update',
+      'steaminstall_handoff',
+      'steaminstall_helper_request',
+      'steaminstall_install',
+      'steaminstall_library_targets',
+      'steaminstall_prescreen',
+      'steaminstall_queue_head_installed',
+      'steaminstall_read_acf_installdir',
+      'steaminstall_read_acf_installed_depots',
+      'steaminstall_resume',
+      'steaminstall_select_files',
+      'steaminstall_shared_redist',
+      'steaminstall_uninstall_native',
+      'steaminstall_update_native',
+      'steaminstall_update_prompt_answer',
+      'steaminstall_update_prompt_plan',
+      'steaminstall_validate',
+      'steaminstall_verify',
+      // Phase 90.2 plan 20: the Steam launch, adoption and route ops. PROVEN: `steamlaunch_dispatch::tests` drives the arm's
+      // two decodes, the not-ready answer and Play and route answers over scripted hosts wired as the boot wires them;
+      // `gamelib-steamlaunch`'s `ops` tests decode every op strictly and its goldens replay the crate.
+      'steamlaunch_direct_launch_verdict',
+      'steamlaunch_enrich',
+      'steamlaunch_install',
+      'steamlaunch_launch_without_steam_once',
+      'steamlaunch_play',
+      'steamlaunch_route',
+      'steamlaunch_stop',
+      'steamlaunch_uninstall',
+      'steamlaunch_update',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
@@ -5775,6 +5822,90 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body.slice(mark, drains)).not.toMatch(
       /sleep|recv_timeout|join\(|wait/
     )
+  })
+
+  test('the sidecar EOF hook cancels every Steam install run beside the depot jobs (Phase 90.1, 90.1-19, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const jobs = src.indexOf('on_sidecar_eof_cancel_jobs();')
+    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    expect(jobs).toBeGreaterThan(-1)
+    // Right after the depot cancel and before the slow teardown, exactly once.
+    expect(installs).toBeGreaterThan(jobs)
+    expect(installs).toBeLessThan(teardown)
+    expect(src.match(/on_sidecar_eof_cancel_installs\(\)/g)).toHaveLength(1)
+    // The hook cancels the install runs and the cancellable ops, logs the count only and waits for nothing.
+    const dispatch = readTauriShellProductionFile('steaminstall_dispatch.rs')
+    const hook = readTopLevelFnBody(
+      dispatch,
+      'on_sidecar_eof_cancel_installs',
+      3
+    )
+    const cancel = readTopLevelFnBody(dispatch, 'cancel_install_runs', 1)
+    expect(hook).toContain('cancel_install_runs()')
+    expect(cancel).toContain('gamelib_steaminstall::install::cancel_all()')
+    expect(cancel).toContain('gamelib_steaminstall::ops::cancel_all_tracked()')
+    for (const body of [hook, cancel]) {
+      expect(body).not.toMatch(/sleep|recv_timeout|join\(|wait/)
+    }
+  })
+
+  test('handle_exit cancels the Steam install runs inside the depot drain, before its wait, adding no drain and no wait (Phase 90.1, 90.1-19, D-19)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const depot = body.indexOf('"depot"')
+    const runs = body.indexOf('cancel_install_runs()')
+    const wait = body.indexOf('cancel_all_and_wait(bound)')
+    const steamcm = body.indexOf('"steamcm"')
+    expect(depot).toBeGreaterThan(-1)
+    // Inside the depot drain's closure, before its one wait.
+    expect(runs).toBeGreaterThan(depot)
+    expect(runs).toBeLessThan(wait)
+    expect(wait).toBeLessThan(steamcm)
+    expect(body.match(/cancel_install_runs\(\)/g)).toHaveLength(1)
+    // No drain of its own and no wait of its own between the drain's start and the depot wait.
+    expect(body).not.toContain('"steaminstall"')
+    expect(body.slice(depot, wait)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('the sidecar EOF hook cancels the Steam launch session beside the install runs, waiting for nothing (Phase 90.2, 90.2-20, D-19)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const installs = src.indexOf('on_sidecar_eof_cancel_installs();')
+    const launch = src.indexOf(
+      'steamlaunch_dispatch::on_sidecar_eof_steamlaunch();'
+    )
+    const teardown = src.indexOf('sidecar_eof_teardown(\n')
+    expect(launch).toBeGreaterThan(installs)
+    expect(launch).toBeLessThan(teardown)
+    expect(src.match(/on_sidecar_eof_steamlaunch\(\)/g)).toHaveLength(1)
+    const dispatch = readTauriShellProductionFile('steamlaunch_dispatch.rs')
+    const hook = readTopLevelFnBody(dispatch, 'on_sidecar_eof_steamlaunch', 3)
+    expect(hook).toContain('registry().cancel_all()')
+    expect(hook).not.toMatch(/sleep|recv_timeout|join\(|wait/)
+  })
+
+  test('handle_exit drains the Steam launch ops inside the bound it is handed and names them when they overrun (Phase 90.2, 90.2-20, D-19)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const drain = body.indexOf('"steamlaunch"')
+    const call = body.indexOf('steamlaunch_exit_drain(bound)')
+    const children = body.indexOf('let children = |grace')
+    expect(drain).toBeGreaterThan(-1)
+    expect(call).toBeGreaterThan(drain)
+    expect(children).toBeGreaterThan(call)
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // The boot pass is started only once the launch path installed, on a thread of its own.
+    const code = loadMainRsCode()
+    const install = code.indexOf('steamlaunch_dispatch::install_steamlaunch(')
+    const boot = code.indexOf(
+      'steamlaunch_dispatch::start_steamlaunch_boot_pass();'
+    )
+    expect(boot).toBeGreaterThan(install)
+    expect(
+      code.match(/steamlaunch_dispatch::start_steamlaunch_boot_pass\(\)/g)
+    ).toHaveLength(1)
   })
 
   test('the sidecar EOF hook marks the Steam services shutting down before the steamcm close (Phase 90, D-19)', () => {

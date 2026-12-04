@@ -48,7 +48,6 @@ export function createInertTestSteamUser(
     acquireAuthenticated: () =>
       Promise.resolve({ ok: false, reason: 'client-not-ready' }),
     acquireOpenAuthenticated: () => Promise.resolve(null),
-    getPersistedSteamId64: () => undefined,
     dropLeases: () => undefined,
     releaseForShutdown: () => Promise.resolve()
   }

@@ -1,0 +1,249 @@
+{
+  "family": "enrich",
+  "case": "enrich--fetch-capture-lock-write-makes-stale",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900300": {
+        "app_name": "900300",
+        "art_cover": "https://oracle.invalid/900300/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game 900300",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "store": "enriched",
+      "hold": false,
+      "concurrentWrites": 0,
+      "applyMalformed": false
+    }
+  },
+  "steps": [
+    {
+      "op": "fetch-under-held-lock",
+      "input": {
+        "heldWrites": true
+      },
+      "result": {
+        "answer": null,
+        "mid": {
+          "metadata": {},
+          "pendingFetches": [
+            "900300"
+          ]
+        },
+        "metadata": {
+          "900300": {
+            "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+            "art_square": "https://oracle.invalid/900300/header.jpg",
+            "extra": {
+              "reqs": [],
+              "about": {
+                "description": "About 900300"
+              }
+            },
+            "platformsCaptured": true,
+            "is_mac_native": true,
+            "is_windows_native": true,
+            "is_linux_native": false
+          }
+        },
+        "pendingFetches": []
+      },
+      "rust": [
+        {
+          "channel": "steamcm_store_enrich",
+          "args": [
+            {
+              "appId": "900300",
+              "cached": null,
+              "current": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/header.jpg",
+                "art_square": "",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam"
+              },
+              "knownFixMac32": false
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "kind": "enriched",
+              "entry": {
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "extra": {
+                  "reqs": [],
+                  "about": {
+                    "description": "About 900300"
+                  }
+                },
+                "platformsCaptured": true,
+                "is_mac_native": true,
+                "is_windows_native": true,
+                "is_linux_native": false
+              },
+              "game": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam",
+                "description": "About 900300",
+                "is_delisted": false
+              }
+            }
+          }
+        },
+        {
+          "channel": "steamcm_store_enrich",
+          "args": [
+            {
+              "appId": "900300",
+              "cached": {
+                "art_cover": "https://oracle.invalid/900300/held-section.jpg",
+                "art_square": "",
+                "extra": {
+                  "reqs": []
+                },
+                "platformsCaptured": false
+              },
+              "current": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/header.jpg",
+                "art_square": "",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam"
+              },
+              "knownFixMac32": false
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "kind": "enriched",
+              "entry": {
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "extra": {
+                  "reqs": [],
+                  "about": {
+                    "description": "About 900300"
+                  }
+                },
+                "platformsCaptured": true,
+                "is_mac_native": true,
+                "is_windows_native": true,
+                "is_linux_native": false
+              },
+              "game": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam",
+                "description": "About 900300",
+                "is_delisted": false
+              }
+            }
+          }
+        },
+        {
+          "channel": "steamlib_apply_enrichment",
+          "args": [
+            {
+              "appId": "900300",
+              "game": {
+                "app_name": "900300",
+                "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+                "art_square": "https://oracle.invalid/900300/header.jpg",
+                "install": {},
+                "is_installed": false,
+                "title": "Oracle Game 900300",
+                "canRunOffline": true,
+                "runner": "steam",
+                "description": "About 900300",
+                "is_delisted": false
+              }
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": {
+              "app_name": "900300",
+              "art_cover": "https://oracle.invalid/900300/library_600x900.jpg",
+              "art_square": "https://oracle.invalid/900300/header.jpg",
+              "install": {},
+              "is_installed": false,
+              "title": "Oracle Game 900300",
+              "canRunOffline": true,
+              "runner": "steam",
+              "description": "About 900300",
+              "is_delisted": false
+            }
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": true
+            }
+          ]
+        },
+        {
+          "channel": "steamMetadataSyncing",
+          "args": [
+            {
+              "syncing": false
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_metadata.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

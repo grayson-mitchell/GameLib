@@ -14,11 +14,17 @@
  * - inert: no interpolated value can hold an escapable character (a number, `\n`, a defaultValue or `ns` only),
  *   so the option would change nothing; neither is asserted.
  *
- * What this covers: the 14 files in CENSUS, whose options-carrying calls must be exactly the classified keys, and
+ * What this covers: the 12 files in CENSUS, whose options-carrying calls must be exactly the classified keys, and
  * every file under `src/backend/storeManagers/steam/`, which must be in CENSUS once it has an options-carrying call.
  * What it does not: other backend files, the renderer's `t()` (its init sets `escapeValue: false`) and Rust (see
  * gamelib-i18n's `t` / `t_unescaped` docs). `gog/setup.ts` is left out on purpose: batch neighbour 261204-bjw edits
  * it, and its one call already passes the option.
+ *
+ * Merged into Phase 90.2 (plan 90.2-28), where four of the original files had moved: `gameLaunch.ts` to
+ * `bridge/bridgeLaunchNotices.ts` (90.2-16), `gameLaunchOverlay.ts` to `bridge/overlay/launchOverlay.ts`, and
+ * `gameInstall.ts`'s engine download to `gameInstallBridge.ts`; `updateLaunchPrompt.ts` (five plain calls) and
+ * `depotErrors.ts` (one inert call) went to Rust in Phase 90.1, where gamelib-steaminstall `update.rs` renders the
+ * five prompts through `t_unescaped` and `errors.rs` keeps the escaping `t`.
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -49,7 +55,7 @@ const CENSUS: CensusFile[] = [
     inert: []
   },
   {
-    file: 'src/backend/storeManagers/steam/gameLaunch.ts',
+    file: 'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
     plain: [
       'gamelib:steam.bridge.drm.detail',
       'gamelib:steam.engine.crossoverRequired.drm',
@@ -66,26 +72,14 @@ const CENSUS: CensusFile[] = [
     inert: []
   },
   {
-    file: 'src/backend/storeManagers/steam/gameInstall.ts',
+    file: 'src/backend/storeManagers/steam/gameInstallBridge.ts',
     plain: ['gamelib:steam.engine.downloadFailed'],
     escaped: [],
     inert: []
   },
   {
-    file: 'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
+    file: 'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
     plain: ['gamelib:steam.overlay.toast.body'],
-    escaped: [],
-    inert: []
-  },
-  {
-    file: 'src/backend/storeManagers/steam/updateLaunchPrompt.ts',
-    plain: [
-      'gamelib:steam.update.prompt.finishFirst',
-      'gamelib:steam.update.prompt.updating',
-      'gamelib:steam.update.prompt.queued',
-      'gamelib:steam.update.prompt.messagePartial',
-      'gamelib:steam.update.prompt.message'
-    ],
     escaped: [],
     inert: []
   },
@@ -137,12 +131,6 @@ const CENSUS: CensusFile[] = [
       'gamelib:box.error.launch.epic.loginFailed'
     ],
     inert: []
-  },
-  {
-    file: 'src/backend/storeManagers/steam/depotErrors.ts',
-    plain: [],
-    escaped: [],
-    inert: ['gamelib:box.error.install.stalled']
   },
   {
     file: 'src/backend/sidecar/appShellFlowRegistration.ts',
@@ -279,7 +267,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 30 plain, 5 escaped and 5 inert calls', () => {
+  it('the table holds 25 plain, 5 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -287,7 +275,7 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       plain: count((f) => f.plain),
       escaped: count((f) => f.escaped),
       inert: count((f) => f.inert)
-    }).toEqual({ files: 14, plain: 30, escaped: 5, inert: 5 })
+    }).toEqual({ files: 12, plain: 25, escaped: 5, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

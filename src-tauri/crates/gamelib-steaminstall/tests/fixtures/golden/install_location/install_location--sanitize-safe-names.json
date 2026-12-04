@@ -1,0 +1,131 @@
+{
+  "family": "install_location",
+  "case": "install_location--sanitize-safe-names",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "Sid Meier's Civilization V",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "Sid Meier's Civilization V",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "Len's Island",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "Len's Island",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "Half-Life 2",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "Half-Life 2",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "Foo & Bar (2)",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "Foo & Bar (2)",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "Ünïcödé Gäme",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": "Ünïcödé Gäme",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sanitizeInstalldir",
+      "input": {
+        "candidate": "a..b",
+        "appId": "440",
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps"
+      },
+      "result": {
+        "threw": "UnsafeInstalldirError",
+        "message": "SteamGame: rejected unsafe PICS installdir \"a..b\" for appId 440 (denylisted shape — traversal/separator/dot/control-char/colon/quote)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

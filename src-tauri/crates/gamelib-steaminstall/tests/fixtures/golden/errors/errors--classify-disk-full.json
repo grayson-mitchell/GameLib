@@ -1,0 +1,66 @@
+{
+  "family": "errors",
+  "case": "errors--classify-disk-full",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "error",
+        "message": "ENOSPC: no space left on device, write '/x/y.bin'"
+      },
+      "result": {
+        "key": "steam.download.error.diskFull",
+        "default": "Out of disk space.",
+        "params": null,
+        "rendered": "steam.download.error.diskFull",
+        "action": "none",
+        "classifiedKey": "steam.download.error.diskFull",
+        "message": "steam.download.error.diskFull"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyDepotError",
+      "input": {
+        "form": "string",
+        "text": "enospc"
+      },
+      "result": {
+        "key": "steam.download.error.diskFull",
+        "default": "Out of disk space.",
+        "params": null,
+        "rendered": "steam.download.error.diskFull",
+        "action": "none",
+        "classifiedKey": "steam.download.error.diskFull",
+        "message": "steam.download.error.diskFull"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

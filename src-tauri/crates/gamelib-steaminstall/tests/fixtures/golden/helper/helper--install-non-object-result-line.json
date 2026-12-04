@@ -1,0 +1,68 @@
+{
+  "family": "helper",
+  "case": "helper--install-non-object-result-line",
+  "tag": "mac-steam-managed",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamInstallApp",
+      "input": {
+        "appId": "100"
+      },
+      "result": {
+        "outcome": {
+          "kind": "unavailable",
+          "reason": "helper-failed"
+        },
+        "run": [
+          {
+            "timeoutMs": 30000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": false
+          }
+        ],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: helper-failed (exit 0, no result line)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-installapp",
+            "100"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "42\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

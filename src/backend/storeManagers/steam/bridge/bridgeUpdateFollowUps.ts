@@ -12,7 +12,7 @@
  * launchBridgeGameBody rewrites it on every Play (D-51-01).
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { placeShimForGame } from './shimGenerate'
 import { resolveBridgeLaunchExe } from './launchTarget'
 import { writeBridgeScanVerdict } from './bridgeVerdict'
@@ -21,7 +21,7 @@ import {
   reconcileBridgePrescreen,
   resolveBridgeGameInstallRoot
 } from '../bridgeInstallState'
-import { prefetchBridgeDrmDownloads } from '../gameLaunch'
+import { prefetchBridgeDrmDownloads } from './drm/drmModeLaunch'
 import {
   installSharedRedistsWithLogon,
   resolveInstallEngineSettings
@@ -55,7 +55,7 @@ export function isSteamApiDllPath(manifestPath: string): boolean {
 
 /** Never throws; every step is attempted and failures land in report.errors. */
 export async function runBridgeUpdateFollowUps(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   input: BridgeUpdateFollowUpInput
 ): Promise<BridgeUpdateFollowUpReport> {
   const { appId } = steamGame

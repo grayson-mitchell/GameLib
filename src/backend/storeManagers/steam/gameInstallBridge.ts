@@ -1,7 +1,10 @@
 /**
  * Bridge-bottle install lifted out of gameInstall (65-11, D-12 step 4).
- * Imports forward only (gameInstall, bridgeInstallState, gameInstallDepot);
- * references SteamGame only via `import type`.
+ * Imports forward only (bridgeInstallState, installFlight); takes a
+ * `SteamGameHandle` (90.2-21, D-04) via `import type`. 90.1-22: the depot leg runs through
+ * installFlight.ts (Rust's steaminstall_install), and
+ * ensureBuiltInEngineForInstall moved here from the deleted gameInstall.ts
+ * (scheduled with this file, deletedBy 95).
  */
 import i18next from 'i18next'
 import { GameSettings, InstallArgs } from 'common/types'
@@ -20,7 +23,8 @@ import * as bottle from './bottle'
 import * as bbLifecycle from './bridgeBottleLifecycle'
 import * as bridgeBottle from './bridgeBottle'
 import { buildFallbackGameSettings } from 'backend/enginewine/twin'
-import type { NonCrossoverEngine } from 'common/types/engine'
+import type { EnginePin, NonCrossoverEngine } from 'common/types/engine'
+import { ensurePinnedEngineThroughRust } from './engine/pinnedEngine'
 import { placeShimForGame } from './bridge/shimGenerate'
 import { resolveBridgeLaunchExe } from './bridge/launchTarget'
 import {
@@ -28,19 +32,15 @@ import {
   setBridgeSteamApiPrescreen,
   setBridgeUserRoute
 } from './bridge/bridgeVerdict'
-import type SteamGame from './games'
-import { ensureBuiltInEngineForInstall } from './gameInstall'
-import { prefetchBridgeDrmDownloads } from './gameLaunch'
+import type { SteamGameHandle } from './router/steamGameHandle'
+import { prefetchBridgeDrmDownloads } from './bridge/drm/drmModeLaunch'
 import {
   persistBridgeDrmSignal,
   reconcileBridgePrescreen,
   resolveBridgeGameInstallRoot,
   markBridgeGameInstalled
 } from './bridgeInstallState'
-import {
-  installDepotDownload,
-  installResultForRefusal
-} from './gameInstallDepot'
+import { installDepotDownload, installResultForRefusal } from './installFlight'
 
 /**
  * Status context while a bridge install runs its post-download tail (quick 261029-exu). The
@@ -61,7 +61,7 @@ const STEAM_BRIDGE_FINISHING_CONTEXT = 'steam-bridge-finishing'
  * status, so losing one write is the cheaper failure.
  */
 async function setBridgeInstallFinalized(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   finalized: boolean
 ): Promise<void> {
   await invokeSteamPoll(steamGame.deps, RUST_STEAMPOLL_BRIDGE_FINALIZED, {
@@ -81,7 +81,7 @@ async function setBridgeInstallFinalized(
  * still runs (80-REVIEW C-WR-02).
  */
 async function stopInstallPollingBestEffort(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<void> {
   await stopInstallPolling(steamGame.deps, steamGame.appId).catch(
     (error: unknown) => {
@@ -109,7 +109,7 @@ function bottleRemovalProblem(
 }
 
 export async function installBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs
 ): Promise<InstallResult> {
   // quick/261016-u1w (D-A): new installs ALWAYS target this game's OWN
@@ -233,8 +233,8 @@ export async function installBridgeGame(
  * run under the install lease. Returns the engine that owns the new bottle,
  * or the InstallResult to stop with.
  */
-export async function provisionBridgeBottleForInstall(
-  steamGame: SteamGame,
+async function provisionBridgeBottleForInstall(
+  steamGame: SteamGameHandle,
   bridgeBottleName: string,
   signal?: AbortSignal,
   opts?: { forceWindowsViaBottle?: boolean }
@@ -383,7 +383,7 @@ export async function provisionBridgeBottleForInstall(
  * so the wine steps are skipped (they never fail an install).
  */
 export async function resolveInstallEngineSettings(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null
 ): Promise<{ settings: GameSettings } | { skipped: string }> {
@@ -472,7 +472,7 @@ export async function resolveInstallEngineSettings(
  * Phase 74 bridge update follow-ups); Play passes no allowLogon.
  */
 export function installSharedRedistsWithLogon(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   settings: GameSettings
 ): Promise<void> {
   return steamGame.deps.bridgeRuntime.sharedRedist.installSteamBridgeSharedRedists(
@@ -485,8 +485,8 @@ export function installSharedRedistsWithLogon(
 }
 
 /** The lease-held part of installBridgeGame: download, shim, redists. */
-export async function installBridgeGameLeased(
-  steamGame: SteamGame,
+async function installBridgeGameLeased(
+  steamGame: SteamGameHandle,
   args: InstallArgs,
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null,
@@ -802,4 +802,44 @@ export async function installBridgeGameLeased(
   }
 
   return { status: 'done' }
+}
+
+/**
+ * The built-in engine an install needs, downloaded through Rust when it is missing. Relocated verbatim from the
+ * deleted `gameInstall.ts` (90.1-22, D-08); `games.ts` and `bridge/bridgeLaunchNotices.ts` import it from here.
+ */
+export async function ensureBuiltInEngineForInstall(
+  steamGame: SteamGameHandle,
+  pin: EnginePin,
+  signal?: AbortSignal
+): Promise<NonCrossoverEngine | InstallResult> {
+  // 87-56a (D-01, D-10): Rust downloads and sends the engine-download statuses itself; an abort reaches it as a cancel id.
+  const result = await ensurePinnedEngineThroughRust(
+    { requestRustInvoke: steamGame.deps.requestRustInvoke },
+    {
+      pin,
+      appName: steamGame.appId,
+      runner: 'steam',
+      signal,
+      // Rust closes the status with `done` itself; this runs only when it never got the request.
+      clearStatus: () =>
+        sendGameStatusUpdate(steamGame.deps, {
+          appName: steamGame.appId,
+          runner: 'steam',
+          status: 'done'
+        })
+    }
+  )
+  if (result.ok) return result.engine
+  // 59-REVIEW WR-01: a cancel or quit is not a download failure.
+  if (result.aborted) return { status: 'abort' }
+  // A value: shown plain on launch, re-escaped by the install ERROR frame, so unescaped here (quick 261204-bjt).
+  return {
+    status: 'error',
+    error: i18next.t(
+      'gamelib:steam.engine.downloadFailed',
+      "GameLib couldn't download its built-in engine ({{reason}}). Check your connection and try again.",
+      { reason: result.reason, interpolation: { escapeValue: false } }
+    )
+  }
 }

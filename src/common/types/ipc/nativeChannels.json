@@ -2273,6 +2273,240 @@
       "returns": "void",
       "valid": [[]],
       "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "getSteamUpdateInfo": {
+      "kind": "invoke",
+      "slice": "steaminstall",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ computeSize?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamUpdateInfo | null",
+      "valid": [
+        ["570"],
+        ["570", null],
+        ["570", {}],
+        ["570", { "computeSize": false }],
+        ["not-an-app-id"]
+      ],
+      "invalid": [
+        [],
+        [""],
+        [570],
+        [null],
+        ["570", "extra"],
+        ["570", { "computeSize": "yes" }],
+        ["570", { "computeSize": true, "extra": 1 }],
+        ["570", null, null]
+      ]
+    },
+    "getSteamOptInDlc": {
+      "kind": "invoke",
+      "slice": "steaminstall",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "an id that is not all digits answers null and reads nothing"
+        },
+        {
+          "name": "opts",
+          "type": "{ windowsBuild?: boolean } | null",
+          "strict": true,
+          "optional": true
+        }
+      ],
+      "returns": "SteamOptInDlcInfo | null",
+      "valid": [
+        ["570"],
+        ["570", null],
+        ["570", {}],
+        ["570", { "windowsBuild": true }],
+        ["not-an-app-id"]
+      ],
+      "invalid": [
+        [],
+        [""],
+        [570],
+        [null],
+        ["570", "extra"],
+        ["570", { "windowsBuild": "yes" }],
+        ["570", { "windowsBuild": true, "extra": 1 }],
+        ["570", { "computeSize": true }],
+        ["570", null, null]
+      ]
+    },
+    "steamAdoptionStatus": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; any failure answers not pending"
+        }
+      ],
+      "returns": "SteamAdoptionStatus",
+      "valid": [["570"], ["4294967296"]],
+      "invalid": [
+        [],
+        [""],
+        ["57a"],
+        ["12345678901"],
+        [570],
+        [null],
+        ["570", null]
+      ]
+    },
+    "steamAdoptionRestartNow": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; the crate's adoption gate decides; any failure answers error"
+        }
+      ],
+      "returns": "SteamAdoptionRestartOutcome",
+      "valid": [["570"]],
+      "invalid": [[], [""], ["57a"], ["12345678901"], [570], ["570", null]]
+    },
+    "steamAdoptionOpenSteam": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; never rejects once decoded"
+        }
+      ],
+      "returns": "void",
+      "valid": [["570"]],
+      "invalid": [[], [""], ["57a"], ["12345678901"], [570], ["570", null]]
+    },
+    "isSteamBottleEligible": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed verdict and reads nothing"
+        }
+      ],
+      "returns": "SteamBottleEligibilityVerdict",
+      "valid": [["570"], ["not-an-app-id"]],
+      "invalid": [[], [""], [570], [null], ["570", "x"]]
+    },
+    "getSteamBridgeRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$"
+        },
+        {
+          "name": "windowsBuildChosen",
+          "type": "boolean | null",
+          "optional": true,
+          "note": "only an absent choice lets a forced-Windows copy route by its location"
+        }
+      ],
+      "returns": "SteamBridgeRouteVerdict",
+      "valid": [["570"], ["570", true], ["570", false], ["570", null]],
+      "invalid": [[], ["abc"], [570], ["570", "yes"], ["570", null, null]]
+    },
+    "listSteamLibraryTargets": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers [] (unless native install is on) and asks no verdict; every failure is []"
+        }
+      ],
+      "returns": "SteamLibraryTarget[]",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamInstallAppTargets": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and asks no verdict; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ installAppRoute: boolean, libraries: SteamLibraryTarget[] }",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamDeleteRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ gamelibDelete: boolean, delegated: boolean }",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
     }
   }
 }

@@ -23,8 +23,8 @@ import {
   readBoundedTail
 } from 'backend/storeManagers/steam/bottleLaunchSignals'
 
-export const OVERLAY_ATTACH_POLL_MS = 1000
-export const OVERLAY_ATTACH_TIMEOUT_MS = 10_000
+const OVERLAY_ATTACH_POLL_MS = 1000
+const OVERLAY_ATTACH_TIMEOUT_MS = 10_000
 // 60-UAT G2: in DRM mode the steam.exe helper hop makes Mac Steam attach
 // gameoverlayui about 13 s after launch (TCP: 4 s, Staging: 7 s).
 export const OVERLAY_ATTACH_DRM_TIMEOUT_MS = 30_000

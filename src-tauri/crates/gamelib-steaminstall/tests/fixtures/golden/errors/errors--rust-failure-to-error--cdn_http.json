@@ -1,0 +1,110 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--cdn_http",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "cdn_http",
+        "message": "rust says cdn_http",
+        "code": null,
+        "eresult": null,
+        "httpStatus": 503,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "CDN 503: rust says cdn_http",
+          "props": {
+            "status": 503
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "cdn_http",
+        "message": "CDN 503",
+        "code": null,
+        "eresult": null,
+        "httpStatus": 503,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "CDN 503",
+          "props": {
+            "status": 503
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "cdn_http",
+        "message": "rust says cdn_http",
+        "code": null,
+        "eresult": null,
+        "httpStatus": 503,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.connectionDroppedV2",
+        "default": "Steam servers dropped the connection.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.connectionDroppedV2",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.connectionDropped",
+        "message": "gamelib:steam.download.error.connectionDroppedV2"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

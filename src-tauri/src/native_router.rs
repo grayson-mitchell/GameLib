@@ -26,6 +26,8 @@ use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
+use crate::steaminstall_dispatch;
+use crate::steamlaunch_dispatch;
 use crate::steamsvc_dispatch;
 use crate::store_native;
 use crate::wine_dispatch;
@@ -390,6 +392,20 @@ pub(crate) const HUMBLE_SLICE: &str = "humble";
 /// waits for the earlier one).
 pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 
+/// The slice that owns the Steam install path's renderer reads in `nativeChannels.json` (Phase 90.1,
+/// 90.1-20, D-06): invoke channels only, so it has no send queue; each handler runs its
+/// `gamelib-steaminstall` read on the blocking pool over the installed install context. Named here, with
+/// the other slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const STEAMINSTALL_SLICE: &str = "steaminstall";
+
+/// The slice that owns the Steam launch path's renderer reads and the adoption note's actions in
+/// `nativeChannels.json` (Phase 90.2, 90.2-22, D-06): invoke channels only, so it has no send queue; each handler
+/// runs its `gamelib-steamlaunch` read on the blocking pool over the installed launch path. Named here, with the
+/// other slices, for the manifest-slice test.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const STEAMLAUNCH_SLICE: &str = "steamlaunch";
+
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
     match (job.channel, job.payload) {
@@ -619,6 +635,61 @@ impl NativeRouter {
         invoke.insert(
             "steamClientSetupRecheck",
             steamsvc_dispatch::steam_client_setup_recheck,
+        );
+        // Phase 90.1 (90.1-20, D-06, D-15): the game page's Steam update row and the update confirm, run by the
+        // `steaminstall` slice over the installed install context. The sidecar no longer registers it (one owner,
+        // no fallback), and the reply is byte-equal to the TypeScript's, so the renderer is unchanged.
+        invoke.insert(
+            "getSteamUpdateInfo",
+            steaminstall_dispatch::get_steam_update_info,
+        );
+        // The install dialog's and the Install tab's opt-in DLC, the same slice. It never logs on.
+        invoke.insert(
+            "getSteamOptInDlc",
+            steaminstall_dispatch::get_steam_opt_in_dlc,
+        );
+        // Phase 90.2 (90.2-22, D-06): the game page's pending-adoption note, run by the `steamlaunch` slice over the
+        // installed launch path's one `AdoptionHost`. The sidecar no longer registers it (one owner, no fallback), and
+        // the reply is byte-equal to the TypeScript's.
+        invoke.insert(
+            "steamAdoptionStatus",
+            steamlaunch_dispatch::steam_adoption_status,
+        );
+        // The note's two actions (D-02, D-03) and the install form's bottle-eligibility and bridge-route verdicts, the
+        // same slice. The crate decides each (a restart refused while a bridged game runs); its spawns are Helper
+        // class with fixed argv. The bridge writes (`setSteamBridgeUserRoute`, `persistBottleWineVersion`) stay on the
+        // sidecar.
+        invoke.insert(
+            "steamAdoptionRestartNow",
+            steamlaunch_dispatch::steam_adoption_restart_now,
+        );
+        invoke.insert(
+            "steamAdoptionOpenSteam",
+            steamlaunch_dispatch::steam_adoption_open_steam,
+        );
+        invoke.insert(
+            "isSteamBottleEligible",
+            steamlaunch_dispatch::is_steam_bottle_eligible,
+        );
+        invoke.insert(
+            "getSteamBridgeRoute",
+            steamlaunch_dispatch::get_steam_bridge_route,
+        );
+        // The install form's Steam targets (the native-install and experimental InstallApp settings, the Rust
+        // eligibility verdict and `steaminstall`'s registered libraries) and the delete route (the install root and the
+        // pending adoption record), the same slice. Each keeps the TS's closed reply for a non-numeric appName and for
+        // every failure.
+        invoke.insert(
+            "listSteamLibraryTargets",
+            steamlaunch_dispatch::list_steam_library_targets,
+        );
+        invoke.insert(
+            "getSteamInstallAppTargets",
+            steamlaunch_dispatch::get_steam_install_app_targets,
+        );
+        invoke.insert(
+            "getSteamDeleteRoute",
+            steamlaunch_dispatch::get_steam_delete_route,
         );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
@@ -1197,6 +1268,82 @@ mod tests {
             assert!(router.send_validator(name).is_none(), "{name}");
         }
         assert!(router.queues.contains_key(STEAMSVC_SLICE));
+    }
+
+    /// 90.1-20 (D-06): the Steam install path's renderer reads, invoke-only on the `steaminstall` slice.
+    const STEAMINSTALL_CHANNELS: &[&str] = &["getSteamUpdateInfo", "getSteamOptInDlc"];
+
+    #[test]
+    fn native_manifest_steaminstall_channels_are_registered_in_the_steaminstall_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steaminstall: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMINSTALL_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in STEAMINSTALL_CHANNELS {
+            assert!(steaminstall.contains(name), "{name}: {steaminstall:?}");
+        }
+        assert_eq!(
+            steaminstall.len(),
+            STEAMINSTALL_CHANNELS.len(),
+            "{steaminstall:?}"
+        );
+        for name in steaminstall {
+            // The steaminstall slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(!router.queues.contains_key(STEAMINSTALL_SLICE));
+    }
+
+    /// 90.2-22 (D-06): the Steam launch path's renderer reads and adoption actions, invoke-only on the
+    /// `steamlaunch` slice.
+    const STEAMLAUNCH_CHANNELS: &[&str] = &[
+        "steamAdoptionStatus",
+        "steamAdoptionRestartNow",
+        "steamAdoptionOpenSteam",
+        "isSteamBottleEligible",
+        "getSteamBridgeRoute",
+        "listSteamLibraryTargets",
+        "getSteamInstallAppTargets",
+        "getSteamDeleteRoute",
+    ];
+
+    #[test]
+    fn native_manifest_steamlaunch_channels_are_registered_in_the_steamlaunch_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let steamlaunch: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == STEAMLAUNCH_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in STEAMLAUNCH_CHANNELS {
+            assert!(steamlaunch.contains(name), "{name}: {steamlaunch:?}");
+        }
+        assert_eq!(
+            steamlaunch.len(),
+            STEAMLAUNCH_CHANNELS.len(),
+            "{steamlaunch:?}"
+        );
+        for name in steamlaunch {
+            // The steamlaunch slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(!router.queues.contains_key(STEAMLAUNCH_SLICE));
     }
 
     #[test]

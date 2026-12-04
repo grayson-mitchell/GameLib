@@ -36,7 +36,6 @@ export interface SteamLibraryState {
  * connection fails fast and frees its slot (the game just retries on next render).
  */
 export const MAX_CONCURRENT_METADATA_FETCHES = 5
-export const METADATA_FETCH_TIMEOUT_MS = 15000
 
 /**
  * One instance per boot (D-05, D-66.3-13): the library mirror, the dedup set and the slot counter /

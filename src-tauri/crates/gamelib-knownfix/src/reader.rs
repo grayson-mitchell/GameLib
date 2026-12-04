@@ -583,8 +583,16 @@ mod tests {
                 "{name}"
             );
         }
+        // Since quick 261204-5kv a name is compared by segment. On POSIX `..\x` is one plain segment
+        // that only begins with two dots, so it stays inside every layer (nothing is seeded there: None,
+        // no warning); on Windows the backslash is a separator and it traverses (merged in 90.2-28).
+        let traversing = if cfg!(windows) { 5 } else { 4 };
         let lines = rig.log.lines();
-        assert_eq!(lines.len(), 5 * 3, "one warning per layer per name");
+        assert_eq!(
+            lines.len(),
+            traversing * 3,
+            "one warning per layer per traversing name"
+        );
         for (level, line) in &lines {
             assert_eq!(*level, "warn");
             assert!(

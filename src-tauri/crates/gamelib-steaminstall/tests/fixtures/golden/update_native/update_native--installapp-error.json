@@ -1,0 +1,135 @@
+{
+  "family": "update_native",
+  "case": "update_native--installapp-error",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "steamExperimentalInstallApp": true
+    },
+    "library": {
+      "730": {
+        "app_name": "730",
+        "art_cover": "https://oracle.invalid/730/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 730",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "730": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      },
+      "steamUpdateOwner": {
+        "730": {
+          "state": {
+            "appId": "730",
+            "kind": "registered",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953540000
+          },
+          "picsAt": 1795953540000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_730.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n",
+      "GameLib/steam-bridge/gamelib-steam-bridge-helper": "#!/bin/sh\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "updateRegisteredSteamGame",
+      "input": {
+        "appId": "730",
+        "experimentalInstallApp": true
+      },
+      "result": {
+        "result": {
+          "status": "error",
+          "error": "Steam refused the update of 730 (EAppUpdateError 7)"
+        },
+        "mirror": {
+          "appId": "730",
+          "kind": "registered",
+          "state": "stale",
+          "installedBuild": "100",
+          "targetBuild": "200",
+          "branch": "public",
+          "checkedAt": 1795953540000
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_read_running_app_id",
+          "args": [
+            {
+              "strict": false
+            }
+          ],
+          "reply": 0
+        },
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/GameLib/steam-bridge/gamelib-steam-bridge-helper",
+            "--steam-installapp",
+            "730",
+            "--library",
+            "<HOME>/Library/Application Support/Steam"
+          ],
+          "timeoutMs": 30000,
+          "reply": {
+            "stdout": "{\"result\":\"error\",\"eAppUpdateError\":7}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -19,11 +19,27 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
-import type { RedeemKeyResult, SteamUserData } from '../steam'
+import type {
+  RedeemKeyResult,
+  SteamAdoptionRestartOutcome,
+  SteamAdoptionStatus,
+  SteamBottleEligibilityVerdict,
+  SteamBridgeRouteVerdict,
+  SteamOptInDlcInfo,
+  SteamUpdateInfo,
+  SteamUserData
+} from '../steam'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
 import type { SystemInformation } from '../systemInfo'
+
+/** A registered Steam library an install can target (moved from install.ts with its channels, 90.2-22). */
+interface SteamLibraryTarget {
+  path: string
+  steamappsDir: string
+  isPrimary: boolean
+}
 
 /**
  * The renderer's log text: a string, an array of strings, or an Error-like object. A real `Error`
@@ -323,6 +339,59 @@ export interface NativeAsync {
     ready: boolean
     error?: string
   }>
+  // Phase 90.1 (90.1-20, D-06, D-15): one Steam game's update state and size, answered by the Rust `steaminstall` slice
+  // over `gamelib-steaminstall`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1
+  // to 4096 UTF-16 units and an id that is not all digits answers `null`; `opts` is absent, `null` or strictly
+  // `{ computeSize?: boolean }`. Only `computeSize` (an explicit click) may take a signed-in lease.
+  getSteamUpdateInfo: (
+    appId: string,
+    opts?: { computeSize?: boolean } | null
+  ) => Promise<SteamUpdateInfo | null>
+  // The owned opt-in DLC of one Steam game for the install dialog and the Install tab, the same slice (D-15: the reply
+  // is byte-equal to the TypeScript's). It never logs on. `opts` is absent, `null` or strictly
+  // `{ windowsBuild?: boolean }`; a non-digit `appId` answers `null`.
+  getSteamOptInDlc: (
+    appId: string,
+    opts?: { windowsBuild?: boolean } | null
+  ) => Promise<SteamOptInDlcInfo | null>
+  // Phase 90.2 (90.2-22, D-06): the game page's pending-adoption read, answered by the Rust `steamlaunch` slice over
+  // `gamelib-steamlaunch`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1 to 10
+  // digits (anything else is refused as invalid args, as the zod tuple did); any failure answers "not pending".
+  steamAdoptionStatus: (appId: string) => Promise<SteamAdoptionStatus>
+  // The note's two actions, the same slice and the same `appId` rule (D-02, D-03). The crate's adoption gate decides
+  // the restart; any failure answers `'error'`, and Open Steam never rejects once decoded.
+  steamAdoptionRestartNow: (
+    appId: string
+  ) => Promise<SteamAdoptionRestartOutcome>
+  steamAdoptionOpenSteam: (appId: string) => Promise<void>
+  // The install form's bottle-eligibility verdict and the bridge-vs-bottle route verdict, the same slice (replies
+  // byte-equal to the TypeScript's). `appName` is 1 to 64 UTF-16 units and a non-numeric one answers the closed
+  // verdict; `windowsBuildChosen` is absent, `null` or a boolean, and only an absent one lets a forced-Windows copy
+  // route by its location.
+  isSteamBottleEligible: (
+    appName: string
+  ) => Promise<SteamBottleEligibilityVerdict>
+  getSteamBridgeRoute: (
+    appId: string,
+    windowsBuildChosen?: boolean | null
+  ) => Promise<SteamBridgeRouteVerdict>
+  // The install form's Steam targets and the delete route, the same slice (replies byte-equal to the TypeScript's).
+  // `appName` is absent, `null` or at most 64 UTF-16 units; one that is not all digits answers the closed reply
+  // (`[]`, `{ installAppRoute: false, libraries: [] }`, `{ gamelibDelete: false, delegated: false }`), and so does
+  // every failure. `listSteamLibraryTargets` answers the registered libraries to any caller while native install is
+  // on, and otherwise only for a bottle-eligible title (quick 261030-o77); `getSteamInstallAppTargets` is the
+  // InstallApp route (feature on, native off, a non-bottle title on macOS); `delegated` is true only for Steam's own
+  // `steam://uninstall` dialog (D-05).
+  listSteamLibraryTargets: (
+    appName?: string | null
+  ) => Promise<SteamLibraryTarget[]>
+  getSteamInstallAppTargets: (appName?: string | null) => Promise<{
+    installAppRoute: boolean
+    libraries: SteamLibraryTarget[]
+  }>
+  getSteamDeleteRoute: (
+    appName?: string | null
+  ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
 }
 
 export interface NativeSync {

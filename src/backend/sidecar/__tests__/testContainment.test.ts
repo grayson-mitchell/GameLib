@@ -860,14 +860,8 @@ const IN_SCOPE_SUITES = [
  * pure `importEngineSettings` (grammar guard plus bottle-name derivation), which reads no
  * filesystem, `homedir()` or child process. Its landing commit classified it here.
  *
- * `depotHostChannels.test.ts` (Phase 73 Plan 11, T-73-41) is structurally contained: it mocks
- * `backend/logger`, drives the registered depot-host handlers against a fake `CdnAuthTokenCache`
- * and the in-memory job registry, and reaches no filesystem, `homedir()` or child process.
- *
- * `depotHostRegistration.rust.test.ts` (Phase 79 Plan 22) is structurally contained: it mocks
- * `backend/logger`, sets no environment, and drives the depot-host
- * handlers against jest.fn rustInvoke transports, so it reaches no filesystem, `homedir()` or child
- * process. Its landing commit did not classify it; the T-34.2-83 tripwire caught it.
+ * `depotHostChannels.test.ts` (Phase 73 Plan 11) and `depotHostRegistration.rust.test.ts` (Phase 79 Plan 22) were
+ * deleted by 90.1-26 with `depotHostRegistration.ts`; they are no longer classified below.
  *
  * `bootSourceShape.test.ts` (Phase 66 Plan 08, D-08) is structurally contained: it only reads
  * source text with `fs.readFileSync`/`readdirSync`, boots nothing and spawns nothing.
@@ -920,8 +914,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'bootstrapWirings.test.ts',
   'clipboardFlows.test.ts',
   'configBootOrder.test.ts',
-  'depotHostChannels.test.ts',
-  'depotHostRegistration.rust.test.ts',
   'devSecretVault.test.ts',
   'dismissedSignInNoticesSetting.test.ts',
   'downloadQueueFlows.test.ts',

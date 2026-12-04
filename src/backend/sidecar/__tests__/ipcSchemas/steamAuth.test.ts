@@ -36,14 +36,8 @@ const asyncTable: FixtureTable<typeof steamAuthAsyncArgs> = {
   },
   isSteamBottleProvisioned: { valid: [[]], invalid: [['x']] },
   steamBottleStatus: { valid: [[]], invalid: [['x']] },
-  isSteamBottleEligible: {
-    valid: [['570']],
-    invalid: [[''], [570], [], ['570', 'x']]
-  },
-  getSteamBridgeRoute: {
-    valid: [['570'], ['570', true], ['570', false]],
-    invalid: [['abc'], [570], ['570', 'yes'], []]
-  },
+  // 90.2-22: isSteamBottleEligible and getSteamBridgeRoute went native (the `steamlaunch` slice); their vectors live
+  // in nativeChannels.json.
   setSteamBridgeUserRoute: {
     valid: [
       [{ appId: '570', userRoute: 'bridge' }],

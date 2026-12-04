@@ -94,11 +94,9 @@ import { registerEngineWineResolvers } from './engineWineResolvers'
 import { registerEngineDeadlineFired } from 'backend/enginewine/deadline'
 import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
-import {
-  registerSteamAdoptionStateListener,
-  registerSteamMacArchVerdictListener
-} from 'backend/storeManagers/steam/mirror/oneWayFrames'
+import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
+import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
@@ -107,7 +105,6 @@ import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerEosOverlayFlows } from './eosOverlayFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
-import { registerDepotHostFlows } from './depotHostRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import type { GameCommandSource } from '../services/gameCommandFacts'
@@ -424,11 +421,8 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.steamSession.libraryState.library
   )
-  // The two ack-less frames Rust's steam poll sink sends for the state that stays TS-side (89-15, D-27). Built per frame:
-  // ManagerDeps is assembled from services at call time.
-  registerSteamAdoptionStateListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
+  // The ack-less frame Rust's steam poll sink sends for the state that stays TS-side (89-15, D-27); the adoption reading
+  // is Rust's since 90.2-25. Built per frame: ManagerDeps is assembled from services at call time.
   registerSteamMacArchVerdictListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
@@ -437,6 +431,11 @@ export function registerHandlers(deps: {
   registerSteamSignInChangedListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
+  // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
+  // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
+  registerSteamInstallProgressListener(ipc, () => ({
+    appRuntime: deps.services.appRuntime
+  }))
   // A Steam bridge launch's deadline fired in Rust (87-54, D-17): the callback the bridge stored when it armed runs.
   registerEngineDeadlineFired(ipc)
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
@@ -496,14 +495,6 @@ export function registerHandlers(deps: {
     ipc,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     storeEmbed: deps.shellState.storeEmbed
-  })
-  // Phase 73 Plan 11 (D-03, D-06): the shell-originated channels the Rust depot job uses for CDN
-  // tokens, manifest request codes and progress events — no ordering constraint relative to the
-  // other calls above (own channel names, backed by the boot-owned job registry), placed before
-  // `registerStoreWriteHandlers()`.
-  registerDepotHostFlows({
-    ipc,
-    depotJobs: deps.services.steamInstallRuntime.depotJobs
   })
   // The store layer last: the root's change channel bound to the one renderer push site and the
   // shell's mirror-event answers routed to the root's cells (85-21: the renderer's writes are

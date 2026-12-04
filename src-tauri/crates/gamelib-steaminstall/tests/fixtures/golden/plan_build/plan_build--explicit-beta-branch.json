@@ -1,0 +1,299 @@
+{
+  "family": "plan_build",
+  "case": "plan_build--explicit-beta-branch",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    },
+                    "beta": {
+                      "gid": "9000000000000001011",
+                      "size": 1011
+                    }
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  },
+                  "beta": {
+                    "buildid": "9002"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101
+            ]
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "planBuild",
+      "input": {
+        "appId": "100",
+        "opts": {
+          "os": "windows",
+          "language": "english",
+          "branch": "beta"
+        }
+      },
+      "result": {
+        "refs": {
+          "appId": "100",
+          "name": "Oracle Game",
+          "buildid": "9002",
+          "branch": "beta",
+          "depots": [
+            {
+              "depotId": "101",
+              "gid": "9000000000000001011",
+              "key": "fa4e000000000000000000000000000000000000000000000000000000000065",
+              "ownerAppId": "100",
+              "appinfoRank": 0
+            }
+          ],
+          "skippedDepots": [],
+          "branchDepotIds": [
+            "101"
+          ],
+          "fetchedDlcAppIds": [],
+          "branchDepotListComplete": true
+        },
+        "hosts": {
+          "hosts": [
+            "cdn-a.oracle.invalid",
+            "cache-b.oracle.invalid"
+          ],
+          "weightedLoads": [
+            [
+              "cdn-a.oracle.invalid",
+              130
+            ],
+            [
+              "cache-b.oracle.invalid",
+              200
+            ]
+          ],
+          "hostMeta": [
+            [
+              "cdn-a.oracle.invalid",
+              {
+                "httpsSupport": "mandatory",
+                "usetokenauth": false,
+                "type": "CDN"
+              }
+            ],
+            [
+              "cache-b.oracle.invalid",
+              {
+                "httpsSupport": "optional",
+                "usetokenauth": false,
+                "type": "SteamCache"
+              }
+            ]
+          ]
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561197960265729",
+            "licenses": [
+              {
+                "package_id": 1000
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [
+                100
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "100": {
+                  "appinfo": {
+                    "common": {
+                      "name": "Oracle Game"
+                    },
+                    "depots": {
+                      "101": {
+                        "manifests": {
+                          "public": {
+                            "gid": "9000000000000000101",
+                            "size": 1010
+                          },
+                          "beta": {
+                            "gid": "9000000000000001011",
+                            "size": 1011
+                          }
+                        }
+                      },
+                      "branches": {
+                        "public": {
+                          "buildid": "9001"
+                        },
+                        "beta": {
+                          "buildid": "9002"
+                        }
+                      }
+                    }
+                  },
+                  "depotOrder": [
+                    "101"
+                  ]
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 1,
+              "apps": [],
+              "packages": [
+                1000
+              ],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "packages": {
+                "1000": {
+                  "packageinfo": {
+                    "appids": [
+                      100
+                    ],
+                    "depotids": [
+                      101
+                    ]
+                  }
+                }
+              },
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamcm_depot_key",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 100,
+              "depotId": 101
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "eresult": 1,
+              "keyHex": "fa4e000000000000000000000000000000000000000000000000000000000065"
+            }
+          }
+        },
+        {
+          "channel": "steamcm_content_servers",
+          "args": [
+            {
+              "leaseId": 1,
+              "appId": 100
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": [
+              {
+                "Host": "cdn-a.oracle.invalid",
+                "type": "CDN",
+                "https_support": "mandatory",
+                "weightedload": "130"
+              },
+              {
+                "Host": "cache-b.oracle.invalid",
+                "type": "SteamCache",
+                "https_support": "optional",
+                "weightedload": 200
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,178 @@
+{
+  "family": "install_flow",
+  "case": "install_flow--lease-refused-token-unreadable",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "100": {
+        "app_name": "100",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "Oracle Game",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "cm": {
+        "apps": {
+          "100": {
+            "appinfo": {
+              "common": {
+                "name": "Oracle Game"
+              },
+              "config": {
+                "installdir": "Oracle Game"
+              },
+              "depots": {
+                "101": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000101",
+                      "size": 1010
+                    }
+                  },
+                  "config": {
+                    "oslist": "macos"
+                  }
+                },
+                "102": {
+                  "manifests": {
+                    "public": {
+                      "gid": "9000000000000000102",
+                      "size": 1020
+                    }
+                  },
+                  "config": {
+                    "oslist": "macos"
+                  }
+                },
+                "branches": {
+                  "public": {
+                    "buildid": "9001"
+                  }
+                }
+              }
+            },
+            "depotOrder": [
+              "101",
+              "102"
+            ]
+          }
+        },
+        "packages": {
+          "1000": {
+            "appids": [
+              100
+            ],
+            "depotids": [
+              101,
+              102
+            ]
+          }
+        },
+        "acquireReplies": [
+          {
+            "ok": false,
+            "refusal": "token-unreadable"
+          }
+        ]
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "appId": "100",
+        "os": "macos",
+        "targetSteamappsDirOverride": null,
+        "pollerSource": null,
+        "installArgs": {
+          "path": "<HOME>/Library/Application Support/Steam",
+          "platformToInstall": "Mac"
+        }
+      },
+      "result": {
+        "result": {
+          "status": "error",
+          "error": "gamelib:steam.download.error.notSignedIn"
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_ensure_client_ready",
+          "args": [
+            "100"
+          ],
+          "reply": {
+            "ready": true
+          }
+        },
+        {
+          "channel": "steamlib_session_native",
+          "args": [
+            {
+              "appId": "100",
+              "token": 1,
+              "op": "begin"
+            }
+          ],
+          "reply": {
+            "rev": 1001,
+            "inFlight": true,
+            "aborted": false,
+            "bridgeFailed": false
+          }
+        },
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "100"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "refusal": "token-unreadable"
+          }
+        },
+        {
+          "channel": "steamlib_session_native",
+          "args": [
+            {
+              "appId": "100",
+              "token": 1,
+              "op": "end"
+            }
+          ],
+          "reply": {
+            "rev": 1002,
+            "inFlight": false,
+            "aborted": false,
+            "bridgeFailed": false
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

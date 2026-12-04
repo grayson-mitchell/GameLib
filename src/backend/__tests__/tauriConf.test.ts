@@ -31,6 +31,7 @@ import {
 } from './helpers/workflowSteps'
 import { defined } from './helpers/defined'
 import { stripSourceComments } from '../testUtils/stripSourceComments'
+import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
 
 const TAURI_CONF_PATH = join(
   __dirname,
@@ -308,7 +309,9 @@ describe('tauri.conf.json content security policy (quick task 261008-gf1)', () =
     )?.[1]
     expect(scheme).toBeTruthy()
     const name = defined(scheme, 'ART_SCHEME in art_scheme.rs')
-    expect(read('src-tauri', 'src', 'main.rs')).toMatch(
+    // Through the shared shell-source reader: the helper-scope guard in tauriShellSource.test.ts
+    // forbids reading the shell's main file directly (merged in 90.2-28).
+    expect(stripSourceComments(readTauriShellProductionSource())).toMatch(
       /\.register_asynchronous_uri_scheme_protocol\(\s*art_scheme::ART_SCHEME\s*,/
     )
     expect(

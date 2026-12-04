@@ -270,7 +270,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 24 -> 23 (Phase 87 Plan 36): `wineToolsFlowRegistration.ts` is deleted.
     // 23 -> 22 (Phase 87 Plan 53): `engineFlowRegistration.ts` is deleted.
     // 22 -> 21 (Phase 89 Plan 15): `steamPollEventRegistration.ts` is deleted.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 21)
+    // 21 -> 20 (2026-12-04, Phase 90.1 Plan 26): `depotHostRegistration.ts` is deleted.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 20)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -678,11 +679,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/storeManagers/steam/bridge/overlay/overlayRunnerClone.ts',
     'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
-    'src/backend/storeManagers/steam/depot/appinfoOrder.ts',
-    'src/backend/storeManagers/steam/depot/sharedRedist.ts',
-    'src/backend/storeManagers/steam/depotDecodeErrors.ts',
-    'src/backend/storeManagers/steam/depotErrors.ts',
-    'src/backend/storeManagers/steam/depotRust/jobRegistry.ts',
     'src/backend/storeManagers/steam/gameDrmLaunch.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
     'src/backend/storeManagers/steam/library/uninstallPolling.ts',
@@ -756,7 +752,10 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 88.1 Plan 18 deleted utils/systeminfo/gpu/pci_ids.ts and utils/systeminfo/index.ts with the TS system-information tree (D-25): 51 -> 49.
     // Phase 88.3 Plan 18 deleted launchSingleFlight.ts with the TS launch single-flight table (D-04, D-18, SC4): 49 -> 48.
     // Phase 88.3 Plan 20 deleted utils/wineWindowRaise.ts with the TS window raiser (D-18, SC4): 48 -> 47.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 47)
+    // Phase 90.1 Plan 26 (2026-12-04) deleted depot/appinfoOrder.ts, depot/sharedRedist.ts and depotRust/jobRegistry.ts
+    // with depot/ and depotRust/ (D-08, SC4): 47 -> 44. The same plan deleted depotDecodeErrors.ts and depotErrors.ts by
+    // name (D-08, SC4): 44 -> 42.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 42)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

@@ -1,0 +1,70 @@
+{
+  "family": "helper",
+  "case": "helper--validate-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "bin/steam-bridge-helper": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "requestSteamValidateApp",
+      "input": {
+        "appId": "100",
+        "platform": "darwin",
+        "wait": true
+      },
+      "result": {
+        "outcome": {
+          "kind": "refused"
+        },
+        "run": [
+          {
+            "timeoutMs": 21720000,
+            "maxBufferBytes": 65536,
+            "windowsHide": true,
+            "stdin": "",
+            "signal": true
+          }
+        ],
+        "logs": [
+          {
+            "level": "warning",
+            "prefix": "Steam",
+            "text": "Steam InstallApp helper for 100: StartValidatingApp refused (stderr: validate refused)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HOME>/bin/steam-bridge-helper",
+            "--steam-validateapp",
+            "100",
+            "--wait"
+          ],
+          "timeoutMs": 21720000,
+          "reply": {
+            "stdout": "{\"result\":\"refused\"}\n",
+            "stderr": "validate refused",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

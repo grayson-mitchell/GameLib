@@ -1,0 +1,209 @@
+{
+  "family": "uninstall",
+  "case": "uninstall--direct-ok",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+      "enableSteamNativeDelete": false
+    },
+    "library": {
+      "730": {
+        "app_name": "730",
+        "art_cover": "https://oracle.invalid/730/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+          "platform": "Mac"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 730",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "730": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/appmanifest_730.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n",
+      "Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game": "#!/bin/sh\n",
+      "Library/Application Support/Steam/steamapps/common/Oracle Game/data/level1.pak": "PAK"
+    }
+  },
+  "steps": [
+    {
+      "op": "uninstallNative",
+      "input": {
+        "appId": "730",
+        "mode": "direct"
+      },
+      "result": {
+        "result": {
+          "stdout": "",
+          "stderr": ""
+        },
+        "entry": {
+          "app_name": "730",
+          "art_cover": "https://oracle.invalid/730/header.jpg",
+          "art_square": "",
+          "install": {},
+          "is_installed": false,
+          "title": "Oracle Game 730",
+          "canRunOffline": true,
+          "runner": "steam"
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_state",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "state": "installed",
+            "stateFlags": 4,
+            "installPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+            "sizeOnDisk": "0",
+            "buildid": "100"
+          }
+        },
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "copy",
+                  "path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+                  "kind": "game-install",
+                  "trustRoot": "<HOME>/Library/Application Support/Steam/steamapps/common"
+                }
+              ],
+              "knownInstalls": [],
+              "selfKey": "steam:730",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "copy",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "steampoll_acf_remove_copy",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "730",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "status": "removed",
+            "source": "native",
+            "manifestOnly": false,
+            "bridgeBottle": null
+          }
+        },
+        {
+          "channel": "steampoll_adoption_unwatch",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_uninstall_observe",
+          "args": [
+            {
+              "appId": "730",
+              "source": "native",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "bridgeAuthoritative": false
+            }
+          ],
+          "reply": {
+            "rev": 2002,
+            "entry": {
+              "app_name": "730",
+              "art_cover": "https://oracle.invalid/730/header.jpg",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "Oracle Game 730",
+              "canRunOffline": true,
+              "runner": "steam"
+            }
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamAdoptionStatusChanged",
+          "args": [
+            {
+              "appName": "730",
+              "pending": true,
+              "steamSignedIn": null,
+              "seq": 1
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_pending_adoption.json"
+        ],
+        "removed": [
+          "<HOME>/Library/Application Support/Steam/steamapps/appmanifest_730.acf",
+          "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game",
+          "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/data/level1.pak"
+        ]
+      },
+      "atMs": 0
+    }
+  ]
+}

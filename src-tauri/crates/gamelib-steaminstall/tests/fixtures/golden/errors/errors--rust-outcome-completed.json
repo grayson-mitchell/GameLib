@@ -1,0 +1,135 @@
+{
+  "family": "errors",
+  "case": "errors--rust-outcome-completed",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustOutcomeToDepotOutcome",
+      "input": {
+        "outcome": {
+          "jobId": "job-100",
+          "status": "completed",
+          "failures": [],
+          "allFilesVerified": false,
+          "allModesApplied": false,
+          "attemptedDepots": [],
+          "skippedDepots": [],
+          "acf": null,
+          "missing": null,
+          "files": null,
+          "stats": {
+            "bytesFetched": 0,
+            "chunksFetched": 0,
+            "containers": {
+              "vz": 0,
+              "vsza": 0,
+              "pk": 0
+            },
+            "machoExecApplied": 0,
+            "shebangExecApplied": 0,
+            "pathCollisions": 0,
+            "elapsedMs": 0
+          }
+        },
+        "skippedDepots": [
+          "102"
+        ]
+      },
+      "result": {
+        "outcome": {
+          "status": "done",
+          "skippedDepots": [
+            "102"
+          ]
+        },
+        "copies": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "rustOutcomeToDepotOutcome",
+      "input": {
+        "outcome": {
+          "jobId": "job-100",
+          "status": "completed",
+          "failures": [],
+          "allFilesVerified": false,
+          "allModesApplied": false,
+          "attemptedDepots": [],
+          "skippedDepots": [],
+          "acf": null,
+          "missing": null,
+          "files": null,
+          "stats": {
+            "bytesFetched": 0,
+            "chunksFetched": 0,
+            "containers": {
+              "vz": 0,
+              "vsza": 0,
+              "pk": 0
+            },
+            "machoExecApplied": 0,
+            "shebangExecApplied": 0,
+            "pathCollisions": 0,
+            "elapsedMs": 0
+          },
+          "delta": {
+            "mode": "chunk",
+            "changedFiles": [
+              "bin/game.bin"
+            ],
+            "removedFiles": [],
+            "reusedBytes": 10,
+            "cdnBytes": 20,
+            "peakBytes": 30,
+            "committed": true
+          }
+        },
+        "skippedDepots": null
+      },
+      "result": {
+        "outcome": {
+          "status": "done",
+          "delta": {
+            "mode": "chunk",
+            "changedFiles": [
+              "bin/game.bin"
+            ],
+            "removedFiles": [],
+            "reusedBytes": 10,
+            "cdnBytes": 20,
+            "peakBytes": 30,
+            "committed": true
+          }
+        },
+        "copies": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

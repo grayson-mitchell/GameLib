@@ -1,0 +1,214 @@
+{
+  "family": "update_detect",
+  "case": "update_detect--prompt-current-launches",
+  "tag": "update-badge",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+    },
+    "library": {
+      "440": {
+        "app_name": "440",
+        "art_cover": "https://oracle.invalid/440/header.jpg",
+        "art_square": "",
+        "install": {},
+        "is_installed": true,
+        "title": "Oracle Game 440",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamMetadata": {
+        "440": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      },
+      "steam_update_prompt_ack": {}
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"1000\"\n\t\t\"totalsize\"\t\t\"0\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steam.exe": "MZ",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_440.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"name\"\t\t\"Oracle Game\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n\t\"buildid\"\t\t\"100\"\n\t\"BytesToDownload\"\t\t\"0\"\n\t\"BytesDownloaded\"\t\t\"0\"\n\t\"ScheduledAutoUpdate\"\t\t\"0\"\n\t\"InstalledDepots\"\n\t{\n\t}\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "gateBridgeLaunchOnUpdate",
+      "input": {
+        "appId": "440",
+        "inFlight": null,
+        "queuedUpdate": false,
+        "queueRunning": false,
+        "queueState": "idle"
+      },
+      "result": {
+        "decision": {
+          "kind": "launch"
+        },
+        "dialog": null,
+        "queueAdd": null,
+        "ack": {},
+        "returned": "launch",
+        "copies": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "440",
+              "source": "bridge"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        },
+        {
+          "channel": "steampoll_acf_read_update_from_dir",
+          "args": [
+            {
+              "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
+              "appId": "440"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        },
+        {
+          "channel": "steamlib_update_needs_pics",
+          "args": [
+            {
+              "appId": "440",
+              "kind": "bridge",
+              "candidate": {
+                "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
+                "buildid": "100",
+                "stateFlags": 4,
+                "bytesToDownload": 0,
+                "bytesDownloaded": 0,
+                "scheduledAutoUpdate": 0
+              },
+              "pics": {
+                "outcome": "notAsked"
+              },
+              "steamNotRunning": false,
+              "force": true,
+              "nowMs": 1795953600000
+            }
+          ],
+          "reply": {
+            "needsPics": true
+          }
+        },
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                440
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "440": {
+                  "appinfo": {
+                    "depots": {
+                      "branches": {
+                        "public": {
+                          "buildid": "100"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        },
+        {
+          "channel": "steamlib_update_observe",
+          "args": [
+            {
+              "appId": "440",
+              "kind": "bridge",
+              "candidate": {
+                "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-440/drive_c/Program Files (x86)/Steam/steamapps",
+                "buildid": "100",
+                "stateFlags": 4,
+                "bytesToDownload": 0,
+                "bytesDownloaded": 0,
+                "scheduledAutoUpdate": 0
+              },
+              "pics": {
+                "outcome": "answer",
+                "branches": {
+                  "public": {
+                    "buildid": "100"
+                  }
+                }
+              },
+              "steamNotRunning": false,
+              "force": true,
+              "nowMs": 1795953600000
+            }
+          ],
+          "reply": {
+            "rev": 1001,
+            "appId": "440",
+            "state": {
+              "appId": "440",
+              "kind": "bridge",
+              "state": "current",
+              "installedBuild": "100",
+              "branch": "public",
+              "checkedAt": 1795953600000,
+              "targetBuild": "100"
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

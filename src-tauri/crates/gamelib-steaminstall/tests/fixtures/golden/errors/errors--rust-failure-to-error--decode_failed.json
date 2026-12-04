@@ -1,0 +1,78 @@
+{
+  "family": "errors",
+  "case": "errors--rust-failure-to-error--decode_failed",
+  "tag": "refresh-during-install",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "rustFailureToError",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "decode_failed",
+        "message": "rust says decode_failed",
+        "code": "unknown_container",
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "rust says decode_failed",
+          "props": {
+            "code": "unknown_container"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyRustFailure",
+      "input": {
+        "file": "bin/game.bin",
+        "kind": "decode_failed",
+        "message": "rust says decode_failed",
+        "code": "unknown_container",
+        "eresult": null,
+        "httpStatus": null,
+        "scope": null,
+        "msSinceProgress": null
+      },
+      "result": {
+        "key": "gamelib:steam.download.error.decodeFailed",
+        "default": "Downloaded game data could not be unpacked. This is not a network problem.",
+        "params": null,
+        "rendered": "gamelib:steam.download.error.decodeFailed",
+        "action": "retry",
+        "classifiedKey": "steam.download.error.decodeFailed",
+        "message": "gamelib:steam.download.error.decodeFailed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

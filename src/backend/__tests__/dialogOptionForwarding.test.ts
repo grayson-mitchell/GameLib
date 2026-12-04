@@ -186,13 +186,10 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_DIALOG_OPEN',
     'RUST_DIALOG_MESSAGE',
     'RUST_DIALOG_SAVE',
-    // Phase 73 plan 12 (D-06): a depot download job runs for minutes to hours, so it is
-    // deliberately unbounded too. Not a dialog channel; listed here so EXTENSION stays a
-    // reviewed decision.
-    'RUST_DEPOT_JOB_RUN',
-    // Phase 75 plan 19 (D-03): the no-download finalize walks the whole install tree to
-    // measure SizeOnDisk, which scales with the game, not a clock. Also not a dialog channel.
-    'RUST_DEPOT_FINALIZE',
+    // Phase 73 plan 12 (D-06) and Phase 75 plan 19 (D-03) listed the depot job and finalize channels
+    // here (RUST_DEPOT_JOB_RUN, RUST_DEPOT_FINALIZE). Phase 90.1 plan 27 (2026-12-04, SC2) retired both
+    // channels: depot jobs run in process in gamelib-steaminstall, and the steaminstall entries below
+    // are their successors.
     // Phase 79 plan 15: the Rust CM lease-bound reads bound themselves (COMMAND_DEADLINE 120 s); the
     // generic 60 s cap would cut a reconnect short. Not dialog channels either. (The session, sign-in and
     // wrap ops left the list in Phase 90, P-11: they are `steamsvc_*` or the shell's own.)
@@ -291,7 +288,25 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LAUNCH_FLIGHT_WAIT',
     // Phase 88.3 plan 13 (WR-08): launch_window_raise runs osascript with no time limit of its own, because a first run waits on the
     // Automation consent prompt for as long as the person takes; the shutdown token ends it. Not a dialog channel.
-    'RUST_LAUNCH_WINDOW_RAISE'
+    'RUST_LAUNCH_WINDOW_RAISE',
+    // Phase 90.1 plan 19 (2026-12-04, Headline 11): the long Steam install ops run a whole download, a depot verify, a Steam-side
+    // uninstall or verify, a MoveApp or a redist download, as depot_job_run did. Each holds a registrant and a shutdown watch,
+    // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels.
+    'RUST_STEAMINSTALL_INSTALL',
+    'RUST_STEAMINSTALL_RESUME',
+    'RUST_STEAMINSTALL_UPDATE_NATIVE',
+    'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
+    'RUST_STEAMINSTALL_VALIDATE',
+    'RUST_STEAMINSTALL_HELPER_REQUEST',
+    'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
+    'RUST_STEAMINSTALL_VERIFY',
+    'RUST_STEAMINSTALL_SELECT_FILES',
+    'RUST_STEAMINSTALL_SHARED_REDIST',
+    // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
+    // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
+    // session that EOF cancels. Not dialog channels.
+    'RUST_STEAMLAUNCH_PLAY',
+    'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {
@@ -321,7 +336,29 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     ]
     // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
     const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
-    for (const channel of [...KNOWNFIX, ...STEAMSVC]) {
+    // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
+    const STEAMINSTALL = [
+      'RUST_STEAMINSTALL_HANDOFF',
+      'RUST_STEAMINSTALL_DETECT_UPDATES',
+      'RUST_STEAMINSTALL_PRESCREEN',
+      'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
+      'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT'
+    ]
+    // Phase 90.2 plan 20 (2026-12-05): the Steam install, uninstall and update routes, the route reads and the direct-launch
+    // verdict, each bounded in Rust and outlasting the generic 60 s cap.
+    const STEAMLAUNCH = [
+      'RUST_STEAMLAUNCH_INSTALL',
+      'RUST_STEAMLAUNCH_UNINSTALL',
+      'RUST_STEAMLAUNCH_UPDATE',
+      'RUST_STEAMLAUNCH_ROUTE',
+      'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT'
+    ]
+    for (const channel of [
+      ...KNOWNFIX,
+      ...STEAMSVC,
+      ...STEAMINSTALL,
+      ...STEAMLAUNCH
+    ]) {
       expect(members).not.toContain(channel)
     }
     const long = code.match(/const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/)
@@ -330,7 +367,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .split(',')
       .map((entry) => entry.trim())
       .filter(Boolean)
-    expect(new Set(longMembers)).toEqual(new Set([...KNOWNFIX, ...STEAMSVC]))
+    expect(new Set(longMembers)).toEqual(
+      new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL, ...STEAMLAUNCH])
+    )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })
 

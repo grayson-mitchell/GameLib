@@ -29,6 +29,13 @@
 //! on being delivered in the order the TS made the calls: the TS sends them from one async function
 //! each, never concurrently for one appId.
 //!
+//! The bridge-running set (90.2-07, ruling 5, D-17) is the owner's copy of the union of the TS
+//! `bridgeLaunchesInFlight` and `bridgeLaunchBottles` tables: the appIds of bridged games GameLib launched this boot
+//! that are still starting or running. The TS writes it through one `set`/`clear` pair after each table change, and the
+//! Mac Steam restart check reads [`Owner::running_bridged_app_id`] instead of asking the TS (Rust never calls TS). Like
+//! the tables it mirrors it is per-boot: it is never persisted, and the shell empties it when the sidecar's stdout ends
+//! ([`Owner::clear_bridge_running`]), because the tables die with the sidecar.
+//!
 //! # An op that never arrives
 //!
 //! The registers make the ORDER of delivery irrelevant. They cannot recover a message that is lost: an
@@ -43,7 +50,7 @@
 //! here tells a lost `End` from a long download, and clearing a live flag would let the poll's grace
 //! window stop a poll while the download still runs.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use indexmap::IndexSet;
 
@@ -106,6 +113,9 @@ pub struct SessionFlags {
     native: HashMap<String, NativeRegisters>,
     /// `bridgeFailedThisSession`, in the insertion order a JS `Set` iterates.
     bridge_failed: IndexSet<String>,
+    /// The appIds of bridged games launched this boot that are still starting or running (ruling 5). Ordered, so the
+    /// lowest is the first member. Never persisted.
+    bridge_running: BTreeSet<u32>,
 }
 
 impl SessionFlags {
@@ -164,6 +174,31 @@ impl SessionFlags {
         self.bridge_failed.iter().cloned().collect()
     }
 
+    /// Sets or clears `app_id` in the bridge-running set. `None` when `app_id` is not a positive numeric appId (one to
+    /// ten ASCII digits that fit a `u32` and are not 0): the set is then unchanged. Otherwise whether the app is in the
+    /// set after the op.
+    pub fn bridge_running_op(&mut self, app_id: &str, op: BridgeRunningOp) -> Option<bool> {
+        let id = bridge_app_id(app_id)?;
+        match op {
+            BridgeRunningOp::Set => self.bridge_running.insert(id),
+            BridgeRunningOp::Clear => self.bridge_running.remove(&id),
+        };
+        Some(self.bridge_running.contains(&id))
+    }
+
+    /// The lowest appId in the bridge-running set, or 0 when it is empty: the TS `runningBridgedAppId`'s answer, which
+    /// picks the lowest positive appId so the answer is deterministic.
+    pub fn running_bridged_app_id(&self) -> u32 {
+        self.bridge_running.first().copied().unwrap_or(0)
+    }
+
+    /// Empties the bridge-running set and returns how many appIds it held.
+    pub fn clear_bridge_running(&mut self) -> usize {
+        let held = self.bridge_running.len();
+        self.bridge_running.clear();
+        held
+    }
+
     /// The registers of `app_id`, for the tests.
     pub fn registers(&self, app_id: &str) -> Option<NativeRegisters> {
         self.native.get(app_id).copied()
@@ -183,6 +218,22 @@ pub struct NativeFlagsChange {
 pub enum BridgeFailedOp {
     Mark,
     Clear,
+}
+
+/// The two ops on the bridge-running set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeRunningOp {
+    Set,
+    Clear,
+}
+
+/// `app_id` as a positive `u32`: one to ten ASCII digits (the dispatch's numeric rule), not 0, no larger than
+/// `u32::MAX` (a Steam appId is a `u32`). `None` otherwise.
+pub fn bridge_app_id(app_id: &str) -> Option<u32> {
+    if !(1..=10).contains(&app_id.len()) || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    app_id.parse::<u32>().ok().filter(|id| *id > 0)
 }
 
 /// What a session op reports: the owner's `rev` after it and the app's flags (read-your-writes).
@@ -240,6 +291,26 @@ impl Owner {
     /// Every appId marked bridge-failed this session, in the order they were marked.
     pub fn bridge_failed_ids(&self) -> Vec<String> {
         self.inner.lock().session.bridge_failed_ids()
+    }
+
+    /// Sets or clears `app_id` in the bridge-running set (`steamlib_bridge_running`, ruling 5). `None` when `app_id` is
+    /// not a positive numeric appId; otherwise whether the app is running after the op. Nothing the mirror holds
+    /// changes (the TS keeps its own tables) and nothing is persisted, so `rev` does not move.
+    pub fn bridge_running(&self, app_id: &str, op: BridgeRunningOp) -> Option<bool> {
+        self.inner.lock().session.bridge_running_op(app_id, op)
+    }
+
+    /// The lowest appId of a bridged game GameLib launched this boot that is still starting or running, or 0. The
+    /// Mac Steam restart check reads it (90.2-13): quitting Mac Steam mid-session breaks the bridge's connection.
+    pub fn running_bridged_app_id(&self) -> u32 {
+        self.inner.lock().session.running_bridged_app_id()
+    }
+
+    /// Empties the bridge-running set, returning how many appIds it held. The shell calls it when the sidecar's stdout
+    /// ends: the TS tables the set mirrors died with the sidecar, so a set left behind would refuse a Mac Steam restart
+    /// for the rest of the boot.
+    pub fn clear_bridge_running(&self) -> usize {
+        self.inner.lock().session.clear_bridge_running()
     }
 
     /// Whether a native install of `app_id` is in flight. A cheap read under the owner lock: the install

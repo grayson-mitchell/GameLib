@@ -6,11 +6,7 @@ import {
   pollRootsFor,
   titleFor
 } from '../pollRust/rustSteamPoll'
-import {
-  startInstallPolling,
-  isDelegatedInstallPolling,
-  cancelDelegatedInstall
-} from '../library/installPolling'
+import { isDelegatedInstallPolling } from '../library/installPolling'
 import { stopInstallPolling } from '../library/installStop'
 
 beforeEach(() => {
@@ -75,33 +71,6 @@ describe('rust branch', () => {
     jest.useRealTimers()
   })
 
-  it('start sends steampoll_install_start and creates no TS timer', async () => {
-    const { deps, calls } = makeDeps()
-    await startInstallPolling(deps, '10', { delegatedToSteamClient: true })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.channel).toBe('steampoll_install_start')
-    expect(calls[0]?.args[0]).toMatchObject({
-      appId: '10',
-      title: 'Ten',
-      roots: { steamRoot: '/steam' },
-      options: { delegatedToSteamClient: true }
-    })
-    expect(jest.getTimerCount()).toBe(0)
-  })
-
-  it('C-WR-03 start resolves the Rust awaitingUpdate answer', async () => {
-    expect(await startInstallPolling(makeDeps(true).deps, '10')).toBe(true)
-    expect(await startInstallPolling(makeDeps(false).deps, '10')).toBe(false)
-    // An older shell that still answers null is read as "not update-aware".
-    expect(await startInstallPolling(makeDeps(null).deps, '10')).toBe(false)
-  })
-
-  it('a bare number option sends empty options', async () => {
-    const { deps, calls } = makeDeps()
-    await startInstallPolling(deps, '10', 1000)
-    expect((calls[0]?.args[0] as { options: unknown }).options).toEqual({})
-  })
-
   it('stop sends steampoll_install_stop', async () => {
     const { deps, calls } = makeDeps()
     await stopInstallPolling(deps, '10')
@@ -123,17 +92,5 @@ describe('rust branch', () => {
     expect(await isDelegatedInstallPolling(deps, '11')).toBe(false)
     expect(await isDelegatedInstallPolling(deps, '12')).toBe(false)
     expect(calls[0]?.channel).toBe('steampoll_status')
-  })
-
-  it('cancelDelegatedInstall returns the Rust boolean and sends no TS status', async () => {
-    const { deps, calls, send } = makeDeps(true)
-    expect(await cancelDelegatedInstall(deps, '10')).toBe(true)
-    expect(calls).toEqual([
-      {
-        channel: 'steampoll_install_cancel_delegated',
-        args: [{ appId: '10' }]
-      }
-    ])
-    expect(send).not.toHaveBeenCalled()
   })
 })
