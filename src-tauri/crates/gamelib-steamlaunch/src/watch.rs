@@ -991,7 +991,25 @@ impl Watch {
 
 #[cfg(test)]
 mod tests {
+    //! The registry, the decide-wait bound and the shutdown race over real threads and the production
+    //! [`SystemClock`](crate::prod::SystemClock).
+
+    use std::path::{Path, PathBuf};
+    use std::time::Instant;
+
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_i18n::Catalog;
+
     use super::*;
+    use crate::ports::{
+        AuthTrigger, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
+        GameStarted, InstallOps, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
+        NetworkState, Notifier, OnGameExit, Opener, PollOps, ProcSpawn, Recent, Signal, Signalled,
+        SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
+    };
+    use crate::procscan::ProcFacts;
+    use crate::prod::{StdFiles, SystemClock};
+    use crate::stop::{SteamLibraries, TrackedRuns};
 
     #[test]
     fn cancel_answers_shown_and_drops_the_watch() {
@@ -1053,5 +1071,374 @@ mod tests {
         ticket.land(Some(7));
         ticket.land(Some(8));
         assert_eq!(*locked(&seen), vec![(0, Some(7)), (1, Some(7))]);
+    }
+
+    const LIMIT: Duration = Duration::from_secs(5);
+
+    /// Every port a posix or win32 watch touches: the poller never reports the app, the folder resolves,
+    /// every scan is empty. `pending_claim` makes the win32 hold never land.
+    #[derive(Default)]
+    struct Fake {
+        statuses: Mutex<Vec<String>>,
+        pending_claim: bool,
+    }
+
+    impl LaunchOwner for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:owner".to_string())
+        }
+        fn entry(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn metadata(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn bridge_failed(&self, _app_id: &str) -> bool {
+            false
+        }
+        fn running_bridged_app_id(&self) -> Result<u32, String> {
+            Ok(0)
+        }
+    }
+    impl PollOps for Fake {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            match op {
+                RUNNING_HOLD => Ok(json!(7)),
+                LAST_APP_ID | READ_RUNNING_APP_ID => Ok(json!(0)),
+                _ => Ok(Value::Null),
+            }
+        }
+    }
+    impl InstallOps for Fake {
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            match op {
+                "steaminstall_read_acf_installdir" => Ok(json!("Game")),
+                _ => Err("fake:install".to_string()),
+            }
+        }
+    }
+    impl StoreEnrich for Fake {
+        fn enrich(&self, _args: Value, _bound: Duration) -> Result<Value, String> {
+            Err("fake:enrich".to_string())
+        }
+    }
+    impl EngineOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:engine".to_string())
+        }
+    }
+    impl AuthTrigger for Fake {
+        fn note(&self, _trigger: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl Flights for Fake {
+        fn begin(&self, _runner: &str, _app_name: &str) -> Result<FlightBegin, String> {
+            Err("fake:flights".to_string())
+        }
+        fn wait(&self, _join_id: &str) -> Result<Value, String> {
+            Err("fake:flights".to_string())
+        }
+        fn end(&self, _flight_id: &str, _result: Value) -> bool {
+            false
+        }
+        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
+            Err("fake:flights".to_string())
+        }
+    }
+    impl Recent for Fake {
+        fn add(&self, _args: Value) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl Notifier for Fake {
+        fn show(&self, _title: &str, _body: &str) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+    impl SteamWindow for Fake {
+        fn raise(&self) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+    impl Frontend for Fake {
+        fn emit(&self, _channel: &str, payload: Value) {
+            let status = payload[0]["status"].as_str().unwrap_or("?").to_string();
+            locked(&self.statuses).push(status);
+        }
+        fn bus(&self, _event: &str, _payload: Value) {}
+    }
+    impl Opener for Fake {
+        fn open(&self, _url: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl NetworkState for Fake {
+        fn offline(&self) -> bool {
+            false
+        }
+    }
+    impl ProcSpawn for Fake {
+        fn spawn(&self, _req: SpawnRequest) -> SpawnOutput {
+            SpawnOutput {
+                code: Some(0),
+                ..SpawnOutput::default()
+            }
+        }
+        fn spawn_game(
+            &self,
+            _game: GameSpawn,
+            _on_exit: OnGameExit,
+        ) -> Result<GameStarted, String> {
+            Err("fake:spawn".to_string())
+        }
+    }
+    impl StampedKill for Fake {
+        fn stamp_of(&self, _pid: u32) -> Option<u64> {
+            None
+        }
+        fn signal(&self, _pid: u32, _stamp: u64, _sig: Signal) -> Result<Signalled, String> {
+            Ok(Signalled::Gone)
+        }
+    }
+    impl LaunchStore for Fake {
+        fn get(&self, _store: LaunchStoreName, _key: &str) -> Option<Value> {
+            None
+        }
+        fn set(&self, _store: LaunchStoreName, _key: &str, _value: Value) -> Result<(), String> {
+            Ok(())
+        }
+        fn remove(&self, _store: LaunchStoreName, _key: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn keys(&self, _store: LaunchStoreName) -> Vec<String> {
+            Vec::new()
+        }
+        fn global_settings(&self) -> Option<Value> {
+            None
+        }
+        fn game_settings(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(
+            &self,
+            _app_id: &str,
+            _record: Option<Value>,
+        ) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+    impl Files for Fake {
+        fn stat(&self, path: &Path) -> Option<FileStat> {
+            StdFiles.stat(path)
+        }
+        fn read(&self, path: &Path, max_len: u64) -> Result<Vec<u8>, String> {
+            StdFiles.read(path, max_len)
+        }
+        fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+            StdFiles.read_range(path, offset, len)
+        }
+        fn list_dir(&self, path: &Path, max_entries: usize) -> Result<Vec<String>, String> {
+            StdFiles.list_dir(path, max_entries)
+        }
+    }
+    impl SteamLibraries for Fake {
+        fn steam_libraries(&self) -> Result<Vec<String>, String> {
+            Ok(vec!["/fake/Steam".to_string()])
+        }
+    }
+    impl ProcFacts for Fake {
+        fn read_exe(&self, _pid: u32) -> Option<String> {
+            None
+        }
+        fn realpath(&self, path: &str) -> String {
+            path.to_string()
+        }
+        fn system_root(&self) -> Option<String> {
+            None
+        }
+    }
+    impl TrackedRuns for Fake {
+        fn kill_tracked(&self, _runner: &str, _key: &str) -> Result<usize, String> {
+            Ok(0)
+        }
+    }
+    impl RunningClaims for Fake {
+        fn hold(&self, ctx: &LaunchCtx, app_id: &str) -> ClaimTicket {
+            if self.pending_claim {
+                ClaimTicket::pending()
+            } else {
+                PollRunningClaims.hold(ctx, app_id)
+            }
+        }
+    }
+
+    /// A ctx on `platform` over `fake`, the production clock and its own [`Shutdown`].
+    fn ctx(fake: &Arc<Fake>, platform: &'static str) -> LaunchCtx {
+        let shutdown = Shutdown::new();
+        LaunchCtx {
+            owner: fake.clone(),
+            poll: fake.clone(),
+            install: fake.clone(),
+            enrich: fake.clone(),
+            auth: fake.clone(),
+            engine: fake.clone(),
+            flights: fake.clone(),
+            recent: fake.clone(),
+            notifier: fake.clone(),
+            steam_window: fake.clone(),
+            frontend: fake.clone(),
+            opener: fake.clone(),
+            network: fake.clone(),
+            spawner: fake.clone(),
+            kill: fake.clone(),
+            store: fake.clone(),
+            clock: Arc::new(SystemClock::new(shutdown.clone())),
+            files: fake.clone(),
+            paths: LaunchPaths {
+                home: PathBuf::new(),
+                app_folder: PathBuf::new(),
+                user_data: PathBuf::new(),
+                fixes: PathBuf::new(),
+                bundled_fixes: PathBuf::new(),
+                local_fixes: PathBuf::new(),
+                built_bridge_shim64: PathBuf::new(),
+            },
+            catalog: Arc::new(Catalog::default()),
+            platform,
+            arch: "arm64",
+            self_pids: Vec::new(),
+            shutdown,
+        }
+    }
+
+    fn host(fake: &Arc<Fake>) -> WatchHost {
+        WatchHost {
+            stop: StopHost {
+                libraries: fake.clone(),
+                procs: fake.clone(),
+                tracked: fake.clone(),
+                watches: Arc::new(WatchRegistry::new()),
+            },
+            claims: fake.clone(),
+        }
+    }
+
+    fn wait_until(what: &str, done: impl Fn() -> bool) {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < LIMIT, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// T-90.2-23: a watch blocked in a one-minute poll sleep ends within 1 s of the shutdown token and
+    /// drops its registrant, sending nothing more.
+    #[test]
+    fn watch_in_a_poll_sleep_ends_within_one_second_of_shutdown() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake, "darwin");
+        let host = host(&fake);
+        let opts = WatchOptions {
+            poll: Duration::from_secs(60),
+            ..WatchOptions::default()
+        };
+        let started = start_watch(&ctx, &host, "900300", opts);
+        assert_eq!(started.status, WatchStatus::Started);
+        started.wait_decided();
+        assert_eq!(*locked(&fake.statuses), vec!["launching"]);
+        // Past the decision and the folder: the watch is in its first poll sleep.
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(!started.settled());
+
+        let at = Instant::now();
+        let still_held = ctx.shutdown.drain(Duration::from_secs(1));
+        let took = at.elapsed();
+        assert!(
+            still_held.is_empty(),
+            "the watch still held its registrant: {still_held:?}"
+        );
+        assert!(took < Duration::from_secs(1), "exit waited {took:?}");
+        wait_until("the watch to settle", || started.settled());
+        assert!(host.stop.watches.get("900300").is_none());
+        assert_eq!(
+            *locked(&fake.statuses),
+            vec!["launching"],
+            "no frame at exit"
+        );
+    }
+
+    /// A cancel (Stop) ends a watch in a long poll sleep within a slice, with no frame of its own.
+    #[test]
+    fn cancel_ends_a_sleeping_watch_within_a_slice() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake, "darwin");
+        let host = host(&fake);
+        let opts = WatchOptions {
+            poll: Duration::from_secs(60),
+            ..WatchOptions::default()
+        };
+        let started = start_watch(&ctx, &host, "900300", opts);
+        started.wait_decided();
+        std::thread::sleep(Duration::from_millis(150));
+        let at = Instant::now();
+        let got = cancel_watch(&host.stop.watches, "900300");
+        assert!(got.cancelled && got.shown);
+        wait_until("the watch to settle", || started.settled());
+        assert!(at.elapsed() < Duration::from_secs(1));
+        assert_eq!(*locked(&fake.statuses), vec!["launching"]);
+    }
+
+    /// The decide wait bounds Play: a win32 claim that never lands leaves `launching` undecided, and
+    /// `wait_decided` returns once `decideWaitMs` has passed.
+    #[test]
+    fn wait_decided_is_bounded_by_the_decide_wait() {
+        let fake = Arc::new(Fake {
+            pending_claim: true,
+            ..Fake::default()
+        });
+        let ctx = ctx(&fake, "win32");
+        let host = host(&fake);
+        let opts = WatchOptions {
+            decide_wait: Duration::from_millis(200),
+            ..WatchOptions::default()
+        };
+        let at = Instant::now();
+        let started = start_watch(&ctx, &host, "900300", opts);
+        started.wait_decided();
+        let took = at.elapsed();
+        assert!(
+            took >= Duration::from_millis(150) && took < Duration::from_secs(1),
+            "the decide wait took {took:?}"
+        );
+        assert!(started.decided() && !started.handle().is_some_and(|h| h.decided()));
+        assert!(locked(&fake.statuses).is_empty());
+        cancel_watch(&host.stop.watches, "900300");
+        wait_until("the watch to settle", || started.settled());
+    }
+
+    /// A second Play while a watch runs joins it and is decided at once.
+    #[test]
+    fn a_second_start_joins_the_running_watch() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake, "darwin");
+        let host = host(&fake);
+        let opts = WatchOptions {
+            poll: Duration::from_secs(60),
+            ..WatchOptions::default()
+        };
+        let first = start_watch(&ctx, &host, "900300", opts);
+        let second = start_watch(&ctx, &host, "900300", opts);
+        assert_eq!(second.status, WatchStatus::AlreadyWatching);
+        assert!(second.decided());
+        assert!(Arc::ptr_eq(
+            first.handle().expect("a handle"),
+            second.handle().expect("a handle")
+        ));
+        cancel_watch(&host.stop.watches, "900300");
+        wait_until("the watch to settle", || first.settled());
     }
 }

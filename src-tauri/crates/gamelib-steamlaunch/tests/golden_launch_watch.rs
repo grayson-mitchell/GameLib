@@ -41,7 +41,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, Scripted, BASE_MS};
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted, BASE_MS,
+};
 use gamelib_steamlaunch::ports::{
     Clock, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest, StampedKill,
 };
@@ -474,4 +476,25 @@ fn one(case_id: &str) {
 #[allow(non_snake_case)]
 fn watch__posix_normal_launching_playing_done() {
     one("watch--posix-normal-launching-playing-done");
+}
+
+/// Every recorded case.
+#[test]
+fn every_launch_watch_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family_in(&golden_root(), "launch_watch");
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case) {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
+    report("launch_watch", compared, manifest.floor);
 }
