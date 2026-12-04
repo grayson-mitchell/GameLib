@@ -220,7 +220,47 @@ const SCHEDULE: readonly ScheduleRow[] = [
       usedBy: OVERLAY_USERS[name],
       deletedBy: 97
     })
-  )
+  ),
+  // Ruling 6 (90.2-16): the bridge arm of the direct-launch verdict. 90.2-12 ports only the Mac-native arm; a bridge
+  // install is handed to these until the bridge DRM slice ports (97).
+  {
+    shape: 'relocated',
+    name: 'computeBridge',
+    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
+    from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
+    why: "the bridge arm of the Launch-without-Steam verdict: CEG known fix, the Windows launch entry, the bridge exe's DRM, steam_api imports and runtime-loaded steam_api DLLs",
+    usedBy: [`${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'buildDirectLaunchBridgeProbes',
+    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
+    from: `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
+    why: "the bridge-only probes computeBridge reads (the bridge launch exe, its PE DRM, its steam_api imports and DLLs), over the game's bridge bottle",
+    usedBy: [`${STEAM_DIR}/directLaunch/directLaunchProbes.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'isSteamGameOffline',
+    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
+    from: `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
+    why: 'the connectivity read the bridge launch-exe probe and the PICS launch-entry read take; offline skips the network',
+    usedBy: [`${STEAM_DIR}/directLaunch/directLaunchProbes.ts`],
+    deletedBy: 97
+  },
+  // D-04 (90.2-16): the bridge half of SteamGame.stop(); the router's stop calls it between Rust's before-bridge and
+  // after-bridge halves (90.2-24) until the bridge launch and bottle lifecycle port (96).
+  {
+    shape: 'relocated',
+    name: 'stopBridgeSession',
+    file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
+    from: `${STEAM_DIR}/games.ts`,
+    why: "the bridge-launched game's per-game bottle stop, helper and bottle process monitor, then a pending bottle or bridge launch monitor",
+    usedBy: [`${STEAM_DIR}/games.ts`],
+    deletedBy: 96
+  }
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`

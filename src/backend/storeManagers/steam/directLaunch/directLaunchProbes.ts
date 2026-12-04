@@ -7,32 +7,21 @@
  * arguments. Nothing writes, copies, replaces or emulates a steam_api file
  * (DRM boundary).
  */
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
-import { getBottleDir } from 'backend/enginewine/twin'
 import { locateMachOBinary } from 'backend/utils/macArch'
 import type SteamGame from '../games'
 import { isBottleEligible } from '../gameEligibility'
 import { isPublicOnlyEntry } from '../session/anonPics'
-import {
-  findBridgeInstallBottle,
-  getBridgeBottleSettings
-} from '../bridgeBottle'
+import { findBridgeInstallBottle } from '../bridgeBottle'
 import { getBottleSteamappsDir } from '../bottle'
-import { resolveBridgeGameInstallRoot } from '../bridgeInstallState'
 import { knownFixSaysCeg } from '../drmKnownFix'
 import { readAcfUpdateState } from '../library/acfUpdateState'
-import { resolveBridgeLaunchExe } from '../bridge/launchTarget'
-import { scanSteamApiImports } from '../bridge/importScan'
-import { detectLaunchDrmWrapper } from '../bridge/drm/drmScanExe'
-import { detectExeSteamDrm } from '../bridge/shimDrmWrapper'
 import {
-  findRuntimeLoadedSteamApiDlls,
-  findUnrealLayout,
-  resolveWalkRoot
-} from '../bridge/bridgeScan'
-import { isGameLibShimBytes } from '../bridge/shimOriginals'
+  buildDirectLaunchBridgeProbes,
+  isSteamGameOffline
+} from '../bridge/directLaunchBridge'
 import {
   STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS,
   STEAM_PICS_TIMEOUT_MS,
@@ -91,19 +80,11 @@ function pickLaunchEntry(
   }
 }
 
-function isOffline(steamGame: SteamGame): boolean {
-  try {
-    return steamGame.deps.onlineMonitor.getConnectivityStatus() === 'offline'
-  } catch {
-    return false
-  }
-}
-
 async function readPicsLaunchEntry(
   steamGame: SteamGame,
   os: 'macos' | 'windows'
 ): Promise<LaunchEntry | undefined> {
-  if (isOffline(steamGame)) return undefined
+  if (isSteamGameOffline(steamGame)) return undefined
   try {
     const client = await withTimeout(
       steamGame.deps.anonymousClient.get('launch-target'),
@@ -165,13 +146,6 @@ async function resolveInput(steamGame: SteamGame): Promise<DirectLaunchInput> {
 
 function buildDirectLaunchProbes(steamGame: SteamGame): DirectLaunchProbes {
   const { appId, deps } = steamGame
-  const bottleName = () =>
-    getBridgeBottleSettings(deps, appId).wineCrossoverBottle
-  let bridgeExe: Promise<string | undefined> | undefined
-  const resolveExe = () =>
-    (bridgeExe ??= resolveBridgeLaunchExe(deps, appId, {
-      offline: isOffline(steamGame)
-    }))
   return {
     knownFixCeg: () => knownFixSaysCeg(deps, appId),
     readLaunchEntry: (os) => readPicsLaunchEntry(steamGame, os),
@@ -180,45 +154,8 @@ function buildDirectLaunchProbes(steamGame: SteamGame): DirectLaunchProbes {
     macSteamApiFiles: (installPath) => findMacSteamApiFiles(installPath),
     macLinks: (binaryPath) => machOLinksSteamApi(binaryPath),
     macRunnable: (binaryPath) => machORunnableHere(binaryPath),
-    resolveBridgeExe: resolveExe,
-    peDrm: async (exePath) => {
-      const { drmWrapper, drmExe } = await detectLaunchDrmWrapper(
-        deps,
-        getBottleDir(deps.paths, bottleName()),
-        exePath
-      )
-      if (drmWrapper === undefined) return undefined
-      const markers = await detectExeSteamDrm(deps, appId, drmExe)
-      if (markers === undefined) return undefined
-      if (markers?.kind === 'ceg') return 'ceg'
-      return drmWrapper === 'steamstub' ? 'steamstub' : 'none'
-    },
-    peImports: async (exePath) => {
-      const result = await scanSteamApiImports(
-        deps,
-        appId,
-        exePath,
-        'directLaunchVerdict'
-      )
-      if ('status' in result && result.status === 'error') return 'error'
-      return 'arch' in result && result.arch !== 'none' ? 'steam-api' : 'none'
-    },
-    peSteamApiDlls: async (exePath) => {
-      const name = bottleName()
-      const bottleDir = getBottleDir(deps.paths, name)
-      const root = resolveWalkRoot(
-        bottleDir,
-        exePath,
-        resolveBridgeGameInstallRoot(steamGame, exePath, name)
-      )
-      const unreal = await findUnrealLayout(bottleDir, dirname(exePath))
-      const dlls = await findRuntimeLoadedSteamApiDlls(
-        root,
-        unreal?.steamworksDir ? [unreal.steamworksDir] : [],
-        { isShimBytes: isGameLibShimBytes }
-      )
-      return dlls.length
-    }
+    // 90.2-16 (ruling 6): the bridge-only probes live with computeBridge.
+    ...buildDirectLaunchBridgeProbes(steamGame)
   }
 }
 

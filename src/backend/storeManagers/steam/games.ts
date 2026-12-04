@@ -21,8 +21,6 @@ import type { ManagerDeps } from 'backend/services/types'
 import { depotSignalCaptured } from './metadataCapture'
 import { fetchMetadataIfNeeded } from './gameMetadata'
 import { cancelDelegatedInstall } from './library/installPolling'
-import { stopPerGameBridgeBottle } from './bridgeBottleLifecycle'
-import { syncBridgeRunning } from './gameSessionState'
 import * as bridgeBottle from './bridgeBottle'
 // Phase 60: Steam overlay in bridged games (macOS).
 import {
@@ -37,6 +35,7 @@ import { install } from './installRouteShell'
 import { ensureBuiltInEngineForInstall } from './gameInstallBridge'
 import { launch } from './gameLaunch'
 import { sendLaunchDone } from './bridge/bridgeLaunchNotices'
+import { stopBridgeSession } from './bridge/bridgeStopProbe'
 import { getSteamDirectLaunchVerdict } from './directLaunch/directLaunchProbes'
 import { launchWithoutSteam } from './directLaunch/launchWithoutSteam'
 import {
@@ -631,55 +630,9 @@ export default class SteamGame implements Game {
       return
     }
 
-    // quick 261024-urq: bridge route. GameLib spawned the Wine command itself,
-    // so (unlike bottled Steam) it can and must end it. Kill only the game's
-    // OWN per-game bottle: the recorded bottle must equal
-    // bridgeBottleNameFor(appId) (T-urq-02).
-    const bridgeRecord =
-      this.deps.steamSession.gameSession.bridgeLaunchBottles.get(this.appId)
-    if (bridgeRecord) {
-      this.deps.steamSession.gameSession.bridgeLaunchBottles.delete(this.appId)
-      syncBridgeRunning(this.deps, this.appId)
-      if (
-        bridgeRecord.bottle === bridgeBottle.bridgeBottleNameFor(this.appId)
-      ) {
-        logInfo(
-          `SteamGame.stop: stopping bridge-launched appId ${this.appId} — wineserver -k in its per-game bottle ${bridgeRecord.bottle}`,
-          LogPrefix.Steam
-        )
-        const result = await stopPerGameBridgeBottle(this.deps, this.appId)
-        if (result.status !== 'stopped') {
-          logWarning(
-            `SteamGame.stop: per-game bridge bottle stop for appId ${this.appId} returned ${result.status}${'error' in result ? ` (${result.error})` : ''}`,
-            LogPrefix.Steam
-          )
-        }
-      } else {
-        logWarning(
-          `SteamGame.stop: appId ${this.appId} runs in the shared bridge bottle ${bridgeRecord.bottle}; refusing the bottle-wide wineserver -k (it would kill other games) — the game process is not killed`,
-          LogPrefix.Steam
-        )
-      }
-      this.deps.bridgeHelpers.stop(this.appId)
-      this.deps.steamLaunchRuntime.monitors.stopBottleProcessMonitor(this.appId)
-      return
-    }
-
-    // quick/261024-gvu: a pending bottle/bridge monitor holds `launching`
-    // with no deadline (LD-4); ending it is the user's escape hatch. This does
-    // NOT kill the game process (Steam/Wine still owns it) — it only ends
-    // GameLib's wait/tracking and emits the terminal `done`.
-    const { getBottleProcessMonitorPhase, stopBottleProcessMonitor } =
-      this.deps.steamLaunchRuntime.monitors
-    const livePhase = getBottleProcessMonitorPhase(this.appId)
-    if (livePhase) {
-      logInfo(
-        `SteamGame.stop: ending ${livePhase} launch monitor for appId ${this.appId} (the game process itself is not killed)`,
-        LogPrefix.Steam
-      )
-      stopBottleProcessMonitor(this.appId)
-      return
-    }
+    // 90.2-16 (D-04): the bridge half (a bridge-launched game's bottle, helper and monitor, then a pending bottle or
+    // bridge launch monitor) lives in bridge/bridgeStopProbe.ts.
+    if (await stopBridgeSession(this)) return
 
     // quick 261111-9mj: cancel the launch watch first so exactly one `done`
     // reaches the frontend whatever the stop outcome.

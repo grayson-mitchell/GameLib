@@ -16,6 +16,10 @@ import type {
   SteamDirectLaunchView,
   SteamDirectLaunchWarning
 } from 'common/types/steam'
+import {
+  computeBridge,
+  type DirectLaunchBridgeProbes
+} from '../bridge/directLaunchBridge'
 
 /** The ProcessRunner track label a Mac-native direct launch is spawned and stopped with. */
 export const STEAM_DIRECT_TRACK_RUNNER = 'steam-direct'
@@ -48,19 +52,14 @@ export interface LaunchEntry {
   workingdir?: string
 }
 
-export interface DirectLaunchProbes {
-  knownFixCeg(): boolean
+// 90.2-16 (ruling 6): the bridge probes (and the shared knownFixCeg and readLaunchEntry the bridge arm also reads) are
+// declared with computeBridge in bridge/directLaunchBridge.ts.
+export interface DirectLaunchProbes extends DirectLaunchBridgeProbes {
   // mac-native
-  readLaunchEntry(os: 'macos' | 'windows'): Promise<LaunchEntry | undefined>
   locateMacBinary(installPath: string, executable?: string): string | null
   macSteamApiFiles(installPath: string): Promise<string[]>
   macLinks(binaryPath: string): Promise<'links' | 'clean' | 'unreadable'>
   macRunnable(binaryPath: string): Promise<'yes' | 'no' | 'unreadable'>
-  // bridge
-  resolveBridgeExe(): Promise<string | undefined>
-  peDrm(exePath: string): Promise<'steamstub' | 'ceg' | 'none' | undefined>
-  peImports(exePath: string): Promise<'none' | 'steam-api' | 'error'>
-  peSteamApiDlls(exePath: string): Promise<number>
 }
 
 interface VerdictStore {
@@ -154,30 +153,6 @@ async function computeMacNative(
     warning,
     launch: { binaryPath, args, ...workingDir }
   }
-}
-
-async function computeBridge(
-  probes: DirectLaunchProbes
-): Promise<DirectLaunchVerdict> {
-  if (probes.knownFixCeg()) return no('steam-drm')
-  const entry = await probes.readLaunchEntry('windows')
-  const launch = { args: splitLaunchArguments(entry?.arguments ?? '') }
-  const yes = (warning: SteamDirectLaunchWarning): DirectLaunchVerdict => ({
-    applies: true,
-    kind: 'bridge',
-    warning,
-    launch
-  })
-  const exe = await probes.resolveBridgeExe()
-  if (!exe) return yes('unknown')
-  const drm = await probes.peDrm(exe)
-  if (drm === undefined) return yes('unknown')
-  if (drm !== 'none') return no('steam-drm')
-  const imports = await probes.peImports(exe)
-  if (imports === 'error') return yes('unknown')
-  if (imports === 'steam-api') return yes('steam-api')
-  if ((await probes.peSteamApiDlls(exe)) > 0) return yes('steam-api')
-  return yes('none')
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
