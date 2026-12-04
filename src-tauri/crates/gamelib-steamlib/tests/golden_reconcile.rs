@@ -670,6 +670,130 @@ async fn an_unreadable_size_is_withheld_and_does_not_stop_the_pass() {
 }
 
 #[tokio::test]
+async fn a_cleared_entry_with_an_incomplete_native_manifest_keeps_its_resume_marker() {
+    // The delta `reconcile-clear-keeps-the-resume-marker` (quick 261204-wqi): the TS diff cleared every entry
+    // it found uninstalled to `install: {}`, which wiped the marker the boot surface had just announced. The
+    // owner keeps `steamResumePending` where a native manifest exists but is not fully installed: the same
+    // native-only evidence the surface sets the marker from. A bottle-only manifest still clears to `{}`, no
+    // manifest clears to `{}`, and an entry already not installed is never touched.
+    use world::{write_world, Acf, World};
+    let installed = |id: &str| {
+        parse_text(&format!(
+            r#"{{"runner":"steam","app_name":"{id}","title":"Test Game {id}","art_cover":"","art_square":"","is_installed":true,"install":{{"install_path":"/nowhere/steamapps/common/G{id}","install_size":"1 MiB","platform":"Mac","version":"100"}},"canRunOffline":false}}"#
+        ))
+    };
+    let fx = Fixture::new(HostPlatform::Mac);
+    let seed = [
+        installed("1000"),
+        installed("2000"),
+        installed("3000"),
+        game("4000"),
+    ];
+    fx.seed(&seed, Some(PINNED_NOW_MS));
+    let timeline = Timeline::new(HostPlatform::Mac);
+    let owner = fx.open_with_host(Handle::current(), timeline.clone());
+    let incomplete = |id: &str| Acf {
+        app_id: id.to_string(),
+        installdir: format!("G{id}"),
+        size_on_disk: "1048576".to_string(),
+        buildid: Some("100".to_string()),
+        state_flags: 1026,
+    };
+    let world = World {
+        native: vec![incomplete("1000"), incomplete("4000")],
+        bottle: Some(vec![incomplete("3000")]),
+        bridge: None,
+        scan_unavailable: false,
+        live_polls: Vec::new(),
+    };
+    let roots = write_world(fx.home.root(), &world);
+    assert!(
+        roots.bottle_steamapps_root.is_some(),
+        "the bottle is provisioned"
+    );
+    let reply = owner
+        .reconcile(ReconcileInput::new(roots, ReconcileMode::Focus))
+        .await;
+    assert!(reply.complete && !reply.skipped);
+
+    let marker = parse_text(r#"{"steamResumePending":true}"#);
+    let empty = parse_text("{}");
+    let held = |id: &str| owner.get(id).expect("the entry");
+    // 1000: a native manifest at 1026 keeps the marker, in memory.
+    assert_eq!(held("1000").get("is_installed"), Some(&Json::Bool(false)));
+    assert_eq!(
+        held("1000").get("install"),
+        Some(&marker),
+        "1000: an incomplete native manifest keeps the marker"
+    );
+    // 2000: no manifest anywhere clears to `{}`.
+    assert_eq!(held("2000").get("is_installed"), Some(&Json::Bool(false)));
+    assert_eq!(
+        held("2000").get("install"),
+        Some(&empty),
+        "2000: no manifest"
+    );
+    // 3000: a bottle-only incomplete manifest is not the marker's evidence.
+    assert_eq!(held("3000").get("is_installed"), Some(&Json::Bool(false)));
+    assert_eq!(
+        held("3000").get("install"),
+        Some(&empty),
+        "3000: a bottle-only incomplete manifest clears to {{}}"
+    );
+    // 4000: already not installed, so untouched whatever its manifest says.
+    assert_eq!(held("4000"), seed[3], "4000: untouched");
+
+    // One push per corrected entry, none for 4000; 1000's push carries the marker.
+    let events = timeline.take();
+    let pushes_of = |id: &str| -> Vec<Value> {
+        events
+            .iter()
+            .filter(|(c, args)| {
+                c == "pushGameToLibrary"
+                    && args
+                        .first()
+                        .and_then(|a| a.get("app_name"))
+                        .and_then(Value::as_str)
+                        == Some(id)
+            })
+            .map(|(_, args)| args[0].clone())
+            .collect()
+    };
+    let pushed = pushes_of("1000");
+    assert_eq!(pushed.len(), 1, "1000: one push");
+    assert_eq!(pushed[0]["is_installed"], Value::Bool(false));
+    assert_eq!(pushed[0]["install"], marker.to_value(), "1000: the push");
+    assert!(pushes_of("4000").is_empty(), "4000: no push");
+
+    // And on disk after the coalescing flush.
+    assert!(owner.flush(Duration::from_secs(10)), "flush");
+    let file = parse_text(&fx.file_text("steam_library").expect("steam_library"));
+    let on_disk = |id: &str| -> Json {
+        jarr(&file, "games")
+            .iter()
+            .find(|g| jstr(g, "app_name") == id)
+            .cloned()
+            .expect("the entry on disk")
+    };
+    assert_eq!(
+        on_disk("1000").get("install"),
+        Some(&marker),
+        "1000: on disk"
+    );
+    assert_eq!(
+        on_disk("2000").get("install"),
+        Some(&empty),
+        "2000: on disk"
+    );
+    assert_eq!(
+        on_disk("3000").get("install"),
+        Some(&empty),
+        "3000: on disk"
+    );
+    assert_eq!(on_disk("4000"), seed[3], "4000: on disk");
+}
+
+#[tokio::test]
 async fn boot_is_the_surface_then_the_diff_the_goldens_compose() {
     // A6, the delta `boot-runs-install-diff`: the TS boot stops after the surface and the first window focus
     // runs the diff; the owner runs both at boot. The expectation is the oracle's init step and then the
