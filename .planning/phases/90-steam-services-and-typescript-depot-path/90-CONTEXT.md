@@ -430,6 +430,161 @@ The Rust launch-plan op returns the update-prompt plan for the native route. The
 
 </plan_time_rulings_90_2>
 
+<execution_amendments_90_2>
+
+## 90.2 execution amendments (dated 2026-12-05)
+
+Recorded at Phase 90.2's close (90.2-27) so the Phase 95 to 101 planners read them here. The locked decisions and the
+plan-time rulings above are not edited; where 90.2 executed something they do not literally say, it is recorded
+below with its reason. The same list is the decisions table in `src-tauri/crates/README.md` section 16. Each
+reschedule names its dated row in `82-STATE-OWNERSHIP.md` (the "2026-12-04 (Phase 90.2 plan-time, D-07)" and
+"2026-12-05 (Phase 90.2 execution, 90.2-19, D-07)" tables), and the schedule tests hold the values.
+
+### The reschedules under D-07's per-last-caller rule (H2, H6, H7)
+
+A row whose callers all died in 90.2 was deleted in 90.2-25; every other row took the phase of its last surviving
+caller, and a row with a dying and a surviving caller took the survivor's phase (probe STM-02-p3c). Where the census
+disagreed with RESEARCH's H7 proposal, the census won:
+
+| Row (schedule test) | 90.2 plan said | Executed | Why | Ownership row |
+| --- | --- | --- | --- | --- |
+| `steamlibReconcile` (`steamLibShimSchedule`) | 98 (H7) | **101** | `installReconcile.ts`'s `refreshInstallState` is `moveNative.ts`'s reconcile collaborator (ruling 7); deleting it at 98 would strand Move | 2026-12-04 table |
+| `launchFlightEnd` (`engineWineShimSchedule`) | 96 (H7) | **97** | the bridge launch branch (96) and the without-Steam bridge arm in `bridge/directLaunchBridge.ts` (97) both end the adopted flight; `launchBridgeRouteInFlight` is one end point for both, so 97 | 2026-12-04 table |
+| `steaminstallValidate`, `parseExecReply` | not named | **101** | `gameMaintenance.ts`'s `repair`, behind the router's `repair` member until Phase 101 (H2) | 2026-12-04 table |
+| `invokeSteamCm` (relocated) | not named | **98** | `gameRequirements.getSteamInstallSize` survives, read by the download queue (93) and a sidecar channel Phase 98 removes | 2026-12-04 table |
+| `steaminstallHelperRequest`, `parseMoveAppOutcome`, `steaminstallLibraryTargets`, `parseLibraryTargets`, `readRunningAppId` (the Move rows) | 90.2 | **101** | ruling 7: `moveNative.ts`, reached through `gameMaintenance.moveInstall` | 2026-12-04 table |
+| `steaminstallUpdatePromptPlan` / `Answer` and their narrowers | 90.2 | **96** | ruling 8: the bridge launch branch keeps the TS dialog (`bridge/bridgeLaunchUpdateGate.ts`) | 2026-12-04 table |
+| `steaminstallPrescreen`, `parsePrescreenReply` | 90.2 | **95** | H7: lifted into `bridge/bridgeInstallPrescreen.ts`; that file was later deleted in 90.2-25 once Rust's `install_route` prescreened for the router, and the rows went with their callers | 2026-12-04 table |
+| `registerSteamMacArchVerdictListener`, `steamlibMacArch` | 90.2 | **96** | H7: the i386 recovery re-enters install through the router, which can route to the bottle | 2026-12-04 table |
+| `steamlibInstallClear` | 90.2 | **98** | ruling 4: the router's non-routed `forceUninstall` calls it | 2026-12-04 table |
+| `startInstallPolling` / `isDelegatedInstallPolling` (split) | 90.2 | 90.2 / **98** | H7: the start died with the route shell (deleted 90.2-25); the polling read is the cross-store dispatcher's (98) | 2026-12-04 table |
+| `steam_direct_launch_verdict` mirror | 90.2 | **97** | ruling 6: the bridge arm reads it | 2026-12-04 table |
+| `steam-oneway-listeners` | 90.2 | 90.2 / **96** | `steamAdoptionState` deleted in 90.2-25 (the Rust cutover); `steamMacArchVerdict` lives to 96 | 2026-12-04 table |
+| `installDepotDownload` (`installFlight.ts`) | 95 | **96** | 90.2-19 moved the bottled depot install into `bottleInstallRoute.ts` (96), which outlives the bridge install (95) | 2026-12-05 table |
+| `steamlaunchRoute` (`steamLaunchShimSchedule`, `wiredIn`) | wiredIn 90.2-25 | wiredIn **95** | 90.2-25: its planned first caller `installFormIpc.ts` was deleted and its reads went native in 90.2-22. A `wiredIn` date, not a deletion cell, so it has no ownership row | none (schedule test only) |
+
+H2 (more routed ops than D-04 names): each bridge or bottle branch the router calls is a `ROUTER_BRANCHES` row whose
+`deletedBy` must equal its schedule row: `getBottleGameSettings` 96, `launchBridgeRouteInFlight` 97,
+`bridgeDirectLaunchVerdict` 97, `stopBridgeSession` 96, `updateBridgeAnswer` 95, `installBottleOrBridge` 96. Repair
+and Move are not bridge branches: the router calls `gameMaintenance.ts` (101). H6 (bridge state in "non-bridge"
+files): 90.2-16 lifted it unchanged into `bridge/bridgeLaunchNotices.ts`, `bridge/bridgeLaunchRoute.ts`,
+`bridge/drm/drmModeLaunch.ts`, `bridge/directLaunchBridge.ts`, `bridge/bridgeStopProbe.ts`, and git-moved
+`bridge/bridgeLaunchUpdateGate.ts` and `bridge/overlay/launchOverlay.ts`, each scheduled with its bridge phase.
+
+### Ruling 8's parity note
+
+The native route never prompted for an update before launch: `launch--native-update-pending-no-prompt` seeds a stale
+update with the plan channel scripted to ask, and the recording holds neither the plan call nor a dialog. The Rust
+Play op therefore answers no update prompt for the native route (`play.rs`, D-18: nothing added). The bridge keeps
+the TS dialog in `bridge/bridgeLaunchUpdateGate.ts` (96) with the prompt plan and answer shims (96).
+
+### The TS sync mirror reads and their Rust parity test (Pitfall 6)
+
+Sync `isNative`-style members did not become async: `router/memberReads.ts` serves `isNativeFromMirror` and
+`isBottleEligibleFromMirror` (97) and `findSteamGameInfo`, `steamExtraInfo`, `isSteamGameAvailable` (98) from the
+mirrors with the same rule as Rust's single `route::is_native` copy. `memberReads.test.ts` replays every recorded
+`route` case with an `is-native` or `bottle-eligible` step (nine) against the mirror read, and the answers match.
+
+### The stop split at the bridge point
+
+Stop is Rust, TS, Rust: `steamlaunch_stop`'s before-bridge phase (the delegated-install cancel, the native install in
+flight, the tracked run), then the TS `stopBridgeSession` (96: the bridge record and the live bottle or bridge launch
+monitor; it answers whether it handled the stop), then the after-bridge phase (the process scan, the stamped kill and
+the watch cancel). The router's `stop` is the one member allowed two Rust calls. `cancelDelegatedInstall` was dropped:
+the before-bridge phase sends `steampoll_install_cancel_delegated` itself.
+
+### The update leg's Rust port
+
+`update_route.rs` (90.2-18) recorded the update leg from the TS (`update_route`, 19 cases, floor 10) and ported it:
+the native update and the route are Rust; a bridge answer carries `unattended` and the opt-in DLC ids to the TS
+`updateBridgeGame` (95). The router clears the auto-update attempt marker on a user update and notes an unattended
+attempt before a bridge run; that marker stays TS (`autoUpdateAttempts.ts`, 98).
+
+### Executor deviations, with their reasons
+
+- **Ports frozen, narrow traits and per-boot hosts** (90.2-05, 09, 10, 11, 12, 13, 17). `ports.rs` gained five ports
+  beyond the plan (`PollOps`, `EngineOps`, `AuthTrigger`, `SteamWindow`, `NetworkState`) because the goldens record
+  those channels, then froze; later modules declared narrow traits and take per-boot hosts. 90.2-20 builds all eight
+  once in `ctx::production` and a shell test proves each share.
+- **`gamelib-steamsvc` became a path dependency** (90.2-05) for `steamsvc_note_auth_trigger`, the one services call
+  the launch path makes.
+- **`StoreEnrich` dispatches on its own thread with a timeout** (90.2-05), not through `asyncapi::call_blocking`: the
+  steamcm facade refuses inside a runtime and the store read needs steamcm's crate-private HTTP client.
+- **Helper spawns hide their window** (90.2-05, Rule 2): PowerShell, `taskkill` and `reg` would flash a console on
+  Windows; the detached `open -g` helper is bounded at 30 s and holds a registrant while it runs.
+- **Stamped-kill symmetry on Windows** (90.2-06): the caller sends the polite `taskkill` first and the kill waits the
+  grace before TerminateProcess. `stamped_kill_terminates_on_windows` has never run (CI windows leg, 90.2-28).
+- **`syncBridgeRunning` serialises its set/clear pushes** per session (90.2-07, T-90.2-16), so a launch that fails at
+  once cannot land reversed and refuse Restart Steam for the boot.
+- **The in-flight enrich map is keyed by the appId string** (90.2-09), to keep quirk 14.
+- **The process scan returns stamped pids and joins the win32 folder with `/`** (90.2-11), for the stamped kill and a
+  host-independent replay; a pid with no readable stamp is dropped. 90.2-10 gave the scan an optional bound (`ps`,
+  `lsof` and the CIM listing), because the watch records a 5000 ms `ps` timeout where Stop records 2000 ms.
+- **The direct launch spawns through the funnel's game spawner** (90.2-12), not `ProcSpawn::spawn_game`: the frozen
+  port cannot register the run in the tracked table or report `killedByUs`.
+- **Restart Steam now, the 1026 edge and Open Steam reopen Steam through the opener** (90.2-13); only the macOS
+  `steam://exit` and the Play gate's `steam://rungameid` are `open -g` Helper spawns, as recorded. Registrants cover
+  each adoption op's own work, never the steampoll watch's lifetime.
+- **Census over named phase** (90.2-14): the four moves in the table above that differ from the plan.
+- **`isOffline` moved as `isSteamGameOffline`** (90.2-16), so the schedule's exact `usedBy` check does not match
+  unrelated frontend files.
+- **`LaunchFlights::owned_key`** (90.2-17), one read-only accessor in `gamelib-launch`, so an adopted flight id is
+  checked against its app. A failed adopt settles the flight rejected.
+- **`routeAnswer` is a thunk and the bottled depot install passes no `afterRun`** (90.2-19): the shell's `afterRun`
+  was the adoption tail, which returns at once without a hand-off, and `steaminstall_install` never answers a
+  hand-off for a `pollerSource` install.
+- **Ops run on a per-sidecar-session Shutdown** (90.2-20, T-90.2-45), so EOF cancels in-flight ops without
+  cancelling the app; `steamlaunch_play` and the one-shot are unbounded and `route` / `direct_launch_verdict` take
+  the long ceiling; `flightId` is a 32-hex string.
+- **The steampoll adoption event cut over in 90.2-25, not 90.2-20**, together with retiring the TS listener (doing
+  either alone would answer every adoption twice or never).
+- **Floors lowered by deletions, never raised by additions** (90.2-22, 25): `ipcSchemaCoverage` 140 -> 125,
+  `flowRegistrationCensus` 151 -> 140, and the port-complete and store-census floors 90.2-25 lists.
+- **The router's monitor check lives in the bridge helper** (90.2-24), before every handed route, because Rust's
+  `NoLiveBottleMonitors` never sees the sidecar's monitors.
+- **`adoption::boot_migrate` runs in Rust boot** (90.2-25, Rule 2): deleting `adoptionWatch.ts` removed the TS
+  `steam-adoption-resume` step.
+- **Coverage moved, not lost** (90.2-25): `games.test.ts` (about 17.5k lines), `updateDispatch.test.ts` and
+  `macArchKnownFixRouting.test.ts` went with their sources; what they drove is held by the `gamelib-steamlaunch` and
+  `gamelib-steaminstall` goldens.
+- **Four steamlib channels and the steamsvc ensure-ready shim retired** (90.2-26), the 90.1 deferred sweep; the
+  crate ops stay for their in-process callers. `getClient` stays 97.
+- **`launch_flight_begin` / `launch_flight_wait` not retired** (90.2-27): their last TS caller died in 90.2-25, but
+  an IPC contract change in the close-out plan would land untested code right before 90.2-28's signed build. Filed as
+  `todos/pending/2026-12-05-retire-the-launch-flight-begin-and-wait-rustinvoke-channels.md` (a quick task after 90.2,
+  or with `launch_flight_end` in 97).
+- **The close-out gate's two fixes** (90.2-27, Rule 1): `RUSTDOCFLAGS='-D warnings' cargo doc -p
+  gamelib-steamlaunch` failed on two links (`enrich.rs`, `watch.rs`), fixed in `db2565916`. The full gate then ran at
+  `db2565916`. The shell's `logout_steam_starts_the_sign_out_and_clears_the_stored_account` failed once under load:
+  sign-out deletes `isLoggedIn` before `userData`, and the test waited on the first key only. That race dates from
+  Phase 90. `42dbb937a` makes the test wait on both keys. `gamelib-depot`'s `delta_cancel_before_commit_keeps_old`
+  timed out under the same load and passes alone; 90.2 never touched that crate, so it is filed as a todo, not fixed.
+
+### D-18: what the port kept and where it diverged
+
+The 54 quirks the golden SUMMARYs listed (90.2-01: 11, 90.2-02: 11, 90.2-03: 13, 90.2-04: 19) are kept and filed,
+one todo each, in `todos/pending/2026-12-05-steam-*.md`; none was fixed in this phase. 90.2-10 found one more TS
+observation (the win32 Searching phase's failed-scan count was reset by the success that ends Searching, so it was
+dead); the Rust does not count there and the behaviour is the same, so there is nothing to file. The divergences the
+port made, none of them in a golden unless noted:
+
+- An appId in a launch URL must parse as a u32 (90.2-17, T-90.2-38); an all-digit id past u32 answers false.
+- Opt-in DLC ids are ASCII digits fitting a u32, deduplicated in order (90.2-18); a digit id past u32 is dropped and a
+  non-list setting answers the generic error, where the TS kept and threw. Filed as a todo to record both.
+- The direct-launch cache answers only the verdict's own members, and a non-numeric appId skips the PICS read
+  (90.2-12; the TS would have asked for `NaN`).
+- `getSteamDeleteRoute` reads the install root through Rust `resolve_install_root` and the library entry from the
+  owner (90.2-22); the decision order and the replies are unchanged.
+- `steaminstall_cancel` also cancels the app's tracked bridge depot ops, which the TS in-flight check did not look
+  at, and a shutdown during the stop grace skips the force step (the game is the user's) (90.2-11).
+- A rejected Play reaches the renderer as `{ status: 'error' }`, like every other runner's failed launch, not as a
+  rejected invoke (90.2-24).
+- The TS bottle-readiness check's self-heal of the stored provisioned flag is not ported; that flag stays with the
+  bottle TS (90.2-15).
+- Restart-on-Play fails closed on the `bridge_running` read: an owner error refuses too (90.2-13, ruling 5).
+
+</execution_amendments_90_2>
+
 ---
 
 *Phase: 90-steam-services-and-typescript-depot-path*
