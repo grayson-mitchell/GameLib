@@ -20,6 +20,17 @@
 //! holds each delta set equal to the cases whose recorded name sanitizes to nothing. The downstream slices
 //! (`text`, `windows`, `remove`) carry their own `stem-deltas.json`, replayed in their own tests.
 //!
+//! `golden/exists/proof-deltas.json` (quick 261204-oyh) records the answers the creation proofs change. The
+//! ops now count a shortcut only when the proof removal uses attributes it to GameLib, and the oracle seeded
+//! bare items GameLib did not write (an empty file, a bundle with no `run.sh`, a link to the menu path), so 45
+//! of its 47 `true` answers become `false`; only a macOS Desktop link to the bundle path is proven by its
+//! target alone. Arm 1 (`exists_replays_every_shortcuts_exist_golden`) is unchanged: it still replays all 58 TS
+//! answers through `shortcuts_exist_at` with the bare presence test, pinning path selection and title gating.
+//! Arm 2 replays every case, seeded the same way, through the production `shortcuts_proven_at` against the
+//! delta's answer. Arm 3 writes each delta case's menu item as GameLib writes it and answers `true`, which shows
+//! the delta is about ownership, not path selection. A gate holds the delta set to a rule over the goldens' own
+//! inputs: every recorded `true` except a macOS Desktop symlink.
+//!
 //! Every case builds a fresh `FakeHome`, so nothing reads or writes the operator's real profile.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +39,9 @@ use std::path::{Path, PathBuf};
 
 use gamelib_core::process::SpecOutput;
 use gamelib_shortcuts::ctx::{Platform, ShortcutPaths};
-use gamelib_shortcuts::exists::{shortcut_path_present, shortcuts_exist_at};
+use gamelib_shortcuts::exists::{shortcut_path_present, shortcuts_exist_at, shortcuts_proven_at};
+use gamelib_shortcuts::linux::write_desktop_file;
+use gamelib_shortcuts::mac::write_mac_app;
 use gamelib_shortcuts::paths::shortcut_files;
 use gamelib_shortcuts::registry::{
     read_windows_shell_folder, windows_desktop_dir, WindowsShellFolder,
@@ -136,6 +149,7 @@ fn load(slice: &str) -> Cases {
             || name == "MANIFEST.json"
             || name == "deltas.json"
             || name == "stem-deltas.json"
+            || name == "proof-deltas.json"
         {
             continue;
         }
@@ -637,6 +651,223 @@ fn the_exists_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing() {
             recorded["sanitized"], "",
             "{id}: the paths case is stem-less"
         );
+    }
+}
+
+const PROOF_DELTA_REASON: &str = "quick 261204-oyh:";
+
+/// The proof deltas recorded beside the exists slice (`golden/exists/proof-deltas.json`, quick 261204-oyh):
+/// case id to its reason and the answer the Rust gives on purpose.
+fn proof_deltas() -> BTreeMap<String, Value> {
+    let text = fs::read_to_string(golden_dir("exists").join("proof-deltas.json"))
+        .unwrap_or_else(|e| panic!("exists/proof-deltas.json: {e}"));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("exists/proof-deltas.json is not an object of cases: {e}"))
+}
+
+/// Writes `menu_file` the way GameLib writes it: the Linux `.desktop` writer, the macOS bundle writer, or on
+/// Windows the UTF-16LE launch URL behind a `.lnk` header (the `.lnk` writer needs PowerShell).
+fn write_gamelib_menu(
+    profile: &Profile,
+    platform: Platform,
+    title: &str,
+    app_name: &str,
+    menu_file: &Path,
+) {
+    match platform {
+        Platform::Linux => {
+            fs::create_dir_all(menu_file.parent().expect("a menu parent")).expect("menu dir");
+            write_desktop_file(menu_file, title, app_name, "legendary", None, None)
+                .expect("GameLib's .desktop file");
+        }
+        Platform::Mac => {
+            let written = write_mac_app(
+                &profile.paths,
+                title,
+                app_name,
+                "legendary",
+                &profile.paths.shell_exe,
+                None,
+            )
+            .expect("GameLib's bundle");
+            assert_eq!(written.bundle, menu_file, "the bundle is the menu path");
+        }
+        Platform::Windows => {
+            fs::create_dir_all(menu_file.parent().expect("a menu parent")).expect("menu dir");
+            let mut bytes = vec![0x4C, 0, 0, 0];
+            bytes.extend(
+                format!("GAMELIB-LNK \"gamelib://launch?appName={app_name}&runner=legendary\"")
+                    .encode_utf16()
+                    .flat_map(u16::to_le_bytes),
+            );
+            fs::write(menu_file, bytes).expect("GameLib's .lnk");
+        }
+    }
+}
+
+/// Arms 2 and 3 of the exists replay (quick 261204-oyh). Arm 2: every case, seeded exactly as arm 1 seeds
+/// it, through the production `shortcuts_proven_at` with no spy (a spy cannot stand in for a GameLib item, and
+/// the synthetic registry Desktop has nothing on disk) answers the delta's `exists` for a delta case and the
+/// TS's answer otherwise. Arm 3: every delta case with a menu item, re-seeded with its Desktop item as
+/// recorded and its menu item written as GameLib writes it, answers `true`.
+#[tokio::test]
+async fn exists_replays_the_proof_deltas_through_the_production_function() {
+    let slice = load("exists");
+    slice.assert_floor("exists");
+    let stem = recorded_deltas("exists");
+    let proof = proof_deltas();
+    let mut failures = Vec::new();
+    let (mut proven_replayed, mut owned_replayed, mut owned_wanted) = (0usize, 0usize, 0usize);
+    for (id, case) in &slice.cases {
+        let app_name = stem
+            .get(id)
+            .map_or(REPLAY_APP_NAME, |d| d["appName"].as_str().expect("appName"));
+        let platform = platform_of(case["platform"].as_str().expect("platform"));
+        let registry = case["windowsRegistry"].as_bool().unwrap_or(false);
+        let title = case["input"]["title"].as_str();
+        let desktop = case["input"]["desktop"].as_str().expect("desktop state");
+        let menu = case["input"]["menu"].as_str().expect("menu state");
+        let want = proof.get(id).map_or_else(
+            || case["exists"].as_bool().expect("exists"),
+            |delta| delta["exists"].as_bool().expect("a delta's exists"),
+        );
+        let windows_desktop = if platform == Platform::Windows {
+            windows_desktop_dir(&reg_runner(registry), &[]).await
+        } else {
+            None
+        };
+        let answer = |profile: &Profile| {
+            shortcuts_proven_at(
+                platform,
+                &profile.paths,
+                title,
+                app_name,
+                windows_desktop.as_deref(),
+            )
+        };
+
+        // Arm 2.
+        let profile = Profile::new();
+        let mut seeded = true;
+        if let Some(title) = title.filter(|t| !t.is_empty()) {
+            let (desktop_file, menu_file) = shortcut_files(
+                platform,
+                &profile.paths,
+                title,
+                app_name,
+                windows_desktop.as_deref(),
+            );
+            let menu_file = menu_file.expect("every platform has a menu path");
+            let case = ExistsCase {
+                platform,
+                registry,
+                title,
+                desktop,
+                menu,
+            };
+            seeded = seed(&profile, &case, desktop_file.as_deref(), &menu_file);
+        }
+        if seeded {
+            proven_replayed += 1;
+            let got = answer(&profile);
+            if got != want {
+                failures.push(format!("{id}: proven {got} want {want}"));
+            }
+        }
+
+        // Arm 3.
+        if !(proof.contains_key(id) && menu == "present") {
+            continue;
+        }
+        owned_wanted += 1;
+        let title = title
+            .filter(|t| !t.is_empty())
+            .expect("a delta case has a title");
+        let profile = Profile::new();
+        let (desktop_file, menu_file) = shortcut_files(
+            platform,
+            &profile.paths,
+            title,
+            app_name,
+            windows_desktop.as_deref(),
+        );
+        let menu_file = menu_file.expect("every platform has a menu path");
+        write_gamelib_menu(&profile, platform, title, app_name, &menu_file);
+        let case = ExistsCase {
+            platform,
+            registry,
+            title,
+            desktop,
+            menu: "none",
+        };
+        if !seed(&profile, &case, desktop_file.as_deref(), &menu_file) {
+            continue;
+        }
+        owned_replayed += 1;
+        if !answer(&profile) {
+            failures.push(format!("{id}: GameLib's own menu item answered false"));
+        }
+    }
+    eprintln!(
+        "exists proof replay: arm 2 replayed {proven_replayed} of {} cases; arm 3 replayed {owned_replayed} of {owned_wanted} delta cases with a menu item",
+        slice.cases.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "exists proof mismatches:\n{}",
+        failures.join("\n")
+    );
+    assert!(
+        proven_replayed * 10 >= slice.cases.len() * 8,
+        "only {proven_replayed} of {} exists cases replayed through the proofs",
+        slice.cases.len()
+    );
+    // Every delta case with a menu item is a GameLib write the host can make; only a Desktop symlink it
+    // cannot make (a reported local skip, a panic on CI) leaves one out.
+    assert!(
+        owned_wanted > 0 && owned_replayed > 0,
+        "no delta case with a menu item replayed ({owned_replayed} of {owned_wanted})"
+    );
+    let skippable = slice
+        .cases
+        .iter()
+        .filter(|(id, case)| {
+            proof.contains_key(*id)
+                && case["input"]["menu"] == "present"
+                && case["input"]["desktop"] == "symlink"
+        })
+        .count();
+    assert!(
+        owned_replayed + skippable >= owned_wanted,
+        "arm 3 replayed {owned_replayed} of {owned_wanted}; only {skippable} could be a link skip"
+    );
+}
+
+/// The proof deltas are exactly the cases whose recorded answer is `true`, except a macOS Desktop symlink (it
+/// targets the bundle path, which the proof attributes to GameLib). The rule reads the goldens' own inputs,
+/// never the code under test. Each entry answers `false` for one reason.
+#[test]
+fn the_exists_proof_deltas_are_exactly_the_true_cases_but_a_macos_desktop_link() {
+    let slice = load("exists");
+    let proof = proof_deltas();
+    let want: BTreeSet<&String> = slice
+        .cases
+        .iter()
+        .filter(|(_, case)| {
+            case["exists"] == true
+                && !(case["platform"] == "darwin" && case["input"]["desktop"] == "symlink")
+        })
+        .map(|(id, _)| id)
+        .collect();
+    assert!(!want.is_empty(), "no recorded exists case answers true");
+    assert_eq!(proof.keys().collect::<BTreeSet<_>>(), want);
+    for (id, delta) in &proof {
+        let reason = delta["reason"].as_str().unwrap_or_default();
+        assert!(
+            reason.starts_with(PROOF_DELTA_REASON),
+            "{id}: reason {reason:?}"
+        );
+        assert_eq!(delta["exists"], false, "{id}: exists");
     }
 }
 
