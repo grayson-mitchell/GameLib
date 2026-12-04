@@ -17,11 +17,13 @@ import setup, {
   announceSetupElevation,
   announceUninstallElevation,
   askSetupElevationRetry,
+  flushElevatedSetupSteps,
   SETUP_PERMISSION_NOTICE_LEAD_MS,
   waitForPermissionNotice,
   type SetupDeps
 } from '../setup'
 import { createFakeClock } from 'backend/testUtils/fakeClock'
+import { createTestAppRuntime } from 'backend/testUtils/testAppRuntime'
 import { withdrawInstallAfterSetupFailure } from '../games'
 import type { GOGManagerDeps } from '../library'
 
@@ -312,5 +314,87 @@ describe('261205-arm waitForPermissionNotice', () => {
   it('261205-arm the lead is bounded', () => {
     expect(SETUP_PERMISSION_NOTICE_LEAD_MS).toBeGreaterThan(0)
     expect(SETUP_PERMISSION_NOTICE_LEAD_MS).toBeLessThanOrEqual(5000)
+  })
+})
+
+describe('261205-cdu flushElevatedSetupSteps', () => {
+  const STEP = { filePath: 'C:\\a.exe', args: ['/x'] }
+
+  /**
+   * One shared order for every observable act: the watchdog pause (`awaiting:true|false`), the
+   * notice, each elevated launch and each question. Exit codes and answers come off their queues.
+   */
+  function build(codes: number[] | Error, answers: number[]) {
+    const order: string[] = []
+    const appRuntime = createTestAppRuntime()
+    appRuntime.events.on(`installAwaitingUser-${ID}`, (awaiting: boolean) => {
+      order.push(`awaiting:${awaiting}`)
+    })
+    const clock = createFakeClock()
+    const deps = {
+      appRuntime,
+      clock,
+      notifications: {
+        show: () => {
+          order.push('notice')
+        }
+      },
+      spawnAsync: () => {
+        order.push('spawn')
+        if (codes instanceof Error) return Promise.reject(codes)
+        return Promise.resolve({
+          code: codes.shift() ?? 0,
+          stdout: '',
+          stderr: ''
+        })
+      },
+      dialogs: {
+        showMessageBox: () => {
+          order.push('ask')
+          return Promise.resolve({ response: answers.shift() ?? 1 })
+        }
+      }
+    } as unknown as Parameters<typeof flushElevatedSetupSteps>[0]
+    return { deps, order, clock }
+  }
+
+  /** Starts the flush, then gives the notice its lead once it has gone out. */
+  function flush({ deps, order, clock }: ReturnType<typeof build>) {
+    const flushing = flushElevatedSetupSteps(deps, ID, 'Some Game', [STEP])
+    expect(order).toContain('notice')
+    clock.advance(SETUP_PERMISSION_NOTICE_LEAD_MS)
+    return flushing
+  }
+
+  it('261205-cdu pauses the stall watchdog from before the notice until after the last answer', async () => {
+    const built = build([1, 0], [0])
+
+    await expect(flush(built)).resolves.toBe(0)
+
+    expect(built.order).toEqual([
+      'awaiting:true',
+      'notice',
+      'spawn',
+      'ask',
+      'spawn',
+      'awaiting:false'
+    ])
+  })
+
+  it('261205-cdu ends the pause after a Cancel, resolving the failed launch count', async () => {
+    const built = build([1], [1])
+
+    await expect(flush(built)).resolves.toBe(1)
+
+    expect(built.order.slice(-2)).toEqual(['ask', 'awaiting:false'])
+  })
+
+  it('261205-cdu ends the pause when an elevated launch rejects', async () => {
+    const built = build(new Error('spawn failed'), [])
+
+    await expect(flush(built)).rejects.toThrow('spawn failed')
+
+    expect(built.order.slice(0, 1)).toEqual(['awaiting:true'])
+    expect(built.order.slice(-1)).toEqual(['awaiting:false'])
   })
 })
