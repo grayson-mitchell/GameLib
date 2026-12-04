@@ -21,6 +21,9 @@ use gamelib_core::clock::Clock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_depot::JobHost;
 use gamelib_i18n::Catalog;
+use gamelib_steaminstall::bridge_ops::{
+    download_depots_with, verify_installed_depots_with, DownloadDepotsArgs, VerifyArgs,
+};
 use gamelib_steaminstall::cancel_delete::{delete_cancelled_install, CancelDeleteArgs};
 use gamelib_steaminstall::install::{cancel, cancel_all, install, run_info, InstallOpArgs};
 use gamelib_steaminstall::ports::{
@@ -761,4 +764,99 @@ fn a_cancel_delete_reservation_is_refused_while_a_run_holds_the_app() {
     assert!(!cancel(&world.app), "a reservation is not a run to cancel");
     drop(reservation);
     assert!(run_info(&world.app).is_none());
+}
+
+// ---------------------------------------------------------------------------------------------
+// CR-02: the job-root guard (T-73-45 / T-90.1-25) on the in-process job path
+// ---------------------------------------------------------------------------------------------
+
+fn bridge_opts(target: &Path, installdir: &str, update: bool) -> Value {
+    let mut opts = json!({
+        "os": "macos",
+        "targetSteamappsDir": target.to_string_lossy(),
+        "installdir": installdir,
+    });
+    if update {
+        opts["oldGidByDepot"] = json!([["9192", "9000000000000000101"]]);
+    }
+    opts
+}
+
+fn bridge_download(world: &Arc<World>, target: &Path, installdir: &str, update: bool) -> Value {
+    let args: DownloadDepotsArgs = serde_json::from_value(json!({
+        "appId": world.app,
+        "opts": bridge_opts(target, installdir, update),
+    }))
+    .expect("download args");
+    let out = download_depots_with(
+        &world.ctx(),
+        &args,
+        &gamelib_steaminstall::plan::CancelToken::new(),
+        &|| "job-1".to_string(),
+    );
+    serde_json::to_value(&out).expect("an outcome")
+}
+
+#[test]
+fn a_bridge_download_into_the_library_runs_its_job() {
+    // The positive control: the refusals below are the guard, not a world that cannot reach a job.
+    let _serial = serial();
+    let world = World::new(9191, JobCancel::Honour);
+    let steamapps = world.steam_root().join("steamapps");
+    let out = bridge_download(&world, &steamapps, "Test Game", false);
+    assert_eq!(world.count("depot_job_run"), 1, "{out} {:?}", world.log());
+    assert!(world.leases_released());
+}
+
+#[test]
+fn a_bridge_update_whose_installdir_climbs_out_of_common_is_refused_before_any_lease() {
+    let _serial = serial();
+    let world = World::new(9191, JobCancel::Honour);
+    let steamapps = world.steam_root().join("steamapps");
+    for installdir in ["../..", "../../../..", "..", "a/../../b", "", "   "] {
+        let out = bridge_download(&world, &steamapps, installdir, true);
+        assert_eq!(out["status"], json!("error"), "{installdir:?}: {out}");
+    }
+    assert_eq!(world.count("depot_job_run"), 0, "{:?}", world.log());
+    assert!(
+        !world.log().iter().any(|l| l.starts_with("acquire ")),
+        "no lease for a refused installdir: {:?}",
+        world.log()
+    );
+}
+
+#[test]
+fn a_bridge_download_whose_target_is_outside_any_steamapps_starts_no_job() {
+    let _serial = serial();
+    let world = World::new(9191, JobCancel::Honour);
+    let outside = world.root().join("Elsewhere");
+    let out = bridge_download(&world, &outside, "Test Game", false);
+    assert_eq!(out["status"], json!("error"), "{out}");
+    assert_eq!(world.count("depot_job_run"), 0, "{:?}", world.log());
+    assert!(world.leases_released());
+}
+
+#[test]
+fn a_bridge_verify_whose_target_is_outside_any_steamapps_starts_no_job() {
+    let _serial = serial();
+    let world = World::new(9191, JobCancel::Honour);
+    let outside = world.root().join("Elsewhere");
+    let args: VerifyArgs = serde_json::from_value(json!({
+        "appId": world.app,
+        "opts": bridge_opts(&outside, "Test Game", false),
+        "installed": { "buildid": "9001", "depots": [
+            { "depotId": world.depot, "manifest": "9000000000000000101" }
+        ]},
+    }))
+    .expect("verify args");
+    let out = verify_installed_depots_with(
+        &world.ctx(),
+        &args,
+        &gamelib_steaminstall::plan::CancelToken::new(),
+        &|| "job-1".to_string(),
+    );
+    let out = serde_json::to_value(&out).expect("an outcome");
+    assert_eq!(out["status"], json!("error"), "{out}");
+    assert_eq!(world.count("depot_job_run"), 0, "{:?}", world.log());
+    assert!(world.leases_released());
 }

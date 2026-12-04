@@ -28,8 +28,8 @@ use crate::errors::{
     classify_depot_error, format_download_failure_summary, rust_failures_to_depot_failures,
     rust_outcome_to_depot_outcome, select_primary_depot_failure, DepotOutcome, DepotStatus, Thrown,
 };
-use crate::host::{CodeScope, InProcessJobHost};
-use crate::location::{normalize_lexical, read_acf_installed_depots};
+use crate::host::{guard_install_root, CodeScope, InProcessJobHost};
+use crate::location::{normalize_lexical, read_acf_installed_depots, sanitize_installdir};
 use crate::plan::{
     assert_numeric_app_id, build_depot_refs, check_aborted, fetch_depot_key,
     get_content_server_hosts, refused_error, CancelToken, ContentServerHosts, DepotRefEntry,
@@ -290,6 +290,11 @@ fn cancelled_outcome(job_id: &str) -> Value {
 /// event reaches the sink after the outcome. A cancel that lands after the second check below and
 /// before the depot registry holds the job is not delivered (the registry has no pre-cancel); the op
 /// that owns the token checks it again after the run.
+///
+/// T-73-45 / T-90.1-25 (CR-02): every job's `installRoot` passes [`guard_install_root`] first, as the
+/// shell's `rpc_depot_job_run` did before 90.1-27. This is the one place every in-process job runs
+/// (install, update, verify, select-files, resume, redist), so a root the sidecar steered outside a
+/// `steamapps` tree, or one with a `.`/`..` segment, is refused before the job starts.
 pub fn run_depot_job(
     ctx: &InstallCtx,
     op: &str,
@@ -298,6 +303,18 @@ pub fn run_depot_job(
     cancel: &CancelToken,
 ) -> Result<Value, String> {
     let job_id = job.job_id().to_string();
+    let guarded = match job.as_value().get("installRoot").and_then(Value::as_str) {
+        Some(root) => guard_install_root(root),
+        None => Err("depot_job_run:bad-args".to_string()),
+    };
+    if let Err(e) = guarded {
+        host.finish();
+        log::warn!(
+            "depot job refused for appId {}: its install root failed the traversal guard",
+            job.app_id()
+        );
+        return Err(format!("{e} (traversal guard)"));
+    }
     let jobs = ctx.jobs.clone();
     let id = job_id.clone();
     let listener = cancel.on_cancel(move || {
@@ -513,6 +530,23 @@ pub fn download_steam_depots(
     let out = (|| -> Result<DepotOutcome, Thrown> {
         let plan_err = |e: PlanError| e.to_thrown();
         assert_numeric_app_id(app_id).map_err(plan_err)?;
+        // CR-02: the bridge sends its installdir straight from the sidecar; it must be one plain
+        // directory name under `common/` before any lease, ACF or job is built from it. A blank one is
+        // refused too: the sanitizer's fallback would put the job somewhere the caller did not name.
+        let steamapps = &opts.plan.target_steamapps_dir;
+        match sanitize_installdir(Some(&opts.plan.installdir), app_id, steamapps) {
+            Ok(clean) if clean == opts.plan.installdir => {}
+            Ok(_) => {
+                log::warn!("downloadSteamDepots: rejected a blank installdir for appId {app_id}");
+                return Err(Thrown::error(format!(
+                    "downloadSteamDepots: rejected a blank installdir for appId {app_id} (traversal guard: the job root would be common/ itself)"
+                )));
+            }
+            Err(e) => {
+                log::warn!("downloadSteamDepots: rejected an unsafe installdir for appId {app_id}");
+                return Err(Thrown::error(e.message));
+            }
+        }
         check_aborted(cancel).map_err(plan_err)?;
         let reason = opts.session_reason.as_deref().unwrap_or("user-install");
         let acquired = ctx.cm.acquire(reason, Some(app_id));
@@ -533,7 +567,6 @@ pub fn download_steam_depots(
         // A failure anywhere in the CM half ends here with no job started, so no ACF is written.
         let refs = build_depot_refs(ctx, &lease, app_id, &opts.plan, cancel).map_err(plan_err)?;
         skipped = Some(refs.skipped_depots.clone());
-        let steamapps = &opts.plan.target_steamapps_dir;
         let base_finalize = FinalizeSpec {
             steamapps_dir: steamapps.to_string_lossy().into_owned(),
             installdir: opts.plan.installdir.clone(),
