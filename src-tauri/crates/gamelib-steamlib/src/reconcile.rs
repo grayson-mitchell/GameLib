@@ -752,7 +752,9 @@ impl Owner {
     /// and their order alone. A survivor's size is read as `size_on_disk_bytes` reads it, so a value that is
     /// not a number is `0 B`, as the install poll's handler path records. A surviving copy sends the
     /// copy-survives notice whether or not the owner holds an entry, and with no entry and no survivor only
-    /// the status goes out. All three are quick 261203-qap, fixing the quirks Phase 89 copied (D-20).
+    /// the status goes out. All three are quick 261203-qap, fixing the quirks Phase 89 copied (D-20). After
+    /// the clear, the entry is pushed, either by the uninstall's own edit or, when the survivor probe defers,
+    /// as held (quick 261204-nnf).
     pub fn uninstall_observe_with(
         &self,
         fs: &dyn ReconcileFs,
@@ -788,9 +790,8 @@ impl Owner {
         roots: &PollRoots,
         bridge_authoritative: bool,
     ) -> OpReply {
-        if matches!(source, AcfSource::Bottle | AcfSource::Bridge) {
-            self.clear_forced_windows(app_id);
-        }
+        let cleared = matches!(source, AcfSource::Bottle | AcfSource::Bridge)
+            && self.clear_forced_windows(app_id);
         let existing = self.get(app_id);
 
         // Every other root, in the fixed order, before declaring the title uninstalled. A
@@ -806,6 +807,11 @@ impl Owner {
                         "uninstall observation could not read the {} root for app {app_id}; deferring",
                         source_name(poll_source(candidate))
                     ));
+                    // The uninstall edit that would push the entry is deferred to a later tick, so the clear's
+                    // push goes out here; every other arm's edit pushes the entry itself (quick 261204-nnf).
+                    if cleared {
+                        self.push_held(app_id);
+                    }
                     return self.unchanged(app_id);
                 }
                 AcfState::Installed {
