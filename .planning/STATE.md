@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
 Plan: 20 of 20
 Status: Ready to execute
-Last activity: 2026-12-04 - Completed quick task 261204-vo6: Record the GOG setup elevation live check and file its follow-up todos
+Last activity: 2026-12-04 - Completed quick task 261204-vzf: Steam client setup answers invalid-app-id for a non-numeric appId instead of needs-install
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1690,6 +1690,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261204-qmr | Fix todo .planning/todos/pending/2026-11-27-windows-batch-files-and-embedded-quote-command-lines-differ-between-node-and-rust.md: .bat/.cmd launch targets stay refused on the Windows direct path (user decision; cmd.exe quoting is an injection surface, T-88.2-20), result still spawn EINVAL, now with an ERROR line naming the file in gamelib.log and the launch log; embedded-quote bytes need no change | 2026-12-04 | 2d58df44a | — | [261204-qmr-keep-windows-batch-file-launch-targets-r](./quick/261204-qmr-keep-windows-batch-file-launch-targets-r/) |
 | 261204-qz4 | Fix todos 2026-11-29-steam-install-event-records-an-empty-or-non-numeric-size-as-zero-bytes and 2026-11-29-steam-refresh-install-state-aborts-on-a-non-numeric-size: an empty or non-numeric SizeOnDisk leaves install_size absent (a real 0 still records 0 B) at every Rust reader: install_object (poll, uninstall survivor, Owner::reconcile, dispatch) plus the Refresh inputs and assembler, so one bad manifest no longer fails a Refresh | 2026-12-04 | 8a57c15c7 | — | [261204-qz4-record-an-unreadable-steam-sizeondisk-as](./quick/261204-qz4-record-an-unreadable-steam-sizeondisk-as/) |
 | 261204-vo6 | Record the GOG setup elevation live check (Windows, 2026-12-04): items 1-4 pass, 5 skipped, 6 notice handed off the same second as the UAC prompt (not seen before it), 7 uninstall prompt names Windows PowerShell; closed the live-check todo and filed three todos: the 8-min install stall watchdog failing a GOG install while the setup retry dialog waits (Nile too, from code), a wait before the setup prompt, and an uninstall notice | 2026-12-04 | db173d155 | — | [261204-vo6-record-the-gog-setup-elevation-live-chec](./quick/261204-vo6-record-the-gog-setup-elevation-live-chec/) |
+| 261204-vzf | Fix todo 2026-12-02-steam-client-setup-invalid-app-id-answers-needs-install: a non-numeric appId answers status invalid-app-id (ready false, same error text, no emit, no probe) instead of needs-install; recorded as a golden delta first, then the Rust guard, the steamClientSetupRecheck contract, readClientReady and the status-only readers | 2026-12-04 | e27dccce2 | — | [261204-vzf-steam-client-setup-invalid-appid-answers](./quick/261204-vzf-steam-client-setup-invalid-appid-answers/) |
 
 ## Deferred Items
 
