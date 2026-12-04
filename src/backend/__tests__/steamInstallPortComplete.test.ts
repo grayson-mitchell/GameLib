@@ -366,3 +366,86 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
     }
   })
 })
+
+/**
+ * The crate's own source rules (Nyquist, 90.1-13 T1 and 90.1-02 T2), scanned comments stripped over
+ * `gamelib-steaminstall/src` only (its tests may call anything):
+ *
+ * - no `remove_dir_all`: every removal goes through `SafetyOps` (T-90.1-32);
+ * - no `asyncapi::block_on` and no steamcm sync facade: CM futures go through `asyncapi::call_blocking`
+ *   (T-90.1-05). A tokio runtime's own `block_on` on a thread the crate spawned (install.rs's shutdown
+ *   watch) is neither, so the rule names the steamcm paths, not every `block_on(`.
+ */
+const CRATE_FORBIDDEN: readonly Forbidden[] = [
+  { name: 'remove_dir_all', re: /\bremove_dir_all\b/ },
+  { name: 'asyncapi::block_on', re: /\basyncapi::block_on\b/ },
+  {
+    name: 'asyncapi block_on import',
+    re: /\basyncapi::\{[^}]*\bblock_on\b/
+  },
+  { name: 'steamcm sync facade', re: /\bfacade::/ },
+  {
+    name: 'steamcm sync facade import',
+    re: /\bgamelib_steamcm::(?:facade\b|\{[^}]*\bfacade\b)/
+  }
+]
+
+const crateHits = (src: string): string[] => {
+  const code = stripComments(src)
+  return CRATE_FORBIDDEN.filter(({ re }) => re.test(code)).map(
+    ({ name }) => name
+  )
+}
+
+describe('gamelib-steaminstall source rules (90.1-13 T1, 90.1-02 T2)', () => {
+  const crateFiles: string[] = []
+  walk(join(ROOT, CRATE, 'src'), crateFiles)
+
+  it('no remove_dir_all, asyncapi::block_on or steamcm sync facade in the crate source (comments stripped)', () => {
+    const hits: string[] = []
+    for (const f of crateFiles) {
+      for (const h of crateHits(readFileSync(f, 'utf8')))
+        hits.push(`${relative(ROOT, f)}: ${h}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('anti-vacuity: the crate walk read its real source, the modules the rules guard included', () => {
+    // 30 .rs files under src/ at 90.1-28 (2026-12-04).
+    assertAtOrAboveFloor('steaminstall crate src files', crateFiles.length, 30)
+    for (const m of ['delete.rs', 'uninstall.rs', 'prod.rs', 'host.rs'])
+      expect(crateFiles.some((f) => f.endsWith(`/src/${m}`))).toBe(true)
+  })
+
+  it('the crate scan can fail: planted calls are caught, the same in comments is not', () => {
+    expect(crateHits('std::fs::remove_dir_all(&dir)?;')).toContain(
+      'remove_dir_all'
+    )
+    expect(crateHits('use std::fs::{remove_dir_all, read};')).toContain(
+      'remove_dir_all'
+    )
+    expect(
+      crateHits('let r = asyncapi::block_on(asyncapi::licenses(lease));')
+    ).toContain('asyncapi::block_on')
+    expect(
+      crateHits('use gamelib_steamcm::asyncapi::{block_on, licenses};')
+    ).toContain('asyncapi block_on import')
+    expect(
+      crateHits('let v = gamelib_steamcm::facade::licenses(lease_id);')
+    ).toContain('steamcm sync facade')
+    expect(crateHits('use gamelib_steamcm::{asyncapi, facade};')).toContain(
+      'steamcm sync facade import'
+    )
+    // Legal shapes: call_blocking, and a runtime's own block_on.
+    expect(
+      crateHits(
+        'asyncapi::call_blocking(async move { r });\nrt.block_on(token.run_until_cancelled(ended));'
+      )
+    ).toEqual([])
+    expect(
+      crateHits(
+        '//! Nothing calls the sync facade or `asyncapi::block_on`\n/// no remove_dir_all here\n/* facade::x */'
+      )
+    ).toEqual([])
+  })
+})
