@@ -1,0 +1,213 @@
+{
+  "family": "direct_launch",
+  "case": "dl--pics-macos-entry-args-split-and-workingdir",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "arch": "arm64",
+      "offline": false,
+      "paths": {
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900500": {
+        "app_name": "900500",
+        "art_cover": "https://oracle.invalid/900500/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 900500",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
+    "metadata": {
+      "900500": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "binaries": {
+        "Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game": {
+          "recipe": {
+            "kind": "thin",
+            "cpu": "arm64",
+            "dylibs": [
+              "/usr/lib/libSystem.B.dylib"
+            ]
+          },
+          "hex": "cffaedfe0c0000010000000000000000010000003800000000000000000000000c00000038000000180000000000000000000000000000002f7573722f6c69622f6c696253797374656d2e422e64796c6962000000000000"
+        }
+      },
+      "dirs": [],
+      "fill": null,
+      "acf": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "buildid": "100",
+        "targetBuildId": null,
+        "stateFlags": 4,
+        "bytesToDownload": 0,
+        "bytesDownloaded": 0,
+        "scheduledAutoUpdate": 0,
+        "betaKey": null
+      },
+      "pics": {
+        "appinfo": {
+          "config": {
+            "launch": {
+              "0": {
+                "executable": "Game.exe",
+                "config": {
+                  "oslist": "windows"
+                }
+              },
+              "1": {
+                "executable": "Oracle Game.app",
+                "arguments": "-windowed  \"-name Oracle Player\" -x",
+                "workingdir": "Oracle Game.app/Contents",
+                "config": {
+                  "oslist": "macos"
+                }
+              }
+            }
+          }
+        }
+      },
+      "spawn": {
+        "spawn": "ok"
+      },
+      "bridgeVerdict": {
+        "applies": true,
+        "kind": "bridge",
+        "warning": "none",
+        "launch": {
+          "args": []
+        }
+      },
+      "bridgeLaunch": {
+        "launched": true
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "verdict",
+      "input": {
+        "appId": "900500"
+      },
+      "result": {
+        "verdict": {
+          "applies": true,
+          "kind": "mac-native",
+          "warning": "none",
+          "launch": {
+            "binaryPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game",
+            "args": [
+              "-windowed",
+              "-name Oracle Player",
+              "-x"
+            ],
+            "workingDir": "Oracle Game.app/Contents"
+          }
+        },
+        "view": {
+          "applies": true,
+          "kind": "mac-native",
+          "warning": "none"
+        },
+        "terminals": [
+          {
+            "name": "anon-pics",
+            "args": {
+              "op": "get",
+              "reason": "launch-target"
+            }
+          },
+          {
+            "name": "anon-pics",
+            "args": {
+              "op": "getProductInfo",
+              "apps": [
+                900500
+              ],
+              "packages": [],
+              "tokens": true
+            }
+          }
+        ],
+        "cached": {
+          "v": 4,
+          "kind": "mac-native",
+          "installPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+          "buildid": "100",
+          "verdict": {
+            "applies": true,
+            "kind": "mac-native",
+            "warning": "none",
+            "launch": {
+              "binaryPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game",
+              "args": [
+                "-windowed",
+                "-name Oracle Player",
+                "-x"
+              ],
+              "workingDir": "Oracle Game.app/Contents"
+            }
+          },
+          "computedAt": 1795953600000
+        }
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900500/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "900500",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_direct_launch_verdict.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

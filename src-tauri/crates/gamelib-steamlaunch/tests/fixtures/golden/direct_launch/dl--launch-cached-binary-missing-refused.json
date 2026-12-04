@@ -1,0 +1,158 @@
+{
+  "family": "direct_launch",
+  "case": "dl--launch-cached-binary-missing-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "arch": "arm64",
+      "offline": false,
+      "paths": {
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900500": {
+        "app_name": "900500",
+        "art_cover": "https://oracle.invalid/900500/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 900500",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {
+      "steamDirectLaunchVerdictStore": {
+        "900500": {
+          "v": 4,
+          "kind": "mac-native",
+          "installPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+          "buildid": "100",
+          "verdict": {
+            "applies": true,
+            "kind": "mac-native",
+            "warning": "none",
+            "launch": {
+              "binaryPath": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/Oracle Game",
+              "args": []
+            }
+          },
+          "computedAt": 1795900000000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
+    "metadata": {
+      "900500": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "binaries": {},
+      "dirs": [],
+      "fill": null,
+      "acf": {
+        "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+        "buildid": "100",
+        "targetBuildId": null,
+        "stateFlags": 4,
+        "bytesToDownload": 0,
+        "bytesDownloaded": 0,
+        "scheduledAutoUpdate": 0,
+        "betaKey": null
+      },
+      "pics": "no-entry",
+      "spawn": {
+        "spawn": "ok"
+      },
+      "bridgeVerdict": {
+        "applies": true,
+        "kind": "bridge",
+        "warning": "none",
+        "launch": {
+          "args": []
+        }
+      },
+      "bridgeLaunch": {
+        "launched": true
+      }
+    }
+  },
+  "steps": [
+    {
+      "op": "launch",
+      "input": {
+        "appId": "900500"
+      },
+      "result": {
+        "answer": false,
+        "terminals": [],
+        "run": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_acf_read_update",
+          "args": [
+            {
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900500/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "appId": "900500",
+              "source": "native"
+            }
+          ],
+          "reply": {
+            "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": 4,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null
+          }
+        },
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 1
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "900500",
+              "title": "Oracle Game 900500",
+              "kind": "direct-launch-failed",
+              "seq": 1
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
