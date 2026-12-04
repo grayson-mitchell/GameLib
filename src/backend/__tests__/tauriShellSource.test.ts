@@ -481,7 +481,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(matches.length).toBe(1)
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 245 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 246 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -543,7 +543,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
     // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
     // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(245)
+    // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(246)
     expect(router).not.toContain('_ =>')
   })
 
@@ -886,6 +887,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steamlib_apply_enrichment',
       'steamlib_bridge_failed',
       'steamlib_bridge_installed',
+      // Phase 90.2 plan 07 (ruling 5): the bridge TS writes the union of its launch tables to the owner. PROVEN: the
+      // crate's `tests/bridge_running.rs` and `steamlib_dispatch::tests` drive the op and the EOF clear.
+      'steamlib_bridge_running',
       'steamlib_bridge_uninstalled',
       'steamlib_install_clear',
       'steamlib_mac_arch',

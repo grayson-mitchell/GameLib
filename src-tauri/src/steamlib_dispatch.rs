@@ -42,6 +42,11 @@ pub(crate) fn rpc_steamlib_bridge_installed(args: &[Value]) -> Result<Value, Str
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_installed", args)
 }
 
+pub(crate) fn rpc_steamlib_bridge_running(args: &[Value]) -> Result<Value, String> {
+    SteamlibBridgeRunningArgs::from_args(args)?;
+    gamelib_steamlib::dispatch::dispatch("steamlib_bridge_running", args)
+}
+
 pub(crate) fn rpc_steamlib_bridge_uninstalled(args: &[Value]) -> Result<Value, String> {
     SteamlibBridgeUninstalledArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_uninstalled", args)

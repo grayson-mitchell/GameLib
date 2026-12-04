@@ -60,6 +60,7 @@ import {
   RUST_STEAMLIB_INSTALL_SET,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
@@ -892,6 +893,10 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMLIB_BRIDGE_FAILED]: z.tuple([
     z.object({ appId: steamlibAppId, op: z.enum(['mark', 'clear']) }).strict()
+  ]),
+  // 90.2-07 (ruling 5): the bridge TS writes the union of its two launch tables to the owner.
+  [RUST_STEAMLIB_BRIDGE_RUNNING]: z.tuple([
+    z.object({ appId: steamlibAppId, op: z.enum(['set', 'clear']) }).strict()
   ]),
   [RUST_STEAMLIB_BRIDGE_INSTALLED]: z.tuple([
     z

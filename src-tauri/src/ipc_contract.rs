@@ -128,6 +128,7 @@ pub(crate) enum RustInvokeChannel {
     SteamlibApplyEnrichment,
     SteamlibBridgeFailed,
     SteamlibBridgeInstalled,
+    SteamlibBridgeRunning,
     SteamlibBridgeUninstalled,
     SteamlibInstallClear,
     SteamlibMacArch,
@@ -377,6 +378,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibApplyEnrichment,
         RustInvokeChannel::SteamlibBridgeFailed,
         RustInvokeChannel::SteamlibBridgeInstalled,
+        RustInvokeChannel::SteamlibBridgeRunning,
         RustInvokeChannel::SteamlibBridgeUninstalled,
         RustInvokeChannel::SteamlibInstallClear,
         RustInvokeChannel::SteamlibMacArch,
@@ -626,6 +628,7 @@ impl RustInvokeChannel {
             "steamlib_apply_enrichment" => Some(RustInvokeChannel::SteamlibApplyEnrichment),
             "steamlib_bridge_failed" => Some(RustInvokeChannel::SteamlibBridgeFailed),
             "steamlib_bridge_installed" => Some(RustInvokeChannel::SteamlibBridgeInstalled),
+            "steamlib_bridge_running" => Some(RustInvokeChannel::SteamlibBridgeRunning),
             "steamlib_bridge_uninstalled" => Some(RustInvokeChannel::SteamlibBridgeUninstalled),
             "steamlib_install_clear" => Some(RustInvokeChannel::SteamlibInstallClear),
             "steamlib_mac_arch" => Some(RustInvokeChannel::SteamlibMacArch),
@@ -877,6 +880,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibApplyEnrichment => "steamlib_apply_enrichment",
             RustInvokeChannel::SteamlibBridgeFailed => "steamlib_bridge_failed",
             RustInvokeChannel::SteamlibBridgeInstalled => "steamlib_bridge_installed",
+            RustInvokeChannel::SteamlibBridgeRunning => "steamlib_bridge_running",
             RustInvokeChannel::SteamlibBridgeUninstalled => "steamlib_bridge_uninstalled",
             RustInvokeChannel::SteamlibInstallClear => "steamlib_install_clear",
             RustInvokeChannel::SteamlibMacArch => "steamlib_mac_arch",
@@ -3075,6 +3079,28 @@ impl SteamlibBridgeInstalledArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlib_bridge_installed:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlib_bridge_installed:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamlibBridgeRunningArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) op: SteamlibBridgeRunningArgsOp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamlibBridgeRunningArgsOp {
+    #[serde(rename = "set")]
+    Set,
+    #[serde(rename = "clear")]
+    Clear,
+}
+
+impl SteamlibBridgeRunningArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamlib_bridge_running:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamlib_bridge_running:bad-args".to_string())
     }
 }
 

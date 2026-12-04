@@ -57,10 +57,10 @@ fn ops_are_sorted_and_unique() {
 }
 
 #[test]
-fn the_table_has_the_seventeen_channels() {
+fn the_table_has_the_eighteen_channels() {
     // The sixteen of plan 89-12, plus `steamlib_update_needs_pics` (89-10's handoff for 89-19's batched
-    // PICS shim).
-    assert_eq!(OPS.len(), 17);
+    // PICS shim), plus `steamlib_bridge_running` (90.2-07, ruling 5).
+    assert_eq!(OPS.len(), 18);
     assert!(OPS.iter().all(|op| op.starts_with("steamlib_")));
     assert_eq!(
         OPS.iter()
@@ -102,6 +102,7 @@ fn valid_args(op: &str) -> Value {
         "steamlib_apply_refresh" => json!({ "entries": [], "syncedAtMs": 1 }),
         "steamlib_bridge_failed" => json!({ "appId": "100", "op": "mark" }),
         "steamlib_bridge_installed" => json!({ "appId": "100", "installPath": "/bottle/100" }),
+        "steamlib_bridge_running" => json!({ "appId": "100", "op": "set" }),
         "steamlib_bridge_uninstalled" => json!({ "appId": "100" }),
         "steamlib_install_clear" => json!({ "appId": "100" }),
         "steamlib_install_set" => install_args("100")[0].clone(),

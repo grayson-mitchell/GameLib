@@ -31,6 +31,7 @@ import {
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_CHANNELS,
   RUST_STEAMLIB_INSTALL_CLEAR,
@@ -156,7 +157,8 @@ describe('rustInvokeArgs', () => {
     // Phase 90.1 plan 19 task 2 (2026-12-04): 227 -> 249, the other twenty-two steaminstall_* ops.
     // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
     // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(245)
+    // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(246)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -571,6 +573,18 @@ describe('rustInvokeArgs', () => {
       [RUST_STEAMLIB_BRIDGE_INSTALLED]: {
         ok: [{ ...app, installPath: '/bottle/730' }],
         bad: [[{ ...app }], [{ ...app, installPath: 'p'.repeat(65537) }]]
+      },
+      [RUST_STEAMLIB_BRIDGE_RUNNING]: {
+        ok: [
+          { ...app, op: 'set' },
+          { ...app, op: 'clear' }
+        ],
+        bad: [
+          [{ ...app, op: 'mark' }],
+          [{ appId: 'x', op: 'set' }],
+          [{ ...app }],
+          [{ ...app, op: 'set', extra: 1 }]
+        ]
       },
       [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: {
         ok: [app],

@@ -142,6 +142,7 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibApplyEnrichment => rpc_steamlib_apply_enrichment(args),
         RustInvokeChannel::SteamlibBridgeFailed => rpc_steamlib_bridge_failed(args),
         RustInvokeChannel::SteamlibBridgeInstalled => rpc_steamlib_bridge_installed(args),
+        RustInvokeChannel::SteamlibBridgeRunning => rpc_steamlib_bridge_running(args),
         RustInvokeChannel::SteamlibBridgeUninstalled => rpc_steamlib_bridge_uninstalled(args),
         RustInvokeChannel::SteamlibInstallClear => rpc_steamlib_install_clear(args),
         RustInvokeChannel::SteamlibInstallSet => rpc_steamlib_install_set(args),

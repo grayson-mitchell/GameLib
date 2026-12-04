@@ -859,6 +859,13 @@ export const RUST_STEAMLIB_APPLY_ENRICHMENT =
 /** Rust-side channel name: `steamlib_bridge_failed`. Marks or clears an appId in the bridge-failed set. Args `{ appId, op: 'mark' | 'clear' }`; answers `{ rev, inFlight, aborted, bridgeFailed }`. */
 export const RUST_STEAMLIB_BRIDGE_FAILED = 'steamlib_bridge_failed' as const
 
+/**
+ * Rust-side channel name: `steamlib_bridge_running` (90.2-07, ruling 5). Sets or clears an appId in the owner's
+ * per-boot bridge-running set, the union of `bridgeLaunchesInFlight` and `bridgeLaunchBottles`, which the Mac Steam
+ * restart check reads in Rust. Args `{ appId, op: 'set' | 'clear' }`; answers `{ appId, running }`.
+ */
+export const RUST_STEAMLIB_BRIDGE_RUNNING = 'steamlib_bridge_running' as const
+
 /** Rust-side channel name: `steamlib_bridge_installed`. Marks a bridge install on an existing entry. Args `{ appId, installPath }`. */
 export const RUST_STEAMLIB_BRIDGE_INSTALLED =
   'steamlib_bridge_installed' as const
@@ -2172,6 +2179,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_MAC_ARCH,
@@ -2390,6 +2398,7 @@ export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,

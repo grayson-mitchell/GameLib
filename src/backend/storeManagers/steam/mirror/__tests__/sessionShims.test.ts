@@ -6,6 +6,7 @@
  */
 import {
   RUST_STEAMLIB_BRIDGE_FAILED,
+  RUST_STEAMLIB_BRIDGE_RUNNING,
   RUST_STEAMLIB_SESSION_NATIVE
 } from 'common/types/sidecarTransport'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
@@ -13,7 +14,11 @@ import * as logger from 'backend/logger'
 import { at } from '../../__tests__/fixtures/indexed'
 import { createSteamLibraryState } from '../../state'
 import { createSteamGameSessionState } from '../../gameSessionState'
-import { steamlibBridgeFailed, steamlibSessionNative } from '../sessionShims'
+import {
+  steamlibBridgeFailed,
+  steamlibBridgeRunningSet,
+  steamlibSessionNative
+} from '../sessionShims'
 
 let logWarningSpy: jest.SpyInstance
 
@@ -48,6 +53,40 @@ describe('steamlibSessionNative', () => {
       }
     ])
     expect(steamSession.libraryState.library.size).toBe(before)
+  })
+})
+
+describe('steamlibBridgeRunningSet', () => {
+  test('sends one steamlib_bridge_running set and applies no reply', async () => {
+    const fake = createSteamLibShimFake()
+    const steamSession = { libraryState: createSteamLibraryState() }
+    const before = steamSession.libraryState.library.size
+
+    await steamlibBridgeRunningSet(
+      { requestRustInvoke: fake.requestRustInvoke },
+      '730'
+    )
+
+    expect(fake.calls).toEqual([
+      {
+        channel: RUST_STEAMLIB_BRIDGE_RUNNING,
+        args: [{ appId: '730', op: 'set' }]
+      }
+    ])
+    expect(steamSession.libraryState.library.size).toBe(before)
+  })
+
+  test('a Rust rejection propagates to the caller', async () => {
+    const fake = createSteamLibShimFake()
+    fake.reply(RUST_STEAMLIB_BRIDGE_RUNNING, () =>
+      Promise.reject(new Error('steamlib_bridge_running:no-owner'))
+    )
+    await expect(
+      steamlibBridgeRunningSet(
+        { requestRustInvoke: fake.requestRustInvoke },
+        '730'
+      )
+    ).rejects.toThrow('steamlib_bridge_running:no-owner')
   })
 })
 
