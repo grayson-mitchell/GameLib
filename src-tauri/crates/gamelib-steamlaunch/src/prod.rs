@@ -24,11 +24,12 @@
 //! [`NetworkState`](crate::ports::NetworkState) and [`EngineOps`](crate::ports::EngineOps) are the
 //! shell's (90.2-20), as are the [`LaunchPaths`](crate::ports::LaunchPaths).
 //!
-//! Three methods answer [`NOT_READY`] until a later 90.2 plan wires them to a function this wave adds:
-//! [`StampedKill::signal`] (90.2-11, over 90.2-06's `signal_stamped_pid`), [`Flights::adopt_guard`]
-//! (90.2-17, over 90.2-06's `LaunchFlights::adopt_guard`) and [`LaunchOwner::running_bridged_app_id`]
-//! (over 90.2-07's owner `running_bridged_app_id`). Each fails closed: no signal is sent, no lead is
-//! handed over, and a caller that needs the running bridged app refuses.
+//! Two methods answer [`NOT_READY`] until a later 90.2 plan wires them to a function this wave adds:
+//! [`StampedKill::signal`] (90.2-11, over 90.2-06's `signal_stamped_pid`) and [`Flights::adopt_guard`]
+//! (90.2-17, over 90.2-06's `LaunchFlights::adopt_guard`). Each fails closed: no signal is sent and no
+//! lead is handed over. [`LaunchOwner::running_bridged_app_id`] reads 90.2-07's owner
+//! `running_bridged_app_id` and answers [`NOT_READY`] only before the owner is installed, so a caller
+//! that needs the running bridged app refuses then.
 //!
 //! Processes (D-19): helpers run through `gamelib_proc::SpecProcRunner` (`SpawnClass::Helper`: own
 //! process group or kill-on-close Job, registered in the `ChildSet`, ended by the app-wide shutdown
@@ -152,9 +153,12 @@ impl LaunchOwner for SteamlibOwner {
     }
 
     fn running_bridged_app_id(&self) -> Result<u32, String> {
-        // 90.2-07 adds the owner's `bridge_running` set and `running_bridged_app_id()` in this wave;
-        // until a later plan wires it here the answer is "cannot say", so a caller refuses.
-        Err(NOT_READY.to_string())
+        // The owner's per-boot bridge-running set (90.2-07, ruling 5), which the bridge TS writes through
+        // `steamlib_bridge_running`. Before the owner is installed the answer is "cannot say", so a caller
+        // refuses rather than reading an empty set as "nothing runs".
+        owner()
+            .map(|o| o.running_bridged_app_id())
+            .ok_or_else(|| NOT_READY.to_string())
     }
 }
 
@@ -719,10 +723,52 @@ mod tests {
             flights.adopt_guard("anything").err(),
             Some(NOT_READY.to_string())
         );
+    }
+
+    /// 90.2-07: the running bridged app is the owner's bridge-running set, read through the facade; with
+    /// no owner installed it is "cannot say", never 0.
+    #[test]
+    fn the_running_bridged_app_is_the_owners_set_and_not_ready_without_an_owner() {
+        use gamelib_core::clock::SystemClock;
+        use gamelib_steamlib::owner::{KnownFixReport, OwnerHost};
+        use gamelib_steamlib::session::BridgeRunningOp;
+        use gamelib_steampoll::host::Notification;
+
+        /// An owner host that drops everything: this test reads the set, nothing the owner sends.
+        struct Quiet;
+        impl OwnerHost for Quiet {
+            fn emit_frontend(&self, _channel: &str, _args: Vec<Value>) {}
+            fn notify(&self, _n: Notification) {}
+            fn send_frame(&self, _channel: &str, _args: Vec<Value>) {}
+            fn report_known_fix(&self, _report: KnownFixReport) {}
+            fn log(&self, _line: &str) {}
+        }
+
+        // The only test in this binary that touches the process-wide facade.
+        gamelib_steamlib::dispatch::facade::reset_for_test();
         assert_eq!(
             SteamlibOwner.running_bridged_app_id().err(),
             Some(NOT_READY.to_string())
         );
+        let home = tempfile::tempdir().expect("a temp profile");
+        let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+        let owner = Owner::open_with_shutdown(
+            Arc::new(StoreHost::new()),
+            &home.path().join("userData"),
+            Arc::new(SystemClock),
+            Arc::new(Quiet),
+            runtime.handle().clone(),
+            Shutdown::new(),
+        )
+        .expect("an owner");
+        gamelib_steamlib::dispatch::facade::install_for_test(owner.clone());
+        assert_eq!(SteamlibOwner.running_bridged_app_id(), Ok(0));
+        owner.bridge_running("300", BridgeRunningOp::Set);
+        owner.bridge_running("200", BridgeRunningOp::Set);
+        assert_eq!(SteamlibOwner.running_bridged_app_id(), Ok(200));
+        owner.bridge_running("200", BridgeRunningOp::Clear);
+        assert_eq!(SteamlibOwner.running_bridged_app_id(), Ok(300));
+        gamelib_steamlib::dispatch::facade::reset_for_test();
     }
 
     #[test]
