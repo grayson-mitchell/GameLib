@@ -124,12 +124,12 @@ impl InstallAnswer {
 }
 
 /// `{ status: 'error', error }` with the catalog's text for `key`.
-fn error_result(ctx: &LaunchCtx, key: &str, default: &str) -> Value {
+pub(crate) fn error_result(ctx: &LaunchCtx, key: &str, default: &str) -> Value {
     json!({ "status": "error", "error": ctx.catalog.t(key, default, &Map::new()) })
 }
 
 /// `genericInstallError`.
-fn generic_error(ctx: &LaunchCtx) -> Value {
+pub(crate) fn generic_error(ctx: &LaunchCtx) -> Value {
     let mut out = error_result(ctx, ERROR_GENERIC, GENERIC_DEFAULT);
     out["errorAction"] = json!("retry");
     out

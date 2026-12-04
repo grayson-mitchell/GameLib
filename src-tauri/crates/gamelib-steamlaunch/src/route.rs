@@ -178,8 +178,9 @@ fn native_delete_enabled(ctx: &LaunchCtx) -> bool {
         .map_or_else(|| native_install_enabled(ctx), |v| truthy(&v))
 }
 
-/// `isSteamExperimentalInstallAppEnabled`: macOS and the setting exactly `true`.
-fn experimental_install_app(ctx: &LaunchCtx) -> bool {
+/// `isSteamExperimentalInstallAppEnabled`: macOS and the setting exactly `true`. Public for the update
+/// route's hand-off to Steam (90.2-18).
+pub fn experimental_install_app(ctx: &LaunchCtx) -> bool {
     is_mac(ctx) && setting(ctx, "steamExperimentalInstallApp") == Some(Value::Bool(true))
 }
 
