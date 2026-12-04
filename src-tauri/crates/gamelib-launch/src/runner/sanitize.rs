@@ -2,10 +2,16 @@
 //! the TS handed to `callRunner` as `logSanitizer` and which run on each chunk written to a log target
 //! (never on the stream a caller watches, never on the result window).
 //!
-//! Each reproduces `JSON.parse(line)`, an assignment of `<redacted>` to four top-level keys, and
-//! `JSON.stringify(output) + '\n'`, and answers the line itself when it does not parse. The recorded
-//! behaviour (`golden/redaction`, 34 vectors) is kept as it is, including what looks wrong (nested
-//! tokens are left, absent keys are added): D-20, filed as a todo, never fixed in a port.
+//! The TS functions ran `JSON.parse(line)`, assigned `<redacted>` to four top-level keys, and wrote
+//! `JSON.stringify(output) + '\n'`. 88.2-03 recorded that in `golden/redaction` (34 vectors), including
+//! what was wrong with it: a token under a nested object was left, and an absent key was added (D-20).
+//!
+//! The Rust redacts each key wherever it appears as an object key, at any depth, through objects and
+//! arrays: the value, of any type, is replaced whole by `<redacted>` and the key keeps its place, and a
+//! key the line does not hold is not added (quick 261204-l6v, delta
+//! `auth-sanitizers-redact-at-any-depth-and-add-no-key` in `golden/redaction/deltas.json`). A parsed
+//! object or array is printed as `JSON.stringify` prints it, plus one LF. A line that does not parse as
+//! one JSON value, and a top-level primitive, come back as they came.
 //!
 //! The parse and the stringify are written here rather than taken from `serde_json`, because the output
 //! has to be what JavaScript prints: keys in the order the engine keeps them (integer-like keys first,
@@ -20,9 +26,9 @@ use serde::Deserialize;
 /// The text a token is replaced with.
 const REDACTED: &str = "<redacted>";
 
-/// Deeper than this is not parsed and the line comes back as it is. Rust recurses here; a runner line
-/// that nests objects 512 deep is not a token reply, and handing it back unchanged leaks nothing a
-/// four-key reply would carry.
+/// Deeper than this is not parsed and the line comes back as it is. Rust recurses here (the parse, the
+/// redaction walk and the stringify), so this bound is the stack's guard. A token nested past it is not
+/// redacted, because the line comes back unparsed; no auth reply nests that deep.
 const MAX_DEPTH: usize = 512;
 
 /// A sanitizer a call names. `camelCase` on the wire (`"gogAuth"`, `"nileAuth"`).
@@ -36,7 +42,7 @@ pub enum LogSanitizer {
 }
 
 impl LogSanitizer {
-    /// The top-level keys this sanitizer overwrites, in the order its TS function assigns them.
+    /// The keys this sanitizer redacts wherever they appear as an object key.
     pub fn keys(self) -> [&'static str; 4] {
         match self {
             LogSanitizer::GogAuth => ["access_token", "session_id", "refresh_token", "user_id"],
@@ -44,30 +50,50 @@ impl LogSanitizer {
         }
     }
 
-    /// The text to write for one chunk `line`: its keys overwritten and the object printed on one line
-    /// with a trailing newline, or `line` itself when it is not one JSON value (the TS `catch`).
+    /// The text to write for one chunk `line`: every member named by one of its keys, at any depth,
+    /// redacted, and the value printed on one line with a trailing newline, or `line` itself when it is
+    /// not one JSON value (the TS `catch`).
     ///
-    /// A top-level value that is not an object or an array (a number, a string, `true`, `null`) is
-    /// answered as it came: the TS assigns a property to it, which throws in strict mode (a module's
-    /// mode) and is caught.
+    /// A top-level array is walked too (the TS assigned named properties onto it, which `JSON.stringify`
+    /// dropped). A top-level value that is not an object or an array (a number, a string, `true`,
+    /// `null`) is answered as it came: the TS assigns a property to it, which throws in strict mode (a
+    /// module's mode) and is caught.
     pub fn apply(&self, line: &str) -> String {
         let Some(mut value) = parse(line) else {
             return line.to_string();
         };
-        match &mut value {
-            Json::Obj(members) => {
-                for key in self.keys() {
-                    set(members, utf16(key), Json::Str(utf16(REDACTED)));
-                }
-            }
-            // The TS assigns named properties onto the array, which `JSON.stringify` leaves out.
-            Json::Arr(_) => {}
-            _ => return line.to_string(),
+        if !matches!(value, Json::Obj(_) | Json::Arr(_)) {
+            return line.to_string();
         }
+        let keys = self.keys().map(utf16);
+        redact(&mut value, &keys);
         let mut out = String::with_capacity(line.len() + 64);
         stringify(&value, &mut out);
         out.push('\n');
         out
+    }
+}
+
+/// Replaces, in every object at any depth, the value of a member whose key is one of `keys` with
+/// `<redacted>`, and does not enter that value; every other member's value and every array item is
+/// walked. Nothing is added. The depth is the parse's, which `MAX_DEPTH` bounds.
+fn redact(value: &mut Json, keys: &[Vec<u16>]) {
+    match value {
+        Json::Obj(members) => {
+            for (key, member) in members.iter_mut() {
+                if keys.contains(key) {
+                    *member = Json::Str(utf16(REDACTED));
+                } else {
+                    redact(member, keys);
+                }
+            }
+        }
+        Json::Arr(items) => {
+            for item in items.iter_mut() {
+                redact(item, keys);
+            }
+        }
+        Json::Null | Json::Bool(_) | Json::Num(_) | Json::Str(_) => {}
     }
 }
 
@@ -419,11 +445,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_gog_line_loses_its_four_tokens_and_keeps_the_rest_in_order() {
+    fn a_gog_line_loses_the_tokens_it_holds_and_keeps_the_rest_in_order() {
         let line = r#"{"zebra":1,"refresh_token":"t","apple":2,"access_token":"a","mid":3}"#;
         assert_eq!(
             LogSanitizer::GogAuth.apply(line),
-            "{\"zebra\":1,\"refresh_token\":\"<redacted>\",\"apple\":2,\"access_token\":\"<redacted>\",\"mid\":3,\"session_id\":\"<redacted>\",\"user_id\":\"<redacted>\"}\n"
+            "{\"zebra\":1,\"refresh_token\":\"<redacted>\",\"apple\":2,\"access_token\":\"<redacted>\",\"mid\":3}\n"
         );
     }
 
@@ -432,8 +458,45 @@ mod tests {
         let line = r#"{"access_token":"kept","url":"u"}"#;
         assert_eq!(
             LogSanitizer::NileAuth.apply(line),
-            "{\"access_token\":\"kept\",\"url\":\"<redacted>\",\"code_verifier\":\"<redacted>\",\"serial\":\"<redacted>\",\"client_id\":\"<redacted>\"}\n"
+            "{\"access_token\":\"kept\",\"url\":\"<redacted>\"}\n"
         );
+    }
+
+    #[test]
+    fn a_token_key_is_redacted_at_any_depth_through_objects_and_arrays() {
+        let gog = LogSanitizer::GogAuth.apply(
+            r#"{"data":[{"user":{"access_token":"a1-synth","name":"kept"}},[{"refresh_token":"r1-synth"}],"session_id"],"meta":{"list":[[{"user_id":7}]]}}"#,
+        );
+        assert_eq!(
+            gog,
+            "{\"data\":[{\"user\":{\"access_token\":\"<redacted>\",\"name\":\"kept\"}},[{\"refresh_token\":\"<redacted>\"}],\"session_id\"],\"meta\":{\"list\":[[{\"user_id\":\"<redacted>\"}]]}}\n"
+        );
+        let nile =
+            LogSanitizer::NileAuth.apply(r#"[{"url":"u-synth"},{"x":{"client_id":"c-synth"}}]"#);
+        assert_eq!(
+            nile,
+            "[{\"url\":\"<redacted>\"},{\"x\":{\"client_id\":\"<redacted>\"}}]\n"
+        );
+        assert!(!gog.contains("synth") && !nile.contains("synth"));
+    }
+
+    #[test]
+    fn a_line_without_a_token_key_gains_no_key() {
+        for (sanitizer, line) in [
+            (LogSanitizer::GogAuth, "{}"),
+            (LogSanitizer::GogAuth, r#"{"status":"ok","count":2}"#),
+            // A gog key under nile.
+            (LogSanitizer::NileAuth, r#"{"access_token":"kept"}"#),
+            // Key names that appear as values are not keys.
+            (
+                LogSanitizer::GogAuth,
+                r#"{"field":"access_token","list":["user_id"]}"#,
+            ),
+        ] {
+            let got = sanitizer.apply(line);
+            assert_eq!(got, format!("{line}\n"), "{line}");
+            assert!(!got.contains(REDACTED), "{got}");
+        }
     }
 
     #[test]
@@ -469,7 +532,7 @@ mod tests {
     fn a_repeated_key_keeps_its_first_place_and_its_last_value() {
         assert_eq!(
             LogSanitizer::GogAuth.apply(r#"{"x":1,"y":2,"x":3}"#),
-            "{\"x\":3,\"y\":2,\"access_token\":\"<redacted>\",\"session_id\":\"<redacted>\",\"refresh_token\":\"<redacted>\",\"user_id\":\"<redacted>\"}\n"
+            "{\"x\":3,\"y\":2}\n"
         );
     }
 
@@ -477,7 +540,7 @@ mod tests {
     fn integer_like_keys_come_first_in_ascending_order() {
         assert_eq!(
             LogSanitizer::GogAuth.apply(r#"{"b":1,"10":2,"2":3,"01":4,"a":5}"#),
-            "{\"2\":3,\"10\":2,\"b\":1,\"01\":4,\"a\":5,\"access_token\":\"<redacted>\",\"session_id\":\"<redacted>\",\"refresh_token\":\"<redacted>\",\"user_id\":\"<redacted>\"}\n"
+            "{\"2\":3,\"10\":2,\"b\":1,\"01\":4,\"a\":5}\n"
         );
     }
 
@@ -501,8 +564,7 @@ mod tests {
             ("1e999", "null"),
         ] {
             let got = LogSanitizer::GogAuth.apply(&format!("{{\"n\":{written}}}"));
-            let want_prefix = format!("{{\"n\":{printed},");
-            assert!(got.starts_with(&want_prefix), "{written}: {got}");
+            assert_eq!(got, format!("{{\"n\":{printed}}}\n"), "{written}");
         }
     }
 
@@ -511,28 +573,22 @@ mod tests {
         // `\u0061` is `a`; `\ud83d\ude00` is one character; `\/` is `/`.
         let got = LogSanitizer::GogAuth
             .apply(r#"{"s":"\u0061 \u00e9 \ud83d\ude00 a\/b \u0001 \t \"q\" \\ \u007f"}"#);
-        assert!(
-            got.starts_with("{\"s\":\"a \u{e9} \u{1f600} a/b \\u0001 \\t \\\"q\\\" \\\\ \u{7f}\","),
-            "{got}"
+        assert_eq!(
+            got,
+            "{\"s\":\"a \u{e9} \u{1f600} a/b \\u0001 \\t \\\"q\\\" \\\\ \u{7f}\"}\n"
         );
     }
 
     #[test]
     fn a_lone_surrogate_is_written_as_an_escape() {
         let got = LogSanitizer::GogAuth.apply(r#"{"s":"\ud800","t":"\ude00x"}"#);
-        assert!(
-            got.starts_with("{\"s\":\"\\ud800\",\"t\":\"\\ude00x\","),
-            "{got}"
-        );
+        assert_eq!(got, "{\"s\":\"\\ud800\",\"t\":\"\\ude00x\"}\n");
     }
 
     #[test]
-    fn a_nested_token_is_left_and_whitespace_around_the_value_is_allowed() {
+    fn a_nested_token_is_redacted_and_whitespace_around_the_value_is_allowed() {
         let got = LogSanitizer::GogAuth.apply(" \n{ \"o\" : { \"access_token\" : \"n\" } }\r\n");
-        assert!(
-            got.starts_with("{\"o\":{\"access_token\":\"n\"},\"access_token\":\"<redacted>\""),
-            "{got}"
-        );
+        assert_eq!(got, "{\"o\":{\"access_token\":\"<redacted>\"}}\n");
     }
 
     #[test]

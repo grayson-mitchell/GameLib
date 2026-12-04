@@ -24,6 +24,12 @@
 //! line terminator, so it changes no comparison: all 88 compare as before, and
 //! `the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one` pins that.
 //!
+//! The `auth-sanitizers-redact-at-any-depth-and-add-no-key` delta (quick 261204-l6v) makes the gog and nile
+//! sanitizers redact their keys at any depth and add no key the line does not hold. 18 of the 34 sanitize
+//! vectors compare with the delta's answers, test-side literals in `SANITIZER_DELTA_VECTORS`, and `vectors.json`
+//! stays byte for byte as the TS wrote it. The other 70 vectors compare as recorded, and `REDACTION_FLOOR` stays
+//! 88.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 
@@ -44,6 +50,81 @@ const REDACTION_DELTA: &str = "repeated-flag-equals-form-and-credential-env-reda
 
 /// The delta quick 261204-7jf records in `deltas.json` (a test-side literal, never a production constant).
 const LINE_TERMINATOR_DELTA: &str = "powershell-value-spans-a-line-terminator";
+
+/// The delta quick 261204-l6v records in `deltas.json` (a test-side literal, never a production constant).
+const SANITIZER_DELTA: &str = "auth-sanitizers-redact-at-any-depth-and-add-no-key";
+
+/// The sanitize vectors the `auth-sanitizers-redact-at-any-depth-and-add-no-key` delta changes, each with the
+/// line the delta answers (test-side literals written by hand from each vector's input; each answer ends
+/// with one LF).
+const SANITIZER_DELTA_VECTORS: [(&str, &str); 18] = [
+    (
+        "sanitize-gog-some-keys-absent",
+        "{\"access_token\":\"<redacted>\",\"other\":\"kept\"}\n",
+    ),
+    (
+        "sanitize-gog-no-token-keys",
+        "{\"other\":\"kept\",\"count\":2}\n",
+    ),
+    ("sanitize-gog-empty-object", "{}\n"),
+    (
+        "sanitize-gog-nested-objects",
+        "{\"outer\":{\"access_token\":\"<redacted>\",\"deep\":{\"session_id\":\"<redacted>\"}},\"refresh_token\":\"<redacted>\"}\n",
+    ),
+    (
+        "sanitize-gog-key-order-other-than-replaced",
+        "{\"zebra\":1,\"refresh_token\":\"<redacted>\",\"apple\":2,\"access_token\":\"<redacted>\",\"mid\":3}\n",
+    ),
+    (
+        "sanitize-gog-numbers-keep-json-formatting",
+        "{\"big\":12345678901234567000,\"float\":1,\"exp\":1000,\"neg\":0,\"small\":0.000001,\"n\":3}\n",
+    ),
+    (
+        "sanitize-gog-unicode-escapes-decoded",
+        "{\"access_token\":\"<redacted>\",\"name\":\"caf\u{e9} \u{1f600}\",\"slash\":\"a/b\"}\n",
+    ),
+    (
+        "sanitize-gog-duplicate-key-last-wins",
+        "{\"access_token\":\"<redacted>\",\"x\":1}\n",
+    ),
+    (
+        "sanitize-gog-pretty-printed-input",
+        "{\"access_token\":\"<redacted>\",\"x\":[1,2]}\n",
+    ),
+    (
+        "sanitize-nile-some-keys-absent",
+        "{\"url\":\"<redacted>\",\"other\":\"kept\"}\n",
+    ),
+    (
+        "sanitize-nile-no-token-keys",
+        "{\"other\":\"kept\",\"count\":2}\n",
+    ),
+    ("sanitize-nile-empty-object", "{}\n"),
+    (
+        "sanitize-nile-nested-objects",
+        "{\"outer\":{\"url\":\"<redacted>\",\"deep\":{\"code_verifier\":\"<redacted>\"}},\"serial\":\"<redacted>\"}\n",
+    ),
+    (
+        "sanitize-nile-key-order-other-than-replaced",
+        "{\"zebra\":1,\"serial\":\"<redacted>\",\"apple\":2,\"url\":\"<redacted>\",\"mid\":3}\n",
+    ),
+    (
+        "sanitize-nile-numbers-keep-json-formatting",
+        "{\"big\":12345678901234567000,\"float\":1,\"exp\":1000,\"neg\":0,\"small\":0.000001,\"n\":3}\n",
+    ),
+    (
+        "sanitize-nile-unicode-escapes-decoded",
+        "{\"url\":\"<redacted>\",\"name\":\"caf\u{e9} \u{1f600}\",\"slash\":\"a/b\"}\n",
+    ),
+    (
+        "sanitize-nile-duplicate-key-last-wins",
+        "{\"url\":\"<redacted>\",\"x\":1}\n",
+    ),
+    (
+        "sanitize-nile-pretty-printed-input",
+        "{\"url\":\"<redacted>\",\"x\":[1,2]}\n",
+    ),
+];
 
 /// The vectors the delta changes, each with the value the TS left in the clear (test-side literals).
 const REPEATED_FLAG_VECTORS: [(&str, &str); 2] = [
@@ -150,7 +231,8 @@ fn recorded_argv(vector: &Vector) -> Result<Vec<String>, String> {
 }
 
 /// The line the replay expects of `vector`: a `redact` vector's recorded line under the
-/// `powershell-verbatim-literals` delta, anything else as recorded.
+/// `powershell-verbatim-literals` delta, a sanitize vector the `auth-sanitizers-redact-at-any-depth-and-add-no-key`
+/// delta changes as `SANITIZER_DELTA_VECTORS` answers it, anything else as recorded.
 fn wanted_output(vector: &Vector) -> String {
     if vector.kind == "redact" {
         let line = ps_oracle::verbatim_recorded(&vector.output, true);
@@ -170,7 +252,13 @@ fn wanted_output(vector: &Vector) -> String {
             None => line,
         }
     } else {
-        vector.output.clone()
+        match SANITIZER_DELTA_VECTORS
+            .iter()
+            .find(|(name, _)| *name == vector.name)
+        {
+            Some((_, answered)) => (*answered).to_string(),
+            None => vector.output.clone(),
+        }
     }
 }
 
@@ -262,6 +350,12 @@ fn golden_redaction_replays_every_vector() {
         assert!(
             vectors.iter().any(|v| v.name == name),
             "the delta names {name}, which is not in vectors.json"
+        );
+    }
+    for (name, _) in SANITIZER_DELTA_VECTORS {
+        assert!(
+            vectors.iter().any(|v| v.name == name),
+            "the sanitizer delta names {name}, which is not in vectors.json"
         );
     }
     let mut compared = 0usize;
@@ -356,10 +450,12 @@ fn the_redaction_deltas_file_records_the_decisions() {
         .collect();
     keys.sort_unstable();
     // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above, and
-    // `powershell-value-spans-a-line-terminator` (quick 261204-7jf) below.
+    // `powershell-value-spans-a-line-terminator` (quick 261204-7jf) and
+    // `auth-sanitizers-redact-at-any-depth-and-add-no-key` (quick 261204-l6v) below.
     assert_eq!(
         keys,
         vec![
+            SANITIZER_DELTA,
             LINE_TERMINATOR_DELTA,
             "powershell-verbatim-literals",
             REDACTION_DELTA
@@ -419,4 +515,60 @@ fn the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one() {
         holding.is_empty(),
         "these vectors hold a line terminator, so the delta changes them: {holding:?}"
     );
+}
+
+/// The `sanitize-*` vectors in `vectors.json` (17 gog, 17 nile): the scan below must see at least this many.
+const SANITIZE_VECTORS: usize = 34;
+
+#[test]
+fn the_sanitizer_delta_is_recorded_and_changes_exactly_the_pinned_vectors() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[SANITIZER_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261204-l6v:"), "{reason}");
+    for phrase in ["any depth", "18 of the 34"] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    let vectors = load_vectors();
+    let mut names = std::collections::BTreeSet::new();
+    for (name, answered) in SANITIZER_DELTA_VECTORS {
+        assert!(names.insert(name), "{name} is listed twice");
+        let suffix = name
+            .strip_prefix("sanitize-gog-")
+            .or_else(|| name.strip_prefix("sanitize-nile-"))
+            .unwrap_or_else(|| panic!("{name} is not a gog or nile sanitize vector"));
+        assert!(reason.contains(suffix), "the reason names {suffix}");
+        let vector = vectors
+            .iter()
+            .find(|v| v.name == name)
+            .unwrap_or_else(|| panic!("{name} is not in vectors.json"));
+        assert!(
+            vector.kind.starts_with("sanitize-"),
+            "{name} is a {} vector",
+            vector.kind
+        );
+        assert_ne!(
+            answered, vector.output,
+            "{name}: the delta's answer is the recorded one"
+        );
+        assert!(
+            !answered.contains("synth"),
+            "{name}: the answer holds synth"
+        );
+    }
+    let (mut scanned, mut unchanged) = (0usize, 0usize);
+    for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
+        scanned += 1;
+        unchanged += usize::from(!names.contains(vector.name.as_str()));
+    }
+    assert!(
+        scanned >= SANITIZE_VECTORS,
+        "scanned {scanned} sanitize vectors, below {SANITIZE_VECTORS}"
+    );
+    assert_eq!(unchanged, 16, "sanitize vectors compared as recorded");
 }
