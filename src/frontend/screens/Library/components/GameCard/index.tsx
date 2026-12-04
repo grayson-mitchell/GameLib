@@ -624,6 +624,7 @@ const GameCard = ({
                 fallback={fallBackImageMissing}
                 className="justPlayedImg"
                 alt={title}
+                offlineCache
               />
             ) : (
               <CachedImage
@@ -646,6 +647,7 @@ const GameCard = ({
                 alt="logo"
                 src={`${logo}?h=400&resize=1&w=300`}
                 className={logoClasses}
+                offlineCache
               />
             )}
             {(haveStatus || isSteamIncomplete) && (

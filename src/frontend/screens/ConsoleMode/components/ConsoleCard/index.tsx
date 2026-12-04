@@ -71,6 +71,7 @@ const ConsoleCard = forwardRef<HTMLButtonElement, Props>(function ConsoleCard(
         fallback={fallBackImageMissing}
         alt={game.title}
         className="consoleCardArt"
+        offlineCache
       />
       {needsUpdate && !showStatus && (
         <span className="consoleCardBadge">
