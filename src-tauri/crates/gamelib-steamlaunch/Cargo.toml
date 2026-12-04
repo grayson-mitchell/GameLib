@@ -24,6 +24,8 @@ gamelib-launch = { path = "../gamelib-launch" }
 gamelib-steamlib = { path = "../gamelib-steamlib" }
 gamelib-steampoll = { path = "../gamelib-steampoll" }
 gamelib-steamcm = { path = "../gamelib-steamcm" }
+# `services::current()` for `steamsvc_note_auth_trigger`, the one services call the launch path makes.
+gamelib-steamsvc = { path = "../gamelib-steamsvc" }
 gamelib-steamfiles = { path = "../gamelib-steamfiles" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-info = { path = "../gamelib-info" }

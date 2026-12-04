@@ -1,2 +1,842 @@
-//! The Tauri-free production port implementations (filled by 90.2-05; 90.2-11 and 90.2-17 wire
-//! `StampedKill::signal` and `Flights::adopt_guard`).
+//! The Tauri-free production port implementations (90.2-05).
+//!
+//! Each one calls its crate in process. Every method is synchronous and is called from a plain thread,
+//! never from inside an async task (the ports' rule); the few that drive a future build a current-thread
+//! runtime for that one call and refuse with [`NESTED_RUNTIME`] when called inside one.
+//!
+//! | Port | Production |
+//! | --- | --- |
+//! | [`LaunchOwner`] | [`SteamlibOwner`]: `gamelib_steamlib` dispatch and its installed owner |
+//! | [`PollOps`] | [`SteampollOps`]: `gamelib_steampoll::dispatch` |
+//! | [`InstallOps`] | [`SteaminstallOps`]: `gamelib_steaminstall::ops::dispatch` over the installed ctx |
+//! | [`StoreEnrich`] | [`SteamcmStoreEnrich`]: `gamelib_steamcm::dispatch("steamcm_store_enrich")` |
+//! | [`AuthTrigger`] | [`SteamsvcAuthTrigger`]: the installed Steam services |
+//! | [`Flights`] | [`FunnelFlights`]: `gamelib_launch` `LaunchFlights` |
+//! | [`Recent`] | [`InfoRecent`]: `gamelib_info::recent::add` |
+//! | [`ProcSpawn`] | [`ProcSpawner`]: `gamelib_proc` (`SpecProcRunner`, `ProcGameSpawner`) |
+//! | [`StampedKill`] | [`ProcStampedKill`]: `gamelib_proc::probe` |
+//! | [`LaunchStore`] | [`HostLaunchStore`]: the shell's `gamelib_store` host |
+//! | [`Clock`] | [`SystemClock`] |
+//! | [`Files`] | [`StdFiles`] |
+//!
+//! [`Frontend`](crate::ports::Frontend), [`Opener`](crate::ports::Opener),
+//! [`Notifier`](crate::ports::Notifier), [`SteamWindow`](crate::ports::SteamWindow),
+//! [`NetworkState`](crate::ports::NetworkState) and [`EngineOps`](crate::ports::EngineOps) are the
+//! shell's (90.2-20), as are the [`LaunchPaths`](crate::ports::LaunchPaths).
+//!
+//! Three methods answer [`NOT_READY`] until a later 90.2 plan wires them to a function this wave adds:
+//! [`StampedKill::signal`] (90.2-11, over 90.2-06's `signal_stamped_pid`), [`Flights::adopt_guard`]
+//! (90.2-17, over 90.2-06's `LaunchFlights::adopt_guard`) and [`LaunchOwner::running_bridged_app_id`]
+//! (over 90.2-07's owner `running_bridged_app_id`). Each fails closed: no signal is sent, no lead is
+//! handed over, and a caller that needs the running bridged app refuses.
+//!
+//! Processes (D-19): helpers run through `gamelib_proc::SpecProcRunner` (`SpawnClass::Helper`: own
+//! process group or kill-on-close Job, registered in the `ChildSet`, ended by the app-wide shutdown
+//! token and by this spawner's own); the direct launch runs through `gamelib_launch`'s
+//! `ProcGameSpawner` (`gamelib_proc::spawn_game_tracked`, `SpawnClass::Game`). Nothing here builds a
+//! process by hand or signals one.
+//!
+//! Secret hygiene (T-28-04): no argument or reply is logged or formatted into an error; failures carry
+//! fixed codes.
+
+use std::collections::{HashMap, VecDeque};
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use gamelib_core::process::{ProcSpec, SpecRunner};
+use gamelib_core::shutdown::Shutdown;
+use gamelib_info::cache_view::js_date_string;
+use gamelib_info::ctx::InfoCtx;
+use gamelib_info::recent::{self, AddArgs};
+use gamelib_launch::funnel::flights::{Enter, FlightGuard, FlightId, FlightJoin, LaunchFlights};
+use gamelib_launch::game::spawn::{GameSpawn as LaunchGameSpawn, GameSpawner, ProcGameSpawner};
+use gamelib_proc::{probe, SpecProcRunner};
+use gamelib_steaminstall::update::UpdateSettings;
+use gamelib_steamlib::owner::Owner;
+use gamelib_steamsvc::trigger::SteamAuthTrigger;
+use gamelib_store::host::{plain_segment, Store, StoreHost};
+use gamelib_store::json::Json;
+use gamelib_store::table::row_for_key;
+use serde_json::Value;
+
+use crate::ports::{
+    AuthTrigger, Clock, FileStat, Files, FlightBegin, Flights, GameExit, GameSpawn, GameStarted,
+    InstallOps, LaunchOwner, LaunchStore, LaunchStoreName, OnGameExit, PollOps, ProcSpawn, Recent,
+    Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest, SpawnWait, StampedKill, StoreEnrich,
+    NOT_READY, TIMEOUT,
+};
+
+/// The `Err` a future-driving method answers when it is called inside a tokio runtime.
+pub const NESTED_RUNTIME: &str = "steamlaunch:nested-runtime";
+/// The `Err` [`SteamsvcAuthTrigger`] answers before the shell installed the Steam services.
+pub const SERVICES_NOT_READY: &str = "steamsvc:not-ready";
+/// The `Err` of a store key that cannot be one record (empty, dotted, reserved or too long).
+pub const BAD_KEY: &str = "steamlaunch:bad-key";
+/// The `Err` of a store write the host refused.
+pub const STORE_WRITE: &str = "steamlaunch:store-write";
+/// The `Err` of a spawn the OS refused (the game binary, a thread).
+pub const SPAWN_FAILED: &str = "steamlaunch:spawn-failed";
+
+/// How long a [`SpawnWait::Detached`] helper may run before it is ended. Only `open -g` is detached
+/// today, which hands the URL to the OS and exits at once.
+pub const DETACHED_BOUND: Duration = Duration::from_secs(30);
+/// The capture cap on one helper's stdout and on its stderr (a `ps -A -ww` on a busy host is well
+/// under it).
+pub const HELPER_MAX_BUFFER: usize = 4 * 1024 * 1024;
+/// How often [`SystemClock::sleep`] looks at the shutdown token: the most an exit waits on a sleeper.
+pub const SLEEP_SLICE: Duration = Duration::from_millis(50);
+/// The most join ids [`FunnelFlights`] keeps for waits that have not come yet; the oldest goes first.
+pub const MAX_PARKED_JOINS: usize = 256;
+/// The longest store key the launch stores take (an appId is at most 10 digits).
+pub const MAX_KEY_LEN: usize = 64;
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A port's one argument object as the dispatcher's argument list: `Null` is no argument (`[]`).
+fn wire_args(args: Value) -> Vec<Value> {
+    if args.is_null() {
+        Vec::new()
+    } else {
+        vec![args]
+    }
+}
+
+/// Runs `fut` to completion on a current-thread runtime built for this one call. Refused inside a
+/// runtime, where `block_on` would panic.
+fn block_on_local<F: std::future::Future>(fut: F) -> Result<F::Output, String> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(NESTED_RUNTIME.to_string());
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "steamlaunch:runtime".to_string())?;
+    Ok(runtime.block_on(fut))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The owner, the poll crate, the install crate, the CM client and the services
+// ---------------------------------------------------------------------------------------------
+
+/// [`LaunchOwner`] over `gamelib_steamlib`: ops through its dispatcher, reads through the owner the
+/// shell installed (`dispatch::facade`). Before the owner is installed every read answers absent.
+pub struct SteamlibOwner;
+
+fn owner() -> Option<Owner> {
+    gamelib_steamlib::dispatch::facade::current()
+}
+
+impl LaunchOwner for SteamlibOwner {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        gamelib_steamlib::dispatch::dispatch(op, &wire_args(args))
+    }
+
+    fn entry(&self, app_id: &str) -> Option<Value> {
+        owner()?.get(app_id).map(|entry| entry.to_value())
+    }
+
+    fn metadata(&self, app_id: &str) -> Option<Value> {
+        owner()?
+            .metadata_entry(app_id)
+            .map(|entry| entry.to_value())
+    }
+
+    fn bridge_failed(&self, app_id: &str) -> bool {
+        owner().is_some_and(|o| o.bridge_failed_ids().iter().any(|id| id == app_id))
+    }
+
+    fn running_bridged_app_id(&self) -> Result<u32, String> {
+        // 90.2-07 adds the owner's `bridge_running` set and `running_bridged_app_id()` in this wave;
+        // until a later plan wires it here the answer is "cannot say", so a caller refuses.
+        Err(NOT_READY.to_string())
+    }
+}
+
+/// [`PollOps`] over `gamelib_steampoll::dispatch`.
+pub struct SteampollOps;
+
+impl PollOps for SteampollOps {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        gamelib_steampoll::dispatch(op, &wire_args(args))
+    }
+}
+
+/// [`InstallOps`] over `gamelib_steaminstall::ops::dispatch` with the install ctx the shell installed
+/// (`ctx::current()`; none answers the install crate's own not-ready) and the shell's settings facts.
+pub struct SteaminstallOps {
+    settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>,
+}
+
+impl SteaminstallOps {
+    /// `settings` is read on every op, so a changed Steam path is seen by the next one.
+    pub fn new(settings: Box<dyn Fn() -> UpdateSettings + Send + Sync>) -> SteaminstallOps {
+        SteaminstallOps { settings }
+    }
+}
+
+impl InstallOps for SteaminstallOps {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        let ctx = gamelib_steaminstall::ctx::current();
+        gamelib_steaminstall::ops::dispatch(
+            op,
+            ctx.as_deref(),
+            &(self.settings)(),
+            &wire_args(args),
+        )
+    }
+}
+
+/// [`StoreEnrich`] over `gamelib_steamcm::dispatch("steamcm_store_enrich")`. The steamcm facade drives
+/// the call on its own runtime and refuses inside any runtime, so it runs on a thread of its own and
+/// this waits for it within `bound`. A call past the bound answers [`TIMEOUT`] and its thread is left
+/// to finish on its own (steamcm's HTTP client bounds every request), its late answer dropped; it holds
+/// no registrant, so exit never waits on it.
+pub struct SteamcmStoreEnrich;
+
+impl StoreEnrich for SteamcmStoreEnrich {
+    fn enrich(&self, args: Value, bound: Duration) -> Result<Value, String> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("steamlaunch-enrich".into())
+            .spawn(move || {
+                let _ = tx.send(gamelib_steamcm::dispatch("steamcm_store_enrich", &[args]));
+            })
+            .map_err(|_| SPAWN_FAILED.to_string())?;
+        match rx.recv_timeout(bound) {
+            Ok(reply) => reply,
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(TIMEOUT.to_string()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err("steamcm_store_enrich:panic".to_string())
+            }
+        }
+    }
+}
+
+/// [`AuthTrigger`] over the installed Steam services (`gamelib_steamsvc::services::current()`).
+pub struct SteamsvcAuthTrigger;
+
+impl AuthTrigger for SteamsvcAuthTrigger {
+    fn note(&self, trigger: &str) -> Result<(), String> {
+        let Some(trigger) = SteamAuthTrigger::from_label(trigger) else {
+            return Err("steamsvc_note_auth_trigger:bad-args".to_string());
+        };
+        let Some(services) = gamelib_steamsvc::services::current() else {
+            return Err(SERVICES_NOT_READY.to_string());
+        };
+        services.note_auth_trigger(trigger);
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launch funnel and recents
+// ---------------------------------------------------------------------------------------------
+
+/// [`Flights`] over the shell's one `LaunchFlights` table. A lead this crate takes keeps its
+/// `FlightGuard` here (never in the table's sidecar-owned side table, which a sidecar restart
+/// releases); a join keeps its `FlightJoin` until its wait. Ids are minted here, opaque to callers.
+pub struct FunnelFlights {
+    flights: LaunchFlights,
+    shutdown: Shutdown,
+    leads: Mutex<HashMap<String, FlightGuard>>,
+    joins: Mutex<VecDeque<(String, FlightJoin)>>,
+    minted: Mutex<u64>,
+}
+
+impl FunnelFlights {
+    /// `flights` is the funnel's table (a clone shares it); a wait races `shutdown`'s token.
+    pub fn new(flights: LaunchFlights, shutdown: Shutdown) -> FunnelFlights {
+        FunnelFlights {
+            flights,
+            shutdown,
+            leads: Mutex::new(HashMap::new()),
+            joins: Mutex::new(VecDeque::new()),
+            minted: Mutex::new(0),
+        }
+    }
+
+    fn mint(&self, kind: &str) -> String {
+        let mut minted = locked(&self.minted);
+        *minted += 1;
+        format!("steamlaunch-{kind}-{:016x}", *minted)
+    }
+}
+
+impl Flights for FunnelFlights {
+    fn begin(&self, runner: &str, app_name: &str) -> Result<FlightBegin, String> {
+        match self.flights.enter(runner, app_name) {
+            Enter::Lead(guard) => {
+                let id = self.mint("lead");
+                locked(&self.leads).insert(id.clone(), guard);
+                Ok(FlightBegin::Lead(id))
+            }
+            Enter::Join(join) => {
+                let id = self.mint("join");
+                let mut joins = locked(&self.joins);
+                if joins.len() >= MAX_PARKED_JOINS {
+                    // The oldest join goes; its wait, if it ever comes, answers abandoned.
+                    joins.pop_front();
+                }
+                joins.push_back((id.clone(), join));
+                Ok(FlightBegin::Join(id))
+            }
+        }
+    }
+
+    fn wait(&self, join_id: &str) -> Result<Value, String> {
+        let join = {
+            let mut joins = locked(&self.joins);
+            let at = joins.iter().position(|(id, _)| id == join_id);
+            at.and_then(|at| joins.remove(at)).map(|(_, join)| join)
+        };
+        let Some(join) = join else {
+            return Err(gamelib_launch::funnel::flights::ABANDONED.to_string());
+        };
+        let shutdown = self.shutdown.clone();
+        block_on_local(async move { join.wait(&shutdown).await })?.map_err(str::to_string)
+    }
+
+    fn end(&self, flight_id: &str, result: Value) -> bool {
+        if let Some(guard) = locked(&self.leads).remove(flight_id) {
+            guard.settle(result);
+            return true;
+        }
+        // A lead a TS leader took through `launch_flight_begin`.
+        match FlightId::parse(flight_id) {
+            Some(id) => self.flights.end(&id, result),
+            None => false,
+        }
+    }
+
+    fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
+        // 90.2-17 wires this to 90.2-06's `LaunchFlights::adopt_guard`.
+        Err(NOT_READY.to_string())
+    }
+}
+
+/// [`Recent`] over `gamelib_info::recent::add` with the shell's info context.
+pub struct InfoRecent {
+    ctx: Arc<InfoCtx>,
+}
+
+impl InfoRecent {
+    pub fn new(ctx: Arc<InfoCtx>) -> InfoRecent {
+        InfoRecent { ctx }
+    }
+}
+
+impl Recent for InfoRecent {
+    fn add(&self, args: Value) -> Result<(), String> {
+        let args: AddArgs =
+            serde_json::from_value(args).map_err(|_| "info_recent_add:bad-args".to_string())?;
+        recent::add(&self.ctx, args)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Processes (D-19)
+// ---------------------------------------------------------------------------------------------
+
+/// [`ProcSpawn`] over `gamelib_proc`. A helper run is a `SpecProcRunner` spec: argv only, null stdin,
+/// no console window on Windows, the request's bound, and `shutdown`'s token as its cancel (the
+/// app-wide token ends it too). A detached helper runs the same way on a thread of its own, bounded by
+/// [`DETACHED_BOUND`] and holding a registrant while it runs. A game goes through
+/// `ProcGameSpawner`, and a thread of its own waits for the leader's exit.
+pub struct ProcSpawner {
+    shutdown: Shutdown,
+}
+
+impl ProcSpawner {
+    pub fn new(shutdown: Shutdown) -> ProcSpawner {
+        ProcSpawner { shutdown }
+    }
+
+    fn spec(&self, req: &SpawnRequest, bound: Duration) -> Option<ProcSpec> {
+        let (program, args) = req.argv.split_first()?;
+        let mut spec = ProcSpec::new(req.label, program.clone());
+        spec.argv = args.to_vec();
+        spec.timeout = Some(bound);
+        spec.max_buffer = HELPER_MAX_BUFFER;
+        spec.hide_window = true;
+        spec.cancel = Some(self.shutdown.token());
+        Some(spec)
+    }
+}
+
+fn spawn_failure(reason: &str) -> SpawnOutput {
+    SpawnOutput {
+        code: None,
+        stdout: String::new(),
+        stderr: reason.to_string(),
+        timed_out: false,
+    }
+}
+
+impl ProcSpawn for ProcSpawner {
+    fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
+        if req.class != SpawnClass::Helper {
+            return spawn_failure("steamlaunch:game-class-through-spawn");
+        }
+        match req.wait {
+            SpawnWait::Output(bound) => {
+                let Some(spec) = self.spec(&req, bound) else {
+                    return spawn_failure("steamlaunch:empty-argv");
+                };
+                match block_on_local(SpecProcRunner.run(spec, None)) {
+                    Ok(out) => SpawnOutput {
+                        code: out.code,
+                        stdout: out.stdout,
+                        stderr: out.stderr,
+                        timed_out: out.timed_out,
+                    },
+                    Err(reason) => spawn_failure(&reason),
+                }
+            }
+            SpawnWait::Detached => {
+                let Some(spec) = self.spec(&req, DETACHED_BOUND) else {
+                    return spawn_failure("steamlaunch:empty-argv");
+                };
+                let registrant = self.shutdown.register("steamlaunch-detached-helper");
+                let started = std::thread::Builder::new()
+                    .name("steamlaunch-helper".into())
+                    .spawn(move || {
+                        let _registrant = registrant;
+                        if let Ok(out) = block_on_local(SpecProcRunner.run(spec, None)) {
+                            if out.code.is_none() && !out.cancelled {
+                                log::warn!("a detached Steam helper did not exit cleanly");
+                            }
+                        }
+                    });
+                match started {
+                    Ok(_) => SpawnOutput::default(),
+                    Err(_) => spawn_failure(SPAWN_FAILED),
+                }
+            }
+        }
+    }
+
+    fn spawn_game(&self, game: GameSpawn, on_exit: OnGameExit) -> Result<GameStarted, String> {
+        let Some((program, args)) = game.argv.split_first() else {
+            return Err("steamlaunch:empty-argv".to_string());
+        };
+        let cwd = game.cwd.as_ref().map(|p| p.to_string_lossy().into_owned());
+        let spec = LaunchGameSpawn {
+            program,
+            argv: args,
+            env: &game.env,
+            cwd: cwd.as_deref(),
+            capture: &game.capture,
+        };
+        let mut handle = ProcGameSpawner.spawn(&spec).map_err(|e| e.to_string())?;
+        let started = GameStarted {
+            pid: handle.pid,
+            stamp: handle.stamp,
+        };
+        // The game outlives GameLib (SpawnClass::Game): its waiter holds no registrant, so exit never
+        // waits on a game.
+        std::thread::Builder::new()
+            .name("steamlaunch-game-wait".into())
+            .spawn(move || {
+                let code = match handle.wait_leader_exit() {
+                    Ok(()) => handle.reap_status().ok().and_then(|s| s.code()),
+                    Err(_) => None,
+                };
+                on_exit(GameExit { code });
+            })
+            .map_err(|_| SPAWN_FAILED.to_string())?;
+        Ok(started)
+    }
+}
+
+/// [`StampedKill`] over `gamelib_proc::probe`. `signal` answers [`NOT_READY`] until 90.2-11 wires it
+/// to 90.2-06's `signal_stamped_pid`: nothing is signalled here.
+pub struct ProcStampedKill;
+
+impl StampedKill for ProcStampedKill {
+    fn stamp_of(&self, pid: u32) -> Option<u64> {
+        probe::start_time(pid)
+    }
+
+    fn signal(&self, _pid: u32, _stamp: u64, _sig: Signal) -> Result<Signalled, String> {
+        Err(NOT_READY.to_string())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stores, settings, time and files
+// ---------------------------------------------------------------------------------------------
+
+/// Whether `key` can be one record of a launch store: plain (no dot, which the store reads as a path),
+/// not a reserved `__` key, not empty and not long.
+fn record_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= MAX_KEY_LEN
+        && !key.starts_with("__")
+        && !key.contains('.')
+        && plain_segment(key)
+}
+
+/// [`LaunchStore`] over the shell's `gamelib_store` host, so every change applies with origin Rust and
+/// reaches the sidecar's mirror. Both launch stores are TS `CacheStore`s with no lifespan: a write also
+/// writes `__timestamp.<key>` and a removal drops it. Settings are read from the documents under
+/// `app_folder` (a document that does not exist is not created); the `.bridge` record goes through the
+/// steamlib owner's `steam_metadata` sub-key writes (D-17).
+pub struct HostLaunchStore {
+    host: Arc<StoreHost>,
+    user_data: PathBuf,
+    app_folder: PathBuf,
+}
+
+impl HostLaunchStore {
+    pub fn new(host: Arc<StoreHost>, user_data: PathBuf, app_folder: PathBuf) -> HostLaunchStore {
+        HostLaunchStore {
+            host,
+            user_data,
+            app_folder,
+        }
+    }
+
+    fn open(&self, store: LaunchStoreName) -> Option<Arc<Store>> {
+        let row = row_for_key(store.table_key())?;
+        let name = row.name.as_deref()?;
+        let path = self.user_data.join(&row.dir).join(format!("{name}.json"));
+        self.host.open_row(row, path).ok()
+    }
+
+    fn open_existing_doc(&self, key: &str, path: PathBuf) -> Option<Arc<Store>> {
+        if !path.is_file() {
+            return None;
+        }
+        self.host.open_doc(key, path).ok()
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+impl LaunchStore for HostLaunchStore {
+    fn get(&self, store: LaunchStoreName, key: &str) -> Option<Value> {
+        if !record_key(key) {
+            return None;
+        }
+        self.open(store)?.get(key).map(|v| v.to_value())
+    }
+
+    fn set(&self, store: LaunchStoreName, key: &str, value: Value) -> Result<(), String> {
+        if !record_key(key) {
+            return Err(BAD_KEY.to_string());
+        }
+        let doc = self.open(store).ok_or_else(|| STORE_WRITE.to_string())?;
+        doc.set(key, Json::from(value))
+            .map_err(|_| STORE_WRITE.to_string())?;
+        let stamp = Json::Str(js_date_string(now_ms() as i64));
+        doc.set(&format!("__timestamp.{key}"), stamp)
+            .map_err(|_| STORE_WRITE.to_string())
+    }
+
+    fn remove(&self, store: LaunchStoreName, key: &str) -> Result<bool, String> {
+        if !record_key(key) {
+            return Err(BAD_KEY.to_string());
+        }
+        let doc = self.open(store).ok_or_else(|| STORE_WRITE.to_string())?;
+        let had = doc.remove(key).map_err(|_| STORE_WRITE.to_string())?;
+        doc.remove(&format!("__timestamp.{key}"))
+            .map_err(|_| STORE_WRITE.to_string())?;
+        Ok(had)
+    }
+
+    fn keys(&self, store: LaunchStoreName) -> Vec<String> {
+        let Some(doc) = self.open(store) else {
+            return Vec::new();
+        };
+        doc.snapshot()
+            .into_iter()
+            .map(|(key, _)| key)
+            .filter(|key| key != "__timestamp" && !key.starts_with("__"))
+            .collect()
+    }
+
+    fn global_settings(&self) -> Option<Value> {
+        let doc = self.open_existing_doc("settings/global", self.app_folder.join("config.json"))?;
+        doc.get("defaultSettings").map(|v| v.to_value())
+    }
+
+    fn game_settings(&self, app_id: &str) -> Option<Value> {
+        if !record_key(app_id) {
+            return None;
+        }
+        let path = self
+            .app_folder
+            .join("GamesConfig")
+            .join(format!("{app_id}.json"));
+        let doc = self.open_existing_doc(&format!("GamesConfig/{app_id}"), path)?;
+        doc.get(app_id).map(|v| v.to_value())
+    }
+
+    fn bridge_record(&self, app_id: &str) -> Option<Value> {
+        owner()?
+            .metadata_entry(app_id)?
+            .to_value()
+            .get("bridge")
+            .cloned()
+    }
+
+    fn replace_bridge_record(&self, app_id: &str, record: Option<Value>) -> Result<bool, String> {
+        let owner = owner().ok_or_else(|| NOT_READY.to_string())?;
+        if owner.metadata_entry(app_id).is_none() {
+            return Ok(false);
+        }
+        match record {
+            Some(record) => owner
+                .set_metadata_subkey(app_id, "bridge", Json::from(record))
+                .map_err(|_| STORE_WRITE.to_string()),
+            None => owner
+                .remove_metadata_subkey(app_id, "bridge")
+                .map(|_| true)
+                .map_err(|_| STORE_WRITE.to_string()),
+        }
+    }
+}
+
+/// [`Clock`] over the wall clock. A sleep waits in [`SLEEP_SLICE`] slices and ends at the first one
+/// after `shutdown`'s token is cancelled.
+pub struct SystemClock {
+    shutdown: Shutdown,
+}
+
+impl SystemClock {
+    pub fn new(shutdown: Shutdown) -> SystemClock {
+        SystemClock { shutdown }
+    }
+}
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> u64 {
+        now_ms()
+    }
+
+    fn sleep(&self, duration: Duration) -> bool {
+        let token = self.shutdown.token();
+        let deadline = Instant::now() + duration;
+        loop {
+            if token.is_cancelled() {
+                return false;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return true;
+            }
+            std::thread::sleep(left.min(SLEEP_SLICE));
+        }
+    }
+}
+
+/// [`Files`] over `std::fs`, every read bounded.
+pub struct StdFiles;
+
+fn mtime_ms(meta: &fs::Metadata) -> Option<u64> {
+    meta.modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64)
+}
+
+impl Files for StdFiles {
+    fn stat(&self, path: &Path) -> Option<FileStat> {
+        let meta = fs::metadata(path).ok()?;
+        Some(FileStat {
+            is_file: meta.is_file(),
+            is_dir: meta.is_dir(),
+            len: meta.len(),
+            mtime_ms: mtime_ms(&meta),
+        })
+    }
+
+    fn read(&self, path: &Path, max_len: u64) -> Result<Vec<u8>, String> {
+        let file = fs::File::open(path).map_err(|_| "steamlaunch:read".to_string())?;
+        let mut out = Vec::new();
+        // One byte past the cap tells a file that grew past it from one that fits.
+        file.take(max_len.saturating_add(1))
+            .read_to_end(&mut out)
+            .map_err(|_| "steamlaunch:read".to_string())?;
+        if out.len() as u64 > max_len {
+            return Err("steamlaunch:too-large".to_string());
+        }
+        Ok(out)
+    }
+
+    fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+        let mut file = fs::File::open(path).map_err(|_| "steamlaunch:read".to_string())?;
+        file.seek(SeekFrom::Start(offset))
+            .map_err(|_| "steamlaunch:read".to_string())?;
+        let mut out = Vec::new();
+        file.take(len)
+            .read_to_end(&mut out)
+            .map_err(|_| "steamlaunch:read".to_string())?;
+        Ok(out)
+    }
+
+    fn list_dir(&self, path: &Path, max_entries: usize) -> Result<Vec<String>, String> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(path).map_err(|_| "steamlaunch:read".to_string())? {
+            let entry = entry.map_err(|_| "steamlaunch:read".to_string())?;
+            if names.len() == max_entries {
+                return Err("steamlaunch:too-many".to_string());
+            }
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        Ok(names)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn signal_and_adopt_guard_answer_not_ready_and_send_nothing() {
+        let me = std::process::id();
+        let stamp = ProcStampedKill.stamp_of(me).unwrap_or(0);
+        assert_eq!(
+            ProcStampedKill.signal(me, stamp, Signal::Term).err(),
+            Some(NOT_READY.to_string())
+        );
+        let flights = FunnelFlights::new(LaunchFlights::new(), Shutdown::new());
+        assert_eq!(
+            flights.adopt_guard("anything").err(),
+            Some(NOT_READY.to_string())
+        );
+        assert_eq!(
+            SteamlibOwner.running_bridged_app_id().err(),
+            Some(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn a_lead_settles_its_joiner_and_frees_the_key() {
+        let shutdown = Shutdown::new();
+        let flights = Arc::new(FunnelFlights::new(LaunchFlights::new(), shutdown));
+        let Ok(FlightBegin::Lead(lead)) = flights.begin("steam", "900200") else {
+            panic!("the first begin leads");
+        };
+        let Ok(FlightBegin::Join(join)) = flights.begin("steam", "900200") else {
+            panic!("the second begin joins");
+        };
+        let waiter = {
+            let flights = flights.clone();
+            std::thread::spawn(move || flights.wait(&join))
+        };
+        assert!(flights.end(&lead, json!({ "launched": true })));
+        assert_eq!(
+            waiter.join().expect("the waiter"),
+            Ok(json!({ "launched": true }))
+        );
+        assert!(!flights.end(&lead, json!(null)), "a lead settles once");
+        assert!(matches!(
+            flights.begin("steam", "900200"),
+            Ok(FlightBegin::Lead(_))
+        ));
+    }
+
+    #[test]
+    fn an_unknown_join_is_abandoned_and_a_cancelled_wait_is_shutdown() {
+        let shutdown = Shutdown::new();
+        let flights = FunnelFlights::new(LaunchFlights::new(), shutdown.clone());
+        assert_eq!(flights.wait("nope").err(), Some("abandoned".to_string()));
+        let _lead = flights.begin("steam", "1").expect("lead");
+        let Ok(FlightBegin::Join(join)) = flights.begin("steam", "1") else {
+            panic!("a join");
+        };
+        shutdown.token().cancel();
+        assert_eq!(flights.wait(&join).err(), Some("shutdown".to_string()));
+    }
+
+    #[test]
+    fn a_game_class_request_is_refused_by_spawn() {
+        let out = ProcSpawner::new(Shutdown::new()).spawn(SpawnRequest {
+            class: SpawnClass::Game,
+            label: "test",
+            argv: vec!["/bin/echo".into()],
+            wait: SpawnWait::Output(Duration::from_secs(1)),
+        });
+        assert_eq!(out.code, None);
+        assert_eq!(out.stderr, "steamlaunch:game-class-through-spawn");
+        let out = ProcSpawner::new(Shutdown::new()).spawn(SpawnRequest::helper_output(
+            "test",
+            Vec::new(),
+            Duration::from_secs(1),
+        ));
+        assert_eq!(out.stderr, "steamlaunch:empty-argv");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_runs_to_completion_with_its_output() {
+        let out = ProcSpawner::new(Shutdown::new()).spawn(SpawnRequest::helper_output(
+            "steamlaunch-test",
+            vec!["/bin/echo".into(), "hello".into()],
+            Duration::from_secs(10),
+        ));
+        assert_eq!(out.code, Some(0));
+        assert_eq!(out.stdout.trim(), "hello");
+        assert!(!out.timed_out);
+    }
+
+    #[test]
+    fn a_sleep_ends_early_when_shutdown_is_cancelled() {
+        let shutdown = Shutdown::new();
+        let clock = SystemClock::new(shutdown.clone());
+        assert!(clock.sleep(Duration::from_millis(1)));
+        shutdown.token().cancel();
+        let start = Instant::now();
+        assert!(!clock.sleep(Duration::from_secs(30)));
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn files_reads_are_bounded() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("f.bin");
+        fs::write(&path, b"0123456789").expect("write");
+        assert_eq!(StdFiles.read(&path, 10).expect("fits"), b"0123456789");
+        assert!(StdFiles.read(&path, 9).is_err());
+        assert_eq!(StdFiles.read_range(&path, 8, 5).expect("range"), b"89");
+        let stat = StdFiles.stat(&path).expect("stat");
+        assert!(stat.is_file && stat.len == 10 && stat.mtime_ms.is_some());
+        fs::write(dir.path().join("g"), b"").expect("write");
+        assert_eq!(
+            StdFiles.list_dir(dir.path(), 2).expect("list"),
+            vec!["f.bin", "g"]
+        );
+        assert!(StdFiles.list_dir(dir.path(), 1).is_err());
+    }
+
+    #[test]
+    fn a_dotted_or_reserved_key_is_never_a_record() {
+        assert!(record_key("900200"));
+        for bad in ["", "a.b", "__timestamp", "__internal__", &"9".repeat(65)] {
+            assert!(!record_key(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_auth_trigger_is_refused() {
+        assert_eq!(
+            SteamsvcAuthTrigger.note("not-a-trigger").err(),
+            Some("steamsvc_note_auth_trigger:bad-args".to_string())
+        );
+    }
+}

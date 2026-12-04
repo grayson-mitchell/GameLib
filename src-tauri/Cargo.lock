@@ -2062,6 +2062,7 @@ dependencies = [
  "gamelib-steaminstall",
  "gamelib-steamlib",
  "gamelib-steampoll",
+ "gamelib-steamsvc",
  "gamelib-store",
  "log",
  "serde",
