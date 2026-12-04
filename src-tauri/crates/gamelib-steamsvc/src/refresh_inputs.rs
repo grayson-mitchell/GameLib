@@ -96,15 +96,12 @@ pub struct InputHost {
 pub enum InputsError {
     /// The bundled allowlist did not parse (the TypeScript failed loudly at module load).
     Allowlist,
-    /// An ACF's `SizeOnDisk` is not a number (the TypeScript `filesize` threw a `TypeError`).
-    SizeOnDisk,
 }
 
 impl std::fmt::Display for InputsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             InputsError::Allowlist => "the bundled bridge allowlist is malformed",
-            InputsError::SizeOnDisk => "an appmanifest has a SizeOnDisk that is not a number",
         })
     }
 }
@@ -120,7 +117,10 @@ impl std::error::Error for InputsError {}
 #[serde(rename_all = "camelCase")]
 pub struct AcfInstall {
     pub install_path: String,
-    pub install_size: String,
+    /// `None` when the manifest's SizeOnDisk is unreadable: the key is left out, never `0 B` (quick
+    /// 261204-qz4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install_size: Option<String>,
     /// Absent when the manifest has no `buildid`; an empty one is kept as `""`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buildid: Option<String>,
@@ -172,7 +172,7 @@ pub fn build_refresh_inputs(
 ) -> Result<(RefreshArgsBody, Vec<String>), InputsError> {
     let _ = in_flight;
     let bridge_allowlist = bridge_allowlist_seed_ids()?;
-    let install = read_install_state(roots, host)?;
+    let install = read_install_state(roots, host);
     let bridge_app_ids = install
         .bridge
         .as_ref()
@@ -268,7 +268,7 @@ fn steam_fix_app_id(name: &str) -> Option<String> {
 }
 
 /// The ACF install maps, in the shape `installState` takes.
-fn read_install_state(roots: &RefreshRoots, host: &InputHost) -> Result<InstallState, InputsError> {
+fn read_install_state(roots: &RefreshRoots, host: &InputHost) -> InstallState {
     // The native libraries. `buildInstalledMap` and `buildIncompleteInstallSet` each scanned the same
     // directories; one scan answers both.
     let native_dirs: Vec<String> = native_libraries(&roots.steam_root)
@@ -276,13 +276,13 @@ fn read_install_state(roots: &RefreshRoots, host: &InputHost) -> Result<InstallS
         .map(|lib| node_join(&[lib, "steamapps"]))
         .collect();
     let native_records = scan_acfs(&native_dirs).records;
-    let native = installed_map(&native_records, |_| true)?;
+    let native = installed_map(&native_records, |_| true);
     let incomplete = incomplete_set(&native_records);
 
     let bottle = match roots.bottle_steamapps_root.as_deref() {
         Some(root) if host.is_mac => {
             let records = scan_acfs(&[root.to_string()]).records;
-            Some(installed_map(&records, |_| true)?)
+            Some(installed_map(&records, |_| true))
         }
         _ => None,
     };
@@ -301,17 +301,17 @@ fn read_install_state(roots: &RefreshRoots, host: &InputHost) -> Result<InstallS
                 .and_then(|appid| owners.get(&appid.to_string()))
                 .and_then(|root| root.as_deref())
                 == Some(rec.steamapps_dir.as_str())
-        })?)
+        }))
     } else {
         None
     };
 
-    Ok(InstallState {
+    InstallState {
         native,
         bottle,
         bridge,
         incomplete,
-    })
+    }
 }
 
 /// `getSteamLibraries(deps, { strict: true })`: the system library first, then the libraries
@@ -337,17 +337,17 @@ fn native_libraries(steam_root: &str) -> Vec<String> {
 fn installed_map(
     records: &[ScannedAcf],
     keep: impl Fn(&ScannedAcf) -> bool,
-) -> Result<BTreeMap<u64, AcfInstall>, InputsError> {
+) -> BTreeMap<u64, AcfInstall> {
     let mut map = BTreeMap::new();
     for rec in records {
         let Some(appid) = fully_installed_app_id(rec) else {
             continue;
         };
         if keep(rec) {
-            map.insert(appid, installed_entry(rec)?);
+            map.insert(appid, installed_entry(rec));
         }
     }
-    Ok(map)
+    map
 }
 
 /// The apps whose manifest has `StateFlags` without the fully-installed bit (`isFullyInstalledStateFlags`
@@ -375,19 +375,20 @@ fn fully_installed_app_id(rec: &ScannedAcf) -> Option<u64> {
     (rec.record.state_flags? & 4 != 0).then_some(appid)
 }
 
-fn installed_entry(rec: &ScannedAcf) -> Result<AcfInstall, InputsError> {
+/// An install record. A missing `SizeOnDisk` key reads as `0`; an unreadable value leaves the size out
+/// (quick 261204-qz4), where the TypeScript `filesize` threw and failed the whole Refresh.
+fn installed_entry(rec: &ScannedAcf) -> AcfInstall {
     let install_path = node_join(&[
         &rec.steamapps_dir,
         "common",
         rec.record.installdir.as_deref().unwrap_or(""),
     ]);
     let size = rec.record.size_on_disk.as_deref().unwrap_or("0");
-    let bytes = js_number(size).ok_or(InputsError::SizeOnDisk)?;
-    Ok(AcfInstall {
+    AcfInstall {
         install_path,
-        install_size: filesize(bytes, true),
+        install_size: size_on_disk_bytes(size).map(|b| filesize(b, true)),
         buildid: rec.record.buildid.clone(),
-    })
+    }
 }
 
 /// `parseInt(text, 10)` for the values an ACF holds: leading whitespace, an optional `+`, then the leading
@@ -399,12 +400,12 @@ fn parse_int(text: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
-/// `Number(text)` for a size: the empty string is `0`, a decimal number is itself, anything else is `NaN`
-/// (here `None`).
-fn js_number(text: &str) -> Option<f64> {
+/// The bytes a `SizeOnDisk` reads as: a decimal number that is finite and not negative. Anything else,
+/// the empty string included, is unreadable (`None`) and its size is withheld (quick 261204-qz4).
+fn size_on_disk_bytes(text: &str) -> Option<f64> {
     let t = text.trim();
     if t.is_empty() {
-        return Some(0.0);
+        return None;
     }
     if !t
         .bytes()
@@ -412,7 +413,7 @@ fn js_number(text: &str) -> Option<f64> {
     {
         return None;
     }
-    t.parse::<f64>().ok().filter(|n| n.is_finite())
+    t.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0)
 }
 
 /// Node's `path.join` for the host's separator: the parts are joined, empty parts skipped, `.` and `..`
@@ -615,13 +616,13 @@ mod tests {
     }
 
     #[test]
-    fn js_number_is_number_of_a_size() {
-        assert_eq!(js_number(""), Some(0.0));
-        assert_eq!(js_number("1048576"), Some(1_048_576.0));
-        assert_eq!(js_number(" 12 "), Some(12.0));
-        assert_eq!(js_number("12abc"), None);
-        assert_eq!(js_number("inf"), None);
-        assert_eq!(js_number("NaN"), None);
+    fn an_unreadable_size_has_no_bytes() {
+        for raw in ["", "  ", "12abc", "inf", "NaN", "-5"] {
+            assert_eq!(size_on_disk_bytes(raw), None, "{raw:?}");
+        }
+        assert_eq!(size_on_disk_bytes("1048576"), Some(1_048_576.0));
+        assert_eq!(size_on_disk_bytes(" 12 "), Some(12.0));
+        assert_eq!(size_on_disk_bytes("0"), Some(0.0));
     }
 
     #[test]

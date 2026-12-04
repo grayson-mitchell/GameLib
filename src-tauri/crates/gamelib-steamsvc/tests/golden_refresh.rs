@@ -701,7 +701,8 @@ async fn replay(case: &Case) -> Vec<String> {
                 let mut n = locked(&calls);
                 *n += 1;
                 if always || *n == 1 {
-                    return Err(InputsError::SizeOnDisk);
+                    // Any InputsError stands in for the scripted scan rejection.
+                    return Err(InputsError::Allowlist);
                 }
                 build_refresh_inputs(roots, in_flight, metadata, previous, host)
             },
