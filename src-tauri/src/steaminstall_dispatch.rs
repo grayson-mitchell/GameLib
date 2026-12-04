@@ -395,15 +395,26 @@ fn production_settings(profile: &SidecarProfile, user_data: &Path) -> UpdateSett
         .default_steam_path()
         .unwrap_or_else(|| gamelib_steamfiles::discover::discover_default().path)
         .replace('\'', "");
-    let steam_bottle = open_store(user_data, STEAM_CONFIG_ROW)
+    let stored = open_store(user_data, STEAM_CONFIG_ROW)
         .and_then(|store| store.get("wineCrossoverBottle"))
-        .and_then(|v| v.as_str().map(str::to_string))
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string());
+        .and_then(|v| v.as_str().map(str::to_string));
     UpdateSettings {
         default_steam_path,
-        steam_bottle: Some(steam_bottle),
+        steam_bottle: Some(steam_bottle_setting(stored.as_deref())),
     }
+}
+
+/// The Steam bottle name the ops build paths from: the stored `wineCrossoverBottle` only when
+/// `sanitize_bottle_name` leaves it unchanged, else the default (IN-04). The name feeds cancel-delete's
+/// allow-list, the poll roots and the target-override check, so a blank, padded or traversal name
+/// (`../x`, `a/b`, `..`) never reaches a path.
+fn steam_bottle_setting(stored: Option<&str>) -> String {
+    stored
+        .filter(|name| {
+            gamelib_steaminstall::bridge_facts::sanitize_bottle_name(name) == Some(*name)
+        })
+        .unwrap_or(DEFAULT_STEAM_BOTTLE)
+        .to_string()
 }
 
 /// The catalog for the profile's language now, reloaded only when the language changed.
@@ -1854,5 +1865,32 @@ mod tests {
         let refused = native_read(get_steam_update_info, vec![json!(570)]).unwrap_err();
         assert!(refused.contains("getSteamUpdateInfo"), "{refused}");
         assert!(!refused.contains("570"), "{refused}");
+    }
+
+    #[test]
+    fn steaminstall_dispatch_settings_bottle_name_unsanitized_falls_back_to_the_default() {
+        // IN-04: the stored name feeds cancel-delete's allow-list, the poll roots and the target-override
+        // check. Anything `sanitize_bottle_name` would refuse or change answers the default bottle.
+        for bad in [
+            "../x",
+            "..",
+            "a/../../b",
+            "a/b",
+            "a\\b",
+            "nul\0byte",
+            "",
+            "   ",
+            " GameLibSteam ",
+        ] {
+            assert_eq!(
+                steam_bottle_setting(Some(bad)),
+                DEFAULT_STEAM_BOTTLE,
+                "{bad:?}"
+            );
+        }
+        assert_eq!(steam_bottle_setting(None), DEFAULT_STEAM_BOTTLE);
+        // A clean stored name is kept as given.
+        assert_eq!(steam_bottle_setting(Some("MyBottle")), "MyBottle");
+        assert_eq!(steam_bottle_setting(Some("Steam 2")), "Steam 2");
     }
 }
