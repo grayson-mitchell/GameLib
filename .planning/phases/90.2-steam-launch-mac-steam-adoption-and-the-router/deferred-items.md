@@ -34,10 +34,15 @@
   `git show HEAD:src-tauri/src/ipc_contract.rs`); every hand-written file is fmt-clean. `pnpm gen:ipc-contract` does not
   run rustfmt over its output, so every plan that regenerates the contract inherits the failure.
 - `pnpm backend-di-ceilings` fails on the router's two test files (found by 90.2-25)
-  status: open
+  status: resolved
   **What:** `router/__tests__/memberReads.test.ts` (3 `jest.mock`) and `router/__tests__/steamRouter.test.ts` (16) were
   created by 90.2-24 with no ceiling entry, and the ratchet refuses a new entry ("remove it instead"). The gate was
   already red at 90.2-24's HEAD on these two and on two shrinks (`protocol.test.ts` 6 -> 5, `installFlows.test.ts`
   12 -> 7); 90.2-25 lowered the two shrinks with its own ceiling edits. `pnpm backend-di-ceilings` is in `.husky/pre-push`.
   **Fix (not applied, scope boundary):** convert the router tests' module mocks to `jest.spyOn` over the real modules
   (the 90.2-25 `bridgeInstallForm.test.ts` pattern for the logger), or rule that router tests take a baseline entry.
+  **Resolution (`26518d7b8`, attributed to 90.2-24):** the first option, with no ceiling entry and no production change.
+  Both files carry 0 `jest.mock` (3 -> 0, 16 -> 0): each function the router branches into is `jest.spyOn` on its own
+  module, the host is `jest.replaceProperty` on `backend/constants/environment`, and `isSteamGameAvailable` reads a real
+  temp install directory instead of a `graceful-fs` mock. Test counts are unchanged (memberReads 20, steamRouter 34).
+  `pnpm backend-di-ceilings` passes (`jestMock=1206 (312 files)`).
