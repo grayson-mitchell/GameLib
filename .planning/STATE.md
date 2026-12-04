@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-08-PLAN.md
-last_updated: "2026-12-04T11:59:32.546Z"
+stopped_at: Completed 90.2-09-PLAN.md
+last_updated: "2026-12-04T12:18:47.345Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 6f5a2a225119b3d71fa7accdf801c446e04960dd
+state_head: 656d49d843d26439349503e1059b3413571a370b
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 9 of 29
+Plan: 10 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -674,6 +674,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P06 | 32min | 2 tasks | 6 files |
 | Phase 90.2 P07 | 27min | 3 tasks | 23 files |
 | Phase 90.2 P08 | 6 min | 2 tasks | 4 files |
+| Phase 90.2 P09 | 11min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1608,6 +1609,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-07: prod LaunchOwner::running_bridged_app_id now reads owner().running_bridged_app_id(); not-ready only before the owner is installed (closes the 90.2-05 unwired stub)
 - [Phase 90.2]: 90.2-08: shim_tables.rs served rows derive from the manifests (family = cfgFamilyName, wire iff any method is wire), not from the TS maps; the parity test compares two independent derivations
 - [Phase 90.2]: 90.2-08: the generator emits rustfmt's own tuple layout (fn_call_width 60) so shim_tables.rs is cargo-fmt-stable without #[rustfmt::skip]
+- [Phase 90.2]: 90.2-09: capture state is an Enricher built once per boot and passed beside the LaunchCtx (ports.rs is frozen); 90.2-20's ctx.rs builds it over StoreMetadataWrite and KnownFixReader
+- [Phase 90.2]: 90.2-09: the steam_metadata merge is a MetadataWrite compare-and-set (the Refresh set_if_unchanged precedent); the library entry is written only through steamlib_apply_enrichment (D-17)
+- [Phase 90.2]: 90.2-09: the capture wait polls Clock every 100 ms against a 15 s Clock deadline (keeps the recorded 14999/15000/15001 boundary); a fetch and the capture poll each hold a steamlaunch-enrich registrant and race the token
 
 ### Pending Todos
 
@@ -1969,8 +1973,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T11:59:24.036Z
-Stopped at: Completed 90.2-08-PLAN.md
+Last session: 2026-12-04T12:18:38.828Z
+Stopped at: Completed 90.2-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
