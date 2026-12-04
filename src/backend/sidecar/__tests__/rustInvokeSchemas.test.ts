@@ -70,6 +70,8 @@ import {
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_VERIFY,
+  RUST_STEAMLAUNCH_CHANNELS,
+  RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
@@ -158,7 +160,8 @@ describe('rustInvokeArgs', () => {
     // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
     // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
     // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(246)
+    // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(247)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1170,6 +1173,62 @@ describe('rustInvokeArgs', () => {
       const props = json.prefixItems[0].properties
       expect(props.targetSteamappsDirOverride?.['x-secret']).toBe(true)
       expect(props.installArgs?.['x-secret']).toBe(true)
+    })
+  })
+
+  describe('steam launch ops (Phase 90.2 plan 20)', () => {
+    const FLIGHT = '0123456789abcdef0123456789abcdef'
+    // Each channel: payloads it accepts, then payloads it refuses (a wrong type, an unknown member, an appId that is not
+    // a u32 in digits, a missing member). The crate re-decodes every one strictly (T-90.2-44).
+    const CASES: [
+      (typeof RUST_STEAMLAUNCH_CHANNELS)[number],
+      unknown[][],
+      unknown[][]
+    ][] = [
+      [
+        RUST_STEAMLAUNCH_PLAY,
+        [[{ appId: '70' }], [{ appId: '4294967295', flightId: FLIGHT }]],
+        [
+          [],
+          [{}],
+          [{ appId: 70 }],
+          [{ appId: '7x' }],
+          [{ appId: '4294967296' }],
+          [{ appId: '12345678901' }],
+          [{ appId: '70', flightId: 'ABC' }],
+          [{ appId: '70', flightId: 7 }],
+          [{ appId: '70', extra: true }],
+          [{ appId: '70' }, {}]
+        ]
+      ]
+    ]
+
+    it('lists its channels in RUST_INVOKE_CHANNELS, sorted', () => {
+      for (const channel of RUST_STEAMLAUNCH_CHANNELS) {
+        expect(RUST_INVOKE_CHANNELS).toContain(channel)
+      }
+      expect([...RUST_STEAMLAUNCH_CHANNELS]).toEqual(
+        [...RUST_STEAMLAUNCH_CHANNELS].sort()
+      )
+    })
+
+    it.each(CASES)(
+      '%s accepts its payload and refuses drift',
+      (channel, good, bad) => {
+        const schema = rustInvokeArgs[channel]
+        for (const args of good) {
+          expect(schema.safeParse(args).success).toBe(true)
+        }
+        for (const args of bad) {
+          expect(schema.safeParse(args).success).toBe(false)
+        }
+      }
+    )
+
+    it('has a case for every channel', () => {
+      expect(CASES.map(([channel]) => channel).sort()).toEqual([
+        ...RUST_STEAMLAUNCH_CHANNELS
+      ])
     })
   })
 

@@ -171,6 +171,7 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallSharedRedist,
     SteaminstallEstimateUpdate,
     SteaminstallBridgeUpdateContext,
+    SteamlaunchPlay,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -421,6 +422,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallSharedRedist,
         RustInvokeChannel::SteaminstallEstimateUpdate,
         RustInvokeChannel::SteaminstallBridgeUpdateContext,
+        RustInvokeChannel::SteamlaunchPlay,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -671,6 +673,7 @@ impl RustInvokeChannel {
             "steaminstall_shared_redist" => Some(RustInvokeChannel::SteaminstallSharedRedist),
             "steaminstall_estimate_update" => Some(RustInvokeChannel::SteaminstallEstimateUpdate),
             "steaminstall_bridge_update_context" => Some(RustInvokeChannel::SteaminstallBridgeUpdateContext),
+            "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -923,6 +926,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallSharedRedist => "steaminstall_shared_redist",
             RustInvokeChannel::SteaminstallEstimateUpdate => "steaminstall_estimate_update",
             RustInvokeChannel::SteaminstallBridgeUpdateContext => "steaminstall_bridge_update_context",
+            RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -4567,6 +4571,22 @@ impl SteaminstallBridgeUpdateContextArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steaminstall_bridge_update_context:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steaminstall_bridge_update_context:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamlaunchPlayArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "flightId")]
+    #[serde(default)]
+    pub(crate) flight_id: Option<String>,
+}
+
+impl SteamlaunchPlayArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steamlaunch_play:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_play:bad-args".to_string())
     }
 }
 

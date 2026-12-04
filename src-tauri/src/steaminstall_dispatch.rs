@@ -388,6 +388,24 @@ fn set_op_env(env: Option<Arc<OpEnv>>) {
     *OP_ENV.write().unwrap_or_else(|e| e.into_inner()) = env;
 }
 
+/// The settings facts the install ops read, read now (90.2-20: the Steam launch path reads the same
+/// `defaultSteamPath` and Steam bottle). `None` before [`install_steaminstall`].
+pub(crate) fn op_settings() -> Option<UpdateSettings> {
+    op_env().map(|env| (env.settings)())
+}
+
+/// The catalog in the profile's language now, as the install ops read it (90.2-20 shares it with the
+/// Steam launch path). `None` before [`install_steaminstall`].
+pub(crate) fn op_catalog() -> Option<Arc<Catalog>> {
+    op_env().map(|env| (env.catalog)())
+}
+
+/// One Steam store document over the shell's store host (90.2-20: the Steam launch path's
+/// `steam_store/config` and `store_cache/steam_metadata`), opened on first use.
+pub(crate) fn open_steam_store(user_data: &Path, key: &str) -> Option<Arc<Store>> {
+    open_store(user_data, key)
+}
+
 /// `defaultSteamPath` (the discovered Steam root when none is stored), without its `'` characters, as
 /// `nativeSteamRoot` read it; and the Steam bottle's name (`wineCrossoverBottle`, else the default).
 fn production_settings(profile: &SidecarProfile, user_data: &Path) -> UpdateSettings {

@@ -82,6 +82,7 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
@@ -353,6 +354,18 @@ const steaminstallId = steamsvcText(64)
 const steaminstallIds = z
   .array(steaminstallId)
   .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many ids')
+// Phase 90.2 (90.2-20): the Steam launch ops. An appId is a u32 in ASCII digits and a flight id the launch funnel's
+// 32 lowercase hex digits, refined here and re-decoded by the crate (`gamelib_steamlaunch::ops::decode`, T-90.2-44), so
+// a refusal names no value.
+const steamlaunchAppId = z
+  .string()
+  .refine(
+    (v) => /^\d{1,10}$/.test(v) && Number(v) <= 4294967295,
+    'appId: a u32 in digits'
+  )
+const steamlaunchFlightId = z
+  .string()
+  .refine((v) => /^[0-9a-f]{32}$/.test(v), 'flightId: 32 hex digits')
 const steaminstallAppArg = z.tuple([
   z.object({ appId: steaminstallAppId }).strict()
 ])
@@ -1236,6 +1249,15 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT]: steaminstallAppArg,
+  // ---- Steam launch, adoption and route ops (Phase 90.2, 90.2-20). One strict object each; the crate re-decodes strictly.
+  [RUST_STEAMLAUNCH_PLAY]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        flightId: steamlaunchFlightId.optional()
+      })
+      .strict()
+  ]),
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
     z

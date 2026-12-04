@@ -1033,6 +1033,14 @@ export const RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT =
   'steaminstall_bridge_update_context' as const
 
 /**
+ * Phase 90.2: the Steam launch, Mac Steam adoption and route channels, pass-throughs to the Tauri-free
+ * `gamelib-steamlaunch` crate (`gamelib_steamlaunch::ops::dispatch`). Each takes one strict object whose appId is a
+ * u32 in digits; the crate re-decodes it strictly and answers its own fixed refusal codes.
+ */
+/** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game (`dispatchSteamLaunch`), or the late-Steam-DRM fallback inside an adopted flight. Args `{ appId, flightId? }`; answers the Play answer (`{ kind: 'done', launched }` or a hand-off). Unbounded. */
+export const RUST_STEAMLAUNCH_PLAY = 'steamlaunch_play' as const
+
+/**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Phase 90 (P-11) retired every channel that carried session policy or a
  * token (acquire, ensure-connected, status, logout, shutdown, the licences, personas, redeem, owned-apps,
@@ -2222,6 +2230,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMLAUNCH_PLAY,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2456,6 +2465,12 @@ export const RUST_STEAMINSTALL_CHANNELS = [
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_VERIFY
 ] as const
+
+/**
+ * Phase 90.2: the Steam launch channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
+ * `gamelib_steamlaunch::ops::OPS` once every op has its channel (90.2-20 task 2; a shell test holds the two equal).
+ */
+export const RUST_STEAMLAUNCH_CHANNELS = [RUST_STEAMLAUNCH_PLAY] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [

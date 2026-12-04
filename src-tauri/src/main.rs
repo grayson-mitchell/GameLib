@@ -153,6 +153,7 @@ mod steam_window;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
 mod steaminstall_dispatch;
+mod steamlaunch_dispatch;
 mod steamlib_dispatch;
 mod steampoll_dispatch;
 mod steamsvc_dispatch;
@@ -187,6 +188,7 @@ use steam_window::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
 use steaminstall_dispatch::*;
+use steamlaunch_dispatch::*;
 use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
@@ -1998,6 +2000,12 @@ fn run_setup(
             app.handle(),
             std::path::Path::new(&paths.user_data),
         );
+        // Phase 90.2 (90.2-20, D-19): the one Steam launch context and its per-boot hosts, over the launch funnel, the
+        // known-fix, info and install contexts just built. One store open and nothing else: no process, no wait.
+        steamlaunch_dispatch::install_steamlaunch(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        );
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2528,6 +2536,7 @@ mod tests {
         "scan_dispatch.rs",
         "steamfiles_dispatch.rs",
         "steaminstall_dispatch.rs",
+        "steamlaunch_dispatch.rs",
         "steamlib_dispatch.rs",
         "steam_secrets.rs",
         "steampoll_dispatch.rs",
@@ -2602,6 +2611,7 @@ mod tests {
         include_str!("scan_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
         include_str!("steaminstall_dispatch.rs"),
+        include_str!("steamlaunch_dispatch.rs"),
         include_str!("steamlib_dispatch.rs"),
         include_str!("steam_secrets.rs"),
         include_str!("steampoll_dispatch.rs"),

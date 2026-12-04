@@ -544,7 +544,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90.1 plan 27 (2026-12-04): 249 -> 245, the four depot job channels (depot_job_run, depot_job_cancel, depot_finalize,
     // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
     // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(246)
+    // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(247)
     expect(router).not.toContain('_ =>')
   })
 
@@ -936,6 +937,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'steaminstall_update_prompt_plan',
       'steaminstall_validate',
       'steaminstall_verify',
+      // Phase 90.2 plan 20: the Steam launch, adoption and route ops. PROVEN: `steamlaunch_dispatch::tests` drives the arm's
+      // two decodes, the not-ready answer and a Play answer over scripted hosts wired as the boot wires them;
+      // `gamelib-steamlaunch`'s `ops` tests decode every op strictly and its goldens replay the crate.
+      'steamlaunch_play',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper).
       // PROVEN: `gamelib_depot::steam_api_pin` tests (cache, snapshot, CDN, every integrity failure).
