@@ -1,9 +1,12 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+#[path = "support/cleared_env.rs"]
+mod cleared_env;
+
 fn cli() -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_gamelib-steampoll-cli"));
-    c.env_clear();
+    cleared_env::clear(&mut c);
     c
 }
 
@@ -163,4 +166,58 @@ fn every_shipped_timeline_replays() {
         }
     }
     assert!(count >= 29, "found {count} timelines");
+}
+
+#[test]
+fn the_cleared_cli_environment_keeps_only_the_windows_temp_basics() {
+    let cmd = cli();
+    let envs: Vec<(String, Option<String>)> = cmd
+        .get_envs()
+        .map(|(k, v)| {
+            (
+                k.to_string_lossy().into_owned(),
+                v.map(|v| v.to_string_lossy().into_owned()),
+            )
+        })
+        .collect();
+    // The eight fake-home keys: the same list as gamelib-testutil's `ENV_KEYS`, written out
+    // because this crate does not depend on gamelib-testutil.
+    let profile = [
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+    ];
+    for (k, v) in &envs {
+        assert!(
+            !profile.iter().any(|p| p.eq_ignore_ascii_case(k)),
+            "profile variable {k} reaches the child"
+        );
+        assert!(
+            cleared_env::WINDOWS_KEPT.contains(&k.as_str()),
+            "{k} reaches the child but is not in WINDOWS_KEPT"
+        );
+        assert!(v.is_some(), "{k} is removed rather than set");
+    }
+    if cfg!(windows) {
+        for key in ["TEMP", "TMP"] {
+            if let Some(want) = std::env::var_os(key) {
+                let got = envs
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .and_then(|(_, v)| v.clone());
+                assert_eq!(
+                    got.as_deref(),
+                    Some(want.to_string_lossy().as_ref()),
+                    "{key} is not passed back to the child"
+                );
+            }
+        }
+    } else {
+        assert!(envs.is_empty(), "the child gets {envs:?} off Windows");
+    }
 }
