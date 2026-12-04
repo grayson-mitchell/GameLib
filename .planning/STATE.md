@@ -7,7 +7,7 @@ current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
 stopped_at: Completed 90.2-27-PLAN.md
 last_updated: "2026-12-04T23:21:52.101Z"
-last_activity: 2026-12-04
+last_activity: 2026-12-05
 last_activity_desc: Phase 90.2 execution started
 state_head: 2bc47cd23d3cef04c63452e599bf2917a6f5ed40
 progress:
@@ -1901,6 +1901,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-bgm | Fix todo 2026-12-04-gog-uninstall-uac-prompt-names-windows-powershell-with-no-notice: GOG uninstall and each DLC uninstaller during an update send announceUninstallElevation's notice naming the game, then wait the 3 s SETUP_PERMISSION_NOTICE_LEAD_MS lead before the elevated launch; a throwing notice skips the wait and the uninstall still runs; live check extended in 2026-12-05-gog-setup-permission-notice-lead-live-check (items 4-7) | 2026-12-05 | 39d3a782e | — | [261205-bgm-gog-uninstall-sends-a-notice-naming-the-](./quick/261205-bgm-gog-uninstall-sends-a-notice-naming-the-/) |
 | 261205-cdu | Fix todo 2026-12-04-install-stall-watchdog-fails-a-gog-install-while-the-setup-retry-dialog-waits: new whileAwaitingUser emits installAwaitingUser-<app>; withStallTimeout clears its timer while a wait is open and re-arms the full 8 min after; GOG flushElevatedSetupSteps and Nile runNileWindowsPostInstall wrap UAC launches and retry questions; other runners unchanged; long-wait live check owed as item 8 of 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | 9dc6e9f6c | — | [261205-cdu-fix-todo-2026-12-04-the-install-stall-wa](./quick/261205-cdu-fix-todo-2026-12-04-the-install-stall-wa/) |
 | 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
+| 261205-dn0 | Close the nile post-install live-check todo with its 2026-12-05 Windows results and log the stale install state after an Amazon install | 2026-12-05 | 4b223a776 | — | [261205-dn0-close-the-nile-post-install-live-check-t](./quick/261205-dn0-close-the-nile-post-install-live-check-t/) |
 
 ## Deferred Items
 
