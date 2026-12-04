@@ -1,6 +1,6 @@
 {
   "family": "trigger",
-  "case": "trigger--second-deliberate-note-returns-false",
+  "case": "trigger--note-user-play-sets-label",
   "tag": "sign-in",
   "platform": "darwin",
   "seed": {
@@ -13,11 +13,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "user-refresh"
+        "trigger": "user-play"
       },
       "result": {
         "returned": null,
-        "label": "user-refresh"
+        "label": "user-play"
       },
       "rust": [],
       "keyring": [],
@@ -30,11 +30,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "login"
+        "trigger": "user-play"
       },
       "result": {
         "returned": null,
-        "label": "login"
+        "label": "user-play"
       },
       "rust": [],
       "keyring": [],

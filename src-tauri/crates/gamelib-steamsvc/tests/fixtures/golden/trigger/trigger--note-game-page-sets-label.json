@@ -1,6 +1,6 @@
 {
   "family": "trigger",
-  "case": "trigger--boot-probe-unlocks-and-stays-unlocked",
+  "case": "trigger--note-game-page-sets-label",
   "tag": "sign-in",
   "platform": "darwin",
   "seed": {
@@ -13,11 +13,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "boot-probe"
+        "trigger": "game-page"
       },
       "result": {
         "returned": null,
-        "label": "boot-probe"
+        "label": "game-page"
       },
       "rust": [],
       "keyring": [],
@@ -30,27 +30,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "startup"
+        "trigger": "game-page"
       },
       "result": {
         "returned": null,
-        "label": "startup"
-      },
-      "rust": [],
-      "keyring": [],
-      "emits": [],
-      "outcomes": [],
-      "config": null,
-      "atMs": 0
-    },
-    {
-      "op": "consume",
-      "input": {
-        "op": "consume"
-      },
-      "result": {
-        "returned": null,
-        "label": "startup"
+        "label": "game-page"
       },
       "rust": [],
       "keyring": [],

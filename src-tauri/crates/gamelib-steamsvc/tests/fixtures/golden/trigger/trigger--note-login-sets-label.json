@@ -1,6 +1,6 @@
 {
   "family": "trigger",
-  "case": "trigger--latch-unlock-does-not-grant-logon",
+  "case": "trigger--note-login-sets-label",
   "tag": "sign-in",
   "platform": "darwin",
   "seed": {
@@ -13,11 +13,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "boot-probe"
+        "trigger": "login"
       },
       "result": {
         "returned": null,
-        "label": "boot-probe"
+        "label": "login"
       },
       "rust": [],
       "keyring": [],
@@ -27,13 +27,14 @@
       "atMs": 0
     },
     {
-      "op": "consume",
+      "op": "noteSteamAuthTrigger",
       "input": {
-        "op": "consume"
+        "op": "noteSteamAuthTrigger",
+        "trigger": "login"
       },
       "result": {
         "returned": null,
-        "label": "boot-probe"
+        "label": "login"
       },
       "rust": [],
       "keyring": [],

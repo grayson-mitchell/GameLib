@@ -1,7 +1,7 @@
 {
   "family": "trigger",
-  "case": "trigger--startup-note-never-unlocks",
-  "tag": "sign-in",
+  "case": "trigger--reset-clears-grant-and-label",
+  "tag": "refresh-during-install",
   "platform": "darwin",
   "seed": {
     "config": null,
@@ -10,10 +10,27 @@
   },
   "steps": [
     {
-      "op": "noteSteamAuthTrigger",
+      "op": "noteRefreshTrigger",
       "input": {
-        "op": "noteSteamAuthTrigger",
-        "trigger": "startup"
+        "op": "noteRefreshTrigger",
+        "runner": "steam",
+        "origin": "action-icons-refresh-button"
+      },
+      "result": {
+        "returned": null,
+        "label": "user-refresh"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "reset",
+      "input": {
+        "op": "reset"
       },
       "result": {
         "returned": null,
@@ -27,10 +44,9 @@
       "atMs": 0
     },
     {
-      "op": "noteSteamAuthTrigger",
+      "op": "consume",
       "input": {
-        "op": "noteSteamAuthTrigger",
-        "trigger": "startup"
+        "op": "consume"
       },
       "result": {
         "returned": null,

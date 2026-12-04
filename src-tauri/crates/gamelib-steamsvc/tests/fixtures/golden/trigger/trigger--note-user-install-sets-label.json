@@ -1,6 +1,6 @@
 {
   "family": "trigger",
-  "case": "trigger--note-login-unlocks",
+  "case": "trigger--note-user-install-sets-label",
   "tag": "sign-in",
   "platform": "darwin",
   "seed": {
@@ -13,11 +13,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "login"
+        "trigger": "user-install"
       },
       "result": {
         "returned": null,
-        "label": "login"
+        "label": "user-install"
       },
       "rust": [],
       "keyring": [],
@@ -30,11 +30,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "login"
+        "trigger": "user-install"
       },
       "result": {
         "returned": null,
-        "label": "login"
+        "label": "user-install"
       },
       "rust": [],
       "keyring": [],

@@ -1,6 +1,6 @@
 {
   "family": "trigger",
-  "case": "trigger--note-boot-probe-unlocks",
+  "case": "trigger--startup-note-after-boot-probe-takes-the-label",
   "tag": "sign-in",
   "platform": "darwin",
   "seed": {
@@ -30,11 +30,27 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "boot-probe"
+        "trigger": "startup"
       },
       "result": {
         "returned": null,
-        "label": "boot-probe"
+        "label": "startup"
+      },
+      "rust": [],
+      "keyring": [],
+      "emits": [],
+      "outcomes": [],
+      "config": null,
+      "atMs": 0
+    },
+    {
+      "op": "consume",
+      "input": {
+        "op": "consume"
+      },
+      "result": {
+        "returned": null,
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

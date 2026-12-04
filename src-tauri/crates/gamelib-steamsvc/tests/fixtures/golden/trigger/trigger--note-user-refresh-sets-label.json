@@ -1,6 +1,6 @@
 {
   "family": "trigger",
-  "case": "trigger--reset-relocks-latch",
+  "case": "trigger--note-user-refresh-sets-label",
   "tag": "sign-in",
   "platform": "darwin",
   "seed": {
@@ -13,11 +13,11 @@
       "op": "noteSteamAuthTrigger",
       "input": {
         "op": "noteSteamAuthTrigger",
-        "trigger": "login"
+        "trigger": "user-refresh"
       },
       "result": {
         "returned": null,
-        "label": "login"
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],
@@ -27,13 +27,14 @@
       "atMs": 0
     },
     {
-      "op": "reset",
+      "op": "noteSteamAuthTrigger",
       "input": {
-        "op": "reset"
+        "op": "noteSteamAuthTrigger",
+        "trigger": "user-refresh"
       },
       "result": {
         "returned": null,
-        "label": "startup"
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],
