@@ -45,6 +45,7 @@ use gamelib_steamlaunch::prod::SettingsSteamLibraries;
 use gamelib_steamlaunch::route::{
     self, AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
+use gamelib_steamlaunch::uninstall_route::{self, RemovalFacts, UninstallAnswer};
 use serde_json::{json, Map, Value};
 
 /// How long the pre-started fetch may take to reach its held store call.
@@ -56,6 +57,9 @@ const SYNCING_CHANNEL: &str = "steamMetadataSyncing";
 /// The `install-route` cases the `route` family holds, and the `install-tail` cases of `adoption`.
 const INSTALL_ROUTE_CASES: usize = 21;
 const INSTALL_TAIL_CASES: usize = 7;
+/// The `uninstall-route` cases of `route`, and the `uninstall` cases of `adoption`.
+const UNINSTALL_ROUTE_CASES: usize = 7;
+const UNINSTALL_ADOPTION_CASES: usize = 3;
 
 /// The one app every adoption case is about.
 const ADOPTION_APP: &str = "900200";
@@ -98,17 +102,24 @@ fn key_echo_catalog(home: &FakeHome) -> Catalog {
     Catalog::load(Path::new(&locales), "en")
 }
 
-/// The terminals a step reached, in order.
+/// The terminals a step reached, in order, and the whole arguments of each native removal.
 #[derive(Default)]
-struct Terminals(Mutex<Vec<Value>>);
+struct Terminals {
+    reached: Mutex<Vec<Value>>,
+    removals: Mutex<Vec<Value>>,
+}
 
 impl Terminals {
     fn push(&self, name: &str, args: Value) {
-        locked(&self.0).push(json!({ "name": name, "args": args }));
+        locked(&self.reached).push(json!({ "name": name, "args": args }));
     }
 
     fn take(&self) -> Vec<Value> {
-        std::mem::take(&mut *locked(&self.0))
+        std::mem::take(&mut *locked(&self.reached))
+    }
+
+    fn take_removals(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.removals))
     }
 }
 
@@ -120,12 +131,14 @@ enum Depot {
     Recorded(Value),
 }
 
-/// The install crate, with the depot install and the hand-off as terminals; every other op (resume,
-/// prescreen, the InstallApp helper request) is the recording's.
+/// The install crate, with the depot install, the hand-off and the native removal as terminals; every
+/// other op (resume, prescreen, the InstallApp helper request) is the recording's. The removal answers an
+/// empty `ExecResult`, with `clearPendingAdoption` where the adoption oracle answered it.
 struct TerminalInstall {
     inner: Arc<dyn InstallOps>,
     terminals: Arc<Terminals>,
     depot: Mutex<Depot>,
+    clear_pending: bool,
 }
 
 impl InstallOps for TerminalInstall {
@@ -159,6 +172,16 @@ impl InstallOps for TerminalInstall {
                     }),
                 );
                 Ok(json!({ "result": { "status": "done" } }))
+            }
+            "steaminstall_uninstall_native" => {
+                self.terminals
+                    .push("native-uninstall", json!({ "mode": args["mode"] }));
+                locked(&self.terminals.removals).push(args);
+                let mut reply = json!({ "stdout": "", "stderr": "" });
+                if self.clear_pending {
+                    reply["clearPendingAdoption"] = json!(true);
+                }
+                Ok(reply)
             }
             _ => self.inner.op(op, args),
         }
@@ -542,6 +565,7 @@ impl RouteReplay {
             inner: scripted.clone(),
             terminals: terminals.clone(),
             depot: Mutex::new(Depot::Stub),
+            clear_pending: false,
         });
         ctx.catalog = Arc::new(key_echo_catalog(&home));
         let enricher = Arc::new(Enricher::new(
@@ -664,6 +688,83 @@ impl RouteReplay {
     }
 }
 
+/// The removal facts the TS would gather for `app_id` (`gatherRemovalFacts`): the native poll roots,
+/// the bridge copy not authoritative, no other store's installs, the fake HOME protected.
+fn removal_facts(ctx: &LaunchCtx, host: &InstallHost, app_id: &str) -> RemovalFacts {
+    let roots =
+        route::poll_roots(ctx, &host.route, app_id).unwrap_or_else(|| json!({ "steamRoot": "" }));
+    RemovalFacts::from_value(&json!({
+        "roots": roots,
+        "bridgeAuthoritative": false,
+        "knownInstalls": [],
+        "protectedRoots": [ctx.paths.home.to_string_lossy()],
+    }))
+    .expect("the replay's removal facts decode")
+}
+
+/// Every native removal the step made carried exactly the appId, its mode and the facts.
+fn check_removals(terminals: &Terminals, app_id: &str, facts: &RemovalFacts) -> Result<(), String> {
+    for args in terminals.take_removals() {
+        let mut expected = facts.to_inputs();
+        expected.insert("appId".to_string(), json!(app_id));
+        expected.insert("mode".to_string(), args["mode"].clone());
+        if args != Value::Object(expected.clone()) {
+            return Err(format!(
+                "the native removal was sent {args}, not the facts {}",
+                Value::Object(expected)
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl RouteReplay {
+    /// `uninstall(game, args)`: the Rust op with the facts, then the TS half for a bridge or bottle
+    /// answer (the setup frame of an unprovisioned bottle, the stubbed bridge and bottle removals).
+    fn uninstall(&self, input: &Value) -> Result<Value, String> {
+        *locked(&self.world.op_start) = self.ctx.clock.now_ms();
+        locked(&self.world.emits).clear();
+        let ctx = &self.ctx;
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        let facts = removal_facts(ctx, &self.host, app_id);
+        let own = match uninstall_route::uninstall(ctx, &self.host, app_id, &facts) {
+            UninstallAnswer::Done(result) if result["refused"] == Value::Bool(true) => {
+                json!({ "refused": true, "stderr": result["stderr"] })
+            }
+            UninstallAnswer::Done(_) => json!({ "refused": false }),
+            UninstallAnswer::Bridge { .. } => {
+                self.terminals.push("bridge-uninstall", Value::Null);
+                json!({ "refused": false })
+            }
+            UninstallAnswer::BottleUnprovisioned => {
+                ctx.frontend
+                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+                json!({ "refused": true })
+            }
+            UninstallAnswer::Bottle => {
+                self.terminals.push("bottle-uninstall", Value::Null);
+                json!({ "refused": false })
+            }
+        };
+        check_removals(&self.terminals, app_id, &facts)?;
+        let terminals = self.terminals.take();
+        if terminals.len() > 1 {
+            return Err(format!("more than one terminal ran: {terminals:?}"));
+        }
+        let forced = route::is_forced_windows_via_bottle(
+            ctx.platform == "darwin",
+            ctx.owner.metadata(app_id).as_ref(),
+        );
+        let emits = locked(&self.world.emits).clone();
+        Ok(route_answer(
+            terminals.into_iter().next(),
+            emits,
+            forced,
+            own,
+        ))
+    }
+}
+
 /// The oracle's `routeAnswer`: the terminal reached (or `null`), the notice sent, whether it deferred to
 /// setup, and the Windows-via-bottle flag that routed it, with the op's own members over them.
 fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: Value) -> Value {
@@ -696,7 +797,8 @@ fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: V
     answer
 }
 
-/// Replays one `route` case's `install-route` steps (every other op is `golden_route.rs`'s).
+/// Replays one `route` case's `install-route` or `uninstall-route` steps (every other op is
+/// `golden_route.rs`'s).
 fn replay_route_case(case: &GoldenCase) -> Vec<String> {
     let replay = RouteReplay::new(case);
     let scripted = &replay.world.scripted;
@@ -708,6 +810,10 @@ fn replay_route_case(case: &GoldenCase) -> Vec<String> {
             "install-route" => {
                 scripted.begin(step);
                 replay.install(&input)
+            }
+            "uninstall-route" => {
+                scripted.begin(step);
+                replay.uninstall(&input)
             }
             other => Err(format!("op {other} is not an install route op")),
         };
@@ -840,6 +946,7 @@ impl AdoptionReplay {
             inner: scripted.clone(),
             terminals: terminals.clone(),
             depot: Mutex::new(Depot::Stub),
+            clear_pending: true,
         });
         ctx.install = install.clone();
         ctx.catalog = Arc::new(key_echo_catalog(&home));
@@ -955,6 +1062,32 @@ fn replay_tail_case(case: &GoldenCase) -> Vec<String> {
     problems
 }
 
+/// Replays one `adoption` case's `uninstall` step through the whole uninstall op (the setting off, so
+/// the unadopted direct removal or the delegated one).
+fn replay_uninstall_case(case: &GoldenCase) -> Vec<String> {
+    let replay = AdoptionReplay::new(case);
+    let mut problems = Vec::new();
+    for (i, step) in case.steps.iter().enumerate() {
+        let at = format!("{} step {i} ({})", case.case, step.op);
+        if step.op != "uninstall" {
+            problems.push(format!("{at}: not an uninstall step"));
+            continue;
+        }
+        replay.scripted.begin(step);
+        let app_id = step.input["appId"].as_str().unwrap_or(ADOPTION_APP);
+        let facts = removal_facts(&replay.ctx, &replay.host, app_id);
+        let answer = match uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts) {
+            UninstallAnswer::Done(result) => result,
+            other => json!({ "unexpected": other.to_json() }),
+        };
+        if let Err(problem) = check_removals(&replay.terminals, app_id, &facts) {
+            problems.push(format!("{at}: {problem}"));
+        }
+        replay.check(&at, step, &answer, &mut problems);
+    }
+    problems
+}
+
 // ---------------------------------------------------------------------------------------------
 // The tests
 // ---------------------------------------------------------------------------------------------
@@ -1017,4 +1150,37 @@ fn every_install_route_case_does_what_the_typescript_did() {
         );
     }
     report("install_route", compared, floor);
+}
+
+/// Every `uninstall-route` case of the route family and every uninstall case of adoption.
+#[test]
+fn every_uninstall_route_case_does_what_the_typescript_did() {
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let wanted = |c: &GoldenCase| only.as_deref().is_none_or(|o| o == c.case);
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    let routes = route_cases("uninstall-route");
+    for case in routes.iter().filter(|c| wanted(c)) {
+        problems.extend(replay_route_case(case));
+        compared += 1;
+    }
+    let unadopted = adoption_cases("adoption--uninstall-");
+    for case in unadopted.iter().filter(|c| wanted(c)) {
+        problems.extend(replay_uninstall_case(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let floor = UNINSTALL_ROUTE_CASES + UNINSTALL_ADOPTION_CASES;
+    if only.is_none() {
+        assert_eq!(
+            compared,
+            routes.len() + unadopted.len(),
+            "every uninstall case ran"
+        );
+        assert!(
+            compared >= floor,
+            "the uninstall cases fell below the floor: {compared} < {floor}"
+        );
+    }
+    report("install_route uninstall", compared, floor);
 }
