@@ -288,11 +288,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallLibraryTargets',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_LIBRARY_TARGETS',
-    why: "the registered Steam libraries (S21, S23): moveNative.ts and the sidecar's verdict-coupled install-form channels (installFlowRegistration.ts, kept until 90.2)",
-    usedBy: [
-      `${STEAM_DIR}/moveNative.ts`,
-      'src/backend/sidecar/installFlowRegistration.ts'
-    ],
+    // 90.2-22 (2026-12-05): the install-form channels went native (the `steamlaunch` slice), so moveNative.ts is the
+    // one caller left.
+    why: 'the registered Steam libraries (S21, S23): moveNative.ts reads them',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
     // 90.2-14 (ruling 7, D-07): 90.2 -> 101. listSteamLibraryTargets goes native in 90.2-22; moveNative.ts survives to
     // Phase 101 (Steam Verify & Move install), so it is the last caller.
     deletedBy: 101
@@ -469,11 +468,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseLibraryTargets',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_library_targets, whole or none; moveNative.ts and the sidecar's install-form channels (90.2) read it",
-    usedBy: [
-      `${STEAM_DIR}/moveNative.ts`,
-      'src/backend/sidecar/installFlowRegistration.ts'
-    ],
+    // 90.2-22 (2026-12-05): the sidecar's install-form channels went native; moveNative.ts is the one reader left.
+    why: 'narrows steaminstall_library_targets, whole or none; moveNative.ts reads it',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
     // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallLibraryTargets: moveNative.ts (Phase 101) is the last reader.
     deletedBy: 101
   },
