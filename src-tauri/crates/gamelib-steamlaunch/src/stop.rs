@@ -24,13 +24,17 @@
 //! [`TrackedRuns`]) or in `procscan` ([`ProcFacts`]), bundled with the per-boot [`WatchRegistry`] in a
 //! [`StopHost`] the shell builds once (90.2-20), as `enrich`'s `Enricher` is.
 //!
-//! Recorded TS behaviours kept for 90.2-27 (D-18): a grace that runs out with an empty rescan still
-//! reports `stopped`; the folder is joined with `/` whatever the platform (`C:\Steam/steamapps/...`, the
-//! TS `path.join` on a posix host), which every Windows path API and the separator-agnostic scan accept.
-//! One deliberate divergence: a survivor the force step cannot reach (its SIGKILL or `TerminateProcess`
-//! refused) ends the stop as `failed`, where the TS answered `stopped` and sent `done` (quick 261205-u22,
-//! recorded in `stop/deltas.json`).
+//! Recorded TS behaviour kept for 90.2-27 (D-18): the folder is joined with `/` whatever the platform
+//! (`C:\Steam/steamapps/...`, the TS `path.join` on a posix host), which every Windows path API and the
+//! separator-agnostic scan accept.
+//!
+//! Two deliberate divergences, both recorded in `stop/deltas.json`. A survivor the force step cannot reach
+//! (its SIGKILL or `TerminateProcess` refused) ends the stop as `failed`, where the TS answered `stopped`
+//! and sent `done` (quick 261205-u22). A termed pid still alive with its stamp at the grace end, which the
+//! rescan does not list, ends the stop as `failed`, where the TS trusted the rescan, answered `stopped` and
+//! sent `done` (quick 261205-dj5).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -86,8 +90,9 @@ pub enum StopOutcome {
         termed: Vec<u32>,
         killed: Vec<u32>,
     },
-    /// The process listing failed (or the folder could not be matched safely), or the force step could not
-    /// reach a survivor (its SIGKILL or `TerminateProcess` was refused): the game may still be running.
+    /// The process listing failed (or the folder could not be matched safely), the force step could not
+    /// reach a survivor (its SIGKILL or `TerminateProcess` was refused), or a termed pid outlived the grace
+    /// with its stamp but the rescan did not list it: the game may still be running.
     Failed { error: String },
 }
 
@@ -229,6 +234,20 @@ fn alive(ctx: &LaunchCtx, target: &StampedPid) -> bool {
     ctx.kill.stamp_of(target.pid) == Some(target.stamp)
 }
 
+/// One grace round: probes `termed` in order and answers `true` at the first live pid, adding each pid
+/// that answers dead to `gone`. It is `Iterator::any` with a side effect, so the probe count and order are
+/// the TS's: every round still re-probes pids already gone (how `stop--posix-one-survivor-killed` reaches
+/// its 38 probes); `gone` only tells the force step which pids the grace saw exit.
+fn probe_round(ctx: &LaunchCtx, termed: &[StampedPid], gone: &mut HashSet<u32>) -> bool {
+    termed.iter().any(|t| {
+        let live = alive(ctx, t);
+        if !live {
+            gone.insert(t.pid);
+        }
+        live
+    })
+}
+
 /// `stopSteamLaunchedGame`: stops the app's processes under its install folder (see the module doc).
 /// Holds a shutdown registrant for its whole run; a shutdown during the grace ends the wait and skips the
 /// force step (the game is the user's and may outlive GameLib).
@@ -290,10 +309,10 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
         format!("stopping Steam-launched appId {app_id}: SIGTERM pids [{listed}] under {folder}")
     });
 
-    let any_alive = || termed.iter().any(|t| alive(ctx, t));
+    let mut gone = HashSet::new();
     let start = ctx.clock.now_ms();
     let grace = GRACE.as_millis() as u64;
-    let mut survived = any_alive();
+    let mut survived = probe_round(ctx, &termed, &mut gone);
     while survived && ctx.clock.now_ms().saturating_sub(start) < grace {
         if !ctx.clock.sleep(POLL) {
             // Exit has begun: stop waiting and leave the game be.
@@ -303,7 +322,7 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
                 killed: Vec::new(),
             };
         }
-        survived = any_alive();
+        survived = probe_round(ctx, &termed, &mut gone);
     }
     if !survived {
         return StopOutcome::Stopped {
@@ -319,8 +338,14 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
     };
     let mut killed = Vec::new();
     let mut unreached = Vec::new();
+    let mut missed = Vec::new();
     for target in &termed {
         if !rescan.contains(target) {
+            // Never signalled: only a pid a fresh scan still finds under the folder is force-ended. A pid
+            // the grace saw exit is not probed again; one still alive with its stamp is reported.
+            if !gone.contains(&target.pid) && alive(ctx, target) {
+                missed.push(target.pid);
+            }
             continue;
         }
         let result = ctx.kill.signal(target.pid, target.stamp, Signal::Kill);
@@ -339,17 +364,29 @@ fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) 
             format!("Steam-launched appId {app_id} ignored SIGTERM: SIGKILL pids [{listed}]")
         });
     }
+    let mut errors = Vec::new();
     if !unreached.is_empty() {
         // The rescan has just matched each of these pids with its own stamp, so a `NotOurs` here is the OS
         // refusing the signal (EPERM, access denied) or a recycle inside the stamp's resolution, which the
         // port cannot tell apart. Either way the stop cannot claim the game ended (quick 261205-u22).
         let listed = list(&unreached);
+        errors.push(if win {
+            format!("could not force-end pids [{listed}]")
+        } else {
+            format!("SIGKILL could not reach pids [{listed}]")
+        });
+    }
+    if !missed.is_empty() {
+        // The stamp read is the same check as the grace's, so a recycled pid or one that just exited is not
+        // reported (quick 261205-dj5).
+        errors.push(format!(
+            "pids [{}] still running after the grace, missing from the rescan",
+            list(&missed)
+        ));
+    }
+    if !errors.is_empty() {
         return StopOutcome::Failed {
-            error: if win {
-                format!("could not force-end pids [{listed}]")
-            } else {
-                format!("SIGKILL could not reach pids [{listed}]")
-            },
+            error: errors.join("; "),
         };
     }
     StopOutcome::Stopped {
