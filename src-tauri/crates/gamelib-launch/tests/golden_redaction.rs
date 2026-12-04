@@ -31,6 +31,12 @@
 //! 88. `every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds` re-derives every sanitize
 //! answer's redaction count and key paths from the input with serde_json, sharing no code with the product.
 //!
+//! The `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` delta (quick 261204-nne) makes the gog and
+//! nile sanitizers answer a chunk that is not one JSON value line by line, after the whole-chunk parse. 2 of the
+//! 34 sanitize vectors (`two-objects-in-one-chunk`, gog and nile) compare with its answers, test-side literals in
+//! `LINE_BY_LINE_DELTA_VECTORS`; 18 compare under the l6v delta, and the other 14 sanitize vectors and the 54
+//! redact vectors compare as recorded. The oracle checks a chunk that does not parse whole line by line.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 
@@ -124,6 +130,23 @@ const SANITIZER_DELTA_VECTORS: [(&str, &str); 18] = [
     (
         "sanitize-nile-pretty-printed-input",
         "{\"url\":\"<redacted>\",\"x\":[1,2]}\n",
+    ),
+];
+
+/// The delta quick 261204-nne records in `deltas.json` (a test-side literal, never a production constant).
+const LINE_BY_LINE_DELTA: &str = "auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value";
+
+/// The sanitize vectors the `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` delta changes, each
+/// with the chunk the delta answers (test-side literals written by hand from each vector's input; each line
+/// ends with one LF).
+const LINE_BY_LINE_DELTA_VECTORS: [(&str, &str); 2] = [
+    (
+        "sanitize-gog-two-objects-in-one-chunk",
+        "{\"access_token\":\"<redacted>\"}\n{\"session_id\":\"<redacted>\"}\n",
+    ),
+    (
+        "sanitize-nile-two-objects-in-one-chunk",
+        "{\"url\":\"<redacted>\"}\n{\"code_verifier\":\"<redacted>\"}\n",
     ),
 ];
 
@@ -233,7 +256,9 @@ fn recorded_argv(vector: &Vector) -> Result<Vec<String>, String> {
 
 /// The line the replay expects of `vector`: a `redact` vector's recorded line under the
 /// `powershell-verbatim-literals` delta, a sanitize vector the `auth-sanitizers-redact-at-any-depth-and-add-no-key`
-/// delta changes as `SANITIZER_DELTA_VECTORS` answers it, anything else as recorded.
+/// delta changes as `SANITIZER_DELTA_VECTORS` answers it, a sanitize vector the
+/// `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` delta changes as `LINE_BY_LINE_DELTA_VECTORS`
+/// answers it, anything else as recorded.
 fn wanted_output(vector: &Vector) -> String {
     if vector.kind == "redact" {
         let line = ps_oracle::verbatim_recorded(&vector.output, true);
@@ -255,6 +280,7 @@ fn wanted_output(vector: &Vector) -> String {
     } else {
         match SANITIZER_DELTA_VECTORS
             .iter()
+            .chain(LINE_BY_LINE_DELTA_VECTORS.iter())
             .find(|(name, _)| *name == vector.name)
         {
             Some((_, answered)) => (*answered).to_string(),
@@ -359,6 +385,12 @@ fn golden_redaction_replays_every_vector() {
             "the sanitizer delta names {name}, which is not in vectors.json"
         );
     }
+    for (name, _) in LINE_BY_LINE_DELTA_VECTORS {
+        assert!(
+            vectors.iter().any(|v| v.name == name),
+            "the line-by-line delta names {name}, which is not in vectors.json"
+        );
+    }
     let mut compared = 0usize;
     let mut failures = Vec::new();
     for vector in vectors.iter() {
@@ -452,10 +484,12 @@ fn the_redaction_deltas_file_records_the_decisions() {
     keys.sort_unstable();
     // The sibling delta `powershell-verbatim-literals` (quick 261129-21p) is checked above, and
     // `powershell-value-spans-a-line-terminator` (quick 261204-7jf) and
-    // `auth-sanitizers-redact-at-any-depth-and-add-no-key` (quick 261204-l6v) below.
+    // `auth-sanitizers-redact-at-any-depth-and-add-no-key` (quick 261204-l6v) and
+    // `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` (quick 261204-nne) below.
     assert_eq!(
         keys,
         vec![
+            LINE_BY_LINE_DELTA,
             SANITIZER_DELTA,
             LINE_TERMINATOR_DELTA,
             "powershell-verbatim-literals",
@@ -565,13 +599,16 @@ fn the_sanitizer_delta_is_recorded_and_changes_exactly_the_pinned_vectors() {
     let (mut scanned, mut unchanged) = (0usize, 0usize);
     for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
         scanned += 1;
-        unchanged += usize::from(!names.contains(vector.name.as_str()));
+        let split = LINE_BY_LINE_DELTA_VECTORS
+            .iter()
+            .any(|(name, _)| *name == vector.name);
+        unchanged += usize::from(!names.contains(vector.name.as_str()) && !split);
     }
     assert!(
         scanned >= SANITIZE_VECTORS,
         "scanned {scanned} sanitize vectors, below {SANITIZE_VECTORS}"
     );
-    assert_eq!(unchanged, 16, "sanitize vectors compared as recorded");
+    assert_eq!(unchanged, 14, "sanitize vectors compared as recorded");
 }
 
 /// gog's token keys, as a test-side literal (never `LogSanitizer::keys()`).
@@ -622,9 +659,41 @@ fn oracle_key_paths(value: &Value, skip: &[&str], at: &str, out: &mut Vec<String
     }
 }
 
+/// Checks (a)-(d) of the oracle on one answer `text` to an `input` that is one object or array.
+fn oracle_check_answer(name: &str, which: &str, input: &Value, keys: &[&str], text: &str) {
+    let wanted_count = oracle_token_keys(input, keys);
+    let mut wanted_paths = Vec::new();
+    oracle_key_paths(input, keys, "", &mut wanted_paths);
+    wanted_paths.sort();
+    // (a) one trailing LF, and the text parses.
+    assert!(
+        text.ends_with('\n') && !text.ends_with("\n\n"),
+        "{name} ({which}): not one trailing LF: {text:?}"
+    );
+    let out: Value =
+        serde_json::from_str(text).unwrap_or_else(|e| panic!("{name} ({which}): {e}: {text:?}"));
+    // (b) one <redacted> per token key the input holds, at any depth.
+    assert_eq!(
+        text.matches("<redacted>").count(),
+        wanted_count,
+        "{name} ({which}): redactions: {text:?}"
+    );
+    // (c) the same key paths, none added or dropped, and nothing under a token key.
+    let mut paths = Vec::new();
+    oracle_key_paths(&out, &[], "", &mut paths);
+    paths.sort();
+    assert_eq!(paths, wanted_paths, "{name} ({which}): key paths");
+    // (d) no synthetic token survives.
+    assert!(
+        !text.contains("synth"),
+        "{name} ({which}): holds synth: {text:?}"
+    );
+}
+
 #[test]
 fn every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds() {
     let (mut parsed, mut handed_back) = (BTreeMap::<&str, usize>::new(), 0usize);
+    let (mut line_by_line, mut lines_answered) = (0usize, 0usize);
     let vectors = load_vectors();
     for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
         let keys: &[&str] = match vector.kind.as_str() {
@@ -637,6 +706,7 @@ fn every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds() {
             .line
             .as_deref()
             .expect("a sanitize vector has a line");
+        let name = vector.name.as_str();
         // The replay's expectation and what the product answers: both must hold the oracle's rule.
         let candidates = [
             ("wanted", wanted_output(vector)),
@@ -648,42 +718,57 @@ fn every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds() {
         match serde_json::from_str::<Value>(line) {
             Ok(input @ (Value::Object(_) | Value::Array(_))) => {
                 *parsed.entry(vector.kind.as_str()).or_default() += 1;
-                let wanted_count = oracle_token_keys(&input, keys);
-                let mut wanted_paths = Vec::new();
-                oracle_key_paths(&input, keys, "", &mut wanted_paths);
-                wanted_paths.sort();
                 for (which, text) in &candidates {
-                    let name = &vector.name;
-                    // (a) one trailing LF, and the text parses.
-                    assert!(
-                        text.ends_with('\n') && !text.ends_with("\n\n"),
-                        "{name} ({which}): not one trailing LF: {text:?}"
-                    );
-                    let out: Value = serde_json::from_str(text)
-                        .unwrap_or_else(|e| panic!("{name} ({which}): {e}: {text:?}"));
-                    // (b) one <redacted> per token key the input holds, at any depth.
-                    assert_eq!(
-                        text.matches("<redacted>").count(),
-                        wanted_count,
-                        "{name} ({which}): redactions: {text:?}"
-                    );
-                    // (c) the same key paths, none added or dropped, and nothing under a token key.
-                    let mut paths = Vec::new();
-                    oracle_key_paths(&out, &[], "", &mut paths);
-                    paths.sort();
-                    assert_eq!(paths, wanted_paths, "{name} ({which}): key paths");
-                    // (d) no synthetic token survives.
-                    assert!(
-                        !text.contains("synth"),
-                        "{name} ({which}): holds synth: {text:?}"
-                    );
+                    oracle_check_answer(name, which, &input, keys, text);
                 }
             }
-            // A primitive, or a line that is not one JSON value: it comes back byte for byte.
-            _ => {
+            // A whole-line primitive: it comes back byte for byte.
+            Ok(_) => {
                 handed_back += 1;
                 for (which, text) in &candidates {
-                    assert_eq!(text, line, "{} ({which}): not handed back", vector.name);
+                    assert_eq!(text, line, "{name} ({which}): not handed back");
+                }
+            }
+            // Not one JSON value: each line is answered alone. A line that is one object or array holds the
+            // oracle's rule; every other line comes back byte for byte.
+            Err(_) => {
+                let input_lines: Vec<&str> = line.split_inclusive('\n').collect();
+                let parsed_lines = input_lines
+                    .iter()
+                    .filter(|l| {
+                        matches!(
+                            serde_json::from_str::<Value>(l),
+                            Ok(Value::Object(_) | Value::Array(_))
+                        )
+                    })
+                    .count();
+                for (which, text) in &candidates {
+                    let text_lines: Vec<&str> = text.split_inclusive('\n').collect();
+                    assert_eq!(
+                        text_lines.len(),
+                        input_lines.len(),
+                        "{name} ({which}): line count: {text:?}"
+                    );
+                    for (input_line, text_line) in input_lines.iter().zip(&text_lines) {
+                        match serde_json::from_str::<Value>(input_line) {
+                            Ok(input @ (Value::Object(_) | Value::Array(_))) => {
+                                oracle_check_answer(name, which, &input, keys, text_line);
+                            }
+                            _ => assert_eq!(
+                                text_line, input_line,
+                                "{name} ({which}): a line not handed back"
+                            ),
+                        }
+                    }
+                    if parsed_lines == 0 {
+                        assert_eq!(text, line, "{name} ({which}): not handed back");
+                    }
+                }
+                if parsed_lines > 0 {
+                    line_by_line += 1;
+                    lines_answered += parsed_lines;
+                } else {
+                    handed_back += 1;
                 }
             }
         }
@@ -694,5 +779,7 @@ fn every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds() {
         Some(&12),
         "nile vectors parsed"
     );
-    assert_eq!(handed_back, 10, "vectors handed back");
+    assert_eq!(line_by_line, 2, "vectors answered line by line");
+    assert_eq!(lines_answered, 4, "lines answered line by line");
+    assert_eq!(handed_back, 8, "vectors handed back");
 }

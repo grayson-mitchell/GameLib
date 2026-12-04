@@ -10,8 +10,18 @@
 //! arrays: the value, of any type, is replaced whole by `<redacted>` and the key keeps its place, and a
 //! key the line does not hold is not added (quick 261204-l6v, delta
 //! `auth-sanitizers-redact-at-any-depth-and-add-no-key` in `golden/redaction/deltas.json`). A parsed
-//! object or array is printed as `JSON.stringify` prints it, plus one LF. A line that does not parse as
-//! one JSON value, and a top-level primitive, come back as they came.
+//! object or array is printed as `JSON.stringify` prints it, plus one LF, and a top-level primitive
+//! comes back as it came.
+//!
+//! The whole chunk is parsed first, so a chunk that is one JSON value (a pretty-printed reply included)
+//! is answered whole and never split. A chunk that is not one value is answered line by line (quick
+//! 261204-nne, delta `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value`): it is split after
+//! each LF, and each line is answered by the same one-value rule. A line that is one object or array is
+//! redacted and printed with one LF (a CR before its LF goes, as JSON whitespace; a last line with no
+//! LF gains one); every other line comes back byte for byte with its own line end. The split is at LF
+//! only. A token object cut across two reads, and a multi-line value in a chunk that does not parse
+//! whole, have no line that parses and are written as they came (filed as todo
+//! `2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines`).
 //!
 //! The parse and the stringify are written here rather than taken from `serde_json`, because the output
 //! has to be what JavaScript prints: keys in the order the engine keeps them (integer-like keys first,
@@ -50,27 +60,47 @@ impl LogSanitizer {
         }
     }
 
-    /// The text to write for one chunk `line`: every member named by one of its keys, at any depth,
-    /// redacted, and the value printed on one line with a trailing newline, or `line` itself when it is
-    /// not one JSON value (the TS `catch`).
+    /// The text to write for one read `chunk`.
+    ///
+    /// Whole first: when the chunk is one JSON value it is answered as one value (see `answer_value`), and
+    /// it is never split, so a pretty-printed reply still redacts. Otherwise it is answered line by line
+    /// (delta `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value`): split after each LF, each
+    /// line keeping its own LF, and each line answered by the same one-value rule, the answers joined in
+    /// order. A line that is one object or array is redacted and printed with one LF (a CR before its LF
+    /// is JSON whitespace and goes; a last line with no LF gains one). Every other line (text, blank, a
+    /// primitive, a fragment) comes back byte for byte with its own line end. The split is at LF only.
+    ///
+    /// Not reached: a token object cut across two reads, and an object spread over several lines in a
+    /// chunk that does not parse whole, have no line that parses and come back as they came.
+    pub fn apply(&self, chunk: &str) -> String {
+        if let Some(answer) = self.answer_value(chunk) {
+            return answer;
+        }
+        chunk
+            .split_inclusive('\n')
+            .map(|line| self.answer_value(line).unwrap_or_else(|| line.to_string()))
+            .collect()
+    }
+
+    /// The answer to `text` when it is one JSON value, `None` when it is not (the TS `catch`): every
+    /// member named by one of its keys, at any depth, redacted, and the value printed on one line with a
+    /// trailing newline.
     ///
     /// A top-level array is walked too (the TS assigned named properties onto it, which `JSON.stringify`
     /// dropped). A top-level value that is not an object or an array (a number, a string, `true`,
     /// `null`) is answered as it came: the TS assigns a property to it, which throws in strict mode (a
     /// module's mode) and is caught.
-    pub fn apply(&self, line: &str) -> String {
-        let Some(mut value) = parse(line) else {
-            return line.to_string();
-        };
+    fn answer_value(&self, text: &str) -> Option<String> {
+        let mut value = parse(text)?;
         if !matches!(value, Json::Obj(_) | Json::Arr(_)) {
-            return line.to_string();
+            return Some(text.to_string());
         }
         let keys = self.keys().map(utf16);
         redact(&mut value, &keys);
-        let mut out = String::with_capacity(line.len() + 64);
+        let mut out = String::with_capacity(text.len() + 64);
         stringify(&value, &mut out);
         out.push('\n');
-        out
+        Some(out)
     }
 }
 
@@ -523,20 +553,102 @@ mod tests {
     }
 
     #[test]
-    fn a_line_that_does_not_parse_comes_back_as_it_was() {
-        for line in [
+    fn a_chunk_with_no_line_that_parses_comes_back_as_it_was() {
+        for chunk in [
             "",
             "   ",
             "Traceback: not json at all",
             "{\"access_token\":\"a-synt",
-            "{\"a\":1}\n{\"b\":2}\n",
             "{\"a\":1,}",
             "{'a':1}",
             "{\"a\":01}",
             "{\"a\":\"\u{1}\"}",
             "\u{feff}{}",
+            "line one\nline two\n",
+            "\n\n",
+            "{\n\"a\":1,\n",
+            "not json\r\nstill not\r\n",
+            "Traceback (most recent call last):\n  File \"x\", line 1",
         ] {
-            assert_eq!(LogSanitizer::GogAuth.apply(line), line, "{line:?}");
+            assert_eq!(LogSanitizer::GogAuth.apply(chunk), chunk, "{chunk:?}");
+        }
+    }
+
+    #[test]
+    fn a_chunk_that_is_not_one_value_is_sanitized_line_by_line() {
+        let gog = LogSanitizer::GogAuth;
+        let nile = LogSanitizer::NileAuth;
+        for (sanitizer, chunk, answer) in [
+            // Two token objects, one per line: each line is redacted and re-printed.
+            (
+                gog,
+                "{\"access_token\":\"a1-synth\"}\n{\"session_id\":\"s1-synth\",\"x\":1}\n",
+                "{\"access_token\":\"<redacted>\"}\n{\"session_id\":\"<redacted>\",\"x\":1}\n",
+            ),
+            // A preamble comes back byte for byte; the object line is redacted at any depth.
+            (
+                gog,
+                "Logging in...\n{\"refresh_token\":\"r1-synth\",\"nested\":{\"user_id\":7}}\n",
+                "Logging in...\n{\"refresh_token\":\"<redacted>\",\"nested\":{\"user_id\":\"<redacted>\"}}\n",
+            ),
+            // An unparsed last line keeps having no LF.
+            (
+                gog,
+                "{\"access_token\":\"a2-synth\"}\ndone",
+                "{\"access_token\":\"<redacted>\"}\ndone",
+            ),
+            // A parsed last line gains one LF.
+            (
+                gog,
+                "Starting\n{\"access_token\":\"a3-synth\"}",
+                "Starting\n{\"access_token\":\"<redacted>\"}\n",
+            ),
+            // A parsed line's CR goes; an unparsed line keeps its CRLF.
+            (
+                gog,
+                "{\"access_token\":\"a4-synth\"}\r\nok\r\n",
+                "{\"access_token\":\"<redacted>\"}\nok\r\n",
+            ),
+            // A primitive line and a blank line come back as they came.
+            (
+                gog,
+                "123\n{\"user_id\":\"u1-synth\"}\n\n",
+                "123\n{\"user_id\":\"<redacted>\"}\n\n",
+            ),
+            (
+                nile,
+                "{\"url\":\"u1-synth\"}\n[{\"client_id\":\"c1-synth\"}]\n",
+                "{\"url\":\"<redacted>\"}\n[{\"client_id\":\"<redacted>\"}]\n",
+            ),
+            // Two token-free values are re-printed line by line, so they read the same.
+            (gog, "{\"a\":1}\n{\"b\":2}\n", "{\"a\":1}\n{\"b\":2}\n"),
+        ] {
+            let got = sanitizer.apply(chunk);
+            assert_eq!(got, answer, "{chunk:?}");
+            assert!(!got.contains("synth"), "{got:?}");
+        }
+    }
+
+    #[test]
+    fn a_chunk_that_parses_whole_is_answered_whole_before_any_split() {
+        for (sanitizer, chunk, answer) in [
+            // A pretty-printed reply is one value.
+            (
+                LogSanitizer::GogAuth,
+                "{\n  \"access_token\": \"a-synth\",\n  \"x\": [1, 2]\n}\n",
+                "{\"access_token\":\"<redacted>\",\"x\":[1,2]}\n",
+            ),
+            // The token's value sits on its own line: split first, neither line would parse.
+            (
+                LogSanitizer::GogAuth,
+                "{\"access_token\":\n\"b-synth\"}\n",
+                "{\"access_token\":\"<redacted>\"}\n",
+            ),
+            (LogSanitizer::NileAuth, "[1,\n2]\n", "[1,2]\n"),
+            // A whole primitive comes back as it came.
+            (LogSanitizer::GogAuth, "123\n", "123\n"),
+        ] {
+            assert_eq!(sanitizer.apply(chunk), answer, "{chunk:?}");
         }
     }
 
