@@ -1768,6 +1768,59 @@ mod tests {
         );
     }
 
+    /// A pretty-printed token object after a preamble line does not parse whole, so its token values are
+    /// redacted by key: in one read, cut across two, and truncated at the end of the stream.
+    #[test]
+    fn a_pretty_printed_token_object_after_a_preamble_reaches_the_log_redacted() {
+        let written = |reads: &[(Pipe, &str)]| {
+            let recorded = Arc::new(Recorded::default());
+            let mut sink = chunk_callback(
+                one_runner_writer(),
+                Some(LogSanitizer::GogAuth),
+                recorded.clone(),
+                recorded.clone(),
+                Arc::new(Mutex::new(ByteWindow::new())),
+                Arc::new(Mutex::new(ByteWindow::new())),
+            );
+            for (pipe, text) in reads {
+                sink(*pipe, text);
+            }
+            drop(sink);
+            let written = lock(&recorded.written).clone();
+            for entry in &written {
+                assert!(!entry.is_empty());
+                assert!(!entry.contains("-syn"), "the log got {entry:?}");
+            }
+            written
+        };
+
+        assert_eq!(
+            written(&[(
+                Pipe::Stdout,
+                "Logging in...\n{\n  \"refresh_token\": \"r-synth\",\n  \"expires_in\": 3600\n}\n"
+            )]),
+            vec![
+                "Logging in...\n{\n  \"refresh_token\": \"<redacted>\",\n  \"expires_in\": 3600\n}\n"
+                    .to_string()
+            ]
+        );
+        assert_eq!(
+            written(&[
+                (
+                    Pipe::Stdout,
+                    "Logging in...\n{\n  \"access_token\": \"a-syn"
+                ),
+                (Pipe::Stdout, "th\",\n  \"user_id\": 12345\n}\n"),
+            ])
+            .concat(),
+            "Logging in...\n{\n  \"access_token\": \"<redacted>\",\n  \"user_id\": \"<redacted>\"\n}\n"
+        );
+        assert_eq!(
+            written(&[(Pipe::Stderr, "{\"session_id\":\"s-syn")]),
+            vec!["{\"session_id\":\"<redacted>\"".to_string()]
+        );
+    }
+
     /// The result trims each stream's joined text once, so a token cut across two reads keeps its space.
     #[test]
     fn a_token_cut_across_two_reads_keeps_its_space_in_each_streams_text() {

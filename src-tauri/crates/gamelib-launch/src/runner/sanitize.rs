@@ -16,13 +16,25 @@
 //! The whole chunk is parsed first, so a chunk that is one JSON value (a pretty-printed reply included)
 //! is answered whole and never split. A chunk that is not one value is answered line by line (quick
 //! 261204-nne, delta `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value`): it is split after
-//! each LF, and each line is answered by the same one-value rule. A line that is one object or array is
-//! redacted and printed with one LF (a CR before its LF goes, as JSON whitespace; a last line with no
-//! LF gains one); every other line comes back byte for byte with its own line end. The split is at LF
-//! only. A sanitized call holds a line cut by a read in a [`SanitizedStream`] (quick 261205-8rk), so a
-//! token object cut across reads is answered whole once its LF arrives. A multi-line value in a chunk
-//! that does not parse whole has no line that parses and is written as it came (filed as todo
-//! `2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines`).
+//! each LF, and a line that is one object or array is redacted and printed with one LF (a CR before its
+//! LF goes, as JSON whitespace; a last line with no LF gains one). The split is at LF only.
+//!
+//! Each run of consecutive other lines is answered by key (quick 261205-8rk, delta
+//! `auth-sanitizers-hold-a-cut-line-and-redact-by-key-where-no-line-parses`): the value after each quoted
+//! token key and a colon is replaced whole by `"<redacted>"`, and every other byte of the run, line ends
+//! included, is kept, so a pretty-printed reply after a preamble line still redacts. A string value runs
+//! to its closing quote or stops at its line end; an object or array runs to its matching bracket within
+//! the run or stops at the run's end; any other value runs to the next comma, closing bracket or
+//! whitespace. A key name not followed by a colon is left, and a run with no token key comes back byte for
+//! byte. A sanitized call also holds, per pipe, the text after the last LF in a [`SanitizedStream`] until
+//! its LF arrives, so a token object cut across reads is answered whole; what is still held is answered
+//! when the run's chunk sink is dropped.
+//!
+//! Accepted residuals, each needing output gogdl and nile never print (one flat `json.dumps` object on
+//! stdout): a key and its value on different lines with a read cut between them; a token's object or
+//! array value cut by a read in text that does not parse (what follows the cut is answered by its own
+//! keys); a single line over [`MAX_HELD`] cut inside a token value; a key spelled with escapes in text
+//! that does not parse; and a held line written later than the read that carried it (log timing only).
 //!
 //! The parse and the stringify are written here rather than taken from `serde_json`, because the output
 //! has to be what JavaScript prints: keys in the order the engine keeps them (integer-like keys first,
@@ -61,26 +73,36 @@ impl LogSanitizer {
         }
     }
 
-    /// The text to write for one read `chunk`.
+    /// The text to write for a complete `chunk` (one read, or what a [`SanitizedStream`] answers).
     ///
     /// Whole first: when the chunk is one JSON value it is answered as one value (see `answer_value`), and
     /// it is never split, so a pretty-printed reply still redacts. Otherwise it is answered line by line
     /// (delta `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value`): split after each LF, each
-    /// line keeping its own LF, and each line answered by the same one-value rule, the answers joined in
-    /// order. A line that is one object or array is redacted and printed with one LF (a CR before its LF
-    /// is JSON whitespace and goes; a last line with no LF gains one). Every other line (text, blank, a
-    /// primitive, a fragment) comes back byte for byte with its own line end. The split is at LF only.
+    /// line keeping its own LF, the answers joined in order. A line that is one object or array is
+    /// redacted and printed with one LF (a CR before its LF is JSON whitespace and goes; a last line with
+    /// no LF gains one). The split is at LF only.
     ///
-    /// Not reached: a token object cut across two reads, and an object spread over several lines in a
-    /// chunk that does not parse whole, have no line that parses and come back as they came.
+    /// Each run of consecutive other lines (text, blank, a primitive, a fragment) is answered by key
+    /// (delta `auth-sanitizers-hold-a-cut-line-and-redact-by-key-where-no-line-parses`, see
+    /// `redact_by_key`): the value after each quoted token key and a colon is replaced whole, and every
+    /// other byte of the run, line ends included, is kept. A run with no token key comes back byte for byte.
     pub fn apply(&self, chunk: &str) -> String {
         if let Some(answer) = self.answer_value(chunk) {
             return answer;
         }
-        chunk
-            .split_inclusive('\n')
-            .map(|line| self.answer_value(line).unwrap_or_else(|| line.to_string()))
-            .collect()
+        let mut out = String::with_capacity(chunk.len() + 64);
+        let (mut run_from, mut at) = (0, 0);
+        for line in chunk.split_inclusive('\n') {
+            let next = at + line.len();
+            if let Some(value @ (Json::Obj(_) | Json::Arr(_))) = parse(line) {
+                out.push_str(&self.redact_by_key(&chunk[run_from..at]));
+                out.push_str(&self.print_redacted(value));
+                run_from = next;
+            }
+            at = next;
+        }
+        out.push_str(&self.redact_by_key(&chunk[run_from..]));
+        out
     }
 
     /// The answer to `text` when it is one JSON value, `None` when it is not (the TS `catch`): every
@@ -92,17 +114,139 @@ impl LogSanitizer {
     /// `null`) is answered as it came: the TS assigns a property to it, which throws in strict mode (a
     /// module's mode) and is caught.
     fn answer_value(&self, text: &str) -> Option<String> {
-        let mut value = parse(text)?;
+        let value = parse(text)?;
         if !matches!(value, Json::Obj(_) | Json::Arr(_)) {
             return Some(text.to_string());
         }
+        Some(self.print_redacted(value))
+    }
+
+    /// A parsed object or array with every member named by one of the keys, at any depth, redacted,
+    /// printed as `JSON.stringify` prints it plus one LF.
+    fn print_redacted(&self, mut value: Json) -> String {
         let keys = self.keys().map(utf16);
         redact(&mut value, &keys);
-        let mut out = String::with_capacity(text.len() + 64);
+        let mut out = String::new();
         stringify(&value, &mut out);
         out.push('\n');
-        Some(out)
+        out
     }
+
+    /// A run of lines that do not parse, answered by key, left to right (quick 261205-8rk). At each `"`
+    /// that opens one of the keys written exactly and closed by `"`, JSON whitespace (space, tab, CR, LF)
+    /// is skipped, a `:` is required, and whitespace is skipped again. The value that starts there is
+    /// replaced whole by `"<redacted>"`, and the scan resumes after it. A key with no colon after it is
+    /// left. Every byte outside a replaced value is copied unchanged.
+    ///
+    /// The extents: a string runs through its closing quote not escaped by a backslash, or stops before
+    /// its line's LF (less a CR right before it), or at the run's end. An object or array runs through its
+    /// matching bracket, counting `{[` and `]}` outside strings, across line ends within the run, or stops
+    /// at the run's end less its final LF or CR LF. Anything else runs up to the first `,`, `}`, `]`, JSON
+    /// whitespace or the run's end, and an empty extent replaces nothing. Iterative and linear in the run.
+    fn redact_by_key(&self, run: &str) -> String {
+        let bytes = run.as_bytes();
+        let keys = self.keys();
+        let mut out = String::with_capacity(run.len());
+        let (mut copied, mut at) = (0, 0);
+        while let Some(offset) = bytes[at..].iter().position(|b| *b == b'"') {
+            let quote = at + offset;
+            let key_end = keys.iter().find_map(|key| {
+                let close = quote + 1 + key.len();
+                (bytes.get(quote + 1..close) == Some(key.as_bytes())
+                    && bytes.get(close) == Some(&b'"'))
+                .then_some(close + 1)
+            });
+            let Some(key_end) = key_end else {
+                at = quote + 1;
+                continue;
+            };
+            let colon = skip_json_space(bytes, key_end);
+            if bytes.get(colon) != Some(&b':') {
+                at = key_end;
+                continue;
+            }
+            let start = skip_json_space(bytes, colon + 1);
+            let end = value_end(bytes, start);
+            if end > start {
+                // Every bound is an ASCII byte's index or the run's end, so each slice is on a char boundary.
+                out.push_str(&run[copied..start]);
+                out.push('"');
+                out.push_str(REDACTED);
+                out.push('"');
+                copied = end;
+            }
+            at = end;
+        }
+        out.push_str(&run[copied..]);
+        out
+    }
+}
+
+fn skip_json_space(bytes: &[u8], mut at: usize) -> usize {
+    while matches!(bytes.get(at), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+        at += 1;
+    }
+    at
+}
+
+/// The end (exclusive) of the value that starts at `start` in a run (see `redact_by_key`).
+fn value_end(bytes: &[u8], start: usize) -> usize {
+    match bytes.get(start) {
+        None => start,
+        Some(b'"') => string_end(bytes, start),
+        Some(b'{' | b'[') => bracket_end(bytes, start),
+        Some(_) => bytes[start..]
+            .iter()
+            .position(|b| matches!(b, b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n'))
+            .map_or(bytes.len(), |n| start + n),
+    }
+}
+
+/// The end (exclusive) of the string that opens at `open`: through its closing quote, or before its line's
+/// LF (less a CR right before it), or at the run's end.
+fn string_end(bytes: &[u8], open: usize) -> usize {
+    let mut at = open + 1;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'"' => return at + 1,
+            b'\n' => return if bytes[at - 1] == b'\r' { at - 1 } else { at },
+            // An escape takes the next byte, unless that byte is the LF that ends the line.
+            b'\\' if bytes.get(at + 1) != Some(&b'\n') => at += 2,
+            _ => at += 1,
+        }
+    }
+    bytes.len()
+}
+
+/// The end (exclusive) of the object or array that opens at `open`: through its matching bracket, or the
+/// run's end less its final LF or CR LF.
+fn bracket_end(bytes: &[u8], open: usize) -> usize {
+    let (mut depth, mut at) = (0usize, open);
+    while at < bytes.len() {
+        match bytes[at] {
+            b'"' => {
+                at = string_end(bytes, at);
+                continue;
+            }
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return at + 1;
+                }
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    let mut end = bytes.len();
+    if end > open + 1 && bytes[end - 1] == b'\n' {
+        end -= 1;
+        if end > open + 1 && bytes[end - 1] == b'\r' {
+            end -= 1;
+        }
+    }
+    end
 }
 
 /// The most text one pipe of a sanitized call holds between reads: 16 reads of 64 KiB. Past it, what is
@@ -612,7 +756,6 @@ mod tests {
             "",
             "   ",
             "Traceback: not json at all",
-            "{\"access_token\":\"a-synt",
             "{\"a\":1,}",
             "{'a':1}",
             "{\"a\":01}",
@@ -681,6 +824,127 @@ mod tests {
             assert_eq!(got, answer, "{chunk:?}");
             assert!(!got.contains("synth"), "{got:?}");
         }
+    }
+
+    /// Asserts each `(sanitizer, chunk, answer)` through `apply`, and that no answer holds `-syn`.
+    fn assert_by_key(table: &[(LogSanitizer, &str, &str)]) {
+        for (sanitizer, chunk, answer) in table {
+            let got = sanitizer.apply(chunk);
+            assert_eq!(got, *answer, "{chunk:?}");
+            assert!(!got.contains("-syn"), "{got:?}");
+        }
+    }
+
+    #[test]
+    fn a_run_of_lines_that_do_not_parse_is_redacted_by_key() {
+        let gog = LogSanitizer::GogAuth;
+        let nile = LogSanitizer::NileAuth;
+        assert_by_key(&[
+            // A pretty-printed reply after a preamble line: no line parses alone.
+            (
+                gog,
+                "Logging in...\n{\n  \"access_token\": \"a-synth\",\n  \"x\": [1, 2]\n}\n",
+                "Logging in...\n{\n  \"access_token\": \"<redacted>\",\n  \"x\": [1, 2]\n}\n",
+            ),
+            (
+                nile,
+                "Opening the browser\n{\n  \"url\": \"https://example.invalid/?code=u-synth\",\n  \"client_id\": \"c-synth\",\n  \"note\": \"kept\"\n}\n",
+                "Opening the browser\n{\n  \"url\": \"<redacted>\",\n  \"client_id\": \"<redacted>\",\n  \"note\": \"kept\"\n}\n",
+            ),
+            // Truncated: the string stops at the run's end.
+            (gog, "{\"access_token\":\"a-synt", "{\"access_token\":\"<redacted>\""),
+            (nile, "{\"url\":\"a-synt", "{\"url\":\"<redacted>\""),
+            // A run beside a parsed line.
+            (
+                gog,
+                "{\"session_id\":\"s1-synth\"}\n  \"user_id\": \"u1-synth\",\n",
+                "{\"session_id\":\"<redacted>\"}\n  \"user_id\": \"<redacted>\",\n",
+            ),
+            // An object value spread over lines in one run.
+            (
+                gog,
+                "Reply:\n{\"access_token\": {\n  \"value\": \"v-synth\",\n  \"exp\": 1\n}, \"x\": 2}\n",
+                "Reply:\n{\"access_token\": \"<redacted>\", \"x\": 2}\n",
+            ),
+            // A key with its value on the next line, in one run.
+            (
+                gog,
+                "pre\n\"access_token\":\n  \"a-synth\"\n",
+                "pre\n\"access_token\":\n  \"<redacted>\"\n",
+            ),
+            // CRLF is kept.
+            (
+                gog,
+                "Logging in\r\n  \"refresh_token\": \"r-synth\"\r\n",
+                "Logging in\r\n  \"refresh_token\": \"<redacted>\"\r\n",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_token_value_of_each_form_is_redacted_whole_by_key() {
+        let gog = LogSanitizer::GogAuth;
+        let nile = LogSanitizer::NileAuth;
+        assert_by_key(&[
+            (
+                gog,
+                "x {\"access_token\": \"a-synth\", \"k\": 1}\n",
+                "x {\"access_token\": \"<redacted>\", \"k\": 1}\n",
+            ),
+            // An escaped quote does not close the string.
+            (
+                gog,
+                "x {\"refresh_token\": \"r\\\"-synth\", \"k\": 1}\n",
+                "x {\"refresh_token\": \"<redacted>\", \"k\": 1}\n",
+            ),
+            (
+                gog,
+                "x {\"user_id\": 12345, \"refresh_token\": null, \"session_id\": true}\n",
+                "x {\"user_id\": \"<redacted>\", \"refresh_token\": \"<redacted>\", \"session_id\": \"<redacted>\"}\n",
+            ),
+            // A bracket inside a string does not count.
+            (
+                gog,
+                "x {\"access_token\": {\"v\": \"}-synth\", \"l\": [1, {\"a\": 2}]}, \"k\": 1}\n",
+                "x {\"access_token\": \"<redacted>\", \"k\": 1}\n",
+            ),
+            (
+                gog,
+                "x {\"session_id\": [\"s1-synth\", \"s2-synth\"]}\n",
+                "x {\"session_id\": \"<redacted>\"}\n",
+            ),
+            // An unterminated string stops at its line end, and the CRLF is kept.
+            (
+                gog,
+                "{\"access_token\":\"a-syn\r\nnext\r\n",
+                "{\"access_token\":\"<redacted>\"\r\nnext\r\n",
+            ),
+            // An unterminated object stops at the run's end, and its LF is kept.
+            (
+                gog,
+                "x {\"access_token\": {\"v\": \"a-synth\",\n",
+                "x {\"access_token\": \"<redacted>\"\n",
+            ),
+            // An empty value replaces nothing.
+            (gog, "x \"access_token\":\n", "x \"access_token\":\n"),
+            // Key names that are not member keys are left.
+            (
+                gog,
+                "note: {\"field\": \"access_token\", \"list\": [\"user_id\"]}\n",
+                "note: {\"field\": \"access_token\", \"list\": [\"user_id\"]}\n",
+            ),
+            (
+                gog,
+                "note \"access_token\" is not set\n",
+                "note \"access_token\" is not set\n",
+            ),
+            // nile ignores gog keys.
+            (
+                nile,
+                "x {\"access_token\": \"kept\", \"url\": \"u-synth\"}\n",
+                "x {\"access_token\": \"kept\", \"url\": \"<redacted>\"}\n",
+            ),
+        ]);
     }
 
     #[test]
