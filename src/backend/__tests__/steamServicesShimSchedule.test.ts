@@ -10,6 +10,10 @@
  * shims in the same session directory on the `RUST_STEAMINSTALL_*` channels, so this one schedule covers both prefixes and
  * stays the single both-direction gate over the directory (no second schedule competes for it).
  *
+ * Amended 90.2-23 (D-23): the two steamlaunch files in the directory (`launchShims.ts`, `launchReplies.ts`) are gated by
+ * `steamLaunchShimSchedule.test.ts` instead, on the `RUST_STEAMLAUNCH_*` prefix; discovery here skips exactly those two
+ * files, so the directory is partitioned by file and still no export answers to two schedules.
+ *
  * It starts with ZERO rows. Rows are added by the plan that creates the survivor, in the same commit (90-15 to 90-19);
  * until then the directory does not exist and no `RUST_STEAMSVC_*` call exists, so the discovery test passes because
  * there is nothing to discover. The planted fixtures below keep each detector proven rather than vacuous (82 D-05), so an
@@ -73,6 +77,16 @@ const SESSION_DIR = `${STEAM_DIR}/session`
 const SHIM_DIRS = [SESSION_DIR] as const
 /** 90.1-03 (D-23): the steaminstall shims live in the session directory too, so this schedule gates both prefixes. */
 const CHANNEL_PREFIXES = ['RUST_STEAMSVC_', 'RUST_STEAMINSTALL_'] as const
+/**
+ * 90.2-23 (D-23): the steamlaunch shims and their parsers live in the session directory too, but on their own channel
+ * prefix (`RUST_STEAMLAUNCH_`) and with their own shape (one call and one strict parse), so their rows are in
+ * `steamLaunchShimSchedule.test.ts`, which gates these two files both ways. The directory is partitioned by file: no
+ * export is gated by both schedules, and none by neither.
+ */
+const LAUNCH_SCHEDULE_FILES: ReadonlySet<string> = new Set([
+  `${SESSION_DIR}/launchShims.ts`,
+  `${SESSION_DIR}/launchReplies.ts`
+])
 
 type Shape = 'shim' | 'listener' | 'survivor' | 'relocated'
 
@@ -1017,7 +1031,11 @@ const inShimDir = (path: string): boolean =>
 function discover(files: readonly StrippedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
-    if (inShimDir(f.path) && /\.tsx?$/.test(f.path)) {
+    if (
+      inShimDir(f.path) &&
+      /\.tsx?$/.test(f.path) &&
+      !LAUNCH_SCHEDULE_FILES.has(f.path)
+    ) {
       for (const name of findExportedValues(f.path, f.code)) {
         found.add(key(f.path, name))
       }
@@ -1451,6 +1469,16 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
+    })
+
+    it('an export of the two steamlaunch files is not discovered here, and one in any other session file is (90.2-23)', () => {
+      expect(
+        discover([
+          planted(`${SESSION_DIR}/launchShims.ts`, 'export const a = 1'),
+          planted(`${SESSION_DIR}/launchReplies.ts`, 'export const b = 1'),
+          planted(`${SESSION_DIR}/launchOther.ts`, 'export const c = 1')
+        ])
+      ).toEqual([`${SESSION_DIR}/launchOther.ts#c`])
     })
 
     it('a typed RUST_STEAMSVC_ or RUST_STEAMINSTALL_ call outside the session directory is discovered, one on another prefix is not', () => {

@@ -19,6 +19,7 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
   findExportedValues,
   findImporters,
+  findRustCalls,
   REPO_ROOT,
   walkStripped
 } from 'backend/testUtils/infoPortGate'
@@ -39,23 +40,38 @@ import * as ts from 'typescript'
 const SOURCE_FILES_FLOOR = 400
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const BRIDGE_DIR = `${STEAM_DIR}/bridge`
+const SESSION_DIR = `${STEAM_DIR}/session`
+const LAUNCH_SHIMS = `${SESSION_DIR}/launchShims.ts`
+const LAUNCH_REPLIES = `${SESSION_DIR}/launchReplies.ts`
 
 interface ScheduleRow {
   /**
    * `relocated`: a value (function or const) moved unchanged out of a file 90.2 deletes. `type`: an exported interface or
    * type alias (90.2-21's `SteamGameHandle`), checked against the file's type exports rather than its values.
+   * `rust-shim` (90.2-23, D-23): one steamlaunch shim, exactly one `requestRustInvoke` on its row `channel` and one
+   * strict parse, returned. `reply`: the strict parser a shim answers through.
    */
-  shape: 'relocated' | 'type'
+  shape: 'relocated' | 'type' | 'rust-shim' | 'reply'
   /** The exported name. */
   name: string
   /** Repo-relative file holding it now. */
   file: string
-  /** The repo-relative file 90.2 deletes that it moved out of (a `type` row: the file whose class it narrows). */
-  from: string
+  /**
+   * A relocated or type row: the repo-relative file 90.2 deletes that it moved out of (a `type` row: the file whose
+   * class it narrows). A shim or reply row is new code and has none.
+   */
+  from?: string
+  /** A rust-shim row: the `RUST_STEAMLAUNCH_*` constant its one call sends. */
+  channel?: string
   /** Why it survives 90.2. */
   why: string
   /** The repo-relative non-test files (other than `file`) that name it, exactly. */
   usedBy: readonly string[]
+  /**
+   * A row no file calls yet: the plan that wires its first caller. `usedBy` stays empty and no other file may name it
+   * until that plan lands and replaces this with `usedBy`.
+   */
+  wiredIn?: string
   /** The phase that deletes this row. */
   deletedBy: number
 }
@@ -165,6 +181,48 @@ const BRIDGE_AND_BOTTLE_MODULES = [
 
 /** Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sits under that. Never lower it. */
 const BRIDGE_FILES_FLOOR = 50
+
+/** The steamlaunch shims (90.2-23, D-23): name, channel, why, and the plan that wires the first caller (absent: `usedBy`). */
+const SHIM_ROWS: readonly ScheduleRow[] = (
+  [
+    [
+      'steamlaunchPlay',
+      'RUST_STEAMLAUNCH_PLAY',
+      "one press of Play (dispatchSteamLaunch): the launch's boolean, or the flight handed to the TS bridge branch",
+      '90.2-24'
+    ]
+  ] as const
+).map(
+  ([name, channel, why, wiredIn]): ScheduleRow => ({
+    shape: 'rust-shim',
+    name,
+    file: LAUNCH_SHIMS,
+    channel,
+    why,
+    usedBy: [],
+    wiredIn,
+    deletedBy: 98
+  })
+)
+
+/** The strict parsers (90.2-23, T-90.2-52): each is named by the shims that answer through it. */
+const REPLY_ROWS: readonly ScheduleRow[] = (
+  [
+    [
+      'parsePlayAnswer',
+      "steamlaunch_play's and steamlaunch_launch_without_steam_once's answer, strictly"
+    ]
+  ] as const
+).map(
+  ([name, why]): ScheduleRow => ({
+    shape: 'reply',
+    name,
+    file: LAUNCH_REPLIES,
+    why,
+    usedBy: [LAUNCH_SHIMS],
+    deletedBy: 98
+  })
+)
 
 const SCHEDULE: readonly ScheduleRow[] = [
   // Ruling 8 (90.2-14): the TS dialog over steaminstallUpdatePromptPlan/Answer. Only the bridge launch branch calls it;
@@ -390,7 +448,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the bridge and bottle modules take appId, deps, getGameInfo, findGameInfo and restorePinEngine through it instead of the SteamGame class; SteamGame implements it until the router class does',
     usedBy: HANDLE_USERS,
     deletedBy: 97
-  }
+  },
+  // D-23 (90.2-23): the steamlaunch shims. One per op, each one call and one strict parse; their caller is the router
+  // (90.2-24), which goes with `LibraryManager.getGame` (98).
+  ...SHIM_ROWS,
+  // D-23 (90.2-23): the strict parsers the shims answer through, deleted with them (98).
+  ...REPLY_ROWS
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
@@ -455,13 +518,23 @@ function unscheduledExports(
   return problems
 }
 
-/** Why a relocated row is not complete: it says why and names the file it moved out of. */
+/**
+ * Why a row is not complete: every row says why; a relocated or type row names the file it moved out of, and a shim or
+ * reply row (new code) names none; a rust-shim row names its channel and no other row does.
+ */
 function relocatedProblems(row: ScheduleRow): string[] {
   const label = `${row.name} (${row.shape})`
   const problems: string[] = []
-  if (row.from.length === 0) problems.push(`${label}: no from`)
-  if (row.from === row.file)
+  const moved = row.shape === 'relocated' || row.shape === 'type'
+  if (moved && !row.from) problems.push(`${label}: no from`)
+  if (moved && row.from === row.file)
     problems.push(`${label}: from is the file it lives in`)
+  if (!moved && row.from !== undefined)
+    problems.push(`${label}: a ${row.shape} row moved out of nothing`)
+  if (row.shape === 'rust-shim' && !row.channel)
+    problems.push(`${label}: no channel`)
+  if (row.shape !== 'rust-shim' && row.channel !== undefined)
+    problems.push(`${label}: only a rust-shim row has a channel`)
   if (row.why.length === 0) problems.push(`${label}: no why`)
   return problems
 }
@@ -482,6 +555,17 @@ function usedByProblems(
 ): string[] {
   const usedBy = [...row.usedBy].sort()
   const actual = namedBy(files, row)
+  if (row.wiredIn !== undefined) {
+    if (usedBy.length > 0)
+      return [
+        `${row.name} (${row.shape}): wiredIn '${row.wiredIn}' but usedBy is not empty`
+      ]
+    return actual.length === 0
+      ? []
+      : [
+          `${row.name} (${row.shape}): wiredIn '${row.wiredIn}' but named by [${actual.join(', ')}]; drop wiredIn for usedBy`
+        ]
+  }
   if (usedBy.length === 0) return [`${row.name} (${row.shape}): no usedBy`]
   return usedBy.join('\n') === actual.join('\n')
     ? []
@@ -527,6 +611,103 @@ function deletedByProblems(
       (r) =>
         `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99 or a roadmap-declared phase above 99`
     )
+}
+
+/** The channel prefix the steamlaunch shims send on (90.2-23). */
+const LAUNCH_PREFIXES = ['RUST_STEAMLAUNCH_'] as const
+
+/** Every call expression under `node`. */
+function callsUnder(node: ts.Node): ts.CallExpression[] {
+  const out: ts.CallExpression[] = []
+  const visit = (n: ts.Node): void => {
+    if (ts.isCallExpression(n)) out.push(n)
+    ts.forEachChild(n, visit)
+  }
+  visit(node)
+  return out
+}
+
+const calleeName = (call: ts.CallExpression): string | undefined =>
+  ts.isIdentifier(call.expression)
+    ? call.expression.text
+    : ts.isPropertyAccessExpression(call.expression)
+      ? call.expression.name.text
+      : undefined
+
+/**
+ * Why a rust-shim row's function is not the D-23 shape: a declared function whose body is one `return
+ * parseX(await <deps>.requestRustInvoke(<row channel>, ...), ...)`, with no other `requestRustInvoke` and no other
+ * `parse*` call anywhere in it.
+ */
+function shimShapeProblems(row: ScheduleRow, source: string): string[] {
+  const label = `${row.name} (rust-shim)`
+  const sf = ts.createSourceFile(row.file, source, ts.ScriptTarget.Latest, true)
+  const fn = sf.statements.find(
+    (st): st is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(st) && st.name?.text === row.name
+  )
+  if (!fn?.body) return [`${label}: not a function declaration in ${row.file}`]
+  const [only, ...rest] = fn.body.statements
+  if (
+    only === undefined ||
+    rest.length > 0 ||
+    !ts.isReturnStatement(only) ||
+    only.expression === undefined
+  )
+    return [`${label}: the body is not one return`]
+  const parse = only.expression
+  if (
+    !ts.isCallExpression(parse) ||
+    !ts.isIdentifier(parse.expression) ||
+    !/^parse[A-Z]/.test(parse.expression.text)
+  )
+    return [`${label}: it does not return one parse* call`]
+  const awaited = parse.arguments[0]
+  const invoke =
+    awaited !== undefined && ts.isAwaitExpression(awaited)
+      ? awaited.expression
+      : undefined
+  if (
+    invoke === undefined ||
+    !ts.isCallExpression(invoke) ||
+    calleeName(invoke) !== 'requestRustInvoke'
+  )
+    return [`${label}: the parse does not read an awaited requestRustInvoke`]
+  const channel = invoke.arguments[0]
+  if (
+    channel === undefined ||
+    !ts.isIdentifier(channel) ||
+    channel.text !== row.channel
+  )
+    return [`${label}: it does not send its row channel ${String(row.channel)}`]
+  const calls = callsUnder(fn.body)
+  const invokes = calls.filter((c) => calleeName(c) === 'requestRustInvoke')
+  const parses = calls.filter((c) => /^parse[A-Z]/.test(calleeName(c) ?? ''))
+  if (invokes.length !== 1 || parses.length !== 1)
+    return [
+      `${label}: ${String(invokes.length)} requestRustInvoke and ${String(parses.length)} parse calls, not one each`
+    ]
+  return []
+}
+
+/**
+ * Both directions over the `RUST_STEAMLAUNCH_*` calls in `files`: every typed call sits in a rust-shim row's function
+ * and sends that row's channel, and every rust-shim row's function holds one.
+ */
+function launchCallProblems(
+  files: readonly StrippedFile[],
+  schedule: readonly ScheduleRow[]
+): { unscheduled: string[]; orphaned: string[] } {
+  const found = findRustCalls(files, LAUNCH_PREFIXES).map(
+    (c) => `${key(c.path, c.fn)} -> ${c.constant}`
+  )
+  const rows = schedule
+    .filter((r) => r.shape === 'rust-shim')
+    .map((r) => `${key(r.file, r.name)} -> ${String(r.channel)}`)
+  return {
+    unscheduled: found.filter((k) => !rows.includes(k)).sort(),
+    orphaned: rows.filter((k) => !found.includes(k)).sort()
+  }
 }
 
 /** The files the games.ts import gate covers: every non-test file under `bridge/` and the listed bridge and bottle modules. */
@@ -602,6 +783,24 @@ describe('steamLaunchShimSchedule', () => {
 
   it('every row is scheduled for deletion in a roadmap phase in 90..99 or a declared phase above 99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+
+  // D-23 (90.2-23): every steamlaunch shim is one call and one strict parse on its row channel.
+  it('every rust-shim row is one requestRustInvoke on its row channel and one strict parse, returned', () => {
+    for (const row of SCHEDULE.filter((r) => r.shape === 'rust-shim')) {
+      const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
+      expect({
+        row: row.name,
+        problems: shimShapeProblems(row, source)
+      }).toEqual({ row: row.name, problems: [] })
+    }
+  })
+
+  it('every RUST_STEAMLAUNCH_ call in src and meta is a rust-shim row, and every rust-shim row holds one', () => {
+    expect(launchCallProblems(allWalk.files, SCHEDULE)).toEqual({
+      unscheduled: [],
+      orphaned: []
+    })
   })
 
   // D-04 (90.2-21): the bridge and bottle TS takes a SteamGameHandle, so the router can hand it one and games.ts can go.
@@ -737,6 +936,104 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
       `${BRIDGE_DIR}/a.ts imports games.ts; take a SteamGameHandle instead`,
       `${BRIDGE_DIR}/drm/b.ts imports games.ts; take a SteamGameHandle instead`,
       `${STEAM_DIR}/updateBridge.ts imports games.ts; take a SteamGameHandle instead`
+    ])
+  })
+
+  it('a shim or reply row with a from, a rust-shim row with no channel, and a channel on another row each fail', () => {
+    const shim = row({
+      shape: 'rust-shim',
+      from: undefined,
+      channel: 'RUST_STEAMLAUNCH_PLAY'
+    })
+    expect(relocatedProblems(shim)).toEqual([])
+    expect(
+      relocatedProblems({ ...shim, from: `${STEAM_DIR}/games.ts` })
+    ).toHaveLength(1)
+    expect(relocatedProblems({ ...shim, channel: undefined })).toHaveLength(1)
+    expect(
+      relocatedProblems(row({ channel: 'RUST_STEAMLAUNCH_PLAY' }))
+    ).toHaveLength(1)
+  })
+
+  it('a wiredIn row must have an empty usedBy and be named by no file', () => {
+    const files = [
+      planted(`${BRIDGE_DIR}/f.ts`, 'export function f() {}'),
+      planted(`${STEAM_DIR}/other.ts`, 'const ff = 1')
+    ]
+    const wired = row({ usedBy: [], wiredIn: '90.2-24' })
+    expect(usedByProblems(files, wired)).toEqual([])
+    expect(
+      usedByProblems([...files, planted(`${STEAM_DIR}/user.ts`, 'f()')], wired)
+    ).toHaveLength(1)
+    expect(
+      usedByProblems(files, { ...wired, usedBy: [`${STEAM_DIR}/user.ts`] })
+    ).toHaveLength(1)
+  })
+
+  it('the shim shape check passes one call and one parse on the row channel, and fails each other shape', () => {
+    const shim = row({
+      shape: 'rust-shim',
+      name: 'steamlaunchX',
+      from: undefined,
+      channel: 'RUST_STEAMLAUNCH_X'
+    })
+    const body = (inner: string): string =>
+      `export async function steamlaunchX(rust: R, appId: string) {\n${inner}\n}\n`
+    expect(
+      shimShapeProblems(
+        shim,
+        body(
+          'return parseX(await rust.requestRustInvoke(RUST_STEAMLAUNCH_X, [{ appId }]))'
+        )
+      )
+    ).toEqual([])
+    for (const bad of [
+      // the wrong channel
+      'return parseX(await rust.requestRustInvoke(RUST_STEAMLAUNCH_Y, [{ appId }]))',
+      // a statement before the return
+      'const a = appId\nreturn parseX(await rust.requestRustInvoke(RUST_STEAMLAUNCH_X, [{ appId }]))',
+      // no parse: the raw reply returned
+      'return rust.requestRustInvoke(RUST_STEAMLAUNCH_X, [{ appId }])',
+      // a default substituted around the parse
+      'return parseX(await rust.requestRustInvoke(RUST_STEAMLAUNCH_X, [{ appId }]).catch(() => null))',
+      // a second call
+      'return parseX(await rust.requestRustInvoke(RUST_STEAMLAUNCH_X, [{ appId: parseY(appId) }]))'
+    ]) {
+      expect(shimShapeProblems(shim, body(bad))).toHaveLength(1)
+    }
+    expect(
+      shimShapeProblems(shim, 'export const steamlaunchX = 1\n')
+    ).toHaveLength(1)
+  })
+
+  it('a RUST_STEAMLAUNCH_ call outside a rust-shim row, and a row with no call, are each named', () => {
+    const shim = row({
+      shape: 'rust-shim',
+      name: 'steamlaunchX',
+      file: LAUNCH_SHIMS,
+      from: undefined,
+      channel: 'RUST_STEAMLAUNCH_X'
+    })
+    const call =
+      'export async function steamlaunchX(rust) { return parseX(await rust.requestRustInvoke(RUST_STEAMLAUNCH_X, [])) }'
+    expect(launchCallProblems([planted(LAUNCH_SHIMS, call)], [shim])).toEqual({
+      unscheduled: [],
+      orphaned: []
+    })
+    expect(
+      launchCallProblems(
+        [
+          planted(LAUNCH_SHIMS, call),
+          planted(
+            `${STEAM_DIR}/router.ts`,
+            'async function go(rust) { await rust.requestRustInvoke(RUST_STEAMLAUNCH_X, []) }'
+          )
+        ],
+        [shim]
+      ).unscheduled
+    ).toEqual([`${STEAM_DIR}/router.ts#go -> RUST_STEAMLAUNCH_X`])
+    expect(launchCallProblems([], [shim]).orphaned).toEqual([
+      `${LAUNCH_SHIMS}#steamlaunchX -> RUST_STEAMLAUNCH_X`
     ])
   })
 

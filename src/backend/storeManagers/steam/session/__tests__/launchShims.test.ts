@@ -1,0 +1,77 @@
+/**
+ * The steamlaunch shims (Phase 90.2, 90.2-23, D-23): each sends exactly one call on its `RUST_STEAMLAUNCH_*` channel
+ * with the args its parameters build, and answers Rust's reply through its strict parse. A reply that fails the parse
+ * rejects the shim (never a default, T-90.2-52), and a rejection from Rust propagates. The schedule test proves the
+ * one-call, one-parse shape; this proves the call itself, for every shim.
+ */
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+import * as shims from '../launchShims'
+
+function rustAnswering(reply: unknown) {
+  const calls: Array<{ channel: string; args: unknown[] }> = []
+  const rust = {
+    requestRustInvoke: (channel: string, args: unknown[]) => {
+      calls.push({ channel, args })
+      return Promise.resolve(reply)
+    }
+  } as unknown as RustInvokeDeps
+  return { rust, calls }
+}
+
+const FLIGHT = 'fedcba9876543210fedcba9876543210'
+
+/** Each shim: how it is called, the one `[channel, args]` it must send, and a well-formed reply it answers. */
+const CASES: ReadonlyArray<{
+  name: keyof typeof shims
+  call: (rust: RustInvokeDeps) => Promise<unknown>
+  channel: string
+  args: unknown[]
+  reply: unknown
+}> = [
+  {
+    name: 'steamlaunchPlay',
+    call: (rust) => shims.steamlaunchPlay(rust, '400'),
+    channel: 'steamlaunch_play',
+    args: [{ appId: '400' }],
+    reply: true
+  },
+  {
+    name: 'steamlaunchPlay',
+    call: (rust) => shims.steamlaunchPlay(rust, '400', FLIGHT),
+    channel: 'steamlaunch_play',
+    args: [{ appId: '400', flightId: FLIGHT }],
+    reply: { route: { kind: 'bottled-steam' }, flightId: FLIGHT }
+  }
+]
+
+describe('steamlaunch shims', () => {
+  it.each(CASES.map((c) => [c.name, c.channel, c]))(
+    '%s sends one call on %s and answers the parsed reply',
+    async (_name, _channel, c) => {
+      const { rust, calls } = rustAnswering(c.reply)
+      await expect(c.call(rust)).resolves.toEqual(c.reply)
+      expect(calls).toEqual([{ channel: c.channel, args: c.args }])
+    }
+  )
+
+  it.each(CASES.map((c) => [c.name, c]))(
+    '%s rejects a reply that fails its parse, naming its op',
+    async (_name, c) => {
+      const { rust } = rustAnswering({ unexpected: 'shape' })
+      await expect(c.call(rust)).rejects.toThrow(
+        `${c.channel}: the reply does not have the documented shape`
+      )
+    }
+  )
+
+  it.each(CASES.map((c) => [c.name, c]))(
+    '%s lets a rejection from Rust propagate',
+    async (_name, c) => {
+      const rust = {
+        requestRustInvoke: () =>
+          Promise.reject(new Error('steamlaunch:not-ready'))
+      } as unknown as RustInvokeDeps
+      await expect(c.call(rust)).rejects.toThrow('steamlaunch:not-ready')
+    }
+  )
+})
