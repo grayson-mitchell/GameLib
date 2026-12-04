@@ -218,7 +218,8 @@ export async function askSetupElevationRetry(
  * How long the permission notice gets on screen before the first UAC prompt (quick 261205-arm,
  * D-03). Long enough for the banner to slide in and its title to be read, and under Windows'
  * default 5 s notification display, so the banner is still up when the prompt dims the desktop.
- * One bounded wait during an install's setup, not boot work.
+ * One bounded wait during an install's setup, not boot work. The GOG uninstall waits the same
+ * lead after its own notice (quick 261205-bgm, D-02).
  */
 export const SETUP_PERMISSION_NOTICE_LEAD_MS = 3_000
 
@@ -246,24 +247,62 @@ export function announceSetupElevation(
   deps: Pick<SetupDeps, 'notifications'>,
   title: string
 ): boolean {
+  return sendPermissionNotice(deps, 'Setup', () => ({
+    title: i18next.t(
+      'gamelib:notify.gog.setupElevation.title',
+      'Windows will ask for permission',
+      { interpolation: { escapeValue: false } }
+    ),
+    body: i18next.t(
+      'gamelib:notify.gog.setupElevation.body',
+      'GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }))
+}
+
+/**
+ * Sends an OS notification just before the GOG uninstall's Windows permission prompt. The
+ * 2026-12-04 live check saw that prompt name Windows PowerShell with nothing saying it was for the
+ * game (quick 261205-bgm, D-01). Same rules as the setup notice: plain text, so the title is not
+ * HTML-escaped (quick 261204-bjw, D-D); best effort, so it never throws (bjw D-C); and it returns
+ * whether the notice went out, because the caller waits only then (quick 261205-arm, D-04).
+ */
+export function announceUninstallElevation(
+  deps: Pick<SetupDeps, 'notifications'>,
+  title: string
+): boolean {
+  return sendPermissionNotice(deps, 'Uninstall', () => ({
+    title: i18next.t(
+      'gamelib:notify.gog.uninstallElevation.title',
+      'Windows will ask for permission',
+      { interpolation: { escapeValue: false } }
+    ),
+    body: i18next.t(
+      'gamelib:notify.gog.uninstallElevation.body',
+      'GameLib needs it to uninstall {{title}}. The prompt may name Windows PowerShell, which runs the uninstaller.',
+      { title, interpolation: { escapeValue: false } }
+    )
+  }))
+}
+
+/**
+ * The try / notify / catch every GOG permission notice shares (quick 261205-bgm, D-03). The text
+ * thunk runs inside the try, so nothing a notice does can throw out of it (quick 261204-bjw, D-C).
+ * Returns whether the notice went out.
+ */
+function sendPermissionNotice(
+  deps: Pick<SetupDeps, 'notifications'>,
+  what: string,
+  text: () => { title: string; body: string }
+): boolean {
   try {
-    notify(deps, {
-      title: i18next.t(
-        'gamelib:notify.gog.setupElevation.title',
-        'Windows will ask for permission',
-        { interpolation: { escapeValue: false } }
-      ),
-      body: i18next.t(
-        'gamelib:notify.gog.setupElevation.body',
-        'GameLib needs it to finish setting up {{title}}. The prompt may name Windows PowerShell, which runs the setup.',
-        { title, interpolation: { escapeValue: false } }
-      )
-    })
+    notify(deps, text())
     return true
   } catch (error) {
     logWarning(
       [
-        'Setup permission notice was not shown:',
+        `${what} permission notice was not shown:`,
         error instanceof Error ? error.message : String(error)
       ],
       LogPrefix.Gog
