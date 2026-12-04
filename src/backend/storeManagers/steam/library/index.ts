@@ -9,6 +9,7 @@ import {
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import SteamGame from '../games'
+import { SteamRouterGame } from '../router/steamRouter'
 import { steamlibReconcile } from '../mirror/libraryShims'
 import { refreshThroughRust } from '../session/refreshShim'
 import { refreshInstallState, verifyFlippedNative } from './installReconcile'
@@ -66,8 +67,9 @@ export default class SteamLibraryManager implements LibraryManager {
     }
   }
 
-  getGame(id: string): SteamGame {
-    return new SteamGame(id, this.deps)
+  /** The thin router over Rust's Steam launch, install and route ops (90.2-24, SC3). */
+  getGame(id: string): SteamRouterGame {
+    return new SteamRouterGame(id, this.deps)
   }
 
   async refresh(): Promise<ExecResult | null> {

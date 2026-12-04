@@ -12,6 +12,7 @@ import { isCLINoGui } from './constants/environment'
 import type { GlobalConfigSlice } from './config'
 import type { AppPaths } from './process/context'
 import type { AppState } from './host/appState'
+import type LogWriter from './logger/targetWriter'
 import type { Dialogs } from './host/dialogs'
 import type { Notifications } from './host/notifications'
 import type { RustInvokeDeps } from './host/rustInvokeDeps'
@@ -292,19 +293,11 @@ async function handleLaunch(deps: ProtocolDeps, url: URL) {
     // manager import at `launcher.ts`, so no new static edge is added
     // to this module's import graph.
     if (storeCapabilities[gameInfo.runner].launchHandedToClient) {
-      const { dispatchSteamLaunch } =
-        await import('backend/storeManagers/steam/launchDispatch')
-      const launched = await dispatchSteamLaunch(
-        {
-          libraryManagers: deps.managers.library,
-          stores: deps.stores,
-          notifications: deps.notifications,
-          sendFrontendMessage: deps.sendFrontendMessage,
-          requestRustInvoke: deps.requestRustInvoke,
-          appRuntime: deps.appRuntime
-        },
-        appName
-      )
+      // 90.2-24 (SC3): the Steam router's Play; the appId reached here only through the checks above, and Rust parses
+      // it to a u32 before any URL is built (T-90.2-55).
+      const launched = await deps.managers.library.steam
+        .getGame(appName)
+        .launch(undefined as unknown as LogWriter)
       return { status: launched ? 'done' : 'error' }
     }
 

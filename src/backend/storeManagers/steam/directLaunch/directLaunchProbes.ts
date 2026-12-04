@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
 import { locateMachOBinary } from 'backend/utils/macArch'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { isBottleEligibleFromMirror } from '../router/memberReads'
 import { isPublicOnlyEntry } from '../session/anonPics'
 import { findBridgeInstallBottle } from '../bridgeBottle'
@@ -81,7 +81,7 @@ function pickLaunchEntry(
 }
 
 async function readPicsLaunchEntry(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   os: 'macos' | 'windows'
 ): Promise<LaunchEntry | undefined> {
   if (isSteamGameOffline(steamGame)) return undefined
@@ -111,7 +111,9 @@ async function readPicsLaunchEntry(
 }
 
 /** Where this install lives, mirroring launch()'s LOCATION order. */
-async function resolveInput(steamGame: SteamGame): Promise<DirectLaunchInput> {
+async function resolveInput(
+  steamGame: SteamGameHandle
+): Promise<DirectLaunchInput> {
   const { appId, deps } = steamGame
   const host: NodeJS.Platform = isMac ? 'darwin' : process.platform
   let kind: DirectLaunchKind | null = null
@@ -144,7 +146,9 @@ async function resolveInput(steamGame: SteamGame): Promise<DirectLaunchInput> {
   }
 }
 
-function buildDirectLaunchProbes(steamGame: SteamGame): DirectLaunchProbes {
+function buildDirectLaunchProbes(
+  steamGame: SteamGameHandle
+): DirectLaunchProbes {
   const { appId, deps } = steamGame
   return {
     knownFixCeg: () => knownFixSaysCeg(deps, appId),
@@ -161,9 +165,19 @@ function buildDirectLaunchProbes(steamGame: SteamGame): DirectLaunchProbes {
 
 /** The verdict for this game; the sidecar calls this at both query and launch. */
 export async function getSteamDirectLaunchVerdict(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<DirectLaunchVerdict> {
-  const input = await resolveInput(steamGame)
+  return directLaunchVerdictOver(steamGame, await resolveInput(steamGame))
+}
+
+/**
+ * The verdict over an input already resolved: `resolveInput`'s here, or the bridge input Rust hands the router's bridge
+ * arm (`bridge/directLaunchBridge.ts` `bridgeDirectLaunchVerdict`, 90.2-24), with the same probes and verdict cache.
+ */
+export function directLaunchVerdictOver(
+  steamGame: SteamGameHandle,
+  input: DirectLaunchInput
+): Promise<DirectLaunchVerdict> {
   return getDirectLaunchVerdict(
     {
       store: steamGame.deps.stores.steam

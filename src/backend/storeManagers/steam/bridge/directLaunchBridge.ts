@@ -23,9 +23,15 @@ import {
 import { isGameLibShimBytes } from './shimOriginals'
 import {
   splitLaunchArguments,
+  type DirectLaunchInput,
   type DirectLaunchVerdict,
   type LaunchEntry
 } from '../directLaunch/directLaunchVerdict'
+import { directLaunchVerdictOver } from '../directLaunch/directLaunchProbes'
+import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { launchBridgeGame } from '../gameBridgeLaunchGate'
+import { steamlaunchPlay } from '../session/launchShims'
+import type { PlayHandoff } from './bridgeLaunchRoute'
 
 /** The probes the bridge arm reads: the shared known-fix and launch-entry reads, and the bridge-only PE probes. */
 export interface DirectLaunchBridgeProbes {
@@ -132,4 +138,83 @@ export function buildDirectLaunchBridgeProbes(
       return dlls.length
     }
   }
+}
+
+/**
+ * The "Launch without Steam" verdict for a bridge install, over the input Rust handed the router (90.2-12's
+ * `DirectLaunchOutcome::Bridge`, `steamlaunch_direct_launch_verdict`'s `bridge` answer): the TS bridge arm
+ * (`computeBridge`) with the shared probes and verdict cache, until Phase 97 ports the bridge DRM slice.
+ */
+export function bridgeDirectLaunchVerdict(
+  steamGame: SteamGameHandle,
+  input: DirectLaunchInput
+): Promise<DirectLaunchVerdict> {
+  return directLaunchVerdictOver(steamGame, input)
+}
+
+/**
+ * The bridge arm of "Launch without Steam" (quick 261117-p38 / q1t), moved out of `directLaunch/launchWithoutSteam.ts`
+ * (90.2-24): the bridge verdict over Rust's input, then the bridge launch with no shim, helper, overlay or DRM mode
+ * (`launchBridgeGame({ withoutSteam })`). It runs inside the flight Rust adopted (`flightId`); the caller,
+ * `launchBridgeRouteInFlight`, ends it.
+ *
+ * A Play with the per-game setting on (`once: false`) never fails for the setting: a verdict that does not apply, or a
+ * Steam DRM the launch itself detects late, falls back to the normal Steam launch, which is `steamlaunchPlay` with the
+ * adopted `flightId` (D-16: it runs inside this flight without entering it). A route that Steam launch hands back runs
+ * through `runRoute`. The refused-restart one-shot (`once: true`, Phase 81 D-05, T-81-24) launches nothing when the
+ * verdict does not apply; a late Steam DRM still falls back, as the TS one-shot did through `launchWithoutSteam`.
+ */
+export async function launchBridgeWithoutSteam(
+  steamGame: SteamGameHandle,
+  route: Extract<PlayHandoff['route'], { kind: 'bridge-without-steam' }>,
+  flightId: string,
+  runRoute: (answer: PlayHandoff) => Promise<boolean>
+): Promise<boolean> {
+  const { appId } = steamGame
+  const viaSteam = async (
+    reason: string,
+    level: 'info' | 'warn'
+  ): Promise<boolean> => {
+    const message = `launch without Steam skipped for appId ${appId} (${reason}); using the normal Steam launch`
+    if (level === 'info') logInfo(message, LogPrefix.Steam)
+    else logWarning(message, LogPrefix.Steam)
+    const answer = await steamlaunchPlay(steamGame.deps, appId, flightId)
+    return typeof answer === 'boolean' ? answer : runRoute(answer)
+  }
+  const verdict = await bridgeDirectLaunchVerdict(steamGame, route.input)
+  if (!verdict.applies) {
+    if (route.once) {
+      logInfo(
+        `dispatchSteamLaunchWithoutSteamOnce: appId ${appId} does not qualify for a direct launch; nothing launched`,
+        LogPrefix.Steam
+      )
+      return false
+    }
+    return viaSteam(
+      verdict.reason,
+      verdict.reason === 'steam-drm' ? 'warn' : 'info'
+    )
+  }
+  if (verdict.warning !== 'none') {
+    logInfo(
+      `launch without Steam for appId ${appId} carries warning ${verdict.warning}`,
+      LogPrefix.Steam
+    )
+  }
+  logInfo(
+    `direct launch of bridge appId ${appId} (no shim, no helper, no overlay)`,
+    LogPrefix.Steam
+  )
+  let needsSteam = false
+  const launched = await launchBridgeGame(steamGame, {
+    withoutSteam: {
+      args: verdict.launch.args,
+      onNeedsSteam: () => {
+        needsSteam = true
+      }
+    }
+  })
+  // The bridge in-flight entry is released by now; the Steam launch cannot join itself.
+  if (!launched && needsSteam) return viaSteam('late Steam DRM', 'warn')
+  return launched
 }

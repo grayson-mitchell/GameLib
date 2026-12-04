@@ -101,10 +101,8 @@ import { isMac } from '../constants/environment'
 // owns the Steam `runner === 'steam'` branch's launch call AND its
 // recent-games side effect — see that branch's own comment below.
 import type { BootServices } from '../services/types'
-import {
-  dispatchSteamLaunch,
-  dispatchSteamLaunchWithoutSteamOnce
-} from '../storeManagers/steam/launchDispatch'
+import { dispatchSteamLaunchWithoutSteamOnce } from '../storeManagers/steam/launchDispatch'
+import type LogWriter from '../logger/targetWriter'
 import { toView } from '../storeManagers/steam/directLaunch/directLaunchVerdict'
 // Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
 // dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
@@ -367,17 +365,11 @@ async function handleLaunch(
     if (minimizeOnLaunch && (isMac || !noTrayIcon)) {
       deps.appState.hideMainWindow()
     }
-    const launched = await dispatchSteamLaunch(
-      {
-        libraryManagers: deps.managers.library,
-        stores: deps.stores,
-        notifications: deps.notifications,
-        sendFrontendMessage: deps.sendFrontendMessage,
-        requestRustInvoke: deps.launcher.requestRustInvoke,
-        appRuntime: deps.appRuntime
-      },
-      appName
-    )
+    // 90.2-24 (SC3): the Steam router's Play is one Rust call (the single flight, the route, the recent game) and,
+    // for a bridge or bottle route, the TS bridge branch inside the flight Rust adopted.
+    const launched = await deps.managers.library.steam
+      .getGame(appName)
+      .launch(undefined as unknown as LogWriter)
     return { status: launched ? 'done' : 'error' }
   }
 
