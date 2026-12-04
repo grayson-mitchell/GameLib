@@ -8,6 +8,7 @@ import { IconButton, Rating } from '@mui/material'
 import classNames from 'classnames'
 import { useMinimumSpin } from 'frontend/hooks/useMinimumSpin'
 import { createNewWindow } from 'frontend/helpers'
+import useLibraryState from 'frontend/state/libraryState'
 import { GameInfo, GamelibFixStatus } from 'common/types'
 import type { SteamBridgeRouteVerdict } from 'common/types/steam'
 import { ratingTier } from './appleRating'
@@ -15,6 +16,7 @@ import { protonTierToStars } from './protonRating'
 import { resolveBridgeRouteDisplay } from './bridgeRouteDisplay'
 import { resolveGamelibFixDisplay } from './gamelibFixDisplay'
 import SteamBridgeRouteSummary from './SteamBridgeRouteSummary'
+import { findLibraryGame } from '../GamePageGate'
 import CrossoverIcon from 'frontend/assets/crossover_icon.svg?react'
 
 interface Props {
@@ -32,13 +34,23 @@ const AppleWikiInfo = ({ gameInfo }: Props) => {
     useMinimumSpin(refreshing)
 
   // Plan 16 (D-51-09/D-51-02): the game-page route row + limited-features
-  // lines. Fetched once per game via its own bridge-route IPC round trip
-  // (below). Declared before the early `!wikiInfo`/`is.native` returns below
-  // so this hook always runs in the same order across renders (Rules of
-  // Hooks), independent of whether those two values change between them.
+  // lines, fetched via their own bridge-route IPC round trip (below).
+  // Declared before the early `!wikiInfo`/`is.native` returns below so these
+  // hooks always run in the same order across renders (Rules of Hooks),
+  // independent of whether those two values change between them.
   const [bridgeVerdict, setBridgeVerdict] = useState<
     SteamBridgeRouteVerdict | undefined
   >(undefined)
+
+  // Quick 261205-9sp: the row refetches whenever a library push replaces this
+  // game's entry. The key is the entry's reference, not its fields: the
+  // forced-Windows clear pushes the entry as held (quick 261204-nnf) and the
+  // forced flag is not on GameInfo. Nor is it the `gameInfo` prop's identity,
+  // which GamePage replaces after every Steam library change. The one-key
+  // object makes useShallow compare the entry by reference.
+  const { libraryEntry } = useLibraryState((state) => ({
+    libraryEntry: findLibraryGame(state, gameInfo.runner, gameInfo.app_name)
+  }))
 
   useEffect(() => {
     if (!hasCapability(gameInfo.runner, 'appNameIsSteamAppId')) {
@@ -59,7 +71,7 @@ const AppleWikiInfo = ({ gameInfo }: Props) => {
     return () => {
       bridgeRouteCancelled = true
     }
-  }, [gameInfo.runner, gameInfo.app_name])
+  }, [gameInfo.runner, gameInfo.app_name, libraryEntry])
 
   // Quick 261027-ch9: GameLib row (bundled/local known-fix exists). Declared
   // before the early returns for the same Rules-of-Hooks reason as above.
