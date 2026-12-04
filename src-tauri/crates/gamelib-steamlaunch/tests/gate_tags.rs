@@ -15,10 +15,9 @@ use std::path::Path;
 
 use common::{golden_root, print_line, try_load_family_in};
 
-/// The gate items whose tagged cases this crate must hold at least [`TAG_FLOOR`] of. Empty here: the
-/// launch and adoption families are recorded beside this plan, so 90.2-13 sets it to
-/// `["refresh-during-install", "mac-steam-managed"]` once they exist.
-const GATE_ITEMS: [&str; 0] = [];
+/// The gate items whose tagged cases this crate must hold at least [`TAG_FLOOR`] of, counted across
+/// every family directory (90.2-13), so a live 90.2 failure on either maps to a recorded case.
+const GATE_ITEMS: [&str; 2] = ["refresh-during-install", "mac-steam-managed"];
 
 /// The fewest tagged cases a gate item may have across the families.
 const TAG_FLOOR: usize = 5;
