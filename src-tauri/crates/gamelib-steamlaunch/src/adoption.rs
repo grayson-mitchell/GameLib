@@ -1,2 +1,1702 @@
-//! Mac Steam adoption: the pending-adoption record, the adoption tail and restart-on-Play (filled by
-//! 90.2-13).
+//! Mac Steam adoption and restart-on-Play (90.2-13, SC2, D-14): the port of `macSteamAdoption.ts`,
+//! `adoptionStatus.ts`, `adoptionWatch.ts`, `playAdoption.ts`, the install route's adoption tail
+//! (`installRouteShell.ts` `adoptionTail`), the unadopted native uninstall
+//! (`uninstallRouteShell.ts` `uninstallUnadoptedNativeDirectly`) and the `steamAdoptionState` frame
+//! listener (`mirror/oneWayFrames.ts` `registerSteamAdoptionStateListener`).
+//!
+//! | TypeScript | Rust |
+//! | --- | --- |
+//! | `readPendingAdoption`, `parsePendingAdoption` | [`read_pending`], [`PendingRecord::parse`] |
+//! | `readAcfSnapshot`, `isSteamAdoptedAcf` | [`read_acf_snapshot`], [`is_steam_adopted_acf`] |
+//! | `decidePlayAdoption` | [`decide_play_adoption`] |
+//! | `probeSteamPid`, `listSteamClientPids` | [`probe_steam_pid`], [`list_steam_client_pids`] |
+//! | `restartSteamForAdoption`, `createRestartDeps` | `restart_steam` (private), ruling 5 below |
+//! | `getSteamAdoptionStatus`, `answerSteamAdoptionStatus` | [`adoption_status`] |
+//! | `pushSteamAdoptionStatus`, `noteAdoptionSignedIn` | [`push_status`], [`note_signed_in`] |
+//! | `restartSteamNowForAdoption`, `answerSteamAdoptionRestartNow` | [`restart_now`] |
+//! | `openSteamForAdoption`, `answerSteamAdoptionOpenSteam` | [`open_steam`] |
+//! | `gatePlayOnAdoption`, `pushAdoptRestartRefusal` | [`play_gate`] |
+//! | `recordAndWatchPendingAdoption`, `readSteamAdoption` | [`watch_pending`], [`read_adoption`] |
+//! | `clearAndUnwatchPendingAdoption` | [`clear_and_unwatch`] |
+//! | `registerSteamAdoptionStateListener` (the frame) | [`on_adoption_state`] |
+//! | `resumeAdoptionWatches`, `migrateRestartHolds` | [`boot_rewatch`], [`boot_migrate`] |
+//! | `adoptionTail` | [`adoption_tail`] |
+//! | `uninstallUnadoptedNativeDirectly`, `uninstallNative` | [`uninstall_unadopted`], [`uninstall_native`] |
+//!
+//! The record. The pending-adoption record lives in `store_cache/steam_pending_adoption` and is read,
+//! written and removed only through [`LaunchStore`](crate::ports::LaunchStore) (T-90.2-29). A stored
+//! value that fails validation reads as no record, never as an error.
+//!
+//! The watch moves in process. The steampoll adoption watch (`steampoll_adoption_watch`) runs in the
+//! poll crate; its event reached TypeScript as the `steamAdoptionState` sidecar-internal frame. The shell
+//! now hands that event to [`on_adoption_state`], which does what the TS listener did (adopted: clear the
+//! record, drop the signed-in note, push the page status, unwatch; not adopted: store the signed-in note,
+//! push the page status). The signed-in notes and the push sequence are Rust's ([`AdoptionState`]), so
+//! 90.2-25 can retire the frame and its listener.
+//!
+//! Ruling 5. The restart refusal reads the owner's `bridge_running` set first
+//! ([`LaunchOwner::running_bridged_app_id`](crate::ports::LaunchOwner::running_bridged_app_id), the
+//! lowest appId), then the Mac running-appId read (`steampoll_read_running_app_id`), and refuses while
+//! either is non-zero. An owner that cannot say refuses too (fail closed): Steam is never quit while a
+//! bridged session may be recorded (T-90.2-27). There is no Rust-to-TS call.
+//!
+//! Processes (D-19). `steam://exit` and the Play gate's `steam://rungameid` relaunch are `open -g`
+//! `SpawnClass::Helper` spawns on macOS (the TS `openUrlDetached` / `openExternal(url, {activate:
+//! false})`) and the Rust opener elsewhere; Restart Steam now and Open Steam relaunch through the Rust
+//! opener (`steam://open/main`, in front). The quit is that polite URL, never a kill. Every probe
+//! (`pgrep`, `tasklist`) is a bounded `Helper` spawn. The 30 s quit wait sleeps on
+//! [`Clock::sleep`](crate::ports::Clock::sleep), which races the shutdown token; a cancelled wait relaunches
+//! nothing. Each op holds a Shutdown registrant only while its own work is in flight; the steampoll watch
+//! it registers runs in the poll crate, under that crate's own exit handling, so no registrant is held
+//! for the watch's lifetime (a registrant held past the work makes exit wait for nothing). The boot pass
+//! ([`boot_rewatch`]) is one bounded pass over the stored records and never waits on Steam.
+//!
+//! Idempotency (probe STM-02-p3d). Restart Steam now runs inside the shared Steam launch single flight:
+//! a second press while a restart is in flight joins it ([`FlightBegin::Join`]) and answers
+//! `in-progress`, so Steam is quit and relaunched once.
+//!
+//! Secret hygiene (T-28-04): log lines carry an appId, an outcome word or a count, never a path, a
+//! baseline or an argument.
+
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use serde_json::{json, Map, Value};
+
+use crate::direct::{NoticeSeq, STEAM_REQUEST_NOTICE};
+use crate::ports::{FlightBegin, LaunchCtx, SpawnRequest};
+use crate::procscan::windows_system32_path;
+use crate::stop::{send_done, SteamLibraries, GAME_STATUS_UPDATE};
+
+/// `RESTART_QUIT_TIMEOUT_MS`: the graceful quit is bounded; Steam is never killed.
+pub const RESTART_QUIT_TIMEOUT: Duration = Duration::from_millis(30_000);
+/// `RESTART_POLL_MS`: how often the quit wait probes whether Steam is gone.
+pub const RESTART_POLL: Duration = Duration::from_millis(500);
+/// The macOS `pgrep -x steam_osx` bound (`probeMacSteamPid`, `probeSteamRunning`).
+pub const MAC_PGREP_TIMEOUT: Duration = Duration::from_millis(2_000);
+/// The Windows and Linux client-process probe bound (`steamClientProcess.ts` `PROBE_TIMEOUT_MS`).
+pub const CLIENT_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
+/// The owed go-offline record under the app folder (`MAC_STEAM_OFFLINE_OWED_FILE`, gamelib-steamcm).
+pub const MAC_STEAM_OFFLINE_OWED_FILE: &str = "mac-steam-offline-owed.json";
+/// The page status frame (D-15).
+pub const ADOPTION_STATUS_CHANGED: &str = "steamAdoptionStatusChanged";
+/// Brings Steam up in front (Restart Steam now, Open Steam, the signed-out Play).
+pub const STEAM_OPEN_MAIN: &str = "steam://open/main";
+/// The graceful quit.
+pub const STEAM_EXIT: &str = "steam://exit";
+/// The largest appmanifest read for a snapshot (`gamelib_steamfiles` `ACF_MAX_BYTES`).
+pub const ACF_SNAPSHOT_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+const READ_RUNNING_APP_ID: &str = "steampoll_read_running_app_id";
+const ADOPTION_READ: &str = "steampoll_adoption_read";
+const ADOPTION_WATCH: &str = "steampoll_adoption_watch";
+const ADOPTION_UNWATCH: &str = "steampoll_adoption_unwatch";
+const POLL_STATUS: &str = "steampoll_status";
+const HOLD_DRAIN: &str = "steampoll_hold_drain";
+const HOLD_DISCARD: &str = "steampoll_hold_discard";
+const ACF_READ_STATE: &str = "steampoll_acf_read_state";
+/// The single-flight runner every Steam launch and restart shares.
+const STEAM_RUNNER: &str = "steam";
+/// `parseExecReply`'s text for a reply it cannot read.
+const UNREADABLE_EXEC: &str = "The Steam install service gave no usable reply";
+/// The optional boolean members `parseExecReply` keeps.
+const EXEC_FLAGS: [&str; 5] = [
+    "abort",
+    "handedOffToSteam",
+    "refused",
+    "failed",
+    "clearPendingAdoption",
+];
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The value the Steam single flight settles a restart with (`STEAM_RESTART_FLIGHT_VALUE`), never a
+/// launch's boolean, so a Play that joined is not answered as a failed launch.
+pub fn restart_flight_value() -> Value {
+    json!({ "steamRestart": true })
+}
+
+/// A Steam appId argument from the renderer: one to ten digits (`isSteamAppIdArg`).
+pub fn is_steam_app_id_arg(value: &str) -> bool {
+    (1..=10).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `NUMERIC_APP_ID` (`/^\d+$/`), the rule a `steam://` URL is built under.
+fn is_numeric_app_id(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The per-boot state and narrow ports
+// ---------------------------------------------------------------------------------------------
+
+/// What the TS kept in `steamInstallRuntime.adoption`: the last signed-in reading per appId (D-03) and
+/// the page-status push sequence (D-07, strictly increasing). One per boot.
+#[derive(Default)]
+pub struct AdoptionState {
+    signed_in: Mutex<HashMap<String, Option<bool>>>,
+    push_seq: Mutex<u64>,
+}
+
+impl AdoptionState {
+    pub fn new() -> AdoptionState {
+        AdoptionState::default()
+    }
+
+    /// The signed-in note for `app_id`: `None` when none was ever noted, `Some(None)` for a noted
+    /// unknown.
+    pub fn signed_in(&self, app_id: &str) -> Option<Option<bool>> {
+        locked(&self.signed_in).get(app_id).copied()
+    }
+
+    /// Stores a signed-in note.
+    pub fn set_signed_in(&self, app_id: &str, signed_in: Option<bool>) {
+        locked(&self.signed_in).insert(app_id.to_string(), signed_in);
+    }
+
+    /// Drops a signed-in note.
+    pub fn forget_signed_in(&self, app_id: &str) {
+        locked(&self.signed_in).remove(app_id);
+    }
+
+    fn next_push_seq(&self) -> u64 {
+        let mut seq = locked(&self.push_seq);
+        *seq += 1;
+        *seq
+    }
+}
+
+/// The parsed members of one appmanifest (`steamfiles_read_acf`). `ports.rs` is frozen, so this is a
+/// narrow trait here. Production parses in process ([`SteamfilesAcfParse`]) and never fails; a replay
+/// answers `Err` where the TS read rejected (WR-01: the parsed fields are then unknown, not "not adopted").
+pub trait AcfParse: Send + Sync + 'static {
+    /// `(StateFlags, buildid)` of `content`: `(None, "")` when it does not parse. `Err` when the read
+    /// itself failed.
+    fn parse(&self, content: &[u8]) -> Result<(Option<u32>, String), String>;
+}
+
+/// [`AcfParse`] over `gamelib_steamfiles::acf::read_acf_bytes`, in process.
+pub struct SteamfilesAcfParse;
+
+impl AcfParse for SteamfilesAcfParse {
+    fn parse(&self, content: &[u8]) -> Result<(Option<u32>, String), String> {
+        let read = gamelib_steamfiles::acf::read_acf_bytes(content);
+        Ok(match read.record {
+            Some(record) if read.parsed => (record.state_flags, record.buildid.unwrap_or_default()),
+            _ => (None, String::new()),
+        })
+    }
+}
+
+/// Everything adoption reads beyond the [`LaunchCtx`]. The shell builds one per boot (90.2-20) and shares
+/// `notice_seq` with the direct launch's `DirectHost` and `libraries` with stop's `StopHost`.
+#[derive(Clone)]
+pub struct AdoptionHost {
+    pub state: Arc<AdoptionState>,
+    pub notice_seq: Arc<NoticeSeq>,
+    /// The Steam libraries (`getSteamLibraries(deps, { strict: true })`) the restart-hold migration reads.
+    pub libraries: Arc<dyn SteamLibraries>,
+    pub acf: Arc<dyn AcfParse>,
+    /// Windows: `%SystemRoot%` as the shell read it (`tasklist.exe`), `None` for the default.
+    pub system_root: Option<String>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// The record, the ACF snapshot and the reading
+// ---------------------------------------------------------------------------------------------
+
+/// A JavaScript integer above zero (`Number.isInteger(v) && v > 0`).
+fn positive_integer(value: &Value) -> Option<u64> {
+    if let Some(n) = value.as_u64() {
+        return (n > 0).then_some(n);
+    }
+    let f = value.as_f64()?;
+    (f.is_finite() && f.fract() == 0.0 && f > 0.0 && f <= u64::MAX as f64).then_some(f as u64)
+}
+
+/// A stored pending-adoption record (`PendingAdoptionRecord`), validated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingRecord {
+    /// The Steam client pid that was running when GameLib finished writing the install.
+    pub steam_pid: u64,
+    pub manifest_path: String,
+    /// The ACF as GameLib wrote it: at least `{mtimeMs, content}`, plus the parsed fields on a record
+    /// written here.
+    pub baseline: Value,
+    /// `recordedAt` as stored (a number), 0 when absent.
+    pub recorded_at: Value,
+}
+
+impl PendingRecord {
+    /// `parsePendingAdoption`: `None` unless the value is a well-formed record. The baseline keeps only
+    /// `{mtimeMs, content}`, as the TS read does.
+    pub fn parse(value: &Value) -> Option<PendingRecord> {
+        let obj = value.as_object()?;
+        let steam_pid = positive_integer(obj.get("steamPid")?)?;
+        let manifest_path = obj.get("manifestPath")?.as_str()?.to_string();
+        let baseline = obj.get("baseline")?.as_object()?;
+        let content = baseline.get("content")?.as_str()?;
+        let mtime = baseline.get("mtimeMs")?;
+        if !mtime.is_number() {
+            return None;
+        }
+        let recorded_at = match obj.get("recordedAt") {
+            Some(n @ Value::Number(_)) => n.clone(),
+            _ => json!(0),
+        };
+        Some(PendingRecord {
+            steam_pid,
+            manifest_path,
+            baseline: json!({ "mtimeMs": mtime, "content": content }),
+            recorded_at,
+        })
+    }
+
+    /// A record to write: GameLib's snapshot of the ACF it wrote, taken now.
+    pub fn candidate(
+        steam_pid: u64,
+        manifest_path: &str,
+        baseline: &AcfSnapshot,
+        recorded_at_ms: u64,
+    ) -> PendingRecord {
+        PendingRecord {
+            steam_pid,
+            manifest_path: manifest_path.to_string(),
+            baseline: baseline.to_json(),
+            recorded_at: json!(recorded_at_ms),
+        }
+    }
+
+    pub fn baseline_content(&self) -> &str {
+        self.baseline["content"].as_str().unwrap_or_default()
+    }
+
+    fn baseline_mtime(&self) -> Option<f64> {
+        self.baseline["mtimeMs"].as_f64()
+    }
+
+    /// The stored shape.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "steamPid": self.steam_pid,
+            "manifestPath": self.manifest_path,
+            "baseline": self.baseline,
+            "recordedAt": self.recorded_at,
+        })
+    }
+
+    /// `adoptionWatchArgs`: the watch and read op argument for this record.
+    pub fn watch_args(&self, app_id: &str, install_app_fallback: bool) -> Value {
+        json!({
+            "appId": app_id,
+            "manifestPath": self.manifest_path,
+            "baselineContent": self.baseline_content(),
+            "recordedAtMs": self.recorded_at,
+            "steamPid": self.steam_pid,
+            "installAppFallback": install_app_fallback,
+        })
+    }
+}
+
+/// One read of an appmanifest (`AcfSnapshot`): its mtime, its text and the parsed fields.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AcfSnapshot {
+    pub mtime_ms: u64,
+    pub content: String,
+    pub state_flags: Option<u32>,
+    pub buildid: String,
+    /// The parse was refused (`rustReadFailed`): the parsed fields are unknown, not "not adopted".
+    pub read_failed: bool,
+}
+
+impl AcfSnapshot {
+    pub fn to_json(&self) -> Value {
+        let mut out = json!({
+            "mtimeMs": self.mtime_ms,
+            "content": self.content,
+            "stateFlags": self.state_flags,
+            "buildid": self.buildid,
+        });
+        if self.read_failed {
+            out["rustReadFailed"] = json!(true);
+        }
+        out
+    }
+}
+
+/// `readAcfSnapshot`: the ACF at `path`, `None` when it cannot be stat'ed or read.
+pub fn read_acf_snapshot(ctx: &LaunchCtx, host: &AdoptionHost, path: &str) -> Option<AcfSnapshot> {
+    let path = Path::new(path);
+    let stat = ctx.files.stat(path)?;
+    if !stat.is_file {
+        return None;
+    }
+    let mtime_ms = stat.mtime_ms?;
+    let bytes = ctx.files.read(path, ACF_SNAPSHOT_MAX_BYTES).ok()?;
+    let content = String::from_utf8_lossy(&bytes).into_owned();
+    Some(match host.acf.parse(&bytes) {
+        Ok((state_flags, buildid)) => AcfSnapshot {
+            mtime_ms,
+            content,
+            state_flags,
+            buildid,
+            read_failed: false,
+        },
+        Err(_) => AcfSnapshot {
+            mtime_ms,
+            content,
+            state_flags: None,
+            buildid: String::new(),
+            read_failed: true,
+        },
+    })
+}
+
+/// `isSteamAdoptedAcf`: `current` is an ACF Steam itself rewrote (it differs from the baseline GameLib
+/// wrote, carries bit 4 and a real buildid). A placeholder (StateFlags 2/18, buildid 0) is not adopted.
+pub fn is_steam_adopted_acf(record: Option<&PendingRecord>, current: Option<&AcfSnapshot>) -> bool {
+    let Some(current) = current else {
+        return false;
+    };
+    let differs = match record {
+        None => true,
+        Some(r) => {
+            current.content != r.baseline_content()
+                || r.baseline_mtime() != Some(current.mtime_ms as f64)
+        }
+    };
+    let fully_installed = current.state_flags.is_some_and(|f| f & 4 != 0);
+    differs && fully_installed && !current.buildid.is_empty() && current.buildid != "0"
+}
+
+/// A `steampoll_adoption_read` reading (`AdoptionReading`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdoptionReading {
+    pub adopted: bool,
+    pub signed_in: Option<bool>,
+    pub steam_running: Option<bool>,
+}
+
+impl AdoptionReading {
+    /// `isAdoptionReading`: every member present with its type (`null` allowed where the TS allows it),
+    /// else `None`.
+    pub fn parse(value: &Value) -> Option<AdoptionReading> {
+        let obj = value.as_object()?;
+        let nullable_bool = |key: &str| -> Option<Option<bool>> {
+            match obj.get(key)? {
+                Value::Null => Some(None),
+                Value::Bool(b) => Some(Some(*b)),
+                _ => None,
+            }
+        };
+        let adopted = obj.get("adopted")?.as_bool()?;
+        let signed_in = nullable_bool("signedIn")?;
+        let steam_running = nullable_bool("steamRunning")?;
+        match obj.get("helperState")? {
+            Value::Null | Value::Number(_) => {}
+            _ => return None,
+        }
+        match obj.get("evidence")? {
+            Value::Null | Value::String(_) => {}
+            _ => return None,
+        }
+        Some(AdoptionReading {
+            adopted,
+            signed_in,
+            steam_running,
+        })
+    }
+}
+
+/// `readPendingAdoption`: the valid stored record of `app_id`, or `None`.
+pub fn read_pending(ctx: &LaunchCtx, app_id: &str) -> Option<PendingRecord> {
+    PendingRecord::parse(&ctx.store.pending_adoption(app_id)?)
+}
+
+/// `isSteamExperimentalInstallAppEnabled`: macOS only, the `steamExperimentalInstallApp` setting `true`.
+pub fn install_app_enabled(ctx: &LaunchCtx) -> bool {
+    ctx.platform == "darwin"
+        && ctx
+            .store
+            .global_settings()
+            .and_then(|s| s.get("steamExperimentalInstallApp").cloned())
+            == Some(Value::Bool(true))
+}
+
+/// `readSteamAdoption`: one reading, `None` when it cannot be read (rejected or malformed, D-10).
+pub fn read_adoption(
+    ctx: &LaunchCtx,
+    app_id: &str,
+    record: &PendingRecord,
+) -> Option<AdoptionReading> {
+    match ctx.poll.op(
+        ADOPTION_READ,
+        record.watch_args(app_id, install_app_enabled(ctx)),
+    ) {
+        Ok(reply) => AdoptionReading::parse(&reply),
+        Err(e) => {
+            log::warn!("[Steam] adoption read failed for {app_id} ({ADOPTION_READ}): {e}");
+            None
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Play-time decision
+// ---------------------------------------------------------------------------------------------
+
+/// `PlayAdoptionDecision`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayDecision {
+    Launch,
+    ClearAndLaunch,
+    Restart,
+    /// The ACF could not be read: whether Steam adopted it is unknown; launch plainly, keep the record.
+    Unknown,
+    /// Steam runs signed out (D-03): bring it forward, keep the record.
+    OpenSteam,
+}
+
+/// `decidePlayAdoption`. The reading decides when there is one (adopted or Steam not running clears, a
+/// signed-out Steam opens Steam, anything else restarts). With none (D-10): Steam not running clears; on
+/// macOS a different Steam pid clears; an unreadable ACF is unknown; an ACF Steam rewrote clears; else
+/// restart.
+pub fn decide_play_adoption(
+    record: Option<&PendingRecord>,
+    platform: &str,
+    reading: Option<&AdoptionReading>,
+    current_pid: Option<u64>,
+    current_acf: Option<&AcfSnapshot>,
+) -> PlayDecision {
+    let Some(record) = record else {
+        return PlayDecision::Launch;
+    };
+    if let Some(reading) = reading {
+        if reading.adopted || reading.steam_running == Some(false) {
+            return PlayDecision::ClearAndLaunch;
+        }
+        if reading.signed_in == Some(false) {
+            return PlayDecision::OpenSteam;
+        }
+        return PlayDecision::Restart;
+    }
+    let Some(pid) = current_pid else {
+        return PlayDecision::ClearAndLaunch;
+    };
+    if platform == "darwin" && pid != record.steam_pid {
+        return PlayDecision::ClearAndLaunch;
+    }
+    if current_acf.is_some_and(|a| a.read_failed) {
+        return PlayDecision::Unknown;
+    }
+    if is_steam_adopted_acf(Some(record), current_acf) {
+        return PlayDecision::ClearAndLaunch;
+    }
+    PlayDecision::Restart
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Steam client process
+// ---------------------------------------------------------------------------------------------
+
+/// `parseInt(line.trim(), 10)` over each line, kept when a positive integer.
+fn parse_pgrep_lines_lenient(stdout: &str) -> Vec<u64> {
+    stdout
+        .split('\n')
+        .filter_map(|line| {
+            let line = line.trim();
+            let (sign, rest) = match line.strip_prefix('-') {
+                Some(rest) => (-1i8, rest),
+                None => (1, line.strip_prefix('+').unwrap_or(line)),
+            };
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            let n: u64 = digits.parse().ok()?;
+            (sign > 0 && n > 0).then_some(n)
+        })
+        .collect()
+}
+
+/// `parsePgrepPids`: whole-line digits only.
+pub fn parse_pgrep_pids(stdout: &str) -> Vec<u64> {
+    stdout
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|l| l.parse::<u64>().ok())
+        .filter(|&pid| pid > 0 && pid < (1u64 << 53))
+        .collect()
+}
+
+/// `parseTasklistSteamPids`: the `"steam.exe","<pid>"` CSV rows.
+pub fn parse_tasklist_steam_pids(stdout: &str) -> Vec<u64> {
+    stdout
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let head = line.get(..12)?;
+            if !head.eq_ignore_ascii_case("\"steam.exe\",") {
+                return None;
+            }
+            let rest = line[12..].strip_prefix('"')?;
+            let end = rest.find('"')?;
+            let digits = &rest[..end];
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            digits.parse::<u64>().ok().filter(|&pid| pid > 0)
+        })
+        .collect()
+}
+
+/// The macOS `pgrep -x steam_osx`: `Ok(pids)` (empty when none runs), `Err` on a timeout or a code
+/// other than 0 and 1.
+fn mac_pgrep(ctx: &LaunchCtx) -> Result<Vec<u64>, String> {
+    let out = ctx.spawner.spawn(SpawnRequest::helper_output(
+        "steam-pgrep",
+        vec![
+            "/usr/bin/pgrep".to_string(),
+            "-x".to_string(),
+            "steam_osx".to_string(),
+        ],
+        MAC_PGREP_TIMEOUT,
+    ));
+    if out.timed_out {
+        return Err("pgrep timed out".to_string());
+    }
+    match out.code {
+        Some(0) => Ok(parse_pgrep_lines_lenient(&out.stdout)),
+        Some(1) => Ok(Vec::new()),
+        other => Err(format!("pgrep exited {other:?}")),
+    }
+}
+
+/// `listSteamClientPids` (Windows and Linux): `None` when the list is unknown.
+pub fn list_steam_client_pids(ctx: &LaunchCtx, host: &AdoptionHost) -> Option<Vec<u64>> {
+    let (argv, win) = match ctx.platform {
+        "win32" => (
+            vec![
+                windows_system32_path(host.system_root.as_deref(), &["tasklist.exe"]),
+                "/FI".to_string(),
+                "IMAGENAME eq steam.exe".to_string(),
+                "/FO".to_string(),
+                "CSV".to_string(),
+                "/NH".to_string(),
+            ],
+            true,
+        ),
+        "darwin" => (
+            vec![
+                "/usr/bin/pgrep".to_string(),
+                "-x".to_string(),
+                "steam_osx".to_string(),
+            ],
+            false,
+        ),
+        _ => (
+            vec!["pgrep".to_string(), "-x".to_string(), "steam".to_string()],
+            false,
+        ),
+    };
+    let out = ctx.spawner.spawn(SpawnRequest::helper_output(
+        "steam-client-probe",
+        argv,
+        CLIENT_PROBE_TIMEOUT,
+    ));
+    if out.timed_out {
+        return None;
+    }
+    if win {
+        // tasklist exits 0 whether or not anything matched.
+        return (out.code == Some(0)).then(|| parse_tasklist_steam_pids(&out.stdout));
+    }
+    match out.code {
+        Some(1) => Some(Vec::new()),
+        Some(0) => Some(parse_pgrep_pids(&out.stdout)),
+        _ => None,
+    }
+}
+
+/// `probeSteamPid`: the running Steam client's lowest pid, `Ok(None)` when it is not running, `Err` when
+/// the probe failed (callers read that as unknown).
+pub fn probe_steam_pid(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<Option<u64>, String> {
+    if ctx.platform == "darwin" {
+        return mac_pgrep(ctx).map(|pids| pids.into_iter().min());
+    }
+    list_steam_client_pids(ctx, host)
+        .map(|pids| pids.into_iter().min())
+        .ok_or_else(|| "Steam client process list unknown".to_string())
+}
+
+/// `isSteamRunning` of the restart deps: macOS `pgrep` (an error is `Err`); elsewhere an unknown list
+/// counts as running, so a failed probe never relaunches early.
+fn steam_running(ctx: &LaunchCtx, host: &AdoptionHost) -> Result<bool, String> {
+    if ctx.platform == "darwin" {
+        return mac_pgrep(ctx).map(|pids| !pids.is_empty());
+    }
+    Ok(list_steam_client_pids(ctx, host).is_none_or(|pids| !pids.is_empty()))
+}
+
+/// A `steam:` URL opened in the background: `/usr/bin/open -g` on macOS (`openUrlDetached`,
+/// `openExternal(url, { activate: false })`), the Rust opener elsewhere. Failures are logged.
+fn open_in_background(ctx: &LaunchCtx, url: &str) {
+    if ctx.platform == "darwin" {
+        let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
+            "steam-open",
+            vec![
+                "/usr/bin/open".to_string(),
+                "-g".to_string(),
+                url.to_string(),
+            ],
+        ));
+        if !out.stderr.is_empty() {
+            log::warn!("[Steam] detached open: could not spawn open");
+        }
+        return;
+    }
+    if let Err(e) = ctx.opener.open(url) {
+        log::warn!("[Steam] could not open a steam: URL: {e}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page status
+// ---------------------------------------------------------------------------------------------
+
+/// `SteamAdoptionStatus`: whether a valid record is pending, and the last signed-in reading (D-03).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdoptionStatus {
+    pub pending: bool,
+    pub steam_signed_in: Option<bool>,
+}
+
+impl AdoptionStatus {
+    pub const NOT_PENDING: AdoptionStatus = AdoptionStatus {
+        pending: false,
+        steam_signed_in: None,
+    };
+
+    pub fn to_json(self) -> Value {
+        json!({ "pending": self.pending, "steamSignedIn": self.steam_signed_in })
+    }
+}
+
+fn status_of(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> AdoptionStatus {
+    AdoptionStatus {
+        pending: read_pending(ctx, app_id).is_some(),
+        steam_signed_in: host.state.signed_in(app_id).flatten(),
+    }
+}
+
+/// The `steamAdoptionStatus` channel (`answerSteamAdoptionStatus`): a bad appId answers "not pending".
+pub fn adoption_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> AdoptionStatus {
+    if !is_steam_app_id_arg(app_id) {
+        return AdoptionStatus::NOT_PENDING;
+    }
+    status_of(ctx, host, app_id)
+}
+
+/// `pushSteamAdoptionStatus` (D-07): the page status once, with a strictly increasing seq. Called after
+/// every record write and clear and every signed-in change.
+pub fn push_status(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
+    let status = status_of(ctx, host, app_id);
+    let seq = host.state.next_push_seq();
+    ctx.frontend.emit(
+        ADOPTION_STATUS_CHANGED,
+        json!([{
+            "appName": app_id,
+            "pending": status.pending,
+            "steamSignedIn": status.steam_signed_in,
+            "seq": seq,
+        }]),
+    );
+}
+
+/// `noteAdoptionSignedIn` (D-03): stores the reading and pushes the page status once.
+pub fn note_signed_in(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str, signed_in: Option<bool>) {
+    host.state.set_signed_in(app_id, signed_in);
+    push_status(ctx, host, app_id);
+}
+
+fn clear_record(ctx: &LaunchCtx, app_id: &str) {
+    if let Err(e) = ctx.store.clear_pending_adoption(app_id) {
+        log::warn!("[Steam] could not clear pending adoption for {app_id}: {e}");
+    }
+}
+
+/// `clearAndUnwatchPendingAdoption`: clears the record, drops its signed-in note, pushes the page status
+/// (the note goes away on its own) and unwatches it (a failure is logged).
+pub fn clear_and_unwatch(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) {
+    clear_record(ctx, app_id);
+    host.state.forget_signed_in(app_id);
+    push_status(ctx, host, app_id);
+    if let Err(e) = ctx.poll.op(ADOPTION_UNWATCH, json!({ "appId": app_id })) {
+        log::warn!("[Steam] adoption unwatch failed for {app_id} ({ADOPTION_UNWATCH}): {e}");
+    }
+}
+
+/// Registers one record with the poll crate's watch; `true` when it accepted (a refusal is logged, D-10).
+fn watch_record(ctx: &LaunchCtx, app_id: &str, record: &PendingRecord) -> bool {
+    match ctx.poll.op(
+        ADOPTION_WATCH,
+        record.watch_args(app_id, install_app_enabled(ctx)),
+    ) {
+        Ok(_) => true,
+        Err(e) => {
+            log::warn!("[Steam] adoption watch failed for {app_id} ({ADOPTION_WATCH}): {e}");
+            false
+        }
+    }
+}
+
+/// `recordAndWatchPendingAdoption`: writes the record, pushes the page status, then registers it with the
+/// steampoll adoption watch (in process). `reading` (the one-shot reading the caller took) seeds the
+/// signed-in note before the push, so the page never shows the restart variant for a signed-out Steam
+/// while the watch's first reading is in flight. The record stays when the watch refuses. Its event comes
+/// back through [`on_adoption_state`].
+pub fn watch_pending(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    record: &PendingRecord,
+    reading: Option<&AdoptionReading>,
+) {
+    let _work = ctx.register("steam-adoption-watch");
+    if let Some(reading) = reading {
+        host.state.set_signed_in(app_id, reading.signed_in);
+    }
+    if let Err(e) = ctx.store.record_pending_adoption(app_id, record.to_json()) {
+        log::warn!("[Steam] could not record pending adoption for {app_id}: {e}");
+    }
+    push_status(ctx, host, app_id);
+    watch_record(ctx, app_id, record);
+}
+
+/// The adoption watch's event (`steamAdoptionState`, `{appId, adopted, signedIn}`), handled in process as
+/// `registerSteamAdoptionStateListener` did: a payload that is not exactly that shape is dropped; adopted
+/// clears and unwatches; otherwise the signed-in reading is noted and the page status pushed.
+pub fn on_adoption_state(ctx: &LaunchCtx, host: &AdoptionHost, payload: &Value) {
+    let Some(obj) = payload.as_object() else {
+        return;
+    };
+    if obj.len() != 3 {
+        return;
+    }
+    let Some(app_id) = obj.get("appId").and_then(Value::as_str) else {
+        return;
+    };
+    if !is_steam_app_id_arg(app_id) {
+        return;
+    }
+    let Some(adopted) = obj.get("adopted").and_then(Value::as_bool) else {
+        return;
+    };
+    let signed_in = match obj.get("signedIn") {
+        Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        _ => return,
+    };
+    if adopted {
+        clear_and_unwatch(ctx, host, app_id);
+        log::info!("steamAdoptionState appId={app_id} adopted");
+    } else {
+        note_signed_in(ctx, host, app_id, signed_in);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Boot: re-watch the stored records, migrate an older build's restart holds
+// ---------------------------------------------------------------------------------------------
+
+/// `resumeAdoptionWatches`: one bounded pass over the stored records (the poll crate's watch list is in
+/// memory). A record whose manifest is gone is cleared instead (T-81-07); an invalid entry is skipped.
+/// Answers how many were watched; never waits on Steam.
+pub fn boot_rewatch(ctx: &LaunchCtx, host: &AdoptionHost) -> usize {
+    let _work = ctx.register("steam-adoption-boot");
+    let mut keys = ctx
+        .store
+        .keys(crate::ports::LaunchStoreName::PendingAdoption);
+    keys.sort();
+    let mut watched = 0;
+    for app_id in keys {
+        let Some(record) = read_pending(ctx, &app_id) else {
+            continue;
+        };
+        if ctx.files.stat(Path::new(&record.manifest_path)).is_none() {
+            clear_and_unwatch(ctx, host, &app_id);
+            continue;
+        }
+        if watch_record(ctx, &app_id, &record) {
+            watched += 1;
+        }
+    }
+    watched
+}
+
+/// What became of one drained hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HoldMigration {
+    Migrated,
+    AcfGone,
+    AlreadyAdopted,
+    /// A lookup failed: nothing was learned and the old store must stay.
+    Unevaluated,
+}
+
+impl HoldMigration {
+    fn as_str(self) -> &'static str {
+        match self {
+            HoldMigration::Migrated => "migrated",
+            HoldMigration::AcfGone => "acf-gone",
+            HoldMigration::AlreadyAdopted => "already-adopted",
+            HoldMigration::Unevaluated => "unevaluated",
+        }
+    }
+}
+
+/// A drained hold (`DrainedHold`): `(appId, steamPid, recordedAtMs)`.
+fn drained_hold(value: &Value) -> Option<(String, u64, Value)> {
+    let app_id = value.get("appId")?.as_str()?.to_string();
+    let steam_pid = positive_integer(value.get("steamPid")?)?;
+    let recorded = value.get("recordedAtMs")?;
+    if !recorded.as_f64().is_some_and(f64::is_finite) {
+        return None;
+    }
+    Some((app_id, steam_pid, recorded.clone()))
+}
+
+fn migrate_one_hold(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    (app_id, steam_pid, recorded_at): &(String, u64, Value),
+    steamapps_dirs: &[String],
+) -> HoldMigration {
+    let found = gamelib_steamfiles::library::find_acf(steamapps_dirs, app_id);
+    let Some(dir) = found.steamapps_dir.filter(|_| found.found) else {
+        return HoldMigration::AcfGone;
+    };
+    let manifest_path = Path::new(&dir)
+        .join(format!("appmanifest_{app_id}.acf"))
+        .to_string_lossy()
+        .into_owned();
+    let Some(snapshot) = read_acf_snapshot(ctx, host, &manifest_path) else {
+        return HoldMigration::AcfGone;
+    };
+    if snapshot.read_failed {
+        return HoldMigration::Unevaluated;
+    }
+    let candidate = PendingRecord {
+        steam_pid: *steam_pid,
+        manifest_path,
+        baseline: snapshot.to_json(),
+        recorded_at: recorded_at.clone(),
+    };
+    // The migrated baseline is the current ACF, so a Steam that already adopted it would make Play
+    // restart a Steam that has nothing to adopt (RESEARCH Pitfall 5).
+    let reading = read_adoption(ctx, app_id, &candidate);
+    if reading.as_ref().is_some_and(|r| r.adopted) {
+        return HoldMigration::AlreadyAdopted;
+    }
+    watch_pending(ctx, host, app_id, &candidate, reading.as_ref());
+    HoldMigration::Migrated
+}
+
+/// `migrateRestartHolds` (D-12, D-13): turns the restart holds an older build persisted into watched
+/// records, then discards the old store. A failed drain or a malformed reply leaves it; a hold whose
+/// lookup failed leaves it for the next boot. Never quits, signals or launches Steam. Answers the
+/// records written.
+pub fn boot_migrate(ctx: &LaunchCtx, host: &AdoptionHost) -> usize {
+    let _work = ctx.register("steam-adoption-boot");
+    let drained = match ctx.poll.op(HOLD_DRAIN, Value::Null) {
+        Ok(drained) => drained,
+        Err(e) => {
+            log::warn!("[Steam] restart-hold drain failed ({HOLD_DRAIN}): {e}");
+            return 0;
+        }
+    };
+    let Some(drained) = drained.as_array() else {
+        log::warn!("[Steam] restart-hold drain answered a malformed reply; the old store stays");
+        return 0;
+    };
+    let holds: Vec<_> = drained.iter().filter_map(drained_hold).collect();
+    let mut steamapps_dirs: Option<Vec<String>> = None;
+    let mut written = 0;
+    let mut complete = true;
+    for hold in &holds {
+        if steamapps_dirs.is_none() {
+            // Strict: a library list that cannot be read must not read as "the ACF is gone".
+            steamapps_dirs = host.libraries.steam_libraries().ok().map(|libs| {
+                libs.iter()
+                    .map(|lib| {
+                        Path::new(lib)
+                            .join("steamapps")
+                            .to_string_lossy()
+                            .into_owned()
+                    })
+                    .collect()
+            });
+        }
+        let outcome = match &steamapps_dirs {
+            Some(dirs) => migrate_one_hold(ctx, host, hold, dirs),
+            None => HoldMigration::Unevaluated,
+        };
+        log::info!(
+            "[Steam] restart-hold migration {}: {}",
+            hold.0,
+            outcome.as_str()
+        );
+        match outcome {
+            HoldMigration::Migrated => written += 1,
+            HoldMigration::Unevaluated => complete = false,
+            _ => {}
+        }
+    }
+    if !complete {
+        return written;
+    }
+    if let Err(e) = ctx.poll.op(HOLD_DISCARD, Value::Null) {
+        log::warn!("[Steam] restart-hold discard failed ({HOLD_DISCARD}): {e}");
+    }
+    written
+}
+
+// ---------------------------------------------------------------------------------------------
+// The restart
+// ---------------------------------------------------------------------------------------------
+
+/// What a restart did (`RestartResult`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RestartResult {
+    Relaunched,
+    GameRunning,
+    SteamBusy,
+    QuitTimeout,
+    /// The quit wait was cut short by exit: nothing was relaunched and nobody is told.
+    Cancelled,
+}
+
+/// The three refusals the user is told about (D-05).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    GameRunning,
+    SteamBusy,
+    QuitTimeout,
+}
+
+impl Refusal {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Refusal::GameRunning => "game-running",
+            Refusal::SteamBusy => "steam-busy",
+            Refusal::QuitTimeout => "quit-timeout",
+        }
+    }
+
+    /// The closed notice kind the renderer maps to the `gamelib:steam.adoptRestart.*` copy.
+    pub fn notice_kind(self) -> &'static str {
+        match self {
+            Refusal::GameRunning => "adopt-restart-game-running",
+            Refusal::SteamBusy => "adopt-restart-busy",
+            Refusal::QuitTimeout => "adopt-restart-quit-timeout",
+        }
+    }
+
+    fn of(result: RestartResult) -> Option<Refusal> {
+        match result {
+            RestartResult::GameRunning => Some(Refusal::GameRunning),
+            RestartResult::SteamBusy => Some(Refusal::SteamBusy),
+            RestartResult::QuitTimeout => Some(Refusal::QuitTimeout),
+            RestartResult::Relaunched | RestartResult::Cancelled => None,
+        }
+    }
+}
+
+/// How Steam comes back after the quit.
+enum Relaunch {
+    /// Steam itself, in front (Restart Steam now, the 1026 edge).
+    OpenMain,
+    /// The game, in the background (the Play gate).
+    RunGame(String),
+}
+
+fn relaunch(ctx: &LaunchCtx, how: &Relaunch) {
+    match how {
+        Relaunch::OpenMain => {
+            if let Err(e) = ctx.opener.open(STEAM_OPEN_MAIN) {
+                log::warn!("[Steam] could not open Steam: {e}");
+            }
+        }
+        Relaunch::RunGame(url) => open_in_background(ctx, url),
+    }
+}
+
+/// Ruling 5: a game running in Steam, or a bridged session GameLib launched. The owner's `bridge_running`
+/// set first (a read that cannot be slow), then the Mac running-appId read. `true` refuses; an owner that
+/// cannot say refuses too.
+fn game_running(ctx: &LaunchCtx, app_id: &str) -> bool {
+    match ctx.owner.running_bridged_app_id() {
+        Ok(0) => {}
+        Ok(bridged) => {
+            log::info!(
+                "[Steam] bridged session for game {bridged} is active; it counts as a game running in Steam"
+            );
+            return true;
+        }
+        Err(e) => {
+            log::warn!(
+                "[Steam] not restarting Steam for {app_id}: the bridged-session read failed ({e})"
+            );
+            return true;
+        }
+    }
+    let running = ctx
+        .poll
+        .op(READ_RUNNING_APP_ID, json!({ "strict": false }))
+        .unwrap_or_else(|_| json!(0));
+    let idle = running.as_f64() == Some(0.0);
+    if !idle {
+        log::warn!("[Steam] not restarting Steam for {app_id}: game {running} is running");
+    }
+    !idle
+}
+
+/// Restarting Steam mid go-offline wrap would bring it online and kick GameLib's CM session (macOS only).
+fn offline_wrap_owed(ctx: &LaunchCtx) -> bool {
+    ctx.platform == "darwin"
+        && ctx
+            .files
+            .stat(&ctx.paths.app_folder.join(MAC_STEAM_OFFLINE_OWED_FILE))
+            .is_some()
+}
+
+fn send_status(ctx: &LaunchCtx, app_id: &str, status: &str) {
+    let payload = json!({ "appName": app_id, "runner": "steam", "status": status });
+    ctx.frontend
+        .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));
+    ctx.frontend.bus(GAME_STATUS_UPDATE, payload);
+}
+
+/// The D-05 refusals, in the TS order: a game running in Steam (or a bridged session), then an owed wrap.
+fn refusal_before_quit(ctx: &LaunchCtx, app_id: &str) -> Option<RestartResult> {
+    if game_running(ctx, app_id) {
+        return Some(RestartResult::GameRunning);
+    }
+    if offline_wrap_owed(ctx) {
+        log::warn!("[Steam] not restarting Steam for {app_id}: a go-offline wrap is owed");
+        return Some(RestartResult::SteamBusy);
+    }
+    None
+}
+
+/// `restartSteamForAdoption`: quits Steam gracefully (`steam://exit`), waits up to 30 s for it to exit,
+/// then relaunches. Never signals Steam. `statuses` sends `steam-starting` first and `done` at the end
+/// (every way out); the 1026 edge sends neither, since the install poll owns that game's status.
+fn restart_steam(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    statuses: bool,
+    how: &Relaunch,
+) -> RestartResult {
+    if let Some(refused) = refusal_before_quit(ctx, app_id) {
+        return refused;
+    }
+    let started = ctx.clock.now_ms();
+    let elapsed = || ctx.clock.now_ms().saturating_sub(started);
+    if statuses {
+        send_status(ctx, app_id, "steam-starting");
+    }
+    open_in_background(ctx, STEAM_EXIT);
+    log::info!("[Steam] fired steam://exit to adopt {app_id} on restart");
+
+    let bound = RESTART_QUIT_TIMEOUT.as_millis() as u64;
+    let mut outcome = RestartResult::QuitTimeout;
+    while elapsed() < bound {
+        if !ctx.clock.sleep(RESTART_POLL) {
+            log::warn!("[Steam] restart for {app_id} stopped: GameLib is exiting");
+            outcome = RestartResult::Cancelled;
+            break;
+        }
+        // A failed probe is treated as still running.
+        if !steam_running(ctx, host).unwrap_or(true) {
+            outcome = RestartResult::Relaunched;
+            break;
+        }
+    }
+    match outcome {
+        RestartResult::Relaunched => {
+            log::info!(
+                "[Steam] Steam exited after {} ms; relaunching {app_id}",
+                elapsed()
+            );
+            relaunch(ctx, how);
+        }
+        RestartResult::QuitTimeout => log::warn!(
+            "[Steam] Steam did not quit within {} ms; not relaunching {app_id}",
+            elapsed()
+        ),
+        _ => {}
+    }
+    if statuses {
+        // Steam launches skip the launch callback, so nothing else ever sends 'done'.
+        send_status(ctx, app_id, "done");
+    }
+    outcome
+}
+
+/// `startSteamForWaitingInstall`: Steam is not running at the 1026 edge; the same refusals in the same
+/// order, then the relaunch alone (a URL sent to a stopped Steam starts it, and a quit wait would only
+/// time out).
+fn start_steam_for_waiting_install(ctx: &LaunchCtx, app_id: &str) -> RestartResult {
+    if let Some(refused) = refusal_before_quit(ctx, app_id) {
+        return refused;
+    }
+    log::info!(
+        "[Steam] Steam is not running; starting it for {app_id} at the 1026 handoff (no pending adoption record)"
+    );
+    relaunch(ctx, &Relaunch::OpenMain);
+    RestartResult::Relaunched
+}
+
+/// `pushAdoptRestartRefusal`: the in-app notice for a refused restart, with its closed kind.
+fn push_refusal(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    refusal: Refusal,
+    launch_without_steam: bool,
+) {
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default();
+    let seq = host.notice_seq.next(ctx, app_id);
+    ctx.frontend.emit(
+        STEAM_REQUEST_NOTICE,
+        json!([{
+            "appId": app_id,
+            "title": title,
+            "kind": refusal.notice_kind(),
+            "launchWithoutSteam": launch_without_steam,
+            "seq": seq,
+        }]),
+    );
+}
+
+/// What Restart Steam now answered (`SteamAdoptionRestartOutcome`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestartNowOutcome {
+    Relaunched,
+    Refused(Refusal),
+    /// No record, and not the GameLib 1026 waiting edge: nothing to do.
+    NoRecord,
+    /// Another press's restart is in flight; this press joined it.
+    InProgress,
+    Error,
+}
+
+impl RestartNowOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RestartNowOutcome::Relaunched => "relaunched",
+            RestartNowOutcome::Refused(r) => r.as_str(),
+            RestartNowOutcome::NoRecord => "no-record",
+            RestartNowOutcome::InProgress => "in-progress",
+            RestartNowOutcome::Error => "error",
+        }
+    }
+}
+
+/// `hasGameLibInstallPoll`: the poll crate lists a GameLib-owned (not delegated) install poll for
+/// `app_id`, the backend's own evidence that a no-record press came from the 1026 edge. A refusal or a
+/// malformed answer is `false` (fail closed: do nothing).
+fn has_gamelib_install_poll(ctx: &LaunchCtx, app_id: &str) -> bool {
+    match ctx.poll.op(POLL_STATUS, Value::Null) {
+        Ok(status) => status
+            .get("installs")
+            .and_then(Value::as_array)
+            .is_some_and(|installs| {
+                installs.iter().any(|i| {
+                    i.get("appId").and_then(Value::as_str) == Some(app_id)
+                        && i.get("delegatedToSteamClient") != Some(&Value::Bool(true))
+                })
+            }),
+        Err(e) => {
+            log::warn!("SteamGame: could not read the install poll status for {app_id}: {e}");
+            false
+        }
+    }
+}
+
+/// `runWaitingEdgeRestart`: the no-record press, only at the GameLib 1026 waiting edge. Starts Steam
+/// when it is not running, or runs the same graceful restart, and never launches a game.
+fn run_waiting_edge_restart(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+) -> RestartNowOutcome {
+    if !has_gamelib_install_poll(ctx, app_id) {
+        return RestartNowOutcome::NoRecord;
+    }
+    // A failed probe counts as running, the rule the quit wait uses.
+    let running = steam_running(ctx, host).unwrap_or(true);
+    let outcome = if running {
+        restart_steam(ctx, host, app_id, false, &Relaunch::OpenMain)
+    } else {
+        start_steam_for_waiting_install(ctx, app_id)
+    };
+    if outcome == RestartResult::Relaunched {
+        log::info!(
+            "SteamGame: Restart Steam now for {app_id} at the 1026 handoff: Steam relaunched (no pending adoption record)"
+        );
+        return RestartNowOutcome::Relaunched;
+    }
+    let Some(refusal) = Refusal::of(outcome) else {
+        return RestartNowOutcome::Error;
+    };
+    log::warn!(
+        "SteamGame: Restart Steam now for {app_id} at the 1026 handoff refused ({}); no pending adoption record",
+        refusal.as_str()
+    );
+    push_refusal(ctx, host, app_id, refusal, false);
+    RestartNowOutcome::Refused(refusal)
+}
+
+/// `runRestartNow` (D-02): only a relaunch clears the record; a refusal shows the notice (without the
+/// launch-without-Steam action) and keeps it.
+fn run_restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> RestartNowOutcome {
+    if read_pending(ctx, app_id).is_none() {
+        return run_waiting_edge_restart(ctx, host, app_id);
+    }
+    let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::OpenMain);
+    if outcome == RestartResult::Relaunched {
+        clear_and_unwatch(ctx, host, app_id);
+        return RestartNowOutcome::Relaunched;
+    }
+    let Some(refusal) = Refusal::of(outcome) else {
+        return RestartNowOutcome::Error;
+    };
+    log::warn!(
+        "SteamGame: Restart Steam now for {app_id} refused ({}); pending adoption kept",
+        refusal.as_str()
+    );
+    push_refusal(ctx, host, app_id, refusal, false);
+    RestartNowOutcome::Refused(refusal)
+}
+
+/// The `steamAdoptionRestartNow` channel (D-02, `restartSteamNowForAdoption`): quits Steam gracefully,
+/// waits, and relaunches Steam itself. Serialised with Play through the shared Steam single flight, so a
+/// second press, or a Play pressed meanwhile, joins this restart instead of starting another (probe
+/// STM-02-p3d). The flight settles [`restart_flight_value`]. A bad appId answers `error` and does nothing.
+pub fn restart_now(ctx: &LaunchCtx, host: &AdoptionHost, app_id: &str) -> RestartNowOutcome {
+    if !is_steam_app_id_arg(app_id) {
+        return RestartNowOutcome::Error;
+    }
+    let _work = ctx.register("steam-adoption-restart");
+    match ctx.flights.begin(STEAM_RUNNER, app_id) {
+        Ok(FlightBegin::Lead(flight)) => {
+            let outcome = run_restart_now(ctx, host, app_id);
+            ctx.flights.end(&flight, restart_flight_value());
+            outcome
+        }
+        Ok(FlightBegin::Join(join)) => {
+            if let Err(e) = ctx.flights.wait(&join) {
+                log::warn!(
+                    "SteamGame: Restart Steam now for {app_id}: the joined flight ended: {e}"
+                );
+            }
+            RestartNowOutcome::InProgress
+        }
+        Err(e) => {
+            log::warn!("SteamGame: Restart Steam now for {app_id}: the Steam flight failed: {e}");
+            RestartNowOutcome::Error
+        }
+    }
+}
+
+/// The `steamAdoptionOpenSteam` channel (D-03): brings Steam forward. On Windows and Linux the shell
+/// raises Steam's window first (a signed-out Steam holds `steam://open/main` until login finishes); a
+/// failed raise only logs. A bad appId does nothing.
+pub fn open_steam(ctx: &LaunchCtx, app_id: &str) {
+    if !is_steam_app_id_arg(app_id) {
+        return;
+    }
+    log::info!("SteamGame: opening Steam from the adoption note");
+    if ctx.platform == "win32" || ctx.platform == "linux" {
+        match ctx.steam_window.raise() {
+            Ok(raised) => log::info!(
+                "SteamGame: shell raised the Steam window: {}",
+                raised == Value::Bool(true)
+            ),
+            Err(e) => log::warn!("SteamGame: raising the Steam window failed: {e}"),
+        }
+    }
+    if let Err(e) = ctx.opener.open(STEAM_OPEN_MAIN) {
+        log::warn!("steamAdoptionOpenSteam failed appId={app_id}: {e}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Play gate
+// ---------------------------------------------------------------------------------------------
+
+/// `PlayGateResult`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayGate {
+    /// The caller goes on with its plain launch.
+    Proceed,
+    /// Steam was restarted and relaunched the game; the caller starts the launch watch.
+    Launched,
+    /// Steam was brought forward (signed out); nothing launched.
+    OpenedSteam,
+    /// The restart was refused and the user told; nothing launched.
+    Refused,
+}
+
+impl PlayGate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlayGate::Proceed => "proceed",
+            PlayGate::Launched => "launched",
+            PlayGate::OpenedSteam => "opened-steam",
+            PlayGate::Refused => "refused",
+        }
+    }
+}
+
+/// `gatePlayOnAdoption` (D-14): while a record is pending, Play consults the adoption reading and either
+/// proceeds, restarts Steam once (graceful quit, bounded wait, `steam://rungameid` relaunch), or, for a
+/// signed-out Steam, opens Steam. A refused restart never falls back to a plain launch (an unadopted
+/// install opens Steam's install dialog) and keeps the record (D-05). `launch_without_steam` answers
+/// whether the direct-launch verdict applies; it is asked only on a refusal, and a failed verdict counts
+/// as not applying. A `Launched` caller starts the launch watch (`watchSteamLaunch`).
+pub fn play_gate(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    launch_without_steam: &dyn Fn() -> bool,
+) -> PlayGate {
+    let Some(record) = read_pending(ctx, app_id) else {
+        return PlayGate::Proceed;
+    };
+    let _work = ctx.register("steam-adoption-play");
+    let current_pid = probe_steam_pid(ctx, host).ok().flatten();
+    let reading = read_adoption(ctx, app_id, &record);
+    // The ACF is read only when the reading failed (D-10).
+    let current_acf = match reading {
+        Some(_) => None,
+        None => read_acf_snapshot(ctx, host, &record.manifest_path),
+    };
+    let decision = decide_play_adoption(
+        Some(&record),
+        ctx.platform,
+        reading.as_ref(),
+        current_pid,
+        current_acf.as_ref(),
+    );
+    match decision {
+        PlayDecision::ClearAndLaunch => {
+            clear_and_unwatch(ctx, host, app_id);
+            PlayGate::Proceed
+        }
+        PlayDecision::Unknown => {
+            // WR-01: never quit Steam on an unread ACF; the record stays.
+            log::warn!(
+                "SteamGame: Play for {app_id}: manifest unreadable, adoption unknown; launching without a Steam restart (pending adoption kept)"
+            );
+            PlayGate::Proceed
+        }
+        PlayDecision::OpenSteam => {
+            log::info!(
+                "SteamGame: Play for {app_id}: Steam is running but signed out; opening Steam (pending adoption kept)"
+            );
+            if let Err(e) = ctx.opener.open(STEAM_OPEN_MAIN) {
+                log::warn!("SteamGame: Play for {app_id}: could not open Steam: {e}");
+            }
+            send_done(ctx, app_id);
+            PlayGate::OpenedSteam
+        }
+        PlayDecision::Launch => PlayGate::Proceed,
+        PlayDecision::Restart => {
+            if !is_numeric_app_id(app_id) {
+                return PlayGate::Refused;
+            }
+            let url = format!("steam://rungameid/{app_id}");
+            let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::RunGame(url));
+            if outcome == RestartResult::Relaunched {
+                clear_and_unwatch(ctx, host, app_id);
+                return PlayGate::Launched;
+            }
+            let Some(refusal) = Refusal::of(outcome) else {
+                return PlayGate::Refused;
+            };
+            log::warn!(
+                "SteamGame: Play for {app_id} not launched ({}); pending adoption kept",
+                refusal.as_str()
+            );
+            let direct = launch_without_steam();
+            push_refusal(ctx, host, app_id, refusal, direct);
+            PlayGate::Refused
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The install route's adoption tail and the unadopted native uninstall
+// ---------------------------------------------------------------------------------------------
+
+/// `parseInstallAppOutcome`: `true` only for `{kind: 'ok', folderIndex: <number>}`. The reason a
+/// non-ok outcome was not used, for the log.
+fn install_app_ok(reply: &Result<Value, String>) -> Result<(), String> {
+    let Ok(reply) = reply else {
+        return Err("unreadable-reply".to_string());
+    };
+    match reply.get("kind").and_then(Value::as_str) {
+        Some("ok") if reply.get("folderIndex").is_some_and(Value::is_number) => Ok(()),
+        Some("unavailable") => Err(reply
+            .get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or("unreadable-reply")
+            .to_string()),
+        Some("error") if reply.get("code").is_some_and(Value::is_number) => {
+            Err(format!("EAppUpdateError {}", reply["code"]))
+        }
+        _ => Err("unreadable-reply".to_string()),
+    }
+}
+
+/// `adoptionTail` (Phase 81 D-14): after GameLib's own native depot download finished with a manifest.
+/// With Steam running, the macOS InstallApp setting first asks Steam to adopt the install directly; a
+/// non-ok outcome falls through. Then the one-shot reading: adopted writes no record, otherwise the
+/// record is written and watched (the only place one is written). With Steam not running, any stale
+/// record is dropped (the next Steam start adopts it). Answers whether Steam owns the install now: the
+/// install route starts its poll with `isNativeHandoff = !adopted`.
+pub fn adoption_tail(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    manifest_path: &str,
+) -> bool {
+    let _work = ctx.register("steam-adoption-tail");
+    let pid = probe_steam_pid(ctx, host).ok().flatten();
+    let mut steam_adopted = false;
+    if pid.is_some() && install_app_enabled(ctx) {
+        let library = Path::new(manifest_path)
+            .parent()
+            .and_then(Path::parent)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let reply = ctx.install.helper_request(json!({
+            "kind": "install",
+            "appId": app_id,
+            "libraryPath": library,
+        }));
+        match install_app_ok(&reply) {
+            Ok(()) => {
+                steam_adopted = true;
+                clear_and_unwatch(ctx, host, app_id);
+                log::info!(
+                    "SteamGame: Steam adopted appId {app_id} via InstallApp without a restart"
+                );
+            }
+            Err(why) => log::warn!(
+                "SteamGame: InstallApp adoption of {app_id} not used ({why}) — recording restart-on-Play instead"
+            ),
+        }
+    }
+    if steam_adopted {
+        // Steam already knows the install; nothing to record (Phase 81 D-11).
+    } else if let Some(pid) = pid {
+        match read_acf_snapshot(ctx, host, manifest_path) {
+            Some(baseline) => {
+                let candidate =
+                    PendingRecord::candidate(pid, manifest_path, &baseline, ctx.clock.now_ms());
+                let reading = read_adoption(ctx, app_id, &candidate);
+                log::info!(
+                    "SteamGame: adoption reading for {app_id} at install end: {}",
+                    match &reading {
+                        None => "unavailable".to_string(),
+                        Some(r) => format!("signedIn {:?}", r.signed_in),
+                    }
+                );
+                if reading.as_ref().is_some_and(|r| r.adopted) {
+                    steam_adopted = true;
+                    clear_and_unwatch(ctx, host, app_id);
+                    log::info!(
+                        "SteamGame: Steam already adopted appId {app_id} at install end; no restart-on-Play record"
+                    );
+                } else {
+                    watch_pending(ctx, host, app_id, &candidate, reading.as_ref());
+                    log::info!(
+                        "SteamGame: recorded pending Steam adoption for {app_id} (Steam pid {pid})"
+                    );
+                }
+            }
+            None => log::warn!(
+                "SteamGame: no manifest at the handoff path; not recording pending adoption for {app_id}"
+            ),
+        }
+    } else {
+        clear_and_unwatch(ctx, host, app_id);
+    }
+    steam_adopted
+}
+
+/// `path.resolve` without a cwd: `.` and `..` folded lexically.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// `parseExecReply`: the reply narrowed to its `ExecResult` (unreadable or refused:
+/// `{stdout: '', stderr, error, failed: true}`), and whether it asked for the record to be cleared.
+fn parse_exec_reply(reply: Result<Value, String>) -> (Value, bool) {
+    let failed = || {
+        json!({
+            "stdout": "",
+            "stderr": UNREADABLE_EXEC,
+            "error": UNREADABLE_EXEC,
+            "failed": true,
+        })
+    };
+    let Ok(Value::Object(reply)) = reply else {
+        return (failed(), false);
+    };
+    let string = |k: &str| reply.get(k).and_then(Value::as_str).map(str::to_string);
+    let optional_string = |k: &str| reply.get(k).is_none_or(Value::is_string);
+    let (Some(stdout), Some(stderr)) = (string("stdout"), string("stderr")) else {
+        return (failed(), false);
+    };
+    if !optional_string("fullCommand")
+        || !optional_string("error")
+        || EXEC_FLAGS
+            .iter()
+            .any(|f| !reply.get(*f).is_none_or(Value::is_boolean))
+    {
+        return (failed(), false);
+    }
+    let mut out = Map::new();
+    out.insert("stdout".to_string(), json!(stdout));
+    out.insert("stderr".to_string(), json!(stderr));
+    for key in ["fullCommand", "error"] {
+        if let Some(v) = reply.get(key) {
+            out.insert(key.to_string(), v.clone());
+        }
+    }
+    let mut clear = false;
+    for flag in EXEC_FLAGS {
+        if let Some(v) = reply.get(flag) {
+            if flag == "clearPendingAdoption" {
+                clear = *v == Value::Bool(true);
+            } else {
+                out.insert(flag.to_string(), v.clone());
+            }
+        }
+    }
+    (Value::Object(out), clear)
+}
+
+/// `uninstallNative`: the native terminal (`steaminstall_uninstall_native`) in `mode` with the removal
+/// inputs only the route holds. When the reply asks (`clearPendingAdoption`), the record is deleted, its
+/// signed-in note dropped and the page status pushed; the install crate already stopped the watch, so it
+/// is not unwatched again. Answers the narrowed result.
+pub fn uninstall_native(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    mode: &str,
+    inputs: Map<String, Value>,
+) -> Value {
+    let mut args = Map::new();
+    args.insert("appId".to_string(), json!(app_id));
+    args.insert("mode".to_string(), json!(mode));
+    args.extend(inputs);
+    let (result, clear) = parse_exec_reply(ctx.install.uninstall_native(Value::Object(args)));
+    if clear {
+        clear_record(ctx, app_id);
+        host.state.forget_signed_in(app_id);
+        push_status(ctx, host, app_id);
+    }
+    result
+}
+
+/// `uninstallUnadoptedNativeDirectly`: a GameLib native install the running Steam never adopted ignores
+/// `steam://uninstall`, so it is removed directly (mode `direct`). Gate: the Play decision is `restart`
+/// or `open-steam`, the native ACF reads `installed` with an install path, and the record's manifest is
+/// the one next to that install. Anything else answers `None`: the route delegates as before.
+/// `roots` are the native poll roots; `removal_inputs` builds the rest of the terminal's inputs, asked
+/// only when removing.
+pub fn uninstall_unadopted(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+    roots: &Value,
+    removal_inputs: &dyn Fn() -> Map<String, Value>,
+) -> Option<Value> {
+    let record = read_pending(ctx, app_id)?;
+    let current_pid = probe_steam_pid(ctx, host).ok().flatten();
+    let reading = read_adoption(ctx, app_id, &record);
+    let current_acf = match reading {
+        Some(_) => None,
+        None => read_acf_snapshot(ctx, host, &record.manifest_path),
+    };
+    let decision = decide_play_adoption(
+        Some(&record),
+        ctx.platform,
+        reading.as_ref(),
+        current_pid,
+        current_acf.as_ref(),
+    );
+    // A signed-out Steam cannot act on steam://uninstall either.
+    if decision != PlayDecision::Restart && decision != PlayDecision::OpenSteam {
+        return None;
+    }
+    let acf = match ctx.poll.op(
+        ACF_READ_STATE,
+        json!({ "roots": roots, "appId": app_id, "source": "native" }),
+    ) {
+        Ok(acf) => acf,
+        Err(e) => {
+            log::warn!(
+                "SteamLibraryManager: readAcfState({app_id}, 'native') could not read manifests, state unknown: {e}"
+            );
+            return None;
+        }
+    };
+    let install_path = acf.get("installPath").and_then(Value::as_str).unwrap_or("");
+    if acf.get("state").and_then(Value::as_str) != Some("installed") || install_path.is_empty() {
+        return None;
+    }
+    // The ACF the decision was made about must be the one that gets deleted.
+    let expected = lexical(&Path::new(install_path).join("..").join(".."))
+        .join(format!("appmanifest_{app_id}.acf"));
+    if lexical(Path::new(&record.manifest_path)) != expected {
+        log::warn!(
+            "SteamGame: pending-adoption manifest is not the native manifest for appId {app_id} — delegating uninstall"
+        );
+        return None;
+    }
+    log::info!(
+        "SteamGame: running Steam never adopted the GameLib install of appId {app_id} — removing it directly instead of steam://uninstall"
+    );
+    Some(uninstall_native(
+        ctx,
+        host,
+        app_id,
+        "direct",
+        removal_inputs(),
+    ))
+}
