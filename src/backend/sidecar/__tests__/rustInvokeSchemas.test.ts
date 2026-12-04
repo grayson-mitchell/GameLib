@@ -71,7 +71,15 @@ import {
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMLAUNCH_CHANNELS,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_STOP,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
@@ -161,7 +169,8 @@ describe('rustInvokeArgs', () => {
     // depot_manifest_summary): gamelib-steaminstall runs depot jobs in process (SC2).
     // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
     // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(247)
+    // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(255)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -1178,6 +1187,14 @@ describe('rustInvokeArgs', () => {
 
   describe('steam launch ops (Phase 90.2 plan 20)', () => {
     const FLIGHT = '0123456789abcdef0123456789abcdef'
+    const APP_BAD: unknown[][] = [
+      [],
+      [{}],
+      [{ appId: 70 }],
+      [{ appId: '7x' }],
+      [{ appId: '4294967296' }],
+      [{ appId: '70', extra: true }]
+    ]
     // Each channel: payloads it accepts, then payloads it refuses (a wrong type, an unknown member, an appId that is not
     // a u32 in digits, a missing member). The crate re-decodes every one strictly (T-90.2-44).
     const CASES: [
@@ -1199,6 +1216,82 @@ describe('rustInvokeArgs', () => {
           [{ appId: '70', flightId: 7 }],
           [{ appId: '70', extra: true }],
           [{ appId: '70' }, {}]
+        ]
+      ],
+      ...[
+        RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+        RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+        RUST_STEAMLAUNCH_ENRICH
+      ].map(
+        (channel) =>
+          [channel, [[{ appId: '70' }]], APP_BAD] as (typeof CASES)[number]
+      ),
+      [
+        RUST_STEAMLAUNCH_STOP,
+        [
+          [{ appId: '70', phase: 'before-bridge' }],
+          [{ appId: '70', phase: 'after-bridge' }]
+        ],
+        [
+          [{ appId: '70' }],
+          [{ appId: '70', phase: 'during' }],
+          [{ appId: 70, phase: 'before-bridge' }],
+          [{ appId: '70', phase: 'before-bridge', extra: 1 }]
+        ]
+      ],
+      [
+        RUST_STEAMLAUNCH_INSTALL,
+        [[{ appId: '70', args: { path: '/g' } }], [{ appId: '70', args: {} }]],
+        [
+          [{ appId: '70' }],
+          [{ appId: '70', args: [] }],
+          [{ appId: '70', args: 'x' }],
+          [{ appId: '7x', args: {} }]
+        ]
+      ],
+      [
+        RUST_STEAMLAUNCH_UNINSTALL,
+        [[{ appId: '70', facts: { roots: { steamRoot: '/s' } } }]],
+        [
+          [{ appId: '70' }],
+          [{ appId: '70', facts: null }],
+          [{ appId: '70', facts: [] }]
+        ]
+      ],
+      [
+        RUST_STEAMLAUNCH_UPDATE,
+        [
+          [{ appId: '70', unattended: true }],
+          [{ appId: '70', unattended: false, optInDlc: ['71', '72'] }]
+        ],
+        [
+          [{ appId: '70' }],
+          [{ appId: '70', unattended: 'yes' }],
+          [{ appId: '70', unattended: true, optInDlc: [71] }],
+          [{ appId: '70', unattended: true, steamOptInDlc: ['71'] }]
+        ]
+      ],
+      [
+        RUST_STEAMLAUNCH_ROUTE,
+        [
+          ...[
+            'launch',
+            'install',
+            'uninstall',
+            'update',
+            'repair',
+            'move',
+            'bridge-route',
+            'bottle-eligible',
+            'is-native'
+          ].map((op) => [{ appId: '70', op }]),
+          [{ appId: '70', op: 'bridge-route', windowsBuildChosen: true }]
+        ],
+        [
+          [{ appId: '70' }],
+          [{ appId: '70', op: 'teleport' }],
+          [{ appId: '70', op: 'launch', windowsBuildChosen: 'yes' }],
+          [{ appId: '70', op: 'launch', extra: 1 }]
         ]
       ]
     ]

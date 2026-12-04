@@ -82,7 +82,15 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_STOP,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
@@ -366,6 +374,9 @@ const steamlaunchAppId = z
 const steamlaunchFlightId = z
   .string()
   .refine((v) => /^[0-9a-f]{32}$/.test(v), 'flightId: 32 hex digits')
+const steamlaunchAppArg = z.tuple([
+  z.object({ appId: steamlaunchAppId }).strict()
+])
 const steaminstallAppArg = z.tuple([
   z.object({ appId: steaminstallAppId }).strict()
 ])
@@ -1258,6 +1269,59 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
+  [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: steamlaunchAppArg,
+  [RUST_STEAMLAUNCH_STOP]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        phase: z.enum(['before-bridge', 'after-bridge'])
+      })
+      .strict()
+  ]),
+  // The renderer's `InstallArgs`, whole (the crate reads `path` and `steamForceWindowsViaBottle`): opaque and `x-secret`.
+  [RUST_STEAMLAUNCH_INSTALL]: z.tuple([
+    z
+      .object({ appId: steamlaunchAppId, args: steaminstallOpaque('args') })
+      .strict()
+  ]),
+  // The removal facts the router gathered (`RemovalFacts`: roots, known installs, protected roots), every one a path or
+  // holding one: opaque and `x-secret`; the crate decodes them strictly.
+  [RUST_STEAMLAUNCH_UNINSTALL]: z.tuple([
+    z
+      .object({ appId: steamlaunchAppId, facts: steaminstallOpaque('facts') })
+      .strict()
+  ]),
+  [RUST_STEAMLAUNCH_UPDATE]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        unattended: z.boolean(),
+        optInDlc: steaminstallIds.optional()
+      })
+      .strict()
+  ]),
+  // `windowsBuildChosen` is the bridge-route read's alone; the crate refuses it on any other read.
+  [RUST_STEAMLAUNCH_ROUTE]: z.tuple([
+    z
+      .object({
+        appId: steamlaunchAppId,
+        op: z.enum([
+          'launch',
+          'install',
+          'uninstall',
+          'update',
+          'repair',
+          'move',
+          'bridge-route',
+          'bottle-eligible',
+          'is-native'
+        ]),
+        windowsBuildChosen: z.boolean().optional()
+      })
+      .strict()
+  ]),
+  [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: steamlaunchAppArg,
+  [RUST_STEAMLAUNCH_ENRICH]: steamlaunchAppArg,
   // ---- Rust CM client (Phase 79). Mirrors the gamelib-steamcm arg structs field for field.
   [RUST_STEAMCM_ANON_PRODUCT_INFO]: z.tuple([
     z

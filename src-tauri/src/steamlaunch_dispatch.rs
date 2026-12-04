@@ -364,6 +364,54 @@ pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
     run_installed("steamlaunch_play", args)
 }
 
+/// `steamlaunch_launch_without_steam_once`: the refused-restart notice's one-shot "Launch without Steam".
+pub(crate) fn rpc_steamlaunch_launch_without_steam_once(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchLaunchWithoutSteamOnceArgs::from_args(args)?;
+    run_installed("steamlaunch_launch_without_steam_once", args)
+}
+
+/// `steamlaunch_stop`: the non-bridge half of a Stop, before or after the bridge's own stop.
+pub(crate) fn rpc_steamlaunch_stop(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchStopArgs::from_args(args)?;
+    run_installed("steamlaunch_stop", args)
+}
+
+/// `steamlaunch_install`: the install route, for as long as its route, prescreen and adoption tail take.
+pub(crate) fn rpc_steamlaunch_install(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchInstallArgs::from_args(args)?;
+    run_installed("steamlaunch_install", args)
+}
+
+/// `steamlaunch_uninstall`: the uninstall route over the removal facts the router gathered.
+pub(crate) fn rpc_steamlaunch_uninstall(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchUninstallArgs::from_args(args)?;
+    run_installed("steamlaunch_uninstall", args)
+}
+
+/// `steamlaunch_update`: the update route.
+pub(crate) fn rpc_steamlaunch_update(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchUpdateArgs::from_args(args)?;
+    run_installed("steamlaunch_update", args)
+}
+
+/// `steamlaunch_route`: one route read.
+pub(crate) fn rpc_steamlaunch_route(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchRouteArgs::from_args(args)?;
+    run_installed("steamlaunch_route", args)
+}
+
+/// `steamlaunch_direct_launch_verdict`: whether a Mac-native copy can launch without Steam.
+pub(crate) fn rpc_steamlaunch_direct_launch_verdict(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchDirectLaunchVerdictArgs::from_args(args)?;
+    run_installed("steamlaunch_direct_launch_verdict", args)
+}
+
+/// `steamlaunch_enrich`: `fetchMetadataIfNeeded` for one game.
+pub(crate) fn rpc_steamlaunch_enrich(args: &[Value]) -> Result<Value, String> {
+    SteamlaunchEnrichArgs::from_args(args)?;
+    run_installed("steamlaunch_enrich", args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -803,5 +851,155 @@ mod tests {
             &hosts.install.adoption.state,
             &hosts.adoption.state
         ));
+    }
+
+    type Rpc = fn(&[Value]) -> Result<Value, String>;
+
+    /// Every arm with a payload its generated decode accepts.
+    fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
+        let facts = json!({
+            "roots": { "steamRoot": "/s" },
+            "bridgeAuthoritative": false,
+            "knownInstalls": null,
+            "protectedRoots": []
+        });
+        vec![
+            (
+                "steamlaunch_direct_launch_verdict",
+                rpc_steamlaunch_direct_launch_verdict,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_enrich",
+                rpc_steamlaunch_enrich,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_install",
+                rpc_steamlaunch_install,
+                vec![json!({ "appId": "70", "args": { "path": "/g" } })],
+            ),
+            (
+                "steamlaunch_launch_without_steam_once",
+                rpc_steamlaunch_launch_without_steam_once,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_play",
+                rpc_steamlaunch_play,
+                vec![json!({ "appId": "70" })],
+            ),
+            (
+                "steamlaunch_route",
+                rpc_steamlaunch_route,
+                vec![json!({ "appId": "70", "op": "launch" })],
+            ),
+            (
+                "steamlaunch_stop",
+                rpc_steamlaunch_stop,
+                vec![json!({ "appId": "70", "phase": "before-bridge" })],
+            ),
+            (
+                "steamlaunch_uninstall",
+                rpc_steamlaunch_uninstall,
+                vec![json!({ "appId": "70", "facts": facts })],
+            ),
+            (
+                "steamlaunch_update",
+                rpc_steamlaunch_update,
+                vec![json!({ "appId": "70", "unattended": true })],
+            ),
+        ]
+    }
+
+    #[test]
+    fn steamlaunch_ops_equal_the_generated_and_the_ts_channels() {
+        let mut generated: Vec<&str> = RustInvokeChannel::ALL
+            .iter()
+            .map(|c| c.as_str())
+            .filter(|name| name.starts_with("steamlaunch_"))
+            .collect();
+        generated.sort_unstable();
+        assert_eq!(generated, gamelib_steamlaunch::ops::OPS);
+        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
+        let mut declared: Vec<&str> = ts
+            .split('\'')
+            .filter(|word| {
+                word.starts_with("steamlaunch_")
+                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            })
+            .collect();
+        declared.sort_unstable();
+        declared.dedup();
+        assert_eq!(declared, gamelib_steamlaunch::ops::OPS);
+        let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(names, gamelib_steamlaunch::ops::OPS);
+    }
+
+    #[test]
+    fn every_steamlaunch_arm_answers_not_ready_before_the_boot() {
+        for (name, rpc, args) in every_channel() {
+            assert_eq!(rpc(&args), Err(NOT_READY.to_string()), "{name}");
+        }
+    }
+
+    #[test]
+    fn every_steamlaunch_arm_refuses_drift_at_its_generated_decode() {
+        for (name, rpc, _) in every_channel() {
+            for bad in [vec![], vec![json!({})], vec![json!({ "appId": 70 })]] {
+                assert!(rpc(&bad).is_err(), "{name}");
+                assert_ne!(rpc(&bad), Err(NOT_READY.to_string()), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_steamlaunch_op_is_decoded_strictly_by_the_crate_after_the_generated_decode() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        // Each passes the generated decode's shape but not the crate's: an appId that is not a u32, an unknown
+        // phase, `windowsBuildChosen` on a read that does not take it.
+        let drift = [
+            ("steamlaunch_enrich", json!({ "appId": "4294967296" })),
+            (
+                "steamlaunch_stop",
+                json!({ "appId": "70", "phase": "during" }),
+            ),
+            (
+                "steamlaunch_route",
+                json!({ "appId": "70", "op": "launch", "windowsBuildChosen": true }),
+            ),
+            (
+                "steamlaunch_uninstall",
+                json!({ "appId": "70", "facts": { "roots": {} } }),
+            ),
+        ];
+        for (name, args) in drift {
+            assert_eq!(
+                run_launch_op(name, Some(&installed), &registry, &[args]).unwrap_err(),
+                format!("{name}:bad-args")
+            );
+        }
+    }
+
+    #[test]
+    fn the_route_reads_answer_over_the_scripted_hosts() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        let route = |op: &str| {
+            run_launch_op(
+                "steamlaunch_route",
+                Some(&installed),
+                &registry,
+                &[json!({ "appId": "70", "op": op })],
+            )
+        };
+        // No metadata entry on a Mac host: native, not bottle-eligible.
+        assert_eq!(route("is-native"), Ok(json!(true)));
+        // No bridge bottle holds appId 70 under the scripted home: the native update, repair and move.
+        for op in ["update", "repair", "move"] {
+            assert_eq!(route(op), Ok(json!({ "kind": "native" })), "{op}");
+        }
+        assert_eq!(registry.in_flight(), 0);
     }
 }

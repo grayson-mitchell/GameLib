@@ -83,6 +83,13 @@ import {
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
   RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
@@ -295,6 +302,12 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Steam-side uninstall or verify (`--wait` up to six hours), a MoveApp or a redist download, as `depot_job_run` did. Each
  * holds a Rust registrant and a shutdown watch, `steaminstall_cancel` ends it, and sidecar EOF cancels every one, so none
  * outlives the sidecar.
+ *
+ * Thirty-first (Phase 90.2, 90.2-20): `steamlaunch_play` and `steamlaunch_launch_without_steam_once` lead or join the one
+ * Steam flight. A joiner waits for the leader's whole dispatch, which can hand the flight to the TS bridge arm for as long
+ * as a bridge launch takes, as `launch_flight_wait` does; a leader can wait out a Restart Steam now (its 30 s quit wait)
+ * and the Play gate. The TS dispatch they replace had no timeout. Each op holds a Rust registrant and runs on the current
+ * sidecar session, which sidecar EOF cancels, so none outlives the sidecar. Not dialog channels.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -345,7 +358,9 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
   RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST
+  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE
 ]
 
 /**
@@ -367,6 +382,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * gate and InstallApp request), an update-detection pass (one batched PICS read per pass), the prescreen and the update
  * estimate (a plan and a manifest summary each) and the bridge update context. Rust bounds each; the ceiling only ends a
  * lost reply.
+ *
+ * Phase 90.2 (90.2-20) adds the Steam install, uninstall and update routes (each can open an authenticated session for a
+ * prescreen, run the CrossOver preflight and read the ACFs), the route reads (the launch and install reads take the same
+ * session and preflight) and the direct-launch verdict (a PICS read). Rust bounds each step; the ceiling only ends a lost
+ * reply.
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -377,7 +397,12 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT
+  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */

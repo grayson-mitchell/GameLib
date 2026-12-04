@@ -1040,6 +1040,32 @@ export const RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT =
 /** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game (`dispatchSteamLaunch`), or the late-Steam-DRM fallback inside an adopted flight. Args `{ appId, flightId? }`; answers the Play answer (`{ kind: 'done', launched }` or a hand-off). Unbounded. */
 export const RUST_STEAMLAUNCH_PLAY = 'steamlaunch_play' as const
 
+/** Rust-side channel name: `steamlaunch_launch_without_steam_once`. The refused-restart notice's one-shot "Launch without Steam" (`dispatchSteamLaunchWithoutSteamOnce`). Args `{ appId }`; answers the Play answer. Unbounded. */
+// prettier-ignore
+export const RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE = 'steamlaunch_launch_without_steam_once' as const
+
+/** Rust-side channel name: `steamlaunch_stop`. The non-bridge half of `SteamGame.stop()`, before or after the bridge's own stop. Args `{ appId, phase }`; answers the phase result. */
+export const RUST_STEAMLAUNCH_STOP = 'steamlaunch_stop' as const
+
+/** Rust-side channel name: `steamlaunch_install`. The install route of `SteamGame.install()`. Args `{ appId, args }` (the renderer's `InstallArgs`); answers the install answer. Long ceiling. */
+export const RUST_STEAMLAUNCH_INSTALL = 'steamlaunch_install' as const
+
+/** Rust-side channel name: `steamlaunch_uninstall`. The uninstall route of `SteamGame.uninstall()`. Args `{ appId, facts }` (the removal facts the router gathered); answers the uninstall answer. Long ceiling. */
+export const RUST_STEAMLAUNCH_UNINSTALL = 'steamlaunch_uninstall' as const
+
+/** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Long ceiling. */
+export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
+
+/** Rust-side channel name: `steamlaunch_route`. One route read (`launch`, `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`, `bottle-eligible`, `is-native`). Args `{ appId, op, windowsBuildChosen? }`; answers the route. Long ceiling. */
+export const RUST_STEAMLAUNCH_ROUTE = 'steamlaunch_route' as const
+
+/** Rust-side channel name: `steamlaunch_direct_launch_verdict`. Whether a Mac-native copy can launch without Steam. Args `{ appId }`; answers `{ kind: 'answered', verdict }` or `{ kind: 'bridge', input }`. Long ceiling. */
+// prettier-ignore
+export const RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT = 'steamlaunch_direct_launch_verdict' as const
+
+/** Rust-side channel name: `steamlaunch_enrich`. `fetchMetadataIfNeeded` for one game. Args `{ appId }`; answers `joined`, `refused`, `settled` or `no-entry`. */
+export const RUST_STEAMLAUNCH_ENRICH = 'steamlaunch_enrich' as const
+
 /**
  * Phase 79: Rust CM channels, pass-throughs to the Tauri-free `gamelib-steamcm` crate (the same
  * dispatch `gamelib-steamcm-cli` uses). Phase 90 (P-11) retired every channel that carried session policy or a
@@ -2231,6 +2257,14 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_STOP,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH,
   RUST_INFO_RECENT_ADD,
   RUST_INFO_RECENT_REMOVE,
   RUST_INFO_OVERRIDES_GET,
@@ -2468,9 +2502,19 @@ export const RUST_STEAMINSTALL_CHANNELS = [
 
 /**
  * Phase 90.2: the Steam launch channels, a subset of {@link RUST_INVOKE_CHANNELS}, sorted. Equal to the crate's
- * `gamelib_steamlaunch::ops::OPS` once every op has its channel (90.2-20 task 2; a shell test holds the two equal).
+ * `gamelib_steamlaunch::ops::OPS` (a shell test holds the two equal).
  */
-export const RUST_STEAMLAUNCH_CHANNELS = [RUST_STEAMLAUNCH_PLAY] as const
+export const RUST_STEAMLAUNCH_CHANNELS = [
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE,
+  RUST_STEAMLAUNCH_STOP,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE
+] as const
 
 /** Phase 79: the Rust CM channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_STEAMCM_CHANNELS = [

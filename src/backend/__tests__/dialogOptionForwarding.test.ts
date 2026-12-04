@@ -300,7 +300,12 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
     'RUST_STEAMINSTALL_VERIFY',
     'RUST_STEAMINSTALL_SELECT_FILES',
-    'RUST_STEAMINSTALL_SHARED_REDIST'
+    'RUST_STEAMINSTALL_SHARED_REDIST',
+    // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
+    // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
+    // session that EOF cancels. Not dialog channels.
+    'RUST_STEAMLAUNCH_PLAY',
+    'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {
@@ -338,7 +343,21 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
       'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT'
     ]
-    for (const channel of [...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL]) {
+    // Phase 90.2 plan 20 (2026-12-05): the Steam install, uninstall and update routes, the route reads and the direct-launch
+    // verdict, each bounded in Rust and outlasting the generic 60 s cap.
+    const STEAMLAUNCH = [
+      'RUST_STEAMLAUNCH_INSTALL',
+      'RUST_STEAMLAUNCH_UNINSTALL',
+      'RUST_STEAMLAUNCH_UPDATE',
+      'RUST_STEAMLAUNCH_ROUTE',
+      'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT'
+    ]
+    for (const channel of [
+      ...KNOWNFIX,
+      ...STEAMSVC,
+      ...STEAMINSTALL,
+      ...STEAMLAUNCH
+    ]) {
       expect(members).not.toContain(channel)
     }
     const long = code.match(/const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/)
@@ -348,7 +367,7 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .map((entry) => entry.trim())
       .filter(Boolean)
     expect(new Set(longMembers)).toEqual(
-      new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL])
+      new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL, ...STEAMLAUNCH])
     )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })

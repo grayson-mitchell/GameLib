@@ -199,6 +199,18 @@ pub(crate) fn dispatch_rust_channel(
             rpc_steaminstall_bridge_update_context(args)
         }
         RustInvokeChannel::SteamlaunchPlay => rpc_steamlaunch_play(args),
+        RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => {
+            rpc_steamlaunch_launch_without_steam_once(args)
+        }
+        RustInvokeChannel::SteamlaunchStop => rpc_steamlaunch_stop(args),
+        RustInvokeChannel::SteamlaunchInstall => rpc_steamlaunch_install(args),
+        RustInvokeChannel::SteamlaunchUninstall => rpc_steamlaunch_uninstall(args),
+        RustInvokeChannel::SteamlaunchUpdate => rpc_steamlaunch_update(args),
+        RustInvokeChannel::SteamlaunchRoute => rpc_steamlaunch_route(args),
+        RustInvokeChannel::SteamlaunchDirectLaunchVerdict => {
+            rpc_steamlaunch_direct_launch_verdict(args)
+        }
+        RustInvokeChannel::SteamlaunchEnrich => rpc_steamlaunch_enrich(args),
         RustInvokeChannel::SteamcmAnonProductInfo => rpc_steamcm_anon_product_info(args),
         RustInvokeChannel::SteamcmContentServers => rpc_steamcm_content_servers(args),
         RustInvokeChannel::SteamcmDepotKey => rpc_steamcm_depot_key(args),
