@@ -1376,6 +1376,22 @@ pub(crate) fn rpc_launch_games_running(args: &[Value]) -> Result<Value, String> 
     games_running_over(launch_ctx(), args)
 }
 
+/// The body of the `launch_games_list` arm over a given context: no argument, then the crate's registry read.
+fn games_list_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
+    LaunchGamesListArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("launch_games_list:bad-args".to_string());
+    }
+    rpc_launch_op(ctx, "launch_games_list", args)
+}
+
+/// The `launch_games_list` `rustInvoke` arm (quick 261204-l6w): the running games as `[{ runner, key }]`, the names the quit
+/// dialog reads, and nothing else of a run. A registry read under one lock, so the sidecar keeps it inside the 60 s
+/// `RUST_INVOKE_TIMEOUT_MS`.
+pub(crate) fn rpc_launch_games_list(args: &[Value]) -> Result<Value, String> {
+    games_list_over(launch_ctx(), args)
+}
+
 /// The body of the `launch_ask_force_uninstall` arm over a given context: the generated decode (`[{ runner, appName }]`, the
 /// runner one of the five names) and an arity check first, so a bad call is rejected the same fixed `<op>:bad-args` literal before
 /// and after the install and never echoes the sidecar's value, then the crate, which decodes the object strictly again, bounds the
@@ -2487,6 +2503,10 @@ mod tests {
             games_running_over(None, &[]),
             Err("launch_games_running:not-ready".to_string())
         );
+        assert_eq!(
+            games_list_over(None, &[]),
+            Err("launch_games_list:not-ready".to_string())
+        );
 
         let mut stray_timeout = spawn_async_args("true");
         stray_timeout["timeoutMs"] = json!(secret);
@@ -2540,13 +2560,16 @@ mod tests {
             assert_eq!(err, "launch_tracked_kill:bad-args");
             assert!(!err.contains(secret));
         }
-        // The two queries take nothing: anything sent is the fixed literal, before and after the install.
+        // The three queries take nothing: anything sent is the fixed literal, before and after the install.
         for args in [vec![json!(secret)], vec![json!({}), json!(1)]] {
             for ctx in [None, Some(&ctx)] {
                 let err = tracked_kill_all_over(ctx, &args).unwrap_err();
                 assert_eq!(err, "launch_tracked_kill_all:bad-args");
                 let err = games_running_over(ctx, &args).unwrap_err();
                 assert_eq!(err, "launch_games_running:bad-args");
+                assert!(!err.contains(secret));
+                let err = games_list_over(ctx, &args).unwrap_err();
+                assert_eq!(err, "launch_games_list:bad-args");
                 assert!(!err.contains(secret));
             }
         }
@@ -2557,6 +2580,7 @@ mod tests {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(false)));
+        assert_eq!(games_list_over(Some(&ctx), &[]), Ok(json!([])));
         assert_eq!(tracked_kill_all_over(Some(&ctx), &[]), Ok(json!(0)));
         assert_eq!(tracked_kill_over(Some(&ctx), &[json!({})]), Ok(json!(0)));
         assert_eq!(
@@ -2671,6 +2695,7 @@ mod tests {
         wait_for_markers(&markers);
         // The helper runs are not games.
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(false)));
+        assert_eq!(games_list_over(Some(&ctx), &[]), Ok(json!([])));
 
         // A filter that names nothing registered ends nothing.
         assert_eq!(
@@ -4019,8 +4044,12 @@ mod tests {
             pushed.statuses(),
             vec![json!({ "appName": "survivor", "runner": "sideload", "status": "playing" })]
         );
-        // The quit dialog sees it.
+        // The quit dialog sees it, and names it by its runner and key alone.
         assert_eq!(games_running_over(Some(&ctx), &[]), Ok(json!(true)));
+        assert_eq!(
+            games_list_over(Some(&ctx), &[]),
+            Ok(json!([{ "runner": "sideload", "key": "survivor" }]))
+        );
         assert!(gamelib_proc::probe::is_alive(pid));
 
         // The quit's kill ends it through its proof, and its record, which owes no after script, is

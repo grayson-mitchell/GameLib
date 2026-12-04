@@ -2,6 +2,7 @@ import {
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_RUNNER_CALL,
+  RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_SPAWN_ASYNC,
@@ -170,6 +171,14 @@ export async function trackedKillAll(deps: RustInvokeDeps): Promise<unknown> {
  */
 export async function gamesRunning(deps: RustInvokeDeps): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LAUNCH_GAMES_RUNNING, [])
+}
+
+/**
+ * The running games in Rust as `[{ runner, key }]` (quick 261204-l6w), the names the quit dialog reads, resolved as
+ * `unknown`. A shim is one returned call, so the caller validates the reply. A registry read, so it stays bounded.
+ */
+export async function gamesList(deps: RustInvokeDeps): Promise<unknown> {
+  return deps.requestRustInvoke(RUST_LAUNCH_GAMES_LIST, [])
 }
 
 /**

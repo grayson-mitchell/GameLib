@@ -539,7 +539,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // Phase 90 plan 14: 240 -> 247, the seven steamsvc_* channels.
     // Phase 90 plan 19: 247 -> 226, the twenty steamcm_* channels and steamlib_apply_refresh that carried session policy or a
     // token (P-11).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(226)
+    // Quick 261204-l6w: 226 -> 227, launch_games_list.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(227)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1144,6 +1145,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'launch_tracked_kill',
       'launch_tracked_kill_all',
       'launch_games_running',
+      // Quick 261204-l6w: the running-game list the quit dialog names (`gamesList` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's not-ready, the fixed
+      // bad-args, `[]` over an empty registry and over helper-only runs (helpers are not games); `gamelib-launch`'s `stub_game.rs` reads the list over a real running game.
+      'launch_games_list',
       // Phase 88.2 plan 20: the deleted-folder prompt (`askForceUninstall` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready and the fixed bad-args;
       // `gamelib-launch`'s `ask_force_uninstall` tests drive the crate op and the shell's EOF test drives a Yes over hooks the sidecar never answers.
       'launch_ask_force_uninstall',

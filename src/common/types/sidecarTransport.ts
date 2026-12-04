@@ -1708,6 +1708,11 @@ export const RUST_LAUNCH_TRACKED_KILL_ALL = 'launch_tracked_kill_all' as const
  */
 export const RUST_LAUNCH_GAMES_RUNNING = 'launch_games_running' as const
 /**
+ * Quick 261204-l6w: the running games as `[{ runner, key }]`, the names the quit dialog reads. `launch_games_list` takes
+ * nothing. A registry read, so it stays bounded. It answers no pid, stamp, abort id or path.
+ */
+export const RUST_LAUNCH_GAMES_LIST = 'launch_games_list' as const
+/**
  * Phase 88.2 (SVC-03, 88.2-20, D-26, D-19): `askForceUninstall`, the deleted-folder prompt. `launch_ask_force_uninstall` takes
  * `[{ runner, appName }]` (the runner one of the five names) and answers the index of the button the user clicked (0 No, 1 Yes)
  * or `null` for a dismissal, which is answered like No: nothing is removed. On Yes Rust asks the TS manager for the game's
@@ -2223,6 +2228,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_GAMES_RUNNING,
+  RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_FLIGHT_BEGIN,

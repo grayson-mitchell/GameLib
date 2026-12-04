@@ -591,6 +591,12 @@ async fn quit_kill_ends_the_game_tree_and_reads_as_abort() {
         dispatch("launch_games_running", &[], &ctx).await,
         Ok(serde_json::json!(true))
     );
+    // The quit dialog's list read (quick 261204-l6w): exactly the runner and the key of the one game, whole-value
+    // equal, so no pid, stamp, abort id or start time crosses.
+    assert_eq!(
+        dispatch("launch_games_list", &[], &ctx).await,
+        Ok(serde_json::json!([{ "runner": "sideload", "key": "quit-kill" }]))
+    );
     assert!(probe::is_alive(game[0]) && probe::is_alive(game[1]));
 
     let started = Instant::now();
@@ -627,6 +633,10 @@ async fn quit_kill_ends_the_game_tree_and_reads_as_abort() {
     assert_eq!(
         dispatch("launch_games_running", &[], &ctx).await,
         Ok(serde_json::json!(false))
+    );
+    assert_eq!(
+        dispatch("launch_games_list", &[], &ctx).await,
+        Ok(serde_json::json!([]))
     );
     // Nothing is left to kill, and the registrant the kill took has been given back.
     assert_eq!(
