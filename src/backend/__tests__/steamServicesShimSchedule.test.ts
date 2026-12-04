@@ -347,8 +347,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallPrescreen',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_PRESCREEN',
-    why: 'the bridge steam_api prescreen (S13); its caller is the install routing in the install route shell (installRouteShell.ts)',
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    why: 'the bridge steam_api prescreen (S13); its caller is the bridge install prescreen (bridge/bridgeInstallPrescreen.ts, 95), lifted out of the install route shell by 90.2-19',
+    usedBy: [`${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`],
     // 90.2-14 (D-07): 90.2 -> 95. The route shell dies in 90.2, but 90.2-19 lifts the prescreen with its re-resolve
     // into bridge/bridgeInstallPrescreen.ts (prescreenBridgeInstall, 95), the surviving caller.
     deletedBy: 95
@@ -513,8 +513,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parsePrescreenReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_prescreen's verdict, failing to unknown; the install route shell reads it",
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    why: "narrows steaminstall_prescreen's verdict, failing to unknown; the bridge install prescreen (bridge/bridgeInstallPrescreen.ts, 95) reads it",
+    // 90.2-19: the prescreen moved out of installRouteShell.ts into bridge/bridgeInstallPrescreen.ts.
+    usedBy: [`${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`],
     // 90.2-14 (D-07): 90.2 -> 95, with steaminstallPrescreen: bridge/bridgeInstallPrescreen.ts (90.2-19, 95) is the last reader.
     deletedBy: 95
   },
@@ -551,7 +552,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // The word `install` is every store manager's Game-interface member, so it is checked as a member (each usedBy file
     // names it, others may): an exact usedBy over a word that common is not expressible.
     member: true,
-    why: 'the interim install route shell (user ruling 1): the bridge, bottle and native routing, the prescreen and notice, and the Mac Steam adoption tail stay TS until 90.2; SteamGame.install() in games.ts delegates to it',
+    why: 'the interim install route shell (user ruling 1): the bridge, bottle and native routing and the Mac Steam adoption tail stay TS until 90.2 (the bottle-or-bridge branch and the prescreen moved to bottleInstallRoute.ts and bridge/bridgeInstallPrescreen.ts in 90.2-19); SteamGame.install() in games.ts delegates to it',
     usedBy: [`${STEAM_DIR}/games.ts`],
     deletedBy: 90.2
   },
@@ -559,21 +560,25 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'installDepotDownload',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; the install route shell's native and bottle-native terminals and the bridge install's depot leg call it, and the bridge install (95) is last",
+    why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; the install route shell's native terminal (90.2), the bridge install's depot leg (95) and the bottled depot install in bottleInstallRoute.ts (96) call it, and the bottle install (96) is last",
     usedBy: [
       `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/installRouteShell.ts`
+      `${STEAM_DIR}/installRouteShell.ts`,
+      `${STEAM_DIR}/bottleInstallRoute.ts`
     ],
-    deletedBy: 95
+    // 90.2-19 (D-07 per-last-caller): 95 -> 96. The bottle-native terminal moved out of installRouteShell.ts into
+    // bottleInstallRoute.ts (96), which outlives the bridge install (95).
+    deletedBy: 96
   },
   {
     shape: 'survivor',
     name: 'installResultForRefusal',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: 'maps a refused lease to the not-signed-in install error; the route shell (the prescreen lease) and the bridge install (its user-install lease, 95, last) call it',
+    why: 'maps a refused lease to the not-signed-in install error; the bridge install prescreen (its prescreen lease, bridge/bridgeInstallPrescreen.ts, 95) and the bridge install (its user-install lease, 95) call it',
+    // 90.2-19: the prescreen lease moved out of installRouteShell.ts into bridge/bridgeInstallPrescreen.ts.
     usedBy: [
       `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/installRouteShell.ts`
+      `${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`
     ],
     deletedBy: 95
   },
@@ -669,13 +674,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'acquireAuthenticated',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the install route shell and the bridge install (gameInstallBridge.ts, 95), which is last',
+    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the bridge install prescreen (bridge/bridgeInstallPrescreen.ts, 95) and the bridge install (gameInstallBridge.ts, 95)',
     usedBy: [
       // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and depotRust/{install,secondary,updateEstimate,verify}.ts
       // are deleted with depot/ and depotRust/.
       `${STEAM_DIR}/gameInstallBridge.ts`,
-      // 90.1-22: the route shell's prescreen lease (gameInstall.ts and gameInstallDepot.ts are deleted).
-      `${STEAM_DIR}/installRouteShell.ts`
+      // 90.1-22: the route shell's prescreen lease (gameInstall.ts and gameInstallDepot.ts are deleted). 90.2-19 moved
+      // the prescreen, its lease with it, out of installRouteShell.ts into bridge/bridgeInstallPrescreen.ts.
+      `${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`
     ],
     deletedBy: 95
   },

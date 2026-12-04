@@ -46,6 +46,8 @@ const LIFTED_OWNERS = [
   'installRouteShell.ts',
   'installFlight.ts',
   'gameInstallBridge.ts',
+  // 90.2-19: the bottle-or-bridge branch of the install route shell (96).
+  'bottleInstallRoute.ts',
   // 90.2-16: gameLaunchOverlay.ts moved to bridge/overlay/launchOverlay.ts.
   'gameBridgeLaunch.ts',
   'gameBridgeLaunchGate.ts',
@@ -133,6 +135,7 @@ describe('steam/games.ts module surface (D-05)', () => {
       installFlight: 0,
       installRouteShell: 1,
       gameInstallBridge: 2,
+      bottleInstallRoute: 3,
       gameEngineDialogs: 1,
       gameLaunch: 2,
       gameBridgeLaunch: 3,
@@ -146,7 +149,8 @@ describe('steam/games.ts module surface (D-05)', () => {
     // Edges that point against the order above. Every use is inside a function
     // body, so the CJS cycle resolves by call time (checked in quick-261108-ca6).
     const CYCLE_EDGES = new Set<string>([
-      'installRouteShell->gameInstallBridge',
+      // 90.2-19: the install route shell's bridge install moved into bottleInstallRoute.ts, which imports
+      // gameInstallBridge forward, so the installRouteShell->gameInstallBridge edge is retired.
       // 90.2-16: gameLaunch.ts's bridge half moved into bridge/ files, which retired the gameInstallBridge<->gameLaunch,
       // gameLaunch->gameBridgeLaunchGate and gameLaunch->gameBridgeWineLaunch edges.
       'gameBridgeLaunch->gameBridgeWineLaunch',

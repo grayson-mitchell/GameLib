@@ -329,3 +329,11 @@ The Phase 90.2 survivor census (90.2-14; the table is in `90.2-14-SUMMARY.md`) r
 | `steam-oneway-listeners` (in-memory) | deleted | 90.2 | 90.2 for `steamAdoptionState`, 96 for `steamMacArchVerdict` | H7 row 2: the two listener rows above. |
 | `steam_direct_launch_verdict` | TS mirror deleted | 90.2 | 97 | Ruling 6 (H5): 90.2 ports only the Mac-native direct-launch arm (90.2-12); `computeBridge` and the probes only it uses move unchanged to `bridge/directLaunchBridge.ts` (90.2-16, 97), the surviving reader. `storeMirrorSchedule.test.ts` reads `97`. |
 | `steam_pending_adoption` | TS mirror deleted | 90.2 | 90.2 (unchanged) | Re-checked by the 90.2 census: every reader (`adoptionStatus`, `adoptionWatch`, `macSteamAdoption`, `playAdoption`, both route shells, `installFlowRegistration`'s install-app targets, native in 90.2-22, and the adoption-state listener) dies in 90.2. Listed in `storeMirrorSchedule.test.ts` `DELETED_IN_PHASE_90_2` for 90.2-25, which deletes the mirror. |
+
+### 2026-12-05 (Phase 90.2 execution, 90.2-19, D-07)
+
+90.2-19 lifted the bottle-or-bridge branch of `installRouteShell.ts` into `bottleInstallRoute.ts` (96) and its bridge prescreen into `bridge/bridgeInstallPrescreen.ts` (95), unchanged (D-04, the 62-06 precedent). The bottled depot install now calls `installDepotDownload` from `bottleInstallRoute.ts`, which outlives the bridge install, so by D-07's last-caller rule `installFlight.ts`'s row moves later. The moved prescreen lease repoints the `usedBy` of `steaminstallPrescreen`, `parsePrescreenReply`, `installResultForRefusal` and `acquireAuthenticated` without changing their phase (all 95). No owner token (the 83 to 99 columns) changed, so no row gains a second `*` and the Sequencing rule holds. The schedule edit is in the same commit. Recorded for the 90-CONTEXT amendment (90.2-27).
+
+| row | cell | old | new | reason |
+| --- | --- | --- | --- | --- |
+| `installDepotDownload` (`steamServicesShimSchedule`, `installFlight.ts`) | deletedBy | 95 | 96 | D-07 per-last-caller: its callers are the install route shell's native terminal (90.2), the bridge install's depot leg (`gameInstallBridge.ts`, 95) and the bottled depot install in `bottleInstallRoute.ts` (96, moved there by 90.2-19), which is last. |

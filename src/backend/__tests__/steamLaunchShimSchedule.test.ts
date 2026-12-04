@@ -261,6 +261,41 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/games.ts`],
     deletedBy: 96
   },
+  // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The
+  // install shell calls it until the router's install member passes Rust's install_route answer (90.2-24); the bridge
+  // install ports in 95 and the bottled depot install in 96.
+  {
+    shape: 'relocated',
+    name: 'installBottleOrBridge',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    from: `${STEAM_DIR}/installRouteShell.ts`,
+    why: 'the bridge and bottle install after the route answer (the CrossOver probe, removeDemotedNativeOrphan, the route notice, installBridgeGame, the bottle setup request, the bottled depot install and the forced mark), one function the router install member calls with the Rust answer',
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    deletedBy: 96
+  },
+  // 90.2-19: the TS route answer the install shell hands installBottleOrBridge (the bridge verdict, the WR-08 keep-bottled
+  // check, the prescreen, the notice). Rust's install_route (90.2-15/18) answers the same for the router, so it goes with
+  // the shell (90.2-25), and hasBottledSteamCopy with it.
+  {
+    shape: 'relocated',
+    name: 'bottleOrBridgeRouteAnswer',
+    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
+    from: `${STEAM_DIR}/installRouteShell.ts`,
+    why: "the bottle-or-bridge route answer from the TS reads (bridgeRoute, the WR-08 keep-bottled check, prescreenBridgeInstall, the notice payload) until the router passes Rust's install_route answer",
+    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
+    deletedBy: 90.2
+  },
+  // D-04 (90.2-19): the bridge prescreen and its re-resolve, on its own prescreen lease, moved unchanged out of
+  // installRouteShell.ts. Its shim and narrower are scheduled 95 for it (90.2-14, H7).
+  {
+    shape: 'relocated',
+    name: 'prescreenBridgeInstall',
+    file: `${BRIDGE_DIR}/bridgeInstallPrescreen.ts`,
+    from: `${STEAM_DIR}/installRouteShell.ts`,
+    why: 'the bridge steam_api prescreen for a pending-scan bridge route with no steamApi screened yet, on its own prescreen lease, then the route re-resolved over the screened value',
+    usedBy: [`${STEAM_DIR}/bottleInstallRoute.ts`],
+    deletedBy: 95
+  },
   // H8 (90.2-19): the native uninstall's TS-only facts (poll roots, the bridge-authoritative read, other stores' installs
   // with titles, protected roots), gathered by one call. The uninstall shell calls it until the router's uninstall
   // member replaces the shell (90.2-24/25 repoint usedBy); its last input, the bridge-authoritative read, is 95's.

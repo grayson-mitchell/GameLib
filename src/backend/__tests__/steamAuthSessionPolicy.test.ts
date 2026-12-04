@@ -50,8 +50,9 @@ const GAMES = `${S}games.ts`
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
 // gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
 const INSTALL_BRIDGE = `${S}gameInstallBridge.ts`
-// 90.1-22: the install route shell keeps the bridge prescreen's own `prescreen` lease (user ruling 1).
-const INSTALL_ROUTE_SHELL = `${S}installRouteShell.ts`
+// 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
+// the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts (95).
+const BRIDGE_INSTALL_PRESCREEN = `${S}bridge/bridgeInstallPrescreen.ts`
 
 // Every game*.ts module (the 62 split lifted games.ts into these), discovered
 // from the directory so a module dropping out of the walk fails must-scan.
@@ -70,7 +71,7 @@ const ACQUIRE_AUTH_ALLOW = [
   // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
   // (gamelib-steaminstall).
   INSTALL_BRIDGE,
-  INSTALL_ROUTE_SHELL
+  BRIDGE_INSTALL_PRESCREEN
 ]
 const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
