@@ -37,6 +37,21 @@ use gamelib_steaminstall::resume::{
 use gamelib_steaminstall::update::UpdateSettings;
 use serde_json::{json, Value};
 
+/// CR-01: a cancel-delete reserves its app in the process-wide install registry for its whole run,
+/// and a second delete of the same app waits that reservation out (refusing once the fake clock says
+/// 60 s passed). Every case here is app 100 and the test functions run in parallel, so the deletes
+/// are serialised: the recordings are of one delete at a time.
+static DELETE_SERIAL: Mutex<()> = Mutex::new(());
+
+fn delete_serially(
+    ctx: &gamelib_steaminstall::ports::InstallCtx,
+    settings: &UpdateSettings,
+    args: &CancelDeleteArgs,
+) -> Value {
+    let _one = DELETE_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    delete_cancelled_install(ctx, settings, args)
+}
+
 /// The oracle's `createUuidNamer`: the n-th job of a case is `<UUID-n>`.
 fn uuid_namer() -> impl Fn() -> String {
     let next = Mutex::new(0u32);
@@ -197,7 +212,7 @@ fn run_step(
             let mut input = step.input().clone();
             input["knownInstalls"] = json!(known_installs(case, home));
             let args = CancelDeleteArgs::decode(&input).map_err(|e| format!("input: {e}"))?;
-            let got = delete_cancelled_install(&ctx, &settings, &args);
+            let got = delete_serially(&ctx, &settings, &args);
             let removals = safety.removals.lock().unwrap_or_else(|e| e.into_inner());
             if got["status"] == "refused" && !removals.is_empty() {
                 return Err(format!(
@@ -417,7 +432,7 @@ fn a_cancel_delete_with_unreadable_known_installs_refuses_and_keeps_the_tree() {
     let settings = settings_for(case, &home);
     let before = files_under(home.path());
     let args = CancelDeleteArgs::decode(step.input()).expect("decodes");
-    let got = delete_cancelled_install(&ctx, &settings, &args);
+    let got = delete_serially(&ctx, &settings, &args);
     assert_eq!(
         got,
         json!({ "status": "refused", "reason": "safety check answered unknown: known-installs-unreadable" })
