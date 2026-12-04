@@ -611,6 +611,100 @@ fn the_sanitizer_delta_is_recorded_and_changes_exactly_the_pinned_vectors() {
     assert_eq!(unchanged, 14, "sanitize vectors compared as recorded");
 }
 
+#[test]
+fn the_line_by_line_delta_is_recorded_and_changes_exactly_the_split_vectors() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[LINE_BY_LINE_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261204-nne:"), "{reason}");
+    for phrase in [
+        "line by line",
+        "2 of the 34",
+        SANITIZER_DELTA,
+        "2026-12-04-auth-log-sanitizers-write-a-chunk-that-is-not-one-json-value-as-it-came",
+    ] {
+        assert!(reason.contains(phrase), "the reason holds {phrase}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    let vectors = load_vectors();
+    let mut names = std::collections::BTreeSet::new();
+    for (name, answered) in LINE_BY_LINE_DELTA_VECTORS {
+        assert!(names.insert(name), "{name} is listed twice");
+        assert!(
+            !SANITIZER_DELTA_VECTORS.iter().any(|(n, _)| *n == name),
+            "{name} is also in SANITIZER_DELTA_VECTORS"
+        );
+        let vector = vectors
+            .iter()
+            .find(|v| v.name == name)
+            .unwrap_or_else(|| panic!("{name} is not in vectors.json"));
+        assert!(
+            vector.kind.starts_with("sanitize-"),
+            "{name} is a {} vector",
+            vector.kind
+        );
+        let suffix = name
+            .strip_prefix("sanitize-gog-")
+            .or_else(|| name.strip_prefix("sanitize-nile-"))
+            .unwrap_or_else(|| panic!("{name} is not a gog or nile sanitize vector"));
+        assert!(reason.contains(suffix), "the reason names {suffix}");
+        let line = vector
+            .input
+            .line
+            .as_deref()
+            .expect("a sanitize vector has a line");
+        // The TS handed it back, because it is not one JSON value.
+        assert_eq!(vector.output, line, "{name}: the TS did not hand it back");
+        assert!(
+            serde_json::from_str::<Value>(line).is_err(),
+            "{name}: the input parses as one value"
+        );
+        assert_ne!(
+            answered, vector.output,
+            "{name}: the delta's answer is the recorded one"
+        );
+        assert!(
+            !answered.contains("synth"),
+            "{name}: the answer holds synth"
+        );
+        assert_eq!(
+            answered.matches('\n').count(),
+            line.matches('\n').count(),
+            "{name}: the answer's LF count"
+        );
+    }
+    // The set the rule changes, computed from the inputs alone: a sanitize vector that is not one JSON value
+    // and has at least one line that is one object or array.
+    let (mut scanned, mut computed) = (0usize, std::collections::BTreeSet::new());
+    for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
+        scanned += 1;
+        let line = vector
+            .input
+            .line
+            .as_deref()
+            .expect("a sanitize vector has a line");
+        let split = serde_json::from_str::<Value>(line).is_err()
+            && line.split_inclusive('\n').any(|l| {
+                matches!(
+                    serde_json::from_str::<Value>(l),
+                    Ok(Value::Object(_) | Value::Array(_))
+                )
+            });
+        if split {
+            computed.insert(vector.name.as_str());
+        }
+    }
+    assert!(
+        scanned >= SANITIZE_VECTORS,
+        "scanned {scanned} sanitize vectors, below {SANITIZE_VECTORS}"
+    );
+    assert_eq!(computed, names, "the vectors the line-by-line rule changes");
+}
+
 /// gog's token keys, as a test-side literal (never `LogSanitizer::keys()`).
 const ORACLE_GOG_KEYS: [&str; 4] = ["access_token", "session_id", "refresh_token", "user_id"];
 /// nile's token keys, as a test-side literal (never `LogSanitizer::keys()`).
