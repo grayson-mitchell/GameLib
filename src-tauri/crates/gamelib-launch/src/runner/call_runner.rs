@@ -449,6 +449,18 @@ pub fn is_batch_file(program: &str) -> bool {
     lower.ends_with(".bat") || lower.ends_with(".cmd")
 }
 
+/// The log text for a batch file the direct Windows path refuses (one line). It names the file by
+/// [`file_name_of`] only, because the general log never carries a directory: a Windows path can hold the user's
+/// profile name, the same reduction `general_log_command` applies.
+pub fn batch_refusal_explanation(program: &str) -> String {
+    format!(
+        "Cannot start \"{}\": batch-file launch targets (.bat, .cmd) are not supported on the direct launch path, \
+         which GameLib takes when powershell.exe is not on PATH, because cmd.exe argument quoting is an injection \
+         risk (T-88.2-20). Point the launch target at an executable instead.",
+        file_name_of(program)
+    )
+}
+
 /// The name Node reports for a signal number (Linux numbering, which macOS shares for the ones that
 /// end a child in practice); a number with no common name is `SIG<n>`.
 pub fn signal_name(number: i32) -> String {
@@ -590,6 +602,17 @@ impl Run {
             error: Some(message.to_string()),
             abort: None,
         }
+    }
+
+    /// Refuses a batch file on the direct Windows path. Since 2026-12-04 (quick 261204-qmr, a user decision) the
+    /// refusal stays and explains itself: the explanation is logged first, then the unchanged classified failure
+    /// (Node's `spawn EINVAL`) is returned, so it lands immediately before `Error running command`.
+    fn refuse_batch_file(&self) -> ExecResult {
+        let explanation = batch_refusal_explanation(&self.program);
+        self.ctx
+            .log_sink
+            .general(self.log_prefix, Level::Error, &explanation);
+        self.classify_failure(BATCH_REFUSAL, false)
     }
 
     async fn execute(&self) -> ExecResult {
@@ -1024,9 +1047,12 @@ pub async fn call_runner(
     // `spawn EINVAL` (an errno exception, which names no file), inside the TS runner's promise, so the call fails
     // with that text. Rust's std would run the file through cmd.exe, whose argument rules are an injection surface
     // of their own (T-88.2-20). The direct path copies Node, so the outcome is the same on both runtimes.
-    // `Start-Process` (the PowerShell form) does run a batch file, so that form is unchanged.
+    // `Start-Process` (the PowerShell form) does run a batch file, so that form is unchanged. Since 2026-12-04
+    // (quick 261204-qmr, a user decision) batch files stay refused here, not run through cmd.exe and not rerouted to
+    // the PowerShell form; the refusal writes an explanation to the logs, and the result keeps Node's text, which
+    // `windows_quoting.rs` pins.
     if windows && !use_powershell && is_batch_file(&run.program) {
-        return run.classify_failure(BATCH_REFUSAL, false);
+        return run.refuse_batch_file();
     }
 
     // A game is the user's process: it never joins another run (single flight is the TS's until 88.3), is
