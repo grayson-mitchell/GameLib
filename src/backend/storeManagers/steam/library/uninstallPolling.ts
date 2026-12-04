@@ -36,10 +36,11 @@ export type UninstallPollDeps = SteamStoresDeps &
  * not-installed when none holds a copy (or re-resolves the install to a surviving copy and keeps the badge), sends the
  * `gameStatusUpdate` (`done` or `uninstalling`), clears a forced-Windows verdict on a confirmed-absent bottle or bridge
  * tick, and ignores a tick whose read learned nothing. What it announces (quick 261203-qap): a surviving copy on
- * another root gets the "copy survives" notice whether or not the library holds an entry, and a SizeOnDisk that is not
- * a number reads as 0 B; a confirmed full uninstall gets the "Game Uninstalled" toast only when the owner holds an
- * entry, and otherwise only the `done` status goes out. The sidecar only supplies the TS-only inputs (the bottle roots
- * and whether the bridge copy decides `is_installed`); the shim applies the reply to the mirror before this resolves.
+ * another root gets the "copy survives" notice whether or not the library holds an entry, and a SizeOnDisk that is
+ * empty or not a number leaves the entry with no install_size (quick 261204-qz4); a confirmed full uninstall gets the
+ * "Game Uninstalled" toast only when the owner holds an entry, and otherwise only the `done` status goes out. The
+ * sidecar only supplies the TS-only inputs (the bottle roots and whether the bridge copy decides `is_installed`); the
+ * shim applies the reply to the mirror before this resolves.
  * Install state is never optimistically flipped (D-02).
  * Exported for unit testing and for the callers that finish an uninstall through one last tick.
  */
