@@ -19,8 +19,9 @@
 //! each LF, and each line is answered by the same one-value rule. A line that is one object or array is
 //! redacted and printed with one LF (a CR before its LF goes, as JSON whitespace; a last line with no
 //! LF gains one); every other line comes back byte for byte with its own line end. The split is at LF
-//! only. A token object cut across two reads, and a multi-line value in a chunk that does not parse
-//! whole, have no line that parses and are written as they came (filed as todo
+//! only. A sanitized call holds a line cut by a read in a [`SanitizedStream`] (quick 261205-8rk), so a
+//! token object cut across reads is answered whole once its LF arrives. A multi-line value in a chunk
+//! that does not parse whole has no line that parses and is written as it came (filed as todo
 //! `2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines`).
 //!
 //! The parse and the stringify are written here rather than taken from `serde_json`, because the output
@@ -101,6 +102,59 @@ impl LogSanitizer {
         stringify(&value, &mut out);
         out.push('\n');
         Some(out)
+    }
+}
+
+/// The most text one pipe of a sanitized call holds between reads: 16 reads of 64 KiB. Past it, what is
+/// held is answered at once, which keeps the memory a pipe can take bounded.
+pub const MAX_HELD: usize = 1024 * 1024;
+
+/// One pipe of a sanitized call, read by read (quick 261205-8rk). A line cut by a read is held until its
+/// LF arrives, so a token object cut across two reads is answered whole by [`LogSanitizer::apply`].
+///
+/// Whole first, across reads: when what is held plus the new read is one JSON value, it is answered at
+/// once, as one read holding it would be. Otherwise everything through the last LF is answered and the
+/// text after it is held; a held text longer than [`MAX_HELD`] is answered at once instead. What is still
+/// held at the end of the stream is answered by [`SanitizedStream::finish`].
+pub struct SanitizedStream {
+    sanitizer: LogSanitizer,
+    held: String,
+}
+
+impl SanitizedStream {
+    pub fn new(sanitizer: LogSanitizer) -> SanitizedStream {
+        SanitizedStream {
+            sanitizer,
+            held: String::new(),
+        }
+    }
+
+    /// The text to write for one read: empty when the whole read is held.
+    pub fn feed(&mut self, chunk: &str) -> String {
+        self.held.push_str(chunk);
+        if parse(&self.held).is_some() {
+            let whole = std::mem::take(&mut self.held);
+            return self.sanitizer.apply(&whole);
+        }
+        // Just after an ASCII LF, at 0, or at the end: always a char boundary.
+        let mut cut = self.held.rfind('\n').map_or(0, |at| at + 1);
+        if self.held.len() - cut > MAX_HELD {
+            cut = self.held.len();
+        }
+        if cut == 0 {
+            return String::new();
+        }
+        let answered: String = self.held.drain(..cut).collect();
+        self.sanitizer.apply(&answered)
+    }
+
+    /// The text to write for what is still held at the end of the stream: empty when nothing is.
+    pub fn finish(&mut self) -> String {
+        if self.held.is_empty() {
+            return String::new();
+        }
+        let held = std::mem::take(&mut self.held);
+        self.sanitizer.apply(&held)
     }
 }
 
@@ -650,6 +704,106 @@ mod tests {
         ] {
             assert_eq!(sanitizer.apply(chunk), answer, "{chunk:?}");
         }
+    }
+
+    /// Feeds `reads` to a fresh stream, read by read, then finishes it.
+    fn stream_answers(sanitizer: LogSanitizer, reads: &[&str]) -> (Vec<String>, String) {
+        let mut stream = SanitizedStream::new(sanitizer);
+        let answers = reads.iter().map(|read| stream.feed(read)).collect();
+        (answers, stream.finish())
+    }
+
+    #[test]
+    fn a_line_cut_across_reads_is_held_until_its_lf_and_answered_whole() {
+        let gog = LogSanitizer::GogAuth;
+        let nile = LogSanitizer::NileAuth;
+        let table: [(LogSanitizer, &[&str], &[&str], &str); 6] = [
+            (
+                gog,
+                &["{\"access_token\":\"a1-syn", "th\",\"x\":1}\n"],
+                &["", "{\"access_token\":\"<redacted>\",\"x\":1}\n"],
+                "",
+            ),
+            (
+                gog,
+                &["Logging in...\n{\"refresh_token\":\"r1", "-synth\"}\nok\n"],
+                &[
+                    "Logging in...\n",
+                    "{\"refresh_token\":\"<redacted>\"}\nok\n",
+                ],
+                "",
+            ),
+            // Whole first, across reads: no LF ever arrives.
+            (
+                gog,
+                &["{\"session_id\":\"s1-sy", "nth\"}"],
+                &["", "{\"session_id\":\"<redacted>\"}\n"],
+                "",
+            ),
+            (
+                gog,
+                &["{\"user_id\":", "\"u1-sy", "nth\"}\n"],
+                &["", "", "{\"user_id\":\"<redacted>\"}\n"],
+                "",
+            ),
+            (
+                nile,
+                &["{\"url\":\"u1-syn", "th\"}\r\n"],
+                &["", "{\"url\":\"<redacted>\"}\n"],
+                "",
+            ),
+            // One whole read is answered at once, as `apply` answers it.
+            (
+                gog,
+                &["{\"access_token\":\"a2-synth\"}\n"],
+                &["{\"access_token\":\"<redacted>\"}\n"],
+                "",
+            ),
+        ];
+        for (sanitizer, reads, answers, finished) in table {
+            let (got, end) = stream_answers(sanitizer, reads);
+            assert_eq!(got, answers.to_vec(), "{reads:?}");
+            assert_eq!(end, finished, "{reads:?}");
+            for answer in got.iter().chain([&end]) {
+                assert!(
+                    !answer.contains("synth")
+                        && !answer.contains("-syn")
+                        && !answer.contains("-sy"),
+                    "{answer:?}"
+                );
+            }
+        }
+        // The stream's answer to one whole read is `apply`'s.
+        let read = "{\"access_token\":\"a2-synth\"}\n";
+        assert_eq!(SanitizedStream::new(gog).feed(read), gog.apply(read));
+    }
+
+    #[test]
+    fn what_is_still_held_is_answered_at_the_end_of_the_stream() {
+        let mut stream = SanitizedStream::new(LogSanitizer::GogAuth);
+        assert_eq!(
+            stream.feed("{\"access_token\":\"a3-synth\"}\nDone"),
+            "{\"access_token\":\"<redacted>\"}\n"
+        );
+        assert_eq!(stream.finish(), "Done");
+        assert_eq!(stream.finish(), "");
+
+        let mut stream = SanitizedStream::new(LogSanitizer::GogAuth);
+        assert_eq!(stream.feed("   "), "");
+        assert_eq!(stream.finish(), "   ");
+    }
+
+    #[test]
+    fn a_held_line_longer_than_the_bound_is_answered_at_once() {
+        let over = "x".repeat(MAX_HELD + 1);
+        let mut stream = SanitizedStream::new(LogSanitizer::GogAuth);
+        assert_eq!(stream.feed(&over), over);
+        assert_eq!(stream.finish(), "");
+
+        let at = "x".repeat(MAX_HELD);
+        let mut stream = SanitizedStream::new(LogSanitizer::GogAuth);
+        assert_eq!(stream.feed(&at), "");
+        assert_eq!(stream.finish(), at);
     }
 
     #[test]
