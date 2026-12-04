@@ -16,9 +16,8 @@
         "trigger": "startup"
       },
       "result": {
-        "returned": false,
-        "label": "startup",
-        "unlocked": false
+        "returned": null,
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],
@@ -34,9 +33,8 @@
         "trigger": "startup"
       },
       "result": {
-        "returned": false,
-        "label": "startup",
-        "unlocked": false
+        "returned": null,
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

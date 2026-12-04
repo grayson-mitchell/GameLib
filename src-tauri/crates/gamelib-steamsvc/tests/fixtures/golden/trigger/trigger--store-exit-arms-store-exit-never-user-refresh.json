@@ -18,8 +18,7 @@
       },
       "result": {
         "returned": null,
-        "label": "user-refresh",
-        "unlocked": true
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],
@@ -35,8 +34,7 @@
       },
       "result": {
         "returned": "store-exit",
-        "label": "user-refresh",
-        "unlocked": true
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],
@@ -54,8 +52,7 @@
       },
       "result": {
         "returned": null,
-        "label": "user-refresh",
-        "unlocked": true
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],
@@ -71,8 +68,7 @@
       },
       "result": {
         "returned": "user-refresh",
-        "label": "user-refresh",
-        "unlocked": true
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],

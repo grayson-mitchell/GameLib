@@ -16,9 +16,8 @@
         "trigger": "user-install"
       },
       "result": {
-        "returned": true,
-        "label": "user-install",
-        "unlocked": true
+        "returned": null,
+        "label": "user-install"
       },
       "rust": [],
       "keyring": [],
@@ -34,9 +33,8 @@
         "trigger": "user-install"
       },
       "result": {
-        "returned": false,
-        "label": "user-install",
-        "unlocked": true
+        "returned": null,
+        "label": "user-install"
       },
       "rust": [],
       "keyring": [],

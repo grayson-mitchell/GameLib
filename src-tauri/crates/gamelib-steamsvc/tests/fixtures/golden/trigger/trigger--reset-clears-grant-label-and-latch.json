@@ -18,8 +18,7 @@
       },
       "result": {
         "returned": null,
-        "label": "user-refresh",
-        "unlocked": true
+        "label": "user-refresh"
       },
       "rust": [],
       "keyring": [],
@@ -35,8 +34,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],
@@ -52,8 +50,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

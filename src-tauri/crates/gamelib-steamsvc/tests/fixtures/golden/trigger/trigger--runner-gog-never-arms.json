@@ -18,8 +18,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],
@@ -35,8 +34,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],
@@ -54,8 +52,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],
@@ -71,8 +68,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

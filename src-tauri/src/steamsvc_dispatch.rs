@@ -931,7 +931,8 @@ struct TriggerArgs {
 }
 
 /// The trigger a `steamsvc_note_auth_trigger` call names: one of the six deliberate or startup words, never
-/// `boot-probe` (T-90-41, T-49-16: only the probe op notes it, so a sidecar caller cannot unlock the gate with it).
+/// `boot-probe` (T-90-41, T-49-16: only the probe op notes it, so a sidecar caller cannot pass a keyring read
+/// off as the boot probe's).
 fn decode_trigger(args: &[Value]) -> Result<SteamAuthTrigger, String> {
     let bad = || "steamsvc_note_auth_trigger:bad-args".to_string();
     let first = args.first().ok_or_else(bad)?;
@@ -1831,9 +1832,9 @@ mod tests {
             rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "user-play" }))),
             Ok(json!({}))
         );
-        assert!(svc.trigger.is_unlocked());
+        assert_eq!(svc.trigger.current_label(), "user-play");
         svc.trigger.reset();
-        assert!(!svc.trigger.is_unlocked());
+        assert_eq!(svc.trigger.current_label(), "startup");
         // A Steam-inclusive dispatch from a deliberate origin arms the one-shot grant; a named non-Steam runner does not.
         assert_eq!(
             rpc_steamsvc_note_refresh_trigger(&one(

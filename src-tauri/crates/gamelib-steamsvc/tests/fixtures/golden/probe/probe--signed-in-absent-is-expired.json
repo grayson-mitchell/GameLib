@@ -23,8 +23,7 @@
       },
       "result": {
         "outcome": "expired",
-        "label": "boot-probe",
-        "unlocked": true
+        "label": "boot-probe"
       },
       "rust": [],
       "keyring": [

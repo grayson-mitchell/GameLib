@@ -16,9 +16,8 @@
         "trigger": "game-page"
       },
       "result": {
-        "returned": true,
-        "label": "game-page",
-        "unlocked": true
+        "returned": null,
+        "label": "game-page"
       },
       "rust": [],
       "keyring": [],
@@ -34,9 +33,8 @@
         "trigger": "game-page"
       },
       "result": {
-        "returned": false,
-        "label": "game-page",
-        "unlocked": true
+        "returned": null,
+        "label": "game-page"
       },
       "rust": [],
       "keyring": [],

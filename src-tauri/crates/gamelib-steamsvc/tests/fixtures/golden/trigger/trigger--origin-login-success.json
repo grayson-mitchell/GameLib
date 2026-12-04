@@ -18,8 +18,7 @@
       },
       "result": {
         "returned": null,
-        "label": "login",
-        "unlocked": true
+        "label": "login"
       },
       "rust": [],
       "keyring": [],
@@ -35,8 +34,7 @@
       },
       "result": {
         "returned": "login",
-        "label": "login",
-        "unlocked": true
+        "label": "login"
       },
       "rust": [],
       "keyring": [],

@@ -3,9 +3,14 @@
 //!
 //! A step's `input` is the operation the oracle ran (`noteSteamAuthTrigger`, `noteRefreshTrigger`, `consume`,
 //! `reset`), so this test drives the same operations and types none of what the TypeScript recorded. What it
-//! compares is the step's `result`: the value the call returned, the label and the latch after it. The origin
-//! of a `noteRefreshTrigger` step is whatever JSON the oracle sent (a number, an object, `null`): only a
-//! string is an origin, the rest reaches the crate as an absent one, which is how the shell hands it over.
+//! compares is the step's `result`: the value the call returned (null for every op but `consume`) and the label
+//! after it. The origin of a `noteRefreshTrigger` step is whatever JSON the oracle sent (a number, an object,
+//! `null`): only a string is an origin, the rest reaches the crate as an absent one, which is how the shell
+//! hands it over.
+//!
+//! Quick 261205-2aj deleted the keyring-unlock latch (it had no reader) and edited the recordings in place,
+//! because the TypeScript is gone (90-18): the `unlocked` member was removed, and the 20 `noteSteamAuthTrigger`
+//! steps' returned flag became null.
 
 mod common;
 
@@ -22,7 +27,8 @@ fn run_step(state: &AuthTriggerState, input: &Value) -> Result<Value, String> {
             let label = input["trigger"].as_str().unwrap_or_default();
             let trigger = SteamAuthTrigger::from_label(label)
                 .ok_or_else(|| format!("a trigger the oracle never recorded: {label}"))?;
-            json!(state.note(trigger))
+            state.note(trigger);
+            Value::Null
         }
         "noteRefreshTrigger" => {
             let runner = match &input["runner"] {
@@ -46,7 +52,6 @@ fn run_step(state: &AuthTriggerState, input: &Value) -> Result<Value, String> {
     Ok(json!({
         "returned": returned,
         "label": state.current_label(),
-        "unlocked": state.is_unlocked(),
     }))
 }
 

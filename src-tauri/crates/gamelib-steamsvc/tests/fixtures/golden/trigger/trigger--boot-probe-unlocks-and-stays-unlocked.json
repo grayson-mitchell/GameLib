@@ -16,9 +16,8 @@
         "trigger": "boot-probe"
       },
       "result": {
-        "returned": true,
-        "label": "boot-probe",
-        "unlocked": true
+        "returned": null,
+        "label": "boot-probe"
       },
       "rust": [],
       "keyring": [],
@@ -34,9 +33,8 @@
         "trigger": "startup"
       },
       "result": {
-        "returned": false,
-        "label": "startup",
-        "unlocked": true
+        "returned": null,
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],
@@ -52,8 +50,7 @@
       },
       "result": {
         "returned": null,
-        "label": "startup",
-        "unlocked": true
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

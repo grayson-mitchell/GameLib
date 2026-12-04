@@ -23,8 +23,7 @@
       },
       "result": {
         "outcome": "unknown",
-        "label": "startup",
-        "unlocked": false
+        "label": "startup"
       },
       "rust": [],
       "keyring": [],

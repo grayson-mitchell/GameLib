@@ -1,25 +1,27 @@
-//! The Steam auth trigger (Phase 90, STM-02): the keyring deferral gate, the trigger label every keyring read
-//! carries, and the one-shot refresh logon grant. A copy of `createSteamAuthTrigger`
-//! (`steam/authTrigger.ts`), replayed against `tests/fixtures/golden/trigger`.
+//! The Steam auth trigger (Phase 90, STM-02): the trigger label every keyring read carries, plus the one-shot
+//! refresh logon grant. A copy of `createSteamAuthTrigger` (`steam/authTrigger.ts`, deleted in 90-18), replayed
+//! against `tests/fixtures/golden/trigger`.
 //!
-//! Three pieces of state, behind one mutex:
+//! Two pieces of state, behind one mutex:
 //!
-//! - the sticky latch: once a deliberate trigger has been noted the gate is unlocked for the life of the
-//!   process (`reset` relocks it, on sign-out). The latch has NO production reader today (RESEARCH Headline 9,
-//!   D-18): Phase 54 stopped it deciding whether a refresh may log on, and `is_unlocked` is ported for parity
-//!   and filed as a todo;
 //! - the label: the most recent trigger noted, which a keyring read reports in its log line (a label only,
-//!   never a token);
+//!   never a token). Every note moves it, a `startup` note included, so it names the latest trigger, not the
+//!   first deliberate one. `reset` drops it;
 //! - the one-shot grant: what the next Refresh may do. Only an explicit Refresh or a sign-in dispatch arms it,
 //!   and the Refresh consumes it as its first statement, so a grant armed by the dispatch that triggered a
 //!   Refresh is consumed by THAT Refresh and by no other.
 //!
+//! The TypeScript also kept a sticky keyring-unlock latch (`isSteamAuthUnlocked`). Phase 54 stopped it deciding
+//! whether a Refresh may log on and nothing else read it, so quick 261205-2aj deleted it (todo
+//! `2026-12-02-steam-keyring-unlock-latch-has-no-reader`). The trigger, probe and sign-out goldens lost their
+//! `unlocked` member, and `note` lost the transition flag it returned.
+//!
 //! A renderer-supplied origin string decides whether a Refresh may log on, so the mapping is an explicit
 //! allowlist (a `match` on the seven origins): everything else, the empty string, `__proto__` and
-//! `constructor` included, is [`SteamAuthTrigger::Startup`], the locked, least-privileged outcome. The
+//! `constructor` included, is [`SteamAuthTrigger::Startup`], the least-privileged outcome: it arms no grant. The
 //! TypeScript needed an own-property guard because its table inherited from `Object.prototype`; here the guard
 //! is structural. `boot-probe` is backend-only and unreachable from any origin (T-49-16). A named non-Steam
-//! runner never arms or unlocks anything (T-d61-03).
+//! runner never moves the label or arms a grant (T-d61-03).
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -67,11 +69,6 @@ impl SteamAuthTrigger {
         ]
         .into_iter()
         .find(|trigger| trigger.as_str() == label)
-    }
-
-    /// Every trigger except `Startup` unlocks the gate.
-    fn is_deliberate(self) -> bool {
-        self != SteamAuthTrigger::Startup
     }
 }
 
@@ -135,7 +132,6 @@ pub fn map_refresh_origin_to_logon_grant(origin: Option<&str>) -> Option<Refresh
 #[derive(Default)]
 struct Inner {
     pending_grant: Option<RefreshLogonGrant>,
-    unlocked: bool,
     last: Option<SteamAuthTrigger>,
 }
 
@@ -155,26 +151,15 @@ impl AuthTriggerState {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// `noteSteamAuthTrigger`: records `trigger`. When it is deliberate and the gate was locked this is the
-    /// locked-to-unlocked transition: the gate is unlocked (sticky) and `true` is returned. A later deliberate
-    /// note, or any `Startup` note, returns `false`.
-    pub fn note(&self, trigger: SteamAuthTrigger) -> bool {
-        let mut st = self.state();
-        st.last = Some(trigger);
-        if !trigger.is_deliberate() || st.unlocked {
-            return false;
-        }
-        st.unlocked = true;
-        true
+    /// `noteSteamAuthTrigger`: records `trigger` as the label; every trigger moves it, `startup` included. It
+    /// returns nothing: the TypeScript returned the latch's locked-to-unlocked transition, and nothing read it
+    /// (see the module doc).
+    pub fn note(&self, trigger: SteamAuthTrigger) {
+        self.state().last = Some(trigger);
     }
 
-    /// `isSteamAuthUnlocked`. Sticky until [`AuthTriggerState::reset`]. No production reader (see the module
-    /// doc).
-    pub fn is_unlocked(&self) -> bool {
-        self.state().unlocked
-    }
-
-    /// `currentTriggerLabel`: the most recent trigger noted, `startup` while none has been. A log label only.
+    /// `currentTriggerLabel`: the most recent trigger noted, `startup` while none has been or since `reset`. It
+    /// is a log label only. It does not say which trigger was the first deliberate one, and nothing needs it to.
     pub fn current_label(&self) -> &'static str {
         self.state()
             .last
@@ -182,11 +167,10 @@ impl AuthTriggerState {
             .as_str()
     }
 
-    /// `resetSteamAuthTrigger`: relocks the gate and drops the label and any armed grant, so a signed-out
-    /// session leaves nothing behind for whichever account signs in next.
+    /// `resetSteamAuthTrigger`: drops the label and any armed grant, so a signed-out session leaves nothing
+    /// behind for whichever account signs in next.
     pub fn reset(&self) {
         let mut st = self.state();
-        st.unlocked = false;
         st.last = None;
         st.pending_grant = None;
     }
@@ -321,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn a_named_non_steam_runner_never_arms_or_unlocks() {
+    fn a_named_non_steam_runner_never_arms_or_labels() {
         let state = AuthTriggerState::new();
         for runner in [
             "gog",
@@ -334,7 +318,6 @@ mod tests {
         ] {
             state.note_refresh_trigger(Some(runner), Some("action-icons-refresh-button"));
         }
-        assert!(!state.is_unlocked());
         assert_eq!(state.consume_grant(), None);
         assert_eq!(state.current_label(), "startup");
     }
@@ -348,17 +331,15 @@ mod tests {
         state.note_refresh_trigger(None, Some("action-icons-refresh-button"));
         state.reset();
         assert_eq!(state.consume_grant(), None);
-        assert!(!state.is_unlocked());
         assert_eq!(state.current_label(), "startup");
     }
 
     #[test]
-    fn the_boot_probe_latch_is_sticky_and_grants_no_logon() {
+    fn the_label_follows_the_latest_note_and_the_boot_probe_grants_no_logon() {
         let state = AuthTriggerState::new();
-        assert!(state.note(SteamAuthTrigger::BootProbe));
-        assert!(!state.note(SteamAuthTrigger::BootProbe));
-        assert!(!state.note(SteamAuthTrigger::Startup));
-        assert!(state.is_unlocked(), "a later startup note does not relock");
+        state.note(SteamAuthTrigger::BootProbe);
+        assert_eq!(state.current_label(), "boot-probe");
+        state.note(SteamAuthTrigger::Startup);
         assert_eq!(state.current_label(), "startup");
         assert_eq!(state.consume_grant(), None);
     }
