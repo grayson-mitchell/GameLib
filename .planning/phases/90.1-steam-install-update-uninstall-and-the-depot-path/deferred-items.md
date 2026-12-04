@@ -98,3 +98,18 @@ Out-of-scope discoveries logged during execution (not fixed: they predate the pl
   gate does not scan. Renaming it to a neutral name is optional tidying.
 - **The two Humble gates** (`humbleFixtureRedaction`, `humblePortComplete`) were the only failures in this plan's run over
   `src/backend/__tests__`, `src/backend/sidecar` and `meta`, as in 90.1-22. `valveClient` was not in that run.
+
+## 90.1-28
+
+- **`steamsvc_dispatch::tests::logout_steam_starts_the_sign_out_and_clears_the_stored_account` can race.** It waits
+  (10 s bound) for `isLoggedIn` to clear, then asserts `userData` is clear too; the sign-out runs on the async runtime,
+  so under load the test can read between the two writes. Failed once in the full-gate `cargo test --bin
+  gamelib-shell` run while jest ran beside it; passed 3/3 alone and in a full re-run (1139 passed). Phase 90's test,
+  untouched by 90.1 (`git log 101a5446f..HEAD -- src-tauri/src/steamsvc_dispatch.rs` is empty). Fix: wait on both keys.
+- **`gamelib-depot`'s timing tests fail in a multi-crate `cargo test` build and pass in the crate's own build.**
+  `delta`, `delta_resume`, `fetch`, `job_install` and `job_modes` (8 cases) timed out or saw zero host attempts in the
+  rust-test.yml multi-crate run (the two `fetch` cases again in the 4-crate verify run); `cargo test -p gamelib-depot` of the same targets passed
+  68/68 in under 3 s each. The multi-crate build unifies reqwest's `default`/`system-proxy` features (pulled in
+  through `gamelib-steamcm`'s dependency graph; `cargo tree -i reqwest -e features -p gamelib-steamcm` shows them, and 90.1
+  changed no reqwest feature) into the depot test binaries: the 90.1-10 note above. 90-20 classified the
+  two `fetch` cases the same way. CI runs the same multi-crate step on three OS legs, so watch it there.
