@@ -232,8 +232,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallUpdatePromptPlan',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
-    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the steam/ line ceiling (90.1-25)",
-    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
+    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is bridge/bridgeLaunchUpdateGate.ts (moved from launchUpdateGate.ts by 90.2-16, ruling 8), the bridge launch branch's one-caller helper",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
     // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts
     // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
@@ -244,8 +244,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallUpdatePromptAnswer',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
-    why: "records the update prompt's answer (S18, user ruling 2); launchUpdateGate.ts (gameLaunch.ts's helper) is the one caller",
-    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
+    why: "records the update prompt's answer (S18, user ruling 2); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) is the one caller",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
     // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
     deletedBy: 96
@@ -420,8 +420,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseUpdatePromptPlan',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); launchUpdateGate.ts (gameLaunch.ts's helper) reads it",
-    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
+    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
     deletedBy: 96
   },
@@ -429,8 +429,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseUpdatePromptAnswer',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; launchUpdateGate.ts (gameLaunch.ts's helper) reads it",
-    usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
+    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
+    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
     // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
     deletedBy: 96
   },

@@ -1,8 +1,8 @@
 /**
  * The bridge pre-launch update gate (Phase 74 D-04..D-07), split along user ruling 2 (90.1-25). It replaces
- * `updateLaunchPrompt.ts`: the decision and the ack moved to Rust, and what stays here is the TS half, which
- * `gameLaunch.ts` (90.2) calls before a bridge launch. It is its own module because `gameLaunch.ts` sits at the steam/
- * line ceiling (`pnpm steam-line-ceiling`, 1,000 lines); it goes with its one caller in 90.2.
+ * `updateLaunchPrompt.ts`: the decision and the ack moved to Rust, and what stays here is the TS half, which the bridge
+ * launch branch calls before a bridge launch. 90.2-16 (ruling 8) moved it here from `steam/launchUpdateGate.ts`
+ * unchanged: only the bridge launch branch calls it, so it lives with the bridge until Phase 96 ports that branch.
  */
 // The warning count is a lint ceiling; this file's i18next.t calls follow launchDispatch.ts.
 /* eslint-disable import-x/no-named-as-default-member */
@@ -13,12 +13,12 @@ import { buildUpdateQueueElement } from 'backend/downloadmanager/updateElement'
 import {
   steaminstallUpdatePromptAnswer,
   steaminstallUpdatePromptPlan
-} from './session/installShims'
+} from '../session/installShims'
 import {
   parseUpdatePromptAnswer,
   parseUpdatePromptPlan
-} from './session/installReplies'
-import type SteamGame from './games'
+} from '../session/installReplies'
+import type SteamGame from '../games'
 
 /**
  * Phase 74 D-04..D-07, split along user ruling 2 (90.1-25): the pre-launch update check for bridge games. Rust decides

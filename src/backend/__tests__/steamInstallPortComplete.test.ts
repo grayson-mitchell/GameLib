@@ -167,7 +167,8 @@ const KEPT = [
   `${STEAM}/uninstallRouteShell.ts`,
   `${STEAM}/uninstallBridge.ts`,
   `${STEAM}/uninstallBottle.ts`,
-  `${STEAM}/launchUpdateGate.ts`,
+  // 90.2-16 (ruling 8): moved from launchUpdateGate.ts.
+  `${STEAM}/bridge/bridgeLaunchUpdateGate.ts`,
   // The scheduled stragglers 90.1-26 kept for later phases.
   `${STEAM}/safeSteamRemove.ts`,
   `${STEAM}/setupDownloads.ts`,

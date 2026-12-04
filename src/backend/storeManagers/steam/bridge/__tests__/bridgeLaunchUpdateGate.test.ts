@@ -1,5 +1,5 @@
 /**
- * The bridge pre-launch update gate (`launchUpdateGate.ts`, which `gameLaunch.ts` calls; Phase 74 D-04..D-07), split
+ * The bridge pre-launch update gate (`bridge/bridgeLaunchUpdateGate.ts`, which the bridge launch branch calls; Phase 74 D-04..D-07), split
  * along user ruling 2 (90.1-25): Rust decides (`steaminstall_update_prompt_plan`) from the queue facts this side holds,
  * and records the answer (`steaminstall_update_prompt_answer`); this side shows the notice or the three-button dialog
  * and adds the update to the download queue. Rust never calls the queue (D-04).
@@ -8,8 +8,8 @@
  * the bounded detection, the ack read, the copy) is pinned by its goldens (`gamelib-steaminstall`), not here.
  */
 import * as dialog from 'backend/dialog/dialog'
-import { gateBridgeLaunchOnUpdate } from '../launchUpdateGate'
-import type SteamGame from '../games'
+import { gateBridgeLaunchOnUpdate } from '../bridgeLaunchUpdateGate'
+import type SteamGame from '../../games'
 
 const APP = '1603180'
 
