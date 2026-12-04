@@ -254,6 +254,12 @@ impl LaunchFlights {
         }
     }
 
+    /// RED stub (90.2-06): mints an id but does not keep the guard. Replaced in the GREEN commit.
+    pub fn adopt_guard(&self, guard: FlightGuard) -> FlightId {
+        drop(guard);
+        FlightId::mint(self.minted.fetch_add(1, Ordering::SeqCst))
+    }
+
     /// The joiner half: waits on the join a [`LaunchFlights::begin_owned`] answer of `Join(id)` parked, so it waits
     /// on exactly the flight that `begin` joined (the funnel's or a leader outside Rust's), even when that leader
     /// settles before this call arrives. Answers the leader's value, [`ABANDONED`] when it ended without one, or
