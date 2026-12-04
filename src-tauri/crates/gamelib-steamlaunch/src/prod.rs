@@ -14,20 +14,22 @@
 //! | [`Flights`] | [`FunnelFlights`]: `gamelib_launch` `LaunchFlights` |
 //! | [`Recent`] | [`InfoRecent`]: `gamelib_info::recent::add` |
 //! | [`ProcSpawn`] | [`ProcSpawner`]: `gamelib_proc` (`SpecProcRunner`, `ProcGameSpawner`) |
-//! | [`StampedKill`] | [`ProcStampedKill`]: `gamelib_proc::probe` |
+//! | [`StampedKill`] | [`ProcStampedKill`]: `gamelib_proc::probe` and `signal_stamped_pid` (90.2-11) |
 //! | [`LaunchStore`] | [`HostLaunchStore`]: the shell's `gamelib_store` host |
 //! | [`Clock`] | [`SystemClock`] |
 //! | [`Files`] | [`StdFiles`] |
+//! | [`ProcFacts`] (`procscan`) | [`HostProcFacts`] |
+//! | [`SteamLibraries`] (`stop`) | [`SettingsSteamLibraries`] |
+//! | [`TrackedRuns`] (`stop`) | [`FunnelTrackedRuns`]: `gamelib_launch` `launch_tracked_kill` |
 //!
 //! [`Frontend`](crate::ports::Frontend), [`Opener`](crate::ports::Opener),
 //! [`Notifier`](crate::ports::Notifier), [`SteamWindow`](crate::ports::SteamWindow),
 //! [`NetworkState`](crate::ports::NetworkState) and [`EngineOps`](crate::ports::EngineOps) are the
 //! shell's (90.2-20), as are the [`LaunchPaths`](crate::ports::LaunchPaths).
 //!
-//! Two methods answer [`NOT_READY`] until a later 90.2 plan wires them to a function this wave adds:
-//! [`StampedKill::signal`] (90.2-11, over 90.2-06's `signal_stamped_pid`) and [`Flights::adopt_guard`]
-//! (90.2-17, over 90.2-06's `LaunchFlights::adopt_guard`). Each fails closed: no signal is sent and no
-//! lead is handed over. [`LaunchOwner::running_bridged_app_id`] reads 90.2-07's owner
+//! [`StampedKill::signal`] is 90.2-06's `signal_stamped_pid` (wired by 90.2-11). One method answers
+//! [`NOT_READY`] until a later 90.2 plan wires it: [`Flights::adopt_guard`] (90.2-17, over 90.2-06's
+//! `LaunchFlights::adopt_guard`). It fails closed: no lead is handed over. [`LaunchOwner::running_bridged_app_id`] reads 90.2-07's owner
 //! `running_bridged_app_id` and answers [`NOT_READY`] only before the owner is installed, so a caller
 //! that needs the running bridged app refuses then.
 //!
@@ -35,7 +37,7 @@
 //! process group or kill-on-close Job, registered in the `ChildSet`, ended by the app-wide shutdown
 //! token and by this spawner's own); the direct launch runs through `gamelib_launch`'s
 //! `ProcGameSpawner` (`gamelib_proc::spawn_game_tracked`, `SpawnClass::Game`). Nothing here builds a
-//! process by hand or signals one.
+//! process by hand; the one signal is `gamelib_proc::signal_stamped_pid`, to a single stamped pid.
 //!
 //! Secret hygiene (T-28-04): no argument or reply is logged or formatted into an error; failures carry
 //! fixed codes.
@@ -55,7 +57,9 @@ use gamelib_info::ctx::InfoCtx;
 use gamelib_info::recent::{self, AddArgs};
 use gamelib_launch::funnel::flights::{Enter, FlightGuard, FlightId, FlightJoin, LaunchFlights};
 use gamelib_launch::game::spawn::{GameSpawn as LaunchGameSpawn, GameSpawner, ProcGameSpawner};
-use gamelib_proc::{probe, SpecProcRunner};
+use gamelib_proc::{
+    probe, signal_stamped_pid, SpecProcRunner, StampedOutcome, StampedPid, StampedSignal,
+};
 use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_steamlib::owner::Owner;
 use gamelib_steamsvc::trigger::SteamAuthTrigger;
@@ -70,6 +74,8 @@ use crate::ports::{
     Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest, SpawnWait, StampedKill, StoreEnrich,
     NOT_READY, TIMEOUT,
 };
+use crate::procscan::ProcFacts;
+use crate::stop::{SteamLibraries, TrackedRuns};
 
 /// The `Err` a future-driving method answers when it is called inside a tokio runtime.
 pub const NESTED_RUNTIME: &str = "steamlaunch:nested-runtime";
@@ -458,17 +464,116 @@ impl ProcSpawn for ProcSpawner {
     }
 }
 
-/// [`StampedKill`] over `gamelib_proc::probe`. `signal` answers [`NOT_READY`] until 90.2-11 wires it
-/// to 90.2-06's `signal_stamped_pid`: nothing is signalled here.
+/// [`StampedKill`] over `gamelib_proc`: the stamp is `probe::start_time`, and `signal` is 90.2-06's
+/// `signal_stamped_pid` (90.2-11), which signals exactly one pid and only while it still carries the
+/// stamp it was found with. Never a group, never a tree.
+///
+/// [`Signal::Term`] is SIGTERM on unix. On Windows there is no catchable terminate for an arbitrary
+/// process: the polite request is the caller's own `taskkill /PID` helper spawn, so `Term` answers
+/// [`TERM_UNSUPPORTED`] there and signals nothing; [`Signal::Kill`] is `TerminateProcess`.
 pub struct ProcStampedKill;
+
+/// The `Err` [`ProcStampedKill::signal`] answers for [`Signal::Term`] on Windows.
+pub const TERM_UNSUPPORTED: &str = "steamlaunch:term-unsupported";
+/// The `Err` [`ProcStampedKill::signal`] answers for pid 0 or 1 (never signalled, never read).
+pub const PID_REFUSED: &str = "steamlaunch:pid-refused";
 
 impl StampedKill for ProcStampedKill {
     fn stamp_of(&self, pid: u32) -> Option<u64> {
         probe::start_time(pid)
     }
 
-    fn signal(&self, _pid: u32, _stamp: u64, _sig: Signal) -> Result<Signalled, String> {
-        Err(NOT_READY.to_string())
+    fn signal(&self, pid: u32, stamp: u64, sig: Signal) -> Result<Signalled, String> {
+        let signal = match sig {
+            #[cfg(unix)]
+            Signal::Term => StampedSignal::Term,
+            #[cfg(not(unix))]
+            Signal::Term => return Err(TERM_UNSUPPORTED.to_string()),
+            Signal::Kill => StampedSignal::Kill,
+        };
+        match signal_stamped_pid(StampedPid { pid, stamp }, signal) {
+            StampedOutcome::Terminated | StampedOutcome::Killed => Ok(Signalled::Sent),
+            StampedOutcome::NotOurs => Ok(Signalled::NotOurs),
+            StampedOutcome::Gone => Ok(Signalled::Gone),
+            StampedOutcome::Refused => Err(PID_REFUSED.to_string()),
+        }
+    }
+}
+
+/// [`ProcFacts`] over the OS: `/proc/<pid>/exe`, `canonicalize`, and the `%SystemRoot%` the shell read
+/// at boot (this crate reads no environment of its own).
+pub struct HostProcFacts {
+    system_root: Option<String>,
+}
+
+impl HostProcFacts {
+    /// `system_root` is `%SystemRoot%` as the shell read it (`None` off Windows or when unset).
+    pub fn new(system_root: Option<String>) -> HostProcFacts {
+        HostProcFacts { system_root }
+    }
+}
+
+impl ProcFacts for HostProcFacts {
+    fn read_exe(&self, pid: u32) -> Option<String> {
+        fs::read_link(format!("/proc/{pid}/exe"))
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+    }
+
+    fn realpath(&self, path: &str) -> String {
+        fs::canonicalize(path)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.to_string())
+    }
+
+    fn system_root(&self) -> Option<String> {
+        self.system_root.clone()
+    }
+}
+
+/// [`SteamLibraries`] over `gamelib_steaminstall::location::steam_libraries` and the shell's
+/// `defaultSteamPath` setting, read on every call so a changed Steam path is seen by the next stop.
+pub struct SettingsSteamLibraries {
+    default_steam_path: Box<dyn Fn() -> Option<String> + Send + Sync>,
+}
+
+impl SettingsSteamLibraries {
+    /// `default_steam_path` answers the `defaultSteamPath` setting, `None` when the settings cannot be
+    /// read (the libraries then cannot be read either).
+    pub fn new(
+        default_steam_path: Box<dyn Fn() -> Option<String> + Send + Sync>,
+    ) -> SettingsSteamLibraries {
+        SettingsSteamLibraries { default_steam_path }
+    }
+}
+
+/// The `Err` [`SettingsSteamLibraries`] answers when the settings cannot be read.
+pub const NO_STEAM_PATH: &str = "steamlaunch:no-steam-path";
+
+impl SteamLibraries for SettingsSteamLibraries {
+    fn steam_libraries(&self) -> Result<Vec<String>, String> {
+        let path = (self.default_steam_path)().ok_or_else(|| NO_STEAM_PATH.to_string())?;
+        Ok(gamelib_steaminstall::location::steam_libraries(&path))
+    }
+}
+
+/// [`TrackedRuns`] over the launch funnel's tracked-run table (`launch_tracked_kill`, the TS
+/// `killTracked`), on the funnel context the shell built. Bounded by the funnel's own kill grace.
+pub struct FunnelTrackedRuns {
+    funnel: Arc<gamelib_launch::ctx::LaunchCtx>,
+}
+
+impl FunnelTrackedRuns {
+    pub fn new(funnel: Arc<gamelib_launch::ctx::LaunchCtx>) -> FunnelTrackedRuns {
+        FunnelTrackedRuns { funnel }
+    }
+}
+
+impl TrackedRuns for FunnelTrackedRuns {
+    fn kill_tracked(&self, runner: &str, key: &str) -> Result<usize, String> {
+        let filter = serde_json::json!({ "runner": runner, "key": key });
+        let ended = gamelib_launch::dispatch_sync("launch_tracked_kill", &[filter], &self.funnel)?;
+        Ok(ended.as_u64().unwrap_or(0) as usize)
     }
 }
 

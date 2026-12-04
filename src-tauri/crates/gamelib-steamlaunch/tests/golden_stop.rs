@@ -1,0 +1,448 @@
+//! The `stop` golden family (90.2-03) replayed through `gamelib_steamlaunch::stop` (90.2-11).
+//!
+//! Every case's step runs through the scripted ports (`tests/common`): each `rust` entry is answered in
+//! order, each `spawns` entry is asserted (argv, class, bound) and answered, and each `kills` entry is
+//! asserted exactly (pid, signal, stamp) against [`StampedKill::signal`]. A call the recording does not
+//! hold fails. `emits` and `bus` are compared, and so are the step's `result` members: `outcome`, `log`,
+//! `terminals` (the hand-offs) and `probes`, and its `atMs`.
+//!
+//! The world around the ports is the oracle's (`steamLaunchStop.oracle.test.ts`, `runStop`), modelled the
+//! same way: `seed.bridge.world.procs` are synthetic pids, each with its start stamp and what SIGTERM,
+//! SIGKILL and the liveness probe do to it (`alive: false`, `onTerm`, `exitAfterMs`, `termError`,
+//! `killError`, `probeEperm`); a win32 `taskkill` that exits 0 delivers the close request. The world's
+//! clock starts each step at 0 and a sleep advances it, never waits.
+//!
+//! How the TS facts map onto the stamped Rust kill:
+//!
+//! - **Liveness.** The TS probes with signal 0; the Rust reads the stamp ([`StampedKill::stamp_of`]) and
+//!   compares it. A stamp read during the grace (after a SIGTERM or a close request, before the next
+//!   listing) is one probe: `None` once the pid is dead, the stamp while it lives or answers EPERM
+//!   (`probeEperm`, which the TS counts as alive).
+//! - **Stamping a scan.** A stamp read while a listing is being matched answers the pid's recorded stamp
+//!   whether or not it is still alive, so `alive: false` is "gone after the scan stamped it": the Rust's
+//!   SIGTERM is made (the recording holds it) and answered [`Signalled::Gone`], the ESRCH analog.
+//! - **EPERM.** `termError` / `killError` answer [`Signalled::NotOurs`], which is what
+//!   `gamelib_proc::signal_stamped_pid` answers when the OS refuses the signal.
+//! - **Log lines.** A `SIGTERM/SIGKILL pid N failed: <why>` line is compared up to `failed: `: the reason
+//!   is the TS error text there and the Rust's own here.
+//!
+//! The stop touches no file, so `<HOME>` in a recording is replaced by a fixed posix path before the
+//! replay rather than by a temporary profile: the posix rules stay posix on any host.
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, Scripted, BASE_MS};
+use gamelib_steamlaunch::ports::{
+    Clock, InstallOps, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest,
+    StampedKill,
+};
+use gamelib_steamlaunch::procscan::ProcFacts;
+use gamelib_steamlaunch::stop::{
+    self, LogLevel, SteamLibraries, StopHost, StopOutcome, TrackedRuns,
+};
+use serde_json::{json, Value};
+
+/// What `<HOME>` stands for in this replay.
+const ORACLE_HOME: &str = "/oracle-home";
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// One synthetic process (`Proc` in the oracle).
+#[derive(Clone, Default)]
+struct Proc {
+    stamp: u64,
+    alive: bool,
+    ignores_term: bool,
+    exit_after_ms: Option<u64>,
+    term_eperm: bool,
+    kill_eperm: bool,
+    probe_eperm: bool,
+}
+
+impl Proc {
+    fn from_seed(seed: &Value) -> Proc {
+        Proc {
+            stamp: seed["stamp"].as_u64().unwrap_or(0),
+            alive: seed["alive"] != Value::Bool(false),
+            ignores_term: seed["onTerm"] == "ignore",
+            exit_after_ms: seed["exitAfterMs"].as_u64(),
+            term_eperm: seed["termError"] == "EPERM",
+            kill_eperm: seed["killError"] == "EPERM",
+            probe_eperm: seed["probeEperm"] == Value::Bool(true),
+        }
+    }
+}
+
+/// The oracle's world for one case: its processes, the clock, the probes and the hand-offs.
+struct World {
+    scripted: Arc<Scripted>,
+    procs: Mutex<HashMap<u32, Proc>>,
+    dies_at: Mutex<HashMap<u32, u64>>,
+    libs: Result<Vec<String>, String>,
+    exes: HashMap<u32, String>,
+    cascade: Value,
+    terminals: Mutex<Vec<Value>>,
+    now_ms: Mutex<u64>,
+    probing: Mutex<bool>,
+    probes: Mutex<u64>,
+}
+
+impl World {
+    fn new(case: &GoldenCase, scripted: Arc<Scripted>) -> World {
+        let world = &case.seed.bridge["world"];
+        let procs = world["procs"]
+            .as_object()
+            .map(|procs| {
+                procs
+                    .iter()
+                    .filter_map(|(pid, p)| Some((pid.parse().ok()?, Proc::from_seed(p))))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let libs = match &world["libs"] {
+            Value::Array(libs) => Ok(libs
+                .iter()
+                .filter_map(|l| l.as_str().map(str::to_string))
+                .collect::<Vec<_>>()),
+            _ => Err("oracle: libraries unreadable".to_string()),
+        };
+        // `<FOLDER>` is the first library's install folder, joined as the TS joined it.
+        let folder = match (&libs, world["installdir"].as_str()) {
+            (Ok(libs), Some(dir)) if !libs.is_empty() => {
+                format!("{}/steamapps/common/{dir}", libs[0])
+            }
+            _ => String::new(),
+        };
+        let exes = world["exes"]
+            .as_object()
+            .map(|exes| {
+                exes.iter()
+                    .filter_map(|(pid, exe)| {
+                        Some((
+                            pid.parse().ok()?,
+                            exe.as_str()?.replace("<FOLDER>", &folder),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        World {
+            scripted,
+            procs: Mutex::new(procs),
+            dies_at: Mutex::new(HashMap::new()),
+            libs,
+            exes,
+            cascade: case.seed.bridge["cascade"].clone(),
+            terminals: Mutex::new(Vec::new()),
+            now_ms: Mutex::new(BASE_MS),
+            probing: Mutex::new(false),
+            probes: Mutex::new(0),
+        }
+    }
+
+    fn now(&self) -> u64 {
+        *locked(&self.now_ms)
+    }
+
+    /// `dead(pid)`: no such process, not alive, or past the time its late exit was due.
+    fn dead(&self, pid: u32) -> bool {
+        let alive = locked(&self.procs).get(&pid).is_some_and(|p| p.alive);
+        let due = locked(&self.dies_at)
+            .get(&pid)
+            .is_some_and(|at| self.now() >= *at);
+        !alive || due
+    }
+
+    /// `obey`: a delivered SIGTERM or close request.
+    fn obey(&self, pid: u32) {
+        let now = self.now();
+        let mut procs = locked(&self.procs);
+        let Some(proc) = procs.get_mut(&pid) else {
+            return;
+        };
+        if proc.ignores_term {
+            return;
+        }
+        match proc.exit_after_ms {
+            None => proc.alive = false,
+            Some(after) => {
+                locked(&self.dies_at).insert(pid, now + after);
+            }
+        }
+    }
+
+    fn terminal(&self, name: &str, args: Value) {
+        locked(&self.terminals).push(json!({ "name": name, "args": args }));
+    }
+}
+
+/// The world as the ctx's process ports, the install crate's cancel, its clock and the stop's own ports.
+struct WorldPorts(Arc<World>);
+
+impl ProcSpawn for WorldPorts {
+    fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
+        let program = req.argv.first().cloned().unwrap_or_default();
+        let pid = req.argv.get(2).and_then(|p| p.parse::<u32>().ok());
+        let out = self.0.scripted.spawn(req);
+        if program.ends_with("taskkill.exe") {
+            if let Some(pid) = pid {
+                if out.code == Some(0) && !out.timed_out && !self.0.dead(pid) {
+                    self.0.obey(pid);
+                }
+            }
+            *locked(&self.0.probing) = true;
+        } else {
+            // A listing (`ps`, `lsof`, the CIM scan): stamps read now are a scan's, not probes.
+            *locked(&self.0.probing) = false;
+        }
+        out
+    }
+
+    fn spawn_game(
+        &self,
+        game: gamelib_steamlaunch::ports::GameSpawn,
+        on_exit: gamelib_steamlaunch::ports::OnGameExit,
+    ) -> Result<gamelib_steamlaunch::ports::GameStarted, String> {
+        self.0.scripted.spawn_game(game, on_exit)
+    }
+}
+
+impl StampedKill for WorldPorts {
+    fn stamp_of(&self, pid: u32) -> Option<u64> {
+        let proc = locked(&self.0.procs).get(&pid).cloned()?;
+        if !*locked(&self.0.probing) {
+            return Some(proc.stamp);
+        }
+        *locked(&self.0.probes) += 1;
+        (proc.probe_eperm || !self.0.dead(pid)).then_some(proc.stamp)
+    }
+
+    fn signal(&self, pid: u32, stamp: u64, sig: Signal) -> Result<Signalled, String> {
+        // The recording asserts the pid, the signal and the stamp; the world then decides.
+        self.0.scripted.signal(pid, stamp, sig)?;
+        if sig == Signal::Term {
+            *locked(&self.0.probing) = true;
+        }
+        let Some(proc) = locked(&self.0.procs).get(&pid).cloned() else {
+            return Ok(Signalled::Gone);
+        };
+        if (sig == Signal::Term && proc.term_eperm) || (sig == Signal::Kill && proc.kill_eperm) {
+            return Ok(Signalled::NotOurs);
+        }
+        if self.0.dead(pid) {
+            return Ok(Signalled::Gone);
+        }
+        match sig {
+            Signal::Kill => {
+                if let Some(p) = locked(&self.0.procs).get_mut(&pid) {
+                    p.alive = false;
+                }
+            }
+            Signal::Term => self.0.obey(pid),
+        }
+        Ok(Signalled::Sent)
+    }
+}
+
+impl InstallOps for WorldPorts {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        InstallOps::op(self.0.scripted.as_ref(), op, args)
+    }
+}
+
+impl Clock for WorldPorts {
+    fn now_ms(&self) -> u64 {
+        self.0.now()
+    }
+
+    fn sleep(&self, duration: Duration) -> bool {
+        *locked(&self.0.now_ms) += duration.as_millis() as u64;
+        true
+    }
+}
+
+impl SteamLibraries for WorldPorts {
+    fn steam_libraries(&self) -> Result<Vec<String>, String> {
+        self.0.libs.clone()
+    }
+}
+
+impl ProcFacts for WorldPorts {
+    fn read_exe(&self, pid: u32) -> Option<String> {
+        self.0.exes.get(&pid).cloned()
+    }
+
+    fn realpath(&self, path: &str) -> String {
+        path.to_string()
+    }
+
+    fn system_root(&self) -> Option<String> {
+        None
+    }
+}
+
+impl TrackedRuns for WorldPorts {
+    fn kill_tracked(&self, runner: &str, key: &str) -> Result<usize, String> {
+        self.0
+            .terminal("kill-tracked", json!({ "runner": runner, "key": key }));
+        Ok(self.0.cascade["tracked"].as_u64().unwrap_or(0) as usize)
+    }
+}
+
+/// The case with `<HOME>` spelled [`ORACLE_HOME`], read again from its file.
+fn at_oracle_home(case: &GoldenCase) -> GoldenCase {
+    let path = golden_root()
+        .join("stop")
+        .join(format!("{}.json", case.case));
+    let text = std::fs::read_to_string(&path).expect("read the case again");
+    serde_json::from_str(&text.replace(common::HOME_TOKEN, ORACLE_HOME))
+        .expect("the case still parses")
+}
+
+/// A recorded log line and the Rust's, compared up to a signal failure's reason.
+fn log_key(level: &str, line: &str) -> (String, String) {
+    let line = match line.find(" failed: ") {
+        Some(i) if line.starts_with("SIGTERM pid ") || line.starts_with("SIGKILL pid ") => {
+            &line[..i + " failed: ".len()]
+        }
+        _ => line,
+    };
+    (level.to_string(), line.to_string())
+}
+
+/// What the stop did, as the recording's `result` members.
+struct Observed {
+    outcome: Value,
+    log: Vec<(String, String)>,
+}
+
+/// The TS `SteamGame.stop()` cascade around `stopSteamLaunchedGame` for a case with no cascade seed:
+/// the delegated-install cancel, the `steam-direct` tracked kill, the stop and its `done` frame.
+fn drive(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> Observed {
+    let delegated = ctx.poll.op(
+        "steampoll_install_cancel_delegated",
+        json!({ "appId": app_id }),
+    );
+    assert_eq!(delegated, Ok(Value::Bool(false)), "no delegated install");
+    let tracked = host
+        .tracked
+        .kill_tracked(stop::STEAM_DIRECT_TRACK_RUNNER, app_id);
+    assert_eq!(tracked, Ok(0), "no tracked steam-direct run");
+    let run = stop::stop_steam_launched(ctx, host, app_id);
+    if matches!(run.outcome, StopOutcome::Stopped { .. }) {
+        stop::send_done(ctx, app_id);
+    }
+    Observed {
+        outcome: run.outcome.to_json(),
+        log: run
+            .log
+            .iter()
+            .map(|(level, line)| {
+                let level = match level {
+                    LogLevel::Info => "info",
+                    LogLevel::Warn => "warn",
+                };
+                log_key(level, line)
+            })
+            .collect(),
+    }
+}
+
+fn replay(original: &GoldenCase) -> Vec<String> {
+    let case = at_oracle_home(original);
+    let home = FakeHome::new();
+    let scripted = Scripted::new(&case, &home);
+    let world = Arc::new(World::new(&case, scripted.clone()));
+    let ports = Arc::new(WorldPorts(world.clone()));
+    let mut ctx = build_ctx(&case, &scripted, &home);
+    ctx.spawner = ports.clone();
+    ctx.kill = ports.clone();
+    ctx.install = ports.clone();
+    ctx.clock = ports.clone();
+    let host = StopHost {
+        libraries: ports.clone(),
+        procs: ports.clone(),
+        tracked: ports.clone(),
+    };
+
+    let mut problems = Vec::new();
+    for (i, step) in case.steps.iter().enumerate() {
+        let at = format!("{} step {i} ({})", case.case, step.op);
+        scripted.begin(step);
+        *locked(&world.now_ms) = BASE_MS;
+        let app_id = step.input["appId"].as_str().unwrap_or_default();
+        let got = drive(&ctx, &host, app_id);
+
+        let want_outcome = &step.result["outcome"];
+        if &got.outcome != want_outcome {
+            problems.push(format!(
+                "{at}: outcome recorded {want_outcome}, the Rust answered {}",
+                got.outcome
+            ));
+        }
+        let want_log: Vec<(String, String)> = step.result["log"]
+            .as_array()
+            .map(|lines| {
+                lines
+                    .iter()
+                    .map(|l| log_key(l[0].as_str().unwrap_or(""), l[1].as_str().unwrap_or("")))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if got.log != want_log {
+            problems.push(format!(
+                "{at}: log recorded {want_log:?}, the Rust logged {:?}",
+                got.log
+            ));
+        }
+        let terminals = Value::Array(locked(&world.terminals).drain(..).collect());
+        if terminals != step.result["terminals"] {
+            problems.push(format!(
+                "{at}: terminals recorded {}, the Rust made {terminals}",
+                step.result["terminals"]
+            ));
+        }
+        let probes = *locked(&world.probes);
+        if Some(probes) != step.result["probes"].as_u64() {
+            problems.push(format!(
+                "{at}: probes recorded {}, the Rust probed {probes}",
+                step.result["probes"]
+            ));
+        }
+        let at_ms = world.now() - BASE_MS;
+        if at_ms != step.at_ms {
+            problems.push(format!(
+                "{at}: settled at {} ms in the recording, at {at_ms} ms in the Rust",
+                step.at_ms
+            ));
+        }
+        if let Err(lines) = scripted.finish() {
+            problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
+        }
+    }
+    problems
+}
+
+fn one(case_id: &str) {
+    let (cases, _) = load_family_in(&golden_root(), "stop");
+    let case = cases
+        .iter()
+        .find(|c| c.case == case_id)
+        .unwrap_or_else(|| panic!("no stop case {case_id}"));
+    let problems = replay(case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The tracer: two pids under the install folder obey SIGTERM 500 ms later; Steam is listed and never
+/// touched.
+#[test]
+#[allow(non_snake_case)]
+fn stop__posix_term_then_exit() {
+    one("stop--posix-term-then-exit");
+}

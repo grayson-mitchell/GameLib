@@ -1,2 +1,350 @@
-//! Stop: the per-pid stamped signal, the grace window and the delegated install cancel (filled by
-//! 90.2-11).
+//! Stop for Steam-launched games (90.2-11): the port of `stopSteamLaunchedGame.ts` and of the non-bridge
+//! half of `SteamGame.stop()`.
+//!
+//! [`stop_steam_launched`] finds the game's pids by executable path under its install folder
+//! ([`procscan::pids_running_from_folder`]), asks each to close, waits a bounded grace on the ctx's
+//! [`Clock`](crate::ports::Clock), then force-ends only the survivors a fresh scan still finds with the
+//! stamp they were first found with. posix: SIGTERM, then SIGKILL. win32: `taskkill /PID <pid>` (no `/F`,
+//! no `/T`) through a `Helper` spawn, then `TerminateProcess`. Every signal goes through
+//! [`StampedKill::signal`](crate::ports::StampedKill::signal), one pid against its start stamp: Steam is
+//! never signalled (its helpers are excluded by the scan), no process group is ever signalled, and a pid
+//! whose stamp moved is left alone (Pitfall 2, T-90.2-20). Steam notices the exit itself and runs cloud
+//! sync and playtime.
+//!
+//! The 90.2-06 caller contract for Windows (the polite close before `TerminateProcess`) holds here per pid:
+//! the `taskkill` request is sent first, the grace runs on the ctx's clock, and only then does a rescanned
+//! survivor get [`Signal::Kill`].
+//!
+//! [`stop_native`] is the non-bridge cascade of `SteamGame.stop()` in the TS order, split where the TS
+//! puts the bridge half (96): [`StopPhase::BeforeBridge`] (a native install in flight, a delegated install,
+//! a tracked `steam-direct` run) and [`StopPhase::AfterBridge`] (the launch watch, the stop above, the
+//! `done` frame). The router calls the bridge half between the two (90.2-24).
+//!
+//! What the stop reads that `ports.rs` has no port for is a narrow trait here ([`SteamLibraries`],
+//! [`TrackedRuns`]) or in `procscan` ([`ProcFacts`]), bundled in a [`StopHost`] the shell builds once
+//! (90.2-20), as `enrich`'s `Enricher` is.
+//!
+//! Recorded TS behaviours kept for 90.2-27 (D-18): a grace that runs out with an empty rescan still
+//! reports `stopped`; the folder is joined with `/` whatever the platform (`C:\Steam/steamapps/...`, the
+//! TS `path.join` on a posix host), which every Windows path API and the separator-agnostic scan accept.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use crate::ports::{LaunchCtx, Signal, Signalled, SpawnRequest};
+use crate::procscan::{self, ProcFacts, StampedPid};
+
+/// The grace between the close request and the force step (`graceMs`).
+pub const GRACE: Duration = Duration::from_millis(5_000);
+/// How often the grace looks at the termed pids (`pollMs`).
+pub const POLL: Duration = Duration::from_millis(250);
+/// The `taskkill /PID` bound.
+pub const TASKKILL_TIMEOUT: Duration = Duration::from_millis(5_000);
+/// The tracked-run name of a Mac-native game launched without Steam (`STEAM_DIRECT_TRACK_RUNNER`).
+pub const STEAM_DIRECT_TRACK_RUNNER: &str = "steam-direct";
+/// The status frame both the frontend and the app-runtime bus get (D-15).
+pub const GAME_STATUS_UPDATE: &str = "gameStatusUpdate";
+
+/// The Steam library roots (`getSteamLibraries`). An `Err` is "the libraries cannot be read", which
+/// the stop answers as no folder.
+pub trait SteamLibraries: Send + Sync + 'static {
+    fn steam_libraries(&self) -> Result<Vec<String>, String>;
+}
+
+/// The launch funnel's tracked-run table (`runner.killTracked`): ends the runs of `runner` keyed `key`
+/// and answers how many it ended. Never a raw kill.
+pub trait TrackedRuns: Send + Sync + 'static {
+    fn kill_tracked(&self, runner: &str, key: &str) -> Result<usize, String>;
+}
+
+/// What a stop reads beyond the [`LaunchCtx`]. Build one per boot; the watch registry is shared with the
+/// launch watch (90.2-10).
+#[derive(Clone)]
+pub struct StopHost {
+    pub libraries: Arc<dyn SteamLibraries>,
+    pub procs: Arc<dyn ProcFacts>,
+    pub tracked: Arc<dyn TrackedRuns>,
+}
+
+/// How [`stop_steam_launched`] ended (`StopSteamLaunchedOutcome`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StopOutcome {
+    /// No install folder: no library holds the app, or its libraries cannot be read.
+    NoFolder,
+    /// Nothing under the folder took the close request.
+    NoProcess { folder: String },
+    /// The termed pids, and those force-ended after the grace.
+    Stopped {
+        folder: String,
+        termed: Vec<u32>,
+        killed: Vec<u32>,
+    },
+    /// The process listing failed (or the folder could not be matched safely).
+    Failed { error: String },
+}
+
+impl StopOutcome {
+    /// The TS outcome object (`{ kind, ... }`).
+    pub fn to_json(&self) -> Value {
+        match self {
+            StopOutcome::NoFolder => json!({ "kind": "no-folder" }),
+            StopOutcome::NoProcess { folder } => json!({ "kind": "no-process", "folder": folder }),
+            StopOutcome::Stopped {
+                folder,
+                termed,
+                killed,
+            } => json!({ "kind": "stopped", "folder": folder, "termed": termed, "killed": killed }),
+            StopOutcome::Failed { error } => json!({ "kind": "failed", "error": error }),
+        }
+    }
+}
+
+/// The level of one [`StopRun`] log line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogLevel {
+    Info,
+    Warn,
+}
+
+/// One stop: its outcome and what it logged (each line also goes to the `log` facade, prefixed
+/// `SteamGame.stop: `).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StopRun {
+    pub outcome: StopOutcome,
+    pub log: Vec<(LogLevel, String)>,
+}
+
+struct Logger(Vec<(LogLevel, String)>);
+
+impl Logger {
+    fn info(&mut self, line: String) {
+        log::info!("SteamGame.stop: {line}");
+        self.0.push((LogLevel::Info, line));
+    }
+
+    fn warn(&mut self, line: String) {
+        log::warn!("SteamGame.stop: {line}");
+        self.0.push((LogLevel::Warn, line));
+    }
+}
+
+/// `path.join` as the TS ran it: `/` between the parts.
+fn join(base: &str, parts: &[&str]) -> String {
+    let mut out = base.trim_end_matches('/').to_string();
+    for part in parts {
+        out.push('/');
+        out.push_str(part);
+    }
+    out
+}
+
+/// JavaScript's `String.prototype.trim` emptiness.
+fn blank(text: &str) -> bool {
+    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .is_empty()
+}
+
+/// `resolveSteamLaunchedInstallFolder`: the first library whose ACF names a safe installdir for the app.
+fn resolve_install_folder(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> Option<String> {
+    if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let libraries = host.libraries.steam_libraries().ok()?;
+    for library in libraries {
+        let steamapps = join(&library, &["steamapps"]);
+        let reply = ctx
+            .install
+            .read_acf_installdir(json!({ "steamappsDir": steamapps, "appId": app_id }));
+        let Some(raw) = reply.ok().and_then(|r| r.as_str().map(str::to_string)) else {
+            continue;
+        };
+        if blank(&raw) {
+            continue;
+        }
+        let Ok(installdir) = gamelib_steaminstall::location::sanitize_installdir(
+            Some(&raw),
+            app_id,
+            std::path::Path::new(&steamapps),
+        ) else {
+            continue;
+        };
+        return Some(join(&steamapps, &["common", &installdir]));
+    }
+    None
+}
+
+/// The win32 close request's answer.
+enum Close {
+    Sent,
+    Gone,
+    Unconfirmed,
+}
+
+/// `requestWindowsClose`: `taskkill /PID <pid>` without `/F` or `/T` (the WM_CLOSE analog of SIGTERM).
+/// Exit 128 is "no such pid"; anything else that is not a clean 0 (a windowless console's exit 1, access
+/// denied, a timeout, a spawn failure) is unconfirmed and still reaches the force step.
+fn request_windows_close(ctx: &LaunchCtx, host: &StopHost, pid: u32) -> Close {
+    let root = host.procs.system_root();
+    let argv = vec![
+        procscan::windows_system32_path(root.as_deref(), &["taskkill.exe"]),
+        "/PID".to_string(),
+        pid.to_string(),
+    ];
+    let out = ctx.spawner.spawn(SpawnRequest::helper_output(
+        "steamlaunch-taskkill",
+        argv,
+        TASKKILL_TIMEOUT,
+    ));
+    match (out.timed_out, out.code) {
+        (false, Some(0)) => Close::Sent,
+        (false, Some(128)) => Close::Gone,
+        _ => Close::Unconfirmed,
+    }
+}
+
+/// Why a stamped signal did not land, for the log line.
+fn signal_failure(result: &Result<Signalled, String>) -> Option<String> {
+    match result {
+        Ok(Signalled::Sent) | Ok(Signalled::Gone) => None,
+        Ok(Signalled::NotOurs) => Some("not ours (refused, or a reused pid)".to_string()),
+        Err(e) => Some(e.clone()),
+    }
+}
+
+/// `true` while `target` is alive with the stamp it was found with (the TS signal-0 probe).
+fn alive(ctx: &LaunchCtx, target: &StampedPid) -> bool {
+    ctx.kill.stamp_of(target.pid) == Some(target.stamp)
+}
+
+/// `stopSteamLaunchedGame`: stops the app's processes under its install folder (see the module doc).
+/// Holds a shutdown registrant for its whole run; a shutdown during the grace ends the wait and skips the
+/// force step (the game is the user's and may outlive GameLib).
+pub fn stop_steam_launched(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> StopRun {
+    let _registrant = ctx.register("steamlaunch-stop");
+    let mut log = Logger(Vec::new());
+    let outcome = stop_inner(ctx, host, app_id, &mut log);
+    StopRun {
+        outcome,
+        log: log.0,
+    }
+}
+
+fn stop_inner(ctx: &LaunchCtx, host: &StopHost, app_id: &str, log: &mut Logger) -> StopOutcome {
+    let Some(folder) = resolve_install_folder(ctx, host, app_id) else {
+        return StopOutcome::NoFolder;
+    };
+    let scan = || procscan::pids_running_from_folder(ctx, host.procs.as_ref(), &folder);
+    let pids = match scan() {
+        Ok(pids) => pids,
+        Err(error) => return StopOutcome::Failed { error },
+    };
+    if pids.is_empty() {
+        return StopOutcome::NoProcess { folder };
+    }
+
+    let win = ctx.platform == "win32";
+    let mut termed: Vec<StampedPid> = Vec::new();
+    for target in pids {
+        if win {
+            match request_windows_close(ctx, host, target.pid) {
+                Close::Gone => continue,
+                Close::Sent => {}
+                Close::Unconfirmed => log.info(format!(
+                    "close request for pid {} unconfirmed: force-ended if it outlives the grace",
+                    target.pid
+                )),
+            }
+            termed.push(target);
+            continue;
+        }
+        let result = ctx.kill.signal(target.pid, target.stamp, Signal::Term);
+        if result == Ok(Signalled::Sent) {
+            termed.push(target);
+        } else if let Some(why) = signal_failure(&result) {
+            log.warn(format!("SIGTERM pid {} failed: {why}", target.pid));
+        }
+    }
+    if termed.is_empty() {
+        return StopOutcome::NoProcess { folder };
+    }
+    let termed_pids: Vec<u32> = termed.iter().map(|t| t.pid).collect();
+    let listed = list(&termed_pids);
+    log.info(if win {
+        format!(
+            "stopping Steam-launched appId {app_id}: asked pids [{listed}] to close under {folder}"
+        )
+    } else {
+        format!("stopping Steam-launched appId {app_id}: SIGTERM pids [{listed}] under {folder}")
+    });
+
+    let any_alive = || termed.iter().any(|t| alive(ctx, t));
+    let start = ctx.clock.now_ms();
+    let grace = GRACE.as_millis() as u64;
+    let mut survived = any_alive();
+    while survived && ctx.clock.now_ms().saturating_sub(start) < grace {
+        if !ctx.clock.sleep(POLL) {
+            // Exit has begun: stop waiting and leave the game be.
+            return StopOutcome::Stopped {
+                folder,
+                termed: termed_pids,
+                killed: Vec::new(),
+            };
+        }
+        survived = any_alive();
+    }
+    if !survived {
+        return StopOutcome::Stopped {
+            folder,
+            termed: termed_pids,
+            killed: Vec::new(),
+        };
+    }
+
+    let rescan = match scan() {
+        Ok(pids) => pids,
+        Err(error) => return StopOutcome::Failed { error },
+    };
+    let mut killed = Vec::new();
+    for target in &termed {
+        if !rescan.contains(target) {
+            continue;
+        }
+        let result = ctx.kill.signal(target.pid, target.stamp, Signal::Kill);
+        if result == Ok(Signalled::Sent) {
+            killed.push(target.pid);
+        } else if let Some(why) = signal_failure(&result) {
+            log.warn(format!("SIGKILL pid {} failed: {why}", target.pid));
+        }
+    }
+    if !killed.is_empty() {
+        let listed = list(&killed);
+        log.info(if win {
+            format!("Steam-launched appId {app_id} ignored the close request: force-ended pids [{listed}]")
+        } else {
+            format!("Steam-launched appId {app_id} ignored SIGTERM: SIGKILL pids [{listed}]")
+        });
+    }
+    StopOutcome::Stopped {
+        folder,
+        termed: termed_pids,
+        killed,
+    }
+}
+
+fn list(pids: &[u32]) -> String {
+    pids.iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// `sendGameStatusUpdate(..., status: 'done')` for a Steam app: the frame to the frontend and the event
+/// to the app-runtime bus (D-15 name and payload).
+pub fn send_done(ctx: &LaunchCtx, app_id: &str) {
+    let payload = json!({ "appName": app_id, "runner": "steam", "status": "done" });
+    ctx.frontend
+        .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));
+    ctx.frontend.bus(GAME_STATUS_UPDATE, payload);
+}
