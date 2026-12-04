@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-02-PLAN.md
-last_updated: "2026-12-04T09:48:45.328Z"
+stopped_at: Completed 90.2-03-PLAN.md
+last_updated: "2026-12-04T10:02:11.626Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 2fd9a754bba9336eedab8af3584c6ea116a4e531
+state_head: e7ff060f9c9fcda5099e4a7b16f15866ef37dfb5
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 3 of 29
+Plan: 4 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -668,6 +668,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P27 | 11min | 3 tasks | 13 files |
 | Phase 90.2 P01 | 13min | 3 tasks | 111 files |
 | Phase 90.2 P02 | 7min | 2 tasks | 57 files |
+| Phase 90.2 P03 | 10min | 2 tasks | 82 files |
 
 ## Accumulated Context
 
@@ -1588,6 +1589,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-01: the route floor is the recorded count, 105; 11 D-18 quirks listed in 90.2-01-SUMMARY for 90.2-27
 - [Phase 90.2]: 90.2-02: the launch family drives dispatchSteamLaunch whole; adoption gate, watch, direct launch and bridge terminals are named hand-offs; the single flight is recorded as launch_flight_* Rust calls
 - [Phase 90.2]: 90.2-02: the launch_watch family runs over the production steamLaunchWatchDeps with only host facts (platform, pidAlive, readExe, realpath, selfPids, getSteamLibraries) replaced; floors launch 30, launch_watch 23
+- [Phase 90.2]: 90.2-03: the stop family drives SteamGame.stop() whole over the production stop wire with only host facts replaced; the bridge half (96) is recorded only as stubbed hand-offs; the stop floor is 35
+- [Phase 90.2]: 90.2-03: the direct_launch family pins only the Mac-native arm through getSteamDirectLaunchVerdict / launchWithoutSteam; a kind-bridge input is a stubbed bridge-verdict hand-off (ruling 6); process.platform, process.arch and the walk's readdir order are the case's; the floor is 43
 
 ### Pending Todos
 
@@ -1949,8 +1952,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T09:48:36.688Z
-Stopped at: Completed 90.2-02-PLAN.md
+Last session: 2026-12-04T10:02:03.084Z
+Stopped at: Completed 90.2-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
