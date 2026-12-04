@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use gamelib_store::engine::ReadOnlyReason;
@@ -322,4 +322,84 @@ fn a_dot_path_key_compares_and_writes_the_nested_value() {
             .unwrap(),
         CasOutcome::Stale
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The queued-writes fence (quick 261205-3bv)
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn with_no_fence_waiting_for_queued_writes_answers_true_at_once() {
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (_host, store) = open(&home);
+    let started = Instant::now();
+    assert!(store.wait_queued_writes(Duration::from_secs(10)));
+    assert!(started.elapsed() < Duration::from_millis(100));
+}
+
+#[test]
+fn the_fence_is_asked_with_the_bound_and_its_answer_returned_and_a_second_replaces_the_first() {
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (host, store) = open(&home);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let first = Arc::clone(&asked);
+    host.set_queued_writes_fence(Arc::new(move |bound| {
+        first.lock().unwrap().push(("first", bound));
+        false
+    }));
+    assert!(!store.wait_queued_writes(Duration::from_millis(1234)));
+
+    let second = Arc::clone(&asked);
+    host.set_queued_writes_fence(Arc::new(move |bound| {
+        second.lock().unwrap().push(("second", bound));
+        true
+    }));
+    assert!(store.wait_queued_writes(Duration::from_millis(77)));
+    assert_eq!(
+        *asked.lock().unwrap(),
+        vec![
+            ("first", Duration::from_millis(1234)),
+            ("second", Duration::from_millis(77))
+        ]
+    );
+}
+
+#[test]
+fn a_fence_registered_after_the_store_was_opened_still_reaches_it() {
+    // The production order: steamsvc opens steam_metadata before the shell's dispatcher registers.
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (host, store) = open(&home);
+    assert!(store.wait_queued_writes(Duration::from_secs(1)));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    host.set_queued_writes_fence(Arc::new(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        false
+    }));
+    assert!(!store.wait_queued_writes(Duration::from_secs(1)));
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_fence_that_writes_the_store_returns_because_no_lock_is_held_while_it_runs() {
+    // As the frame worker does: the fence applies a queued write to the very store that asked.
+    let home = FakeHome::new("gamelib-store-cas-");
+    let (host, store) = open(&home);
+    let weak: Weak<Store> = Arc::downgrade(&store);
+    host.set_queued_writes_fence(Arc::new(move |_| {
+        let store = weak.upgrade().expect("the store is open");
+        store.set("10", num(5)).expect("the fence's write");
+        true
+    }));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let asking = Arc::clone(&store);
+    std::thread::spawn(move || {
+        let _ = tx.send(asking.wait_queued_writes(Duration::from_secs(1)));
+    });
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(10)),
+        Ok(true),
+        "the fence deadlocked on a lock held around it"
+    );
+    assert_eq!(store.get("10"), Some(num(5)));
 }

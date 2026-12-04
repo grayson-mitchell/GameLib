@@ -1147,6 +1147,61 @@ mod tests {
         json::parse(text.as_bytes()).unwrap()
     }
 
+    #[test]
+    fn store_frame_the_received_fence_waits_for_queued_frames_and_counts_every_outcome() {
+        let rig = rig();
+        // Nothing received: nothing to wait for.
+        let started = Instant::now();
+        assert!(rig.dispatcher.wait_received(Duration::from_secs(10)));
+        assert!(started.elapsed() < Duration::from_millis(100));
+
+        // Paused with a frame queued: the bound runs out.
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        send(&rig, frame(1, TRACER, "set", Some("a"), Some("1")));
+        assert!(!rig.dispatcher.wait_received(Duration::from_millis(40)));
+        assert_eq!(rig.dispatcher.fence_waiters(), 0);
+        drop(guard);
+        assert!(rig.dispatcher.wait_received(Duration::from_secs(10)));
+
+        // A not-owned frame and a flush frame write nothing, and still count as finished.
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        send(
+            &rig,
+            frame(2, "store_cache/custom_cache", "set", Some("k"), Some("1")),
+        );
+        send(&rig, frame(3, TRACER, "flush", None, None));
+        drop(guard);
+        assert!(rig.dispatcher.wait_received(Duration::from_secs(10)));
+        settle(&rig);
+        let ops: Vec<String> = lock(&rig.events)
+            .iter()
+            .map(|e| e["op"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ops, vec!["applied", "refused", "flushed"]);
+    }
+
+    #[test]
+    fn store_frame_the_received_fence_never_waits_on_the_worker_thread() {
+        let rig = rig();
+        let guard = rig.dispatcher.pause(Duration::from_secs(5));
+        send(&rig, frame(1, TRACER, "set", Some("a"), Some("1")));
+        let dispatcher = Arc::clone(&rig.dispatcher);
+        let answered = std::thread::Builder::new()
+            .name("store-frames".into())
+            .spawn(move || {
+                let started = Instant::now();
+                let answer = dispatcher.wait_received(Duration::from_secs(10));
+                (answer, started.elapsed())
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert!(!answered.0, "the worker's thread cannot wait for itself");
+        assert!(answered.1 < Duration::from_secs(1), "{:?}", answered.1);
+        drop(guard);
+        settle(&rig);
+    }
+
     const METADATA: &str = "store_cache/steam_metadata";
 
     /// `steam_metadata`, opened on the rig's host as the Refresh opens it (the same `Arc<Store>` the

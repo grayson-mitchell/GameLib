@@ -12,6 +12,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use common::*;
@@ -767,6 +768,68 @@ fn an_entry_absent_when_sent_and_present_at_apply_is_stale() {
     let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
     assert_eq!((done.applied, done.stale, done.refused), (0, 1, 0));
     assert_eq!(store.get("20"), Some(Json::from(entry(50))));
+}
+
+/// `steam_metadata` opened on `host`, which the caller keeps (and registers a fence on).
+fn metadata_on(
+    host: &StoreHost,
+    profile: &Profile,
+    seed: Value,
+) -> Arc<gamelib_store::host::Store> {
+    profile.write_metadata(Some(&seed));
+    host.open_cache(&profile.home.join("store_cache"), "steam_metadata")
+        .expect("open steam_metadata")
+}
+
+#[test]
+fn the_apply_asks_the_fence_before_its_first_compare_and_a_drained_ts_write_wins() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let host = StoreHost::new();
+    let store = metadata_on(
+        &host,
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+    // The fence stands in for the frame worker draining a queued TypeScript write.
+    let weak = Arc::downgrade(&store);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    host.set_queued_writes_fence(Arc::new(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        if let Some(store) = weak.upgrade() {
+            store
+                .set("10", Json::from(entry(50)))
+                .expect("the queued TS write");
+        }
+        true
+    }));
+
+    let updates = Json::from(json!({ "10": entry(77) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert_eq!((done.applied, done.stale, done.refused), (0, 1, 0));
+    assert_eq!(store.get("10"), Some(Json::from(entry(50))));
+    assert_eq!(store.get("__timestamp.10"), None);
+}
+
+#[test]
+fn a_fence_still_waiting_at_its_deadline_does_not_stop_the_apply() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-apply-");
+    let host = StoreHost::new();
+    let store = metadata_on(
+        &host,
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+    // Writes still queued at the deadline: the apply goes ahead under the compare-and-set.
+    host.set_queued_writes_fence(Arc::new(|_| false));
+
+    let updates = Json::from(json!({ "10": entry(77) }));
+    let done = apply_metadata_updates(&store, &Fixed(BASE_MS), &sent, &updates);
+    assert_eq!((done.applied, done.stale, done.refused), (1, 0, 0));
+    assert_eq!(store.get("10"), Some(Json::from(entry(77))));
 }
 
 #[test]
