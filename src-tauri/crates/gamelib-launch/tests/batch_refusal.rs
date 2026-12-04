@@ -29,6 +29,38 @@ fn call(bin: &str, parts: &[&str], class: &str) -> RunnerCallArgs {
     .expect("a call")
 }
 
+/// [`call`], plus one caller's writer: the game's launch log.
+fn call_logged(bin: &str, parts: &[&str], class: &str) -> RunnerCallArgs {
+    serde_json::from_value(json!({
+        "commandParts": parts,
+        "runner": { "name": "sideload", "bin": bin, "dir": "C:\\Games", "logPrefix": "Sideload" },
+        "abortId": "batch-test",
+        "spawnClass": class,
+        "skipErrorHandler": true,
+        "logTargets": [
+            {
+                "target": { "kind": "game", "appName": "sideload-app", "runner": "sideload", "type": "launch" },
+                "rotate": true,
+            }
+        ],
+    }))
+    .expect("a call")
+}
+
+/// Whether the batch-file explanation reached the general log or any of the caller's writers.
+fn mentions_batch_explanation(sink: &RecordingLogSink) -> bool {
+    const PHRASE: &str = "batch-file launch targets";
+    let in_general = lock(&sink.general)
+        .iter()
+        .any(|(_, _, msg)| msg.contains(PHRASE));
+    let in_frames = lock(&sink.frames).iter().any(|frame| {
+        frame["line"]["message"]
+            .as_str()
+            .is_some_and(|msg| msg.contains(PHRASE))
+    });
+    in_general || in_frames
+}
+
 /// Runs `args` as a Windows context; answers the result and how many spawns the seam saw.
 fn run(platform: Platform, path: &str, args: RunnerCallArgs) -> (ExecResult, usize) {
     let (result, spawns, _sink) = run_logged(platform, path, args);
@@ -76,17 +108,24 @@ fn a_batch_file_is_refused_for_a_game_run_too() {
 
 #[test]
 fn an_executable_is_not_refused() {
-    let (result, spawns) = run(Platform::Windows, "", call("echo.exe", &["x"], "helper"));
+    let (result, spawns, sink) = run_logged(
+        Platform::Windows,
+        "",
+        call_logged("echo.exe", &["x"], "helper"),
+    );
     assert_eq!(spawns, 1);
     assert!(result.error.is_none(), "{result:?}");
+    assert!(!mentions_batch_explanation(&sink));
 }
 
 #[test]
 fn only_windows_refuses() {
     // Off Windows a `.bat` is a file with an odd name, never a batch file: no refusal.
-    let (result, spawns) = run(Platform::Linux, "", call("echo.bat", &[], "helper"));
+    let (result, spawns, sink) =
+        run_logged(Platform::Linux, "", call_logged("echo.bat", &[], "helper"));
     assert_eq!(spawns, 1);
     assert!(result.error.is_none(), "{result:?}");
+    assert!(!mentions_batch_explanation(&sink));
 }
 
 #[test]
@@ -98,9 +137,14 @@ fn the_powershell_form_runs_a_batch_file_so_it_is_not_refused() {
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("powershell.exe"), b"").unwrap();
     let path = bin.to_string_lossy().into_owned();
-    let (result, spawns) = run(Platform::Windows, &path, call("echo.bat", &["x"], "helper"));
+    let (result, spawns, sink) = run_logged(
+        Platform::Windows,
+        &path,
+        call_logged("echo.bat", &["x"], "helper"),
+    );
     assert_eq!(spawns, 1, "{result:?}");
     assert!(result.error.is_none(), "{result:?}");
+    assert!(!mentions_batch_explanation(&sink));
 }
 
 #[test]
@@ -143,4 +187,28 @@ fn a_refused_batch_file_is_explained_in_the_general_log() {
         assert!(next.starts_with("Error running command"), "{next}");
         assert!(next.ends_with(": spawn EINVAL"), "{next}");
     }
+}
+
+#[test]
+fn a_refused_batch_file_is_explained_in_the_callers_log_too() {
+    let (result, spawns, sink) =
+        run_logged(Platform::Windows, "", call_logged("run.cmd", &[], "game"));
+    assert_eq!(result.error.as_deref(), Some("spawn EINVAL"));
+    assert_eq!(spawns, 0);
+
+    let frames = lock(&sink.frames).clone();
+    let explanation = batch_refusal_explanation("run.cmd");
+    let explained: Vec<&serde_json::Value> = frames
+        .iter()
+        .filter(|frame| frame["line"]["message"].as_str() == Some(explanation.as_str()))
+        .collect();
+    assert_eq!(explained.len(), 1, "{frames:#?}");
+    let frame = explained[0];
+    assert_eq!(frame["line"]["level"], "ERROR");
+    assert_eq!(frame["target"]["kind"], "game");
+    assert_eq!(
+        frames.last(),
+        Some(frame),
+        "the explanation is the last frame"
+    );
 }
