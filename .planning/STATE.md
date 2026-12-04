@@ -6,10 +6,10 @@ current_phase: 90
 current_phase_name: Steam services and TypeScript depot path
 status: executing
 stopped_at: Completed 90-19-PLAN.md
-last_updated: "2026-12-04T06:30:25.725Z"
+last_updated: "2026-12-04T06:59:12.965Z"
 last_activity: 2026-12-02
 last_activity_desc: Phase 90 execution started
-state_head: 2d58df44a40556fbc89caff29b8bd0a5762b07d3
+state_head: 8a57c15c7802cf5d73f658204dca9f7f59309861
 progress:
   total_phases: 26
   completed_phases: 23
@@ -1688,6 +1688,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261204-oyh | Fix todo .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md: shortcuts_exist and existsAfter (add and remove) judge presence with the creation proofs removal uses, so a foreign same-named item reads absent; golden/exists delta recorded in proof-deltas.json | 2026-12-04 | 2f98042cf | — | .planning/quick/261204-oyh-shortcuts-exist-and-existsafter-read-a-f |
 | 261204-pn0 | Fix todo .planning/todos/pending/2026-11-25-offline-library-shows-no-cover-art.md: library art goes through a Rust cache-first art cache (gamelib-info::art_cache, <userData>/art-cache/) on the shell's new gamelib-art URI scheme; 7-day refresh, cached copy served when a refresh fails, 512 MiB cap; offline launch owed as live-gate todo 2026-12-04-offline-cover-art-live-check | 2026-12-04 | f131c6a82 | — | .planning/quick/261204-pn0-fix-todo-offline-library-shows-no-cover- |
 | 261204-qmr | Fix todo .planning/todos/pending/2026-11-27-windows-batch-files-and-embedded-quote-command-lines-differ-between-node-and-rust.md: .bat/.cmd launch targets stay refused on the Windows direct path (user decision; cmd.exe quoting is an injection surface, T-88.2-20), result still spawn EINVAL, now with an ERROR line naming the file in gamelib.log and the launch log; embedded-quote bytes need no change | 2026-12-04 | 2d58df44a | — | [261204-qmr-keep-windows-batch-file-launch-targets-r](./quick/261204-qmr-keep-windows-batch-file-launch-targets-r/) |
+| 261204-qz4 | Fix todos 2026-11-29-steam-install-event-records-an-empty-or-non-numeric-size-as-zero-bytes and 2026-11-29-steam-refresh-install-state-aborts-on-a-non-numeric-size: an empty or non-numeric SizeOnDisk leaves install_size absent (a real 0 still records 0 B) at every Rust reader: install_object (poll, uninstall survivor, Owner::reconcile, dispatch) plus the Refresh inputs and assembler, so one bad manifest no longer fails a Refresh | 2026-12-04 | 8a57c15c7 | — | [261204-qz4-record-an-unreadable-steam-sizeondisk-as](./quick/261204-qz4-record-an-unreadable-steam-sizeondisk-as/) |
 
 ## Deferred Items
 
