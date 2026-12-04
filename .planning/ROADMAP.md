@@ -1392,7 +1392,7 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 21/29 plans executed in 13 waves
+**Plans:** 22/29 plans executed in 13 waves
 
 Plans:
 **Wave 1**
@@ -1429,7 +1429,7 @@ Plans:
 - [x] 90.2-21-PLAN.md — W6: `SteamGameHandle` for every bridge and bottle module
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 90.2-22-PLAN.md — W7: eight non-bridge renderer channels go native (D-06)
+- [x] 90.2-22-PLAN.md — W7: eight non-bridge renderer channels go native (D-06)
 - [ ] 90.2-23-PLAN.md — W7: steamlaunch TS shims, sync mirror reads with parity, last bridge lifts
 
 **Wave 8** *(blocked on Wave 7 completion)*
