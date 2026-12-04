@@ -43,6 +43,12 @@
  * and both are deleted in 90.1 when the update-prompt decision and the ack move to Rust (user ruling 2; `gameLaunch.ts`
  * keeps only the dialog and the queue add, through shims). `steam_pending_adoption` stays 90.2. 82-STATE-OWNERSHIP.md
  * moved with this file in the same commit.
+ *
+ * Amended 2026-12-04 (Phase 90.2, 90.2-14, ruling 6, D-07): `steam_direct_launch_verdict` moves 90.2 -> 97, because
+ * 90.2 ports only the Mac-native direct-launch arm (90.2-12) and the bridge arm's `computeBridge` moves unchanged to
+ * `bridge/directLaunchBridge.ts` (97, 90.2-16), which reads the verdict. `steam_pending_adoption` stays 90.2 (its
+ * readers are all 90.2 TS) and is listed in `DELETED_IN_PHASE_90_2` for 90.2-25. 82-STATE-OWNERSHIP.md moved with this
+ * file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -119,6 +125,19 @@ const DELETED_IN_PHASE_90_1: ReadonlySet<string> = new Set([
   'steam_update_prompt_ack'
 ])
 
+/**
+ * Mirrors 90.2-25 deletes (90.2-14 census, D-07: every reader is SC4 TS). `steam_pending_adoption`: its readers
+ * (`adoptionStatus`, `adoptionWatch`, `macSteamAdoption`, `playAdoption`, the two route shells, `installFlowRegistration`'s
+ * install-app targets and the adoption-state listener) all die in 90.2; Rust holds the adoption watch list (90.2-13).
+ * Listed ahead of the deletion, on the same terms as `DELETED_IN_PHASE_90_1` once it lands. Until 90.2-25 runs, each is
+ * scheduled 90.2 and its mirror still exists (the "due after 85 still exists" rule holds it). 90.2-25 deletes the mirror,
+ * adds this set to the early-deleted union and turns the test below into the 90.1 "deleted, not merely absent" shape
+ * (no registration and no documented class).
+ */
+const DELETED_IN_PHASE_90_2: ReadonlySet<string> = new Set([
+  'steam_pending_adoption'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -151,7 +170,8 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   steam_pending_adoption: 90.2,
   steam_update_prompt_ack: 90.1,
   steam_known_fix_reports: 97,
-  steam_direct_launch_verdict: 90.2,
+  // 90.2-14 (ruling 6): the bridge arm reads it from bridge/directLaunchBridge.ts until the DRM slice.
+  steam_direct_launch_verdict: 97,
   steam_engine_notices: 87,
   gog_api_info: 92,
   gog_achievements: 92,
@@ -378,6 +398,21 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, SCHEDULE[store]]).toEqual([store, 90.1])
       expect([store, registered.has(store)]).toEqual([store, false])
       expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+    }
+  })
+
+  it('DELETED_IN_PHASE_90_2 lists every mirror scheduled for 90.2 and no other (D-07, SC4)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 90.2)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_90_2].sort())
+  })
+
+  it('every store 90.2-25 deletes is scheduled for 90.2 and still has its mirror until that plan lands', () => {
+    for (const store of DELETED_IN_PHASE_90_2) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 90.2])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, true])
     }
   })
 
