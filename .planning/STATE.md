@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-17-PLAN.md
-last_updated: "2026-12-04T16:26:25.971Z"
+stopped_at: Completed 90.2-18-PLAN.md
+last_updated: "2026-12-04T16:50:56.392Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: f7fb9c2308b9d2499c5f51924bf9a87d8b8d7905
+state_head: bb329f78f6cd55de55fc52b067188cdc12dcc3e2
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 18 of 29
+Plan: 19 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -683,6 +683,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P15 | 63 min | 3 tasks | 4 files |
 | Phase 90.2 P16 | 22 min | 3 tasks | 25 files |
 | Phase 90.2 P17 | 34min | 3 tasks | 4 files |
+| Phase 90.2 P18 | 23min | 3 tasks | 27 files |
 
 ## Accumulated Context
 
@@ -1636,6 +1637,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-17: Play's terminal hand-offs go through a PlayTerminals port (RustTerminals in prod) so the launch golden family replays play.rs whole
 - [Phase 90.2]: 90.2-17: an adopted flight_id is checked live (FunnelFlights adopted ids + LaunchFlights::owned_key); mismatch is Err(steamlaunch:flight-not-adopted), never a fresh enter
 - [Phase 90.2]: 90.2-17: a lead whose body or adopt fails settles its flight with the rejected marker before returning Err
+- [Phase 90.2]: 90.2-18: Rust install/uninstall/update route ops answer bridge and bottle routes for the TS half (D-04); every install answer carries nativeOrphan for the TS removal; RemovalFacts deny unknown fields
+- [Phase 90.2]: 90.2-18: opt-in DLC ids are digit strings parsed to u32 and deduplicated; the auto-update attempt marker stays TS
 
 ### Pending Todos
 
@@ -1997,8 +2000,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T16:26:17.275Z
-Stopped at: Completed 90.2-17-PLAN.md
+Last session: 2026-12-04T16:50:47.424Z
+Stopped at: Completed 90.2-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
