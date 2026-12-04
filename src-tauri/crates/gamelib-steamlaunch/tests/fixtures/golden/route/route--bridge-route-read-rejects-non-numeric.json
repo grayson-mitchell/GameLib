@@ -5,6 +5,9 @@
   "platform": "darwin",
   "seed": {
     "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
       "paths": {
         "userHome": "<HOME>",
         "builtBridgeShim64Path": "<HOME>/GameLib.app/Contents/Resources/build/bin/arm64/darwin/steam_api64.dll",
@@ -15,11 +18,17 @@
     },
     "library": {},
     "stores": {},
-    "files": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
     "metadata": {},
     "bridge": {
       "failedThisSession": [],
-      "pendingFetches": []
+      "metadataFetch": null,
+      "bottleReady": true,
+      "crossoverInstalled": true,
+      "monitorPhase": null,
+      "sessionRefusal": null
     }
   },
   "steps": [
@@ -29,15 +38,18 @@
         "appId": "not-numeric"
       },
       "result": {
-        "route": "not-eligible",
-        "reason": null,
-        "knownBadReason": null,
-        "missingSymbols": [],
-        "noticeRequired": false,
-        "stubbedInterfaces": [],
-        "identityFallback": false,
-        "userRoute": null,
-        "installedIn": null
+        "answer": {
+          "route": "not-eligible",
+          "reason": null,
+          "knownBadReason": null,
+          "missingSymbols": [],
+          "noticeRequired": false,
+          "stubbedInterfaces": [],
+          "identityFallback": false,
+          "userRoute": null,
+          "installedIn": null
+        },
+        "metadata": null
       },
       "rust": [],
       "emits": [],

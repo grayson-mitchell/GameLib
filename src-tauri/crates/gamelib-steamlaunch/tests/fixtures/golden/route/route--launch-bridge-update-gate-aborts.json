@@ -1,0 +1,107 @@
+{
+  "family": "route",
+  "case": "route--launch-bridge-update-gate-aborts",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "paths": {
+        "userHome": "<HOME>",
+        "builtBridgeShim64Path": "<HOME>/GameLib.app/Contents/Resources/build/bin/arm64/darwin/steam_api64.dll",
+        "fixesPath": "<HOME>/Library/Application Support/GameLib/fixes",
+        "bundledFixesPath": "<HOME>/GameLib.app/Contents/Resources/build/fixes",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {},
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900100/cxbottle.conf": "[Bottle]\n\"Template\" = \"win10_64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-900100/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_900100.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"900100\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Oracle Game\"\n}\n"
+    },
+    "metadata": {
+      "900100": {
+        "platformsCaptured": true,
+        "is_mac_native": false,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "failedThisSession": [],
+      "metadataFetch": null,
+      "bottleReady": true,
+      "crossoverInstalled": true,
+      "monitorPhase": null,
+      "sessionRefusal": null
+    }
+  },
+  "steps": [
+    {
+      "op": "launch-route",
+      "input": {
+        "appId": "900100",
+        "updateGate": "abort"
+      },
+      "result": {
+        "answer": {
+          "route": "bridge-update-gate",
+          "forceWindowsViaBottle": false,
+          "notice": null,
+          "deferredToSetup": false,
+          "terminal": {
+            "name": "bridge-update-gate",
+            "args": null
+          },
+          "terminals": [
+            "bridge-update-gate"
+          ],
+          "launched": false
+        },
+        "metadata": {
+          "platformsCaptured": true,
+          "is_mac_native": false,
+          "is_windows_native": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-play"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_mac_arch",
+          "args": [
+            {
+              "appId": "900100",
+              "op": "seedKnownFix",
+              "saysMac32": false
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
