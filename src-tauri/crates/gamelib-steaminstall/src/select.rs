@@ -9,12 +9,12 @@
 //! object keys in a `BTreeMap` (`preserve_order` stays off, see `gamelib-store`), so map iteration is
 //! byte order: `123, 45, 7`. The TypeScript enumerated the same object with `Object.entries`, which puts
 //! integer-like keys first in ascending numeric order: `7, 45, 123`. Every enumeration here goes through
-//! [`js::entries`], which sorts array-index keys numerically and never trusts map order for them. The raw
+//! `js::entries`, which sorts array-index keys numerically and never trusts map order for them. The raw
 //! VDF order (the steamcm result's `depotOrder`) is a separate fact the TypeScript only recorded
 //! (`appinfoOrder.ts`); [`AppinfoOrder`] holds it, and selection does not use it, as the TypeScript did not.
 //!
 //! The values PICS carries are loosely typed (a flag is `"1"`, `1` or `true`; `sharedinstall: "0"` is
-//! truthy), and the TypeScript read them with JavaScript coercion. [`js`] reproduces the coercions the
+//! truthy), and the TypeScript read them with JavaScript coercion. `js` reproduces the coercions the
 //! recorded rules depend on, so each rule here reads the same way the TypeScript line it ports reads.
 //!
 //! Every depot GID stays a string end to end (T-21-04). Log lines name app and depot ids, gids, sizes
@@ -369,7 +369,7 @@ fn gid_of_entry(entry: Option<&Value>) -> Option<&Value> {
 
 /// `branchManifestGid`: the manifest gid `depot` has on `branch`; a beta branch without one falls back
 /// to the depot's public manifest (quick 261110-up7). The raw recorded value, which may be falsy:
-/// callers test it with [`js::truthy`] and take [`js::to_string`] of it.
+/// callers test it with `js::truthy` and take `js::to_string` of it.
 pub fn branch_manifest_gid<'a>(depot: Option<&'a Value>, branch: &str) -> Option<&'a Value> {
     let manifests = js::prop(depot, "manifests");
     let gid = gid_of_entry(js::prop(manifests, branch));
@@ -543,7 +543,7 @@ pub fn select_all_depots(
 
 /// `dlcAppIds`: the DLC app ids `extended.listofdlc` declares, as `Number()` reads each non-empty
 /// comma-separated token. A token that is not a number is `NaN` (recorded as `null`, a D-18 quirk);
-/// [`js::number_value`] writes the list as JSON.
+/// `js::number_value` writes the list as JSON.
 pub fn dlc_app_ids(appinfo: Option<&Value>) -> Vec<f64> {
     let listofdlc = js::defined(js::prop(js::prop(appinfo, "extended"), "listofdlc"));
     let text = listofdlc.map_or_else(String::new, |v| js::to_string(Some(v)));

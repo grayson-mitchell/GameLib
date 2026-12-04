@@ -20,61 +20,61 @@
 //! Every module is declared here now, each with the 90.1 plan that fills it, so no later plan edits
 //! this file or `Cargo.toml`.
 
-/// The beta branch read (90.1-09).
+// The beta branch read (90.1-09).
 pub mod beta;
-/// Bridge-bottle facts (90.1-09).
+// Bridge-bottle facts (90.1-09).
 pub mod bridge_facts;
-/// Bridge follow-up ops (90.1-18).
+// Bridge follow-up ops (90.1-18).
 pub mod bridge_ops;
-/// Cancel and delete (90.1-16).
+// Cancel and delete (90.1-16).
 pub mod cancel_delete;
-/// The context the shell builds per op (90.1-19).
+// The context the shell builds per op (90.1-19).
 pub mod ctx;
-/// Install-tree deletion (90.1-13).
+// Install-tree deletion (90.1-13).
 pub mod delete;
-/// Error words and their mapping (90.1-11).
+// Error words and their mapping (90.1-11).
 pub mod errors;
-/// Download size estimates (90.1-17).
+// Download size estimates (90.1-17).
 pub mod estimate;
-/// The helper runner wrapper (90.1-13).
+// The helper runner wrapper (90.1-13).
 pub mod helper;
-/// The depot `JobHost` implementation (90.1-10).
+// The depot `JobHost` implementation (90.1-10).
 pub mod host;
-/// Install (90.1-15).
+// Install (90.1-15).
 pub mod install;
-/// The depot job run (90.1-12).
+// The depot job run (90.1-12).
 pub mod job;
-/// The install target and installdir rules (90.1-09).
+// The install target and installdir rules (90.1-09).
 pub mod location;
-/// The op dispatcher (90.1-19).
+// The op dispatcher (90.1-19).
 pub mod ops;
-/// Opt-in DLC and depots (90.1-17).
+// Opt-in DLC and depots (90.1-17).
 pub mod opt_in;
-/// The install plan (90.1-12).
+// The install plan (90.1-12).
 pub mod plan;
-/// The ports every op runs against and the `InstallCtx` that bundles them (90.1-02).
+// The ports every op runs against and the `InstallCtx` that bundles them (90.1-02).
 pub mod ports;
-/// The Tauri-free production port implementations (90.1-02).
+// The Tauri-free production port implementations (90.1-02).
 pub mod prod;
-/// Progress frames (90.1-11).
+// Progress frames (90.1-11).
 pub mod progress;
-/// The download queue head (90.1-16).
+// The download queue head (90.1-16).
 pub mod queue_head;
-/// Redistributables (90.1-18).
+// Redistributables (90.1-18).
 pub mod redist;
-/// Resume (90.1-16).
+// Resume (90.1-16).
 pub mod resume;
-/// Depot retirement (90.1-09).
+// Depot retirement (90.1-09).
 pub mod retire;
-/// Depot selection (90.1-09).
+// Depot selection (90.1-09).
 pub mod select;
-/// Uninstall (90.1-13).
+// Uninstall (90.1-13).
 pub mod uninstall;
-/// Update (90.1-14).
+// Update (90.1-14).
 pub mod update;
-/// Update information (90.1-17).
+// Update information (90.1-17).
 pub mod update_info;
-/// Updates through the native Steam client (90.1-17).
+// Updates through the native Steam client (90.1-17).
 pub mod update_native;
-/// Verify and validate (90.1-13).
+// Verify and validate (90.1-13).
 pub mod validate;
