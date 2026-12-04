@@ -21,8 +21,8 @@
 //! `done` frame). The router calls the bridge half between the two (90.2-24).
 //!
 //! What the stop reads that `ports.rs` has no port for is a narrow trait here ([`SteamLibraries`],
-//! [`TrackedRuns`]) or in `procscan` ([`ProcFacts`]), bundled in a [`StopHost`] the shell builds once
-//! (90.2-20), as `enrich`'s `Enricher` is.
+//! [`TrackedRuns`]) or in `procscan` ([`ProcFacts`]), bundled with the per-boot [`WatchRegistry`] in a
+//! [`StopHost`] the shell builds once (90.2-20), as `enrich`'s `Enricher` is.
 //!
 //! Recorded TS behaviours kept for 90.2-27 (D-18): a grace that runs out with an empty rescan still
 //! reports `stopped`; the folder is joined with `/` whatever the platform (`C:\Steam/steamapps/...`, the
@@ -35,6 +35,7 @@ use serde_json::{json, Value};
 
 use crate::ports::{LaunchCtx, Signal, Signalled, SpawnRequest};
 use crate::procscan::{self, ProcFacts, StampedPid};
+use crate::watch::{self, WatchRegistry};
 
 /// The grace between the close request and the force step (`graceMs`).
 pub const GRACE: Duration = Duration::from_millis(5_000);
@@ -66,6 +67,7 @@ pub struct StopHost {
     pub libraries: Arc<dyn SteamLibraries>,
     pub procs: Arc<dyn ProcFacts>,
     pub tracked: Arc<dyn TrackedRuns>,
+    pub watches: Arc<WatchRegistry>,
 }
 
 /// How [`stop_steam_launched`] ended (`StopSteamLaunchedOutcome`).
@@ -347,4 +349,171 @@ pub fn send_done(ctx: &LaunchCtx, app_id: &str) {
     ctx.frontend
         .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));
     ctx.frontend.bus(GAME_STATUS_UPDATE, payload);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The non-bridge cascade of `SteamGame.stop()`
+// ---------------------------------------------------------------------------------------------
+
+/// Which half of the non-bridge cascade [`stop_native`] runs. The TS runs the bridge half (96: the
+/// per-game bottle, the bridge helper, the bottle monitor phase) between the two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopPhase {
+    /// A native install in flight, a delegated install, a tracked `steam-direct` run.
+    BeforeBridge,
+    /// The launch watch, [`stop_steam_launched`] and the `done` frame.
+    AfterBridge,
+}
+
+impl StopPhase {
+    /// The wire name (`before-bridge`, `after-bridge`).
+    pub fn parse(text: &str) -> Option<StopPhase> {
+        match text {
+            "before-bridge" => Some(StopPhase::BeforeBridge),
+            "after-bridge" => Some(StopPhase::AfterBridge),
+            _ => None,
+        }
+    }
+}
+
+/// What stopped the app in [`StopPhase::BeforeBridge`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoppedBy {
+    /// A native depot install in flight was aborted (`steaminstall_cancel`).
+    InstallAborted,
+    /// GameLib's wait for a Steam-owned install was cancelled.
+    DelegatedCancelled,
+    /// A Mac-native game launched without Steam (a tracked `steam-direct` run) was ended.
+    DirectKilled,
+}
+
+impl StoppedBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StoppedBy::InstallAborted => "install-aborted",
+            StoppedBy::DelegatedCancelled => "delegated-cancelled",
+            StoppedBy::DirectKilled => "direct-killed",
+        }
+    }
+}
+
+/// What one [`stop_native`] phase did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PhaseResult {
+    /// [`StopPhase::BeforeBridge`]: the app is stopped; the bridge half and the after phase must not run.
+    Stopped(StoppedBy),
+    /// [`StopPhase::BeforeBridge`]: nothing stopped; run the bridge half, then the after phase.
+    Continue,
+    /// [`StopPhase::AfterBridge`]: what the stop found, and whether the `done` frame was sent.
+    Finished { run: StopRun, done_sent: bool },
+}
+
+impl PhaseResult {
+    /// The wire answer: `{stopped: <by>}`, `{stopped: null}` or `{outcome, doneSent}`.
+    pub fn to_json(&self) -> Value {
+        match self {
+            PhaseResult::Stopped(by) => json!({ "stopped": by.as_str() }),
+            PhaseResult::Continue => json!({ "stopped": null }),
+            PhaseResult::Finished { run, done_sent } => {
+                json!({ "outcome": run.outcome.to_json(), "doneSent": done_sent })
+            }
+        }
+    }
+}
+
+/// JavaScript truthiness of a reply (`if (cancelledDelegated)`).
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// The non-bridge half of `SteamGame.stop()`, one phase at a time, in the TS order (see
+/// [`StopPhase`]). The router (90.2-24) calls [`StopPhase::BeforeBridge`], returns if it stopped, runs
+/// the bridge half, returns if that stopped, then calls [`StopPhase::AfterBridge`].
+pub fn stop_native(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    app_id: &str,
+    phase: StopPhase,
+) -> PhaseResult {
+    match phase {
+        StopPhase::BeforeBridge => before_bridge(ctx, host, app_id),
+        StopPhase::AfterBridge => after_bridge(ctx, host, app_id),
+    }
+}
+
+fn before_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
+    // A native depot install in flight: the install crate marks the run aborted with the owner and
+    // cancels its depot job. Nothing else runs.
+    match ctx.install.cancel(json!({ "appId": app_id })) {
+        Ok(reply) if truthy(&reply) => {
+            log::info!("SteamGame: aborting in-flight native depot download for appId {app_id}");
+            return PhaseResult::Stopped(StoppedBy::InstallAborted);
+        }
+        Ok(_) => {}
+        Err(e) => log::warn!(
+            "SteamGame.stop: native install cancel failed for appId {app_id}, continuing: {e}"
+        ),
+    }
+
+    // The delegated-install cancel: stops GameLib's wait for a Steam-owned install. A rejected cancel
+    // falls through, so a running game can still be stopped (80-REVIEW C-WR-01).
+    match ctx.poll.op(
+        "steampoll_install_cancel_delegated",
+        json!({ "appId": app_id }),
+    ) {
+        Ok(reply) if truthy(&reply) => return PhaseResult::Stopped(StoppedBy::DelegatedCancelled),
+        Ok(_) => {}
+        Err(e) => log::warn!(
+            "SteamGame.stop: delegated-install cancel failed for appId {app_id}, continuing: {e}"
+        ),
+    }
+
+    // A Mac-native game launched without Steam is GameLib's tracked child: Stop ends it directly.
+    match host.tracked.kill_tracked(STEAM_DIRECT_TRACK_RUNNER, app_id) {
+        Ok(ended) if ended > 0 => {
+            log::info!("SteamGame.stop: stopping directly-launched appId {app_id}");
+            return PhaseResult::Stopped(StoppedBy::DirectKilled);
+        }
+        Ok(_) => {}
+        Err(e) => log::warn!(
+            "SteamGame.stop: tracked steam-direct kill failed for appId {app_id}, continuing: {e}"
+        ),
+    }
+    PhaseResult::Continue
+}
+
+fn after_bridge(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> PhaseResult {
+    // Cancel the launch watch first, so exactly one `done` reaches the frontend whatever the outcome.
+    let watch = watch::cancel_watch(&host.watches, app_id);
+    let run = stop_steam_launched(ctx, host, app_id);
+    if matches!(run.outcome, StopOutcome::Stopped { .. }) {
+        send_done(ctx, app_id);
+        return PhaseResult::Finished {
+            run,
+            done_sent: true,
+        };
+    }
+    let kind = run.outcome.to_json()["kind"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if watch.shown {
+        log::info!("SteamGame.stop: ending Playing state for appId {app_id} ({kind})");
+        send_done(ctx, app_id);
+    }
+    let detail = match &run.outcome {
+        StopOutcome::Failed { error } => format!("{kind}: {error}"),
+        _ => kind,
+    };
+    log::warn!("SteamGame.stop: Steam owns process lifecycle for appId {app_id}; no-op ({detail})");
+    PhaseResult::Finished {
+        run,
+        done_sent: watch.shown,
+    }
 }

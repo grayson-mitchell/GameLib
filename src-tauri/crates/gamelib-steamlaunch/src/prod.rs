@@ -816,18 +816,60 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn signal_and_adopt_guard_answer_not_ready_and_send_nothing() {
-        let me = std::process::id();
-        let stamp = ProcStampedKill.stamp_of(me).unwrap_or(0);
-        assert_eq!(
-            ProcStampedKill.signal(me, stamp, Signal::Term).err(),
-            Some(NOT_READY.to_string())
-        );
+    fn adopt_guard_answers_not_ready() {
         let flights = FunnelFlights::new(LaunchFlights::new(), Shutdown::new());
         assert_eq!(
             flights.adopt_guard("anything").err(),
             Some(NOT_READY.to_string())
         );
+    }
+
+    /// 90.2-11: the stamped signal is `signal_stamped_pid`. Pid 1 is refused before anything is read, and
+    /// a live pid whose stamp differs (here this test's own, with a stamp one off) is not ours and is
+    /// never signalled.
+    #[test]
+    fn signal_refuses_pid_one_and_leaves_a_pid_whose_stamp_moved() {
+        // `Signalled` has no `Debug` (no port type derives it, T-28-04): compare with `assert!`.
+        assert!(ProcStampedKill.signal(1, 0, Signal::Kill) == Err(PID_REFUSED.to_string()));
+        let me = std::process::id();
+        let stamp = ProcStampedKill
+            .stamp_of(me)
+            .expect("this process has a start stamp");
+        assert!(
+            ProcStampedKill.signal(me, stamp.wrapping_add(1), Signal::Kill)
+                == Ok(Signalled::NotOurs)
+        );
+        #[cfg(not(unix))]
+        assert!(
+            ProcStampedKill.signal(me, stamp, Signal::Term) == Err(TERM_UNSUPPORTED.to_string())
+        );
+    }
+
+    /// 90.2-11: SIGTERM reaches the one stamped pid (a short-lived child this test owns and reaps).
+    #[cfg(unix)]
+    #[test]
+    fn signal_terms_the_stamped_pid() {
+        use std::os::unix::process::ExitStatusExt;
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn sleep");
+        let pid = child.id();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let stamp = loop {
+            if let Some(stamp) = ProcStampedKill.stamp_of(pid) {
+                break stamp;
+            }
+            assert!(Instant::now() < deadline, "no stamp for the child");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let sent = ProcStampedKill.signal(pid, stamp, Signal::Term);
+        if sent != Ok(Signalled::Sent) {
+            let _ = child.kill();
+        }
+        let status = child.wait().expect("reap the child");
+        assert!(sent == Ok(Signalled::Sent), "SIGTERM was not sent");
+        assert_eq!(status.signal(), Some(15));
     }
 
     /// 90.2-07: the running bridged app is the owner's bridge-running set, read through the facade; with

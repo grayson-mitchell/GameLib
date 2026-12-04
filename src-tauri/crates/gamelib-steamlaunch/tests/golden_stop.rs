@@ -26,6 +26,12 @@
 //! - **Log lines.** A `SIGTERM/SIGKILL pid N failed: <why>` line is compared up to `failed: `: the reason
 //!   is the TS error text there and the Rust's own here.
 //!
+//! The cascade runs as the router runs it (90.2-24): [`StopPhase::BeforeBridge`], then the bridge half,
+//! then [`StopPhase::AfterBridge`]. The bridge half is 96's and is not here: the replay plays it from
+//! `seed.bridge.cascade` as the oracle recorded it, hand-offs only (`bridgeBottle`, `monitorPhase`), and
+//! the after phase runs only when it did not stop the app. A native install in flight (`inFlight`) is the
+//! install crate answering `steaminstall_cancel` with the recorded `steamlib_session_native` push.
+//!
 //! The stop touches no file, so `<HOME>` in a recording is replaced by a fixed posix path before the
 //! replay rather than by a temporary profile: the posix rules stay posix on any host.
 
@@ -39,13 +45,14 @@ use common::{
     build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted, BASE_MS,
 };
 use gamelib_steamlaunch::ports::{
-    Clock, InstallOps, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest,
-    StampedKill,
+    Clock, InstallOps, LaunchCtx, LaunchOwner, ProcSpawn, Signal, Signalled, SpawnOutput,
+    SpawnRequest, StampedKill,
 };
 use gamelib_steamlaunch::procscan::ProcFacts;
 use gamelib_steamlaunch::stop::{
-    self, LogLevel, SteamLibraries, StopHost, StopOutcome, TrackedRuns,
+    self, LogLevel, PhaseResult, SteamLibraries, StopHost, StopPhase, StopRun, TrackedRuns,
 };
+use gamelib_steamlaunch::watch::{WatchHandle, WatchRegistry};
 use serde_json::{json, Value};
 
 /// What `<HOME>` stands for in this replay.
@@ -254,7 +261,22 @@ impl StampedKill for WorldPorts {
 
 impl InstallOps for WorldPorts {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
-        InstallOps::op(self.0.scripted.as_ref(), op, args)
+        if op != "steaminstall_cancel" {
+            return InstallOps::op(self.0.scripted.as_ref(), op, args);
+        }
+        // The install crate's cancel of a run in flight (`cascade.inFlight`): it marks the run aborted
+        // with the owner (the recorded `steamlib_session_native`, token 1) and aborts it.
+        if self.0.cascade["inFlight"] != Value::Bool(true) {
+            return Ok(Value::Bool(false));
+        }
+        let app_id = args["appId"].clone();
+        LaunchOwner::op(
+            self.0.scripted.as_ref(),
+            "steamlib_session_native",
+            json!({ "appId": app_id, "token": 1, "op": "aborted" }),
+        )?;
+        self.0.terminal("install-abort", json!({ "appId": app_id }));
+        Ok(Value::Bool(true))
     }
 }
 
@@ -324,35 +346,68 @@ struct Observed {
     log: Vec<(String, String)>,
 }
 
-/// The TS `SteamGame.stop()` cascade around `stopSteamLaunchedGame` for a case with no cascade seed:
-/// the delegated-install cancel, the `steam-direct` tracked kill, the stop and its `done` frame.
-fn drive(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> Observed {
-    let delegated = ctx.poll.op(
-        "steampoll_install_cancel_delegated",
-        json!({ "appId": app_id }),
-    );
-    assert_eq!(delegated, Ok(Value::Bool(false)), "no delegated install");
-    let tracked = host
-        .tracked
-        .kill_tracked(stop::STEAM_DIRECT_TRACK_RUNNER, app_id);
-    assert_eq!(tracked, Ok(0), "no tracked steam-direct run");
-    let run = stop::stop_steam_launched(ctx, host, app_id);
-    if matches!(run.outcome, StopOutcome::Stopped { .. }) {
-        stop::send_done(ctx, app_id);
+fn observed_log(run: &StopRun) -> Vec<(String, String)> {
+    run.log
+        .iter()
+        .map(|(level, line)| {
+            let level = match level {
+                LogLevel::Info => "info",
+                LogLevel::Warn => "warn",
+            };
+            log_key(level, line)
+        })
+        .collect()
+}
+
+/// The bridge half the TS runs between the two phases (96), from `seed.bridge.cascade`: the per-game
+/// bottle (`own` also stops the bottle, `shared` refuses to), the bridge helper and the bottle monitor;
+/// or a pending monitor phase alone. Recorded as hand-offs only. `true` when it stopped the app.
+fn bridge_half(world: &World, app_id: &str) -> bool {
+    let args = json!({ "appId": app_id });
+    match world.cascade["bridgeBottle"].as_str() {
+        Some(bottle) => {
+            if bottle == "own" {
+                world.terminal("bridge-bottle-stop", args.clone());
+            }
+            world.terminal("bridge-helper-stop", args.clone());
+            world.terminal("bottle-monitor-stop", args);
+            true
+        }
+        None if world.cascade["monitorPhase"].is_string() => {
+            world.terminal("bottle-monitor-stop", args);
+            true
+        }
+        None => false,
+    }
+}
+
+/// `SteamGame.stop()` as the router runs it: the before phase, the bridge half, the after phase.
+fn drive(ctx: &LaunchCtx, host: &StopHost, world: &World, app_id: &str) -> Observed {
+    let stopped = Observed {
+        outcome: Value::Null,
+        log: Vec::new(),
+    };
+    match stop::stop_native(ctx, host, app_id, StopPhase::BeforeBridge) {
+        PhaseResult::Continue => {}
+        PhaseResult::Stopped(_) => return stopped,
+        PhaseResult::Finished { .. } => panic!("the before phase finished a stop"),
+    }
+    if bridge_half(world, app_id) {
+        return stopped;
+    }
+    let handle = host.watches.get(app_id);
+    let PhaseResult::Finished { run, .. } =
+        stop::stop_native(ctx, host, app_id, StopPhase::AfterBridge)
+    else {
+        panic!("the after phase did not finish");
+    };
+    // The watch is cancelled first in the after phase, and nothing else there is a hand-off.
+    if handle.is_some_and(|h| h.is_cancelled()) {
+        world.terminal("watch-cancel", json!({ "appId": app_id }));
     }
     Observed {
         outcome: run.outcome.to_json(),
-        log: run
-            .log
-            .iter()
-            .map(|(level, line)| {
-                let level = match level {
-                    LogLevel::Info => "info",
-                    LogLevel::Warn => "warn",
-                };
-                log_key(level, line)
-            })
-            .collect(),
+        log: observed_log(&run),
     }
 }
 
@@ -371,7 +426,20 @@ fn replay(original: &GoldenCase) -> Vec<String> {
         libraries: ports.clone(),
         procs: ports.clone(),
         tracked: ports.clone(),
+        watches: Arc::new(WatchRegistry::new()),
     };
+    if let Some(watch) = case.seed.bridge["cascade"]["watch"].as_object() {
+        let handle = WatchHandle::new();
+        if watch.get("shown") == Some(&Value::Bool(true)) {
+            handle.mark_shown();
+        }
+        for step in &case.steps {
+            host.watches.insert(
+                step.input["appId"].as_str().unwrap_or_default(),
+                handle.clone(),
+            );
+        }
+    }
 
     let mut problems = Vec::new();
     for (i, step) in case.steps.iter().enumerate() {
@@ -379,7 +447,7 @@ fn replay(original: &GoldenCase) -> Vec<String> {
         scripted.begin(step);
         *locked(&world.now_ms) = BASE_MS;
         let app_id = step.input["appId"].as_str().unwrap_or_default();
-        let got = drive(&ctx, &host, app_id);
+        let got = drive(&ctx, &host, &world, app_id);
 
         let want_outcome = &step.result["outcome"];
         if &got.outcome != want_outcome {
@@ -449,7 +517,7 @@ fn stop__posix_term_then_exit() {
     one("stop--posix-term-then-exit");
 }
 
-/// Every recorded case without a cascade seed (the cascade cases need `stop_native`).
+/// Every recorded case, the cascade included.
 #[test]
 fn every_stop_case_does_what_the_typescript_did() {
     let (cases, manifest) = load_family_in(&golden_root(), "stop");
@@ -460,13 +528,12 @@ fn every_stop_case_does_what_the_typescript_did() {
         if only.as_deref().is_some_and(|c| c != case.case) {
             continue;
         }
-        let cascade = &case.seed.bridge["cascade"];
-        if cascade.as_object().is_some_and(|c| !c.is_empty()) {
-            continue;
-        }
         problems.extend(replay(case));
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
     report("stop", compared, manifest.floor);
 }
