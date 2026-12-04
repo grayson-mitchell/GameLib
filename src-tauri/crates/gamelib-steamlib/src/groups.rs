@@ -1,7 +1,7 @@
 //! The field groups of an entry (D-10) and the ops that write them.
 //!
 //! The install group is `is_installed` and `install` (`install_path`, `install_size`, `platform`,
-//! `version`). It is written only by [`Owner::install_set`] and [`Owner::install_clear`] here (and the
+//! `version`; `install_size` only for a readable SizeOnDisk, quick 261204-qz4). It is written only by [`Owner::install_set`] and [`Owner::install_clear`] here (and the
 //! survivor and bridge ops built on them), and an op touches no key outside it. Each op replaces the
 //! whole `install` object, as the TS `{...existing, is_installed, install: {...}}` does, so the resume
 //! keys inside `install` go with it.
@@ -41,7 +41,8 @@ impl AcfSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallFields {
     pub install_path: String,
-    /// The raw ACF `SizeOnDisk`: it may be empty or not a number.
+    /// The raw ACF `SizeOnDisk`: it may be empty or not a number. Only a readable one becomes an
+    /// `install_size`; an unreadable one leaves the key out (quick 261204-qz4).
     pub size_on_disk: String,
     pub buildid: Option<String>,
     pub source: AcfSource,
@@ -87,22 +88,28 @@ pub(crate) fn js_number(raw: &str) -> Option<f64> {
     t.parse::<f64>().ok()
 }
 
-/// `sizeOnDiskBytes`: anything that is not a finite, non-negative number counts as 0 bytes.
-pub fn size_on_disk_bytes(raw: &str) -> f64 {
-    match js_number(raw) {
-        Some(n) if n.is_finite() && n >= 0.0 => n,
-        _ => 0.0,
+/// The bytes a `SizeOnDisk` reads as. An unreadable size (after trimming whitespace and U+FEFF: empty,
+/// not a number, not finite, or negative) is `None`, and is withheld, never recorded as `0 B` (quick
+/// 261204-qz4). A real `0` is `Some(0.0)`.
+pub fn size_on_disk_bytes(raw: &str) -> Option<f64> {
+    let t = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return None;
+    }
+    match js_number(t) {
+        Some(n) if n.is_finite() && n >= 0.0 => Some(n),
+        _ => None,
     }
 }
 
-/// The `install` object an ACF's facts make, keys in the order the TS spread writes them.
+/// The `install` object an ACF's facts make, keys in the order the TS spread writes them. `install_size`
+/// is written only for a readable size (quick 261204-qz4).
 pub(crate) fn install_object(fields: &InstallFields, host: HostPlatform) -> Json {
     let mut install = Obj::new();
     install.insert_js("install_path", Json::Str(fields.install_path.clone()));
-    install.insert_js(
-        "install_size",
-        Json::Str(format_file_size(size_on_disk_bytes(&fields.size_on_disk))),
-    );
+    if let Some(bytes) = size_on_disk_bytes(&fields.size_on_disk) {
+        install.insert_js("install_size", Json::Str(format_file_size(bytes)));
+    }
     install.insert_js(
         "platform",
         Json::Str(install_platform_for_source(fields.source, host).to_string()),
@@ -669,10 +676,11 @@ mod tests {
     }
 
     #[test]
-    fn a_size_that_is_not_a_number_is_zero_bytes() {
+    fn an_unreadable_size_is_no_size() {
         for raw in [
             "",
             "  ",
+            "\u{feff}",
             "abc",
             "-5",
             "NaN",
@@ -681,13 +689,36 @@ mod tests {
             "1e999",
             "0x",
         ] {
-            assert_eq!(size_on_disk_bytes(raw), 0.0, "{raw:?}");
+            assert_eq!(size_on_disk_bytes(raw), None, "{raw:?}");
         }
-        assert_eq!(size_on_disk_bytes("1048576"), 1_048_576.0);
-        assert_eq!(size_on_disk_bytes(" 12 "), 12.0);
-        assert_eq!(size_on_disk_bytes("1e3"), 1000.0);
-        assert_eq!(size_on_disk_bytes("0x10"), 16.0);
-        assert_eq!(size_on_disk_bytes("0"), 0.0);
+        assert_eq!(size_on_disk_bytes("1048576"), Some(1_048_576.0));
+        assert_eq!(size_on_disk_bytes(" 12 "), Some(12.0));
+        assert_eq!(size_on_disk_bytes("1e3"), Some(1000.0));
+        assert_eq!(size_on_disk_bytes("0x10"), Some(16.0));
+        assert_eq!(size_on_disk_bytes("0"), Some(0.0));
+        assert_eq!(size_on_disk_bytes(" 0 "), Some(0.0));
+    }
+
+    #[test]
+    fn the_install_object_withholds_an_unreadable_size() {
+        let with_size = |raw: &str| InstallFields {
+            install_path: "/p".to_string(),
+            size_on_disk: raw.to_string(),
+            buildid: Some("77".to_string()),
+            source: AcfSource::Native,
+        };
+        for raw in ["", "not-a-number", "-5", "\u{feff}"] {
+            let Json::Obj(o) = install_object(&with_size(raw), HostPlatform::Mac) else {
+                panic!("not an object")
+            };
+            let keys: Vec<&str> = o.iter().map(|(k, _)| k.as_str()).collect();
+            assert_eq!(keys, ["install_path", "platform", "version"], "{raw:?}");
+        }
+        // A real 0 is still 0 B.
+        let Json::Obj(o) = install_object(&with_size("0"), HostPlatform::Mac) else {
+            panic!("not an object")
+        };
+        assert_eq!(o.get("install_size"), Some(&Json::Str("0 B".to_string())));
     }
 
     #[test]

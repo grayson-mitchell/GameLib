@@ -749,12 +749,12 @@ impl Owner {
     ///
     /// A confirmed-absent bottle or bridge manifest also clears `forcedWindowsViaBottle` in
     /// `steam_metadata`, before the survivor probe, as a sub-key write that leaves the entry's other keys
-    /// and their order alone. A survivor's size is read as `size_on_disk_bytes` reads it, so a value that is
-    /// not a number is `0 B`, as the install poll's handler path records. A surviving copy sends the
-    /// copy-survives notice whether or not the owner holds an entry, and with no entry and no survivor only
-    /// the status goes out. All three are quick 261203-qap, fixing the quirks Phase 89 copied (D-20). After
-    /// the clear, the entry is pushed, either by the uninstall's own edit or, when the survivor probe defers,
-    /// as held (quick 261204-nnf).
+    /// and their order alone. A survivor's size is read as `size_on_disk_bytes` reads it, so an empty or
+    /// non-numeric SizeOnDisk is withheld (no `install_size`), as for the install poll (quick 261204-qz4).
+    /// A surviving copy sends the copy-survives notice whether or not the owner holds an entry, and with no
+    /// entry and no survivor only the status goes out. All three are quick 261203-qap, fixing the quirks
+    /// Phase 89 copied (D-20). After the clear, the entry is pushed, either by the uninstall's own edit or,
+    /// when the survivor probe defers, as held (quick 261204-nnf).
     pub fn uninstall_observe_with(
         &self,
         fs: &dyn ReconcileFs,
@@ -842,7 +842,8 @@ impl Owner {
                 // held: with one, the install re-points at the copy and is pushed, then the status and the
                 // notice go out; without one, nothing is written or fabricated and the status and the notice
                 // (titled with nothing, the labels as with an entry) still go out. `install_object` reads the
-                // size as `size_on_disk_bytes` does, so a SizeOnDisk that is not a number is `0 B`.
+                // size as `size_on_disk_bytes` does, so an empty or non-numeric SizeOnDisk is withheld (no
+                // `install_size`, quick 261204-qz4).
                 let mut params = Map::new();
                 params.insert(
                     "removed".to_string(),
