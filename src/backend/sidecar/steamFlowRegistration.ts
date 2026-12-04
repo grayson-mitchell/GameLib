@@ -491,7 +491,7 @@ export type SteamFlowDeps = Pick<
       BootServices['launcher'],
       'launchEventCallback' | 'requestRustInvoke'
     >
-    /** The boot-owned keyring auth-unlock latches the refresh dispatch notes into (D-66.3-13). */
+    /** The boot-owned auth trigger the refresh dispatch notes into: its label and its one-shot logon grant (D-66.3-13). */
     steamSession: Pick<BootServices['steamSession'], 'authTrigger'>
     /** The boot's Humble library, recomputed after a Steam-inclusive refresh (D-66.3-17). */
     humble: {

@@ -87,9 +87,10 @@ export async function launch(
   _args?: string[],
   _skipVersionCheck?: boolean
 ): Promise<boolean> {
-  // quick-260817-d61: Play is a deliberate Steam action — unlock the
-  // keyring deferral gate before ensurePlatformsCaptured() or anything
-  // else in this method runs.
+  // quick-260817-d61: Play is a deliberate Steam action, noted before
+  // ensurePlatformsCaptured() or anything else in this method runs so every
+  // keyring read this launch makes carries the `user-play` label (quick
+  // 261205-2aj: the label is all a note sets).
   steamGame.deps.steamSession.authTrigger.noteSteamAuthTrigger('user-play')
   // D-51-07: same auto-clear as install()'s top, before any routing
   // decision below reads the persisted verdict.

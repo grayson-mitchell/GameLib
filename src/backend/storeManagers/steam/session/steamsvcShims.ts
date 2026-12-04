@@ -99,7 +99,7 @@ export async function steamsvcEnsureClientReady(
   return rust.requestRustInvoke(RUST_STEAMSVC_ENSURE_CLIENT_READY, [appId])
 }
 
-/** Notes a deliberate Steam trigger, which unlocks the keyring gate for the next logon. Answers `{}`. */
+/** Notes a Steam trigger: it sets the label the next keyring read logs (a label only). Answers `{}`. */
 export async function steamsvcNoteAuthTrigger(
   rust: RustInvokeDeps,
   trigger: SteamsvcAuthTrigger

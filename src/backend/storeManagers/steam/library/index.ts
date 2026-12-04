@@ -56,8 +56,8 @@ export default class SteamLibraryManager implements LibraryManager {
 
     // Background sync once per session (D-01 / D-03). quick-260817-d61: names
     // the deferral's log line 'startup' rather than an empty label — the gate
-    // itself lives at the top of refresh() below, not here; this call never
-    // unlocks anything (noteSteamAuthTrigger('startup') is never deliberate).
+    // itself lives at the top of refresh() below, not here; this call only
+    // sets the label (a 'startup' note arms no grant).
     if (this.deps.steamUser.isLoggedIn()) {
       this.deps.steamSession.authTrigger.noteSteamAuthTrigger('startup')
       this.deps.onlineMonitor.runOnceWhenOnline(() => this.refresh())

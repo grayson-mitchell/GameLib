@@ -59,9 +59,9 @@ export async function install(
   steamGame: SteamGame,
   args: InstallArgs
 ): Promise<InstallResult> {
-  // quick-260817-d61: Install is a deliberate Steam action — unlock the
-  // keyring deferral gate as the first statement, before anything else in
-  // this method runs.
+  // quick-260817-d61: Install is a deliberate Steam action, noted first so
+  // every keyring read this install makes carries the `user-install` label
+  // (quick 261205-2aj: the label is all a note sets).
   steamGame.deps.steamSession.authTrigger.noteSteamAuthTrigger('user-install')
   // D-51-07: auto-clear a stale persisted scan-miss before any routing
   // decision below reads it — the top of install(), before the resume

@@ -471,9 +471,9 @@ export default class SteamGame implements Game {
     overwrites?: Parameters<Game['update']>[0]
   ): Promise<InstallResult> {
     const unattended = overwrites?.unattended === true
-    // quick-260817-d61: a user-started Update is a deliberate Steam action —
-    // unlock the keyring deferral gate as the first statement. An unattended
-    // auto-update must not: it may only use a session already unlocked this boot.
+    // quick-260817-d61: a user-started Update is a deliberate Steam action,
+    // noted first so its keyring read carries the `user-install` label. An
+    // unattended auto-update notes nothing: it is not a user action.
     if (!unattended) {
       this.deps.steamSession.authTrigger.noteSteamAuthTrigger('user-install')
       // CR-02: the user acting re-arms auto-update for this game.
