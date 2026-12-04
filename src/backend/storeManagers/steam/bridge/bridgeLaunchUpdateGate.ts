@@ -18,7 +18,7 @@ import {
   parseUpdatePromptAnswer,
   parseUpdatePromptPlan
 } from '../session/installReplies'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 
 /**
  * Phase 74 D-04..D-07, split along user ruling 2 (90.1-25): the pre-launch update check for bridge games. Rust decides
@@ -32,7 +32,7 @@ import type SteamGame from '../games'
  * failure here, so Play never hangs on the network. Steam-registered games never reach this (D-07).
  */
 export async function gateBridgeLaunchOnUpdate(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<'launch' | 'abort'> {
   try {
     const { deps, appId } = steamGame

@@ -28,6 +28,7 @@ import {
 import { isScanVerdictNowCovered } from './bridge/shimCoverage'
 import type { SteamBridgeRouteVerdict } from 'common/types/steam'
 import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 export function isNative(steamGame: SteamGame): boolean {
   return !isBottleEligible(steamGame)
@@ -41,7 +42,7 @@ export function isNative(steamGame: SteamGame): boolean {
  * the D-17 forced verdict (see `isBottleEligible()`'s own doc comment for
  * why). Body is byte-identical to the pre-34.13-14 `isBottleEligible()`.
  */
-function isBottleEligibleFromPlatforms(steamGame: SteamGame): boolean {
+function isBottleEligibleFromPlatforms(steamGame: SteamGameHandle): boolean {
   if (!isMac) return false
   const meta = steamGame.deps.stores.steam.steamMetadataStore.get(
     steamGame.appId
@@ -112,7 +113,7 @@ export function isBottleEligible(steamGame: SteamGame): boolean {
  * bits already live in `GameLibSteam`.
  */
 function assembleBridgeRouteInput(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   options?: { windowsBuildChosen?: boolean }
 ): BridgeRouteInput {
   return {
@@ -144,7 +145,7 @@ function assembleBridgeRouteInput(
  * games.ts that assembles its input and calls it.
  */
 export function bridgeRoute(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   options?: { windowsBuildChosen?: boolean }
 ): SteamBridgeRouteVerdict {
   return resolveBridgeRoute(assembleBridgeRouteInput(steamGame, options))

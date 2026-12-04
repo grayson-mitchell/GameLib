@@ -34,7 +34,7 @@ import * as bottle from './bottle'
 import { NOTICE_REASONS } from './bridge/bridgeRoute'
 import { prescreenBridgeInstall } from './bridge/bridgeInstallPrescreen'
 import { markForcedWindowsViaBottle } from './gameSessionState'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { bridgeRoute as resolveEligibilityBridgeRoute } from './gameEligibility'
 import { installDepotDownload } from './installFlight'
 import { installBridgeGame } from './gameInstallBridge'
@@ -71,7 +71,7 @@ export type BottleOrBridgeAnswer =
  * check, the bridge prescreen and its re-resolve, and the notice the final verdict owes.
  */
 export async function bottleOrBridgeRouteAnswer(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   forceWindowsViaBottle: boolean
 ): Promise<BottleOrBridgeAnswer> {
   // Phase 24 Plan 08 (R4/D-01): allowlisted-title bridge routing — the
@@ -162,7 +162,7 @@ export async function bottleOrBridgeRouteAnswer(
  * the route answer's notice, bridge install, bottle setup request or bottled depot install, and the forced mark.
  */
 export async function installBottleOrBridge(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs,
   routeAnswer: () => Promise<BottleOrBridgeAnswer>
 ): Promise<InstallResult> {
@@ -277,7 +277,7 @@ export async function installBottleOrBridge(
  * `afterRun`: a `pollerSource` install answers no handoff, so the shell's adoption tail never acted here.
  */
 async function installBottleNative(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs
 ): Promise<InstallResult> {
   const targetSteamappsDir = bottle.getBottleSteamappsDir(
@@ -325,7 +325,9 @@ async function installBottleNative(
  * wrapped in try/catch and only `logWarning`s on failure, following the
  * same shape as the resume pre-step's own call site in `install()`.
  */
-async function removeDemotedNativeOrphan(steamGame: SteamGame): Promise<void> {
+async function removeDemotedNativeOrphan(
+  steamGame: SteamGameHandle
+): Promise<void> {
   try {
     if (!isAppleSiliconMac) {
       return
@@ -379,7 +381,7 @@ async function removeDemotedNativeOrphan(steamGame: SteamGame): Promise<void> {
  * reaches install() (it is already installed), so the breadcrumb covers the
  * resume case the review names.
  */
-function hasBottledSteamCopy(steamGame: SteamGame): boolean {
+function hasBottledSteamCopy(steamGame: SteamGameHandle): boolean {
   const breadcrumb = steamGame.deps.steamSession.libraryState.library.get(
     steamGame.appId
   )?.install?.steamResumeTargetSteamappsDir
@@ -393,7 +395,7 @@ function hasBottledSteamCopy(steamGame: SteamGame): boolean {
   return resolve(breadcrumb) === resolve(steamappsDir)
 }
 
-function crossoverRequiredError(_steamGame: SteamGame): InstallResult {
+function crossoverRequiredError(_steamGame: SteamGameHandle): InstallResult {
   return {
     status: 'error',
     error: i18next.t(

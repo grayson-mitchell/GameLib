@@ -11,7 +11,7 @@ import { gateBridgeLaunchOnUpdate } from './bridgeLaunchUpdateGate'
 import { tellBottledSteamToLaunch } from '../bottledSteam'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../constants'
 import { readBridgeVerdict } from './bridgeVerdict'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { launchBridgeGame } from '../gameBridgeLaunchGate'
 import { notifyCrossoverRequired, sendLaunchDone } from './bridgeLaunchNotices'
 
@@ -20,7 +20,7 @@ import { notifyCrossoverRequired, sendLaunchDone } from './bridgeLaunchNotices'
  * Steam). Resolves true when the launch was dispatched or is already live, false when it did not start.
  */
 export async function launchBridgeRoute(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<boolean> {
   // quick/261024-gvu: single-flight. While a bottle/bridge monitor for this
   // appId is live (starting or running) a second Play must not queue another

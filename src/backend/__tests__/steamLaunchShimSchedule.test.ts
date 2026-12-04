@@ -18,6 +18,7 @@
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
   findExportedValues,
+  findImporters,
   REPO_ROOT,
   walkStripped
 } from 'backend/testUtils/infoPortGate'
@@ -105,8 +106,14 @@ const OVERLAY_USERS = {
  * whose class implements it until the router class (90.2-24) does.
  */
 const HANDLE_USERS = [
+  `${STEAM_DIR}/bottleInstallRoute.ts`,
+  `${BRIDGE_DIR}/bridgeInstallPrescreen.ts`,
   `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
+  `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
+  `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
+  `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
+  `${BRIDGE_DIR}/directLaunchBridge.ts`,
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
@@ -116,6 +123,8 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/gameBridgeLaunch.ts`,
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
+  // A callee the bridge passes the handle to, widened (types only): bridgeRoute and its input assembler.
+  `${STEAM_DIR}/gameEligibility.ts`,
   `${STEAM_DIR}/gameEngineDialogs.ts`,
   `${STEAM_DIR}/gameInstallBridge.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
@@ -129,6 +138,33 @@ const HANDLE_USERS = [
   `${STEAM_DIR}/updateBridge.ts`,
   `${STEAM_DIR}/verifyBridge.ts`
 ] as const
+
+/**
+ * The top-level bridge and bottle modules that take a `SteamGameHandle` (90.2-21, D-04). With every non-test file under
+ * `bridge/`, none may import `games.ts` (a type import counts), so deleting it (90.2-25) changes no bridge file.
+ */
+const BRIDGE_AND_BOTTLE_MODULES = [
+  `${STEAM_DIR}/bottleInstallRoute.ts`,
+  `${STEAM_DIR}/bridgeInstallState.ts`,
+  `${STEAM_DIR}/bridgeWaitNotice.ts`,
+  `${STEAM_DIR}/gameBridgeLaunch.ts`,
+  `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
+  `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
+  `${STEAM_DIR}/gameEngineDialogs.ts`,
+  `${STEAM_DIR}/gameInstallBridge.ts`,
+  `${STEAM_DIR}/gameMaintenance.ts`,
+  `${STEAM_DIR}/installFlight.ts`,
+  `${STEAM_DIR}/moveNative.ts`,
+  `${STEAM_DIR}/noticeSeq.ts`,
+  `${STEAM_DIR}/playHere.ts`,
+  `${STEAM_DIR}/uninstallBottle.ts`,
+  `${STEAM_DIR}/uninstallBridge.ts`,
+  `${STEAM_DIR}/updateBridge.ts`,
+  `${STEAM_DIR}/verifyBridge.ts`
+] as const
+
+/** Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sits under that. Never lower it. */
+const BRIDGE_FILES_FLOOR = 50
 
 const SCHEDULE: readonly ScheduleRow[] = [
   // Ruling 8 (90.2-14): the TS dialog over steaminstallUpdatePromptPlan/Answer. Only the bridge launch branch calls it;
@@ -493,6 +529,21 @@ function deletedByProblems(
     )
 }
 
+/** The files the games.ts import gate covers: every non-test file under `bridge/` and the listed bridge and bottle modules. */
+function gamesImportGated(files: readonly StrippedFile[]): StrippedFile[] {
+  const listed = new Set<string>(BRIDGE_AND_BOTTLE_MODULES)
+  return files.filter(
+    (f) => f.path.startsWith(`${BRIDGE_DIR}/`) || listed.has(f.path)
+  )
+}
+
+/** Each gated file that imports `games.ts`, a type-only import included, named. */
+function gamesImportProblems(files: readonly StrippedFile[]): string[] {
+  return findImporters(gamesImportGated(files), `${STEAM_DIR}/games.ts`)
+    .sort()
+    .map((path) => `${path} imports games.ts; take a SteamGameHandle instead`)
+}
+
 const planted = (path: string, code: string): StrippedFile => ({
   path,
   raw: code,
@@ -551,6 +602,23 @@ describe('steamLaunchShimSchedule', () => {
 
   it('every row is scheduled for deletion in a roadmap phase in 90..99 or a declared phase above 99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
+  })
+
+  // D-04 (90.2-21): the bridge and bottle TS takes a SteamGameHandle, so the router can hand it one and games.ts can go.
+  it('anti-vacuity: the games.ts import gate covers bridge/ and every listed bridge and bottle module', () => {
+    const gated = gamesImportGated(allWalk.files).map((f) => f.path)
+    assertAtOrAboveFloor(
+      'steamLaunchShimSchedule bridge/ files',
+      gated.filter((p) => p.startsWith(`${BRIDGE_DIR}/`)).length,
+      BRIDGE_FILES_FLOOR
+    )
+    expect(BRIDGE_AND_BOTTLE_MODULES.filter((m) => !gated.includes(m))).toEqual(
+      []
+    )
+  })
+
+  it('no bridge or bottle module imports games.ts', () => {
+    expect(gamesImportProblems(allWalk.files)).toEqual([])
   })
 })
 
@@ -652,6 +720,24 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
       usedByProblems(files, row({ usedBy: [`${STEAM_DIR}/other.ts`] }))
     ).toHaveLength(1)
     expect(usedByProblems(files, row({ usedBy: [] }))).toHaveLength(1)
+  })
+
+  it('the games.ts import gate names a gated importer, a type import included, and ignores the rest', () => {
+    const files = [
+      planted(`${BRIDGE_DIR}/a.ts`, "import type SteamGame from '../games'"),
+      planted(`${BRIDGE_DIR}/drm/b.ts`, "import SteamGame from '../../games'"),
+      planted(`${STEAM_DIR}/updateBridge.ts`, "import type G from './games'"),
+      planted(`${STEAM_DIR}/library/index.ts`, "import G from '../games'"),
+      planted(
+        `${BRIDGE_DIR}/c.ts`,
+        "import type { SteamGameHandle } from '../router/steamGameHandle'"
+      )
+    ]
+    expect(gamesImportProblems(files)).toEqual([
+      `${BRIDGE_DIR}/a.ts imports games.ts; take a SteamGameHandle instead`,
+      `${BRIDGE_DIR}/drm/b.ts imports games.ts; take a SteamGameHandle instead`,
+      `${STEAM_DIR}/updateBridge.ts imports games.ts; take a SteamGameHandle instead`
+    ])
   })
 
   it('deletedBy accepts 90..99 and declared phases, and refuses the rest', () => {

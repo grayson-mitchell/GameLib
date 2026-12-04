@@ -14,7 +14,7 @@ import * as bridgeBottle from '../bridgeBottle'
 import { steaminstallPrescreen } from '../session/installShims'
 import { parsePrescreenReply } from '../session/installReplies'
 import { readBridgeVerdict, setBridgeSteamApiPrescreen } from './bridgeVerdict'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { bridgeRoute as resolveEligibilityBridgeRoute } from '../gameEligibility'
 import { installResultForRefusal } from '../installFlight'
 
@@ -24,7 +24,7 @@ import { installResultForRefusal } from '../installFlight'
  * for a refused `prescreen` lease, which ends the install.
  */
 export async function prescreenBridgeInstall(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bridgeRoute: SteamBridgeRouteVerdict,
   forceWindowsViaBottle: boolean
 ): Promise<{ verdict: SteamBridgeRouteVerdict } | { refusal: InstallResult }> {

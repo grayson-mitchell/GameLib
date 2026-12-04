@@ -8,7 +8,7 @@
 import { dirname } from 'node:path'
 import { getBottleDir } from 'backend/enginewine/twin'
 import type { SteamDirectLaunchWarning } from 'common/types/steam'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
 import { resolveBridgeGameInstallRoot } from '../bridgeInstallState'
 import { resolveBridgeLaunchExe } from './launchTarget'
@@ -68,7 +68,7 @@ export async function computeBridge(
   return yes('none')
 }
 
-export function isSteamGameOffline(steamGame: SteamGame): boolean {
+export function isSteamGameOffline(steamGame: SteamGameHandle): boolean {
   try {
     return steamGame.deps.onlineMonitor.getConnectivityStatus() === 'offline'
   } catch {
@@ -78,7 +78,7 @@ export function isSteamGameOffline(steamGame: SteamGame): boolean {
 
 /** The bridge-only probes over this game's bridge bottle; the verdict's probe set spreads them in. */
 export function buildDirectLaunchBridgeProbes(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Pick<
   DirectLaunchBridgeProbes,
   'resolveBridgeExe' | 'peDrm' | 'peImports' | 'peSteamApiDlls'

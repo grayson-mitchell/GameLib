@@ -8,14 +8,14 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { stopPerGameBridgeBottle } from '../bridgeBottleLifecycle'
 import { syncBridgeRunning } from '../gameSessionState'
 import * as bridgeBottle from '../bridgeBottle'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 
 /**
  * Stops this game's bridge session, if it has one. Resolves true when a bridge launch record or a live bottle/bridge
  * launch monitor was found and ended (the cascade stops there), false when there was nothing of the bridge's to stop.
  */
 export async function stopBridgeSession(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<boolean> {
   // quick 261024-urq: bridge route. GameLib spawned the Wine command itself,
   // so (unlike bottled Steam) it can and must end it. Kill only the game's
