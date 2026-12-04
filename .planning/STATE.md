@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
 Plan: 20 of 20
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-arm: the first GOG setup UAC prompt waits 3 s after the permission notice
+Last activity: 2026-12-05 - Completed quick task 261205-bgm: a GOG uninstall sends a notice naming the game before its UAC prompt
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1700,6 +1700,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-8rk | Fix todo 2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines: a sanitized call holds the text after the last LF per pipe (MAX_HELD 1 MiB, flushed on sink drop) so a token object cut across reads is answered whole; the line-by-line fallback redacts the value after each token key in a run of lines that do not parse; recorded as golden/redaction delta (2 truncated-json vectors change) | 2026-12-05 | 3527f000f | — | [261205-8rk-fix-todo-planning-todos-pending-2026-12-](./quick/261205-8rk-fix-todo-planning-todos-pending-2026-12-/) |
 | 261205-9sp | Fix todo 2026-12-04-game-page-bridge-route-row-does-not-refetch-after-a-library-push: AppleWikiInfo selects this game's library-store entry via findLibraryGame (one-key object so useShallow compares by reference) and keys the bridge-route effect on [runner, app_name, libraryEntry], so any push for this game — incl. the forced-Windows clear's unchanged-field push — refetches; another game's push and identity-only re-renders do not; cancel guard kept; 7 jest tests, 4 mutations red | 2026-12-05 | 5da0ef64c | — | [261205-9sp-game-page-bridge-route-row-refetches-aft](./quick/261205-9sp-game-page-bridge-route-row-refetches-aft/) |
 | 261205-arm | Fix todo 2026-12-04-gog-setup-permission-notice-goes-out-the-same-second-as-the-uac-prompt: runGogSetup waits SETUP_PERMISSION_NOTICE_LEAD_MS (3 s, bounded ≤5 s by test) on the unref'd boot clock between the permission notice and the first elevated spawn, only when the notice went out; Try again gets no second notice and no wait; live check filed as 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | fb27c808a | — | [261205-arm-the-gog-setup-permission-notice-goes-out](./quick/261205-arm-the-gog-setup-permission-notice-goes-out/) |
+| 261205-bgm | Fix todo 2026-12-04-gog-uninstall-uac-prompt-names-windows-powershell-with-no-notice: GOG uninstall and each DLC uninstaller during an update send announceUninstallElevation's notice naming the game, then wait the 3 s SETUP_PERMISSION_NOTICE_LEAD_MS lead before the elevated launch; a throwing notice skips the wait and the uninstall still runs; live check extended in 2026-12-05-gog-setup-permission-notice-lead-live-check (items 4-7) | 2026-12-05 | 39d3a782e | — | [261205-bgm-gog-uninstall-sends-a-notice-naming-the-](./quick/261205-bgm-gog-uninstall-sends-a-notice-naming-the-/) |
 
 ## Deferred Items
 
