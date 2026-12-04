@@ -26,6 +26,13 @@
 //!   the library and metadata bytes as they were before it. The before-state comes from the recording (the
 //!   seed, then each previous step's `entryAfter` and `files.steam_metadata`), never from the owner. A case
 //!   has a refused step exactly when it is in `REFUSAL_DELTAS`.
+//! - Quick 261204-nnf: an applied `forcedWindowsViaBottleCleared` step whose recorded metadata before it
+//!   holds `forcedWindowsViaBottle` exactly `true`, over a recorded entry, expects the recorded emits followed
+//!   by one `pushGameToLibrary` of the recorded entry before the step: the flag is not in the entry, so the
+//!   owner pushes the entry as held. The recorded `entryAfter` must equal that entry, and `rev`, the persist
+//!   count and the bytes of all three files are the recorded ones. The before-state comes from the recording
+//!   (the seed, then each previous step's `entryAfter` and `files.steam_metadata`), never from the owner. A
+//!   case has a pushing step exactly when it is in `PUSH_DELTAS`.
 //!
 //! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
 //! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
@@ -68,6 +75,13 @@ const REPLY_DELTAS: [&str; 1] = ["poll_events--installed-native-no-entry"];
 /// The refusal deltas: a verdict over an arch already settled changes nothing (quick 261204-9na).
 const REFUSAL_DELTAS: [&str; 1] = ["poll_events--macArchVerdict-32-already-verified"];
 
+/// The push deltas: a clear of a true flag over a held entry pushes the entry as held (quick 261204-nnf).
+const PUSH_DELTAS: [&str; 3] = [
+    "poll_events--edge-09-forcedWindowsViaBottleCleared",
+    "poll_events--forcedWindowsViaBottleCleared-bridge-authoritative",
+    "poll_events--forcedWindowsViaBottleCleared-corpus",
+];
+
 /// An independent reference for a settled Mac arch (not the code under test): verified, or a Mach-O `'32'`.
 fn settled(meta: Option<&Json>) -> bool {
     let Some(meta) = meta else {
@@ -101,6 +115,8 @@ struct Replayed {
     reply_differs: bool,
     /// Whether any applied step was a verdict over a settled arch.
     refused: bool,
+    /// Whether any applied step was a forced-Windows clear of a true flag over a held entry.
+    pushed: bool,
 }
 
 /// An independent reference for the D-08 truncation (not the code under test).
@@ -199,6 +215,7 @@ async fn replay_case(
     let mut compared = 0;
     let mut differs = false;
     let mut any_refused = false;
+    let mut any_pushed = false;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
@@ -212,6 +229,16 @@ async fn replay_case(
             && MacArch::parse(jstr(input, "verdict")).is_some()
             && settled(recorded_meta.get(app_id));
         any_refused |= refused;
+        // Built from the recording alone: a clear of a flag exactly true over a recorded entry pushes it.
+        let entry_before = recorded_entries.get(app_id).cloned();
+        let pushes_held = !stale
+            && jstr(input, "kind") == "forcedWindowsViaBottleCleared"
+            && entry_before.is_some()
+            && recorded_meta
+                .get(app_id)
+                .and_then(|m| m.get("forcedWindowsViaBottle"))
+                == Some(&Json::Bool(true));
+        any_pushed |= pushes_held;
         let texts_before: Vec<Option<String>> = ["steam_library", "steam_sync", "steam_metadata"]
             .iter()
             .map(|name| fx.file_text(name))
@@ -265,7 +292,7 @@ async fn replay_case(
             (None, want) => panic!("{id}: step {n}: no entry, golden has {}", text_of(want)),
         }
 
-        let want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
+        let mut want_emits: Vec<(String, Vec<Value>)> = golden_events(step)
             .into_iter()
             .filter(|_| !refused)
             .filter(|(channel, _)| !TS_ONLY_CHANNELS.contains(&channel.as_str()))
@@ -278,6 +305,16 @@ async fn replay_case(
                 (channel, args)
             })
             .collect();
+        if pushes_held {
+            let held = entry_before
+                .as_ref()
+                .expect("a pushing step has an entry before it");
+            assert_eq!(
+                after, held,
+                "{id}: step {n}: a forced-Windows clear leaves the recorded entry as it was"
+            );
+            want_emits.push(("pushGameToLibrary".to_string(), vec![held.to_value()]));
+        }
         assert_eq!(
             fx.recording.take_emits(),
             want_emits,
@@ -352,6 +389,18 @@ async fn replay_case(
                 "{id}: step {n}: a refused verdict persists nothing"
             );
         }
+        if pushes_held {
+            assert_eq!(
+                owner.rev(),
+                rev_before,
+                "{id}: step {n}: a forced-Windows clear's push leaves rev alone"
+            );
+            assert_eq!(
+                owner.persist_writes(),
+                writes_before,
+                "{id}: step {n}: a forced-Windows clear's push persists nothing"
+            );
+        }
 
         match after {
             Json::Null => {
@@ -368,6 +417,7 @@ async fn replay_case(
         compared,
         reply_differs: differs,
         refused: any_refused,
+        pushed: any_pushed,
     }
 }
 
@@ -420,6 +470,11 @@ async fn golden_poll_events_replay_through_the_state_sink() {
             "{id}: a verdict is refused exactly when deltas.json names the case as a refusal delta"
         );
         assert_eq!(
+            replayed.pushed,
+            PUSH_DELTAS.contains(&id.as_str()),
+            "{id}: a forced-Windows clear pushes the entry exactly when deltas.json names the case as a push delta"
+        );
+        assert_eq!(
             replayed.reply_differs,
             REPLY_DELTAS.contains(&id.as_str()),
             "{id}: the expected reply differs from the recording exactly when deltas.json names the case as a reply delta"
@@ -453,11 +508,12 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         .iter()
         .chain(REPLY_DELTAS.iter())
         .chain(REFUSAL_DELTAS.iter())
+        .chain(PUSH_DELTAS.iter())
         .map(|s| s.to_string())
         .collect();
     assert_eq!(
         want.len(),
-        TRUNCATION_DELTAS.len() + REPLY_DELTAS.len() + REFUSAL_DELTAS.len(),
+        TRUNCATION_DELTAS.len() + REPLY_DELTAS.len() + REFUSAL_DELTAS.len() + PUSH_DELTAS.len(),
         "no delta is in two lists"
     );
     assert_eq!(delta_ids("poll_events"), want);
@@ -472,6 +528,7 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         .iter()
         .chain(REPLY_DELTAS.iter())
         .chain(REFUSAL_DELTAS.iter())
+        .chain(PUSH_DELTAS.iter())
     {
         assert!(
             cases.contains(*id),
