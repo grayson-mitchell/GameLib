@@ -16,6 +16,7 @@
  * detector proven rather than vacuous (82 D-05).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { RUST_STEAMLAUNCH_CHANNELS } from 'common/types/sidecarTransport'
 import {
   findExportedValues,
   findImporters,
@@ -182,26 +183,74 @@ const BRIDGE_AND_BOTTLE_MODULES = [
 /** Non-test files under `bridge/`, measured 67 at 90.2-21; the floor sits under that. Never lower it. */
 const BRIDGE_FILES_FLOOR = 50
 
-/** The steamlaunch shims (90.2-23, D-23): name, channel, why, and the plan that wires the first caller (absent: `usedBy`). */
+/**
+ * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
+ * carries the plan that wires its first caller (the router, 90.2-24); the rest name their callers.
+ */
 const SHIM_ROWS: readonly ScheduleRow[] = (
   [
-    [
-      'steamlaunchPlay',
-      'RUST_STEAMLAUNCH_PLAY',
-      "one press of Play (dispatchSteamLaunch): the launch's boolean, or the flight handed to the TS bridge branch",
-      '90.2-24'
-    ]
+    {
+      name: 'steamlaunchPlay',
+      channel: 'RUST_STEAMLAUNCH_PLAY',
+      why: "one press of Play (dispatchSteamLaunch): the launch's boolean, or the flight handed to the TS bridge branch",
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchLaunchWithoutSteamOnce',
+      channel: 'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
+      why: 'the refused-restart notice\'s one-shot "Launch without Steam" (dispatchSteamLaunchWithoutSteamOnce)',
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchStop',
+      channel: 'RUST_STEAMLAUNCH_STOP',
+      why: "the non-bridge halves of SteamGame.stop(), before and after the bridge's own stop",
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchInstall',
+      channel: 'RUST_STEAMLAUNCH_INSTALL',
+      why: "SteamGame.install()'s route: the install's result, or the bridge or bottle route the TS half runs",
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchUninstall',
+      channel: 'RUST_STEAMLAUNCH_UNINSTALL',
+      why: "SteamGame.uninstall()'s route over the TS-only removal facts: the result, or the bridge or bottle removal",
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchUpdate',
+      channel: 'RUST_STEAMLAUNCH_UPDATE',
+      why: "SteamGame.update()'s route: the update's result, or the bridge update the TS runs",
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchRoute',
+      channel: 'RUST_STEAMLAUNCH_ROUTE',
+      why: 'the route reads the router branches on (launch, install, uninstall, the bridge-install reads, bridge-route, bottle-eligible, is-native)',
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchDirectLaunchVerdict',
+      channel: 'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
+      why: 'whether a Mac-native copy can launch without Steam, or the bridge input for the TS bridge arm',
+      wiredIn: '90.2-24'
+    },
+    {
+      name: 'steamlaunchEnrich',
+      channel: 'RUST_STEAMLAUNCH_ENRICH',
+      why: "fetchMetadataIfNeeded in Rust, fired from the library mirror read's need test",
+      wiredIn: '90.2-23'
+    }
   ] as const
 ).map(
-  ([name, channel, why, wiredIn]): ScheduleRow => ({
+  (r): ScheduleRow => ({
     shape: 'rust-shim',
-    name,
     file: LAUNCH_SHIMS,
-    channel,
-    why,
     usedBy: [],
-    wiredIn,
-    deletedBy: 98
+    deletedBy: 98,
+    ...r
   })
 )
 
@@ -211,7 +260,17 @@ const REPLY_ROWS: readonly ScheduleRow[] = (
     [
       'parsePlayAnswer',
       "steamlaunch_play's and steamlaunch_launch_without_steam_once's answer, strictly"
-    ]
+    ],
+    ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly"],
+    ['parseInstallAnswer', "steamlaunch_install's answer, strictly"],
+    ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly"],
+    ['parseUpdateAnswer', "steamlaunch_update's answer, strictly"],
+    ['parseRouteAnswer', "each steamlaunch_route read's answer, strictly"],
+    [
+      'parseDirectLaunchVerdictAnswer',
+      "steamlaunch_direct_launch_verdict's answer, strictly"
+    ],
+    ['parseEnrichAnswer', "steamlaunch_enrich's answer, strictly"]
   ] as const
 ).map(
   ([name, why]): ScheduleRow => ({
@@ -434,7 +493,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/router/uninstallFacts.ts`,
     from: `${STEAM_DIR}/uninstallRouteShell.ts`,
     why: 'the removal facts only the TS holds, which steaminstallUninstallNative takes beside the appId and mode: the native poll roots, isBridgeAuthoritativeForInstallState, collectKnownInstalls with titles and protectedRootsFor',
-    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    // 90.2-23: steamlaunchUninstall takes its facts (a type import).
+    usedBy: [LAUNCH_SHIMS, `${STEAM_DIR}/uninstallRouteShell.ts`],
     deletedBy: 95
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
@@ -794,6 +854,16 @@ describe('steamLaunchShimSchedule', () => {
         problems: shimShapeProblems(row, source)
       }).toEqual({ row: row.name, problems: [] })
     }
+  })
+
+  it('the rust-shim rows are exactly one per steamlaunch op (the nine RUST_STEAMLAUNCH_CHANNELS)', () => {
+    const channels = SCHEDULE.filter((r) => r.shape === 'rust-shim').map((r) =>
+      String(r.channel)
+    )
+    expect(channels).toHaveLength(9)
+    expect([...channels].sort()).toEqual(
+      RUST_STEAMLAUNCH_CHANNELS.map((c) => `RUST_${c.toUpperCase()}`).sort()
+    )
   })
 
   it('every RUST_STEAMLAUNCH_ call in src and meta is a rust-shim row, and every rust-shim row holds one', () => {
