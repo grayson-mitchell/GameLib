@@ -30,7 +30,13 @@
  *   until they port.
  *
  * `deletedBy` is the phase that deletes the row: an integer in 90..99, or an inserted decimal phase the roadmap declares
- * (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`).
+ * (90.1, 90.2 and others; read from the `### Phase N.M:` headings of `.planning/ROADMAP.md`), or (90.2-14, ruling 7) an
+ * integer phase above 99 the roadmap declares with a `### Phase N:` heading (101, Steam Verify & Move install).
+ *
+ * Amended 2026-12-04 (Phase 90.2, 90.2-14, D-07): every row dated 90.2 was re-checked against its importers by a raw
+ * pass (comments intact) beside `findImporters`. A row whose callers all die in 90.2 (SC4's deletion list) stays 90.2;
+ * any other row takes the phase of its last surviving caller, named in its row comment. The census table is in
+ * `90.2-14-SUMMARY.md`; 82-STATE-OWNERSHIP.md moved with this file in the same commits.
  *
  * Discovery, in both directions against the rows (by file and name): every exported value binding under
  * `src/backend/storeManagers/steam/session/`, and every function holding a `requestRustInvoke(RUST_STEAMSVC_*` call
@@ -97,7 +103,7 @@ interface ScheduleRow {
   lastCallerDeletedIn?: string
   /** Relocated: the repo-relative file SC3 deletes that the type or helper moved out of. */
   from?: string
-  /** The phase that deletes this row: an integer in 90..99 or an inserted decimal phase the roadmap declares. */
+  /** The phase that deletes this row: an integer in 90..99, or an inserted decimal or later integer phase the roadmap declares. */
   deletedBy: number
 }
 
@@ -226,18 +232,23 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallUpdatePromptPlan',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
-    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the steam/ line ceiling (90.1-25), so it goes with gameLaunch.ts (90.2)",
+    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is launchUpdateGate.ts, gameLaunch.ts's one-caller helper split out at the steam/ line ceiling (90.1-25)",
     usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
+    // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts
+    // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
+    deletedBy: 96
   },
   {
     shape: 'shim',
     name: 'steaminstallUpdatePromptAnswer',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
-    why: "records the update prompt's answer (S18, user ruling 2); launchUpdateGate.ts (gameLaunch.ts's helper, 90.2) is the one caller",
+    why: "records the update prompt's answer (S18, user ruling 2); launchUpdateGate.ts (gameLaunch.ts's helper) is the one caller",
     usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
+    // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
+    deletedBy: 96
   },
   {
     shape: 'shim',
@@ -399,17 +410,19 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseUpdatePromptPlan',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); launchUpdateGate.ts (gameLaunch.ts's helper, 90.2) reads it",
+    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); launchUpdateGate.ts (gameLaunch.ts's helper) reads it",
     usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
+    deletedBy: 96
   },
   {
     shape: 'survivor',
     name: 'parseUpdatePromptAnswer',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; launchUpdateGate.ts (gameLaunch.ts's helper, 90.2) reads it",
+    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; launchUpdateGate.ts (gameLaunch.ts's helper) reads it",
     usedBy: [`${STEAM_DIR}/launchUpdateGate.ts`],
-    deletedBy: 90.2
+    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
+    deletedBy: 96
   },
   {
     shape: 'survivor',
@@ -1073,8 +1086,9 @@ function existenceProblems(
 const ROADMAP_FILE = '.planning/ROADMAP.md'
 
 /**
- * The legal `deletedBy` values: the integers 90..99 plus every inserted decimal phase the roadmap declares with a
- * `### Phase N.M:` heading whose N lies in 90..99. A missing roadmap contributes no decimal phase.
+ * The legal `deletedBy` values: the integers 90..99, every inserted decimal phase the roadmap declares with a
+ * `### Phase N.M:` heading whose N lies in 90..99, and (90.2-14, ruling 7) every integer phase above 99 the roadmap
+ * declares with a `### Phase N:` heading. A missing roadmap contributes no decimal and no later phase.
  */
 function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   const allowed = new Set<number>()
@@ -1082,6 +1096,10 @@ function allowedDeletedBy(roadmap: string): ReadonlySet<number> {
   for (const m of roadmap.matchAll(/^### Phase (\d+)\.(\d+):/gm)) {
     const major = Number(m[1])
     if (major >= 90 && major <= 99) allowed.add(Number(`${m[1]}.${m[2]}`))
+  }
+  for (const m of roadmap.matchAll(/^### Phase (\d+):/gm)) {
+    const phase = Number(m[1])
+    if (phase > 99) allowed.add(phase)
   }
   return allowed
 }
@@ -1091,7 +1109,10 @@ const ROADMAP_TEXT = existsSync(join(REPO_ROOT, ROADMAP_FILE))
   : ''
 const ALLOWED_DELETED_BY = allowedDeletedBy(ROADMAP_TEXT)
 
-/** Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares). */
+/**
+ * Why a row's `deletedBy` is not a phase in 90..99 (an integer, or a decimal the roadmap declares) or a later integer
+ * phase the roadmap declares.
+ */
 function deletedByProblems(
   schedule: readonly ScheduleRow[],
   allowed: ReadonlySet<number> = ALLOWED_DELETED_BY
@@ -1100,7 +1121,7 @@ function deletedByProblems(
     .filter((r) => !allowed.has(r.deletedBy))
     .map(
       (r) =>
-        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99`
+        `${key(r.file, r.name)}: deletedBy ${String(r.deletedBy)} is not a phase in 90..99 or a roadmap-declared phase above 99`
     )
 }
 
@@ -1294,7 +1315,7 @@ describe('steamServicesShimSchedule', () => {
     }
   })
 
-  it('every row is scheduled for deletion in a roadmap phase in 90..99', () => {
+  it('every row is scheduled for deletion in a roadmap phase in 90..99 or a declared phase above 99', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
   })
 
@@ -1339,8 +1360,9 @@ describe('steamServicesShimSchedule', () => {
       steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,
       steaminstallUpdateNative: 90.2,
-      steaminstallUpdatePromptPlan: 90.2,
-      steaminstallUpdatePromptAnswer: 90.2,
+      // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
+      steaminstallUpdatePromptPlan: 96,
+      steaminstallUpdatePromptAnswer: 96,
       steaminstallUninstallNative: 90.2,
       steaminstallValidate: 90.2,
       steaminstallHelperRequest: 90.2,
@@ -1671,12 +1693,29 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       expect(
         deletedByProblems([row({ deletedBy: 90 }), row({ deletedBy: 99 })])
       ).toEqual([])
-      for (const bad of [89, 100, 0, 92.5, 90.4, Number.NaN]) {
+      // 90.2-14: 100 and 101 are declared by the real roadmap, so the undeclared later phase is 189.
+      for (const bad of [89, 189, 0, 92.5, 90.4, 101.5, Number.NaN]) {
         expect(deletedByProblems([row({ deletedBy: bad })])).toHaveLength(1)
       }
       expect(deletedByProblems([row({ deletedBy: 90.4 })])[0]).toMatch(
         /deletedBy 90\.4 is not a phase in 90\.\.99/
       )
+    })
+
+    it('an integer phase above 99 passes only when the roadmap declares it (90.2-14, ruling 7)', () => {
+      const fixture = allowedDeletedBy(
+        '### Phase 101: Steam Verify & Move install\n### Phase 101.1: a decimal above the window\n'
+      )
+      expect(deletedByProblems([row({ deletedBy: 101 })], fixture)).toEqual([])
+      expect(
+        deletedByProblems([row({ deletedBy: 102 })], fixture)
+      ).toHaveLength(1)
+      expect(
+        deletedByProblems([row({ deletedBy: 101.1 })], fixture)
+      ).toHaveLength(1)
+      expect(
+        deletedByProblems([row({ deletedBy: 101 })], allowedDeletedBy(''))
+      ).toHaveLength(1)
     })
 
     it('an inserted decimal phase passes only when the roadmap declares it', () => {
@@ -1692,9 +1731,12 @@ describe('steamServicesShimSchedule detector (planted fixtures)', () => {
       ).toHaveLength(1)
     })
 
-    it('the real roadmap declares the inserted phases 90.1 and 90.2', () => {
-      for (const d of [90.1, 90.2]) expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+    it('the real roadmap declares the inserted phases 90.1 and 90.2 and the later phase 101', () => {
+      for (const d of [90.1, 90.2, 101]) {
+        expect(ALLOWED_DELETED_BY.has(d)).toBe(true)
+      }
       expect(ALLOWED_DELETED_BY.has(34.7)).toBe(false)
+      expect(ALLOWED_DELETED_BY.has(189)).toBe(false)
     })
   })
 
