@@ -38,8 +38,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
 use gamelib_steamlaunch::direct::{
-    self, DirectGames, DirectHost, DirectLaunchVerdict, DirectRun, KnownFixDrm, LaunchPics,
-    NoticeSeq, OnDirectExit, SteamBottle,
+    self, DirectExit, DirectGames, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, DirectRun,
+    KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit, SteamBottle,
 };
 use gamelib_steamlaunch::ports::{GameSpawn, GameStarted, LaunchCtx, LaunchStoreName, ProcSpawn};
 use gamelib_steamlaunch::stop::STEAM_DIRECT_TRACK_RUNNER;
@@ -196,6 +196,26 @@ fn view_of(verdict: &Value) -> Value {
     }
 }
 
+/// What the TS bridge arm and the router do with a bridge launch hand-off (90.2-17's to wire).
+fn play_bridge_launch(world: &World) -> bool {
+    let bridge = world.scripted.bridge();
+    let verdict = &bridge["bridgeVerdict"];
+    if verdict["applies"] != json!(true) {
+        world.terminal("steam-launch", json!({ "appId": APP }));
+        return true;
+    }
+    world.terminal(
+        "bridge-launch",
+        json!({ "appId": APP, "withoutSteam": { "args": verdict["launch"]["args"] } }),
+    );
+    let launched = bridge["bridgeLaunch"]["launched"] == json!(true);
+    if !launched && bridge["bridgeLaunch"]["needsSteam"] == json!(true) {
+        world.terminal("steam-launch", json!({ "appId": APP }));
+        return true;
+    }
+    launched
+}
+
 fn replay(case: &GoldenCase) -> Vec<String> {
     let home = FakeHome::for_case(case);
     materialise(case, &home);
@@ -233,6 +253,37 @@ fn replay(case: &GoldenCase) -> Vec<String> {
                     }
                 };
                 json!({ "verdict": verdict, "view": view_of(&verdict) })
+            }
+            "launch" => {
+                let answer = match direct::launch_without_steam(&ctx, &host, app_id) {
+                    DirectLaunchOutcome::Started => true,
+                    DirectLaunchOutcome::NotStarted => false,
+                    DirectLaunchOutcome::ViaSteam { .. } => {
+                        world.terminal("steam-launch", json!({ "appId": app_id }));
+                        true
+                    }
+                    DirectLaunchOutcome::Bridge(handoff) => {
+                        world.terminal("bridge-verdict", handoff.to_json());
+                        play_bridge_launch(&world)
+                    }
+                };
+                let run = Value::Array(locked(&world.runs).drain(..).collect());
+                json!({ "answer": answer, "run": run })
+            }
+            "exit" => {
+                let exit = &step.input["result"];
+                let on_exit = {
+                    let mut exits = locked(&world.exits);
+                    (!exits.is_empty()).then(|| exits.remove(0))
+                };
+                match on_exit {
+                    Some(on_exit) => on_exit(DirectExit {
+                        code: exit["code"].as_i64().map(|c| c as i32),
+                        killed_by_us: exit["killedByUs"] == json!(true),
+                    }),
+                    None => problems.push(format!("{at}: no started run to end")),
+                }
+                json!({})
             }
             other => {
                 problems.push(format!("{at}: unknown op {other}"));
@@ -278,25 +329,23 @@ fn mac_native_arm64_clean_applies_and_is_cached() {
     one("dl--arm64-clean-applies-and-is-cached");
 }
 
-/// Every recorded verdict case (the launch and exit cases need the launch, which is not ported yet): the
-/// host, route and install reasons, the Mach-O probes, the PICS entry, the known-fix CEG flag, the v4
-/// cache and the bridge hand-off.
+/// Every recorded case: the verdicts, the cache, the launch and the early-exit report.
 #[test]
-fn every_direct_launch_verdict_case_does_what_the_typescript_did() {
+fn every_direct_launch_case_does_what_the_typescript_did() {
     let (cases, manifest) = load_family_in(&golden_root(), "direct_launch");
     let only = std::env::var("GOLDEN_CASE").ok();
     let mut problems = Vec::new();
     let mut compared = 0;
     for case in &cases {
-        if only.as_deref().is_some_and(|c| c != case.case)
-            || case.steps.iter().any(|s| s.op != "verdict")
-        {
+        if only.as_deref().is_some_and(|c| c != case.case) {
             continue;
         }
         problems.extend(replay(case));
         compared += 1;
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert!(compared > 0, "no verdict case ran");
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
     report("direct_launch", compared, manifest.floor);
 }

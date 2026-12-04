@@ -41,12 +41,18 @@
 //! text to the frontend: the notice is a closed kind.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader::read_known_fixes;
 use gamelib_knownfix::types::Runner;
+use gamelib_launch::game::capture::{capture_file_labelled, create_capture, remove_capture};
+use gamelib_launch::game::end::{wait_end, Ended, GameEnd};
+use gamelib_launch::game::registry::RunIds;
+use gamelib_launch::game::spawn::GameSpawn as FunnelGameSpawn;
+use gamelib_launch::CancellationToken;
 use gamelib_steaminstall::bridge_facts::{
     bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle, sanitize_bottle_name,
 };
@@ -54,6 +60,7 @@ use serde_json::{json, Map, Value};
 
 use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
+use crate::stop::{GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
 
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
 /// runnable-arch check; a record of any other version is a miss.
@@ -862,6 +869,189 @@ pub fn direct_launch_verdict(
 }
 
 // ---------------------------------------------------------------------------------------------
+// The launch (`launchWithoutSteam`, `launchMacNativeWithoutSteam`)
+// ---------------------------------------------------------------------------------------------
+
+/// What [`launch_without_steam`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DirectLaunchOutcome {
+    /// The game started (the launch answers `true`); its exit is reported when it comes.
+    Started,
+    /// The game never started; the `direct-launch-failed` notice was pushed (the launch answers `false`).
+    NotStarted,
+    /// Nothing to launch without Steam: the router runs the normal Steam launch (`viaSteam(reason)`).
+    ViaSteam { reason: String },
+    /// A bridge install: the router runs the TS bridge arm's verdict and launch with this input.
+    Bridge(BridgeHandoff),
+}
+
+/// `sendGameStatusUpdate(..., runner: 'steam', status)`: the frame and the app-runtime bus event.
+fn send_status(ctx: &LaunchCtx, app_id: &str, status: &str) {
+    let payload = json!({ "appName": app_id, "runner": "steam", "status": status });
+    ctx.frontend
+        .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));
+    ctx.frontend.bus(GAME_STATUS_UPDATE, payload);
+}
+
+/// `isInside`: `candidate` is strictly below `root`. A relative candidate is never inside (the TS resolved
+/// it against the sidecar's cwd).
+fn is_inside(root: &Path, candidate: &str) -> bool {
+    let candidate = Path::new(candidate);
+    candidate.is_absolute()
+        && macho::relative_inside(root, candidate).is_some_and(|rel| !rel.as_os_str().is_empty())
+}
+
+/// `pushDirectLaunchNotice`: the in-app notice of a closed kind, with the library title. Never fails.
+pub fn push_notice(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, kind: &str) {
+    let title = ctx
+        .owner
+        .entry(app_id)
+        .and_then(|e| e.get("title")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    let seq = host.notice_seq.next(ctx, app_id);
+    ctx.frontend.emit(
+        STEAM_REQUEST_NOTICE,
+        json!([{ "appId": app_id, "title": title, "kind": kind, "seq": seq }]),
+    );
+    log::info!("launch without Steam notice {kind} pushed for appId {app_id} (surface=in-app)");
+}
+
+/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line and the needs-Steam notice.
+pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elapsed_ms: u64) {
+    log::info!(
+        "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; it probably needs the Steam app"
+    );
+    push_notice(ctx, host, app_id, NOTICE_NEEDS_STEAM);
+}
+
+/// `launchMacNativeWithoutSteam`: starts the plan's binary when it is inside the install folder and
+/// exists, in the plan's working folder when that is inside the install folder too, else the binary's
+/// own. `true` once it started: `playing` is sent then, and `done` when it ends, with the needs-Steam
+/// notice when it ended on its own inside [`DIRECT_LAUNCH_EARLY_EXIT_MS`]. `false` when it never did
+/// (`done` is still sent for a failed spawn).
+pub fn launch_mac_native_without_steam(
+    ctx: &LaunchCtx,
+    host: &Arc<DirectHost>,
+    app_id: &str,
+    install_path: &str,
+    launch: &LaunchPlan,
+) -> bool {
+    let root = Path::new(install_path);
+    let Some(binary) = launch.binary_path.as_deref().filter(|b| is_inside(root, b)) else {
+        log::warn!(
+            "direct launch refused for appId {app_id}: binary is outside the install folder"
+        );
+        return false;
+    };
+    if ctx.files.stat(Path::new(binary)).is_none() {
+        log::warn!("direct launch refused for appId {app_id}: binary is missing");
+        return false;
+    }
+    let cwd = match launch.working_dir.as_deref().filter(|w| is_inside(root, w)) {
+        Some(dir) => PathBuf::from(dir),
+        None => Path::new(binary)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default(),
+    };
+    let mut argv = vec![binary.to_string()];
+    argv.extend(launch.args.iter().cloned());
+    let run = DirectRun {
+        app_id: app_id.to_string(),
+        argv,
+        cwd,
+    };
+
+    // `playing` goes out before the exit's `done`: the exit waits for this gate, which is held until the
+    // start has been announced (the TS `onSpawn` ran before any exit could settle the run).
+    let gate = Arc::new(Mutex::new(()));
+    let announced = locked(&gate);
+    let spawned_at = ctx.clock.now_ms();
+    let on_exit: OnDirectExit = {
+        let ctx = ctx.clone();
+        let host = Arc::clone(host);
+        let app_id = app_id.to_string();
+        let gate = Arc::clone(&gate);
+        Box::new(move |exit: DirectExit| {
+            drop(locked(&gate));
+            let stopped_at = ctx.clock.now_ms();
+            let early = !exit.killed_by_us
+                && stopped_at >= spawned_at
+                && stopped_at - spawned_at < DIRECT_LAUNCH_EARLY_EXIT_MS;
+            send_status(&ctx, &app_id, "done");
+            if early {
+                report_early_exit(&ctx, &host, &app_id, stopped_at - spawned_at);
+            }
+        })
+    };
+    match host.games.start(ctx, run, on_exit) {
+        Ok(_) => {
+            log::info!(
+                "launch without Steam started for appId {app_id}: kind mac-native, binary {binary}"
+            );
+            send_status(ctx, app_id, "playing");
+            drop(announced);
+            true
+        }
+        Err(e) => {
+            drop(announced);
+            log::warn!("direct launch of appId {app_id} failed: {e}");
+            send_status(ctx, app_id, "done");
+            false
+        }
+    }
+}
+
+/// `launchWithoutSteam`: the per-game "Launch without Steam" setting honoured by Play. Re-derives the
+/// verdict; DRM and everything not launchable without Steam go through the normal Steam launch, never a
+/// failure.
+pub fn launch_without_steam(
+    ctx: &LaunchCtx,
+    host: &Arc<DirectHost>,
+    app_id: &str,
+) -> DirectLaunchOutcome {
+    let via_steam = |reason: &str, warn: bool| {
+        let line = format!(
+            "launch without Steam skipped for appId {app_id} ({reason}); using the normal Steam launch"
+        );
+        if warn {
+            log::warn!("{line}");
+        } else {
+            log::info!("{line}");
+        }
+        DirectLaunchOutcome::ViaSteam {
+            reason: reason.to_string(),
+        }
+    };
+    let (input, verdict) = verdict_and_input(ctx, host, app_id);
+    let (warning, launch) = match verdict {
+        DirectLaunchVerdict::Bridge(handoff) => return DirectLaunchOutcome::Bridge(handoff),
+        DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
+            return via_steam(reason.as_str(), reason == Reason::SteamDrm)
+        }
+        DirectLaunchVerdict::Answered(Verdict::Applies {
+            warning, launch, ..
+        }) => (warning, launch),
+    };
+    if warning != Warning::None {
+        log::info!(
+            "launch without Steam for appId {app_id} carries warning {}",
+            warning.as_str()
+        );
+    }
+    let install_path = input.install_path.unwrap_or_default();
+    if install_path.is_empty() || launch.binary_path.is_none() {
+        return via_steam("no launch binary", true);
+    }
+    if launch_mac_native_without_steam(ctx, host, app_id, &install_path, &launch) {
+        DirectLaunchOutcome::Started
+    } else {
+        push_notice(ctx, host, app_id, NOTICE_FAILED);
+        DirectLaunchOutcome::NotStarted
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Production ports
 // ---------------------------------------------------------------------------------------------
 
@@ -944,6 +1134,116 @@ impl SteamBottle for SettingsSteamBottle {
     }
 }
 
+/// [`DirectGames`] over the launch funnel the shell built: the game is spawned by the funnel's game
+/// spawner (`gamelib_proc::spawn_game_tracked`, [`SpawnClass::Game`]: its own session, never in the
+/// helper set, so it outlives GameLib), registered in the funnel's tracked table under
+/// [`STEAM_DIRECT_TRACK_RUNNER`] keyed by its appId (so `launch_tracked_kill` and the quit's kill-all
+/// reach it and mark it killed), and waited on by a thread of its own until its leader exits
+/// ([`GameEnd::Exit`]) or GameLib's shutdown token fires. The wait holds no registrant: exit never waits on
+/// a game, and a run dropped by the shutdown reports nothing. Both streams go to a 0600 capture file under
+/// `launches/`, removed when the game is over. The environment is the one the shell hands in (this crate
+/// reads none of its own).
+pub struct FunnelDirectGames {
+    funnel: Arc<gamelib_launch::ctx::LaunchCtx>,
+    env: Box<dyn Fn() -> Vec<(String, String)> + Send + Sync>,
+    runs: AtomicU64,
+}
+
+impl FunnelDirectGames {
+    pub fn new(
+        funnel: Arc<gamelib_launch::ctx::LaunchCtx>,
+        env: Box<dyn Fn() -> Vec<(String, String)> + Send + Sync>,
+    ) -> FunnelDirectGames {
+        FunnelDirectGames {
+            funnel,
+            env,
+            runs: AtomicU64::new(0),
+        }
+    }
+}
+
+impl DirectGames for FunnelDirectGames {
+    fn start(
+        &self,
+        ctx: &LaunchCtx,
+        run: DirectRun,
+        on_exit: OnDirectExit,
+    ) -> Result<GameStarted, String> {
+        let Some((program, args)) = run.argv.split_first() else {
+            return Err("steamlaunch:empty-argv".to_string());
+        };
+        let capture = capture_file_labelled(
+            &ctx.paths.app_folder,
+            STEAM_DIRECT_TRACK_RUNNER,
+            &run.app_id,
+        );
+        create_capture(&capture).map_err(|e| format!("steamlaunch:capture ({})", e.kind()))?;
+        let env = (self.env)();
+        let cwd = path_text(&run.cwd);
+        let spec = FunnelGameSpawn {
+            program,
+            argv: args,
+            env: &env,
+            cwd: Some(&cwd),
+            capture: &capture,
+        };
+        let handle = match self.funnel.game_spawner.spawn(&spec) {
+            Ok(handle) => handle,
+            Err(e) => {
+                let _ = remove_capture(&capture);
+                return Err(e.to_string());
+            }
+        };
+        let started = GameStarted {
+            pid: handle.pid,
+            stamp: handle.stamp,
+        };
+        let n = self.runs.fetch_add(1, Ordering::SeqCst);
+        let ids = RunIds {
+            runner: STEAM_DIRECT_TRACK_RUNNER.to_string(),
+            key: run.app_id.clone(),
+            abort_id: format!("{STEAM_DIRECT_TRACK_RUNNER}:{}:{n}", run.app_id),
+            stream_id: String::new(),
+        };
+        let registry = Arc::clone(&self.funnel.registry);
+        let id = registry.register_game(ids, ctx.clock.now_ms(), CancellationToken::new(), handle);
+        let shutdown = self.funnel.engine.shutdown.token();
+        let waiter = {
+            let registry = Arc::clone(&registry);
+            move || {
+                let Some(entry) = registry.entry(id) else {
+                    return;
+                };
+                let ended = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(rt) => rt.block_on(wait_end(&entry, GameEnd::Exit, &shutdown)),
+                    Err(_) => Ended::Shutdown,
+                };
+                let killed_by_us = entry.was_killed();
+                registry.unregister(id);
+                if let Ended::Finished(status) = ended {
+                    let _ = remove_capture(&capture);
+                    on_exit(DirectExit {
+                        code: status.and_then(|s| s.code()),
+                        killed_by_us,
+                    });
+                }
+            }
+        };
+        if std::thread::Builder::new()
+            .name("steamlaunch-direct-wait".into())
+            .spawn(waiter)
+            .is_err()
+        {
+            registry.unregister(id);
+            return Err(WORKER_FAILED.to_string());
+        }
+        Ok(started)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1011,6 +1311,18 @@ mod tests {
         );
         let arch = json!({ "applies": false, "reason": "mac-arch-unsupported" });
         assert_eq!(verdict_from_cache(&arch, kind), None);
+    }
+
+    #[test]
+    fn inside_is_strictly_below_the_root_and_never_relative() {
+        let root = Path::new("/games/Oracle Game");
+        assert!(is_inside(
+            root,
+            "/games/Oracle Game/Oracle Game.app/Contents"
+        ));
+        assert!(!is_inside(root, "/games/Oracle Game"));
+        assert!(!is_inside(root, "/games/Oracle Game/../Other/x"));
+        assert!(!is_inside(root, "Oracle Game.app/Contents"));
     }
 
     #[test]
