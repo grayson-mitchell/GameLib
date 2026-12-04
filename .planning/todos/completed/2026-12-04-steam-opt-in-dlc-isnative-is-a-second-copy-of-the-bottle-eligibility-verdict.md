@@ -31,3 +31,9 @@ opt-in DLC list for a registered copy shows the wrong OS's depots.
 
 When 90.2 ports the bottle-eligibility verdict to Rust, make `registered_copy_is_native` call that port and delete
 `is_native_from_metadata` and its test. Until then, a change to `isBottleEligible` must also change this function.
+
+## Resolution (90.2-15, 2026-12-05)
+
+Resolved by plan 90.2-15: `is_native_from_metadata` is deleted and `registered_copy_is_native` calls
+`gamelib_steamlaunch::route::is_native`, the single Rust copy of the bottle-eligibility rule. Its test cases moved to
+route.rs (`route_is_native_follows_the_bottle_eligibility_verdict`). The TS copy (`isBottleEligible`) retires in 90.2-25.

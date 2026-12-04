@@ -800,33 +800,15 @@ pub(crate) fn get_steam_update_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
     })
 }
 
-/// `SteamGame.isNative()` (`!isBottleEligible`, `gameEligibility.ts`) over one `steam_metadata` entry: on
-/// macOS a copy is not native when its Mach-O verdict is 32-bit, when appdetails confirmed it has no Mac
-/// build (`platformsCaptured` and `is_mac_native === false`), or when a forced-Windows install committed it
-/// to the Steam bottle (`forcedWindowsViaBottle`). Every other host, and a game with no entry, is native.
-/// Strict equality throughout, as the TS: a missing or other-typed field never re-routes.
-fn is_native_from_metadata(is_mac: bool, meta: Option<&Value>) -> bool {
-    if !is_mac {
-        return true;
-    }
-    let Some(meta) = meta else {
-        return true;
-    };
-    let bottle_eligible = meta.get("mac_arch").and_then(Value::as_str) == Some("32")
-        || (meta.get("platformsCaptured") == Some(&Value::Bool(true))
-            && meta.get("is_mac_native") == Some(&Value::Bool(false)))
-        || meta.get("forcedWindowsViaBottle") == Some(&Value::Bool(true));
-    !bottle_eligible
-}
-
-/// The registered-copy `isNative` the opt-in read takes (`OptInArgs.isNative`, 90.1-17): the steamlib
+/// The registered-copy `isNative` the opt-in read takes (`OptInArgs.isNative`, 90.1-17): the route's one
+/// bottle-eligibility rule (`gamelib_steamlaunch::route::is_native`, `SteamGame.isNative()`) over the steamlib
 /// owner's `steam_metadata` entry, read now. Before the owner is installed the entry reads as absent
 /// (native), as the TS read an empty store.
 fn registered_copy_is_native(app_id: &str) -> bool {
     let meta = gamelib_steamlib::dispatch::facade::current()
         .and_then(|owner| owner.metadata_entry(app_id))
         .map(|entry| entry.to_value());
-    is_native_from_metadata(cfg!(target_os = "macos"), meta.as_ref())
+    gamelib_steamlaunch::route::is_native(cfg!(target_os = "macos"), meta.as_ref())
 }
 
 /// The native `getSteamOptInDlc` handler (the install dialog and the Install tab): `opt_in::get_opt_in_dlc`,
@@ -1811,43 +1793,6 @@ mod tests {
         .unwrap_err();
         assert!(refused.contains("getSteamOptInDlc"), "{refused}");
         assert!(refused.contains("unrecognized_keys"), "{refused}");
-    }
-
-    /// `SteamGame.isNative()` as `gameEligibility.ts` decides it, for the opt-in read's registered copy.
-    #[test]
-    fn steaminstall_dispatch_registered_copy_is_native_follows_the_bottle_eligibility_verdict() {
-        let mac = |meta: Value| is_native_from_metadata(true, Some(&meta));
-        // Any host but macOS is native, whatever the entry says.
-        assert!(is_native_from_metadata(
-            false,
-            Some(&json!({ "mac_arch": "32", "forcedWindowsViaBottle": true }))
-        ));
-        // No entry, or an entry with nothing confirmed: native.
-        assert!(is_native_from_metadata(true, None));
-        assert!(mac(json!({})));
-        // A never-captured entry's default is_mac_native false is ambiguous on its own (D-11).
-        assert!(mac(json!({ "is_mac_native": false })));
-        assert!(mac(
-            json!({ "platformsCaptured": false, "is_mac_native": false })
-        ));
-        assert!(mac(
-            json!({ "platformsCaptured": true, "is_mac_native": true })
-        ));
-        // Confirmed not native.
-        assert!(!mac(
-            json!({ "platformsCaptured": true, "is_mac_native": false })
-        ));
-        // MAC32-02: a confirmed 32-bit Mac build, whatever its platforms say.
-        assert!(!mac(json!({ "mac_arch": "32", "is_mac_native": true })));
-        assert!(mac(json!({ "mac_arch": "64" })));
-        // D-17: a forced-Windows install committed to the Steam bottle.
-        assert!(!mac(json!({ "forcedWindowsViaBottle": true })));
-        // Strict equality: other types never re-route.
-        assert!(mac(json!({ "forcedWindowsViaBottle": "true" })));
-        assert!(mac(json!({ "mac_arch": 32 })));
-        assert!(mac(
-            json!({ "platformsCaptured": 1, "is_mac_native": false })
-        ));
     }
 
     #[test]

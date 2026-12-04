@@ -1614,3 +1614,80 @@ pub fn launch_route(
         _ => Err("steamlaunch:preflight-malformed".to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::*;
+
+    /// `SteamGame.isNative()` as `gameEligibility.ts` decides it (moved from the shell's opt-in read,
+    /// which now calls this one copy).
+    #[test]
+    fn route_is_native_follows_the_bottle_eligibility_verdict() {
+        let mac = |meta: Value| is_native(true, Some(&meta));
+        // Any host but macOS is native, whatever the entry says.
+        assert!(is_native(
+            false,
+            Some(&json!({ "mac_arch": "32", "forcedWindowsViaBottle": true }))
+        ));
+        // No entry, or an entry with nothing confirmed: native.
+        assert!(is_native(true, None));
+        assert!(mac(json!({})));
+        // A never-captured entry's default is_mac_native false is ambiguous on its own (D-11).
+        assert!(mac(json!({ "is_mac_native": false })));
+        assert!(mac(
+            json!({ "platformsCaptured": false, "is_mac_native": false })
+        ));
+        assert!(mac(
+            json!({ "platformsCaptured": true, "is_mac_native": true })
+        ));
+        // Confirmed not native.
+        assert!(!mac(
+            json!({ "platformsCaptured": true, "is_mac_native": false })
+        ));
+        // MAC32-02: a confirmed 32-bit Mac build, whatever its platforms say.
+        assert!(!mac(json!({ "mac_arch": "32", "is_mac_native": true })));
+        assert!(mac(json!({ "mac_arch": "64" })));
+        // D-17: a forced-Windows install committed to the Steam bottle.
+        assert!(!mac(json!({ "forcedWindowsViaBottle": true })));
+        // Strict equality: other types never re-route.
+        assert!(mac(json!({ "forcedWindowsViaBottle": "true" })));
+        assert!(mac(json!({ "mac_arch": 32 })));
+        assert!(mac(
+            json!({ "platformsCaptured": 1, "is_mac_native": false })
+        ));
+    }
+
+    #[test]
+    fn route_scan_coverage_is_arch_scoped() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(is_scan_verdict_now_covered(
+            ScanArch::X86,
+            &names(&["SteamAPI_Init"])
+        ));
+        assert!(is_scan_verdict_now_covered(ScanArch::X86, &[]));
+        assert!(!is_scan_verdict_now_covered(
+            ScanArch::X86,
+            &names(&["SteamAPI_OracleNeverExported"])
+        ));
+    }
+
+    #[test]
+    fn route_verdict_twin_mirrors_zod() {
+        let base = json!({ "steamApi": "x86", "somethingNew": 1 });
+        assert_eq!(
+            parse_bridge_verdict(&base).and_then(|v| v.steam_api),
+            Some(SteamApi::X86),
+            "an unknown member is dropped, not refused"
+        );
+        assert!(parse_bridge_verdict(&json!({ "steamApi": "arm" })).is_none());
+        assert!(parse_bridge_verdict(&json!({ "userRoute": null })).is_none());
+        assert!(parse_bridge_verdict(&json!({ "identityFallback": "true" })).is_none());
+        assert!(parse_bridge_verdict(&json!({
+            "launchTarget": { "executable": "", "installdir": "x" }
+        }))
+        .is_none());
+        assert!(parse_bridge_verdict(&json!([])).is_none());
+    }
+}
