@@ -1,0 +1,1020 @@
+//! The install route (90.2-18) replayed end to end through `gamelib_steamlaunch::install_route`, over two
+//! golden families:
+//!
+//! - **`route`, the `install-route` cases (90.2-03).** The oracle (`steamLaunchRoute.oracle.test.ts`) stubbed
+//!   every terminal and recorded which one it reached. Here the install op runs for real against the
+//!   scripted ports; the install crate's two terminals (`steaminstall_install`, `steaminstall_handoff`) are
+//!   scripted terminals that answer `{ result: { status: 'done' } }` (no manifest, so no adoption tail) and
+//!   record their arguments, and the bridge or bottle half the op answers for the TS is played the way the
+//!   TS half plays it (the notice frame, the bridge install, the bottled depot, the forced-Windows mark).
+//!   The step's `{ answer, metadata }` must equal the recording.
+//! - **`adoption`, the `install-tail` cases (90.2-04).** The native depot install is a scripted terminal
+//!   that answers the recorded depot reply (a done result with or without a manifest); everything around it
+//!   (the auth trigger, the platform capture, the adoption tail, the delegated poll start) is the install
+//!   op's own, so every recorded `rust` call, spawn and frame is checked, and so are the stored record and
+//!   the page status afterwards.
+//!
+//! The route world (the `steam_metadata` entries the owner reads and the route writes, the `seedKnownFix`
+//! effect, the in-flight fetch, the Steam bottle facts and the prescreen lease) is the one
+//! `golden_route.rs` models, for the same oracle. The catalog renders each error key as itself, as the
+//! oracle's uninitialised i18next did.
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime};
+
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
+};
+use gamelib_i18n::Catalog;
+use gamelib_steamlaunch::adoption::{
+    self, AcfParse, AdoptionHost, AdoptionState, SteamfilesAcfParse,
+};
+use gamelib_steamlaunch::direct::{KnownFixDrm, NoticeSeq, SteamBottle};
+use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+use gamelib_steamlaunch::install_route::{self, InstallAnswer, InstallHost};
+use gamelib_steamlaunch::ports::{
+    Clock, Frontend, InstallOps, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName, StoreEnrich,
+};
+use gamelib_steamlaunch::prod::SettingsSteamLibraries;
+use gamelib_steamlaunch::route::{
+    self, AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
+};
+use serde_json::{json, Map, Value};
+
+/// How long the pre-started fetch may take to reach its held store call.
+const REST_LIMIT: Duration = Duration::from_secs(10);
+
+/// The channel the enricher's sync indicator uses (the oracle's fetch sends none).
+const SYNCING_CHANNEL: &str = "steamMetadataSyncing";
+
+/// The `install-route` cases the `route` family holds, and the `install-tail` cases of `adoption`.
+const INSTALL_ROUTE_CASES: usize = 21;
+const INSTALL_TAIL_CASES: usize = 7;
+
+/// The one app every adoption case is about.
+const ADOPTION_APP: &str = "900200";
+
+/// The error keys the install op renders.
+const CATALOG_KEYS: [&str; 3] = [
+    route::ERROR_NOT_SIGNED_IN,
+    route::ERROR_CROSSOVER_REQUIRED,
+    install_route::ERROR_GENERIC,
+];
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A catalog whose every key the op uses renders as itself (`<ns>:<key>`).
+fn key_echo_catalog(home: &FakeHome) -> Catalog {
+    let locales = home.path().join("locales");
+    let mut namespaces: Map<String, Value> = Map::new();
+    for full in CATALOG_KEYS {
+        let (ns, key) = full.split_once(':').expect("a namespaced key");
+        let mut node = namespaces
+            .entry(ns.to_string())
+            .or_insert_with(|| json!({}));
+        let parts: Vec<&str> = key.split('.').collect();
+        for part in &parts[..parts.len() - 1] {
+            node = node
+                .as_object_mut()
+                .expect("a namespace node")
+                .entry(part.to_string())
+                .or_insert_with(|| json!({}));
+        }
+        node[parts[parts.len() - 1]] = json!(full);
+    }
+    let en = locales.join("en");
+    fs::create_dir_all(&en).expect("create the catalog dir");
+    for (ns, doc) in namespaces {
+        fs::write(en.join(format!("{ns}.json")), doc.to_string()).expect("write a catalog");
+    }
+    Catalog::load(Path::new(&locales), "en")
+}
+
+/// The terminals a step reached, in order.
+#[derive(Default)]
+struct Terminals(Mutex<Vec<Value>>);
+
+impl Terminals {
+    fn push(&self, name: &str, args: Value) {
+        locked(&self.0).push(json!({ "name": name, "args": args }));
+    }
+
+    fn take(&self) -> Vec<Value> {
+        std::mem::take(&mut *locked(&self.0))
+    }
+}
+
+/// How the depot install answers.
+enum Depot {
+    /// The route oracle's stub: done, no manifest. The terminal records the depot options.
+    Stub,
+    /// The adoption oracle's recorded depot reply. The terminal records the OS and that reply.
+    Recorded(Value),
+}
+
+/// The install crate, with the depot install and the hand-off as terminals; every other op (resume,
+/// prescreen, the InstallApp helper request) is the recording's.
+struct TerminalInstall {
+    inner: Arc<dyn InstallOps>,
+    terminals: Arc<Terminals>,
+    depot: Mutex<Depot>,
+}
+
+impl InstallOps for TerminalInstall {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        match op {
+            "steaminstall_install" => match &*locked(&self.depot) {
+                Depot::Stub => {
+                    self.terminals.push(
+                        "depot",
+                        json!({
+                            "os": args["os"],
+                            "targetSteamappsDirOverride": args["targetSteamappsDirOverride"],
+                            "pollerSource": args["pollerSource"],
+                        }),
+                    );
+                    Ok(json!({ "result": { "status": "done" } }))
+                }
+                Depot::Recorded(reply) => {
+                    self.terminals
+                        .push("depot", json!({ "os": args["os"], "reply": reply }));
+                    Ok(reply.clone())
+                }
+            },
+            "steaminstall_handoff" => {
+                self.terminals.push(
+                    "handoff",
+                    json!({
+                        "appId": args["appId"],
+                        "experimentalInstallApp": args["experimentalInstallApp"],
+                        "path": args.get("path").cloned().unwrap_or_else(|| json!("")),
+                    }),
+                );
+                Ok(json!({ "result": { "status": "done" } }))
+            }
+            _ => self.inner.op(op, args),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The route world (`steamLaunchRoute.oracle.test.ts` `routeWorld`, as `golden_route.rs` models it)
+// ---------------------------------------------------------------------------------------------
+
+/// The in-flight fetch the oracle seeded.
+struct InFlight {
+    app_id: String,
+    lands_at: u64,
+    entry: Value,
+}
+
+struct World {
+    scripted: Arc<Scripted>,
+    metadata: Mutex<Map<String, Value>>,
+    fetch: Option<InFlight>,
+    held: Mutex<Option<mpsc::Sender<Result<Value, String>>>>,
+    fetch_thread: Mutex<Option<JoinHandle<()>>>,
+    op_start: Mutex<u64>,
+    local_fixes: PathBuf,
+    bottle_ready: bool,
+    crossover_installed: bool,
+    monitor_phase: Option<String>,
+    session_refusal: Option<String>,
+    emits: Mutex<Vec<Value>>,
+}
+
+impl World {
+    fn entry(&self, app_id: &str) -> Value {
+        locked(&self.metadata)
+            .get(app_id)
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+
+    fn land(&self) {
+        let Some(tx) = locked(&self.held).take() else {
+            return;
+        };
+        if let Some(fetch) = &self.fetch {
+            locked(&self.metadata).insert(fetch.app_id.clone(), fetch.entry.clone());
+        }
+        let _ = tx.send(Err("world:landed".to_string()));
+    }
+
+    fn finish(&self) {
+        if let Some(tx) = locked(&self.held).take() {
+            let _ = tx.send(Err("world:case-over".to_string()));
+        }
+        if let Some(handle) = locked(&self.fetch_thread).take() {
+            handle.join().expect("the in-flight fetch thread panicked");
+        }
+    }
+
+    fn known_fix(&self, app_id: &str, key: &str) -> Result<Option<Value>, String> {
+        let path = self.local_fixes.join(format!("{app_id}-steam.json"));
+        let Ok(text) = fs::read_to_string(path) else {
+            return Ok(None);
+        };
+        let parsed: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        Ok(parsed.get(key).cloned())
+    }
+}
+
+struct WorldOwner(Arc<World>);
+
+impl LaunchOwner for WorldOwner {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        if op == "steamlib_mac_arch" && args.get("op") == Some(&json!("seedKnownFix")) {
+            let app_id = args
+                .get("appId")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let mut metadata = locked(&self.0.metadata);
+            let existing = metadata.get(app_id).cloned();
+            let seeded = existing
+                .as_ref()
+                .is_some_and(|e| e["mac_arch"] == "32" && e["mac_arch_source"] == "known-fix");
+            if args.get("saysMac32") == Some(&Value::Bool(true)) {
+                if !seeded {
+                    let mut entry = existing.unwrap_or_else(
+                        || json!({ "art_cover": "", "art_square": "", "extra": { "reqs": [] } }),
+                    );
+                    entry["mac_arch"] = json!("32");
+                    entry["mac_arch_source"] = json!("known-fix");
+                    metadata.insert(app_id.to_string(), entry);
+                }
+            } else if let Some(mut entry) = existing.filter(|e| {
+                e["mac_arch_source"] == "known-fix" && e["mac_arch_verified"] != Value::Bool(true)
+            }) {
+                if let Some(object) = entry.as_object_mut() {
+                    object.remove("mac_arch_source");
+                    object.insert("mac_arch".into(), json!("unknown"));
+                }
+                metadata.insert(app_id.to_string(), entry);
+            }
+        }
+        LaunchOwner::op(&*self.0.scripted, op, args)
+    }
+
+    fn entry(&self, app_id: &str) -> Option<Value> {
+        self.0.scripted.entry(app_id)
+    }
+
+    fn metadata(&self, app_id: &str) -> Option<Value> {
+        locked(&self.0.metadata).get(app_id).cloned()
+    }
+
+    fn bridge_failed(&self, app_id: &str) -> bool {
+        self.0.scripted.bridge_failed(app_id)
+    }
+
+    fn running_bridged_app_id(&self) -> Result<u32, String> {
+        self.0.scripted.running_bridged_app_id()
+    }
+}
+
+struct WorldStore(Arc<World>);
+
+impl LaunchStore for WorldStore {
+    fn get(&self, store: LaunchStoreName, key: &str) -> Option<Value> {
+        self.0.scripted.get(store, key)
+    }
+
+    fn set(&self, store: LaunchStoreName, key: &str, value: Value) -> Result<(), String> {
+        self.0.scripted.set(store, key, value)
+    }
+
+    fn remove(&self, store: LaunchStoreName, key: &str) -> Result<bool, String> {
+        self.0.scripted.remove(store, key)
+    }
+
+    fn keys(&self, store: LaunchStoreName) -> Vec<String> {
+        self.0.scripted.keys(store)
+    }
+
+    fn global_settings(&self) -> Option<Value> {
+        self.0.scripted.global_settings()
+    }
+
+    fn game_settings(&self, app_id: &str) -> Option<Value> {
+        self.0.scripted.game_settings(app_id)
+    }
+
+    fn bridge_record(&self, app_id: &str) -> Option<Value> {
+        locked(&self.0.metadata).get(app_id)?.get("bridge").cloned()
+    }
+
+    fn replace_bridge_record(&self, app_id: &str, record: Option<Value>) -> Result<bool, String> {
+        let mut metadata = locked(&self.0.metadata);
+        let Some(entry) = metadata.get_mut(app_id).and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        match record {
+            Some(record) => entry.insert("bridge".to_string(), record),
+            None => entry.remove("bridge"),
+        };
+        Ok(true)
+    }
+}
+
+struct WorldEnrich(Arc<World>);
+
+impl StoreEnrich for WorldEnrich {
+    fn enrich(&self, _args: Value, _bound: Duration) -> Result<Value, String> {
+        let (tx, rx) = mpsc::channel();
+        *locked(&self.0.held) = Some(tx);
+        rx.recv()
+            .unwrap_or_else(|_| Err("world:held-dropped".to_string()))
+    }
+}
+
+impl MetadataWrite for World {
+    fn set_if_unchanged(
+        &self,
+        app_id: &str,
+        expected: Option<&Value>,
+        entry: Value,
+        _now_ms: u64,
+    ) -> Result<bool, String> {
+        let mut metadata = locked(&self.metadata);
+        if metadata.get(app_id) != expected {
+            return Ok(false);
+        }
+        metadata.insert(app_id.to_string(), entry);
+        Ok(true)
+    }
+}
+
+struct WorldClock(Arc<World>);
+
+impl Clock for WorldClock {
+    fn now_ms(&self) -> u64 {
+        self.0.scripted.now_ms()
+    }
+
+    fn sleep(&self, duration: Duration) -> bool {
+        let slept = self.0.scripted.sleep(duration);
+        if let Some(fetch) = &self.0.fetch {
+            let start = *locked(&self.0.op_start);
+            if self.now_ms().saturating_sub(start) >= fetch.lands_at {
+                self.0.land();
+            }
+        }
+        slept
+    }
+}
+
+struct WorldFrontend(Arc<World>);
+
+impl Frontend for WorldFrontend {
+    fn emit(&self, channel: &str, payload: Value) {
+        if channel != SYNCING_CHANNEL {
+            let args = match &payload {
+                Value::Array(args) => Value::Array(args.clone()),
+                one => json!([one]),
+            };
+            locked(&self.0.emits).push(json!({ "channel": channel, "args": args }));
+            self.0.scripted.emit(channel, payload);
+        }
+    }
+
+    fn bus(&self, event: &str, payload: Value) {
+        self.0.scripted.bus(event, payload);
+    }
+}
+
+struct LocalFixes(Arc<World>);
+
+impl KnownFixMacArch for LocalFixes {
+    fn mac_arch(&self, app_id: &str) -> Result<Option<Value>, String> {
+        self.0.known_fix(app_id, "macArch")
+    }
+}
+
+impl KnownFixDrm for LocalFixes {
+    fn drm(&self, app_id: &str) -> Result<Option<Value>, String> {
+        self.0.known_fix(app_id, "drm")
+    }
+}
+
+/// No stored Steam bottle name: the oracle stores no `wineCrossoverBottle`.
+struct NoStoredBottle;
+
+impl SteamBottle for NoStoredBottle {
+    fn stored_name(&self) -> Option<String> {
+        None
+    }
+}
+
+struct WorldBottle(Arc<World>);
+
+impl SteamBottleFacts for WorldBottle {
+    fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+        self.0.bottle_ready
+    }
+
+    fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+        self.0.crossover_installed
+    }
+
+    fn wine_bin_hints(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn wine_version(&self) -> Option<Value> {
+        None
+    }
+}
+
+impl BottleMonitors for WorldBottle {
+    fn phase(&self, _app_id: &str) -> Option<String> {
+        self.0.monitor_phase.clone()
+    }
+}
+
+impl AuthLease for WorldBottle {
+    fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+        match &self.0.session_refusal {
+            Some(reason) => Err(reason.clone()),
+            None => Ok(Box::new(|| {})),
+        }
+    }
+}
+
+/// The adoption host every replay builds: the case's signed-in note, the ACF parse (refused when the
+/// oracle made it fail), the Steam libraries from `defaultSteamPath`.
+fn adoption_host(case: &GoldenCase, home: &FakeHome) -> AdoptionHost {
+    let steam_path = home.expand(&case.seed.config["settings"]["defaultSteamPath"]);
+    let state = Arc::new(AdoptionState::new());
+    if let Some(signed_in) = case.seed.bridge["signedIn"].as_bool() {
+        state.set_signed_in(ADOPTION_APP, Some(signed_in));
+    }
+    AdoptionHost {
+        state,
+        notice_seq: Arc::new(NoticeSeq::new()),
+        libraries: Arc::new(SettingsSteamLibraries::new(Box::new(move || {
+            steam_path.as_str().map(str::to_string)
+        }))),
+        acf: Arc::new(CaseAcfParse {
+            fails: case.seed.bridge["acfReadFails"] == Value::Bool(true),
+        }),
+        system_root: None,
+    }
+}
+
+/// The ACF parse, refused when the oracle made its read fail.
+struct CaseAcfParse {
+    fails: bool,
+}
+
+impl AcfParse for CaseAcfParse {
+    fn parse(&self, content: &[u8]) -> Result<(Option<u32>, String), String> {
+        if self.fails {
+            return Err("oracle: acf read fails".to_string());
+        }
+        SteamfilesAcfParse.parse(content)
+    }
+}
+
+/// One route case's world, ctx and install host.
+struct RouteReplay {
+    world: Arc<World>,
+    ctx: LaunchCtx,
+    host: InstallHost,
+    terminals: Arc<Terminals>,
+    home: FakeHome,
+}
+
+impl RouteReplay {
+    fn new(case: &GoldenCase) -> RouteReplay {
+        let home = FakeHome::for_case(case);
+        let scripted = Scripted::new(case, &home);
+        let bridge = scripted.bridge().clone();
+        let mut ctx = build_ctx(case, &scripted, &home);
+        let fetch = bridge
+            .get("metadataFetch")
+            .filter(|f| f.is_object())
+            .map(|f| InFlight {
+                app_id: f["appId"].as_str().unwrap_or_default().to_string(),
+                lands_at: f["landsAtMs"].as_u64().unwrap_or(u64::MAX),
+                entry: home.expand(&f["entry"]),
+            });
+        let shim64_path = scripted
+            .config()
+            .pointer("/paths/builtBridgeShim64Path")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let world = Arc::new(World {
+            scripted: scripted.clone(),
+            metadata: Mutex::new(
+                home.expand(&case.seed.metadata)
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            ),
+            fetch,
+            held: Mutex::new(None),
+            fetch_thread: Mutex::new(None),
+            op_start: Mutex::new(0),
+            local_fixes: ctx.paths.local_fixes.clone(),
+            bottle_ready: bridge["bottleReady"] != Value::Bool(false),
+            crossover_installed: bridge["crossoverInstalled"] != Value::Bool(false),
+            monitor_phase: bridge["monitorPhase"].as_str().map(str::to_string),
+            session_refusal: bridge["sessionRefusal"].as_str().map(str::to_string),
+            emits: Mutex::new(Vec::new()),
+        });
+        let terminals = Arc::new(Terminals::default());
+        ctx.owner = Arc::new(WorldOwner(world.clone()));
+        ctx.store = Arc::new(WorldStore(world.clone()));
+        ctx.enrich = Arc::new(WorldEnrich(world.clone()));
+        ctx.clock = Arc::new(WorldClock(world.clone()));
+        ctx.frontend = Arc::new(WorldFrontend(world.clone()));
+        ctx.install = Arc::new(TerminalInstall {
+            inner: scripted.clone(),
+            terminals: terminals.clone(),
+            depot: Mutex::new(Depot::Stub),
+        });
+        ctx.catalog = Arc::new(key_echo_catalog(&home));
+        let enricher = Arc::new(Enricher::new(
+            world.clone(),
+            Arc::new(LocalFixes(world.clone())),
+        ));
+        let bottle = Arc::new(WorldBottle(world.clone()));
+        let route_host = RouteHost {
+            known_fix_drm: Arc::new(LocalFixes(world.clone())),
+            steam_bottle: Arc::new(NoStoredBottle),
+            bottle: bottle.clone(),
+            monitors: bottle.clone(),
+            lease: bottle,
+            shim64_path,
+        };
+        let host = InstallHost {
+            enricher,
+            route: Arc::new(route_host),
+            adoption: adoption_host(case, &home),
+        };
+        let replay = RouteReplay {
+            world,
+            ctx,
+            host,
+            terminals,
+            home,
+        };
+        replay.start_in_flight_fetch();
+        replay
+    }
+
+    fn start_in_flight_fetch(&self) {
+        let Some(fetch) = &self.world.fetch else {
+            return;
+        };
+        let enricher = self.host.enricher.clone();
+        let ctx = self.ctx.clone();
+        let app_id = fetch.app_id.clone();
+        let current = ctx.owner.entry(&app_id).unwrap_or(Value::Null);
+        let handle = std::thread::spawn(move || {
+            enricher.fetch_metadata_if_needed(&ctx, &app_id, &current);
+        });
+        *locked(&self.world.fetch_thread) = Some(handle);
+        let start = Instant::now();
+        while locked(&self.world.held).is_none() {
+            assert!(
+                start.elapsed() < REST_LIMIT,
+                "the in-flight fetch never reached its store call"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// `markForcedWindowsViaBottle`, after a done, not-deferred forced-Windows terminal (the TS half).
+    fn mark_forced(&self, app_id: &str) {
+        let mut metadata = locked(&self.world.metadata);
+        let entry = metadata.entry(app_id.to_string()).or_insert_with(
+            || json!({ "art_cover": "", "art_square": "", "extra": { "reqs": [] } }),
+        );
+        entry["forcedWindowsViaBottle"] = json!(true);
+    }
+
+    /// `install(game, args)`: the Rust op, then the TS half for a bridge or bottle answer (every bridge
+    /// or bottled install the oracle stubbed answers done).
+    fn install(&self, input: &Value) -> Result<Value, String> {
+        *locked(&self.world.op_start) = self.ctx.clock.now_ms();
+        locked(&self.world.emits).clear();
+        let ctx = &self.ctx;
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        let args = input.get("args").cloned().unwrap_or_else(|| json!({}));
+        let answer = install_route::install(ctx, &self.host, app_id, &args);
+        if answer.native_orphan() {
+            return Err("no route case records a demoted native copy".to_string());
+        }
+        let done = json!({ "status": "done", "deferredToSetup": false });
+        let (forced, own) = match answer {
+            InstallAnswer::Done { result, .. } => (false, result),
+            InstallAnswer::Route { answer, .. } => {
+                let forced = answer.force_windows_via_bottle;
+                match (answer.notice, answer.route) {
+                    (Some(notice), _) => {
+                        ctx.frontend.emit(route::NOTICE_CHANNEL, notice);
+                        (forced, json!({ "status": "done", "deferredToSetup": true }))
+                    }
+                    (None, "bridge") => {
+                        if forced {
+                            self.mark_forced(app_id);
+                        }
+                        self.terminals.push("bridge-install", Value::Null);
+                        (forced, done)
+                    }
+                    (None, _) => {
+                        if forced {
+                            self.mark_forced(app_id);
+                        }
+                        self.terminals.push(
+                            "depot",
+                            json!({
+                                "os": "windows",
+                                "targetSteamappsDirOverride": answer.target_steamapps_dir,
+                                "pollerSource": "bottle",
+                            }),
+                        );
+                        (forced, done)
+                    }
+                }
+            }
+        };
+        let terminals = self.terminals.take();
+        if terminals.len() > 1 {
+            return Err(format!("more than one terminal ran: {terminals:?}"));
+        }
+        let emits = locked(&self.world.emits).clone();
+        Ok(route_answer(
+            terminals.into_iter().next(),
+            emits,
+            forced,
+            own,
+        ))
+    }
+}
+
+/// The oracle's `routeAnswer`: the terminal reached (or `null`), the notice sent, whether it deferred to
+/// setup, and the Windows-via-bottle flag that routed it, with the op's own members over them.
+fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: Value) -> Value {
+    let notice = emits
+        .iter()
+        .find(|e| e["channel"] == route::NOTICE_CHANNEL)
+        .map(|e| e["args"][0].clone())
+        .unwrap_or(Value::Null);
+    let setup = emits.iter().any(|e| e["channel"] == route::SETUP_CHANNEL);
+    let route_name = match &terminal {
+        Some(t) => t["name"].clone(),
+        None if !notice.is_null() => json!("notice"),
+        None if setup => json!("bottle-setup"),
+        None => json!("none"),
+    };
+    let deferred = own["deferredToSetup"] == Value::Bool(true)
+        || (setup && own["refused"] == Value::Bool(true));
+    let mut answer = json!({
+        "route": route_name,
+        "forceWindowsViaBottle": forced,
+        "notice": notice,
+        "deferredToSetup": deferred,
+        "terminal": terminal.unwrap_or(Value::Null),
+    });
+    if let (Some(answer), Some(own)) = (answer.as_object_mut(), own.as_object()) {
+        for (k, v) in own {
+            answer.insert(k.clone(), v.clone());
+        }
+    }
+    answer
+}
+
+/// Replays one `route` case's `install-route` steps (every other op is `golden_route.rs`'s).
+fn replay_route_case(case: &GoldenCase) -> Vec<String> {
+    let replay = RouteReplay::new(case);
+    let scripted = &replay.world.scripted;
+    let mut problems = Vec::new();
+    for (i, step) in case.steps.iter().enumerate() {
+        let at = format!("{} step {i} ({})", case.case, step.op);
+        let input = replay.home.expand(&step.input);
+        let answer = match step.op.as_str() {
+            "install-route" => {
+                scripted.begin(step);
+                replay.install(&input)
+            }
+            other => Err(format!("op {other} is not an install route op")),
+        };
+        match answer {
+            Ok(answer) => {
+                let metadata = input["appId"]
+                    .as_str()
+                    .map_or(Value::Null, |id| replay.world.entry(id));
+                let got = replay
+                    .home
+                    .normalise(&json!({ "answer": answer, "metadata": metadata }));
+                if got != step.result {
+                    problems.push(format!(
+                        "{at}: result recorded {}, the Rust answered {got}",
+                        step.result
+                    ));
+                }
+            }
+            Err(problem) => problems.push(format!("{at}: {problem}")),
+        }
+        if let Err(lines) = scripted.finish() {
+            problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
+        }
+    }
+    replay.world.finish();
+    problems
+}
+
+// ---------------------------------------------------------------------------------------------
+// The adoption world (`steamLaunchAdoption.oracle.test.ts`, the install tail)
+// ---------------------------------------------------------------------------------------------
+
+/// The known-fix layer and the metadata write of an adoption case: none, and never written (every
+/// adoption case's platforms are captured, so no fetch runs).
+struct NoFix;
+
+impl KnownFixMacArch for NoFix {
+    fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl KnownFixDrm for NoFix {
+    fn drm(&self, _app_id: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+}
+
+impl MetadataWrite for NoFix {
+    fn set_if_unchanged(
+        &self,
+        _app_id: &str,
+        _expected: Option<&Value>,
+        _entry: Value,
+        _now_ms: u64,
+    ) -> Result<bool, String> {
+        Err("replay: no adoption case writes metadata".to_string())
+    }
+}
+
+/// A provisioned Steam bottle with CrossOver, no live monitor, a lease always granted.
+struct ReadyBottle;
+
+impl SteamBottleFacts for ReadyBottle {
+    fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+        true
+    }
+
+    fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+        true
+    }
+
+    fn wine_bin_hints(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn wine_version(&self) -> Option<Value> {
+        None
+    }
+}
+
+impl BottleMonitors for ReadyBottle {
+    fn phase(&self, _app_id: &str) -> Option<String> {
+        None
+    }
+}
+
+impl AuthLease for ReadyBottle {
+    fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+        Ok(Box::new(|| {}))
+    }
+}
+
+/// Gives every seed file the oracle's ACF mtime.
+fn set_seed_mtimes(case: &GoldenCase, home: &FakeHome) {
+    let Some(ms) = case.seed.stores.get("acfMtimeMs").and_then(Value::as_u64) else {
+        return;
+    };
+    let when = SystemTime::UNIX_EPOCH + Duration::from_millis(ms);
+    for relative in case.seed.files.keys() {
+        let path = relative
+            .split('/')
+            .fold(home.path().to_path_buf(), |path, part| path.join(part));
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|f| f.set_modified(when))
+            .unwrap_or_else(|e| panic!("set the mtime of {relative}: {e}"));
+    }
+}
+
+/// One adoption case's ctx and hosts.
+struct AdoptionReplay {
+    scripted: Arc<Scripted>,
+    ctx: LaunchCtx,
+    host: InstallHost,
+    terminals: Arc<Terminals>,
+    install: Arc<TerminalInstall>,
+    home: FakeHome,
+}
+
+impl AdoptionReplay {
+    fn new(case: &GoldenCase) -> AdoptionReplay {
+        let home = FakeHome::for_case(case);
+        set_seed_mtimes(case, &home);
+        let scripted = Scripted::new(case, &home);
+        let terminals = Arc::new(Terminals::default());
+        let mut ctx = build_ctx(case, &scripted, &home);
+        let install = Arc::new(TerminalInstall {
+            inner: scripted.clone(),
+            terminals: terminals.clone(),
+            depot: Mutex::new(Depot::Stub),
+        });
+        ctx.install = install.clone();
+        ctx.catalog = Arc::new(key_echo_catalog(&home));
+        let bottle = Arc::new(ReadyBottle);
+        let route_host = RouteHost {
+            known_fix_drm: Arc::new(NoFix),
+            steam_bottle: Arc::new(NoStoredBottle),
+            bottle: bottle.clone(),
+            monitors: bottle.clone(),
+            lease: bottle,
+            shim64_path: PathBuf::new(),
+        };
+        let host = InstallHost {
+            enricher: Arc::new(Enricher::new(Arc::new(NoFix), Arc::new(NoFix))),
+            route: Arc::new(route_host),
+            adoption: adoption_host(case, &home),
+        };
+        AdoptionReplay {
+            scripted,
+            ctx,
+            host,
+            terminals,
+            install,
+            home,
+        }
+    }
+
+    /// Compares what the step left against its `result`: the answer, the terminals, the stored record
+    /// and the page status; then the recorded calls, spawns and frames.
+    fn check(&self, at: &str, step: &GoldenStep, answer: &Value, problems: &mut Vec<String>) {
+        let answer = self.home.normalise(answer);
+        if answer != step.result["answer"] {
+            problems.push(format!(
+                "{at}: answer recorded {}, the Rust answered {answer}",
+                step.result["answer"]
+            ));
+        }
+        let made = self.home.normalise(&Value::Array(self.terminals.take()));
+        if made != step.result["terminals"] {
+            problems.push(format!(
+                "{at}: terminals recorded {}, the Rust made {made}",
+                step.result["terminals"]
+            ));
+        }
+        let record = self.home.normalise(
+            &self
+                .scripted
+                .store(LaunchStoreName::PendingAdoption)
+                .get(ADOPTION_APP)
+                .cloned()
+                .unwrap_or(Value::Null),
+        );
+        if record != step.result["record"] {
+            problems.push(format!(
+                "{at}: record recorded {}, the Rust left {record}",
+                step.result["record"]
+            ));
+        }
+        let status =
+            adoption::adoption_status(&self.ctx, &self.host.adoption, ADOPTION_APP).to_json();
+        if status != step.result["status"] {
+            problems.push(format!(
+                "{at}: status recorded {}, the Rust left {status}",
+                step.result["status"]
+            ));
+        }
+        let slept: u64 = self
+            .scripted
+            .sleeps()
+            .iter()
+            .map(|d| d.as_millis() as u64)
+            .sum();
+        if slept != 0 {
+            problems.push(format!(
+                "{at}: the Rust slept {slept} ms; the op never waits"
+            ));
+        }
+        if let Err(lines) = self.scripted.finish() {
+            problems.extend(lines.into_iter().map(|l| format!("{at}: {l}")));
+        }
+    }
+}
+
+/// The recorded depot reply of an `install-tail` step (the terminal the oracle played).
+fn recorded_depot_reply(step: &GoldenStep, home: &FakeHome) -> Value {
+    let depot = step.result["terminals"]
+        .as_array()
+        .and_then(|t| t.iter().find(|t| t["name"] == "depot"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    home.expand(&depot["args"]["reply"])
+}
+
+/// Replays one `adoption` case's `install-tail` step through the whole install op.
+fn replay_tail_case(case: &GoldenCase) -> Vec<String> {
+    let replay = AdoptionReplay::new(case);
+    let mut problems = Vec::new();
+    for (i, step) in case.steps.iter().enumerate() {
+        let at = format!("{} step {i} ({})", case.case, step.op);
+        if step.op != "install-tail" {
+            problems.push(format!("{at}: not an install-tail step"));
+            continue;
+        }
+        *locked(&replay.install.depot) = Depot::Recorded(recorded_depot_reply(step, &replay.home));
+        replay.scripted.begin(step);
+        let app_id = step.input["appId"].as_str().unwrap_or(ADOPTION_APP);
+        let answer = match install_route::install(&replay.ctx, &replay.host, app_id, &json!({})) {
+            InstallAnswer::Done { result, .. } => result,
+            other => json!({ "unexpected": other.to_json() }),
+        };
+        replay.check(&at, step, &answer, &mut problems);
+    }
+    problems
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tests
+// ---------------------------------------------------------------------------------------------
+
+fn route_cases(op: &str) -> Vec<GoldenCase> {
+    let (cases, _) = load_family_in(&golden_root(), "route");
+    cases
+        .into_iter()
+        .filter(|c| c.steps.iter().any(|s| s.op == op))
+        .collect()
+}
+
+fn adoption_cases(prefix: &str) -> Vec<GoldenCase> {
+    let (cases, _) = load_family_in(&golden_root(), "adoption");
+    cases
+        .into_iter()
+        .filter(|c| c.case.starts_with(prefix))
+        .collect()
+}
+
+/// The tracer: a native depot install with a manifest, Steam running and not adopted, so the tail
+/// records and watches the pending adoption and the poll starts with `isNativeHandoff`.
+#[test]
+fn install_native_depot_with_the_adoption_tail() {
+    let case = adoption_cases("adoption--install-tail-records-and-watches")
+        .pop()
+        .expect("the tracer case exists");
+    let problems = replay_tail_case(&case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Every `install-route` case of the route family and every install-tail case of adoption.
+#[test]
+fn every_install_route_case_does_what_the_typescript_did() {
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let wanted = |c: &GoldenCase| only.as_deref().is_none_or(|o| o == c.case);
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    let routes = route_cases("install-route");
+    for case in routes.iter().filter(|c| wanted(c)) {
+        problems.extend(replay_route_case(case));
+        compared += 1;
+    }
+    let tails = adoption_cases("adoption--install-tail-");
+    for case in tails.iter().filter(|c| wanted(c)) {
+        problems.extend(replay_tail_case(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let floor = INSTALL_ROUTE_CASES + INSTALL_TAIL_CASES;
+    if only.is_none() {
+        assert_eq!(
+            compared,
+            routes.len() + tails.len(),
+            "every install case ran"
+        );
+        assert!(
+            compared >= floor,
+            "the install cases fell below the floor: {compared} < {floor}"
+        );
+    }
+    report("install_route", compared, floor);
+}

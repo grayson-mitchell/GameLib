@@ -1196,8 +1196,9 @@ fn bridge_bottle_for(ctx: &LaunchCtx, app_id: &str) -> Option<String> {
 }
 
 /// `pollRootsFor(appId, 'native')`: the native Steam root (quotes stripped) and the bottle roots, best
-/// effort. `None` when `defaultSteamPath` is unset.
-fn poll_roots(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<Value> {
+/// effort. `None` when `defaultSteamPath` is unset. Public for the install route's delegated poll start
+/// (90.2-18), which reads the same roots.
+pub fn poll_roots(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<Value> {
     let steam_root = setting(ctx, "defaultSteamPath")?
         .as_str()?
         .replace('\'', "");
