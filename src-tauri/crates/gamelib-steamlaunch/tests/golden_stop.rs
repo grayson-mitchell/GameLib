@@ -17,10 +17,14 @@
 //! - **Liveness.** The TS probes with signal 0; the Rust reads the stamp ([`StampedKill::stamp_of`]) and
 //!   compares it. A stamp read during the grace (after a SIGTERM or a close request, before the next
 //!   listing) is one probe: `None` once the pid is dead, the stamp while it lives or answers EPERM
-//!   (`probeEperm`, which the TS counts as alive).
-//! - **Stamping a scan.** A stamp read while a listing is being matched answers the pid's recorded stamp
-//!   whether or not it is still alive, so `alive: false` is "gone after the scan stamped it": the Rust's
-//!   SIGTERM is made (the recording holds it) and answered [`Signalled::Gone`], the ESRCH analog.
+//!   (`probeEperm`, which the TS counts as alive). A read of a pid the latest listing does not show is a
+//!   probe too, however it is reached. Its one source is the grace end's check of a termed pid the
+//!   rescan missed (quick 261205-dj5).
+//! - **Stamping a scan.** A stamp read while a listing is being matched is the scan's only for a pid that
+//!   listing shows (`seed.bridge.spawns[k].scan` for the k-th spawn, as the oracle scripted it). It
+//!   answers the pid's recorded stamp whether or not it is still alive, so `alive: false` is "gone after
+//!   the scan stamped it": the Rust's SIGTERM is made (the recording holds it) and answered
+//!   [`Signalled::Gone`], the ESRCH analog.
 //! - **EPERM.** `termError` / `killError` answer [`Signalled::NotOurs`], which is what
 //!   `gamelib_proc::signal_stamped_pid` answers when the OS refuses the signal.
 //! - **Log lines.** A `SIGTERM/SIGKILL pid N failed: <why>` line is compared up to `failed: `: the reason
@@ -41,11 +45,17 @@
 //! the expected step from the recording, never by hand: in `stop--posix-eperm-probe-counts-alive-then-kill-fails`
 //! the SIGKILL the recorded `signalErrors` names could not reach its pid, so the outcome is `failed` with
 //! `SIGKILL could not reach pids [<those pids>]` instead of `stopped`, and with no launch watch seeded the
-//! recorded `done` frame (one emit, one bus event) is not owed. Everything else in the step is the recording.
+//! recorded `done` frame (one emit, one bus event) is not owed. In `stop--posix-grace-rescan-empty-no-kill`
+//! and `stop--win32-taskkill-timeout-survivor-not-in-rescan` (quick 261205-dj5) the one termed pid outlives
+//! the grace and the final listing does not show it, so the outcome is `failed` with `pids [<termed minus
+//! that listing>] still running after the grace, missing from the rescan`, the probes are the recorded ones
+//! plus one stamp probe per missed pid, and no `done` frame is owed. Their recorded SIGTERM or close
+//! request, grace, listings, log lines and hand-off stay as recorded. Everything else in the step is the
+//! recording.
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -74,10 +84,20 @@ struct Delta {
     quick: &'static str,
 }
 
-const DELTAS: &[Delta] = &[Delta {
-    id: "stop--posix-eperm-probe-counts-alive-then-kill-fails",
-    quick: "261205-u22",
-}];
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "stop--posix-eperm-probe-counts-alive-then-kill-fails",
+        quick: "261205-u22",
+    },
+    Delta {
+        id: "stop--posix-grace-rescan-empty-no-kill",
+        quick: "261205-dj5",
+    },
+    Delta {
+        id: "stop--win32-taskkill-timeout-survivor-not-in-rescan",
+        quick: "261205-dj5",
+    },
+];
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -121,6 +141,12 @@ struct World {
     now_ms: Mutex<u64>,
     probing: Mutex<bool>,
     probes: Mutex<u64>,
+    /// `seed.bridge.spawns`: the oracle's script for each spawn call of the step, in order.
+    seed_spawns: Vec<Value>,
+    /// How many [`ProcSpawn::spawn`] calls the step has made.
+    spawned: Mutex<usize>,
+    /// The pids the latest listing shows (its `scan`).
+    listed: Mutex<HashSet<u32>>,
 }
 
 impl World {
@@ -173,6 +199,12 @@ impl World {
             now_ms: Mutex::new(BASE_MS),
             probing: Mutex::new(false),
             probes: Mutex::new(0),
+            seed_spawns: case.seed.bridge["spawns"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+            spawned: Mutex::new(0),
+            listed: Mutex::new(HashSet::new()),
         }
     }
 
@@ -219,6 +251,12 @@ impl ProcSpawn for WorldPorts {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
         let program = req.argv.first().cloned().unwrap_or_default();
         let pid = req.argv.get(2).and_then(|p| p.parse::<u32>().ok());
+        let k = {
+            let mut spawned = locked(&self.0.spawned);
+            let k = *spawned;
+            *spawned += 1;
+            k
+        };
         let out = self.0.scripted.spawn(req);
         if program.ends_with("taskkill.exe") {
             if let Some(pid) = pid {
@@ -228,8 +266,20 @@ impl ProcSpawn for WorldPorts {
             }
             *locked(&self.0.probing) = true;
         } else {
-            // A listing (`ps`, `lsof`, the CIM scan): stamps read now are a scan's, not probes.
+            // A listing (`ps`, `lsof`, the CIM scan): stamps read now of a pid it shows are a scan's, not
+            // probes. An lsof spawn or a failing ps has no `scan`, and leaves the latest listing as it was.
             *locked(&self.0.probing) = false;
+            if let Some(scan) = self
+                .0
+                .seed_spawns
+                .get(k)
+                .and_then(|spawn| spawn["scan"].as_array())
+            {
+                *locked(&self.0.listed) = scan
+                    .iter()
+                    .filter_map(|pid| pid.as_u64().and_then(|pid| u32::try_from(pid).ok()))
+                    .collect();
+            }
         }
         out
     }
@@ -246,7 +296,7 @@ impl ProcSpawn for WorldPorts {
 impl StampedKill for WorldPorts {
     fn stamp_of(&self, pid: u32) -> Option<u64> {
         let proc = locked(&self.0.procs).get(&pid).cloned()?;
-        if !*locked(&self.0.probing) {
+        if !*locked(&self.0.probing) && locked(&self.0.listed).contains(&pid) {
             return Some(proc.stamp);
         }
         *locked(&self.0.probes) += 1;
@@ -411,9 +461,70 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
             });
             clear_done_frame(&id, step);
         }
+        "stop--posix-grace-rescan-empty-no-kill"
+        | "stop--win32-taskkill-timeout-survivor-not-in-rescan" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let grace_ms = case.seed.config["graceMs"].as_u64();
+            let last = case.steps[0].spawns.len().checked_sub(1);
+            let final_listing = last
+                .and_then(|k| case.seed.bridge["spawns"].get(k))
+                .cloned()
+                .unwrap_or(Value::Null);
+            derive_missed_after_grace(&id, &mut case.steps[0], grace_ms, &final_listing);
+        }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
     case
+}
+
+/// The quick 261205-dj5 derivation: a grace that ran out with one termed pid alive at every probe, whose
+/// final listing does not show it. The stop probes that pid's stamp once after the rescan and answers
+/// `failed`; with no launch watch seeded no `done` is owed. Everything is read from the recording.
+fn derive_missed_after_grace(
+    id: &str,
+    step: &mut common::GoldenStep,
+    grace_ms: Option<u64>,
+    final_listing: &Value,
+) {
+    let outcome = &step.result["outcome"];
+    assert_eq!(outcome["kind"], "stopped", "{id}: the recorded outcome");
+    assert_eq!(outcome["killed"], json!([]), "{id}: the recorded killed");
+    let termed: Vec<u64> = outcome["termed"]
+        .as_array()
+        .map(|pids| pids.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default();
+    // A grace that ran to its end with one termed pid saw that pid alive at every probe, which is why it
+    // is the one probed after the rescan.
+    assert_eq!(termed.len(), 1, "{id}: the recording termed one pid");
+    assert_eq!(Some(step.at_ms), grace_ms, "{id}: the grace ran out");
+    let scan: Vec<u64> = final_listing["scan"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{id}: the step's last seed spawn is the final listing"))
+        .iter()
+        .filter_map(Value::as_u64)
+        .collect();
+    let missed: Vec<String> = termed
+        .iter()
+        .filter(|pid| !scan.contains(pid))
+        .map(u64::to_string)
+        .collect();
+    assert!(
+        !missed.is_empty(),
+        "{id}: the final listing misses a termed pid"
+    );
+    let probes = step.result["probes"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{id}: the recorded probes"));
+    step.result["outcome"] = json!({
+        "kind": "failed",
+        "error": format!(
+            "pids [{}] still running after the grace, missing from the rescan",
+            missed.join(", ")
+        ),
+    });
+    step.result["probes"] = json!(probes + missed.len() as u64);
+    clear_done_frame(id, step);
 }
 
 /// A recorded log line and the Rust's, compared up to a signal failure's reason.
@@ -607,6 +718,20 @@ fn one(case_id: &str) {
 #[allow(non_snake_case)]
 fn stop__posix_term_then_exit() {
     one("stop--posix-term-then-exit");
+}
+
+/// Quick 261205-dj5: pid 23175 ignores SIGTERM and the rescan misses it, so the stop answers failed.
+#[test]
+#[allow(non_snake_case)]
+fn stop__posix_grace_rescan_empty_answers_failed() {
+    one("stop--posix-grace-rescan-empty-no-kill");
+}
+
+/// Quick 261205-dj5: pid 42 ignores the close request and the CIM rescan misses it, so the stop answers failed.
+#[test]
+#[allow(non_snake_case)]
+fn stop__win32_survivor_not_in_rescan_answers_failed() {
+    one("stop--win32-taskkill-timeout-survivor-not-in-rescan");
 }
 
 /// Every recorded case, the cascade included.
