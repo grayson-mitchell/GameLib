@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
 Plan: 28 of 29
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-cdu: the install stall watchdog pauses while a GOG or Amazon setup waits on the user
+Last activity: 2026-12-05 - Completed quick task 261205-dj5: Steam Stop answers failed when a pid outlives the grace but the rescan misses it
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1902,6 +1902,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-cdu | Fix todo 2026-12-04-install-stall-watchdog-fails-a-gog-install-while-the-setup-retry-dialog-waits: new whileAwaitingUser emits installAwaitingUser-<app>; withStallTimeout clears its timer while a wait is open and re-arms the full 8 min after; GOG flushElevatedSetupSteps and Nile runNileWindowsPostInstall wrap UAC launches and retry questions; other runners unchanged; long-wait live check owed as item 8 of 2026-12-05-gog-setup-permission-notice-lead-live-check | 2026-12-05 | 9dc6e9f6c | — | [261205-cdu-fix-todo-2026-12-04-the-install-stall-wa](./quick/261205-cdu-fix-todo-2026-12-04-the-install-stall-wa/) |
 | 261205-fmk | Add token-economy rules to CLAUDE.md: scoped executor context and filtered test output | 2026-12-05 | 399249f37 | — | [261205-fmk-add-token-economy-rules-to-claude-md-sco](./quick/261205-fmk-add-token-economy-rules-to-claude-md-sco/) |
 | 261205-dn0 | Close the nile post-install live-check todo with its 2026-12-05 Windows results and log the stale install state after an Amazon install | 2026-12-05 | 4b223a776 | — | [261205-dn0-close-the-nile-post-install-live-check-t](./quick/261205-dn0-close-the-nile-post-install-live-check-t/) |
+| 261205-dj5 | Fix todo 2026-12-05-steam-stop-empty-rescan-after-grace-reports-stopped: at the grace end each termed pid the rescan missed (and the grace never saw exit) gets one fresh stamp probe; a live one makes the stop answer failed (`pids [N] still running after the grace, missing from the rescan`) with no done and no new signal; deltas for stop--posix-grace-rescan-empty-no-kill and stop--win32-taskkill-timeout-survivor-not-in-rescan; golden_stop 35/35, crate 121 passed | 2026-12-05 | 743043ac3 | — | [261205-dj5-steam-stop-report-failed-when-the-grace-](./quick/261205-dj5-steam-stop-report-failed-when-the-grace-/) |
 
 ## Deferred Items
 
