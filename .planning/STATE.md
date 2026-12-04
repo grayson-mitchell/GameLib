@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
 Plan: 20 of 20
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-402: Steam Refresh failure answers one shape (exec always an object, reason word in stderr, no Error: prefix)
+Last activity: 2026-12-05 - Completed quick task 261205-8rk: gog and nile auth sanitizers hold a line cut across reads and redact by key where no line parses
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1697,6 +1697,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261205-2aj | Fix todo 2026-12-02-steam-keyring-unlock-latch-has-no-reader: delete the unread sticky unlock latch (Inner::unlocked, is_unlocked; note() now returns ()), strip 127 `unlocked` keys from 55 goldens in place (TS original gone since 90-18), rename 12 latch-named trigger cases, label doc says most recent trigger; 7 TS comments corrected | 2026-12-05 | b248fcb30 | — | [261205-2aj-fix-todo-2026-12-02-steam-keyring-unlock](./quick/261205-2aj-fix-todo-2026-12-02-steam-keyring-unlock/) |
 | 261205-3bv | Fix todo 2026-12-02-steam-metadata-refresh-apply-races-queued-ts-frame: apply_metadata_updates waits (≤2 s, QUEUED_WRITES_MAX) for every store frame the shell has received before its first compare, via a host-wide QueuedWritesFence that store_dispatch fills with Dispatcher::wait_received; residual (frame still in the sidecar's stdout pipe) documented in P-05 | 2026-12-05 | 5fc53d21b | — | [261205-3bv-steam-refresh-metadata-apply-order-the-c](./quick/261205-3bv-steam-refresh-metadata-apply-order-the-c/) |
 | 261205-402 | Fix todo 2026-12-02-steam-refresh-failure-answers-have-three-shapes: every Refresh ending answers exec {stdout, stderr} with the reason word (deferred/client-not-ready/logon-rejected/owned-apps-failed/sync-failed) in stderr, no `Error: ` prefix; apply failure resolves sync-failed instead of rejecting; goldens unchanged, 10 deltas recorded | 2026-12-05 | 6d39fa268 | — | [261205-402-steam-refresh-failure-answers-one-shape-](./quick/261205-402-steam-refresh-failure-answers-one-shape-/) |
+| 261205-8rk | Fix todo 2026-12-04-auth-log-sanitizers-miss-a-token-object-cut-across-reads-or-spread-over-lines: a sanitized call holds the text after the last LF per pipe (MAX_HELD 1 MiB, flushed on sink drop) so a token object cut across reads is answered whole; the line-by-line fallback redacts the value after each token key in a run of lines that do not parse; recorded as golden/redaction delta (2 truncated-json vectors change) | 2026-12-05 | 3527f000f | — | [261205-8rk-fix-todo-planning-todos-pending-2026-12-](./quick/261205-8rk-fix-todo-planning-todos-pending-2026-12-/) |
 
 ## Deferred Items
 
