@@ -291,6 +291,13 @@ pub fn resume_interrupted_install_with(
     new_id: &dyn Fn() -> String,
 ) -> Value {
     let app_id = args.app_id.as_str();
+    // WR-04 (a TF-19-2 sibling): the id names `appmanifest_<id>.acf` in every library below, so a
+    // non-digit one is refused before any owner push, path or poll is built from it (`null`, which
+    // the TS contract allows). It is not logged: it could be anything.
+    if !is_numeric_app_id(app_id) {
+        log::warn!("Steam: resume refused a non-numeric appId");
+        return Value::Null;
+    }
     let _registrant = ctx.shutdown.register(SHUTDOWN_NAME);
     let cancel = CancelToken::new();
     let _watch = {

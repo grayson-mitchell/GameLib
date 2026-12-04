@@ -638,6 +638,15 @@ fn run_native(
     if let Some(result) = client.refusal(app_id, "install") {
         return json!({ "result": result });
     }
+    // WR-04 (a TF-19-2 sibling): the target resolve and `read_installed_at_start` below join the id
+    // into `appmanifest_<id>.acf`. The production client gate already refuses a non-digit id; this
+    // keeps any gate that answers ready from reaching a path. It sits after the gate so the recorded
+    // refusal (`install_flow--gate-non-numeric-appid`) is unchanged; moving it before the registry is
+    // the filed todo 2026-12-04-steam-install-non-numeric-appid-pushes-in-flight-and-has-two-spellings.
+    if !is_numeric_app_id(app_id) {
+        log::warn!("SteamGame: install refused a non-numeric appId");
+        return json!({ "result": error_result(format!("Invalid appId: \"{app_id}\"")) });
+    }
 
     // Phase 54: one authenticated lease for the whole run, taken before the target (so the installdir
     // fallback sees an open session) and before the breadcrumb (so a refused install leaves none).

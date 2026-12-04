@@ -30,6 +30,7 @@ use gamelib_steaminstall::ports::{
     Acquired, Frontend, HelperOutput, HelperRun, InstallCm, InstallCtx, InstallPaths, JobRunner,
     LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
 };
+use gamelib_steaminstall::resume::{resume_interrupted_install_with, ResumeArgs};
 use gamelib_steaminstall::update::UpdateSettings;
 use serde_json::{json, Value};
 
@@ -938,4 +939,51 @@ fn a_panic_in_a_prescreen_releases_its_lease() {
     });
     assert_eq!(world.count("acquire 1"), 1, "{:?}", world.log());
     assert!(world.leases_released(), "{:?}", world.log());
+}
+
+// ---------------------------------------------------------------------------------------------
+// WR-04: a non-digit app id never names a manifest path (a TF-19-2 sibling)
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_resume_of_a_non_numeric_app_id_answers_null_and_touches_nothing() {
+    let _serial = serial();
+    let world = World::new(9211, JobCancel::Honour);
+    let ctx = world.ctx();
+    for app_id in ["../../../etc/x", "abc", "12a", ""] {
+        let args = ResumeArgs {
+            app_id: app_id.to_string(),
+        };
+        let answer =
+            resume_interrupted_install_with(&ctx, &world.settings(), &args, &|| "job".to_string());
+        assert_eq!(answer, Value::Null, "{app_id:?}");
+    }
+    assert!(
+        world.log().is_empty(),
+        "no owner push, poll or port call: {:?}",
+        world.log()
+    );
+}
+
+#[test]
+fn an_install_of_a_non_numeric_app_id_never_resolves_a_target_even_past_a_ready_gate() {
+    let _serial = serial();
+    let world = World::new(9213, JobCancel::Honour);
+    let ctx = world.ctx();
+    let mut args = world.args();
+    args.app_id = "../../x".to_string();
+    let answer = install(&ctx, &world.settings(), &args);
+    assert_eq!(status_of(&answer), "error", "{answer}");
+    assert_eq!(
+        answer["result"]["error"],
+        json!("Invalid appId: \"../../x\"")
+    );
+    let log = world.log();
+    assert!(
+        !log.iter().any(|l| l.starts_with("acquire ")
+            || l == "target"
+            || l.starts_with("steamlib_resume")),
+        "no lease, target resolve or breadcrumb: {log:?}"
+    );
+    assert!(run_info("../../x").is_none());
 }
