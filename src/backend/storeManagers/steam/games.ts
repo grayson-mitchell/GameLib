@@ -1,5 +1,4 @@
 import type { SteamGameInfo } from 'common/types/steam'
-import { existsSync } from 'graceful-fs'
 import i18next from 'i18next'
 import {
   ExtraInfo,
@@ -18,19 +17,18 @@ import {
   removeShortcuts as removeShortcutsUtil
 } from 'backend/humbleshortcuts/shortcuts'
 import type { ManagerDeps } from 'backend/services/types'
-import { depotSignalCaptured } from './metadataCapture'
-import { fetchMetadataIfNeeded } from './gameMetadata'
 import { cancelDelegatedInstall } from './library/installPolling'
-import * as bridgeBottle from './bridgeBottle'
-// Phase 60: Steam overlay in bridged games (macOS).
-import {
-  readStoredOverlayOverride,
-  parseOverlayOverride
-} from './bridge/overlay/overlayPolicy'
-import { readStoredTitleConfig, pickTitleSettings } from './titleSettings'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import type { EnginePin } from 'common/types/engine'
-import { isNative, isBottleEligible } from './gameEligibility'
+import {
+  findSteamGameInfo,
+  isBottleEligibleFromMirror,
+  isNativeFromMirror,
+  isSteamGameAvailable,
+  steamExtraInfo
+} from './router/memberReads'
+import { getBottleGameSettings } from './bridge/bottleGameSettings'
+import { updateBridgeRoute } from './bridge/bridgeUpdateRoute'
 import { install } from './installRouteShell'
 import { ensureBuiltInEngineForInstall } from './gameInstallBridge'
 import { launch } from './gameLaunch'
@@ -47,11 +45,7 @@ import { cancelSteamLaunchWatch } from './steamLaunchWatch'
 import { steamLaunchedStopDeps } from './steamLaunchedDeps'
 import { moveInstall, repair, syncSaves } from './gameMaintenance'
 import { uninstall } from './uninstallRouteShell'
-import { updateBridgeGame } from './updateBridge'
-import {
-  clearAutoUpdateAttempt,
-  noteAutoUpdateAttempt
-} from './autoUpdateAttempts'
+import { clearAutoUpdateAttempt } from './autoUpdateAttempts'
 import { isSteamExperimentalInstallAppEnabled } from './experimentalInstallAppSetting'
 import { steaminstallUpdateNative } from './session/installShims'
 import { parseInstallResult } from './session/installReplies'
@@ -82,40 +76,8 @@ export default class SteamGame implements SteamGameHandle, Game {
    * bottle's real wineVersion/wineCrossoverBottle, not an empty config.
    */
   async getSettings(): Promise<GameSettings> {
-    if (isBottleEligible(this)) {
-      // 59-UAT G11: the engine override is per game and written to this
-      // title's GameConfig (where the launch reads it), so the shared bottle
-      // settings alone made the Settings screen read it back as Automatic.
-      const settings = this.deps.steamBottle.getSteamBottleSettings()
-      const title = pickTitleSettings(
-        readStoredTitleConfig(this.appId, this.deps)
-      )
-      const { readSteamEngineOverride } =
-        await import('./engine/steamEngineDeps')
-      const override = readSteamEngineOverride(this.deps, this.appId)
-      // 60-UAT G3, same split as 59-UAT G11: the overlay override is also
-      // written to the title's GameConfig, so merge it back ('on'/'off' only;
-      // anything else stays Automatic, T-60-06-01).
-      const overlay = parseOverlayOverride(
-        readStoredOverlayOverride(this.appId, this.deps)
-      )
-      const overlayOverride =
-        overlay === 'on' || overlay === 'off' ? overlay : undefined
-      if (
-        typeof override !== 'string' &&
-        overlayOverride === undefined &&
-        Object.keys(title).length === 0
-      ) {
-        return settings
-      }
-      return {
-        ...settings,
-        ...title,
-        ...(typeof override === 'string'
-          ? { engineOverride: override, steamEngineOverride: override }
-          : {}),
-        ...(overlayOverride ? { steamOverlayOverride: overlayOverride } : {})
-      }
+    if (isBottleEligibleFromMirror(this.deps, this.appId)) {
+      return getBottleGameSettings(this)
     }
     const gameConfig = this.deps.gameConfigs.get(this.appId)
     return gameConfig.config || (await gameConfig.getSettings())
@@ -160,76 +122,7 @@ export default class SteamGame implements SteamGameHandle, Game {
    * Does everything `getGameInfo()` documents above except returning the `{}` sentinel.
    */
   findGameInfo(): SteamGameInfo | undefined {
-    // The mirror is hydrated at boot (D-13) and is the only library the sidecar reads: the library is the owner's.
-    const existing = this.deps.steamSession.libraryState.library.get(this.appId)
-    if (!existing) {
-      if (
-        !this.deps.steamSession.gameSession.loggedEmptyGameInfoMisses.has(
-          this.appId
-        )
-      ) {
-        this.deps.steamSession.gameSession.loggedEmptyGameInfoMisses.add(
-          this.appId
-        )
-        logWarning(
-          [
-            `SteamGame.getGameInfo(): double cache miss for appId ${this.appId} —`,
-            'the library mirror (hydrated at boot from the Rust owner) missed.',
-            'getGameInfo() returns the {} sentinel (logged once per appId; see',
-            '260905-luf).'
-          ],
-          LogPrefix.Steam
-        )
-      }
-      return undefined
-    }
-
-    // Trigger lazy metadata fetch as fire-and-forget side effect (D-04).
-    // Also self-heal games cached before DETAIL-01 shipped: their art_cover is
-    // populated (so the original guard skipped the fetch) but their platform
-    // support was never captured. Re-fetch once when platformsCaptured is not yet
-    // true — excluding delisted games, whose terminal branch returns before
-    // capturing platforms (avoids a re-fetch loop). fetchMetadataIfNeeded's
-    // pendingFetches dedup (T-2-03) absorbs repeated calls while a fetch is in flight.
-    const cached = this.deps.stores.steam.steamMetadataStore.get(this.appId)
-    // Quick task 260816-hdg: resolved via depotSignalCaptured rather than the
-    // bare flag, so a pre-D-17 residue entry (flagged complete, missing the
-    // depot field the fetch was obliged to write) is recognised as NOT captured
-    // and this existing self-heal refetch engages for it. Convergence is exactly
-    // one fetch per appId, not a loop: the refetch writes the depot field
-    // unconditionally (the `!!` coercion in fetchMetadataIfNeeded below), so the
-    // predicate flips true on the next read, with pendingFetches dedup and
-    // acquireMetadataSlot already bounding the burst across a library render.
-    const platformsNeverCaptured =
-      !existing.is_delisted && !depotSignalCaptured(cached)
-    // 08.1 review WR-02: the art-based trigger needs the SAME delisted gate as
-    // the platform one. The delisted branch below writes `art_cover: ''` for an
-    // appId that was never enriched and returns before populating it, so a game
-    // whose FIRST-EVER fetch came back `success:false` leaves this predicate
-    // permanently true — one store request plus one `pushGameToLibrary` per
-    // getGameInfo, forever. pendingFetches only dedups CONCURRENT calls, so it
-    // never breaks that sequential loop.
-    const artNeverFetched = !existing.is_delisted && !existing.art_cover
-    if (artNeverFetched || platformsNeverCaptured) {
-      // steam-startup-resume-crash (2026-07-18) hardening: fetchMetadataIfNeeded
-      // already catches its own axios call internally, but this is the ONE
-      // true fire-and-forget invocation of it in this module (a `void` call
-      // does NOT prevent an unhandled rejection if anything ever throws
-      // before/around that internal try — e.g. a future refactor of the
-      // concurrency-slot wait above it). Chain an explicit .catch() so this
-      // call site can never produce an unhandled rejection, full stop.
-      void fetchMetadataIfNeeded(this, existing).catch((err) => {
-        logWarning(
-          [
-            `SteamGame: unexpected error in background metadata fetch for appId ${this.appId} (never blocks getGameInfo):`,
-            err
-          ],
-          LogPrefix.Steam
-        )
-      })
-    }
-
-    return existing
+    return findSteamGameInfo(this.deps, this.appId)
   }
 
   /**
@@ -238,18 +131,7 @@ export default class SteamGame implements SteamGameHandle, Game {
    * Analog: nile/games.ts lines 95-107.
    */
   async getExtraInfo(): Promise<ExtraInfo> {
-    // Phase 54: a game page reads cached metadata only; opening it must not
-    // log on (ROADMAP SC2; debug friends-signout-steam-user). The call below
-    // only labels later keyring reads, it reads no keyring and opens no
-    // connection.
-    this.deps.steamSession.authTrigger.noteSteamAuthTrigger('game-page')
-    const info = this.findGameInfo()
-    return (
-      info?.extra ?? {
-        reqs: [],
-        about: { description: '', shortDescription: '' }
-      }
-    )
+    return steamExtraInfo(this.deps, this.appId)
   }
 
   async importGame(): Promise<ExecResult> {
@@ -340,7 +222,7 @@ export default class SteamGame implements SteamGameHandle, Game {
    * platform support isn't known yet) from being misrouted into the bottle.
    */
   isNative(): boolean {
-    return isNative(this)
+    return isNativeFromMirror(this.deps, this.appId)
   }
 
   /**
@@ -484,15 +366,13 @@ export default class SteamGame implements SteamGameHandle, Game {
       // CR-02: the user acting re-arms auto-update for this game.
       clearAutoUpdateAttempt(this.deps, this.appId)
     }
-    // Quick 261122-rgi (D-01/D-04): an opt-in DLC change. GameLib applies it only to a bridge
-    // install, through the same delta job; any other copy is Steam's to change (Phase 74).
+    // Phase 74: bridge installs get the chunk-level delta (an opt-in DLC change included, quick 261122-rgi);
+    // Steam-registered installs are handed to Steam; Phase 17 bottle installs are neither.
+    const bridge = updateBridgeRoute(this, overwrites)
+    if (bridge) return bridge
+    // Quick 261122-rgi (D-01/D-04): GameLib applies an opt-in DLC change only to a bridge install; any other copy is
+    // Steam's to change (Phase 74).
     if (overwrites?.steamOptInDlc !== undefined) {
-      const optInDlc = new Set(
-        overwrites.steamOptInDlc.filter((id) => /^\d+$/.test(id))
-      )
-      if (bridgeBottle.findBridgeInstallBottle(this.deps.paths, this.appId)) {
-        return updateBridgeGame(this, { optInDlc })
-      }
       return {
         status: 'error',
         error: i18next.t(
@@ -500,16 +380,6 @@ export default class SteamGame implements SteamGameHandle, Game {
           "Steam manages this copy's optional content. Turn it on or off in Steam."
         )
       }
-    }
-    // Phase 74: bridge installs get the chunk-level delta; Steam-registered
-    // installs are handed to Steam; Phase 17 bottle installs are neither.
-    if (bridgeBottle.findBridgeInstallBottle(this.deps.paths, this.appId)) {
-      if (unattended) {
-        // CR-02: recorded before the run so every early return or throw is covered.
-        noteAutoUpdateAttempt(this.deps, this.appId)
-        return updateBridgeGame(this, { unattended: true })
-      }
-      return updateBridgeGame(this)
     }
     if ((await readAcfUpdateState(this.deps, this.appId, 'native')) !== null) {
       if (unattended) {
@@ -669,21 +539,6 @@ export default class SteamGame implements SteamGameHandle, Game {
    * Analog: nile/games.ts lines 570-580, gog/games.ts lines 1298-1313.
    */
   async isGameAvailable(): Promise<boolean> {
-    return new Promise((resolve) => {
-      const info = this.findGameInfo()
-      // LIB-07's forced-hide reading is SUPERSEDED by REQ-37-02 / D-15: a
-      // delisted store page is no longer treated as non-availability here.
-      // is_delisted is now user-driven filterable state (filterEngine's
-      // delisted facet), not an availability verdict. This function answers
-      // only "is this game installed and is its install_path on disk" --
-      // the same question its gog/nile/legendary analogs answer.
-      resolve(
-        Boolean(
-          info?.is_installed &&
-          info.install?.install_path &&
-          existsSync(info.install.install_path)
-        )
-      )
-    })
+    return isSteamGameAvailable(this.deps, this.appId)
   }
 }

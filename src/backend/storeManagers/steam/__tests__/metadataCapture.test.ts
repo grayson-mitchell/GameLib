@@ -153,6 +153,11 @@ const gamesSource = readStripped('../games.ts')
 // 62-06: the eligibility cluster (isBottleEligibleFromPlatforms, assembleBridgeRouteInput,
 // ensurePlatformsCaptured) was lifted out of the class into gameEligibility.ts.
 const eligibilitySource = readStripped('../gameEligibility.ts')
+// 90.2-23: findGameInfo's self-heal trigger and the sync bottle-eligibility rule (isBottleEligibleFromPlatforms) moved
+// into router/memberReads.ts, so the gates on them read it.
+const memberReadsSource = readStripped('../router/memberReads.ts')
+const IMPORTS_HELPER_FROM_ROUTER =
+  /import\s*\{\s*depotSignalCaptured\s*\}\s*from\s*'\.\.\/metadataCapture'/
 // Every game*.ts module, discovered from the directory so a lifted module is
 // never invisible to a negative/count scan. Floor: 13 exist today.
 const gameModuleNames = readdirSync(join(__dirname, '..')).filter((f) =>
@@ -201,12 +206,13 @@ describe('source gate: the three depot-signal reads are normalized', () => {
     expect(installFormIpcSource).toMatch(IMPORTS_HELPER)
   })
 
-  it("games.ts gates getGameInfo's self-heal refetch on the helper", () => {
-    expect(gamesSource).toMatch(/!\s*depotSignalCaptured\(cached\)/)
+  it("router/memberReads.ts gates getGameInfo's self-heal refetch on the helper (findSteamGameInfo, 90.2-23)", () => {
+    expect(memberReadsSource).toMatch(/!\s*depotSignalCaptured\(cached\)/)
+    expect(gamesSource).toMatch(/findSteamGameInfo\(this\.deps, this\.appId\)/)
   })
 
-  it('games.ts imports depotSignalCaptured from ./metadataCapture', () => {
-    expect(gamesSource).toMatch(IMPORTS_HELPER)
+  it('router/memberReads.ts imports depotSignalCaptured from ../metadataCapture', () => {
+    expect(memberReadsSource).toMatch(IMPORTS_HELPER_FROM_ROUTER)
   })
 })
 
@@ -214,8 +220,11 @@ describe('source gate: the deliberate non-changes stay raw', () => {
   const MAC_GATE =
     /platformsCaptured === true && meta\?\.is_mac_native === false/
 
-  it('gameEligibility.ts isBottleEligibleFromPlatforms still reads the raw flag for the MAC question', () => {
-    expect(eligibilitySource).toMatch(MAC_GATE)
+  it('router/memberReads.ts isBottleEligibleFromPlatforms still reads the raw flag for the MAC question', () => {
+    expect(memberReadsSource).toMatch(
+      /export function isBottleEligibleFromPlatforms\(/
+    )
+    expect(memberReadsSource).toMatch(MAC_GATE)
   })
 
   it('library.ts isBridgeAuthoritativeForInstallState still reads the raw flag for the MAC question', () => {

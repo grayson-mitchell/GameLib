@@ -72,6 +72,7 @@ import { TITLE_AUTHORITATIVE_KEYS } from '../titleSettings'
 import SteamGame from '../games'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import * as gameMetadata from '../gameMetadata'
+import * as launchShims from '../session/launchShims'
 import type { SteamMetadataCacheEntry } from '../stores'
 import * as installFlightModule from '../installFlight'
 import * as bridgeLaunchNoticesModule from '../bridge/bridgeLaunchNotices'
@@ -1272,15 +1273,16 @@ const BRIDGE_TEST_SECRET = 'ab'.repeat(32)
 describe('SteamGame.getGameInfo lazy metadata', () => {
   // 79-41: the appdetails fetch and merge moved to Rust (refresh/enrich.rs, covered there and by
   // gameMetadata.rust.test.ts). What stays here is the TS self-heal gate in getGameInfo: WHEN the
-  // fetch is triggered, observed through the fetchMetadataIfNeeded seam.
+  // fetch is triggered. 90.2-23: getGameInfo fires it in Rust (steamlaunch_enrich), so it is
+  // observed through the steamlaunchEnrich shim (router/memberReads.ts findSteamGameInfo).
   let fetchSpy: jest.SpyInstance
 
   beforeEach(() => {
     library.clear()
     pendingFetches.clear()
     fetchSpy = jest
-      .spyOn(gameMetadata, 'fetchMetadataIfNeeded')
-      .mockResolvedValue(undefined)
+      .spyOn(launchShims, 'steamlaunchEnrich')
+      .mockResolvedValue('settled')
   })
 
   afterEach(() => {
@@ -1401,19 +1403,17 @@ describe('SteamGame.getGameInfo lazy metadata', () => {
   })
 
   // ── steam-startup-resume-crash (2026-07-18) hardening: the fire-and-forget
-  // fetchMetadataIfNeeded() call in getGameInfo() must never produce an
-  // unhandled promise rejection, no matter what throws inside it. ──────────
+  // enrichment call in getGameInfo() (steamlaunchEnrich since 90.2-23) must never
+  // produce an unhandled promise rejection, no matter what throws inside it. ──
 
-  it('a fetchMetadataIfNeeded() rejection is caught at the call site and never surfaces as an unhandled rejection', async () => {
+  it('a steamlaunchEnrich() rejection is caught at the call site and never surfaces as an unhandled rejection', async () => {
     const { logWarning } = jest.requireMock('backend/logger')
     const rejectionSpy = jest.fn()
     process.on('unhandledRejection', rejectionSpy)
 
     const fetchSpy = jest
-      .spyOn(gameMetadata, 'fetchMetadataIfNeeded')
-      .mockRejectedValue(
-        new Error('simulated crash inside fetchMetadataIfNeeded')
-      )
+      .spyOn(launchShims, 'steamlaunchEnrich')
+      .mockRejectedValue(new Error('simulated crash inside steamlaunchEnrich'))
 
     library.set(APP_ID, makeEntry())
     new SteamGame(APP_ID, steamTestDeps).getGameInfo()
@@ -1447,9 +1447,9 @@ describe('SteamLibraryManager.getGameInfo integration — lazy fetch delegation'
 
   it('getGameInfo() through the library manager triggers lazy metadata fetch via SteamGame delegation', async () => {
     const fetchSpy = jest
-      .spyOn(gameMetadata, 'fetchMetadataIfNeeded')
-      .mockResolvedValue(undefined)
-    // Entry in shared Map with no artwork — should trigger fetchMetadataIfNeeded
+      .spyOn(launchShims, 'steamlaunchEnrich')
+      .mockResolvedValue('settled')
+    // Entry in shared Map with no artwork — should trigger the enrichment (steamlaunchEnrich, 90.2-23)
     library.set(APP_ID, makeEntry())
 
     const manager = new SteamLibraryManager(steamTestDeps)

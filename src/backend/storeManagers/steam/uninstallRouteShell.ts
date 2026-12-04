@@ -46,7 +46,8 @@ import { buildSteamProtocolUrl } from './gameProtocolUrl'
 import { steaminstallUninstallNative } from './session/installShims'
 import { parseExecReply } from './session/installReplies'
 import type SteamGame from './games'
-import { ensurePlatformsCaptured, isBottleEligible } from './gameEligibility'
+import { ensurePlatformsCaptured } from './gameEligibility'
+import { isBottleEligibleFromMirror } from './router/memberReads'
 import { uninstallBridgeGame } from './uninstallBridge'
 import { uninstallBottleGameDirectly } from './uninstallBottle'
 import { gatherRemovalFacts } from './router/uninstallFacts'
@@ -71,7 +72,7 @@ export async function uninstall(
   // against — request guided setup instead of a generic refuse. Unaffected
   // by the routing fix (orthogonal to WHERE install_path resolves).
   if (
-    isBottleEligible(steamGame) &&
+    isBottleEligibleFromMirror(steamGame.deps, steamGame.appId) &&
     !steamGame.deps.steamBottle.isBottleReady()
   ) {
     logInfo(

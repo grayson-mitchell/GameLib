@@ -49,9 +49,9 @@ import {
 import type SteamGame from './games'
 import {
   clearStaleBridgeVerdict,
-  ensurePlatformsCaptured,
-  isBottleEligible
+  ensurePlatformsCaptured
 } from './gameEligibility'
+import { isBottleEligibleFromMirror } from './router/memberReads'
 import { installDepotDownload, type InstallFlightReply } from './installFlight'
 import {
   bottleOrBridgeRouteAnswer,
@@ -149,7 +149,8 @@ export async function install(
   }
 
   const routeThroughBottle =
-    forceWindowsViaBottle || isBottleEligible(steamGame)
+    forceWindowsViaBottle ||
+    isBottleEligibleFromMirror(steamGame.deps, steamGame.appId)
 
   if (routeThroughBottle) {
     // D-04 (90.2-19): the bottle-eligible branch, lifted whole into bottleInstallRoute.ts. Its route answer is built

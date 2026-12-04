@@ -11,6 +11,7 @@
  */
 import { join, resolve } from 'node:path'
 import * as eligibility from '../gameEligibility'
+import * as memberReads from '../router/memberReads'
 import * as bridgeBottle from '../bridgeBottle'
 import * as installRoot from '../library/installRoot'
 import * as acfState from '../library/acfState'
@@ -114,7 +115,7 @@ let bottleUninstall: jest.SpyInstance
 
 beforeEach(() => {
   jest.spyOn(eligibility, 'ensurePlatformsCaptured').mockResolvedValue()
-  jest.spyOn(eligibility, 'isBottleEligible').mockReturnValue(false)
+  jest.spyOn(memberReads, 'isBottleEligibleFromMirror').mockReturnValue(false)
   findBridge = jest
     .spyOn(bridgeBottle, 'findBridgeInstallBottle')
     .mockReturnValue(null)

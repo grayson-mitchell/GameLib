@@ -11,6 +11,7 @@ import type { InstallArgs } from 'common/types'
 import { createTestAbortRegistry } from 'backend/testUtils/testAbortRegistry'
 import { createSteamGameSessionState } from '../gameSessionState'
 import * as eligibility from '../gameEligibility'
+import * as memberReads from '../router/memberReads'
 import * as experimentalInstallApp from '../experimentalInstallAppSetting'
 import * as macSteamAdoption from '../macSteamAdoption'
 import * as adoptionWatch from '../adoptionWatch'
@@ -85,7 +86,7 @@ beforeEach(() => {
     .spyOn(eligibility, 'clearStaleBridgeVerdict')
     .mockImplementation(() => {})
   jest.spyOn(eligibility, 'ensurePlatformsCaptured').mockResolvedValue()
-  jest.spyOn(eligibility, 'isBottleEligible').mockReturnValue(false)
+  jest.spyOn(memberReads, 'isBottleEligibleFromMirror').mockReturnValue(false)
   jest
     .spyOn(experimentalInstallApp, 'isSteamExperimentalInstallAppEnabled')
     .mockReturnValue(false)

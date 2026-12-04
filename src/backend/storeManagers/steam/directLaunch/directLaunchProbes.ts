@@ -12,7 +12,7 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
 import { locateMachOBinary } from 'backend/utils/macArch'
 import type SteamGame from '../games'
-import { isBottleEligible } from '../gameEligibility'
+import { isBottleEligibleFromMirror } from '../router/memberReads'
 import { isPublicOnlyEntry } from '../session/anonPics'
 import { findBridgeInstallBottle } from '../bridgeBottle'
 import { getBottleSteamappsDir } from '../bottle'
@@ -120,7 +120,7 @@ async function resolveInput(steamGame: SteamGame): Promise<DirectLaunchInput> {
   if (bottle !== null) {
     kind = 'bridge'
     installPath = join(getBottleSteamappsDir(deps.paths, bottle), 'common')
-  } else if (!isBottleEligible(steamGame)) {
+  } else if (!isBottleEligibleFromMirror(deps, appId)) {
     const info = steamGame.getGameInfo()
     const path = info.install?.install_path
     if (info.is_installed && typeof path === 'string' && path.length > 0) {

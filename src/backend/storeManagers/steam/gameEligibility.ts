@@ -29,66 +29,14 @@ import { isScanVerdictNowCovered } from './bridge/shimCoverage'
 import type { SteamBridgeRouteVerdict } from 'common/types/steam'
 import type SteamGame from './games'
 import type { SteamGameHandle } from './router/steamGameHandle'
+import {
+  findSteamGameInfo,
+  isBottleEligibleFromMirror,
+  isBottleEligibleFromPlatforms
+} from './router/memberReads'
 
-export function isNative(steamGame: SteamGame): boolean {
-  return !isBottleEligible(steamGame)
-}
-
-/**
- * D-11/MAC32 PLATFORM-derived half of the bottle-eligibility verdict —
- * true only for a CONFIRMED not-native macOS game. Split from
- * `isBottleEligible()` below by 34.13-14 so the Phase 24 bridge
- * (`isBridgeEligible()`) can compose ONLY this platform signal and never
- * the D-17 forced verdict (see `isBottleEligible()`'s own doc comment for
- * why). Body is byte-identical to the pre-34.13-14 `isBottleEligible()`.
- */
-function isBottleEligibleFromPlatforms(steamGame: SteamGameHandle): boolean {
-  if (!isMac) return false
-  const meta = steamGame.deps.stores.steam.steamMetadataStore.get(
-    steamGame.appId
-  )
-  // MAC32-02: a confirmed-32-bit mac build is bottle-eligible independent of
-  // is_mac_native/platformsCaptured — a confirmed-32 game reports
-  // is_mac_native true (it DOES have a mac depot, just not a runnable one on
-  // modern macOS). Pre-install the min-OS heuristic (games.ts macArchFromMinOS)
-  // NEVER yields '32', so this branch fires from Plan 18-03's post-install
-  // Mach-O ground-truth check, or from a curated known-fix macArch "32" seed
-  // on Apple silicon (macArchKnownFix.ts, quick 261027-bqe).
-  if (meta?.mac_arch === '32') return true
-  // Quick task 260816-hdg PIN — this gate deliberately keeps the raw read and
-  // must NOT be routed through depotSignalCaptured. It asks the MAC question,
-  // which a pre-D-17 residue entry genuinely did answer; narrowing here would
-  // de-route bottle-eligible games over a fact already in the cache. A source
-  // assertion in metadataCapture.test.ts holds this line in place.
-  return meta?.platformsCaptured === true && meta?.is_mac_native === false
-}
-
-/**
- * D-17 (34.13-14) durability half of the bottle-eligibility verdict — true
- * only when a PRIOR install actually committed bits to the Phase 17
- * bottle via the D-17 override (34.13-06's `forceWindowsViaBottle`) and
- * that verdict was persisted (`markForcedWindowsViaBottle`,
- * `fetchMetadataIfNeeded`'s carry-forward). `=== true` strict equality
- * only — an absent or explicit-`false` field never re-routes. The `isMac`
- * guard here is independent of `isBottleEligible()`'s own (not merely
- * redundant with it): this method is reached on its own by the wrapper
- * below, and D-18 means a renderer-era flag must never resurrect a bottle
- * path on a host with no bottle at all.
- */
-export function isForcedWindowsViaBottle(steamGame: SteamGame): boolean {
-  return (
-    isMac &&
-    steamGame.deps.stores.steam.steamMetadataStore.get(steamGame.appId)
-      ?.forcedWindowsViaBottle === true
-  )
-}
-
-export function isBottleEligible(steamGame: SteamGame): boolean {
-  return (
-    isBottleEligibleFromPlatforms(steamGame) ||
-    isForcedWindowsViaBottle(steamGame)
-  )
-}
+// 90.2-23: the sync bottle-eligibility rule (isNative, isBottleEligible, isForcedWindowsViaBottle and its platform
+// half) lives in router/memberReads.ts over the metadata mirror, held to Rust's rule by its parity replay.
 
 /**
  * Phase 51 Plan 09 (D-51-07/09): the SOLE input assembler for
@@ -118,7 +66,7 @@ function assembleBridgeRouteInput(
 ): BridgeRouteInput {
   return {
     platformsBottleEligible:
-      isBottleEligibleFromPlatforms(steamGame) ||
+      isBottleEligibleFromPlatforms(steamGame.deps, steamGame.appId) ||
       options?.windowsBuildChosen === true,
     isSeed: bridgeAllowlist.has(steamGame.appId),
     // `?? null`: bridgeAllowlist.knownBadReason's own contract already
@@ -185,7 +133,7 @@ export async function checkBottleEligibility(
   steamGame: SteamGame
 ): Promise<boolean> {
   await ensurePlatformsCaptured(steamGame)
-  return isBottleEligible(steamGame)
+  return isBottleEligibleFromMirror(steamGame.deps, steamGame.appId)
 }
 
 /**
@@ -240,8 +188,11 @@ export async function ensurePlatformsCaptured(
 
   if (alreadyCaptured()) return
 
-  // A double cache miss has nothing to fetch metadata for (WR-07).
-  const steamInfo = steamGame.findGameInfo()
+  // A double cache miss has nothing to fetch metadata for (WR-07). 90.2-23: getGameInfo's own trigger is the Rust
+  // enrichment now; this recorded twin keeps the TS fetch it polls below, so it passes that fetch as the trigger.
+  const steamInfo = findSteamGameInfo(steamGame.deps, steamGame.appId, (info) =>
+    fetchMetadataIfNeeded(steamGame, info)
+  )
   if (steamInfo) await fetchMetadataIfNeeded(steamGame, steamInfo)
 
   // Bounded poll for the T-2-03 dedup race: fetchMetadataIfNeeded() may have

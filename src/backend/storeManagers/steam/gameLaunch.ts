@@ -21,9 +21,9 @@ import { watchSteamLaunch } from './steamLaunchedDeps'
 import type SteamGame from './games'
 import {
   clearStaleBridgeVerdict,
-  ensurePlatformsCaptured,
-  isBottleEligible
+  ensurePlatformsCaptured
 } from './gameEligibility'
+import { isBottleEligibleFromMirror } from './router/memberReads'
 import { launchBridgeRoute } from './bridge/bridgeLaunchRoute'
 
 export async function launch(
@@ -41,7 +41,7 @@ export async function launch(
   // decision below reads the persisted verdict.
   clearStaleBridgeVerdict(steamGame)
   await ensurePlatformsCaptured(steamGame)
-  if (isBottleEligible(steamGame)) {
+  if (isBottleEligibleFromMirror(steamGame.deps, steamGame.appId)) {
     return launchBridgeRoute(steamGame)
   }
 

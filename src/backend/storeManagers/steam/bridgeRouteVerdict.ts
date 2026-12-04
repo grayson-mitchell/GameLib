@@ -7,10 +7,10 @@ import * as bridgeBottle from './bridgeBottle'
 import { NUMERIC_APP_ID } from './gameConstants'
 import {
   ensurePlatformsCaptured,
-  isForcedWindowsViaBottle,
   checkBridgeRoute,
   checkBottleEligibility
 } from './gameEligibility'
+import { isForcedWindowsViaBottleFromMirror } from './router/memberReads'
 
 /**
  * Phase 51 Plan 09 (D-51-09): the backend-authoritative bridge-route read,
@@ -68,7 +68,7 @@ export async function getBridgeRouteVerdict(
   }
   const locationChoice =
     windowsBuildChosen === undefined &&
-    isForcedWindowsViaBottle(game) &&
+    isForcedWindowsViaBottleFromMirror(deps, appId) &&
     bridgeBottle.findBridgeInstallBottle(deps.paths, appId) !== null
   const verdict = await checkBridgeRoute(game, {
     windowsBuildChosen: explicitChoice || locationChoice

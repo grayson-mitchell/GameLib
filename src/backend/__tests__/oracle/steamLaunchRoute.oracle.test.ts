@@ -45,6 +45,7 @@ import { install } from 'backend/storeManagers/steam/installRouteShell'
 import { uninstall } from 'backend/storeManagers/steam/uninstallRouteShell'
 import { launch } from 'backend/storeManagers/steam/gameLaunch'
 import * as eligibility from 'backend/storeManagers/steam/gameEligibility'
+import * as memberReads from 'backend/storeManagers/steam/router/memberReads'
 import * as bridgeVerdict from 'backend/storeManagers/steam/bridge/bridgeVerdict'
 import * as installFlight from 'backend/storeManagers/steam/installFlight'
 import * as installBridge from 'backend/storeManagers/steam/gameInstallBridge'
@@ -673,7 +674,7 @@ async function uninstallRouteStep(
       return routeAnswer(
         terminals,
         emits,
-        eligibility.isForcedWindowsViaBottle(g),
+        memberReads.isForcedWindowsViaBottleFromMirror(g.deps, g.appId),
         {
           refused: result.refused === true,
           ...(result.stderr ? { stderr: result.stderr } : {})
@@ -742,7 +743,7 @@ async function launchRouteStep(
         ...routeAnswer(
           terminals,
           emits,
-          eligibility.isForcedWindowsViaBottle(g),
+          memberReads.isForcedWindowsViaBottleFromMirror(g.deps, g.appId),
           {}
         ),
         terminals: terminals.map((t) => t.name),

@@ -122,14 +122,41 @@ const OVERLAY_USERS = {
  * The non-test files naming `SteamGameHandle` (90.2-21): the bridge and bottle modules that take it, and `games.ts`,
  * whose class implements it until the router class (90.2-24) does.
  */
+const MEMBER_READS = `${STEAM_DIR}/router/memberReads.ts`
+
+/** The files that name each member read (90.2-23). */
+const MEMBER_READ_USERS = {
+  isBottleEligibleFromPlatforms: [`${STEAM_DIR}/gameEligibility.ts`],
+  isForcedWindowsViaBottleFromMirror: [`${STEAM_DIR}/bridgeRouteVerdict.ts`],
+  isBottleEligibleFromMirror: [
+    `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
+    `${STEAM_DIR}/gameEligibility.ts`,
+    `${STEAM_DIR}/gameLaunch.ts`,
+    `${STEAM_DIR}/games.ts`,
+    `${STEAM_DIR}/installRouteShell.ts`,
+    `${STEAM_DIR}/uninstallRouteShell.ts`
+  ],
+  isNativeFromMirror: [`${STEAM_DIR}/games.ts`],
+  // gameEligibility.ts: ensurePlatformsCaptured, the recorded TS capture twin, passes its own TS fetch as the trigger.
+  findSteamGameInfo: [
+    `${STEAM_DIR}/gameEligibility.ts`,
+    `${STEAM_DIR}/games.ts`
+  ],
+  steamExtraInfo: [`${STEAM_DIR}/games.ts`],
+  isSteamGameAvailable: [`${STEAM_DIR}/games.ts`]
+} satisfies Record<string, readonly string[]>
+
 const HANDLE_USERS = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
+  // 90.2-23: getSettings' bottle arm (96) and update's bridge arm (95).
+  `${BRIDGE_DIR}/bottleGameSettings.ts`,
   `${BRIDGE_DIR}/bridgeInstallPrescreen.ts`,
   `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
   `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
   `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
+  `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
   `${BRIDGE_DIR}/directLaunchBridge.ts`,
   `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
@@ -241,7 +268,7 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       name: 'steamlaunchEnrich',
       channel: 'RUST_STEAMLAUNCH_ENRICH',
       why: "fetchMetadataIfNeeded in Rust, fired from the library mirror read's need test",
-      wiredIn: '90.2-23'
+      usedBy: [`${STEAM_DIR}/router/memberReads.ts`]
     }
   ] as const
 ).map(
@@ -512,6 +539,84 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // D-23 (90.2-23): the steamlaunch shims. One per op, each one call and one strict parse; their caller is the router
   // (90.2-24), which goes with `LibraryManager.getGame` (98).
   ...SHIM_ROWS,
+  // 90.2-23 (ruling 4, Pitfall 6): the sync bottle-eligibility rule, lifted unchanged out of gameEligibility.ts over the
+  // metadata mirror. A rustInvoke is async and isNative() is sync, so the router reads the mirror; the parity replay in
+  // memberReads.test.ts holds it to Rust's rule. It goes with the metadata mirror (97).
+  ...(
+    [
+      [
+        'isBottleEligibleFromPlatforms',
+        'the platform half (confirmed not-native, or a confirmed 32-bit build), which the bridge route input composes alone'
+      ],
+      [
+        'isForcedWindowsViaBottleFromMirror',
+        'the persisted forced-Windows half, read alone by the bridge-route verdict and the oracle'
+      ],
+      [
+        'isBottleEligibleFromMirror',
+        'the bottle-eligibility verdict the launch, install, uninstall, settings and direct-launch reads branch on'
+      ],
+      ['isNativeFromMirror', 'SteamGame.isNative(), sync, for launcher.ts']
+    ] as const
+  ).map(
+    ([name, why]): ScheduleRow => ({
+      shape: 'relocated',
+      name,
+      file: MEMBER_READS,
+      from: `${STEAM_DIR}/gameEligibility.ts`,
+      why,
+      usedBy: MEMBER_READ_USERS[name],
+      deletedBy: 97
+    })
+  ),
+  // 90.2-23: the library mirror reads, lifted out of games.ts; findGameInfo's metadata fetch is the Rust enrichment now.
+  // They go with LibraryManager.getGame (98).
+  ...(
+    [
+      [
+        'findSteamGameInfo',
+        'SteamGame.findGameInfo()/getGameInfo(): the library mirror entry, firing steamlaunchEnrich on the need test'
+      ],
+      [
+        'steamExtraInfo',
+        'SteamGame.getExtraInfo(): the cached extra, labelled game-page'
+      ],
+      [
+        'isSteamGameAvailable',
+        'SteamGame.isGameAvailable(): installed and on disk'
+      ]
+    ] as const
+  ).map(
+    ([name, why]): ScheduleRow => ({
+      shape: 'relocated',
+      name,
+      file: MEMBER_READS,
+      from: `${STEAM_DIR}/games.ts`,
+      why,
+      usedBy: MEMBER_READ_USERS[name],
+      deletedBy: 98
+    })
+  ),
+  // 90.2-23 (D-04): the last two bridge arms in games.ts, moved unchanged so the router's getSettings and update are a
+  // branch and one call.
+  {
+    shape: 'relocated',
+    name: 'getBottleGameSettings',
+    file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
+    from: `${STEAM_DIR}/games.ts`,
+    why: "getSettings' bottle arm: the bottle's GameSettings with the title's engine and overlay overrides merged",
+    usedBy: [`${STEAM_DIR}/games.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'updateBridgeRoute',
+    file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
+    from: `${STEAM_DIR}/games.ts`,
+    why: "update's bridge arm: the opt-in DLC, unattended or user bridge update, or undefined when no bridge bottle holds it",
+    usedBy: [`${STEAM_DIR}/games.ts`],
+    deletedBy: 95
+  },
   // D-23 (90.2-23): the strict parsers the shims answer through, deleted with them (98).
   ...REPLY_ROWS
 ]
