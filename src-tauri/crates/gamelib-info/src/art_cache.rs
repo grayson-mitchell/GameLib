@@ -12,14 +12,21 @@
 //! file path. Phase 86 D-22 deleted the dead Electron image cache; this module is new code, not a
 //! port of it.
 //!
+//! An entry is served with no request while it is under [`ART_FRESH_MS`] old; after that it is
+//! refetched, and the stored copy is served whenever the refetch fails (stale-if-error). The cache is
+//! bounded: [`DEFAULT_MAX_BODY`] per entry, [`ART_CACHE_MAX_BYTES`] in total (oldest entries evicted
+//! first), [`ART_MAX_CONCURRENT`] fetches at once, and every fetch has a timeout.
+//!
 //! Nothing this module logs or answers carries a URL (the [`crate::http`] rule): there are no
 //! per-request log lines and an [`ArtReply`] holds only a status, a content type and bytes.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
 use url::{Host, Url};
 
 use crate::ctx::InfoCtx;
@@ -33,6 +40,47 @@ pub const ART_FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 const ENTRY_MAGIC: &str = "GLART1";
 /// The header line must end within this many bytes, or the entry is not one of ours.
 const MAX_HEADER: usize = 512;
+/// How long a stored entry is served with no request: 7 days, by `ctx.clock` against its header.
+pub const ART_FRESH_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+/// The bound on a refetch of a stale entry: a stored copy answers if it runs out.
+pub const ART_REVALIDATE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The most art fetches in flight at once (a permit is held only around the network send).
+pub const ART_MAX_CONCURRENT: usize = 8;
+/// The most bytes the cache holds on disk before it evicts its oldest entries.
+pub const ART_CACHE_MAX_BYTES: u64 = 512 * 1024 * 1024;
+/// A temp file older than this was left by a write that never finished, and eviction removes it.
+const STALE_TEMP_AGE: Duration = Duration::from_secs(60 * 60);
+/// What marks a temp sibling's name (`<hex>.tmp-<pid>-<n>`).
+const TEMP_MARK: &str = ".tmp-";
+
+/// The art cache's fetch permits and byte account, per context (so one per process in the shell).
+pub struct ArtCacheState {
+    permits: Semaphore,
+    /// The bytes the entries hold on disk: `None` until the first store scans the directory once.
+    total: Mutex<Option<u64>>,
+    max_bytes: u64,
+}
+
+impl ArtCacheState {
+    pub fn new() -> ArtCacheState {
+        ArtCacheState::with_max_bytes(ART_CACHE_MAX_BYTES)
+    }
+
+    /// A state with its own byte cap (the eviction tests use a small one).
+    pub fn with_max_bytes(max_bytes: u64) -> ArtCacheState {
+        ArtCacheState {
+            permits: Semaphore::new(ART_MAX_CONCURRENT),
+            total: Mutex::new(None),
+            max_bytes,
+        }
+    }
+}
+
+impl Default for ArtCacheState {
+    fn default() -> Self {
+        ArtCacheState::new()
+    }
+}
 
 /// What the scheme answers: a status, the content type when there is a body to type, and the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,8 +201,15 @@ fn entry_path(ctx: &InfoCtx, url: &str) -> PathBuf {
 
 /// A stored entry, read back and validated.
 struct Entry {
+    fetched_at_ms: u64,
     content_type: String,
     body: Vec<u8>,
+}
+
+impl Entry {
+    fn reply(self) -> ArtReply {
+        ArtReply::image(self.content_type, self.body)
+    }
 }
 
 /// Reads the entry at `path`. Anything that is not a well-formed entry (no file, garbage, a wrong
@@ -169,43 +224,132 @@ fn read_entry(path: &Path) -> Option<Entry> {
     if fields.next()? != ENTRY_MAGIC {
         return None;
     }
-    fields.next()?.parse::<u64>().ok()?;
+    let fetched_at_ms = fields.next()?.parse::<u64>().ok()?;
     let content_type = image_type(fields.next()?)?;
     let body = bytes[newline + 1..].to_vec();
     if body.is_empty() {
         return None;
     }
-    Some(Entry { content_type, body })
+    Some(Entry {
+        fetched_at_ms,
+        content_type,
+        body,
+    })
 }
 
-/// Writes the entry for `path` through a temp sibling and a rename. A failure removes the temp file
-/// and is otherwise ignored: the caller serves the fetched bytes anyway, and the entry is simply not
-/// updated this time (on Windows a concurrent reader can refuse the replace).
-fn store(path: &Path, fetched_at_ms: u64, content_type: &str, body: &[u8]) -> bool {
+/// Writes the entry for `path` through a temp sibling and a rename, then accounts its bytes against
+/// the cap (see [`account`]). A failure removes the temp file and is otherwise ignored: the caller
+/// serves the fetched bytes anyway, and the entry is simply not updated this time (on Windows a
+/// concurrent reader can refuse the replace).
+fn store(state: &ArtCacheState, path: &Path, fetched_at_ms: u64, content_type: &str, body: &[u8]) {
     // A counter as well as the process id: two fetches of one URL at once must not share a temp file.
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let Some(dir) = path.parent() else {
-        return false;
+        return;
     };
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return false;
+        return;
     };
     if std::fs::create_dir_all(dir).is_err() {
-        return false;
+        return;
     }
     let temp = dir.join(format!(
-        "{name}.tmp-{}-{}",
+        "{name}{TEMP_MARK}{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let mut bytes = format!("{ENTRY_MAGIC} {fetched_at_ms} {content_type}\n").into_bytes();
     bytes.extend_from_slice(body);
+    let replaced = std::fs::metadata(path).map_or(0, |m| m.len());
     let result = std::fs::write(&temp, &bytes).and_then(|()| std::fs::rename(&temp, path));
     if result.is_err() {
         let _ = std::fs::remove_file(&temp);
-        return false;
+        return;
     }
-    true
+    account(state, dir, replaced, bytes.len() as u64);
+}
+
+/// One file in the cache directory.
+struct Listed {
+    path: PathBuf,
+    len: u64,
+    modified: SystemTime,
+}
+
+/// The entries and the temp files in `dir` (an unreadable directory or file is skipped).
+fn list(dir: &Path) -> (Vec<Listed>, Vec<Listed>) {
+    let mut entries = Vec::new();
+    let mut temps = Vec::new();
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return (entries, temps);
+    };
+    for item in read.flatten() {
+        let Ok(meta) = item.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let listed = Listed {
+            path: item.path(),
+            len: meta.len(),
+            modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        };
+        if item.file_name().to_string_lossy().contains(TEMP_MARK) {
+            temps.push(listed);
+        } else {
+            entries.push(listed);
+        }
+    }
+    (entries, temps)
+}
+
+fn total_of(entries: &[Listed]) -> u64 {
+    entries.iter().map(|e| e.len).sum()
+}
+
+/// Adds a written entry to the byte account (scanning the directory once, on the first store), and
+/// runs the eviction pass when the total passes the cap. Synchronous and bounded by the directory's
+/// size; it is not boot work and starts no task.
+fn account(state: &ArtCacheState, dir: &Path, replaced: u64, written: u64) {
+    let mut total = state.total.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut current = match *total {
+        Some(known) => known.saturating_sub(replaced).saturating_add(written),
+        None => total_of(&list(dir).0),
+    };
+    if current > state.max_bytes {
+        current = evict(dir, state.max_bytes);
+    }
+    *total = Some(current);
+}
+
+/// Removes temp files older than [`STALE_TEMP_AGE`], then the oldest entries by mtime until the total
+/// is at or below 3/4 of `max_bytes`, always keeping the newest entry. A file that cannot be deleted
+/// is skipped; the total returned is recomputed from what is left.
+fn evict(dir: &Path, max_bytes: u64) -> u64 {
+    let (mut entries, temps) = list(dir);
+    let now = SystemTime::now();
+    for temp in temps {
+        let stale = now
+            .duration_since(temp.modified)
+            .is_ok_and(|age| age > STALE_TEMP_AGE);
+        if stale {
+            let _ = std::fs::remove_file(&temp.path);
+        }
+    }
+    entries.sort_by_key(|e| e.modified);
+    let target = max_bytes - max_bytes / 4;
+    let mut total = total_of(&entries);
+    let keep_newest = entries.len().saturating_sub(1);
+    for entry in &entries[..keep_newest] {
+        if total <= target {
+            break;
+        }
+        if std::fs::remove_file(&entry.path).is_ok() {
+            total = total.saturating_sub(entry.len);
+        }
+    }
+    total_of(&list(dir).0)
 }
 
 /// The status a failed miss answers.
@@ -228,34 +372,59 @@ fn upstream_status(status: u16) -> u16 {
 }
 
 /// Answers one art request for `url`. Not https on a DNS host (see [`is_fetchable`]) is a 400 before
-/// any I/O. A stored entry is served as it is. Otherwise the URL is fetched; a 200 `image/*` answer
-/// with a body is stored and served, and anything else answers a bodiless error status and stores
-/// nothing.
+/// any I/O. A stored entry under [`ART_FRESH_MS`] old is served with no request. Otherwise the URL is
+/// fetched ([`ART_REVALIDATE_TIMEOUT`] when a stored copy exists, [`ART_FETCH_TIMEOUT`] when not,
+/// holding one of [`ART_MAX_CONCURRENT`] permits around the send only); a 200 `image/*` answer with a
+/// body is stored and served. Anything else serves the stored copy when there is one
+/// (stale-if-error), and otherwise answers a bodiless error status and stores nothing.
 pub async fn serve(ctx: &InfoCtx, url: &str) -> ArtReply {
     if !is_fetchable(url) {
         return ArtReply::status_only(400);
     }
     let path = entry_path(ctx, url);
-    if let Some(entry) = read_entry(&path) {
-        return ArtReply::image(entry.content_type, entry.body);
-    }
-    let request = Request::get(url, ART_FETCH_TIMEOUT)
+    let stored = match read_entry(&path) {
+        Some(entry) if ctx.clock.now_ms().saturating_sub(entry.fetched_at_ms) < ART_FRESH_MS => {
+            return entry.reply();
+        }
+        other => other,
+    };
+    let timeout = if stored.is_some() {
+        ART_REVALIDATE_TIMEOUT
+    } else {
+        ART_FETCH_TIMEOUT
+    };
+    let request = Request::get(url, timeout)
         .max_body(DEFAULT_MAX_BODY)
         .header("User-Agent", &crate::steamgrid::user_agent(ctx));
-    match ctx.http.send(request).await {
+    let result = match ctx.art_cache.permits.acquire().await {
+        Ok(_permit) => ctx.http.send(request).await,
+        // The semaphore is never closed; answer as a cancelled fetch if it ever is.
+        Err(_) => Err(HttpError::Cancelled),
+    };
+    let failed = match result {
         Ok(response) => {
             let storable = (response.status == 200 && !response.body.is_empty())
                 .then(|| header_value(&response, "content-type").and_then(image_type))
                 .flatten();
             match storable {
                 Some(content_type) => {
-                    store(&path, ctx.clock.now_ms(), &content_type, &response.body);
-                    ArtReply::image(content_type, response.body)
+                    store(
+                        &ctx.art_cache,
+                        &path,
+                        ctx.clock.now_ms(),
+                        &content_type,
+                        &response.body,
+                    );
+                    return ArtReply::image(content_type, response.body);
                 }
-                None => ArtReply::status_only(upstream_status(response.status)),
+                None => upstream_status(response.status),
             }
         }
-        Err(error) => ArtReply::status_only(failure_status(&error)),
+        Err(error) => failure_status(&error),
+    };
+    match stored {
+        Some(entry) => entry.reply(),
+        None => ArtReply::status_only(failed),
     }
 }
 
@@ -585,6 +754,165 @@ mod tests {
             // No temp file is left beside the entry.
             assert_eq!(entries(&ctx).len(), 1);
         }
+    }
+
+    const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+    /// The stored entry file's bytes for `url`.
+    fn stored_bytes(ctx: &InfoCtx, url: &str) -> Vec<u8> {
+        std::fs::read(entry_path(ctx, url)).unwrap()
+    }
+
+    #[test]
+    fn a_fresh_entry_is_served_with_no_request() {
+        let home = FakeHome::new("art-cache-");
+        let t0 = 10 * DAY_MS;
+        let online = ctx(&home, Stub::image("image/jpeg", JPEG), clock(t0));
+        block_on(serve(&online, URL));
+        let newer = Stub::image("image/jpeg", b"newer art");
+        let later = ctx(&home, newer.clone(), clock(t0 + ART_FRESH_MS - 1));
+        assert_eq!(
+            block_on(serve(&later, URL)),
+            image_reply("image/jpeg", JPEG)
+        );
+        assert_eq!(newer.count(), 0);
+    }
+
+    #[test]
+    fn an_entry_past_seven_days_is_refetched_and_replaced() {
+        let home = FakeHome::new("art-cache-");
+        let t0 = 10 * DAY_MS;
+        let online = ctx(&home, Stub::image("image/jpeg", JPEG), clock(t0));
+        block_on(serve(&online, URL));
+        let newer = Stub::image("image/png", b"newer art");
+        let now = t0 + ART_FRESH_MS;
+        let later = ctx(&home, newer.clone(), clock(now));
+        assert_eq!(
+            block_on(serve(&later, URL)),
+            image_reply("image/png", b"newer art")
+        );
+        let seen = newer.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].timeout, Duration::from_secs(5));
+        let mut expected = format!("GLART1 {now} image/png\n").into_bytes();
+        expected.extend_from_slice(b"newer art");
+        assert_eq!(stored_bytes(&later, URL), expected);
+    }
+
+    #[test]
+    fn a_stale_entry_is_served_when_its_refresh_fails() {
+        for answer in [
+            Err(HttpError::Network("offline".to_string())),
+            Err(HttpError::Timeout),
+            Ok(Response {
+                status: 500,
+                headers: vec![("Content-Type".to_string(), "image/jpeg".to_string())],
+                body: b"oops".to_vec(),
+            }),
+            Ok(Response {
+                status: 200,
+                headers: vec![("Content-Type".to_string(), "text/html".to_string())],
+                body: b"<html>captive portal</html>".to_vec(),
+            }),
+        ] {
+            let home = FakeHome::new("art-cache-");
+            let t0 = 10 * DAY_MS;
+            let online = ctx(&home, Stub::image("image/jpeg", JPEG), clock(t0));
+            block_on(serve(&online, URL));
+            let before = stored_bytes(&online, URL);
+            let failing = Stub::answering(answer.clone());
+            let later = ctx(&home, failing.clone(), clock(t0 + 30 * DAY_MS));
+            assert_eq!(
+                block_on(serve(&later, URL)),
+                image_reply("image/jpeg", JPEG),
+                "{answer:?}"
+            );
+            let seen = failing.seen.lock().unwrap();
+            assert_eq!(seen.len(), 1, "{answer:?}");
+            assert_eq!(seen[0].timeout, Duration::from_secs(5), "{answer:?}");
+            assert_eq!(stored_bytes(&later, URL), before, "{answer:?}");
+        }
+    }
+
+    fn set_mtime(path: &Path, at: std::time::SystemTime) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    }
+
+    #[test]
+    fn the_cache_evicts_its_oldest_entries_to_three_quarters_of_the_cap() {
+        let home = FakeHome::new("art-cache-");
+        let body = vec![7u8; 200];
+        let mut ctx = ctx(&home, Stub::image("image/jpeg", &body), clock(5));
+        // Each entry is the 20-byte header `GLART1 5 image/jpeg\n` plus 200 bytes: 220.
+        ctx.art_cache = ArtCacheState::with_max_bytes(1000);
+        let url = |i: u32| format!("https://cdn.example/{i}.jpg");
+        let now = std::time::SystemTime::now();
+        for i in 1..=4u32 {
+            assert_eq!(block_on(serve(&ctx, &url(i))).status, 200);
+            let age = Duration::from_secs(u64::from(100 - i));
+            set_mtime(&entry_path(&ctx, &url(i)), now - age);
+        }
+        assert_eq!(entries(&ctx).len(), 4);
+        let dir = art_dir(&ctx);
+        let old_temp = dir.join("abc.tmp-1-1");
+        let new_temp = dir.join("abc.tmp-1-2");
+        std::fs::write(&old_temp, b"left over").unwrap();
+        std::fs::write(&new_temp, b"in flight").unwrap();
+        set_mtime(&old_temp, now - Duration::from_secs(2 * 60 * 60));
+        // The fifth entry takes the total to 1100 > 1000: entries 1 and 2 go (660 <= 750).
+        assert_eq!(block_on(serve(&ctx, &url(5))).status, 200);
+        for i in [1, 2] {
+            assert!(!entry_path(&ctx, &url(i)).exists(), "entry {i} kept");
+        }
+        for i in [3, 4, 5] {
+            assert!(entry_path(&ctx, &url(i)).exists(), "entry {i} evicted");
+        }
+        assert!(!old_temp.exists());
+        assert!(new_temp.exists());
+        // The account carries on from what is left: a sixth entry (880) evicts nothing.
+        assert_eq!(block_on(serve(&ctx, &url(6))).status, 200);
+        assert_eq!(entries(&ctx).len(), 5, "{:?}", entries(&ctx));
+    }
+
+    #[test]
+    fn the_newest_entry_is_kept_even_over_the_cap() {
+        let home = FakeHome::new("art-cache-");
+        let mut ctx = ctx(&home, Stub::image("image/jpeg", &[1u8; 300]), clock(5));
+        ctx.art_cache = ArtCacheState::with_max_bytes(100);
+        assert_eq!(block_on(serve(&ctx, URL)).status, 200);
+        assert!(entry_path(&ctx, URL).exists());
+    }
+
+    #[test]
+    fn spawn_art_serve_holds_at_most_eight_fetches_in_flight_and_answers_503_at_exit() {
+        let home = FakeHome::new("art-cache-");
+        let hang = Arc::new(Hang::default());
+        let shutdown = Shutdown::new();
+        let ctx = Arc::new(ctx_with(&home, hang.clone(), clock(1), shutdown.clone()));
+        let replies: Vec<_> = (0..10)
+            .map(|i| spawned_reply(Arc::clone(&ctx), &format!("https://cdn.example/{i}.jpg")))
+            .collect();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while *hang.seen.lock().unwrap() < ART_MAX_CONCURRENT {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the permits were not taken"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(*hang.seen.lock().unwrap(), 8);
+        shutdown.token().cancel();
+        for rx in &replies {
+            assert_eq!(exactly_one(rx), ArtReply::status_only(503));
+        }
+        assert_eq!(*hang.seen.lock().unwrap(), 8);
+        assert!(shutdown.drain(Duration::from_millis(500)).is_empty());
     }
 
     /// Runs `spawn_art_serve` and returns its one reply, asserting no second reply follows.
