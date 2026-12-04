@@ -31,7 +31,7 @@
 //! Secret hygiene (T-28-04): a failure is logged as its reason code and the appId, never a reply body.
 
 use std::collections::{BTreeSet, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_info::cache_view::js_date_string;
@@ -62,6 +62,12 @@ const SYNCING_CHANNEL: &str = "steamMetadataSyncing";
 
 /// How long a queued waiter sleeps between checks of its turn.
 const WAIT_SLICE: Duration = Duration::from_millis(20);
+
+/// The [`Registrant`](gamelib_core::shutdown::Registrant) a fetch or a capture wait holds while in flight.
+const REGISTRANT: &str = "steamlaunch-enrich";
+
+/// What a store call answers when exit began while it was out.
+const SHUTDOWN: &str = "shutdown";
 
 /// The `Err` [`StoreMetadataWrite`] answers for a store that refused the write.
 const STORE_WRITE: &str = "steamlaunch:store-write";
@@ -222,12 +228,13 @@ impl Gate {
         }
     }
 
-    /// Takes a place, waiting behind every earlier caller.
-    fn acquire(&self) {
+    /// Takes a place, waiting behind every earlier caller. `false` when `cancelled` turned true first:
+    /// the caller leaves the queue and holds nothing.
+    fn acquire(&self, cancelled: &dyn Fn() -> bool) -> bool {
         let mut st = locked(&self.state);
         if st.queue.is_empty() && st.active < self.cap {
             st.active += 1;
-            return;
+            return true;
         }
         let me = st.next_ticket;
         st.next_ticket += 1;
@@ -238,7 +245,13 @@ impl Gate {
                 st.active += 1;
                 drop(st);
                 self.turn.notify_all();
-                return;
+                return true;
+            }
+            if cancelled() {
+                st.queue.retain(|ticket| *ticket != me);
+                drop(st);
+                self.turn.notify_all();
+                return false;
             }
             st = self
                 .turn
@@ -368,12 +381,13 @@ impl Enricher {
     }
 
     /// Takes the platform-capture lock (`withPlatformCaptureLock`), after every section queued before it.
-    /// Every `steam_metadata` merge this crate makes runs under it.
-    pub fn lock_capture(&self, _ctx: &LaunchCtx) -> Option<CaptureGuard<'_>> {
-        self.capture.acquire();
-        Some(CaptureGuard {
-            _place: Place(&self.capture),
-        })
+    /// Every `steam_metadata` merge this crate makes runs under it. `None` when exit began while waiting.
+    pub fn lock_capture(&self, ctx: &LaunchCtx) -> Option<CaptureGuard<'_>> {
+        self.capture
+            .acquire(&|| ctx.shutting_down())
+            .then(|| CaptureGuard {
+                _place: Place(&self.capture),
+            })
     }
 
     /// `knownFixSaysMac32`: true only on Apple silicon, when the entry is not Mach-O verified, and the
@@ -432,6 +446,10 @@ impl Enricher {
     /// entry) as the game to merge onto. A second caller while one is in flight joins it and returns. The
     /// first fetch flips the sync indicator on and the last one to drain flips it off. Waits for one of the
     /// five slots; every failure is logged and proceeds uncaptured.
+    ///
+    /// D-19: the fetch holds a `steamlaunch-enrich` registrant from the moment it is pending until it
+    /// drains, and every wait in it (the slot, the store call, the capture lock) races the shutdown
+    /// token, so exit is never held past its budget by a hung store.
     pub fn fetch_metadata_if_needed(
         &self,
         ctx: &LaunchCtx,
@@ -455,9 +473,9 @@ impl Enricher {
             }
             pending.insert(app_id.to_string());
         }
+        let _registrant = ctx.register(REGISTRANT);
 
-        self.slots.acquire();
-        {
+        if self.slots.acquire(&|| ctx.shutting_down()) {
             let _slot = Place(&self.slots);
             self.enrich_via_rust(ctx, app_id, current);
         }
@@ -488,9 +506,30 @@ impl Enricher {
         );
     }
 
-    /// The store call, bounded by [`METADATA_FETCH_TIMEOUT`].
+    /// The store call, bounded by [`METADATA_FETCH_TIMEOUT`] (the port's own bound) and raced against the
+    /// shutdown token: it runs on a thread of its own, and when exit begins first this answers `shutdown`
+    /// and leaves that thread to finish on its own, its answer dropped. The thread holds no registrant.
     fn store_call(&self, ctx: &LaunchCtx, args: Value) -> Result<Value, String> {
-        ctx.enrich.enrich(args, METADATA_FETCH_TIMEOUT)
+        let (tx, rx) = mpsc::sync_channel(1);
+        let port = ctx.enrich.clone();
+        std::thread::Builder::new()
+            .name("steamlaunch-store-enrich".into())
+            .spawn(move || {
+                let _ = tx.send(port.enrich(args, METADATA_FETCH_TIMEOUT));
+            })
+            .map_err(|_| "steamlaunch:spawn-failed".to_string())?;
+        loop {
+            match rx.recv_timeout(WAIT_SLICE) {
+                Ok(reply) => return reply,
+                Err(mpsc::RecvTimeoutError::Timeout) if ctx.shutting_down() => {
+                    return Err(SHUTDOWN.to_string());
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("steamcm_store_enrich:panic".to_string());
+                }
+            }
+        }
     }
 
     /// `enrichOnce`: one fetch and merge. The merge is written only if the entry read before the fetch is
@@ -570,7 +609,8 @@ impl Enricher {
     /// `ensurePlatformsCaptured`: on macOS, seeds the known-fix `mac_arch` first, returns at once when the
     /// platforms are captured, and otherwise fetches (when the library holds the app) and waits for a
     /// fetch already in flight to capture them: every [`CAPTURE_POLL_TICK`] on [`Clock`], until captured,
-    /// drained or [`METADATA_FETCH_TIMEOUT`] passes.
+    /// drained or [`METADATA_FETCH_TIMEOUT`] passes. The wait holds a `steamlaunch-enrich` registrant and
+    /// ends as soon as the shutdown token fires (D-19).
     ///
     /// [`Clock`]: crate::ports::Clock
     pub fn ensure_platforms_captured(&self, ctx: &LaunchCtx, app_id: &str) -> Capture {
@@ -587,6 +627,7 @@ impl Enricher {
         }
         let in_flight = |enricher: &Enricher| locked(&enricher.pending).contains(app_id);
         if !platforms_captured(ctx, app_id) && in_flight(self) {
+            let _registrant = ctx.register(REGISTRANT);
             let deadline = ctx
                 .clock
                 .now_ms()
@@ -595,7 +636,7 @@ impl Enricher {
                 && in_flight(self)
                 && ctx.clock.now_ms() < deadline
             {
-                if !ctx.clock.sleep(CAPTURE_POLL_TICK) {
+                if ctx.shutting_down() || !ctx.clock.sleep(CAPTURE_POLL_TICK) {
                     break;
                 }
             }
