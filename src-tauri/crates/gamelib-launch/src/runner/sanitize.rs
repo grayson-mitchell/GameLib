@@ -481,6 +481,29 @@ mod tests {
     }
 
     #[test]
+    fn a_token_value_of_any_type_is_replaced_whole() {
+        let got = LogSanitizer::GogAuth.apply(
+            r#"{"access_token":{"value":"v-synth","exp":1},"session_id":["s1-synth","s2-synth"],"refresh_token":null,"user_id":12345}"#,
+        );
+        assert_eq!(
+            got,
+            "{\"access_token\":\"<redacted>\",\"session_id\":\"<redacted>\",\"refresh_token\":\"<redacted>\",\"user_id\":\"<redacted>\"}\n"
+        );
+    }
+
+    #[test]
+    fn a_token_at_the_deepest_parsed_level_is_redacted() {
+        // The parse bound is the walk's bound, so this is the deepest token the sanitizer can see: 511
+        // arrays put the object at depth 511, and `object` refuses depth 512.
+        let around = |inner: &str| format!("{}{inner}{}", "[".repeat(511), "]".repeat(511));
+        let got = LogSanitizer::GogAuth.apply(&around(r#"{"access_token":"deep-synth"}"#));
+        assert_eq!(
+            got,
+            format!("{}\n", around(r#"{"access_token":"<redacted>"}"#))
+        );
+    }
+
+    #[test]
     fn a_line_without_a_token_key_gains_no_key() {
         for (sanitizer, line) in [
             (LogSanitizer::GogAuth, "{}"),

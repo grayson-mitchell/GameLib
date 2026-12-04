@@ -28,7 +28,8 @@
 //! sanitizers redact their keys at any depth and add no key the line does not hold. 18 of the 34 sanitize
 //! vectors compare with the delta's answers, test-side literals in `SANITIZER_DELTA_VECTORS`, and `vectors.json`
 //! stays byte for byte as the TS wrote it. The other 70 vectors compare as recorded, and `REDACTION_FLOOR` stays
-//! 88.
+//! 88. `every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds` re-derives every sanitize
+//! answer's redaction count and key paths from the input with serde_json, sharing no code with the product.
 //!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
@@ -571,4 +572,127 @@ fn the_sanitizer_delta_is_recorded_and_changes_exactly_the_pinned_vectors() {
         "scanned {scanned} sanitize vectors, below {SANITIZE_VECTORS}"
     );
     assert_eq!(unchanged, 16, "sanitize vectors compared as recorded");
+}
+
+/// gog's token keys, as a test-side literal (never `LogSanitizer::keys()`).
+const ORACLE_GOG_KEYS: [&str; 4] = ["access_token", "session_id", "refresh_token", "user_id"];
+/// nile's token keys, as a test-side literal (never `LogSanitizer::keys()`).
+const ORACLE_NILE_KEYS: [&str; 4] = ["url", "code_verifier", "serial", "client_id"];
+
+/// The token keys in `value` at any depth: an object member whose key is a token key counts once, and its
+/// value is not entered.
+fn oracle_token_keys(value: &Value, keys: &[&str]) -> usize {
+    match value {
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, member)| {
+                if keys.contains(&key.as_str()) {
+                    1
+                } else {
+                    oracle_token_keys(member, keys)
+                }
+            })
+            .sum(),
+        Value::Array(items) => items.iter().map(|item| oracle_token_keys(item, keys)).sum(),
+        _ => 0,
+    }
+}
+
+/// Every key path in `value` (object keys and array indices joined from the root). With `skip`, the value
+/// of a token-keyed member is not entered.
+fn oracle_key_paths(value: &Value, skip: &[&str], at: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, member) in map {
+                let path = format!("{at}/{key}");
+                out.push(path.clone());
+                if !skip.contains(&key.as_str()) {
+                    oracle_key_paths(member, skip, &path, out);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                let path = format!("{at}/{index}");
+                out.push(path.clone());
+                oracle_key_paths(item, skip, &path, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn every_sanitize_answer_redacts_exactly_the_token_keys_its_input_holds() {
+    let (mut parsed, mut handed_back) = (BTreeMap::<&str, usize>::new(), 0usize);
+    let vectors = load_vectors();
+    for vector in vectors.iter().filter(|v| v.kind.starts_with("sanitize-")) {
+        let keys: &[&str] = match vector.kind.as_str() {
+            "sanitize-gog" => &ORACLE_GOG_KEYS,
+            "sanitize-nile" => &ORACLE_NILE_KEYS,
+            other => panic!("{}: unknown sanitize kind {other}", vector.name),
+        };
+        let line = vector
+            .input
+            .line
+            .as_deref()
+            .expect("a sanitize vector has a line");
+        // The replay's expectation and what the product answers: both must hold the oracle's rule.
+        let candidates = [
+            ("wanted", wanted_output(vector)),
+            (
+                "answered",
+                answer(vector).expect("a sanitize vector answers"),
+            ),
+        ];
+        match serde_json::from_str::<Value>(line) {
+            Ok(input @ (Value::Object(_) | Value::Array(_))) => {
+                *parsed.entry(vector.kind.as_str()).or_default() += 1;
+                let wanted_count = oracle_token_keys(&input, keys);
+                let mut wanted_paths = Vec::new();
+                oracle_key_paths(&input, keys, "", &mut wanted_paths);
+                wanted_paths.sort();
+                for (which, text) in &candidates {
+                    let name = &vector.name;
+                    // (a) one trailing LF, and the text parses.
+                    assert!(
+                        text.ends_with('\n') && !text.ends_with("\n\n"),
+                        "{name} ({which}): not one trailing LF: {text:?}"
+                    );
+                    let out: Value = serde_json::from_str(text)
+                        .unwrap_or_else(|e| panic!("{name} ({which}): {e}: {text:?}"));
+                    // (b) one <redacted> per token key the input holds, at any depth.
+                    assert_eq!(
+                        text.matches("<redacted>").count(),
+                        wanted_count,
+                        "{name} ({which}): redactions: {text:?}"
+                    );
+                    // (c) the same key paths, none added or dropped, and nothing under a token key.
+                    let mut paths = Vec::new();
+                    oracle_key_paths(&out, &[], "", &mut paths);
+                    paths.sort();
+                    assert_eq!(paths, wanted_paths, "{name} ({which}): key paths");
+                    // (d) no synthetic token survives.
+                    assert!(
+                        !text.contains("synth"),
+                        "{name} ({which}): holds synth: {text:?}"
+                    );
+                }
+            }
+            // A primitive, or a line that is not one JSON value: it comes back byte for byte.
+            _ => {
+                handed_back += 1;
+                for (which, text) in &candidates {
+                    assert_eq!(text, line, "{} ({which}): not handed back", vector.name);
+                }
+            }
+        }
+    }
+    assert_eq!(parsed.get("sanitize-gog"), Some(&12), "gog vectors parsed");
+    assert_eq!(
+        parsed.get("sanitize-nile"),
+        Some(&12),
+        "nile vectors parsed"
+    );
+    assert_eq!(handed_back, 10, "vectors handed back");
 }
