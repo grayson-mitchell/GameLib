@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-18-PLAN.md
-last_updated: "2026-12-04T16:50:56.392Z"
+stopped_at: Completed 90.2-19-PLAN.md
+last_updated: "2026-12-04T17:04:37.882Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: bb329f78f6cd55de55fc52b067188cdc12dcc3e2
+state_head: 3bd24a60ecbe3ecf33fdd9f1f7e57d47005185cc
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 19 of 29
+Plan: 20 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -684,6 +684,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P16 | 22 min | 3 tasks | 25 files |
 | Phase 90.2 P17 | 34min | 3 tasks | 4 files |
 | Phase 90.2 P18 | 23min | 3 tasks | 27 files |
+| Phase 90.2 P19 | 11min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -1639,6 +1640,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-17: a lead whose body or adopt fails settles its flight with the rejected marker before returning Err
 - [Phase 90.2]: 90.2-18: Rust install/uninstall/update route ops answer bridge and bottle routes for the TS half (D-04); every install answer carries nativeOrphan for the TS removal; RemovalFacts deny unknown fields
 - [Phase 90.2]: 90.2-18: opt-in DLC ids are digit strings parsed to u32 and deduplicated; the auto-update attempt marker stays TS
+- [Phase 90.2]: 90.2-19: installBottleOrBridge reads its route answer through a thunk after the CrossOver probe and the demoted-orphan removal, keeping install()'s order (route goldens pin it); the router passes async () => Rust's answer. bottleOrBridgeRouteAnswer (deletedBy 90.2) dies with the shell; installDepotDownload 95 -> 96 (last caller bottleInstallRoute.ts).
 
 ### Pending Todos
 
@@ -2000,8 +2002,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T16:50:47.424Z
-Stopped at: Completed 90.2-18-PLAN.md
+Last session: 2026-12-04T17:04:27.826Z
+Stopped at: Completed 90.2-19-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
