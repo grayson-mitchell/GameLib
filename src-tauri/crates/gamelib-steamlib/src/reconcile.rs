@@ -13,6 +13,11 @@
 //!   once at boot is assumption A6, the named delta `boot-runs-install-diff`.
 //! - [`ReconcileMode::Focus`] and [`ReconcileMode::AfterRefresh`]: the diff only (`refreshInstallState`),
 //!   the second limited to the appIds a Refresh inserted.
+//!
+//! The diff's clear keeps the resume marker where a native manifest exists but is not fully installed: it
+//! writes `install: {steamResumePending: true}` there and `install: {}` otherwise, so the offer the boot
+//! surface has just announced survives the diff that runs after it (the delta
+//! `reconcile-clear-keeps-the-resume-marker`, quick 261204-wqi).
 //! - [`ReconcileMode::RestoreLocal`]: every entry is pushed as it is held, then the diff
 //!   (`restoreLocalSteamLibrary`). Nothing else pushes the whole library: the renderer hydrates from the
 //!   store (Pitfall 10).
@@ -60,8 +65,8 @@ use tokio::time::{sleep_until, Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::groups::{
-    install_object, install_version_field, write_cleared, write_installed, AcfSource,
-    InstallFields, ResumeOp,
+    install_object, install_version_field, write_cleared, write_cleared_resumable, write_installed,
+    AcfSource, InstallFields, ResumeOp,
 };
 use crate::owner::{Effect, HostPlatform, OpReply, Owner};
 use crate::persist::PersistClass;
@@ -148,6 +153,16 @@ pub struct InstalledAcf {
 /// AppId (decimal) to its fully installed manifest, for one source's roots.
 pub type InstalledMap = HashMap<String, InstalledAcf>;
 
+/// One manifest pass over a source's roots.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceRead {
+    /// The manifests whose StateFlags has bit 4.
+    pub installed: InstalledMap,
+    /// The decimal appIds whose manifest has StateFlags without bit 4: the test `scan_downloading_app_ids`
+    /// applies, so a record with no StateFlags is in neither set.
+    pub incomplete: HashSet<String>,
+}
+
 /// What a reconcile reads from disk. The default reads through `gamelib-steamfiles` and
 /// `gamelib-steampoll` (no reader of its own); tests inject a scripted one.
 pub trait ReconcileFs: Send + Sync + 'static {
@@ -155,6 +170,14 @@ pub trait ReconcileFs: Send + Sync + 'static {
     /// `source`'s roots whose StateFlags has bit 4. `Err` when the library list could not be read: a
     /// failed read says nothing about what is installed.
     fn installed(&self, roots: &PollRoots, source: AcfSource) -> Result<InstalledMap, String>;
+    /// [`ReconcileFs::installed`] together with the appIds whose manifest is there but not fully installed,
+    /// from the same pass. The default knows only the installed map, so its `incomplete` is empty.
+    fn read_source(&self, roots: &PollRoots, source: AcfSource) -> Result<SourceRead, String> {
+        self.installed(roots, source).map(|installed| SourceRead {
+            installed,
+            incomplete: HashSet::new(),
+        })
+    }
     /// The appIds with a manifest that is not fully installed, across the native libraries
     /// (`scanDownloadingAppIds` before its library filter). `None` when the scan was not answered (the
     /// library list could not be read): that says nothing about the disk, so the caller clears nothing
@@ -189,6 +212,10 @@ fn parse_int_prefix(s: &str) -> Option<u64> {
 
 impl ReconcileFs for SteampollFs {
     fn installed(&self, roots: &PollRoots, source: AcfSource) -> Result<InstalledMap, String> {
+        self.read_source(roots, source).map(|r| r.installed)
+    }
+
+    fn read_source(&self, roots: &PollRoots, source: AcfSource) -> Result<SourceRead, String> {
         let dirs: Vec<String> = match source {
             AcfSource::Native => steam_libraries(&roots.steam_root, true)?
                 .iter()
@@ -196,24 +223,24 @@ impl ReconcileFs for SteampollFs {
                 .collect(),
             AcfSource::Bottle => match &roots.bottle_steamapps_root {
                 Some(root) => vec![root.clone()],
-                None => return Ok(InstalledMap::new()),
+                None => return Ok(SourceRead::default()),
             },
             AcfSource::Bridge => match &roots.bridge_steamapps_root {
                 Some(root) => vec![root.clone()],
-                None => return Ok(InstalledMap::new()),
+                None => return Ok(SourceRead::default()),
             },
         };
         let scan = gamelib_steamfiles::library::scan_acfs(&dirs);
-        let mut installed = InstalledMap::new();
+        let mut read = SourceRead::default();
         for rec in scan.records {
             let Some(id) = rec.record.appid.as_deref().and_then(parse_int_prefix) else {
                 continue;
             };
-            let fully = rec
-                .record
-                .state_flags
-                .is_some_and(|f| f & STATE_FLAG_FULLY_INSTALLED != 0);
-            if !fully {
+            let Some(flags) = rec.record.state_flags else {
+                continue;
+            };
+            if flags & STATE_FLAG_FULLY_INSTALLED == 0 {
+                read.incomplete.insert(id.to_string());
                 continue;
             }
             // The same path the polls build, so a poll's install and this diff agree on the string.
@@ -223,7 +250,7 @@ impl ReconcileFs for SteampollFs {
                 .to_string_lossy()
                 .into_owned();
             // A later library wins, as `Map.set` does.
-            installed.insert(
+            read.installed.insert(
                 id.to_string(),
                 InstalledAcf {
                     install_path,
@@ -232,7 +259,7 @@ impl ReconcileFs for SteampollFs {
                 },
             );
         }
-        Ok(installed)
+        Ok(read)
     }
 
     fn downloading(&self, roots: &PollRoots) -> Option<Vec<String>> {
@@ -286,6 +313,9 @@ struct Maps {
     native: Option<InstalledMap>,
     bottle: Option<InstalledMap>,
     bridge: Option<InstalledMap>,
+    /// The appIds with a native manifest that is not fully installed: the evidence the boot surface sets the
+    /// resume marker from. Empty unless the native root was read.
+    native_incomplete: HashSet<String>,
 }
 
 impl Maps {
@@ -502,7 +532,15 @@ impl Owner {
                             if entry.get("is_installed") == Some(&Json::Bool(false)) {
                                 return false;
                             }
-                            write_cleared(entry);
+                            // A native manifest that is not fully installed keeps the resume marker.
+                            if key
+                                .as_deref()
+                                .is_some_and(|k| maps.native_incomplete.contains(k))
+                            {
+                                write_cleared_resumable(entry);
+                            } else {
+                                write_cleared(entry);
+                            }
                             changed = true;
                             true
                         }
@@ -559,17 +597,21 @@ impl Owner {
                 .bridge_steamapps_root
                 .is_none()
                 .then(InstalledMap::new),
+            native_incomplete: HashSet::new(),
         };
         for source in [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge] {
             if maps.of(source).is_some() {
                 continue;
             }
             let (fs, roots) = (Arc::clone(fs), roots.clone());
-            match run_bounded(deadline, token, move || fs.installed(&roots, source)).await {
-                Some(Ok(map)) => match source {
-                    AcfSource::Native => maps.native = Some(map),
-                    AcfSource::Bottle => maps.bottle = Some(map),
-                    AcfSource::Bridge => maps.bridge = Some(map),
+            match run_bounded(deadline, token, move || fs.read_source(&roots, source)).await {
+                Some(Ok(read)) => match source {
+                    AcfSource::Native => {
+                        maps.native = Some(read.installed);
+                        maps.native_incomplete = read.incomplete;
+                    }
+                    AcfSource::Bottle => maps.bottle = Some(read.installed),
+                    AcfSource::Bridge => maps.bridge = Some(read.installed),
                 },
                 Some(Err(_)) => {
                     self.inner.host.log(&format!(
@@ -967,6 +1009,7 @@ mod tests {
             native: build(native, "native"),
             bottle: build(bottle, "bottle"),
             bridge: build(bridge, "bridge"),
+            native_incomplete: HashSet::new(),
         }
     }
 

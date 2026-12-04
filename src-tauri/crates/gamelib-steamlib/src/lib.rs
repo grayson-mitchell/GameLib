@@ -10,11 +10,14 @@
 //!
 //! An entry is one object, and each key has exactly one writer group:
 //!
-//! - **install**: `is_installed` and `install` (`install_path`, `install_size`, `platform`, `version`;
-//!   `install: {}` on a full uninstall). Written only by `install_set`, `install_clear`,
-//!   `install_survivor` and `bridge_uninstalled` (`groups.rs`).
-//! - **resume**: the `install.steamResume*` breadcrumb keys (`RESUME_GROUP_KEYS`). Written only by
-//!   `Owner::resume` (`ResumeOp`), which all four TS writers of `steamResumePending` now call.
+//! - **install**: `is_installed` and `install` (`install_path`, `install_size`, `platform`, `version`).
+//!   A clear has two forms: `install: {}` on a full uninstall, and `install: {steamResumePending: true}` when
+//!   the install-state diff clears an entry whose native manifest is there but not fully installed
+//!   (`write_cleared_resumable`, quick 261204-wqi). Written only by `install_set`, `install_clear`,
+//!   `install_survivor`, `bridge_uninstalled` and the reconcile diff (`groups.rs`).
+//! - **resume**: the `install.steamResume*` breadcrumb keys (`RESUME_GROUP_KEYS`). Written by
+//!   `Owner::resume` (`ResumeOp`), which all four TS writers of `steamResumePending` now call, and by the
+//!   one install-group write above, which sets `steamResumePending` alone.
 //! - **owner_meta**: titles, art, store facts (`OWNER_META_KEYS`). Written only by the Refresh apply and the
 //!   enrichment apply (`refresh.rs`), which merge into the entry the owner holds *now* and never write an
 //!   install, resume or mac_arch key onto it.

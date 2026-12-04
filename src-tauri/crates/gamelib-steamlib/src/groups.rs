@@ -6,10 +6,13 @@
 //! whole `install` object, as the TS `{...existing, is_installed, install: {...}}` does, so the resume
 //! keys inside `install` go with it.
 //!
-//! The resume group is the four `install.steamResume*` keys. It is written only by [`Owner::resume`]
+//! The resume group is the four `install.steamResume*` keys. It is written by [`Owner::resume`]
 //! (`ResumeOp`); `steamResumePending` has four TS writers (the ACF startup scan, `markSteamInstallIncomplete`,
 //! the breadcrumb start and `resumeInterruptedSteamInstall`), and all four are an op here, so the disk
-//! group can only ask to surface an incomplete install, never write the key itself.
+//! group can only ask to surface an incomplete install, never write the key itself. The one install-group
+//! write that also sets a resume key is [`write_cleared_resumable`], the install-state diff's clear of an
+//! entry whose native manifest is there but not fully installed: it writes `steamResumePending` alone
+//! (quick 261204-wqi).
 
 use gamelib_steampoll::update::format_file_size;
 use gamelib_store::json::{Json, Obj};
@@ -182,6 +185,17 @@ pub(crate) fn write_installed(entry: &mut Obj, install: Json) {
 pub(crate) fn write_cleared(entry: &mut Obj) {
     entry.insert_js("is_installed", Json::Bool(false));
     entry.insert_js("install", Json::Obj(Obj::new()));
+}
+
+/// `{...existing, is_installed: false, install: {steamResumePending: true}}`: the install-state diff's clear
+/// of an entry whose native manifest exists but is not fully installed (an update killed mid-download).
+/// It keeps the marker the boot surface sets from that same manifest, so the resume offer survives the
+/// diff (quick 261204-wqi). The ACF facts and the other three resume keys go, as with [`write_cleared`].
+pub(crate) fn write_cleared_resumable(entry: &mut Obj) {
+    let mut install = Obj::new();
+    install.insert_js("steamResumePending", Json::Bool(true));
+    entry.insert_js("is_installed", Json::Bool(false));
+    entry.insert_js("install", Json::Obj(install));
 }
 
 impl Owner {
@@ -630,11 +644,35 @@ mod tests {
             write_cleared(&mut cleared);
             assert_outside_group_untouched(&before, &cleared, "install_clear");
             assert_eq!(cleared.get("is_installed"), Some(&Json::Bool(false)));
-            // The one named exception: `install: {}` drops the resume keys inside `install`.
+            // The two named exceptions inside `install`: `install: {}` drops the resume keys, and the
+            // resumable clear below keeps exactly `steamResumePending: true`.
             assert_eq!(cleared.get("install"), Some(&Json::Obj(Obj::new())));
             for key in INSTALL_GROUP_KEYS {
                 if let Some(at) = position(&before, key) {
                     assert_eq!(position(&cleared, key), Some(at), "{key} moved");
+                }
+            }
+
+            let mut resumable = before.clone();
+            write_cleared_resumable(&mut resumable);
+            assert_outside_group_untouched(&before, &resumable, "install_clear_resumable");
+            assert_eq!(
+                resumable.get("is_installed"),
+                Some(&Json::Bool(false)),
+                "round {round}"
+            );
+            // The ACF facts and the other three resume keys go; the marker stays, alone.
+            let mut marker = Obj::new();
+            marker.insert_js("steamResumePending", Json::Bool(true));
+            assert_eq!(
+                resumable.get("install"),
+                Some(&Json::Obj(marker)),
+                "round {round}"
+            );
+            for key in INSTALL_GROUP_KEYS {
+                match position(&before, key) {
+                    Some(at) => assert_eq!(position(&resumable, key), Some(at), "{key} moved"),
+                    None => assert!(position(&resumable, key).is_some_and(|p| p >= before.len())),
                 }
             }
         }
