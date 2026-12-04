@@ -36,7 +36,9 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, GoldenStep, Scripted};
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
+};
 use gamelib_steamlaunch::adoption::{
     self, AcfParse, AdoptionHost, AdoptionState, SteamfilesAcfParse,
 };
@@ -362,6 +364,11 @@ fn drive(
 }
 
 fn replay(case: &GoldenCase) -> Vec<String> {
+    replay_with(case, false)
+}
+
+/// [`replay`], with exit begun before the first step when `cancel` (every sleep answers cancelled).
+fn replay_with(case: &GoldenCase, cancel: bool) -> Vec<String> {
     let home = FakeHome::for_case(case);
     set_seed_mtimes(case, &home);
     let scripted = Scripted::new(case, &home);
@@ -396,6 +403,9 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         direct_applies: case.seed.bridge["directApplies"] == Value::Bool(true),
     };
 
+    if cancel {
+        scripted.cancel();
+    }
     let mut problems = Vec::new();
     let mut prev_at = 0;
     for (i, step) in case.steps.iter().enumerate() {
@@ -496,6 +506,27 @@ fn restart_cases_do_what_the_typescript_did() {
     assert!(n >= 19, "the restart cases ran: {n}");
 }
 
+/// Every recorded case.
+#[test]
+fn every_adoption_case_does_what_the_typescript_did() {
+    let (cases, manifest) = family();
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case) {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if only.is_none() {
+        assert_eq!(compared, manifest.count, "every manifest case ran");
+    }
+    report("adoption", compared, manifest.floor);
+}
+
 /// The ACF snapshot reads the seeded manifest at the oracle's mtime (the replay's own precondition).
 #[test]
 fn the_seeded_acf_carries_the_oracle_mtime() {
@@ -517,4 +548,37 @@ fn the_seeded_acf_carries_the_oracle_mtime() {
         .expect("after the epoch")
         .as_millis();
     assert_eq!(ms, 1_795_950_000_000);
+}
+
+/// D-19: a quit wait cut short by exit relaunches nothing, keeps the record and says `done`; the flight
+/// still settles. Against the tracer's recording, the only differences are the missing relaunch, the
+/// missing clear (unwatch and page status) and the sleeps that never ran.
+#[test]
+fn a_cancelled_quit_wait_relaunches_nothing_and_keeps_the_record() {
+    let (cases, _) = family();
+    let case = cases
+        .iter()
+        .find(|c| c.case == "adoption--restart-now-quits-and-relaunches")
+        .expect("the tracer case exists");
+    let problems = replay_with(case, true);
+    let has = |needle: &str| problems.iter().any(|p| p.contains(needle));
+    assert!(
+        has("answer recorded \"relaunched\", the Rust answered \"error\""),
+        "{problems:#?}"
+    );
+    assert!(
+        has("opens: recorded [\"steam://open/main\"], the Rust made []"),
+        "{problems:#?}"
+    );
+    assert!(has("record recorded null"), "{problems:#?}");
+    // The clear never ran, so the flight's settle comes where the recording holds the unwatch.
+    assert!(
+        has("the next recorded call is steampoll_adoption_unwatch with [{\"appId\":\"900200\"}], the Rust made launch_flight_end"),
+        "the flight settles: {problems:#?}"
+    );
+    // `steam-starting` and `done` were both sent; only the page-status push (the clear) is missing.
+    assert!(
+        has("the Rust made [{\"args\":[{\"appName\":\"900200\",\"runner\":\"steam\",\"status\":\"steam-starting\"}],\"channel\":\"gameStatusUpdate\"},{\"args\":[{\"appName\":\"900200\",\"runner\":\"steam\",\"status\":\"done\"}],\"channel\":\"gameStatusUpdate\"}]"),
+        "{problems:#?}"
+    );
 }

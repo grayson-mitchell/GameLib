@@ -1700,3 +1700,218 @@ pub fn uninstall_unadopted(
         removal_inputs(),
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ACF: &str =
+        "\"AppState\"\n{\n\t\"appid\"\t\t\"900200\"\n\t\"StateFlags\"\t\t\"1026\"\n}\n";
+
+    fn record() -> PendingRecord {
+        PendingRecord::parse(&json!({
+            "steamPid": 4242,
+            "manifestPath": "/x/steamapps/appmanifest_900200.acf",
+            "baseline": { "mtimeMs": 1000, "content": ACF, "stateFlags": 1026, "buildid": "0" },
+            "recordedAt": 5,
+        }))
+        .expect("a valid record")
+    }
+
+    fn snapshot(content: &str, mtime_ms: u64, flags: Option<u32>, buildid: &str) -> AcfSnapshot {
+        AcfSnapshot {
+            mtime_ms,
+            content: content.to_string(),
+            state_flags: flags,
+            buildid: buildid.to_string(),
+            read_failed: false,
+        }
+    }
+
+    fn reading(adopted: bool, signed_in: Option<bool>, running: Option<bool>) -> AdoptionReading {
+        AdoptionReading {
+            adopted,
+            signed_in,
+            steam_running: running,
+        }
+    }
+
+    #[test]
+    fn adoption_record_validation_matches_parse_pending_adoption() {
+        let r = record();
+        assert_eq!(r.steam_pid, 4242);
+        // The read keeps only the baseline's mtime and text.
+        assert_eq!(r.baseline, json!({ "mtimeMs": 1000, "content": ACF }));
+        assert_eq!(r.recorded_at, json!(5));
+        assert!(
+            PendingRecord::parse(&json!({ "steamPid": "4242", "manifestPath": "/m" })).is_none()
+        );
+        assert!(PendingRecord::parse(&json!({
+            "steamPid": 0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
+        }))
+        .is_none());
+        assert!(PendingRecord::parse(&json!({
+            "steamPid": 4.5, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
+        }))
+        .is_none());
+        let no_time = PendingRecord::parse(&json!({
+            "steamPid": 7.0, "manifestPath": "/m", "baseline": { "mtimeMs": 1, "content": "" }
+        }))
+        .expect("an integral float pid is an integer");
+        assert_eq!(no_time.steam_pid, 7);
+        assert_eq!(no_time.recorded_at, json!(0));
+    }
+
+    #[test]
+    fn adoption_reading_requires_every_member() {
+        let full = json!({
+            "adopted": false, "signedIn": null, "steamRunning": true, "helperState": null, "evidence": null
+        });
+        assert_eq!(
+            AdoptionReading::parse(&full),
+            Some(reading(false, None, Some(true)))
+        );
+        assert!(AdoptionReading::parse(&json!({ "adopted": "yes" })).is_none());
+        let mut missing = full.clone();
+        missing.as_object_mut().map(|m| m.remove("evidence"));
+        assert!(AdoptionReading::parse(&missing).is_none());
+    }
+
+    #[test]
+    fn adoption_acf_rewritten_needs_a_change_bit_four_and_a_real_buildid() {
+        let r = record();
+        assert!(is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot("new", 1000, Some(4), "100"))
+        ));
+        assert!(is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot(ACF, 2000, Some(4), "100"))
+        ));
+        assert!(!is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot(ACF, 1000, Some(4), "100"))
+        ));
+        assert!(!is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot("new", 1000, Some(1026), "100"))
+        ));
+        assert!(!is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot("new", 1000, Some(4), "0"))
+        ));
+        assert!(!is_steam_adopted_acf(
+            Some(&r),
+            Some(&snapshot("new", 1000, None, "100"))
+        ));
+        assert!(!is_steam_adopted_acf(Some(&r), None));
+    }
+
+    #[test]
+    fn adoption_play_decision_follows_the_reading_then_the_fallback_rules() {
+        let r = record();
+        let d = |reading: Option<&AdoptionReading>, pid, acf: Option<&AcfSnapshot>, platform| {
+            decide_play_adoption(Some(&r), platform, reading, pid, acf)
+        };
+        assert_eq!(
+            decide_play_adoption(None, "darwin", None, Some(1), None),
+            PlayDecision::Launch
+        );
+        assert_eq!(
+            d(Some(&reading(true, None, None)), None, None, "darwin"),
+            PlayDecision::ClearAndLaunch
+        );
+        assert_eq!(
+            d(
+                Some(&reading(false, Some(true), Some(false))),
+                None,
+                None,
+                "darwin"
+            ),
+            PlayDecision::ClearAndLaunch
+        );
+        assert_eq!(
+            d(
+                Some(&reading(false, Some(false), Some(true))),
+                None,
+                None,
+                "darwin"
+            ),
+            PlayDecision::OpenSteam
+        );
+        assert_eq!(
+            d(Some(&reading(false, None, None)), None, None, "darwin"),
+            PlayDecision::Restart
+        );
+        assert_eq!(d(None, None, None, "darwin"), PlayDecision::ClearAndLaunch);
+        assert_eq!(
+            d(None, Some(5151), None, "darwin"),
+            PlayDecision::ClearAndLaunch
+        );
+        // Off macOS a pid change is not evidence.
+        assert_eq!(d(None, Some(5151), None, "linux"), PlayDecision::Restart);
+        let failed = AcfSnapshot {
+            read_failed: true,
+            ..snapshot(ACF, 1000, None, "")
+        };
+        assert_eq!(
+            d(None, Some(4242), Some(&failed), "darwin"),
+            PlayDecision::Unknown
+        );
+        let rewritten = snapshot("new", 1000, Some(4), "100");
+        assert_eq!(
+            d(None, Some(4242), Some(&rewritten), "darwin"),
+            PlayDecision::ClearAndLaunch
+        );
+        assert_eq!(d(None, Some(4242), None, "darwin"), PlayDecision::Restart);
+    }
+
+    #[test]
+    fn adoption_process_listings_parse_as_the_typescript_did() {
+        assert_eq!(
+            parse_pgrep_lines_lenient("4242\n17x\n-3\n\n0\n"),
+            vec![4242, 17]
+        );
+        assert_eq!(parse_pgrep_pids("4242\n17x\n 9 \n"), vec![4242, 9]);
+        assert_eq!(
+            parse_tasklist_steam_pids(
+                "\"steam.exe\",\"4242\",\"Console\",\"1\",\"10 K\"\r\n\"STEAM.EXE\",\"7\",\"x\"\r\n\"other.exe\",\"1\"\r\n"
+            ),
+            vec![4242, 7]
+        );
+    }
+
+    #[test]
+    fn adoption_app_id_arguments_and_exec_replies_are_narrowed() {
+        assert!(is_steam_app_id_arg("900200"));
+        assert!(!is_steam_app_id_arg("12345678901"));
+        assert!(!is_steam_app_id_arg("../440"));
+        assert!(!is_steam_app_id_arg(""));
+        let (out, clear) = parse_exec_reply(Ok(json!({
+            "stdout": "", "stderr": "", "clearPendingAdoption": true, "refused": false
+        })));
+        assert!(clear);
+        assert_eq!(out, json!({ "stdout": "", "stderr": "", "refused": false }));
+        let (out, clear) = parse_exec_reply(Err("down".to_string()));
+        assert!(!clear);
+        assert_eq!(out["failed"], json!(true));
+        let (out, _) = parse_exec_reply(Ok(json!({ "stdout": "", "stderr": "", "abort": "yes" })));
+        assert_eq!(out["failed"], json!(true));
+    }
+
+    #[test]
+    fn adoption_snapshot_json_marks_a_refused_parse() {
+        let s = AcfSnapshot {
+            read_failed: true,
+            ..snapshot("c", 9, None, "")
+        };
+        assert_eq!(
+            s.to_json(),
+            json!({ "mtimeMs": 9, "content": "c", "stateFlags": null, "buildid": "", "rustReadFailed": true })
+        );
+        assert_eq!(
+            SteamfilesAcfParse.parse(ACF.as_bytes()),
+            Ok((Some(1026), String::new()))
+        );
+    }
+}
