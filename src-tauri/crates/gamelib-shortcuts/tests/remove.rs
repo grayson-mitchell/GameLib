@@ -12,6 +12,11 @@
 //! (`tests/common`), and the removal is compared against the TS's own `after`, empty.
 //! `the_remove_stem_deltas_are_exactly_the_cases_whose_title_sanitizes_to_nothing` holds the set to the inputs.
 //!
+//! Quick 261204-nng replays the same 3 cases a second time UN-renamed: the TS's literal stem-less tree is
+//! seeded, and removing it for its own game (`conapp`, `legendary`) through the legacy path ends in the
+//! TS's own `after`, empty, while removing it for another app name or runner leaves it byte for byte. The
+//! app-name plan finds nothing on that tree, so only the legacy removal can account for the empty `after`.
+//!
 //! Every case builds a fresh `FakeHome`. The Windows cases run through the same pure removal over a layout
 //! of real temp folders (a Windows path is a backslash string, which a Unix host cannot walk); the
 //! `.lnk` files the goldens record as marker text are seeded as UTF-16LE, which is how a real `.lnk`
@@ -33,7 +38,9 @@ use gamelib_shortcuts::exists::shortcut_path_present;
 use gamelib_shortcuts::mac::{link_desktop, write_mac_app};
 use gamelib_shortcuts::notice;
 use gamelib_shortcuts::paths::shortcut_stem;
-use gamelib_shortcuts::remove::{plan, remove_shortcut_files, Planned, Shortcut};
+use gamelib_shortcuts::remove::{
+    legacy_plan, plan, remove_legacy_files, remove_shortcut_files, Planned, Shortcut,
+};
 use gamelib_shortcuts::testing::RecordingUi;
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
@@ -275,18 +282,26 @@ fn windows_layout(
     registry_desktop: bool,
 ) -> Planned {
     let stem = shortcut_stem(title, app_name).expect("a file name");
-    let name = format!("{stem}.lnk");
+    windows_layout_named(profile, &format!("{stem}.lnk"), registry_desktop)
+}
+
+/// The stem-less Windows pair the code before quick 261129-cn1 wrote, over the same real temp folders.
+fn windows_legacy_layout(profile: &Profile, registry_desktop: bool) -> Planned {
+    windows_layout_named(profile, ".lnk", registry_desktop)
+}
+
+fn windows_layout_named(profile: &Profile, name: &str, registry_desktop: bool) -> Planned {
     let desktop_root = profile.root().join("Desktop");
     let menu_root = profile
         .root()
         .join("AppData/Roaming/Microsoft/Windows/Start Menu/Programs");
     Planned {
         desktop: registry_desktop.then(|| Shortcut {
-            path: desktop_root.join(&name),
+            path: desktop_root.join(name),
             trust_root: desktop_root.clone(),
         }),
         menu: Some(Shortcut {
-            path: menu_root.join(&name),
+            path: menu_root.join(name),
             trust_root: menu_root,
         }),
     }
@@ -1023,4 +1038,241 @@ async fn the_app_name_file_and_the_legacy_pair_are_removed_together() {
     assert!(strings(&out["removed"]).contains(&named.to_string_lossy().into_owned()));
     assert_eq!(out["refused"], json!([]));
     assert_eq!(out["existsAfter"], json!(false));
+}
+
+/// The legacy stem-less plan of a case: [`legacy_plan`] off Windows, the stem-less layout over real temp
+/// folders on Windows (a Windows path is a backslash string a Unix host cannot walk).
+fn legacy_planned_for(platform: Platform, profile: &Profile, input: &Value) -> Planned {
+    let title = input["title"].as_str().expect("title");
+    if platform != Platform::Windows {
+        return legacy_plan(platform, &profile.paths, title, None);
+    }
+    windows_legacy_layout(profile, input["registryDesktop"].as_bool().unwrap_or(false))
+}
+
+fn present(planned: &Planned) -> BTreeSet<PathBuf> {
+    [&planned.desktop, &planned.menu]
+        .into_iter()
+        .flatten()
+        .filter(|item| fs::symlink_metadata(&item.path).is_ok())
+        .map(|item| item.path.clone())
+        .collect()
+}
+
+#[test]
+fn the_reserved_con_goldens_remove_the_typescripts_stemless_tree_for_their_own_game() {
+    let cases = remove_cases();
+    let (mut replayed, mut skipped) = (0usize, 0usize);
+    for id in common::stem_deltas("remove").keys() {
+        let case = &cases[id];
+        let profile = Profile::new();
+        let platform = platform_of(case);
+        if !seed(&profile, &entries(case, "before")) {
+            eprintln!("SKIPPED: {id}: this host cannot make the seeded Desktop symlink");
+            skipped += 1;
+            continue;
+        }
+        // The app-name plan finds nothing on the TS's stem-less tree.
+        let named =
+            remove_shortcut_files(platform, &planned_for(platform, &profile, &case["input"]));
+        assert!(
+            named.removed.is_empty() && named.refused.is_empty(),
+            "{id}: {named:?}"
+        );
+        let legacy = legacy_planned_for(platform, &profile, &case["input"]);
+        let there = present(&legacy);
+        assert_eq!(there.len(), 2, "{id}: both legacy items are seeded");
+
+        let outcome = remove_legacy_files(platform, &legacy, "conapp", "legendary");
+
+        assert_eq!(
+            snapshot(profile.root()),
+            expected_tree(&profile, &entries(case, "after")),
+            "{id}: the TS's own after"
+        );
+        assert_eq!(paths_of(&outcome.removed), there, "{id}");
+        assert!(
+            outcome.refused.is_empty() && outcome.left.is_empty(),
+            "{id}: {outcome:?}"
+        );
+        replayed += 1;
+    }
+    println!("reserved-con legacy replays: {replayed} replayed, {skipped} skipped");
+    assert_eq!(replayed + skipped, 3);
+    if !cfg!(windows) || on_ci() {
+        assert_eq!(skipped, 0, "a link-capable host skips nothing");
+    }
+}
+
+#[test]
+fn a_stemless_tree_for_another_app_name_or_runner_is_left_byte_for_byte() {
+    let cases = remove_cases();
+    let (mut replayed, mut skipped) = (0usize, 0usize);
+    for id in common::stem_deltas("remove").keys() {
+        for (app_name, runner) in [("otherapp", "legendary"), ("conapp", "gog")] {
+            let case = &cases[id];
+            let profile = Profile::new();
+            let platform = platform_of(case);
+            if !seed(&profile, &entries(case, "before")) {
+                eprintln!("SKIPPED: {id}: this host cannot make the seeded Desktop symlink");
+                skipped += 1;
+                continue;
+            }
+            let legacy = legacy_planned_for(platform, &profile, &case["input"]);
+            let there = present(&legacy);
+            let before = snapshot(profile.root());
+
+            let outcome = remove_legacy_files(platform, &legacy, app_name, runner);
+
+            assert_eq!(snapshot(profile.root()), before, "{id} {app_name}/{runner}");
+            assert!(
+                outcome.removed.is_empty() && outcome.refused.is_empty(),
+                "{id} {app_name}/{runner}: {outcome:?}"
+            );
+            assert_eq!(paths_of(&outcome.left), there, "{id} {app_name}/{runner}");
+            replayed += 1;
+        }
+    }
+    println!("reserved-con negative arms: {replayed} replayed, {skipped} skipped");
+    assert_eq!(replayed + skipped, 6);
+    if !cfg!(windows) || on_ci() {
+        assert_eq!(skipped, 0, "a link-capable host skips nothing");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn the_windows_legacy_plan_is_the_layout_the_replay_builds() {
+    let profile = Profile::new();
+    let desktop = profile.root().join("Desktop");
+    assert_eq!(
+        legacy_plan(Platform::Windows, &profile.paths, "CON", Some(&desktop)),
+        windows_legacy_layout(&profile, true)
+    );
+    let no_registry = legacy_plan(Platform::Windows, &profile.paths, "CON", None);
+    assert_eq!(no_registry, windows_legacy_layout(&profile, false));
+    assert!(no_registry.desktop.is_none());
+}
+
+#[tokio::test]
+async fn removing_a_stemless_mac_desktop_link_names_the_desktop_in_the_notice() {
+    let profile = Profile::new();
+    let (ctx, ui) = ctx_for(&profile, Platform::Mac);
+    if !seed_stemless(&profile, "darwin-created-both-reserved-con") {
+        eprintln!("SKIPPED: this host cannot make the seeded Desktop symlink");
+        return;
+    }
+
+    let out = run(&ctx, remove_args_for("CON", "conapp", "legendary", true)).await;
+
+    assert!(snapshot(profile.root()).is_empty(), "the TS's own after");
+    assert_eq!(out["removed"].as_array().map(Vec::len), Some(2));
+    assert_eq!(out["refused"], json!([]));
+    assert_eq!(out["existsAfter"], json!(false));
+    assert_eq!(
+        ui.notices(),
+        vec![(
+            "Shortcuts".to_string(),
+            notice::REMOVED_MAC_DESKTOP.default.to_string()
+        )]
+    );
+}
+
+/// The TS's stem-less bundle (`darwin-created-both-reserved-con`) written at `bundle` for `app_name`.
+fn ts_bundle(profile: &Profile, bundle: &Path, app_name: &str) {
+    let case = &remove_cases()["darwin-created-both-reserved-con"];
+    for entry in entries(case, "before") {
+        let rel = entry["path"].as_str().expect("path");
+        let Some(inner) = rel.strip_prefix("Applications/.app/") else {
+            continue;
+        };
+        let path = bundle.join(inner);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("dir");
+        let text = profile
+            .fill(entry["utf8"].as_str().expect("text"))
+            .replace("appName=conapp", &format!("appName={app_name}"));
+        fs::write(path, text).expect("bundle file");
+    }
+}
+
+fn make_link(target: &Path, link: &Path) -> bool {
+    fs::create_dir_all(link.parent().expect("a parent")).expect("dir");
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    };
+    gamelib_testutil::require_link(made, "a stem-less Desktop symlink", on_ci())
+}
+
+#[test]
+fn the_stemless_mac_desktop_item_is_this_games_only_through_its_own_bundle() {
+    let mut skipped = 0usize;
+    let layout = |profile: &Profile| {
+        let legacy = legacy_plan(Platform::Mac, &profile.paths, "CON", None);
+        let desktop = legacy.desktop.clone().expect("desktop").path;
+        let bundle = legacy.menu.clone().expect("menu").path;
+        (legacy, desktop, bundle)
+    };
+
+    // A link to the stem-less bundle while that bundle names another game: both stay.
+    let profile = Profile::new();
+    let (legacy, desktop, bundle) = layout(&profile);
+    ts_bundle(&profile, &bundle, "otherapp");
+    if make_link(&bundle, &desktop) {
+        let before = snapshot(profile.root());
+        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+        assert_eq!(snapshot(profile.root()), before);
+        assert_eq!(
+            paths_of(&outcome.left),
+            BTreeSet::from([desktop.clone(), bundle.clone()])
+        );
+        assert!(outcome.removed.is_empty() && outcome.refused.is_empty());
+    } else {
+        skipped += 1;
+    }
+
+    // A dangling link to the stem-less bundle: attributable to nobody, so it stays.
+    let profile = Profile::new();
+    let (legacy, desktop, bundle) = layout(&profile);
+    if make_link(&bundle, &desktop) {
+        let before = snapshot(profile.root());
+        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+        assert_eq!(snapshot(profile.root()), before);
+        assert_eq!(outcome.left, vec![desktop.clone()]);
+        assert!(outcome.removed.is_empty());
+    } else {
+        skipped += 1;
+    }
+
+    // A link elsewhere, even to a bundle that names this game: it stays.
+    let profile = Profile::new();
+    let (legacy, desktop, _) = layout(&profile);
+    let elsewhere = profile.root().join("Elsewhere").join("G.app");
+    ts_bundle(&profile, &elsewhere, "conapp");
+    if make_link(&elsewhere, &desktop) {
+        let before = snapshot(profile.root());
+        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+        assert_eq!(snapshot(profile.root()), before);
+        assert_eq!(outcome.left, vec![desktop.clone()]);
+    } else {
+        skipped += 1;
+    }
+
+    // A real stem-less Desktop bundle that names this game: removed.
+    let profile = Profile::new();
+    let (legacy, desktop, _) = layout(&profile);
+    ts_bundle(&profile, &desktop, "conapp");
+    let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+    assert!(snapshot(profile.root()).is_empty());
+    assert_eq!(outcome.removed, vec![desktop]);
+    assert!(outcome.left.is_empty() && outcome.refused.is_empty());
+
+    println!("stem-less mac Desktop items: {skipped} skipped");
+    if !cfg!(windows) || on_ci() {
+        assert_eq!(skipped, 0, "a link-capable host skips nothing");
+    }
 }

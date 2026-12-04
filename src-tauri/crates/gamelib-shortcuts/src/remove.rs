@@ -37,8 +37,8 @@ use crate::game::ShortcutGame;
 use crate::notice;
 use crate::paths::{legacy_stemless_files, shortcut_files};
 use crate::proof::{
-    desktop_file_names_game, is_gamelib_bundle, is_gamelib_desktop_file, is_gamelib_desktop_link,
-    is_gamelib_lnk,
+    bundle_names_game, desktop_file_names_game, is_gamelib_bundle, is_gamelib_desktop_file,
+    is_gamelib_desktop_link, is_gamelib_lnk, lnk_names_game,
 };
 
 /// The arguments of `shortcuts_remove`.
@@ -251,15 +251,20 @@ fn judge_legacy(
     app_name: &str,
     runner: &str,
 ) -> Verdict {
-    let _meta = match fs::symlink_metadata(path) {
+    let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Verdict::Absent,
         Err(_) => return Verdict::Unproven,
     };
-    let _ = bundle;
     let ours = match platform {
+        // A stem-less Desktop link is this game's only when it targets exactly the stem-less bundle AND that
+        // bundle names this game, judged before the bundle goes. A dangling one names nobody and stays.
+        Platform::Mac if meta.file_type().is_symlink() => bundle.is_some_and(|bundle| {
+            is_gamelib_desktop_link(path, bundle) && bundle_names_game(bundle, app_name, runner)
+        }),
+        Platform::Mac => bundle_names_game(path, app_name, runner),
         Platform::Linux => desktop_file_names_game(path, app_name, runner),
-        Platform::Mac | Platform::Windows => false,
+        Platform::Windows => lnk_names_game(path, app_name, runner),
     };
     if ours {
         Verdict::Ours
@@ -343,6 +348,13 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
     if !old.left.is_empty() {
         ctx.note("shortcuts remove: a stem-less shortcut from before quick 261129-cn1 was left in place, it does not launch this game");
     }
+    // Removing a stem-less Desktop link names the Desktop in the notice too.
+    let had_desktop_item = had_desktop_item
+        || (ctx.platform == Platform::Mac
+            && legacy
+                .desktop
+                .as_ref()
+                .is_some_and(|desktop| old.removed.contains(&desktop.path)));
     files.removed.extend(old.removed.iter().cloned());
     files.refused.extend(old.refused.iter().cloned());
     if !files.refused.is_empty() {

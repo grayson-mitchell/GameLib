@@ -176,6 +176,57 @@ pub fn desktop_file_names_game(path: &Path, app_name: &str, runner: &str) -> boo
     is_gamelib_desktop_file(path) && text.lines().any(|line| lines.iter().any(|l| l == line))
 }
 
+/// A Windows shortcut GameLib wrote for THIS game: [`is_gamelib_lnk`] holds and the file's bytes contain the
+/// UTF-16LE launch URL for `(app_name, runner)` in either form GameLib wrote: `launch_url(app, runner, true)`
+/// (the Tauri builds' argument, unquoted then quoted), or the same URL with `gamelib://launch/?` (the
+/// Electron builds' link target, which Windows stored with a slash added).
+///
+/// No trailing boundary is checked after the runner, on purpose. In a real `.lnk` the arguments string is
+/// followed by the next StringData field's 2-byte length, which can read as any character, so a boundary
+/// check would give false negatives. None is needed: the app name ends at `&runner=` because the encoder
+/// escapes `&`, and no runner the crate accepts is a prefix of another (pinned by a `lib.rs` test). Quick
+/// 261204-nng: `remove` uses this to attribute a stem-less legacy `.lnk`. It only reads, and follows no link.
+pub fn lnk_names_game(path: &Path, app_name: &str, runner: &str) -> bool {
+    if !names_a_known_game(app_name, runner) {
+        return false;
+    }
+    let url = crate::launch_url::launch_url(app_name, runner, true);
+    let electron = url.replacen("gamelib://launch?", "gamelib://launch/?", 1);
+    let needles: Vec<Vec<u8>> = [url, electron]
+        .iter()
+        .map(|text| text.encode_utf16().flat_map(u16::to_le_bytes).collect())
+        .collect();
+    is_gamelib_lnk(path)
+        && read_regular_bytes(path).is_some_and(|bytes| {
+            needles.iter().any(|needle| {
+                bytes
+                    .windows(needle.len())
+                    .any(|window| window == needle.as_slice())
+            })
+        })
+}
+
+/// A macOS bundle GameLib wrote for THIS game: [`is_gamelib_bundle`] holds and `Contents/MacOS/run.sh`
+/// holds the single-quoted launch URL for `(app_name, runner)` in either form GameLib wrote:
+/// `launch_url(app, runner, true)` (the TypeScript) or `mac::run_sh_url` (the Rust, `'` written `%27`).
+/// The quotes bound both ends, so neither a prefix of the app name nor of the runner can match. Quick
+/// 261204-nng: `remove` uses this to attribute a stem-less legacy `.app`. It only reads, and follows no link.
+pub fn bundle_names_game(path: &Path, app_name: &str, runner: &str) -> bool {
+    if !names_a_known_game(app_name, runner) || !is_gamelib_bundle(path) {
+        return false;
+    }
+    let Some(script) = read_regular_file(&path.join("Contents").join("MacOS").join("run.sh"))
+    else {
+        return false;
+    };
+    [
+        crate::launch_url::launch_url(app_name, runner, true),
+        crate::mac::run_sh_url(app_name, runner),
+    ]
+    .iter()
+    .any(|url| script.contains(&format!("'{url}'")))
+}
+
 /// What stands at a path a file writer may go on with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteTarget {
@@ -656,6 +707,119 @@ Exec=xdg-open \"https://example.com\"
             assert!(desktop_file_names_game(&real, "conapp", "legendary"));
             assert!(!desktop_file_names_game(&link_path, "conapp", "legendary"));
         }
+    }
+
+    fn electron_era_lnk() -> Vec<u8> {
+        let hex = ELECTRON_ERA_LNK_HEX.concat();
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("a hex byte"))
+            .collect()
+    }
+
+    #[test]
+    fn a_lnk_names_only_the_game_whose_launch_url_it_carries() {
+        let home = FakeHome::new("gamelib-proof-");
+        let file = home.root().join(".lnk");
+        fs::write(
+            &file,
+            utf16le("GAMELIB-LNK \"gamelib://launch?appName=conapp&runner=legendary\"\r\n"),
+        )
+        .expect("lnk");
+        assert!(lnk_names_game(&file, "conapp", "legendary"));
+        for (app, runner) in [
+            ("otherapp", "legendary"),
+            ("conap", "legendary"),
+            ("conapp", "gog"),
+            ("conapp", "l"),
+            ("", "legendary"),
+        ] {
+            assert!(!lnk_names_game(&file, app, runner), "{app:?} {runner:?}");
+        }
+        // The Electron-era target form.
+        fs::write(&file, electron_era_lnk()).expect("lnk");
+        assert!(lnk_names_game(&file, "plainapp", "legendary"));
+        assert!(!lnk_names_game(&file, "plain", "legendary"));
+        // An encoded app name is named by its decoded form.
+        fs::write(
+            &file,
+            utf16le("\"gamelib://launch?appName=a%20b&runner=legendary\""),
+        )
+        .expect("lnk");
+        assert!(lnk_names_game(&file, "a b", "legendary"));
+        assert!(!lnk_names_game(&file, "a", "legendary"));
+        // The URL in a single-byte encoding is not a link's argument.
+        fs::write(&file, b"gamelib://launch?appName=conapp&runner=legendary").expect("lnk");
+        assert!(!lnk_names_game(&file, "conapp", "legendary"));
+    }
+
+    #[test]
+    fn a_lnk_that_is_a_folder_oversized_or_a_link_names_no_game() {
+        let home = FakeHome::new("gamelib-proof-");
+        let url = "gamelib://launch?appName=conapp&runner=legendary";
+        let dir = home.root().join("dir.lnk");
+        fs::create_dir_all(&dir).expect("dir");
+        assert!(!lnk_names_game(&dir, "conapp", "legendary"));
+        let mut big = utf16le(url);
+        big.resize(MAX_PROOF_BYTES as usize + 1, 0);
+        let oversized = home.root().join("big.lnk");
+        fs::write(&oversized, big).expect("big");
+        assert!(!lnk_names_game(&oversized, "conapp", "legendary"));
+        let real = home.root().join("real.lnk");
+        fs::write(&real, utf16le(url)).expect("real");
+        let link_path = home.root().join(".lnk");
+        if link(&real, &link_path) {
+            assert!(lnk_names_game(&real, "conapp", "legendary"));
+            assert!(!lnk_names_game(&link_path, "conapp", "legendary"));
+        }
+    }
+
+    #[test]
+    fn a_bundle_names_only_the_game_whose_quoted_launch_url_its_script_carries() {
+        let home = FakeHome::new("gamelib-proof-");
+        let script = SCRIPT.replace(
+            "'gamelib://launch?appName=a&runner=b'",
+            "'gamelib://launch?appName=conapp&runner=legendary'",
+        );
+        let bundle = bundle_with(&home, &script, PLIST);
+        assert!(bundle_names_game(&bundle, "conapp", "legendary"));
+        for (app, runner) in [
+            ("otherapp", "legendary"),
+            ("conap", "legendary"),
+            ("conapp", "gog"),
+            ("", "legendary"),
+        ] {
+            assert!(
+                !bundle_names_game(&bundle, app, runner),
+                "{app:?} {runner:?}"
+            );
+        }
+        // The URL without GameLib's marker line: not GameLib's bundle, so it names nobody.
+        let home = FakeHome::new("gamelib-proof-");
+        let unmarked = bundle_with(
+            &home,
+            "#!/bin/bash\n\"/x\" --no-gui 'gamelib://launch?appName=conapp&runner=legendary'\n",
+            PLIST,
+        );
+        assert!(!is_gamelib_bundle(&unmarked));
+        assert!(!bundle_names_game(&unmarked, "conapp", "legendary"));
+    }
+
+    #[test]
+    fn a_bundle_the_rust_writer_wrote_for_an_app_name_with_a_quote_names_it() {
+        let home = FakeHome::new("gamelib-proof-");
+        let paths = crate::ctx::ShortcutPaths {
+            user_home: home.root().to_path_buf(),
+            ..crate::ctx::ShortcutPaths::default()
+        };
+        let written =
+            crate::mac::write_mac_app(&paths, "It's Game", "it's", "gog", Path::new("/x"), None)
+                .expect("written");
+        let script =
+            fs::read_to_string(written.bundle.join("Contents/MacOS/run.sh")).expect("run.sh");
+        assert!(script.contains("%27"), "{script}");
+        assert!(bundle_names_game(&written.bundle, "it's", "gog"));
+        assert!(!bundle_names_game(&written.bundle, "it", "gog"));
     }
 
     /// Makes a link; false when this host cannot (a skip locally, a panic on CI).
