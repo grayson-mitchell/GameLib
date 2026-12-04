@@ -148,6 +148,8 @@ struct World {
     /// The owner's entry carries a cancelled run's resume breadcrumb, so a cancel-delete reaches its
     /// removal.
     breadcrumb: AtomicBool,
+    /// Every signed-in PICS read panics (WR-03: a panic inside a leased op).
+    panic_pics: AtomicBool,
 }
 
 impl World {
@@ -166,6 +168,7 @@ impl World {
             incomplete: Latch::default(),
             remove: Latch::default(),
             breadcrumb: AtomicBool::new(false),
+            panic_pics: AtomicBool::new(false),
         };
         let steamapps = world.steam_root().join("steamapps");
         fs::create_dir_all(&steamapps).expect("steamapps");
@@ -343,6 +346,9 @@ impl InstallCm for World {
         _incl_tokens: bool,
         _timeout: Option<Duration>,
     ) -> Result<Value, String> {
+        if self.panic_pics.load(Ordering::SeqCst) {
+            panic!("scripted PICS panic");
+        }
         let app: u32 = self.app.parse().unwrap_or(0);
         let depot: u32 = self.depot.parse().unwrap_or(0);
         if apps.is_empty() {
@@ -859,4 +865,77 @@ fn a_bridge_verify_whose_target_is_outside_any_steamapps_starts_no_job() {
     assert_eq!(out["status"], json!("error"), "{out}");
     assert_eq!(world.count("depot_job_run"), 0, "{:?}", world.log());
     assert!(world.leases_released());
+}
+
+// ---------------------------------------------------------------------------------------------
+// WR-03: a panic inside a leased op still releases its lease
+// ---------------------------------------------------------------------------------------------
+
+/// Runs `op` expecting it to panic (as `ops::dispatch`'s `catch_unwind` would turn into `<op>:panic`).
+fn panics(op: impl FnOnce()) {
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(op));
+    assert!(caught.is_err(), "the scripted panic did not reach the op");
+}
+
+#[test]
+fn a_panic_in_a_bridge_download_releases_its_lease() {
+    let _serial = serial();
+    let world = World::new(9201, JobCancel::Honour);
+    world.panic_pics.store(true, Ordering::SeqCst);
+    let steamapps = world.steam_root().join("steamapps");
+    panics(|| {
+        bridge_download(&world, &steamapps, "Test Game", false);
+    });
+    assert_eq!(world.count("acquire 1"), 1, "{:?}", world.log());
+    assert!(world.leases_released(), "{:?}", world.log());
+}
+
+#[test]
+fn a_panic_in_a_bridge_verify_releases_its_lease() {
+    let _serial = serial();
+    let world = World::new(9203, JobCancel::Honour);
+    world.panic_pics.store(true, Ordering::SeqCst);
+    let steamapps = world.steam_root().join("steamapps");
+    let args: VerifyArgs = serde_json::from_value(json!({
+        "appId": world.app,
+        "opts": bridge_opts(&steamapps, "Test Game", false),
+        "installed": { "buildid": "9001", "depots": [
+            { "depotId": world.depot, "manifest": "9000000000000000101" }
+        ]},
+    }))
+    .expect("verify args");
+    panics(|| {
+        verify_installed_depots_with(
+            &world.ctx(),
+            &args,
+            &gamelib_steaminstall::plan::CancelToken::new(),
+            &|| "job-1".to_string(),
+        );
+    });
+    assert_eq!(world.count("acquire 1"), 1, "{:?}", world.log());
+    assert!(world.leases_released(), "{:?}", world.log());
+}
+
+#[test]
+fn a_panic_in_a_prescreen_releases_its_lease() {
+    let _serial = serial();
+    let world = World::new(9205, JobCancel::Honour);
+    world.panic_pics.store(true, Ordering::SeqCst);
+    let opts = gamelib_steaminstall::plan::PlanOpts {
+        os: "windows".to_string(),
+        target_steamapps_dir: world.steam_root().join("steamapps"),
+        installdir: "Test Game".to_string(),
+        ..Default::default()
+    };
+    panics(|| {
+        gamelib_steaminstall::plan::prescreen_bridge_depots(
+            &world.ctx(),
+            &world.app,
+            &opts,
+            &gamelib_steaminstall::plan::CancelToken::new(),
+            &|| "job-1".to_string(),
+        );
+    });
+    assert_eq!(world.count("acquire 1"), 1, "{:?}", world.log());
+    assert!(world.leases_released(), "{:?}", world.log());
 }

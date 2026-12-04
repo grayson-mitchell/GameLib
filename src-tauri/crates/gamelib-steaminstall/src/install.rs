@@ -216,9 +216,17 @@ fn result_for_refusal(ctx: &InstallCtx, app_id: &str, refusal: &str) -> Value {
 }
 
 /// Releases the lease on every exit path, including an abort and a panic (the 90 IN-03 class).
-struct LeaseGuard {
+/// WR-03: every lease holder in the crate takes one, so a panic that `ops::dispatch` turns into an
+/// `<op>:panic` answer never leaves a lease counted (and the signed-in CM session open) until quit.
+pub(crate) struct LeaseGuard {
     cm: Arc<dyn InstallCm>,
     lease_id: u32,
+}
+
+impl LeaseGuard {
+    pub(crate) fn new(cm: Arc<dyn InstallCm>, lease_id: u32) -> LeaseGuard {
+        LeaseGuard { cm, lease_id }
+    }
 }
 
 impl Drop for LeaseGuard {
@@ -639,10 +647,7 @@ fn run_native(
             return json!({ "result": result_for_refusal(ctx, app_id, &refusal) });
         }
     };
-    let _lease = LeaseGuard {
-        cm: ctx.cm.clone(),
-        lease_id,
-    };
+    let _lease = LeaseGuard::new(ctx.cm.clone(), lease_id);
 
     // No outer bound here: every CM read inside the target resolve is bounded on its own, and the TS
     // outer bound (2 x the PICS bound) existed only for a non-CM await, of which there is none.

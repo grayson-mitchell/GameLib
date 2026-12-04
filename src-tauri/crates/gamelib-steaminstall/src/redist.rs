@@ -764,8 +764,9 @@ pub fn download_shared_redist_with(
         );
         return Ok(to_value(&SharedRedistResult::empty("offline")));
     };
+    let held = crate::install::LeaseGuard::new(ctx.cm.clone(), lease_id);
     let out = download_leased(ctx, args, lease_id, cancel, new_id, on_component);
-    ctx.cm.release(lease_id);
+    drop(held);
     out.map(|result| to_value(&result))
 }
 

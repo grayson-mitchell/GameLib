@@ -179,10 +179,11 @@ pub fn get_opt_in_dlc(ctx: &InstallCtx, args: &OptInArgs) -> Value {
     let copy = resolve_copy(ctx, args);
     // Never logs on: a session that is already open, or none.
     let lease = ctx.cm.acquire_open_licensed("user-install");
+    let held = lease
+        .as_ref()
+        .map(|(lease_id, _)| crate::install::LeaseGuard::new(ctx.cm.clone(), *lease_id));
     let out = read_opt_in(ctx, app_id, numeric, &copy, lease.as_ref());
-    if let Some((lease_id, _)) = lease {
-        ctx.cm.release(lease_id);
-    }
+    drop(held);
     out.unwrap_or_else(|()| {
         log::warn!("getSteamOptInDlc: appId {app_id} failed");
         Value::Null

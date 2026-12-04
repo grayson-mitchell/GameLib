@@ -177,11 +177,9 @@ pub fn estimate_bridge_update_with(
     let quit = cancel.clone();
     let _watch = ShutdownWatch::start_with(ctx, "update estimate", app_id, move || quit.cancel());
 
-    let mut held: Option<u32> = None;
+    let mut held: Option<crate::install::LeaseGuard> = None;
     let out = run(ctx, settings, args, cancel, new_id, deadline, &mut held);
-    if let Some(lease_id) = held {
-        ctx.cm.release(lease_id);
-    }
+    drop(held);
     match out {
         Ok(answer) => answer,
         Err(Stop::TimedOut) => {
@@ -205,7 +203,7 @@ fn run(
     cancel: &CancelToken,
     new_id: &dyn Fn() -> String,
     deadline: u64,
-    held: &mut Option<u32>,
+    held: &mut Option<crate::install::LeaseGuard>,
 ) -> Result<Value, Stop> {
     let app_id = args.app_id.as_str();
     let timed_out = || ctx.clock.now_ms() >= deadline;
@@ -239,7 +237,10 @@ fn run(
         }
         (Acquired::Granted { .. }, None) => return Err(Stop::Failed("no lease".to_string())),
     };
-    *held = Some(lease.lease_id);
+    *held = Some(crate::install::LeaseGuard::new(
+        ctx.cm.clone(),
+        lease.lease_id,
+    ));
 
     let opts = PlanOpts {
         os: "windows".to_string(),

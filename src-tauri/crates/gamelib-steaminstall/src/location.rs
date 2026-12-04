@@ -380,12 +380,13 @@ fn fetch_installdir(ctx: &InstallCtx, app_id: &str) -> Option<String> {
         return anonymous.installdir;
     }
     if let Some(lease) = ctx.cm.acquire_open(OPEN_SESSION_REASON) {
+        let held = crate::install::LeaseGuard::new(ctx.cm.clone(), lease);
         let answer = query_installdir(
             ctx.cm
                 .product_info(lease, vec![numeric], Vec::new(), true, Some(PICS_TIMEOUT)),
             &key,
         );
-        ctx.cm.release(lease);
+        drop(held);
         return answer.installdir;
     }
     log::info!("SteamGame: installdir for appId {app_id} unavailable anonymously (public_only) and no open Steam session, using the fallback name");

@@ -29,6 +29,7 @@ use crate::errors::{
     rust_outcome_to_depot_outcome, select_primary_depot_failure, DepotOutcome, DepotStatus, Thrown,
 };
 use crate::host::{guard_install_root, CodeScope, InProcessJobHost};
+use crate::install::LeaseGuard;
 use crate::location::{normalize_lexical, read_acf_installed_depots, sanitize_installdir};
 use crate::plan::{
     assert_numeric_app_id, build_depot_refs, check_aborted, fetch_depot_key,
@@ -526,7 +527,7 @@ pub fn download_steam_depots(
     new_id: &dyn Fn() -> String,
 ) -> DepotOutcome {
     let mut skipped: Option<Vec<String>> = None;
-    let mut held: Option<u32> = None;
+    let mut held: Option<LeaseGuard> = None;
     let out = (|| -> Result<DepotOutcome, Thrown> {
         let plan_err = |e: PlanError| e.to_thrown();
         assert_numeric_app_id(app_id).map_err(plan_err)?;
@@ -551,7 +552,9 @@ pub fn download_steam_depots(
         let reason = opts.session_reason.as_deref().unwrap_or("user-install");
         let acquired = ctx.cm.acquire(reason, Some(app_id));
         let lease = PlanLease::from_acquired(&acquired);
-        held = lease.as_ref().map(|l| l.lease_id);
+        held = lease
+            .as_ref()
+            .map(|l| LeaseGuard::new(ctx.cm.clone(), l.lease_id));
         check_aborted(cancel).map_err(plan_err)?;
         let lease = match (lease, &acquired) {
             (Some(lease), _) => lease,
@@ -707,9 +710,7 @@ pub fn download_steam_depots(
             run_depot_job(ctx, "depot_job_run", &job, host, cancel).map_err(Thrown::error)?;
         map_outcome(ctx, &job, &refs, &outcome, cancel.is_cancelled())
     })();
-    if let Some(lease_id) = held {
-        ctx.cm.release(lease_id);
-    }
+    drop(held);
     out.unwrap_or_else(|err| {
         if cancel.is_cancelled() {
             return cancelled(skipped);

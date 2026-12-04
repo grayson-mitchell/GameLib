@@ -1033,7 +1033,7 @@ pub fn prescreen_bridge_depots(
     cancel: &CancelToken,
     new_id: &dyn Fn() -> String,
 ) -> Prescreen {
-    let mut held: Option<u32> = None;
+    let mut held: Option<crate::install::LeaseGuard> = None;
     let out = (|| -> Result<Prescreen, PlanError> {
         assert_numeric_app_id(app_id)?;
         check_aborted(cancel)?;
@@ -1043,7 +1043,10 @@ pub fn prescreen_bridge_depots(
             (None, Acquired::Refused { refusal }) => return Err(refused_error(app_id, refusal)),
             (None, Acquired::Granted { .. }) => return Err(PlanError::error("no lease")),
         };
-        held = Some(lease.lease_id);
+        held = Some(crate::install::LeaseGuard::new(
+            ctx.cm.clone(),
+            lease.lease_id,
+        ));
         let windows = PlanOpts {
             os: "windows".to_string(),
             ..opts.clone()
@@ -1123,9 +1126,7 @@ pub fn prescreen_bridge_depots(
             (false, false) => Prescreen::None,
         })
     })();
-    if let Some(lease_id) = held {
-        ctx.cm.release(lease_id);
-    }
+    drop(held);
     let result = out.unwrap_or_else(|e| {
         log::warn!(
             "prescreenBridgeDepots: appId {app_id} failed, treating as 'unknown' (install proceeds): {}",

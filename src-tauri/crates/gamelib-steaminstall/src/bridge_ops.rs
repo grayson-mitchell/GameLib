@@ -30,7 +30,7 @@ use crate::errors::{
     classify_depot_error, rust_outcome_to_depot_outcome, DepotOutcome, DepotStatus, Thrown,
 };
 use crate::host::{CodeScope, InProcessJobHost};
-use crate::install::{ShutdownWatch, USER_INSTALL};
+use crate::install::{LeaseGuard, ShutdownWatch, USER_INSTALL};
 use crate::job::{
     build_depot_job, download_steam_depots, job_host, log_outcome, random_job_id, run_depot_job,
     DownloadOpts, FinalizeSpec, JobArgs,
@@ -243,11 +243,9 @@ pub fn verify_installed_depots_with(
 ) -> DepotOutcome {
     let app_id = args.app_id.as_str();
     let _in_flight = in_flight(ctx, "bridge verify", app_id, cancel);
-    let mut held: Option<u32> = None;
+    let mut held: Option<LeaseGuard> = None;
     let out = verify_inner(ctx, args, cancel, new_id, &mut held);
-    if let Some(lease_id) = held {
-        ctx.cm.release(lease_id);
-    }
+    drop(held);
     out.unwrap_or_else(|err| {
         if cancel.is_cancelled() {
             return outcome_of(DepotStatus::Cancelled);
@@ -268,7 +266,7 @@ fn verify_inner(
     args: &VerifyArgs,
     cancel: &CancelToken,
     new_id: &dyn Fn() -> String,
-    held: &mut Option<u32>,
+    held: &mut Option<LeaseGuard>,
 ) -> Result<DepotOutcome, Thrown> {
     let app_id = args.app_id.as_str();
     let plan_err = |e: PlanError| e.to_thrown();
@@ -293,7 +291,9 @@ fn verify_inner(
     let reason = args.opts.session_reason.as_deref().unwrap_or(USER_INSTALL);
     let acquired = ctx.cm.acquire(reason, Some(app_id));
     let lease = PlanLease::from_acquired(&acquired);
-    *held = lease.as_ref().map(|l| l.lease_id);
+    *held = lease
+        .as_ref()
+        .map(|l| LeaseGuard::new(ctx.cm.clone(), l.lease_id));
     check_aborted(cancel).map_err(plan_err)?;
     let lease = match (lease, &acquired) {
         (Some(lease), _) => lease,
@@ -464,11 +464,9 @@ pub fn select_files_with(
     }
 
     let _in_flight = in_flight(ctx, "bridge file restore", app_id, cancel);
-    let mut held: Option<u32> = None;
+    let mut held: Option<LeaseGuard> = None;
     let out = select_inner(ctx, args, cancel, new_id, &mut held);
-    if let Some(lease_id) = held {
-        ctx.cm.release(lease_id);
-    }
+    drop(held);
     out.unwrap_or_else(|err| {
         if cancel.is_cancelled() {
             return select_result("cancelled", json!([]), None);
@@ -483,7 +481,7 @@ fn select_inner(
     args: &SelectFilesArgs,
     cancel: &CancelToken,
     new_id: &dyn Fn() -> String,
-    held: &mut Option<u32>,
+    held: &mut Option<LeaseGuard>,
 ) -> Result<Value, Thrown> {
     let app_id = args.app_id.as_str();
     let plan_err = |e: PlanError| e.to_thrown();
@@ -495,7 +493,7 @@ fn select_inner(
         }
         (None, Acquired::Granted { .. }) => return Err(Thrown::error("no lease")),
     };
-    *held = Some(lease.lease_id);
+    *held = Some(LeaseGuard::new(ctx.cm.clone(), lease.lease_id));
     check_aborted(cancel).map_err(plan_err)?;
     let refs =
         build_depot_refs(ctx, &lease, app_id, &args.opts.plan(), cancel).map_err(plan_err)?;
@@ -597,8 +595,9 @@ pub fn resume_verify_with(
         (None, Acquired::Refused { refusal }) => return Err(refused_error(app_id, refusal)),
         (None, Acquired::Granted { .. }) => return Err(PlanError::error("no lease")),
     };
+    let held = LeaseGuard::new(ctx.cm.clone(), lease.lease_id);
     let out = resume_verify_on_lease(ctx, args, &lease, &cancel, new_id);
-    ctx.cm.release(lease.lease_id);
+    drop(held);
     out
 }
 

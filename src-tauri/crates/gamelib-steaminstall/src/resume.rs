@@ -145,10 +145,11 @@ fn resume_verify(
             "downloadSteamDepots: no authenticated Steam CM connection available for appId {app_id}"
         ));
     };
+    let held = crate::install::LeaseGuard::new(ctx.cm.clone(), lease.lease_id);
     let out = verify_on_lease(
         ctx, settings, app_id, target, installdir, &lease, cancel, new_id,
     );
-    ctx.cm.release(lease.lease_id);
+    drop(held);
     out
 }
 
