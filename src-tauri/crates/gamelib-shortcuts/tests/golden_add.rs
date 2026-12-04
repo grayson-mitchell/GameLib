@@ -631,7 +631,9 @@ fn base_env() -> Vec<(String, String)> {
 }
 
 /// A `SpecRunner` that records every spawn, answers `answer`, and, like a PowerShell that succeeded, writes
-/// the `.lnk` named by `GAMELIB_LNK_PATH` when it exited 0 and the case says the file is there.
+/// the `.lnk` named by `GAMELIB_LNK_PATH` when it exited 0 and the case says the file is there. What it
+/// writes is [`scripted_lnk_bytes`]: GameLib-shaped, so `is_gamelib_lnk` proves it (quick 261204-oyh: an op
+/// reads only a proven `.lnk` as a shortcut), and distinguishable from any seeded older form.
 struct LnkRunner {
     answer: SpecOutput,
     create_lnk: bool,
@@ -653,6 +655,24 @@ impl LnkRunner {
     }
 }
 
+/// One spawn's variable, by name.
+fn spawn_env<'a>(spec: &'a ProcSpec, name: &str) -> &'a str {
+    spec.env
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+        .unwrap_or_else(|| panic!("the spawn carries {name}"))
+}
+
+/// The bytes [`LnkRunner`] writes for one spawn: the `.lnk` header, then the UTF-16LE marker
+/// `SCRIPTED-LNK ` and the spawn's `GAMELIB_LNK_ARGS` (the launch-URL argument a real link stores).
+fn scripted_lnk_bytes(spec: &ProcSpec) -> Vec<u8> {
+    lnk_bytes(&format!(
+        "SCRIPTED-LNK {}",
+        spawn_env(spec, "GAMELIB_LNK_ARGS")
+    ))
+}
+
 fn clone_spec(spec: &ProcSpec) -> ProcSpec {
     let mut copy = ProcSpec::new(spec.label, &spec.program);
     copy.argv = spec.argv.clone();
@@ -668,14 +688,9 @@ fn clone_spec(spec: &ProcSpec) -> ProcSpec {
 impl SpecRunner for LnkRunner {
     fn run(&self, spec: ProcSpec, _on_line: Option<LineSink>) -> BoxFuture<SpecOutput> {
         if self.create_lnk && self.answer.code == Some(0) {
-            let path = spec
-                .env
-                .iter()
-                .find(|(k, _)| k == "GAMELIB_LNK_PATH")
-                .map(|(_, v)| PathBuf::from(v))
-                .expect("the spawn carries GAMELIB_LNK_PATH");
+            let path = PathBuf::from(spawn_env(&spec, "GAMELIB_LNK_PATH"));
             fs::create_dir_all(path.parent().expect("a parent")).expect("lnk parent");
-            fs::write(&path, b"L").expect("the scripted .lnk");
+            fs::write(&path, scripted_lnk_bytes(&spec)).expect("the scripted .lnk");
         }
         self.spawns.lock().expect("the spawn log").push(spec);
         let answer = self.answer.clone();
@@ -1795,9 +1810,9 @@ async fn darwin_an_existing_applications_bundle_gamelib_cannot_prove_it_wrote_is
             )],
             "{seed}"
         );
-        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
-        // (presence, not ownership). Filed as
-        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        // Quick 261204-oyh: the foreign bundle is not a GameLib shortcut, so nothing GameLib wrote is on
+        // disk and the answer agrees with `ADD_FAILED`.
+        assert!(!out.exists_after, "{seed}: the foreign bundle is not ours");
         let lines = log.0.lock().expect("the log").clone();
         assert!(
             lines.contains(
@@ -1912,9 +1927,25 @@ async fn linux_an_existing_desktop_file_gamelib_cannot_prove_it_wrote_is_refused
             )],
             "{seed}"
         );
-        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
-        // (presence, not ownership). Filed as
-        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        // Quick 261204-oyh: true because of the applications entry GameLib wrote; once that is gone, the
+        // foreign Desktop item alone, Heroic's included, is not a GameLib shortcut.
+        assert!(out.exists_after, "{seed}: GameLib's applications entry");
+        fs::remove_file(&menu).expect("GameLib's applications entry");
+        assert!(
+            !gamelib_shortcuts::exists::shortcuts_proven_at(
+                Platform::Linux,
+                &profile.paths,
+                Some(OUTCOME_TITLE),
+                OUTCOME_APP,
+                None,
+            ),
+            "{seed}: the foreign Desktop item is not a shortcut"
+        );
+        assert_eq!(
+            snapshot(profile.root(), "Desktop"),
+            before,
+            "{seed}: still in place"
+        );
         let lines = log.0.lock().expect("the log").clone();
         assert!(
             lines.contains(
@@ -2138,9 +2169,24 @@ async fn win32_an_existing_lnk_gamelib_cannot_prove_it_wrote_is_refused_and_powe
             )],
             "{seed}"
         );
-        // `out.exists_after` is deliberately not asserted: it is true only because the foreign item is present
-        // (presence, not ownership). Filed as
-        // .planning/todos/pending/2026-11-28-shortcut-exists-reads-a-foreign-same-named-item-as-a-gamelib-shortcut.md
+        // Quick 261204-oyh: true because of the Desktop `.lnk` GameLib wrote; once that is gone, the foreign
+        // Start Menu item alone, Heroic's included, is not a GameLib shortcut.
+        assert!(out.exists_after, "{seed}: GameLib's Desktop .lnk");
+        fs::remove_file(&desktop).expect("GameLib's Desktop .lnk");
+        assert!(
+            !gamelib_shortcuts::exists::shortcuts_proven_at(
+                Platform::Windows,
+                &rig.profile.paths,
+                Some(OUTCOME_TITLE),
+                OUTCOME_APP,
+                Some(&rig.desktop_dir),
+            ),
+            "{seed}: the foreign Start Menu item is not a shortcut"
+        );
+        match &seeded {
+            Some(bytes) => assert_eq!(&fs::read(&menu).expect("still there"), bytes, "{seed}"),
+            None => assert!(menu.is_dir(), "{seed}: still a folder"),
+        }
         let lines = log.0.lock().expect("the log").clone();
         assert!(
             lines.contains(
@@ -2197,11 +2243,16 @@ async fn win32_an_existing_lnk_an_older_gamelib_wrote_is_rewritten() {
             out.written.iter().cloned().collect::<BTreeSet<_>>(),
             "{form}"
         );
-        assert_eq!(rig.runner.spawns().len(), 2, "{form}");
+        let spawns = rig.runner.spawns();
+        assert_eq!(spawns.len(), 2, "{form}");
         for path in [&desktop, &menu] {
+            let spawn = spawns
+                .iter()
+                .find(|spec| Path::new(spawn_env(spec, "GAMELIB_LNK_PATH")) == path.as_path())
+                .unwrap_or_else(|| panic!("{form}: no spawn wrote {}", path.display()));
             assert_eq!(
                 fs::read(path).expect("rewritten"),
-                b"L",
+                scripted_lnk_bytes(spawn),
                 "{form}: {} was not rewritten",
                 path.display()
             );

@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::ctx::{Platform, ShortcutsCtx};
-use crate::exists::{shortcut_path_present, shortcuts_exist_at, windows_desktop_for};
+use crate::exists::{shortcuts_proven_at, windows_desktop_for};
 use crate::game::{ShortcutGame, ShortcutSettings};
 use crate::icons::{get_icon, IconInput};
 use crate::launch_url::launch_url;
@@ -74,7 +74,9 @@ pub struct AddArgs {
 /// What `shortcuts_add` did. `written` are the files that are now in place; `failed` holds one
 /// `<file>: <error>` for each that could not be written, in the order they were tried; `refused` are the
 /// paths left alone because GameLib cannot prove it wrote what is already there (they are in `failed` too);
-/// `exists_after` is the disk re-check the renderer sets its state from.
+/// `exists_after` is the disk re-check the renderer sets its state from: whether a shortcut GameLib provably
+/// wrote is on disk (quick 261204-oyh). A same-named item GameLib did not write is not one, so a refused add
+/// that wrote nothing answers `false`, agreeing with its `ADD_FAILED` notice.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOutcome {
@@ -229,13 +231,12 @@ pub async fn add_with_desktop(
         }
     }
 
-    let exists_after = shortcuts_exist_at(
+    let exists_after = shortcuts_proven_at(
         ctx.platform,
         &ctx.paths,
         Some(&game.title),
         &game.app_name,
         windows_desktop,
-        &shortcut_path_present,
     );
     if !attempts.failed.is_empty() {
         ctx.note("shortcuts add: a requested shortcut could not be written");

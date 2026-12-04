@@ -34,7 +34,7 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_shortcuts::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
-use gamelib_shortcuts::exists::shortcut_path_present;
+use gamelib_shortcuts::exists::{shortcut_path_present, shortcut_proven};
 use gamelib_shortcuts::mac::{link_desktop, write_mac_app};
 use gamelib_shortcuts::notice;
 use gamelib_shortcuts::paths::shortcut_stem;
@@ -413,13 +413,27 @@ fn replay(
     {
         problems.push(format!("removed {:?}", outcome.removed));
     }
-    // The renderer's disk re-check: something is still there exactly when an item was refused.
+    // A raw disk check (the TS's bare presence test): something is still there exactly when an item was
+    // refused.
     let still_there = [&planned.desktop, &planned.menu]
         .into_iter()
         .flatten()
         .any(|item| shortcut_path_present(&item.path));
     if still_there != !foreign_present.is_empty() {
         problems.push(format!("something remains: {still_there}"));
+    }
+    // Quick 261204-oyh: whatever remains is not GameLib's. No planned item is proven after the removal, so
+    // the renderer's `existsAfter` is false whatever was refused.
+    let bundle = planned.menu.as_ref().map(|menu| menu.path.clone());
+    let proven_left: Vec<PathBuf> = [(&planned.desktop, bundle), (&planned.menu, None)]
+        .into_iter()
+        .filter_map(|(item, link_target)| {
+            let item = item.as_ref()?;
+            shortcut_proven(platform, &item.path, link_target.as_deref()).then(|| item.path.clone())
+        })
+        .collect();
+    if !proven_left.is_empty() {
+        problems.push(format!("a GameLib shortcut remains: {proven_left:?}"));
     }
     if problems.is_empty() {
         Ok(false)
@@ -644,13 +658,14 @@ async fn a_users_own_same_named_app_survives_and_is_refused() {
         BTreeSet::from([foo.to_string_lossy().into_owned()])
     );
     assert_eq!(out["removed"], json!([]));
-    assert_eq!(out["existsAfter"], json!(true));
-    // Still there: the error notice, not the success one.
+    // Quick 261204-oyh: the user's own app is not a GameLib shortcut, so none remains and the notice is the
+    // success one; `refused` still names what was left in place.
+    assert_eq!(out["existsAfter"], json!(false));
     assert_eq!(
         ui.notices(),
         vec![(
             "Shortcuts".to_string(),
-            notice::REMOVE_FAILED.default.to_string()
+            notice::REMOVED_MAC.default.to_string()
         )]
     );
 }
@@ -696,6 +711,44 @@ async fn without_a_desktop_item_the_notice_names_only_the_applications_folder() 
 
     let out = run(&ctx, remove_args("Plain Game", false, true)).await;
 
+    assert_eq!(out["existsAfter"], json!(false));
+    assert_eq!(
+        ui.notices(),
+        vec![(
+            "Shortcuts".to_string(),
+            notice::REMOVED_MAC.default.to_string()
+        )]
+    );
+}
+
+/// Quick 261204-oyh: a foreign Desktop item beside a GameLib bundle is left in place and refused, yet no
+/// GameLib shortcut remains, so `existsAfter` is false and the notice is the success one. It names only the
+/// Applications folder: the Desktop wording counts a Desktop item GameLib wrote, and this one was not.
+#[tokio::test]
+async fn a_foreign_desktop_item_beside_a_gamelib_bundle_is_kept_and_the_notice_names_only_applications(
+) {
+    let profile = Profile::new();
+    let (ctx, ui) = ctx_for(&profile, Platform::Mac);
+    let planned = gamelib_bundle_and_link(&profile, "Plain Game", false).expect("no link needed");
+    let (desktop, menu) = (
+        planned.desktop.expect("desktop").path,
+        planned.menu.expect("menu").path,
+    );
+    fs::create_dir_all(desktop.parent().expect("a parent")).expect("Desktop");
+    fs::write(&desktop, "the user's own file\n").expect("a foreign Desktop item");
+
+    let out = run(&ctx, remove_args("Plain Game", false, true)).await;
+
+    assert!(desktop.exists(), "the foreign Desktop item is kept");
+    assert!(!menu.exists(), "the GameLib bundle is removed");
+    assert_eq!(
+        strings(&out["refused"]),
+        BTreeSet::from([desktop.to_string_lossy().into_owned()])
+    );
+    assert_eq!(
+        strings(&out["removed"]),
+        BTreeSet::from([menu.to_string_lossy().into_owned()])
+    );
     assert_eq!(out["existsAfter"], json!(false));
     assert_eq!(
         ui.notices(),
@@ -824,7 +877,8 @@ async fn linux_removes_its_two_files_keeps_a_foreign_one_and_says_which() {
         vec![("Shortcuts".to_string(), notice::REMOVED.default.to_string())]
     );
 
-    // A user's own launcher of the same name is left alone, and the notice is the error one.
+    // A user's own launcher of the same name is left alone and refused. It is not a GameLib shortcut, so
+    // none remains and the notice is the success one (quick 261204-oyh).
     fs::write(&menu, "[Desktop Entry]\nName=Mine\nExec=/usr/bin/mine\n").expect("foreign");
     let out = run(&ctx, remove_args("Plain Game", false, true)).await;
     assert!(menu.exists());
@@ -832,9 +886,9 @@ async fn linux_removes_its_two_files_keeps_a_foreign_one_and_says_which() {
         strings(&out["refused"]),
         BTreeSet::from([menu.to_string_lossy().into_owned()])
     );
-    assert_eq!(out["existsAfter"], json!(true));
+    assert_eq!(out["existsAfter"], json!(false));
     assert_eq!(ui.notices().len(), 2);
-    assert_eq!(ui.notices()[1].1, notice::REMOVE_FAILED.default);
+    assert_eq!(ui.notices()[1].1, notice::REMOVED.default);
 }
 
 #[cfg(windows)]
@@ -891,9 +945,10 @@ async fn windows_reads_the_registry_desktop_and_removes_only_proven_lnk_files() 
         strings(&out["refused"]),
         BTreeSet::from([menu.to_string_lossy().into_owned()])
     );
-    assert_eq!(out["existsAfter"], json!(true));
+    // Quick 261204-oyh: the user's own `.lnk` is not a GameLib shortcut, so none remains.
+    assert_eq!(out["existsAfter"], json!(false));
     assert_eq!(runner.spawns().len(), 1, "one registry query");
-    assert_eq!(ui.notices()[0].1, notice::REMOVE_FAILED.default);
+    assert_eq!(ui.notices()[0].1, notice::REMOVED.default);
 }
 
 // ---------------------------------------------------------------------------------------------------

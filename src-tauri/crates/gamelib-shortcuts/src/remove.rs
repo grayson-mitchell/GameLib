@@ -32,13 +32,12 @@ use gamelib_safety::wire::{Outcome, Request, Target, TargetKind};
 use serde::{Deserialize, Serialize};
 
 use crate::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
-use crate::exists::{shortcut_path_present, shortcuts_exist_at, windows_desktop_for};
+use crate::exists::{judge, shortcut_proven, shortcuts_proven_at, windows_desktop_for, Verdict};
 use crate::game::ShortcutGame;
 use crate::notice;
 use crate::paths::{legacy_stemless_files, shortcut_files};
 use crate::proof::{
-    bundle_names_game, desktop_file_names_game, is_gamelib_bundle, is_gamelib_desktop_file,
-    is_gamelib_desktop_link, is_gamelib_lnk, lnk_names_game,
+    bundle_names_game, desktop_file_names_game, is_gamelib_desktop_link, lnk_names_game,
 };
 
 /// The arguments of `shortcuts_remove`.
@@ -52,7 +51,9 @@ pub struct RemoveArgs {
 
 /// What `shortcuts_remove` did. `removed` and `refused` are the shortcut paths; `refused` holds an item
 /// that is still there because GameLib could not prove it wrote it (or could not delete it).
-/// `exists_after` is the disk re-check the renderer sets its state from.
+/// `exists_after` is the disk re-check the renderer sets its state from: whether a shortcut GameLib provably
+/// wrote is still on disk (quick 261204-oyh). A same-named item GameLib did not write is not one, so a
+/// Remove that leaves only such an item answers `false` while `refused` still lists it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoveOutcome {
@@ -148,39 +149,6 @@ fn trust_roots(
                 ))
             }),
         ),
-    }
-}
-
-/// What the proof says about one path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    /// Nothing is there: nothing to remove, nothing to refuse.
-    Absent,
-    /// GameLib provably wrote it.
-    Ours,
-    /// Something is there that GameLib cannot attribute to itself, or that cannot be read.
-    Unproven,
-}
-
-/// `bundle` is the Applications bundle a macOS Desktop link must point at to be GameLib's.
-fn judge(platform: Platform, path: &Path, bundle: Option<&Path>) -> Verdict {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Verdict::Absent,
-        Err(_) => return Verdict::Unproven,
-    };
-    let ours = match platform {
-        Platform::Mac if meta.file_type().is_symlink() => {
-            bundle.is_some_and(|bundle| is_gamelib_desktop_link(path, bundle))
-        }
-        Platform::Mac => is_gamelib_bundle(path),
-        Platform::Linux => is_gamelib_desktop_file(path),
-        Platform::Windows => is_gamelib_lnk(path),
-    };
-    if ours {
-        Verdict::Ours
-    } else {
-        Verdict::Unproven
     }
 }
 
@@ -321,13 +289,15 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
     );
     // A game with no title is never looked up (260905-mv5): its title feeds a path. A DLC has no shortcut.
     let nothing_to_do = args.game.is_dlc || title.is_empty();
-    // 261027-c4g: snapshot BEFORE removal, the notice follows what was on disk, not the setting.
+    // 261027-c4g: snapshot BEFORE removal, the notice follows what was on disk, not the setting. Quick
+    // 261204-oyh: only a Desktop item GameLib wrote counts; a foreign one is left in place.
+    let bundle = planned.menu.as_ref().map(|menu| menu.path.as_path());
     let had_desktop_item = ctx.platform == Platform::Mac
         && !nothing_to_do
         && planned
             .desktop
             .as_ref()
-            .is_some_and(|desktop| shortcut_path_present(&desktop.path));
+            .is_some_and(|desktop| shortcut_proven(ctx.platform, &desktop.path, bundle));
 
     let legacy = legacy_plan(ctx.platform, &ctx.paths, title, windows_desktop.as_deref());
 
@@ -363,13 +333,12 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
         );
     }
 
-    let exists_after = shortcuts_exist_at(
+    let exists_after = shortcuts_proven_at(
         ctx.platform,
         &ctx.paths,
         Some(title),
         app_name,
         windows_desktop.as_deref(),
-        &shortcut_path_present,
     );
     notice::raise(
         ctx,
