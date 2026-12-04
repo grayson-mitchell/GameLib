@@ -2,7 +2,9 @@
 //! project needs 22) will not start a `.bat` or `.cmd` without a shell and throws `spawn EINVAL`, where
 //! Rust's std would run it through cmd.exe and its argument rules. `windows_quoting.rs` proves the Node side on the
 //! Windows leg; this file proves the Rust side on every host, by running the op as a Windows context over the
-//! scripted spawn seam, so a refusal is told from a spawn by the seam's record.
+//! scripted spawn seam, so a refusal is told from a spawn by the seam's record. Since quick 261204-qmr a refusal
+//! also writes an explanation, which names the batch file by its file name, to the general log and the caller's
+//! writers, and this file asserts it.
 
 mod common;
 

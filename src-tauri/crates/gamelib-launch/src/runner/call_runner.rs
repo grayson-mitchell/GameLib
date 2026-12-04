@@ -609,6 +609,23 @@ impl Run {
     /// (Node's `spawn EINVAL`) is returned, so it lands immediately before `Error running command`.
     fn refuse_batch_file(&self) -> ExecResult {
         let explanation = batch_refusal_explanation(&self.program);
+        // The caller's writers (the game's launch log) carry the header and nothing after it otherwise.
+        {
+            let mut targets = lock(&self.targets);
+            if !targets.is_empty() {
+                let (ts, tz) = self.ctx.log_sink.stamp();
+                let batches = targets.batches(|_| {
+                    vec![Entry::Line {
+                        ts,
+                        tz,
+                        level: Level::Error,
+                        prefix: Prefix::General,
+                        msg: explanation.clone(),
+                    }]
+                });
+                self.ctx.log_sink.submit(batches);
+            }
+        }
         self.ctx
             .log_sink
             .general(self.log_prefix, Level::Error, &explanation);
