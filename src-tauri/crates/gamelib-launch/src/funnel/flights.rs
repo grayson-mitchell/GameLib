@@ -312,6 +312,15 @@ impl LaunchFlights {
         }
     }
 
+    /// The (runner, app name) of the flight a leader outside Rust holds as `flight_id` (a `begin_owned` lead or an
+    /// adopted guard), `None` when the table holds no such flight (never minted, already ended, or released at
+    /// sidecar EOF). A read only: nothing is settled or released (90.2-17: Play checks a flight it is handed back).
+    pub fn owned_key(&self, flight_id: &FlightId) -> Option<(String, String)> {
+        lock(&self.owned)
+            .get(flight_id.as_str())
+            .map(|guard| guard.key.clone())
+    }
+
     /// Drops every flight a leader outside Rust holds, so each key is free again and each joiner answers
     /// [`ABANDONED`]. Called when the sidecar goes away. Answers how many were released.
     pub fn release_owned_by_sidecar(&self) -> usize {
