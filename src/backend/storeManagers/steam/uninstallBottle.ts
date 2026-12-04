@@ -37,6 +37,24 @@ import { NUMERIC_APP_ID } from './gameConstants'
 import type { SteamGameHandle } from './router/steamGameHandle'
 
 /**
+ * D-10/D-11: a bottle-eligible title whose CrossOver bottle was never provisioned has nothing installed there to remove,
+ * so the uninstall requests the guided setup instead of a generic refuse. Lifted unchanged from `uninstallRouteShell.ts`'s
+ * branch (90.2-24; that copy goes with the shell, 90.2-25) for the router's `bottle-unprovisioned` answer.
+ */
+export function requestBottleSetupForUninstall(
+  steamGame: SteamGameHandle
+): ExecResult {
+  logInfo(
+    `SteamGame: appId ${steamGame.appId} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of uninstalling`,
+    LogPrefix.Steam
+  )
+  steamGame.deps.sendFrontendMessage('steamBottleSetupRequired', {
+    appName: steamGame.appId
+  })
+  return { stdout: '', stderr: '', refused: true }
+}
+
+/**
  * quick 261108-anw: a delete errored (possibly partially). Push the in-app
  * retry notice and return `failed` so uninstallGameCallback keeps GameLib's
  * state and sends the single done. Title comes from the raw library Map, not

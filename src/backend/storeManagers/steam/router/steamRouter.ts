@@ -34,13 +34,34 @@ import {
   isSteamGameAvailable,
   steamExtraInfo
 } from './memberReads'
-import { steamlaunchPlay } from '../session/launchShims'
+import { gatherRemovalFacts } from './uninstallFacts'
+import {
+  steamlaunchDirectLaunchVerdict,
+  steamlaunchInstall,
+  steamlaunchLaunchWithoutSteamOnce,
+  steamlaunchPlay,
+  steamlaunchStop,
+  steamlaunchUninstall,
+  steamlaunchUpdate
+} from '../session/launchShims'
 import { steamlibInstallClear } from '../mirror/libraryShims'
+import { clearAutoUpdateAttempt } from '../autoUpdateAttempts'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
 import { launchBridgeRouteInFlight } from '../bridge/bridgeLaunchRoute'
+import { bridgeDirectLaunchVerdict } from '../bridge/directLaunchBridge'
+import { stopBridgeSession } from '../bridge/bridgeStopProbe'
+import { updateBridgeAnswer } from '../bridge/bridgeUpdateRoute'
+import {
+  installBottleOrBridge,
+  settleInstallAnswer
+} from '../bottleInstallRoute'
+import { uninstallBridgeGame } from '../uninstallBridge'
+import {
+  requestBottleSetupForUninstall,
+  uninstallBottleGameDirectly
+} from '../uninstallBottle'
 import { ensureBuiltInEngineForInstall } from '../gameInstallBridge'
 import { moveInstall, repair, syncSaves } from '../gameMaintenance'
-import SteamGame from '../games'
 
 export class SteamRouterGame implements Game, SteamGameHandle {
   readonly appId: string
@@ -96,8 +117,15 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     )
   }
 
-  install(args: InstallArgs): Promise<InstallResult> {
-    return new SteamGame(this.appId, this.deps).install(args)
+  /**
+   * The install route in Rust (`steamlaunch_install`, 90.2-18): an install Rust ran or refused (its demoted native
+   * orphan removed here when it flags one, 90.2-19), or the bridge or bottle install the TS half runs with Rust's answer.
+   */
+  async install(args: InstallArgs): Promise<InstallResult> {
+    const answer = await steamlaunchInstall(this.deps, this.appId, args)
+    return 'result' in answer
+      ? settleInstallAnswer(this, answer)
+      : installBottleOrBridge(this, args, () => Promise.resolve(answer))
   }
 
   /** The engine switch's pin source: the pinned built-in engine, `null` when it could not be had. */
@@ -137,12 +165,26 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       : launchBridgeRouteInFlight(this, answer)
   }
 
-  getDirectLaunchVerdict() {
-    return new SteamGame(this.appId, this.deps).getDirectLaunchVerdict()
+  /** Whether this game may launch without Steam: Rust's verdict, or the TS bridge arm over the input Rust handed it. */
+  async getDirectLaunchVerdict() {
+    const answer = await steamlaunchDirectLaunchVerdict(this.deps, this.appId)
+    return answer.kind === 'answered'
+      ? answer.verdict
+      : bridgeDirectLaunchVerdict(this, answer.input)
   }
 
-  launchWithoutSteam(): Promise<boolean> {
-    return new SteamGame(this.appId, this.deps).launchWithoutSteam()
+  /**
+   * The refused-restart notice's one-shot "Launch without Steam" (Phase 81 D-05), in Rust: the launch's boolean, or the
+   * flight Rust adopted for the bridge arm (`launchBridgeRouteInFlight`, which ends it).
+   */
+  async launchWithoutSteam(): Promise<boolean> {
+    const answer = await steamlaunchLaunchWithoutSteamOnce(
+      this.deps,
+      this.appId
+    )
+    return typeof answer === 'boolean'
+      ? answer
+      : launchBridgeRouteInFlight(this, answer)
   }
 
   moveInstall(newInstallPath: string): Promise<InstallResult> {
@@ -162,12 +204,43 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     return syncSaves(this, arg, path, gogSaves)
   }
 
-  uninstall(args: RemoveArgs): Promise<ExecResult> {
-    return new SteamGame(this.appId, this.deps).uninstall(args)
+  /**
+   * The uninstall route in Rust over the removal facts only the TS holds (`steamlaunch_uninstall`, 90.2-18/19): the
+   * uninstall Rust ran or refused, or the bridge, unprovisioned-bottle or bottle removal the TS half runs.
+   */
+  async uninstall(_args: RemoveArgs): Promise<ExecResult> {
+    const answer = await steamlaunchUninstall(
+      this.deps,
+      this.appId,
+      gatherRemovalFacts(this.deps, this.appId)
+    )
+    if ('result' in answer) return answer.result
+    switch (answer.route) {
+      case 'bridge':
+        return uninstallBridgeGame(this)
+      case 'bottle-unprovisioned':
+        return requestBottleSetupForUninstall(this)
+      case 'bottle':
+        return uninstallBottleGameDirectly(this)
+    }
   }
 
-  update(overwrites?: Parameters<Game['update']>[0]): Promise<InstallResult> {
-    return new SteamGame(this.appId, this.deps).update(overwrites)
+  /**
+   * The update route in Rust (`steamlaunch_update`): the update Rust ran or refused, or the bridge update. The per-boot
+   * auto-update marker stays TS: a user update re-arms auto-update for this game (CR-02).
+   */
+  async update(
+    overwrites?: Parameters<Game['update']>[0]
+  ): Promise<InstallResult> {
+    const unattended = overwrites?.unattended === true
+    if (!unattended) clearAutoUpdateAttempt(this.deps, this.appId)
+    const answer = await steamlaunchUpdate(
+      this.deps,
+      this.appId,
+      unattended,
+      overwrites?.steamOptInDlc
+    )
+    return 'result' in answer ? answer.result : updateBridgeAnswer(this, answer)
   }
 
   /**
@@ -182,8 +255,16 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     )
   }
 
-  stop(stopWine?: boolean): Promise<void> {
-    return new SteamGame(this.appId, this.deps).stop(stopWine)
+  /**
+   * Stop, in the TS order (90.2-11): Rust's before-bridge phase (an install abort, the delegated-install cancel, a
+   * direct-launch kill), then the bridge's own stop, then Rust's after-bridge phase (the Steam-launched stop, the watch
+   * and its done frame). Each step that stopped something ends the cascade.
+   */
+  async stop(_stopWine?: boolean): Promise<void> {
+    const before = await steamlaunchStop(this.deps, this.appId, 'before-bridge')
+    if (!('stopped' in before) || before.stopped !== null) return
+    if (await stopBridgeSession(this)) return
+    await steamlaunchStop(this.deps, this.appId, 'after-bridge')
   }
 
   isGameAvailable(): Promise<boolean> {

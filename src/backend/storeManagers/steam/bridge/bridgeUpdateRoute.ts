@@ -40,3 +40,23 @@ export function updateBridgeRoute(
   }
   return updateBridgeGame(steamGame)
 }
+
+/**
+ * The bridge update Rust routed (`steamlaunch_update`'s `bridge` answer, 90.2-18): the same three runs as
+ * `updateBridgeRoute`, read from the answer. An opt-in DLC change runs with Rust's ids (digit strings, u32, once each,
+ * T-90.2-62), never unattended; an unattended update records its attempt before the run (CR-02); a user update runs as is.
+ */
+export function updateBridgeAnswer(
+  steamGame: SteamGameHandle,
+  answer: { unattended: boolean; optInDlc: string[] | null }
+): Promise<InstallResult> {
+  if (answer.optInDlc !== null) {
+    return updateBridgeGame(steamGame, { optInDlc: new Set(answer.optInDlc) })
+  }
+  if (answer.unattended) {
+    // CR-02: recorded before the run so every early return or throw is covered.
+    noteAutoUpdateAttempt(steamGame.deps, steamGame.appId)
+    return updateBridgeGame(steamGame, { unattended: true })
+  }
+  return updateBridgeGame(steamGame)
+}

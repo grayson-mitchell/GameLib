@@ -273,6 +273,20 @@ export async function installBottleOrBridge(
 }
 
 /**
+ * An install Rust finished itself (90.2-18: a native install, or a CrossOver-required, session-refused or setup-required
+ * refusal): the TS half that remains is the demoted native orphan, which Rust flags (`nativeOrphan`) but cannot remove,
+ * because the removal needs the TS-only removal reads (90.2-19). `removeDemotedNativeOrphan` re-checks its own three
+ * gates, the ones behind Rust's flag. Then the install's own result.
+ */
+export async function settleInstallAnswer(
+  steamGame: SteamGameHandle,
+  answer: { result: InstallResult; nativeOrphan: boolean }
+): Promise<InstallResult> {
+  if (answer.nativeOrphan) await removeDemotedNativeOrphan(steamGame)
+  return answer.result
+}
+
+/**
  * The bottle-native terminal (D-15): the Windows depot into the GameLibSteam bottle's steamapps, its own poll. No
  * `afterRun`: a `pollerSource` install answers no handoff, so the shell's adoption tail never acted here.
  */

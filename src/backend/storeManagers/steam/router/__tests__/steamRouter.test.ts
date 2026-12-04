@@ -11,8 +11,14 @@ import type LogWriter from 'backend/logger/targetWriter'
 import {
   RUST_INFO_RECENT_ADD,
   RUST_LAUNCH_FLIGHT_END,
+  RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
-  RUST_STEAMLAUNCH_PLAY
+  RUST_STEAMLAUNCH_INSTALL,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_STOP,
+  RUST_STEAMLAUNCH_UNINSTALL,
+  RUST_STEAMLAUNCH_UPDATE
 } from 'common/types/sidecarTransport'
 import { SteamRouterGame } from '../steamRouter'
 import { launchBridgeGame } from '../../gameBridgeLaunchGate'
@@ -22,13 +28,61 @@ import {
   notifyCrossoverRequired,
   sendLaunchDone
 } from '../../bridge/bridgeLaunchNotices'
+import { installBottleOrBridge } from '../../bottleInstallRoute'
+import { readAcfState, removeSteamInstallCopy } from '../../library/acfState'
+import { pollUninstallOnce } from '../../library/uninstallPolling'
+import { uninstallBridgeGame } from '../../uninstallBridge'
+import { uninstallBottleGameDirectly } from '../../uninstallBottle'
+import { gatherRemovalFacts } from '../uninstallFacts'
+import { updateBridgeGame } from '../../updateBridge'
+import {
+  clearAutoUpdateAttempt,
+  noteAutoUpdateAttempt
+} from '../../autoUpdateAttempts'
+import { stopBridgeSession } from '../../bridge/bridgeStopProbe'
+import { directLaunchVerdictOver } from '../../directLaunch/directLaunchProbes'
 
 jest.mock('backend/logger', () => ({
   ...jest.requireActual<object>('backend/logger'),
   logInfo: jest.fn(),
   logWarning: jest.fn()
 }))
+jest.mock('backend/constants/environment', () => ({
+  ...jest.requireActual<object>('backend/constants/environment'),
+  isMac: true,
+  isAppleSiliconMac: true
+}))
 jest.mock('../../gameBridgeLaunchGate', () => ({ launchBridgeGame: jest.fn() }))
+jest.mock('../../bottleInstallRoute', () => ({
+  ...jest.requireActual<object>('../../bottleInstallRoute'),
+  installBottleOrBridge: jest.fn()
+}))
+jest.mock('../../library/acfState', () => ({
+  ...jest.requireActual<object>('../../library/acfState'),
+  readAcfState: jest.fn(),
+  removeSteamInstallCopy: jest.fn()
+}))
+jest.mock('../../library/uninstallPolling', () => ({
+  pollUninstallOnce: jest.fn()
+}))
+jest.mock('../../uninstallBridge', () => ({ uninstallBridgeGame: jest.fn() }))
+jest.mock('../../uninstallBottle', () => ({
+  ...jest.requireActual<object>('../../uninstallBottle'),
+  uninstallBottleGameDirectly: jest.fn()
+}))
+jest.mock('../uninstallFacts', () => ({ gatherRemovalFacts: jest.fn() }))
+jest.mock('../../updateBridge', () => ({ updateBridgeGame: jest.fn() }))
+jest.mock('../../autoUpdateAttempts', () => ({
+  clearAutoUpdateAttempt: jest.fn(),
+  noteAutoUpdateAttempt: jest.fn()
+}))
+jest.mock('../../bridge/bridgeStopProbe', () => ({
+  stopBridgeSession: jest.fn()
+}))
+jest.mock('../../directLaunch/directLaunchProbes', () => ({
+  ...jest.requireActual<object>('../../directLaunch/directLaunchProbes'),
+  directLaunchVerdictOver: jest.fn()
+}))
 jest.mock('../../bridge/bridgeLaunchUpdateGate', () => ({
   gateBridgeLaunchOnUpdate: jest.fn()
 }))
@@ -54,7 +108,10 @@ interface Call {
 /** A scripted Rust: each channel answers its script entry (a value, a function of the args, or a thrown Error). */
 function scripted(
   answers: Record<string, Answer>,
-  opts: { monitorPhase?: 'starting' | 'running' } = {}
+  opts: {
+    monitorPhase?: 'starting' | 'running'
+    meta?: Record<string, unknown>
+  } = {}
 ) {
   const calls: Call[] = []
   const requestRustInvoke = jest.fn(
@@ -76,6 +133,7 @@ function scripted(
   )
   const deps = {
     requestRustInvoke,
+    sendFrontendMessage: jest.fn(),
     steamLaunchRuntime: {
       monitors: {
         getBottleProcessMonitorPhase: jest.fn(() => opts.monitorPhase ?? null)
@@ -101,7 +159,8 @@ function scripted(
     stores: {
       steam: {
         steamMetadataStore: {
-          get: () => ({ platformsCaptured: true, is_windows_native: true })
+          get: () =>
+            opts.meta ?? { platformsCaptured: true, is_windows_native: true }
         }
       }
     }
@@ -117,8 +176,20 @@ const handoff = (route: Record<string, unknown>) => ({
   flightId: FLIGHT
 })
 
+const FACTS = {
+  roots: { steamRoot: '/steam' },
+  bridgeAuthoritative: false,
+  knownInstalls: [],
+  protectedRoots: []
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
+  jest.mocked(gatherRemovalFacts).mockReturnValue(FACTS)
+  jest.mocked(readAcfState).mockResolvedValue({ state: 'installed' } as never)
+  jest
+    .mocked(removeSteamInstallCopy)
+    .mockResolvedValue({ status: 'removed' } as never)
   jest.mocked(gateBridgeLaunchOnUpdate).mockResolvedValue('launch')
   jest.mocked(launchBridgeGame).mockResolvedValue(true)
   jest
@@ -286,5 +357,371 @@ describe('SteamRouterGame.launch (Play)', () => {
     await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).rejects.toThrow(
       'steamlaunch:not-ready'
     )
+  })
+})
+
+const DONE = { status: 'done' as const }
+
+describe('SteamRouterGame.install', () => {
+  it('an install Rust finished is its result, with no bridge or bottle install and no orphan removal', async () => {
+    const r = scripted({
+      [RUST_STEAMLAUNCH_INSTALL]: { result: DONE, nativeOrphan: false }
+    })
+    await expect(
+      new SteamRouterGame(APP, r.deps).install({ path: '/x' } as never)
+    ).resolves.toEqual(DONE)
+    expect(r.rust()).toEqual([
+      {
+        channel: RUST_STEAMLAUNCH_INSTALL,
+        args: [{ appId: APP, args: { path: '/x' } }]
+      }
+    ])
+    expect(installBottleOrBridge).not.toHaveBeenCalled()
+    expect(removeSteamInstallCopy).not.toHaveBeenCalled()
+  })
+
+  it('a finished refusal that flags a native orphan removes the orphan here (90.2-19), then answers the refusal', async () => {
+    const refusal = { status: 'error' as const, error: 'CrossOver required' }
+    const r = scripted(
+      { [RUST_STEAMLAUNCH_INSTALL]: { result: refusal, nativeOrphan: true } },
+      { meta: { mac_arch: '32' } }
+    )
+    await expect(
+      new SteamRouterGame(APP, r.deps).install({} as never)
+    ).resolves.toEqual(refusal)
+    expect(removeSteamInstallCopy).toHaveBeenCalledWith(r.deps, APP, 'native')
+    expect(pollUninstallOnce).toHaveBeenCalledWith(r.deps, APP, 'native')
+    expect(installBottleOrBridge).not.toHaveBeenCalled()
+  })
+
+  it.each(['bridge', 'bottle'] as const)(
+    'a %s route goes to installBottleOrBridge with the Rust answer as its route answer',
+    async (route) => {
+      const answer = {
+        route,
+        forceWindowsViaBottle: false,
+        notice: null,
+        nativeOrphan: false
+      }
+      jest.mocked(installBottleOrBridge).mockResolvedValue(DONE)
+      const r = scripted({ [RUST_STEAMLAUNCH_INSTALL]: answer })
+      const game = new SteamRouterGame(APP, r.deps)
+      const args = { path: '/y' } as never
+      await expect(game.install(args)).resolves.toEqual(DONE)
+      const [handle, passed, routeAnswer] =
+        jest.mocked(installBottleOrBridge).mock.calls[0] ?? []
+      expect(handle).toBe(game)
+      expect(passed).toBe(args)
+      await expect(routeAnswer?.()).resolves.toEqual(answer)
+      expect(r.rust()).toHaveLength(1)
+    }
+  )
+})
+
+describe('SteamRouterGame.update', () => {
+  it('a user update clears the auto-update marker and answers the result Rust ran', async () => {
+    const r = scripted({ [RUST_STEAMLAUNCH_UPDATE]: { result: DONE } })
+    await expect(new SteamRouterGame(APP, r.deps).update()).resolves.toEqual(
+      DONE
+    )
+    expect(clearAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
+    expect(r.rust()).toEqual([
+      {
+        channel: RUST_STEAMLAUNCH_UPDATE,
+        args: [{ appId: APP, unattended: false }]
+      }
+    ])
+    expect(updateBridgeGame).not.toHaveBeenCalled()
+  })
+
+  it('an unattended bridge update keeps the marker, notes the attempt before the run, and runs it unattended', async () => {
+    jest.mocked(updateBridgeGame).mockResolvedValue(DONE)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_UPDATE]: {
+        route: 'bridge',
+        unattended: true,
+        optInDlc: null
+      }
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await expect(game.update({ unattended: true })).resolves.toEqual(DONE)
+    expect(clearAutoUpdateAttempt).not.toHaveBeenCalled()
+    expect(noteAutoUpdateAttempt).toHaveBeenCalledWith(r.deps, APP)
+    expect(updateBridgeGame).toHaveBeenCalledWith(game, { unattended: true })
+    expect(r.rust()[0]?.args).toEqual([{ appId: APP, unattended: true }])
+  })
+
+  it("an opt-in DLC bridge update runs with Rust's ids", async () => {
+    jest.mocked(updateBridgeGame).mockResolvedValue(DONE)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_UPDATE]: {
+        route: 'bridge',
+        unattended: false,
+        optInDlc: ['71']
+      }
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await game.update({ steamOptInDlc: ['71', 'x'] })
+    expect(r.rust()[0]?.args).toEqual([
+      { appId: APP, unattended: false, optInDlc: ['71', 'x'] }
+    ])
+    expect(updateBridgeGame).toHaveBeenCalledWith(game, {
+      optInDlc: new Set(['71'])
+    })
+  })
+
+  it('a user bridge update runs as is', async () => {
+    jest.mocked(updateBridgeGame).mockResolvedValue(DONE)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_UPDATE]: {
+        route: 'bridge',
+        unattended: false,
+        optInDlc: null
+      }
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await game.update()
+    expect(updateBridgeGame).toHaveBeenCalledWith(game)
+  })
+})
+
+describe('SteamRouterGame.uninstall', () => {
+  const EXEC = { stdout: '', stderr: '' }
+
+  it('sends the TS-only removal facts and answers the result Rust ran', async () => {
+    const r = scripted({ [RUST_STEAMLAUNCH_UNINSTALL]: { result: EXEC } })
+    await expect(
+      new SteamRouterGame(APP, r.deps).uninstall({} as never)
+    ).resolves.toEqual(EXEC)
+    expect(gatherRemovalFacts).toHaveBeenCalledWith(r.deps, APP)
+    expect(r.rust()).toEqual([
+      {
+        channel: RUST_STEAMLAUNCH_UNINSTALL,
+        args: [{ appId: APP, facts: FACTS }]
+      }
+    ])
+    expect(uninstallBridgeGame).not.toHaveBeenCalled()
+    expect(uninstallBottleGameDirectly).not.toHaveBeenCalled()
+  })
+
+  it('a bridge answer removes the bridge copy', async () => {
+    jest.mocked(uninstallBridgeGame).mockResolvedValue(EXEC)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_UNINSTALL]: {
+        route: 'bridge',
+        bottle: 'GameLibSteamBridge-70'
+      }
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await expect(game.uninstall({} as never)).resolves.toEqual(EXEC)
+    expect(uninstallBridgeGame).toHaveBeenCalledWith(game)
+  })
+
+  it('a bottle answer removes the bottle copy', async () => {
+    jest.mocked(uninstallBottleGameDirectly).mockResolvedValue(EXEC)
+    const r = scripted({ [RUST_STEAMLAUNCH_UNINSTALL]: { route: 'bottle' } })
+    const game = new SteamRouterGame(APP, r.deps)
+    await expect(game.uninstall({} as never)).resolves.toEqual(EXEC)
+    expect(uninstallBottleGameDirectly).toHaveBeenCalledWith(game)
+  })
+
+  it('an unprovisioned bottle requests the guided setup and refuses', async () => {
+    const r = scripted({
+      [RUST_STEAMLAUNCH_UNINSTALL]: { route: 'bottle-unprovisioned' }
+    })
+    await expect(
+      new SteamRouterGame(APP, r.deps).uninstall({} as never)
+    ).resolves.toEqual({ stdout: '', stderr: '', refused: true })
+    expect(r.deps.sendFrontendMessage).toHaveBeenCalledWith(
+      'steamBottleSetupRequired',
+      { appName: APP }
+    )
+    expect(uninstallBottleGameDirectly).not.toHaveBeenCalled()
+  })
+})
+
+describe('SteamRouterGame.stop', () => {
+  const stopArgs = (phase: string) => [{ appId: APP, phase }]
+
+  it.each(['install-aborted', 'delegated-cancelled', 'direct-killed'])(
+    "Rust's before-bridge phase stopping it (%s) ends the cascade there",
+    async (stopped) => {
+      const r = scripted({ [RUST_STEAMLAUNCH_STOP]: { stopped } })
+      await new SteamRouterGame(APP, r.deps).stop()
+      expect(r.rust()).toEqual([
+        { channel: RUST_STEAMLAUNCH_STOP, args: stopArgs('before-bridge') }
+      ])
+      expect(stopBridgeSession).not.toHaveBeenCalled()
+    }
+  )
+
+  it("the bridge's own stop ends the cascade before Rust's after-bridge phase", async () => {
+    jest.mocked(stopBridgeSession).mockResolvedValue(true)
+    const r = scripted({ [RUST_STEAMLAUNCH_STOP]: { stopped: null } })
+    const game = new SteamRouterGame(APP, r.deps)
+    await game.stop()
+    expect(stopBridgeSession).toHaveBeenCalledWith(game)
+    expect(r.rust().map((c) => c.args)).toEqual([stopArgs('before-bridge')])
+  })
+
+  it("nothing stopped before or by the bridge runs Rust's after-bridge phase, in that order", async () => {
+    jest.mocked(stopBridgeSession).mockResolvedValue(false)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_STOP]: (args: unknown[]) =>
+        (args[0] as { phase: string }).phase === 'before-bridge'
+          ? { stopped: null }
+          : { outcome: { kind: 'no-folder' }, doneSent: false }
+    })
+    await new SteamRouterGame(APP, r.deps).stop()
+    expect(r.rust().map((c) => c.args)).toEqual([
+      stopArgs('before-bridge'),
+      stopArgs('after-bridge')
+    ])
+  })
+})
+
+describe('SteamRouterGame direct launch (Launch without Steam)', () => {
+  const INPUT = {
+    appId: APP,
+    host: 'darwin',
+    kind: 'bridge',
+    installPath: '/b/steamapps/common',
+    buildid: '9'
+  }
+  const APPLIES = {
+    applies: true,
+    kind: 'bridge',
+    warning: 'none',
+    launch: { args: ['-x'] }
+  }
+  const withoutSteam = (once: boolean) =>
+    handoff({ kind: 'bridge-without-steam', input: INPUT, once })
+
+  it("getDirectLaunchVerdict answers Rust's verdict", async () => {
+    const verdict = { applies: false, reason: 'steam-drm' }
+    const r = scripted({
+      [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: { kind: 'answered', verdict }
+    })
+    await expect(
+      new SteamRouterGame(APP, r.deps).getDirectLaunchVerdict()
+    ).resolves.toEqual(verdict)
+    expect(directLaunchVerdictOver).not.toHaveBeenCalled()
+  })
+
+  it('getDirectLaunchVerdict asks the TS bridge arm over the input Rust handed back', async () => {
+    jest.mocked(directLaunchVerdictOver).mockResolvedValue(APPLIES as never)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: { kind: 'bridge', input: INPUT }
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await expect(game.getDirectLaunchVerdict()).resolves.toEqual(APPLIES)
+    expect(directLaunchVerdictOver).toHaveBeenCalledWith(game, INPUT)
+  })
+
+  it("the one-shot's boolean answer is the launch", async () => {
+    const r = scripted({ [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: true })
+    await expect(
+      new SteamRouterGame(APP, r.deps).launchWithoutSteam()
+    ).resolves.toBe(true)
+    expect(r.rust()).toEqual([
+      {
+        channel: RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+        args: [{ appId: APP }]
+      }
+    ])
+  })
+
+  it('a one-shot bridge hand-off launches the bridge without Steam and ends the flight once', async () => {
+    jest.mocked(directLaunchVerdictOver).mockResolvedValue(APPLIES as never)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: withoutSteam(true),
+      [RUST_LAUNCH_FLIGHT_END]: true
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await expect(game.launchWithoutSteam()).resolves.toBe(true)
+    expect(launchBridgeGame).toHaveBeenCalledWith(game, {
+      withoutSteam: { args: ['-x'], onNeedsSteam: expect.any(Function) }
+    })
+    expect(r.of(RUST_LAUNCH_FLIGHT_END)).toEqual([
+      {
+        channel: RUST_LAUNCH_FLIGHT_END,
+        args: [{ flightId: FLIGHT, result: true }]
+      }
+    ])
+  })
+
+  it('a one-shot whose bridge verdict does not apply launches nothing and never falls back to Steam (T-81-24)', async () => {
+    jest
+      .mocked(directLaunchVerdictOver)
+      .mockResolvedValue({ applies: false, reason: 'steam-drm' } as never)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: withoutSteam(true),
+      [RUST_LAUNCH_FLIGHT_END]: true
+    })
+    await expect(
+      new SteamRouterGame(APP, r.deps).launchWithoutSteam()
+    ).resolves.toBe(false)
+    expect(launchBridgeGame).not.toHaveBeenCalled()
+    expect(r.of(RUST_STEAMLAUNCH_PLAY)).toEqual([])
+    expect(r.of(RUST_LAUNCH_FLIGHT_END)[0]?.args).toEqual([
+      { flightId: FLIGHT, result: false }
+    ])
+  })
+
+  it('Play with the setting on falls back to the Steam launch inside the adopted flight when the verdict does not apply', async () => {
+    jest
+      .mocked(directLaunchVerdictOver)
+      .mockResolvedValue({ applies: false, reason: 'steam-drm' } as never)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_PLAY]: (args: unknown[]) =>
+        (args[0] as { flightId?: string }).flightId === undefined
+          ? withoutSteam(false)
+          : true,
+      [RUST_LAUNCH_FLIGHT_END]: true
+    })
+    await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
+      true
+    )
+    expect(r.of(RUST_STEAMLAUNCH_PLAY).map((c) => c.args)).toEqual([
+      [{ appId: APP }],
+      [{ appId: APP, flightId: FLIGHT }]
+    ])
+    expect(r.of(RUST_LAUNCH_FLIGHT_END)).toHaveLength(1)
+  })
+
+  it('a late Steam DRM falls back through steamlaunchPlay with the adopted flightId, and a handed bridge route runs in the same flight', async () => {
+    jest.mocked(directLaunchVerdictOver).mockResolvedValue(APPLIES as never)
+    jest
+      .mocked(launchBridgeGame)
+      .mockImplementationOnce((_game, opts) => {
+        opts?.withoutSteam?.onNeedsSteam?.()
+        return Promise.resolve(false)
+      })
+      .mockResolvedValueOnce(true)
+    const r = scripted({
+      [RUST_STEAMLAUNCH_PLAY]: (args: unknown[]) =>
+        (args[0] as { flightId?: string }).flightId === undefined
+          ? withoutSteam(false)
+          : handoff({
+              kind: 'bridge',
+              bottle: 'GameLibSteamBridge-70',
+              retryAfterFailure: false
+            }),
+      [RUST_LAUNCH_FLIGHT_END]: true
+    })
+    const game = new SteamRouterGame(APP, r.deps)
+    await expect(game.launch(LOG)).resolves.toBe(true)
+    expect(r.of(RUST_STEAMLAUNCH_PLAY)[1]?.args).toEqual([
+      { appId: APP, flightId: FLIGHT }
+    ])
+    expect(launchBridgeGame).toHaveBeenCalledTimes(2)
+    expect(launchBridgeGame).toHaveBeenLastCalledWith(game)
+    expect(r.of(RUST_LAUNCH_FLIGHT_END)).toEqual([
+      {
+        channel: RUST_LAUNCH_FLIGHT_END,
+        args: [{ flightId: FLIGHT, result: true }]
+      }
+    ])
+    expect(r.of(RUST_INFO_RECENT_ADD)).toHaveLength(1)
   })
 })

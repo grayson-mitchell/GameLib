@@ -109,6 +109,7 @@ import type { SteamGameInfo } from 'common/types/steam'
 import {
   RUST_INFO_RECENT_ADD,
   RUST_MAIN_WINDOW_HIDE,
+  RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY
 } from 'common/types/sidecarTransport'
 
@@ -248,23 +249,28 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     )
   })
 
-  /** Answers each `steamlaunch_play` frame not yet answered with `answer` (the Rust Play, 90.2-24). */
-  function answerSteamPlay(
+  /** Answers each `channel` rustInvoke frame with `answer` (Rust's steamlaunch ops, 90.2-24); returns those frames. */
+  function answerRust(
+    input: import('stream').PassThrough,
+    frames: Array<Record<string, unknown>>,
+    channel: string,
+    answer: unknown
+  ): Array<Record<string, unknown>> {
+    const calls = frames.filter(
+      (frame) => frame.kind === 'rustInvoke' && frame.channel === channel
+    )
+    for (const call of calls) {
+      input.write(
+        `${JSON.stringify({ id: call.id, ok: true, result: answer })}\n`
+      )
+    }
+    return calls
+  }
+  const answerSteamPlay = (
     input: import('stream').PassThrough,
     frames: Array<Record<string, unknown>>,
     answer: unknown
-  ): Array<Record<string, unknown>> {
-    const plays = frames.filter(
-      (frame) =>
-        frame.kind === 'rustInvoke' && frame.channel === RUST_STEAMLAUNCH_PLAY
-    )
-    for (const play of plays) {
-      input.write(
-        `${JSON.stringify({ id: play.id, ok: true, result: answer })}\n`
-      )
-    }
-    return plays
-  }
+  ) => answerRust(input, frames, RUST_STEAMLAUNCH_PLAY, answer)
 
   // Test C (Steam parity, 90.2-24 SC3): a Steam launch invoke is the Steam router's Play, one `steamlaunch_play` call
   // with the appId. The steam:// URL, the flight and the watch are Rust's now (golden launch family), so the sidecar
@@ -325,6 +331,43 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
         frame.kind === 'rustInvoke' && frame.channel === RUST_INFO_RECENT_ADD
     )
     expect(recentAdds).toHaveLength(0)
+  })
+
+  // Phase 81 D-05 / 90.2-24: the refused-restart notice's one-shot is the router's `launchWithoutSteam()`, one
+  // `steamlaunch_launch_without_steam_once` call; the appId is still checked here first (T-81-23).
+  it('steamLaunchWithoutSteamOnce is one Rust one-shot call with the appId, answering its boolean', async () => {
+    const { input, frames } = boot()
+    writeInvoke(input, 'once-1', 'steamLaunchWithoutSteamOnce', ['999004'])
+    await flush()
+    const calls = answerRust(
+      input,
+      frames,
+      RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
+      false
+    )
+    await flush()
+    expect(calls.map((frame) => frame.args)).toEqual([[{ appId: '999004' }]])
+    expect(frames.find((frame) => frame.id === 'once-1')).toMatchObject({
+      ok: true,
+      result: false
+    })
+  })
+
+  it('steamLaunchWithoutSteamOnce refuses a non-numeric appId before any Rust call', async () => {
+    const { input, frames } = boot()
+    writeInvoke(input, 'once-bad', 'steamLaunchWithoutSteamOnce', ['../x'])
+    await flush()
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.kind === 'rustInvoke' &&
+          frame.channel === RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE
+      )
+    ).toEqual([])
+    // The channel schema refuses it at the boundary (the handler's own regex is the second check).
+    expect(frames.find((frame) => frame.id === 'once-bad')).toMatchObject({
+      ok: false
+    })
   })
 
   // quick 261108-kpc: "Hide GameLib for every launch" must also cover in-app Steam launches,

@@ -95,13 +95,11 @@ import { isMac } from '../constants/environment'
 // the before/after-launch scripts, all of which the renderer's tile state
 // depends on. Steam does NOT go through this path — see the `runner ===
 // 'steam'` branch in `handleLaunch` below for why.
-// dispatchSteamLaunch: the single Steam launch dispatch shared with
-// `protocol.ts`'s `gamelib://` deep-link branch (GAP CYCLE 35-20,
-// D-35-19-06). Added to this module's curated import graph because it now
-// owns the Steam `runner === 'steam'` branch's launch call AND its
-// recent-games side effect — see that branch's own comment below.
+// The Steam launch (GAP CYCLE 35-20, D-35-19-06; 90.2-24): the Steam router's Play,
+// `getGame(appId).launch(...)`, shared with `protocol.ts`'s `gamelib://` deep-link branch. Rust's
+// Play owns the launch, the single flight and the recent-games side effect — see the
+// `runner === 'steam'` branch's own comment below.
 import type { BootServices } from '../services/types'
-import { dispatchSteamLaunchWithoutSteamOnce } from '../storeManagers/steam/launchDispatch'
 import type LogWriter from '../logger/targetWriter'
 import { toView } from '../storeManagers/steam/directLaunch/directLaunchVerdict'
 // Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
@@ -353,13 +351,13 @@ async function handleLaunch(
   // to call `game.launch()` directly and return, which meant a Steam launch
   // through this handler wrote NO `games.recent` entry — the recent-games
   // side effect every other runner gets from `launchEventCallback`.
-  // `dispatchSteamLaunch` (`storeManagers/steam/launchDispatch.ts`) is the
-  // single module that now owns both the launch call and that side effect,
-  // shared with `protocol.ts`'s deep-link branch so the two paths cannot
-  // drift again.
+  // The Steam router's Play (90.2-24: Rust's `steamlaunch_play`, and the TS
+  // bridge branch inside the flight Rust adopted) now owns both the launch
+  // and that side effect, shared with `protocol.ts`'s deep-link branch so the
+  // two paths cannot drift again.
   if (storeCapabilities[runner].launchHandedToClient) {
     // "Hide GameLib for every launch" (quick 261108-kpc). Done here, not inside
-    // dispatchSteamLaunch: protocol.ts also calls that and owns its own (shortcut) decision.
+    // the Play: protocol.ts also calls that and owns its own (shortcut) decision.
     // macOS restores from the Dock, so it needs no tray icon; elsewhere the tray is the way back.
     const { minimizeOnLaunch, noTrayIcon } = deps.config.getSettings()
     if (minimizeOnLaunch && (isMac || !noTrayIcon)) {
@@ -435,17 +433,8 @@ async function handleLaunchWithoutSteamOnce(
     return false
   }
   try {
-    return await dispatchSteamLaunchWithoutSteamOnce(
-      {
-        libraryManagers: deps.managers.library,
-        notifications: deps.notifications,
-        sendFrontendMessage: deps.sendFrontendMessage,
-        requestRustInvoke: deps.launcher.requestRustInvoke,
-        stores: deps.stores,
-        appRuntime: deps.appRuntime
-      },
-      appId
-    )
+    // 90.2-24: the router's one-shot, in Rust (the shared flight, the verdict at click time, T-81-24).
+    return await deps.managers.library.steam.getGame(appId).launchWithoutSteam()
   } catch (err) {
     logWarning(
       [`steamLaunchWithoutSteamOnce failed appId=${appId}:`, err],
