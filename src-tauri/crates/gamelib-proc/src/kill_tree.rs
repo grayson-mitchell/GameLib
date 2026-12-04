@@ -73,6 +73,241 @@ fn kill_adopted_job(_proof: &AdoptProof, _grace: Duration) -> KillOutcome {
     KillOutcome::Gone
 }
 
+/// A process GameLib found by itself (it holds no `Child` and no group for it), with the
+/// `probe::start_time` stamp read when it was found. The stamp is what keeps a later signal off a
+/// reused pid (90.2 D-19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StampedPid {
+    pub pid: u32,
+    pub stamp: u64,
+}
+
+/// How a stamped per-pid signal ended. A new type, so `KillOutcome` and every match on it stay as
+/// they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StampedOutcome {
+    /// `signal_stamped_pid`: SIGTERM was delivered. `terminate_stamped_pids`: the target ended
+    /// inside the grace after the polite request (its SIGTERM on posix, the caller's own close
+    /// request on Windows) and was never force-killed.
+    Terminated,
+    /// SIGKILL was delivered (posix) or `TerminateProcess` succeeded (Windows).
+    Killed,
+    /// The pid is alive but its start stamp is not the recorded one (pid reuse), or the OS refused
+    /// the signal. Nothing was signalled.
+    NotOurs,
+    /// The pid is not alive (or its stamp can no longer be read). Nothing was signalled.
+    Gone,
+    /// The pid is 0 or 1 (or, on posix, does not fit a `pid_t`): never a process GameLib may
+    /// signal. Nothing was signalled and nothing was read.
+    Refused,
+}
+
+/// Which signal `signal_stamped_pid` sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StampedSignal {
+    /// SIGTERM. Posix only: Windows has no catchable terminate for an arbitrary process; there the
+    /// polite request is the caller's own `taskkill` (without `/F`) helper spawn.
+    #[cfg(unix)]
+    Term,
+    /// SIGKILL on posix, `TerminateProcess` on Windows.
+    Kill,
+}
+
+/// How often `terminate_stamped_pids` looks at its targets during the grace (at most).
+const STAMPED_GRACE_POLL: Duration = Duration::from_millis(100);
+
+/// Sends `signal` to exactly `target.pid`, and only when it is still the process the stamp names.
+///
+/// D-19 / Pitfall 2 at the mechanism: one pid, never a process group (no negative pid, no group
+/// call), never a tree walk; a Steam-launched game shares no group GameLib owns. `pid <= 1` is
+/// `Refused` before anything is read. Before the signal the pid must be alive (`Gone` otherwise) and
+/// `probe::start_time(pid)` must equal `target.stamp` (`NotOurs` otherwise, `Gone` when it can no
+/// longer be read). On posix the check and the signal are two steps; the window between them is
+/// the stamp's own resolution against a pid that must also be recycled inside it (as
+/// `kill_game_tree`). On Windows the process is opened once and the stamp is checked through the
+/// handle that is then terminated, so there is no window.
+pub fn signal_stamped_pid(target: StampedPid, signal: StampedSignal) -> StampedOutcome {
+    if target.pid <= 1 {
+        return StampedOutcome::Refused;
+    }
+    stamped::signal(target, signal)
+}
+
+/// Ends exactly the stamped `targets`, each by its own pid, and answers each pid's outcome in the
+/// order given.
+///
+/// Every target is checked first (`Refused`, `Gone` and `NotOurs` as `signal_stamped_pid`, nothing
+/// signalled). Posix: each target that is ours gets SIGTERM. Windows: nothing is sent at this step;
+/// the polite request is the caller's `taskkill` helper spawn, made before this call. The call then
+/// waits up to `grace` for those targets to end, polling at most every 100 ms and stopping early as
+/// soon as `cancelled()` answers true (the caller passes its shutdown token's check, so exit never
+/// waits on a full grace). After it, only targets still alive with their own stamp are force-killed
+/// (SIGKILL / `TerminateProcess`, through `signal_stamped_pid`, which proves the stamp again); a
+/// target that ended inside the grace is `Terminated`. The wait is bounded by `grace` and nothing
+/// after it waits.
+pub fn terminate_stamped_pids(
+    targets: &[StampedPid],
+    grace: Duration,
+    cancelled: &dyn Fn() -> bool,
+) -> Vec<(u32, StampedOutcome)> {
+    let mut outcomes: Vec<(u32, StampedOutcome)> = Vec::with_capacity(targets.len());
+    let mut pending: Vec<usize> = Vec::new();
+    for (i, target) in targets.iter().enumerate() {
+        let first = stamped::polite(*target);
+        if first == StampedOutcome::Terminated {
+            pending.push(i);
+        }
+        outcomes.push((target.pid, first));
+    }
+    let deadline = std::time::Instant::now() + grace;
+    while !pending.is_empty() && !cancelled() {
+        pending.retain(|&i| stamped::still_ours(targets[i]));
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if pending.is_empty() || left.is_zero() {
+            break;
+        }
+        std::thread::sleep(left.min(STAMPED_GRACE_POLL));
+    }
+    for i in pending {
+        if signal_stamped_pid(targets[i], StampedSignal::Kill) == StampedOutcome::Killed {
+            outcomes[i].1 = StampedOutcome::Killed;
+        }
+    }
+    outcomes
+}
+
+/// The platform halves of the stamped per-pid kill.
+mod stamped {
+    use super::{StampedOutcome, StampedPid, StampedSignal};
+    use crate::probe;
+
+    /// `true` while `target.pid` is alive and still carries `target.stamp`.
+    pub(super) fn still_ours(target: StampedPid) -> bool {
+        target.pid > 1
+            && probe::is_alive(target.pid)
+            && probe::start_time(target.pid) == Some(target.stamp)
+    }
+
+    /// The read-only identity check every signal is preceded by.
+    fn check(target: StampedPid) -> Result<(), StampedOutcome> {
+        if target.pid <= 1 {
+            return Err(StampedOutcome::Refused);
+        }
+        if !probe::is_alive(target.pid) {
+            return Err(StampedOutcome::Gone);
+        }
+        match probe::start_time(target.pid) {
+            None => Err(StampedOutcome::Gone),
+            Some(stamp) if stamp == target.stamp => Ok(()),
+            Some(_) => Err(StampedOutcome::NotOurs),
+        }
+    }
+
+    /// Posix: SIGTERM to the pid alone.
+    #[cfg(unix)]
+    pub(super) fn polite(target: StampedPid) -> StampedOutcome {
+        super::signal_stamped_pid(target, StampedSignal::Term)
+    }
+
+    /// Windows: the caller already made the close request, so this only checks the target;
+    /// `Terminated` here means "ours, now in the grace".
+    #[cfg(windows)]
+    pub(super) fn polite(target: StampedPid) -> StampedOutcome {
+        match check(target) {
+            Ok(()) => StampedOutcome::Terminated,
+            Err(outcome) => outcome,
+        }
+    }
+
+    #[cfg(unix)]
+    pub(super) fn signal(target: StampedPid, signal: StampedSignal) -> StampedOutcome {
+        use crate::diag::diag;
+        // A pid that does not fit a pid_t is not one a positive `kill(pid, ..)` can name.
+        let Ok(pid) = i32::try_from(target.pid) else {
+            return StampedOutcome::Refused;
+        };
+        if pid <= 1 {
+            return StampedOutcome::Refused;
+        }
+        if let Err(outcome) = check(target) {
+            return outcome;
+        }
+        let (sig, sent) = match signal {
+            StampedSignal::Term => (libc::SIGTERM, StampedOutcome::Terminated),
+            StampedSignal::Kill => (libc::SIGKILL, StampedOutcome::Killed),
+        };
+        // SAFETY: signals the single pid `pid` (> 1, validated above; never negative, so never a
+        // group); no pointers are dereferenced and the call can only fail (ESRCH/EPERM).
+        if unsafe { libc::kill(pid, sig) } == 0 {
+            return sent;
+        }
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ESRCH) {
+            StampedOutcome::Gone
+        } else {
+            diag(&format!("stamped signal to pid {pid} failed: {err}"));
+            StampedOutcome::NotOurs
+        }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn signal(target: StampedPid, signal: StampedSignal) -> StampedOutcome {
+        use crate::diag::diag;
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use windows_sys::Win32::Foundation::{GetLastError, ERROR_INVALID_PARAMETER, HANDLE};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+            PROCESS_TERMINATE,
+        };
+        let StampedSignal::Kill = signal;
+        if target.pid <= 1 {
+            return StampedOutcome::Refused;
+        }
+        // SAFETY: OpenProcess takes plain values and returns null on failure.
+        let raw = unsafe {
+            OpenProcess(
+                PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                target.pid,
+            )
+        };
+        if raw.is_null() {
+            // SAFETY: GetLastError has no preconditions.
+            let err = unsafe { GetLastError() };
+            if err == ERROR_INVALID_PARAMETER {
+                return StampedOutcome::Gone;
+            }
+            diag(&format!("stamped kill: OpenProcess failed (error {err})"));
+            return StampedOutcome::NotOurs;
+        }
+        // SAFETY: `raw` is a valid, uniquely-owned handle; OwnedHandle closes it on drop.
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw as _) };
+        let h = handle.as_raw_handle() as HANDLE;
+        match probe::handle_exited(h) {
+            Some(true) => return StampedOutcome::Gone,
+            Some(false) => {}
+            None => return StampedOutcome::NotOurs,
+        }
+        // The stamp is read through the very handle that is terminated: no reuse window.
+        if probe::creation_time(h) != Some(target.stamp) {
+            return StampedOutcome::NotOurs;
+        }
+        // SAFETY: `h` is a valid process handle opened with terminate rights.
+        if unsafe { TerminateProcess(h, 1) } != 0 {
+            return StampedOutcome::Killed;
+        }
+        // SAFETY: GetLastError has no preconditions; read before the wait below can overwrite it.
+        let err = unsafe { GetLastError() };
+        if probe::handle_exited(h) == Some(true) {
+            return StampedOutcome::Gone;
+        }
+        diag(&format!(
+            "stamped kill: TerminateProcess failed (error {err})"
+        ));
+        StampedOutcome::NotOurs
+    }
+}
+
 /// What one candidate child's own handle reports, as `select_tree` needs it. Every field is an
 /// `Option` because every read can fail, and a read that failed proves nothing.
 #[derive(Clone, Copy, Debug)]
