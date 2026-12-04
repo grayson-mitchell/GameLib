@@ -253,6 +253,26 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [SESSION_FILE],
     deletedBy: 96
   },
+  // 90.2-07 (ruling 5, D-17): the owner's bridge-running set is the union of `bridgeLaunchesInFlight` and
+  // `bridgeLaunchBottles`, written by `syncBridgeRunning` (gameSessionState.ts) after each table change so the Rust Mac
+  // Steam restart check reads it without a Rust-to-TS call. Each push applies no reply (the mirror holds nothing of it).
+  // Both go with the bridge launch, which writes the tables: 96.
+  {
+    name: 'steamlibBridgeRunningSet',
+    file: SESSION_SHIMS,
+    shape: 'push-shim',
+    channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
+    usedBy: [SESSION_FILE],
+    deletedBy: 96
+  },
+  {
+    name: 'steamlibBridgeRunningClear',
+    file: SESSION_SHIMS,
+    shape: 'push-shim',
+    channel: 'RUST_STEAMLIB_BRIDGE_RUNNING',
+    usedBy: [SESSION_FILE],
+    deletedBy: 96
+  },
   // 89-19 (D-03 group 3, D-24, D-31): the update-state cache is the owner's. `detectSteamUpdates` keeps the ACF read, the
   // one batched PICS call and the Steam-process probe, asks the owner which apps the call must name
   // (`steamlibUpdateNeedsPics`, a read: nothing to apply) and sends one observation per app per pass
@@ -827,10 +847,17 @@ describe('steamLibShimSchedule', () => {
 
   it("holds the push-shim 89-18 schedules (89-19's left in 90.1-26), deleted by its last caller's phase (re-scheduled 90-03, D-07)", () => {
     const rows = SCHEDULE.filter(isPushShim)
-    // 90.1-26 (2026-12-04): steamlibUpdateNeedsPics is deleted with updateDetection.ts.
-    expect(rows.map((r) => r.name)).toEqual(['steamlibSessionNative'])
+    // 90.1-26 (2026-12-04): steamlibUpdateNeedsPics is deleted with updateDetection.ts. 90.2-07 (ruling 5): the
+    // bridge-running set and clear, deleted with the bridge launch (96).
+    expect(rows.map((r) => r.name)).toEqual([
+      'steamlibSessionNative',
+      'steamlibBridgeRunningSet',
+      'steamlibBridgeRunningClear'
+    ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      steamlibSessionNative: 95
+      steamlibSessionNative: 95,
+      steamlibBridgeRunningSet: 96,
+      steamlibBridgeRunningClear: 96
     })
   })
 
@@ -858,7 +885,10 @@ describe('steamLibShimSchedule', () => {
   it('both session shims have a schedule row with their re-scheduled deletedBy (89-18, re-scheduled 90-03, D-07)', () => {
     const expected: Record<string, number> = {
       steamlibSessionNative: 95,
-      steamlibBridgeFailed: 96
+      steamlibBridgeFailed: 96,
+      // 90.2-07 (ruling 5).
+      steamlibBridgeRunningSet: 96,
+      steamlibBridgeRunningClear: 96
     }
     for (const [name, deletedBy] of Object.entries(expected)) {
       const row = SCHEDULE.find((r) => r.name === name)

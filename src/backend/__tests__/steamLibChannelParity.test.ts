@@ -44,8 +44,9 @@ const ROUTED_OPS = OPS.filter((op) => !RETIRED_OPS.includes(op))
 
 describe('steamlib channel parity (plan 89-12)', () => {
   it('anti-vacuity: extraction found the ops and the extractor rejects a missing const', () => {
-    // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim).
-    expect(OPS).toHaveLength(17)
+    // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim),
+    // plus steamlib_bridge_running (90.2-07, ruling 5).
+    expect(OPS).toHaveLength(18)
     expect(RETIRED_OPS).toEqual(['steamlib_apply_refresh'])
     expect(() => extractOps('nothing here')).toThrow('OPS not found')
   })
@@ -53,6 +54,14 @@ describe('steamlib channel parity (plan 89-12)', () => {
   it('RUST_STEAMLIB_CHANNELS equals the crate OPS minus the retired op', () => {
     expect([...RUST_STEAMLIB_CHANNELS].sort()).toEqual([...ROUTED_OPS].sort())
     for (const op of RETIRED_OPS) expect(OPS).toContain(op)
+  })
+
+  it('steamlib_bridge_running (90.2-07, ruling 5) is a crate op, a routed channel and on the allowlist', () => {
+    expect(OPS).toContain('steamlib_bridge_running')
+    expect(ROUTED_OPS).toContain('steamlib_bridge_running')
+    expect(RUST_STEAMLIB_CHANNELS as readonly string[]).toContain(
+      'steamlib_bridge_running'
+    )
   })
 
   it('every steamlib channel is on the rustInvoke allowlist', () => {
