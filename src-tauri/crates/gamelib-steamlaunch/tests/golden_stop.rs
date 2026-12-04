@@ -35,7 +35,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use common::{build_ctx, golden_root, load_family_in, FakeHome, GoldenCase, Scripted, BASE_MS};
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted, BASE_MS,
+};
 use gamelib_steamlaunch::ports::{
     Clock, InstallOps, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest,
     StampedKill,
@@ -445,4 +447,26 @@ fn one(case_id: &str) {
 #[allow(non_snake_case)]
 fn stop__posix_term_then_exit() {
     one("stop--posix-term-then-exit");
+}
+
+/// Every recorded case without a cascade seed (the cascade cases need `stop_native`).
+#[test]
+fn every_stop_case_does_what_the_typescript_did() {
+    let (cases, manifest) = load_family_in(&golden_root(), "stop");
+    let only = std::env::var("GOLDEN_CASE").ok();
+    let mut problems = Vec::new();
+    let mut compared = 0;
+    for case in &cases {
+        if only.as_deref().is_some_and(|c| c != case.case) {
+            continue;
+        }
+        let cascade = &case.seed.bridge["cascade"];
+        if cascade.as_object().is_some_and(|c| !c.is_empty()) {
+            continue;
+        }
+        problems.extend(replay(case));
+        compared += 1;
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    report("stop", compared, manifest.floor);
 }
