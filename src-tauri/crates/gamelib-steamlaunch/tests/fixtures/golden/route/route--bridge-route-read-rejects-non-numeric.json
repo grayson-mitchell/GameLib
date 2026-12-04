@@ -1,0 +1,55 @@
+{
+  "family": "route",
+  "case": "route--bridge-route-read-rejects-non-numeric",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "paths": {
+        "userHome": "<HOME>",
+        "builtBridgeShim64Path": "<HOME>/GameLib.app/Contents/Resources/build/bin/arm64/darwin/steam_api64.dll",
+        "fixesPath": "<HOME>/Library/Application Support/GameLib/fixes",
+        "bundledFixesPath": "<HOME>/GameLib.app/Contents/Resources/build/fixes",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {},
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "failedThisSession": [],
+      "pendingFetches": []
+    }
+  },
+  "steps": [
+    {
+      "op": "bridge-route",
+      "input": {
+        "appId": "not-numeric"
+      },
+      "result": {
+        "route": "not-eligible",
+        "reason": null,
+        "knownBadReason": null,
+        "missingSymbols": [],
+        "noticeRequired": false,
+        "stubbedInterfaces": [],
+        "identityFallback": false,
+        "userRoute": null,
+        "installedIn": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

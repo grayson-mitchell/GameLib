@@ -63,3 +63,5 @@ src-tauri/crates/gamelib-steamlib/tests/fixtures
 src-tauri/crates/gamelib-steamsvc/tests/fixtures
 # Byte-exact fixtures written by the Phase 90.1 TS oracles (Steam install goldens); prettier must never reformat them.
 src-tauri/crates/gamelib-steaminstall/tests/fixtures
+# Byte-exact fixtures written by the Phase 90.2 TS oracles (Steam launch, route and adoption goldens); prettier must never reformat them.
+src-tauri/crates/gamelib-steamlaunch/tests/fixtures
