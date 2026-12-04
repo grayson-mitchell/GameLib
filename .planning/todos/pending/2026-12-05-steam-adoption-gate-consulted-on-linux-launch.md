@@ -1,0 +1,22 @@
+---
+created: 2026-12-05T12:00:00.000Z
+title: "Steam launch consults the Mac Steam adoption gate on the Linux launch path"
+area: steam
+files:
+  - src-tauri/crates/gamelib-steamlaunch/src/route.rs (launch_route)
+  - src-tauri/crates/gamelib-steamlaunch/src/play.rs
+  - src-tauri/crates/gamelib-steamlaunch/src/adoption.rs (play_gate)
+severity: minor
+platform: any
+ready: code
+---
+
+## Problem
+
+The adoption gate exists for Mac Steam, but the Linux launch path calls it too; whatever it does off Mac happens inside it. 90.2-02 quirk 4 is the same on the full Play path for Windows and Linux. The Rust port keeps it (D-18).
+
+Source: 90.2-01 quirk 8; case `route--launch-native-off-mac`. Filed by 90.2-27 (D-18: quirks are filed, never fixed in the port).
+
+## Fix
+
+Skip the adoption gate off macOS in the Play op, and re-record the off-Mac launch cases (this one, `launch--windows-native-launch-dialog`, `launch--linux-native-rungameid`).
