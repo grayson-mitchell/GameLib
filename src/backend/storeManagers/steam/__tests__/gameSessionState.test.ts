@@ -4,8 +4,10 @@ import {
   clearBridgeFailedThisSession,
   createSteamGameSessionState,
   markBridgeFailedThisSession,
-  runningBridgedAppId
+  runningBridgedAppId,
+  syncBridgeRunning
 } from '../gameSessionState'
+import * as logger from 'backend/logger'
 
 /**
  * 66.3-13 (D-05): the per-session game maps are one boot-owned instance, not module state, so each
@@ -111,4 +113,128 @@ describe('runningBridgedAppId (quick 261119-se9)', () => {
       expect(runningBridgedAppId(session)).toBe(0)
     }
   )
+})
+
+/**
+ * 90.2-07 (ruling 5): the owner's bridge-running set mirrors the union of the two bridge tables. Each table write is
+ * followed by one sync, which sends `set` when the appId is in either table and `clear` when it is in neither, in the
+ * order the tables changed, and never throws into the launch path.
+ */
+describe('syncBridgeRunning (90.2-07)', () => {
+  const setup = () => {
+    const fake = createSteamLibShimFake()
+    const gameSession = createSteamGameSessionState()
+    const deps = {
+      requestRustInvoke: fake.requestRustInvoke,
+      steamSession: { gameSession }
+    }
+    const ops = () =>
+      fake
+        .callsOn('steamlib_bridge_running')
+        .map((c) => c.args[0] as { appId: string; op: string })
+    return { fake, gameSession, deps, ops }
+  }
+
+  it('sets while the appId is in either table and clears when it is in neither', async () => {
+    const { gameSession, deps, ops } = setup()
+    gameSession.bridgeLaunchesInFlight.set('730', Promise.resolve(true))
+    syncBridgeRunning(deps, '730')
+    await gameSession.bridgeRunningSync
+    gameSession.bridgeLaunchBottles.set('730', { bottle: 'b' })
+    syncBridgeRunning(deps, '730')
+    await gameSession.bridgeRunningSync
+    // The launch settled but the game still runs: still set.
+    gameSession.bridgeLaunchesInFlight.delete('730')
+    syncBridgeRunning(deps, '730')
+    await gameSession.bridgeRunningSync
+    gameSession.bridgeLaunchBottles.delete('730')
+    syncBridgeRunning(deps, '730')
+    await gameSession.bridgeRunningSync
+    expect(ops()).toEqual([
+      { appId: '730', op: 'set' },
+      { appId: '730', op: 'set' },
+      { appId: '730', op: 'set' },
+      { appId: '730', op: 'clear' }
+    ])
+  })
+
+  it('a bottle alone keeps the app set', async () => {
+    const { gameSession, deps, ops } = setup()
+    gameSession.bridgeLaunchBottles.set('440', { bottle: 'b' })
+    syncBridgeRunning(deps, '440')
+    await gameSession.bridgeRunningSync
+    expect(ops()).toEqual([{ appId: '440', op: 'set' }])
+  })
+
+  it('returns before Rust answers and sends one call at a time, in table order', async () => {
+    const { fake, gameSession, deps, ops } = setup()
+    let release: () => void = () => undefined
+    fake.reply(
+      'steamlib_bridge_running',
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ appId: '730', running: true })
+        })
+    )
+    gameSession.bridgeLaunchesInFlight.set('730', Promise.resolve(true))
+    expect(syncBridgeRunning(deps, '730')).toBeUndefined()
+    gameSession.bridgeLaunchesInFlight.delete('730')
+    syncBridgeRunning(deps, '730')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    // The first call is in flight; the second waits for it rather than racing it on another worker thread.
+    expect(ops()).toEqual([{ appId: '730', op: 'set' }])
+    release()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    release()
+    await gameSession.bridgeRunningSync
+    expect(ops()).toEqual([
+      { appId: '730', op: 'set' },
+      { appId: '730', op: 'clear' }
+    ])
+  })
+
+  it('a rejection from Rust is logged, never thrown, and the next sync still goes out', async () => {
+    const { fake, gameSession, deps, ops } = setup()
+    const warn = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    fake.reply('steamlib_bridge_running', () =>
+      Promise.reject(new Error('steamlib_bridge_running:no-owner'))
+    )
+    gameSession.bridgeLaunchesInFlight.set('730', Promise.resolve(true))
+    syncBridgeRunning(deps, '730')
+    await expect(gameSession.bridgeRunningSync).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain(
+      'bridge-running set for appId 730'
+    )
+    fake.reply('steamlib_bridge_running', () => ({
+      appId: '730',
+      running: false
+    }))
+    gameSession.bridgeLaunchesInFlight.delete('730')
+    syncBridgeRunning(deps, '730')
+    await gameSession.bridgeRunningSync
+    expect(ops().map((o) => o.op)).toEqual(['set', 'clear'])
+    warn.mockRestore()
+  })
+
+  it('a session it cannot read is logged and nothing is thrown into the caller', () => {
+    const warn = jest
+      .spyOn(logger, 'logWarning')
+      .mockImplementation(() => undefined)
+    const fake = createSteamLibShimFake()
+    const deps = {
+      requestRustInvoke: fake.requestRustInvoke,
+      steamSession: {
+        gameSession: {
+          bridgeLaunchesInFlight: new Map<string, Promise<boolean>>()
+        }
+      }
+    } as unknown as Parameters<typeof syncBridgeRunning>[0]
+    expect(() => syncBridgeRunning(deps, '730')).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(fake.calls).toEqual([])
+    warn.mockRestore()
+  })
 })

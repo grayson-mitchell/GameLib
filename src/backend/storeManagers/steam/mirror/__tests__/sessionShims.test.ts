@@ -16,6 +16,7 @@ import { createSteamLibraryState } from '../../state'
 import { createSteamGameSessionState } from '../../gameSessionState'
 import {
   steamlibBridgeFailed,
+  steamlibBridgeRunningClear,
   steamlibBridgeRunningSet,
   steamlibSessionNative
 } from '../sessionShims'
@@ -87,6 +88,22 @@ describe('steamlibBridgeRunningSet', () => {
         '730'
       )
     ).rejects.toThrow('steamlib_bridge_running:no-owner')
+  })
+})
+
+describe('steamlibBridgeRunningClear', () => {
+  test('sends one steamlib_bridge_running clear and applies no reply', async () => {
+    const fake = createSteamLibShimFake()
+    await steamlibBridgeRunningClear(
+      { requestRustInvoke: fake.requestRustInvoke },
+      '730'
+    )
+    expect(fake.calls).toEqual([
+      {
+        channel: RUST_STEAMLIB_BRIDGE_RUNNING,
+        args: [{ appId: '730', op: 'clear' }]
+      }
+    ])
   })
 })
 

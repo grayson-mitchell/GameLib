@@ -8,7 +8,8 @@
 //! Lifecycle: [`install_steamlib_owner`] opens the owner at boot on the process's store host and the steampoll
 //! runtime (a multi-thread one), before the poll host, and installs the facade the channels answer from;
 //! [`on_sidecar_ready_steamlib`] resends one full mirror frame when the sidecar says READY (a frame sent before
-//! the sidecar existed was dropped); [`steamlib_exit_flush`] is the `steamlib` exit drain's body, the owner's
+//! the sidecar existed was dropped); [`on_sidecar_eof_steamlib`] empties the per-boot bridge-running set when the
+//! sidecar's stdout ends (90.2-07: the TS tables it mirrors died with the sidecar); [`steamlib_exit_flush`] is the `steamlib` exit drain's body, the owner's
 //! last write inside the bound `run_exit` hands the drain. The owner holds its own `steamlib-persist`
 //! registrant while a write is pending and a `steamlib-mirror` one while frames are queued, so the drain holds
 //! none of its own. A library file that is not a readable store opens as an empty owner that writes nothing.
@@ -277,6 +278,19 @@ pub(crate) fn on_sidecar_ready_steamlib() {
     }
 }
 
+/// Sidecar stdout EOF (90.2-07, ruling 5, T-90.2-16): empties the owner's bridge-running set. The set mirrors the TS
+/// `bridgeLaunchesInFlight` and `bridgeLaunchBottles` tables, which died with the sidecar, so no `clear` can ever come
+/// for what it holds; left alone it would refuse a Mac Steam restart for the rest of the boot. Logs the count only.
+/// Does nothing without an owner. Never blocks: one lock, no I/O.
+pub(crate) fn on_sidecar_eof_steamlib() {
+    if let Some(owner) = facade::current() {
+        let held = owner.clear_bridge_running();
+        if held > 0 {
+            shell_eprintln!("[shell] steamlib: sidecar gone, cleared {held} bridge-running app(s)");
+        }
+    }
+}
+
 /// The `steamlib` exit drain: writes what the owner has pending, within `bound`. Returns `true` when the
 /// write did not land inside the bound, so the caller holds the drain open and the deadline line names it.
 /// No owner, or nothing pending, answers `false` at once. It does not rely on the `store` drain.
@@ -383,9 +397,35 @@ mod tests {
     }
 
     #[test]
+    fn a_sidecar_eof_empties_the_bridge_running_set() {
+        use gamelib_steamlib::session::BridgeRunningOp;
+        let _turn = facade_turn();
+        let home = FakeHome::new("gamelib-steamlib-shell-");
+        let recording = Arc::new(Recording::default());
+        let owner = open_over(StoreHost::new(), &home, &recording).expect("owner installed");
+        assert_eq!(
+            rpc_steamlib_bridge_running(&[json!({ "appId": "730", "op": "set" })]),
+            Ok(json!({ "appId": "730", "running": true }))
+        );
+        owner.bridge_running("440", BridgeRunningOp::Set);
+        assert_eq!(owner.running_bridged_app_id(), 440);
+
+        on_sidecar_eof_steamlib();
+        assert_eq!(owner.running_bridged_app_id(), 0);
+        // A restarted sidecar's launch sets it again.
+        assert_eq!(
+            rpc_steamlib_bridge_running(&[json!({ "appId": "730", "op": "set" })]),
+            Ok(json!({ "appId": "730", "running": true }))
+        );
+        assert_eq!(owner.running_bridged_app_id(), 730);
+        facade::reset_for_test();
+    }
+
+    #[test]
     fn the_hooks_are_inert_without_an_owner() {
         let _turn = facade_turn();
         let start = std::time::Instant::now();
+        on_sidecar_eof_steamlib();
         on_sidecar_ready_steamlib();
         assert!(!steamlib_exit_flush(Duration::from_millis(3_500)));
         assert!(start.elapsed() < Duration::from_millis(3_500));

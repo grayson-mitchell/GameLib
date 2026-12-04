@@ -9,6 +9,7 @@ import i18next from 'i18next'
 import { logInfo, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
 import { launchBridgeGameBody } from './gameBridgeLaunch'
+import { syncBridgeRunning } from './gameSessionState'
 import type SteamGame from './games'
 import type { BridgeLaunchOptions } from './gameBridgeLaunch'
 
@@ -61,10 +62,12 @@ export function launchBridgeGame(
   }
   const run = runBridgeLaunch(steamGame, opts)
   bridgeLaunchesInFlight.set(appId, run)
+  syncBridgeRunning(steamGame.deps, appId)
   run
     .finally(() => {
       if (bridgeLaunchesInFlight.get(appId) === run) {
         bridgeLaunchesInFlight.delete(appId)
+        syncBridgeRunning(steamGame.deps, appId)
       }
     })
     .catch(() => undefined)

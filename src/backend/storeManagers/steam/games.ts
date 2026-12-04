@@ -22,6 +22,7 @@ import { depotSignalCaptured } from './metadataCapture'
 import { fetchMetadataIfNeeded } from './gameMetadata'
 import { cancelDelegatedInstall } from './library/installPolling'
 import { stopPerGameBridgeBottle } from './bridgeBottleLifecycle'
+import { syncBridgeRunning } from './gameSessionState'
 import * as bridgeBottle from './bridgeBottle'
 // Phase 60: Steam overlay in bridged games (macOS).
 import {
@@ -637,6 +638,7 @@ export default class SteamGame implements Game {
       this.deps.steamSession.gameSession.bridgeLaunchBottles.get(this.appId)
     if (bridgeRecord) {
       this.deps.steamSession.gameSession.bridgeLaunchBottles.delete(this.appId)
+      syncBridgeRunning(this.deps, this.appId)
       if (
         bridgeRecord.bottle === bridgeBottle.bridgeBottleNameFor(this.appId)
       ) {

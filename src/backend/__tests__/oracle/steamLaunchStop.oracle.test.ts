@@ -37,6 +37,7 @@ import * as stopModule from 'backend/storeManagers/steam/stopSteamLaunchedGame'
 import * as bottleLifecycle from 'backend/storeManagers/steam/bridgeBottleLifecycle'
 import { bridgeBottleNameFor } from 'backend/storeManagers/steam/bridgeBottle'
 import { createSteamGameSessionState } from 'backend/storeManagers/steam/gameSessionState'
+import * as gameSessionStateModule from 'backend/storeManagers/steam/gameSessionState'
 import type {
   SteamLaunchWatch,
   SteamLaunchWatchRegistry
@@ -414,7 +415,13 @@ function stopRun(
       .mockImplementation((_d, id) => {
         terminals.push({ name: 'bridge-bottle-stop', args: { appId: id } })
         return Promise.resolve({ status: 'stopped' as const })
-      })
+      }),
+    // 90.2-07 (ruling 5): the bridge half's `syncBridgeRunning` after the bottle record is deleted pushes
+    // `steamlib_bridge_running` to the owner. It is bridge-half bookkeeping (96), so like the rest of that half its
+    // internals are not recorded: the goldens stay the non-bridge record 90.2-11 replays.
+    jest
+      .spyOn(gameSessionStateModule, 'syncBridgeRunning')
+      .mockImplementation(() => undefined)
   ]
 
   return {

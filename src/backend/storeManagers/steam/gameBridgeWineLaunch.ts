@@ -8,7 +8,10 @@ import { dirname } from 'node:path'
 import { GameSettings } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
-import { markBridgeFailedThisSession } from './gameSessionState'
+import {
+  markBridgeFailedThisSession,
+  syncBridgeRunning
+} from './gameSessionState'
 import { getBridgeBottleSettings } from './bridgeBottle'
 import {
   dropEngineSelection,
@@ -160,6 +163,7 @@ export async function fireBridgeWineLaunch(
       steamGame.deps.steamSession.gameSession.bridgeLaunchBottles.delete(
         steamGame.appId
       )
+      syncBridgeRunning(steamGame.deps, steamGame.appId)
     }
   }
   // D-15: the trace is re-logged once, when the game is gone.
@@ -613,6 +617,7 @@ export async function fireBridgeWineLaunch(
       steamGame.appId,
       launchRecord
     )
+    syncBridgeRunning(steamGame.deps, steamGame.appId)
     if (drm) {
       logInfo(drm.anchorLine, LogPrefix.Steam)
       logInfo(

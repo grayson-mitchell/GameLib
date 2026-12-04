@@ -103,3 +103,16 @@ export async function steamlibBridgeRunningSet(
     { appId, op: 'set' }
   ])
 }
+
+/**
+ * Removes `appId` from the owner's bridge-running set (`steamlib_bridge_running`, 90.2-07, ruling 5): no bridged launch
+ * of it is left in either table. Applies no reply.
+ */
+export async function steamlibBridgeRunningClear(
+  deps: RustInvokeDeps,
+  appId: string
+): Promise<void> {
+  await deps.requestRustInvoke(RUST_STEAMLIB_BRIDGE_RUNNING, [
+    { appId, op: 'clear' }
+  ])
+}
