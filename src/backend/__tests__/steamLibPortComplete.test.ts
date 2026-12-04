@@ -512,8 +512,8 @@ describe('steam library port complete (Phase 89 delete gate)', () => {
  *
  * - `deleted`: the file is gone for good (SC2, SC4, D-30).
  * - `survivor`: a poll control or session join table that stays only because a Phase 90 TS caller needs it (D-30). Each
- *   names its row(s) in `steamLibShimSchedule.test.ts`'s SCHEDULE, which carry the phase that deletes it; the four
- *   poll controls are deleted by the phase of their last TS caller (90.1, 90.2, 95; D-07).
+ *   names its row(s) in `steamLibShimSchedule.test.ts`'s SCHEDULE, which carry the phase that deletes it; the poll
+ *   controls are deleted by the phase of their last TS caller (90.2, 95, 98, 101; D-07, re-checked by 90.2-14).
  * - `phase90-helper`: a non-state helper kept for Phase 90's Steam services, with its reason. It must not hold a
  *   module-level `Map`, `Set` or `WeakMap` (a state owner in disguise).
  */
@@ -535,9 +535,11 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   [`${LIB}/rustRefresh.ts`]: { disposition: 'deleted' },
   [`${LIB}/refresh.ts`]: { disposition: 'deleted' },
   // D-30 poll controls: the polls run in Rust; these start, stop and read them for Phase 90 TS callers.
+  // 90.2-14 (H7): `isDelegatedInstallPolling` is split out of this file's `startInstallPolling` row into its own row
+  // (gamedetails/dispatch.ts kill(), 98), so the file carries two rows.
   [`${LIB}/installPolling.ts`]: {
     disposition: 'survivor',
-    rows: ['startInstallPolling']
+    rows: ['startInstallPolling', 'isDelegatedInstallPolling']
   },
   // 90.1-24 (2026-12-04): `startUninstallPolling` is deleted with its last caller (`gameUninstall.ts`); what is left is
   // `pollUninstallOnce`, one tick through the owner's `steamlibUninstallObserve` shim (its row, 96, is the shim's).
@@ -628,21 +630,24 @@ const ADJACENT: Readonly<Record<string, string>> = {
 const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
 
 /**
- * The poll controls D-30 keeps for TS callers: file -> the schedule row and the phase that deletes it. D-30 named
- * Phase 90; Phase 90's D-07 re-scheduled each row to the phase of its last TS caller (90-03, P-12), so the phase is
- * 90.2 (install, running poll) and 95 (the transport helper). The fourth, `startUninstallPolling` (90.1), is deleted
- * with its last caller (90.1-24, 2026-12-04).
+ * The poll controls D-30 keeps for TS callers: schedule row -> its file and the phase that deletes it. D-30 named
+ * Phase 90; Phase 90's D-07 re-scheduled each row to the phase of its last TS caller (90-03, P-12).
+ * `startUninstallPolling` (90.1) is deleted with its last caller (90.1-24, 2026-12-04). 90.2-14's census (D-07)
+ * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2);
+ * `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
+ * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` stays 95 (gameInstallBridge.ts).
  */
 const D30_POLL_CONTROLS: Readonly<
-  Record<string, { name: string; deletedBy: number }>
+  Record<string, { file: string; deletedBy: number }>
 > = {
-  [`${LIB}/installPolling.ts`]: {
-    name: 'startInstallPolling',
-    deletedBy: 90.2
+  startInstallPolling: { file: `${LIB}/installPolling.ts`, deletedBy: 90.2 },
+  isDelegatedInstallPolling: {
+    file: `${LIB}/installPolling.ts`,
+    deletedBy: 98
   },
-  [`${LIB}/runningPoll.ts`]: { name: 'readRunningAppId', deletedBy: 90.2 },
-  [`${STEAM}/pollRust/rustSteamPoll.ts`]: {
-    name: 'invokeSteamPoll',
+  readRunningAppId: { file: `${LIB}/runningPoll.ts`, deletedBy: 101 },
+  invokeSteamPoll: {
+    file: `${STEAM}/pollRust/rustSteamPoll.ts`,
     deletedBy: 95
   }
 }
@@ -831,9 +836,11 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     }
   })
 
-  it("D-30: each of the three surviving poll controls is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07)", () => {
-    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(3)
-    for (const [file, { name, deletedBy }] of Object.entries(
+  it("D-30: each of the four surviving poll controls (three files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(4)
+    const files = new Set(Object.values(D30_POLL_CONTROLS).map((c) => c.file))
+    expect(files.size).toBe(3)
+    for (const [name, { file, deletedBy }] of Object.entries(
       D30_POLL_CONTROLS
     )) {
       expect({ file, disposition: CENSUS[file]?.disposition }).toEqual({
@@ -845,6 +852,21 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
         file,
         name,
         deletedBy
+      })
+    }
+    // Every row a poll-control file carries is a pinned poll control, so a row added beside one cannot go unpinned.
+    for (const file of files) {
+      const spec = CENSUS[file]
+      const rows = spec?.disposition === 'survivor' ? spec.rows : []
+      expect({
+        file,
+        rows: [...rows].sort()
+      }).toEqual({
+        file,
+        rows: Object.entries(D30_POLL_CONTROLS)
+          .filter(([, c]) => c.file === file)
+          .map(([n]) => n)
+          .sort()
       })
     }
   })
