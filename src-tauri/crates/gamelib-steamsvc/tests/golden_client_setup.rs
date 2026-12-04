@@ -27,6 +27,13 @@
 //! one rule, [`error_frame_keeps_last_percent`], applied to every case ([`ERROR_PERCENT_DELTAS`] names the
 //! cases it changes). No recorded case file is edited.
 //!
+//! One case is replayed as a third kind of documented delta (quick 261204-vzf, the same file):
+//! `client_setup--non-numeric-appid`. The TypeScript answered a non-numeric appId with status
+//! `needs-install` and the `Invalid appId` error; the Rust answers `invalid-app-id`, with the same `ready`
+//! and the same error, so a reader that branches on status alone cannot take it for a missing client. Its
+//! expectation is derived from the recording by [`invalid_app_id_has_its_own_status`], applied to every case
+//! ([`INVALID_APP_ID_DELTAS`] names the cases it changes). No recorded case file is edited.
+//!
 //! The recorded download ticks are the oracle's `[bytes, speed, percent]`. The port reports
 //! `(received, total)`, so each case scripts the pair whose computed percent is the recorded one (a negative
 //! or NaN percent has no `(u64, Option<u64>)` form; it is a missing or zero total).
@@ -170,11 +177,41 @@ fn error_frame_keeps_last_percent(case: &Case) -> Case {
     derived
 }
 
+/// The cases [`invalid_app_id_has_its_own_status`] changes (quick 261204-vzf, `client_setup/deltas.json`).
+const INVALID_APP_ID_DELTAS: &[&str] = &["client_setup--non-numeric-appid"];
+
+/// Quick 261204-vzf. The recorded TypeScript answered a non-numeric appId with status `needs-install`,
+/// `ready` false and the error `Invalid appId: "<id>"`; the Rust answers status `invalid-app-id` with the same
+/// `ready` and the same error, and still emits nothing and probes nothing (T-21-05). The expectation is
+/// derived from the recording by this one rule, never by hand: within an `ensureSteamClientReady` step, a
+/// recorded result whose status is `needs-install` and whose error begins `Invalid appId: ` takes status
+/// `invalid-app-id`. Nothing else moves.
+fn invalid_app_id_has_its_own_status(case: &Case) -> Case {
+    let mut derived = case.clone();
+    if let Some(steps) = derived.value["steps"].as_array_mut() {
+        for step in steps {
+            if step["op"] != "ensureSteamClientReady" {
+                continue;
+            }
+            let result = &mut step["result"];
+            let refused_as_missing = result["status"] == "needs-install"
+                && result["error"]
+                    .as_str()
+                    .is_some_and(|e| e.starts_with("Invalid appId: "));
+            if refused_as_missing {
+                result["status"] = json!("invalid-app-id");
+            }
+        }
+    }
+    derived
+}
+
 /// The case the replay runs: the case itself, except for a twin delta case, which keeps its own seed and
-/// takes the steps of its twin's recording; then, for every case, [`error_frame_keeps_last_percent`].
+/// takes the steps of its twin's recording; then, for every case, [`error_frame_keeps_last_percent`] and
+/// [`invalid_app_id_has_its_own_status`].
 fn replayed_case(case: &Case, all: &[Case]) -> Case {
     let Some((_, twin)) = DELTA_TWINS.iter().find(|(id, _)| *id == case.id) else {
-        return error_frame_keeps_last_percent(case);
+        return invalid_app_id_has_its_own_status(&error_frame_keeps_last_percent(case));
     };
     let twin = all
         .iter()
@@ -182,7 +219,7 @@ fn replayed_case(case: &Case, all: &[Case]) -> Case {
         .expect("the recording the delta case borrows its steps from");
     let mut derived = case.clone();
     derived.value["steps"] = twin.value["steps"].clone();
-    error_frame_keeps_last_percent(&derived)
+    invalid_app_id_has_its_own_status(&error_frame_keeps_last_percent(&derived))
 }
 
 /// A [`SpawnPort`] that records every call and executes none.
@@ -471,11 +508,19 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
 
     let twins: BTreeSet<&str> = DELTA_TWINS.iter().map(|(id, _)| *id).collect();
     let error_percent: BTreeSet<&str> = ERROR_PERCENT_DELTAS.iter().copied().collect();
+    let invalid_app_id: BTreeSet<&str> = INVALID_APP_ID_DELTAS.iter().copied().collect();
     assert!(
-        twins.is_disjoint(&error_percent),
+        twins.is_disjoint(&error_percent)
+            && twins.is_disjoint(&invalid_app_id)
+            && error_percent.is_disjoint(&invalid_app_id),
         "a case is one kind of delta"
     );
-    let treated: BTreeSet<&str> = twins.union(&error_percent).copied().collect();
+    let treated: BTreeSet<&str> = twins
+        .iter()
+        .chain(&error_percent)
+        .chain(&invalid_app_id)
+        .copied()
+        .collect();
     assert_eq!(documented, treated, "deltas.json names the replay's deltas");
 
     // A twin delta is exactly a case that seeds a file under `redist`: the Rust no longer trusts such a
@@ -499,8 +544,10 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
         let why = why.as_str().unwrap_or_default();
         let quick = if twins.contains(key.as_str()) {
             "261203-7fy"
-        } else {
+        } else if error_percent.contains(key.as_str()) {
             "261203-qas"
+        } else {
+            "261204-vzf"
         };
         assert!(why.len() > 150, "{key}: the reason is too short to be one");
         assert!(
@@ -577,6 +624,53 @@ fn the_documented_deltas_are_exactly_those_this_replay_treats_differently() {
             assert_eq!(&unmoved, recorded, "{id}: only the percent moves");
             assert_eq!(recorded["args"][0]["percent"], 0, "{id}: recorded percent");
             assert_eq!(expected["args"][0]["percent"], 25, "{id}: derived percent");
+        }
+    }
+
+    // The invalid-appId rule, applied to every case of the family, changes exactly the invalid-app-id deltas,
+    // and in each of them every step, and in every step only the reply's status, from needs-install to
+    // invalid-app-id.
+    let changed: BTreeSet<&str> = cases
+        .iter()
+        .filter(|c| invalid_app_id_has_its_own_status(c).value != c.value)
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        changed, invalid_app_id,
+        "the invalid-appId rule changes exactly the documented invalid-app-id deltas"
+    );
+    for case in cases
+        .iter()
+        .filter(|c| invalid_app_id.contains(c.id.as_str()))
+    {
+        let id = &case.id;
+        let derived = invalid_app_id_has_its_own_status(case);
+        assert_eq!(derived.seed_files(), case.seed_files(), "{id}");
+        assert_eq!(derived.value["seed"], case.value["seed"], "{id}");
+        let (own, taken) = (case.steps(), derived.steps());
+        assert_eq!(own.len(), taken.len(), "{id}: the step counts");
+        assert!(!own.is_empty(), "{id}: the case has steps");
+        for (index, (own, taken)) in own.iter().zip(&taken).enumerate() {
+            assert_eq!(own.op(), taken.op(), "{id} step {index}");
+            assert_eq!(own.input(), taken.input(), "{id} step {index}");
+            assert_eq!(own.emits(), taken.emits(), "{id} step {index}");
+            assert_eq!(own.outcomes(), taken.outcomes(), "{id} step {index}");
+            let (recorded, expected) = (own.result(), taken.result());
+            assert_ne!(recorded, expected, "{id} step {index}: every step moves");
+            let mut unmoved = expected.clone();
+            unmoved["status"] = recorded["status"].clone();
+            assert_eq!(
+                &unmoved, recorded,
+                "{id} step {index}: only the status moves"
+            );
+            assert_eq!(
+                recorded["status"], "needs-install",
+                "{id} step {index}: recorded status"
+            );
+            assert_eq!(
+                expected["status"], "invalid-app-id",
+                "{id} step {index}: derived status"
+            );
         }
     }
 }
