@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "90.1"
-current_phase_name: Steam install, update, uninstall and the depot path
+current_phase: "90.2"
+current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.1-27-PLAN.md
-last_updated: "2026-12-03T21:10:03.868Z"
-last_activity: 2026-12-03
-last_activity_desc: Phase 90.1 execution started
-state_head: 976726540bb684dcfcb17b0c15af6b3df1550f96
+stopped_at: Completed 90.2-01-PLAN.md
+last_updated: "2026-12-04T09:35:38.099Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 90.2 execution started
+state_head: a49096cc6e8ad47c25777cbe0a7899b299ba667b
 progress:
   total_phases: 26
   completed_phases: 23
-  total_plans: 392
+  total_plans: 421
   completed_plans: 531
   percent: 88
 ---
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-29)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.1 — Steam install, update, uninstall and the depot path
+**Current focus:** Phase 90.2 — Steam launch, Mac Steam adoption and the router
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 ## Current Position
 
-Phase: 90.1 (Steam install, update, uninstall and the depot path) — EXECUTING
-Plan: 28 of 28
+Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
+Plan: 2 of 29
 Status: Ready to execute
-Last activity: 2026-12-03 — Phase 90.1 execution started
+Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -666,6 +666,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.1 P25 | 31min | 3 tasks | 23 files |
 | Phase 90.1 P26 | 34min | 3 tasks | 144 files |
 | Phase 90.1 P27 | 11min | 3 tasks | 13 files |
+| Phase 90.2 P01 | 13min | 3 tasks | 111 files |
 
 ## Accumulated Context
 
@@ -1581,6 +1582,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.1]: 90.1-27: steamInstallPortComplete resolves every import/require/mock specifier against the importing file and scans the shell's Rust too; SCANNED_FILES_FLOOR 1300 (measured 1343)
 - [Phase 90.1]: 90.1-27: gate_tags.rs reads its vocabulary from the TS oracle's GATE_TAGS; measured refresh-during-install 178, update-badge 108, crash-boot-reconcile 55, mac-steam-managed 25
 - [Phase 90.1]: 90.1-27: the 90.1-26 sweep items (four steamlib channels, steamsvcEnsureClientReady, getClient, the dependency-cruiser rule) stay logged in deferred-items: each reaches files outside the plan
+- [Phase 90.2]: 90.2-01: the route family is recorded through the real install/uninstall/launch shells with every terminal stubbed, so the golden pins the branch, not the terminal's work
+- [Phase 90.2]: 90.2-01: route golden steps record { answer, metadata } so hidden steam_metadata writes land in the golden
+- [Phase 90.2]: 90.2-01: the route floor is the recorded count, 105; 11 D-18 quirks listed in 90.2-01-SUMMARY for 90.2-27
 
 ### Pending Todos
 
@@ -1942,8 +1946,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-03T21:09:56.252Z
-Stopped at: Completed 90.1-27-PLAN.md
+Last session: 2026-12-04T09:35:29.112Z
+Stopped at: Completed 90.2-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
