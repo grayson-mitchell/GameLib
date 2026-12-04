@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-26-PLAN.md
-last_updated: "2026-12-04T22:21:27.150Z"
+stopped_at: Completed 90.2-27-PLAN.md
+last_updated: "2026-12-04T23:21:52.101Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 399249f37299c27c04a342ed2c9ca06432a0018e
+state_head: 2bc47cd23d3cef04c63452e599bf2917a6f5ed40
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 27 of 29
+Plan: 28 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -692,6 +692,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P24 | 31min | 3 tasks | 24 files |
 | Phase 90.2 P25 | 50min | 3 tasks | 153 files |
 | Phase 90.2 P26 | 38min | 3 tasks | 17 files |
+| Phase 90.2 P27 | 109min | 3 tasks | 65 files |
 
 ## Accumulated Context
 
@@ -1668,6 +1669,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-25: steam_pending_adoption TS mirror deleted; its store-table row moves to genStoreTable EXTRA_ROWS for the Rust host
 - [Phase 90.2]: 90.2-26: the four retired steamlib channels (resume, update_needs_pics, update_observe, update_set_estimate) keep their gamelib-steamlib crate ops and dispatch arms: gamelib-steaminstall calls each in process by op name; steamLibChannelParity names them in RETIRED_OPS
 - [Phase 90.2]: 90.2-26: steamsvc_ensure_client_ready retired with its uncalled shim; the service check stays, reached by steamClientSetupRecheck and the steaminstall port
+- [Phase 90.2]: 90.2-27: launch_flight_begin/wait not retired in the close-out plan (an IPC contract change right before the signed build); todo filed, a quick task after 90.2 or with launch_flight_end in 97
+- [Phase 90.2]: 90.2-27: candidate code head for 90.2-28 is 42dbb937a (gate at db2565916 plus a test-only logout race fix); known reds: gamelib-shell clippy, ipc_contract.rs fmt, 4 jest suites; the depot delta load flake is filed
 
 ### Pending Todos
 
@@ -2030,8 +2033,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T21:27:10.449Z
-Stopped at: Completed 90.2-26-PLAN.md
+Last session: 2026-12-04T23:21:43.039Z
+Stopped at: Completed 90.2-27-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
