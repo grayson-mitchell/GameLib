@@ -10,10 +10,16 @@
  *
  * The library mirror reads: `findSteamGameInfo` fires the enrichment in Rust on the same need test `findGameInfo` used,
  * never awaits it, and logs a miss once per appId.
+ *
+ * No module mocks (the backend DI ratchet): the host is `jest.replaceProperty` on the environment module, the logger a
+ * `jest.spyOn`, and the install path a real temp directory that the availability test removes.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagerDeps } from 'backend/services/types'
+import * as environment from 'backend/constants/environment'
+import * as logger from 'backend/logger'
 import { RUST_STEAMLAUNCH_ENRICH } from 'common/types/sidecarTransport'
 import {
   findSteamGameInfo,
@@ -23,24 +29,18 @@ import {
   steamExtraInfo
 } from '../memberReads'
 
-const env = { isMac: true }
-jest.mock('backend/constants/environment', () => ({
-  get isMac() {
-    return env.isMac
-  }
-}))
+let mockLogWarning: jest.SpyInstance
 
-const mockLogWarning = jest.fn()
-jest.mock('backend/logger', () => ({
-  ...jest.requireActual<object>('backend/logger'),
-  logWarning: (...args: unknown[]) => mockLogWarning(...args)
-}))
+beforeEach(() => {
+  jest.replaceProperty(environment, 'isMac', true)
+  mockLogWarning = jest
+    .spyOn(logger, 'logWarning')
+    .mockImplementation(() => undefined)
+})
 
-const mockExistsSync = jest.fn<boolean, [string]>()
-jest.mock('graceful-fs', () => ({
-  ...jest.requireActual<object>('graceful-fs'),
-  existsSync: (p: string) => mockExistsSync(p)
-}))
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 const GOLDEN_ROUTE = join(
   __dirname,
@@ -108,10 +108,6 @@ describe('the bottle-eligibility rule replays every recorded is-native and bottl
       .map((step) => ({ c, step }))
   )
 
-  afterEach(() => {
-    env.isMac = true
-  })
-
   it('finds a recorded case for each op (never an empty set)', () => {
     for (const op of PARITY_OPS) {
       const ofOp = compared.filter(
@@ -142,7 +138,7 @@ describe('the bottle-eligibility rule replays every recorded is-native and bottl
       .filter(({ c }) => !ASYNC_PATH_CASES.has(c.case))
       .map(({ c, step }) => [c.case, step.op, c, step] as const)
   )('%s (%s): the TS answer equals the recorded one', (_name, _op, c, step) => {
-    env.isMac = c.platform === 'darwin'
+    jest.replaceProperty(environment, 'isMac', c.platform === 'darwin')
     const deps = mirrorDeps(c.seed.metadata)
     expect(tsAnswer(step, deps)).toBe(recordedAnswer(step))
   })
@@ -182,11 +178,6 @@ describe('findSteamGameInfo', () => {
   }
 
   const CAPTURED = { platformsCaptured: true, steamDepotSignal: 'windows' }
-
-  beforeEach(() => {
-    mockLogWarning.mockClear()
-    mockExistsSync.mockReset()
-  })
 
   it('answers the mirror entry and sends no enrichment when art and platforms are captured', () => {
     const { deps, calls } = libraryDeps(
@@ -264,15 +255,20 @@ describe('findSteamGameInfo', () => {
   })
 
   it('isSteamGameAvailable answers installed-and-on-disk only', async () => {
-    const { deps } = libraryDeps(
-      { '400': ENTRY, '401': { ...ENTRY, is_installed: false } },
-      { '400': CAPTURED, '401': CAPTURED }
-    )
-    mockExistsSync.mockReturnValue(true)
-    await expect(isSteamGameAvailable(deps, '400')).resolves.toBe(true)
-    await expect(isSteamGameAvailable(deps, '401')).resolves.toBe(false)
-    await expect(isSteamGameAvailable(deps, '402')).resolves.toBe(false)
-    mockExistsSync.mockReturnValue(false)
-    await expect(isSteamGameAvailable(deps, '400')).resolves.toBe(false)
+    const installPath = mkdtempSync(join(tmpdir(), 'gamelib-member-reads-'))
+    const onDisk = { ...ENTRY, install: { install_path: installPath } }
+    try {
+      const { deps } = libraryDeps(
+        { '400': onDisk, '401': { ...onDisk, is_installed: false } },
+        { '400': CAPTURED, '401': CAPTURED }
+      )
+      await expect(isSteamGameAvailable(deps, '400')).resolves.toBe(true)
+      await expect(isSteamGameAvailable(deps, '401')).resolves.toBe(false)
+      await expect(isSteamGameAvailable(deps, '402')).resolves.toBe(false)
+      rmSync(installPath, { recursive: true, force: true })
+      await expect(isSteamGameAvailable(deps, '400')).resolves.toBe(false)
+    } finally {
+      rmSync(installPath, { recursive: true, force: true })
+    }
   })
 })
