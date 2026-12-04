@@ -5,6 +5,7 @@ area: gog-install
 files:
   - src/backend/storeManagers/gog/setup.ts
   - src/backend/storeManagers/gog/games.ts
+  - src/backend/downloadmanager/installStallWatchdog.ts
 severity: minor
 platform: windows
 ready: live-gate
@@ -48,6 +49,13 @@ before).
      so item 4's result stands for it.
 7. If any banner in this list (setup, uninstall or DLC removal) is still not seen before the dim, or 3 s feels slow,
    record the measured gap and file a todo to retune `SETUP_PERMISSION_NOTICE_LEAD_MS`, which all three share.
+8. In the same Balrum install, decline the UAC prompt and leave `Setup didn't finish` open for more than 8 minutes,
+   then choose Try again and accept the prompt (quick 261205-cdu).
+   - `gamelib.log` shows `Stall watchdog paused for 1769415595: the install is waiting on the user` before the notice,
+     and `Stall watchdog re-armed for 1769415595 after Ns waiting on the user` with N above 480.
+   - There is no `Stall watchdog tripped` and no `install stalled` line.
+   - One `Installation Finished` notification, no failure notification, and the game is shown installed.
+   - If a second game is queued, it does not start until the dialog is answered.
 
 ## Links
 
@@ -57,3 +65,4 @@ before).
 - `.planning/todos/completed/2026-12-04-gog-setup-permission-notice-goes-out-the-same-second-as-the-uac-prompt.md`
 - Quick 261205-bgm (uninstall and DLC-removal notices; D-01 to D-06)
 - `.planning/todos/completed/2026-12-04-gog-uninstall-uac-prompt-names-windows-powershell-with-no-notice.md`
+- Quick 261205-cdu (the stall watchdog pauses while setup waits on the user)
