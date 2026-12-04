@@ -47,15 +47,11 @@ const DELTAS: [&str; 3] = [SURVIVOR_RULE, NO_ENTRY, SIZE_NOT_NUMERIC];
 const NO_ENTRY: &str = "write_sites--poll-uninstall-native-no-entry";
 
 /// Todo (c): a surviving copy whose SizeOnDisk is not a number. The TS threw before any effect; the owner
-/// coerces the size to 0 bytes and re-points the entry.
+/// withholds the size (no `install_size`, quick 261204-qz4) and re-points the entry.
 const SIZE_NOT_NUMERIC: &str = "write_sites--poll-uninstall-size-not-numeric";
 
 /// The recorded case the size delta is derived from: it differs from [`SIZE_NOT_NUMERIC`] only in SizeOnDisk.
 const NATIVE_SURVIVOR: &str = "write_sites--poll-uninstall-native-survivor";
-
-/// The install poll's handler path, which recorded a SizeOnDisk that is not a number as `0 B`.
-const EDGE_NON_NUMERIC_SIZE: &str =
-    "poll_events--edge-03-installed-non-numeric-size-64-char-buildid";
 
 /// Todo (a): a surviving copy with no entry. No case records it (the oracle was retired in 89-19), so the
 /// rule is derived from each recorded survivor case with the library emptied.
@@ -230,8 +226,8 @@ struct SizeDelta {
 }
 
 /// Derives [`SizeDelta`] from the recordings: [`NATIVE_SURVIVOR`] (the same seed and input but for
-/// SizeOnDisk) with its `install_size` replaced by the `0 B` [`EDGE_NON_NUMERIC_SIZE`] recorded, the bytes
-/// built from the size case's own recorded file by `library_text_after`.
+/// SizeOnDisk) with its `install_size` removed, since the owner withholds an unreadable size (quick
+/// 261204-qz4), the bytes built from the size case's own recorded file by `library_text_after`.
 fn size_not_numeric_expectation(cases: &[(String, Json)], size_case: &Json) -> SizeDelta {
     let native = &cases
         .iter()
@@ -256,31 +252,27 @@ fn size_not_numeric_expectation(cases: &[(String, Json)], size_case: &Json) -> S
         "the inputs are equal except for acf.bottle.sizeOnDisk"
     );
 
-    let edge = parse_file(&golden_dir("poll_events").join(format!("{EDGE_NON_NUMERIC_SIZE}.json")));
-    let zero = jarr(&edge, "steps")[0]
-        .get("entryAfter")
-        .and_then(|e| e.get("install"))
-        .and_then(|i| i.get("install_size"))
-        .cloned()
-        .expect("the recorded install_size");
-    assert_eq!(
-        zero,
-        Json::Str("0 B".to_string()),
-        "the handler path recorded 0 B"
-    );
     let mut entry = native_step.get("entryAfter").expect("entryAfter").clone();
-    assert_ne!(
-        entry.get("install").and_then(|i| i.get("install_size")),
-        Some(&zero),
-        "the native survivor's recorded size is not 0 B, so the delta is not vacuous"
+    let Some(Json::Obj(install)) = (match &mut entry {
+        Json::Obj(o) => o.get_mut("install"),
+        _ => None,
+    }) else {
+        panic!("the native survivor's recorded entry has no install object");
+    };
+    let removed = install.remove("install_size");
+    assert!(
+        matches!(&removed, Some(Json::Str(s)) if !s.is_empty()),
+        "the native survivor recorded a size, so the delta is not vacuous: {removed:?}"
     );
-    set_at(&mut entry, &["install", "install_size"], zero.clone());
 
     let events = golden_events(native_step)
         .into_iter()
         .map(|(channel, mut args)| {
             if channel == "pushGameToLibrary" {
-                args[0]["install"]["install_size"] = zero.to_value();
+                let removed = args[0]["install"]
+                    .as_object_mut()
+                    .and_then(|i| i.remove("install_size"));
+                assert!(removed.is_some(), "the recorded push carried a size");
             }
             (channel, args)
         })
@@ -422,7 +414,7 @@ async fn golden_write_sites_uninstall_cases_replay_entry_pushes_notifications_an
                     .log_lines()
                     .iter()
                     .any(|l| l.contains("not a number")),
-                "{id}: the size is coerced, not refused: {:?}",
+                "{id}: the size is withheld, not refused: {:?}",
                 timeline.log_lines()
             );
         }

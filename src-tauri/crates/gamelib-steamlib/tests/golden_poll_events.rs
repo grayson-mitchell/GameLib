@@ -33,6 +33,11 @@
 //!   count and the bytes of all three files are the recorded ones. The before-state comes from the recording
 //!   (the seed, then each previous step's `entryAfter` and `files.steam_metadata`), never from the owner. A
 //!   case has a pushing step exactly when it is in `PUSH_DELTAS`.
+//! - Quick 261204-qz4: an applied `installed` step, or an applied `uninstalled` step with a survivor, whose
+//!   SizeOnDisk this file's own `unreadable_size` reference reads as unreadable, over a recorded entry,
+//!   expects the recorded entry and push with `install.install_size` removed (the recording says `0 B`,
+//!   which is asserted), and the library bytes of `library_text_after` over that entry. The expectation comes
+//!   from the recording, never from the owner. A case withholds a size exactly when it is in `SIZE_DELTAS`.
 //!
 //! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
 //! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
@@ -82,6 +87,40 @@ const PUSH_DELTAS: [&str; 3] = [
     "poll_events--forcedWindowsViaBottleCleared-corpus",
 ];
 
+/// The size deltas: an empty or non-numeric SizeOnDisk leaves no `install_size`, never `0 B` (quick
+/// 261204-qz4). Edge-02 and edge-07 are truncation deltas too; the two expectations compose.
+const SIZE_DELTAS: [&str; 3] = [
+    "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+    "poll_events--edge-03-installed-non-numeric-size-64-char-buildid",
+    "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+];
+
+/// An independent reference for an unreadable SizeOnDisk (not the code under test): after trimming
+/// whitespace and U+FEFF, empty, not a number, not finite, or negative. It reads no 0x/0b/0o spelling; the
+/// corpus holds none, and the case-level check in the main test would fail if one appeared.
+fn unreadable_size(raw: &str) -> bool {
+    let t = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if t.is_empty() {
+        return true;
+    }
+    match t.parse::<f64>() {
+        Ok(n) => !n.is_finite() || n < 0.0,
+        Err(_) => true,
+    }
+}
+
+/// The raw SizeOnDisk a step's input carries: an `installed` event's, or an `uninstalled` event's survivor's.
+fn input_size(input: &Json) -> Option<&str> {
+    match jstr(input, "kind") {
+        "installed" => input.get("sizeOnDisk").and_then(Json::as_str),
+        "uninstalled" => match input.get("survivor") {
+            Some(survivor @ Json::Obj(_)) => survivor.get("sizeOnDisk").and_then(Json::as_str),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// An independent reference for a settled Mac arch (not the code under test): verified, or a Mach-O `'32'`.
 fn settled(meta: Option<&Json>) -> bool {
     let Some(meta) = meta else {
@@ -117,6 +156,8 @@ struct Replayed {
     refused: bool,
     /// Whether any applied step was a forced-Windows clear of a true flag over a held entry.
     pushed: bool,
+    /// Whether any applied step withheld an unreadable size.
+    withheld: bool,
 }
 
 /// An independent reference for the D-08 truncation (not the code under test).
@@ -216,6 +257,7 @@ async fn replay_case(
     let mut differs = false;
     let mut any_refused = false;
     let mut any_pushed = false;
+    let mut any_withheld = false;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
@@ -239,6 +281,11 @@ async fn replay_case(
                 .and_then(|m| m.get("forcedWindowsViaBottle"))
                 == Some(&Json::Bool(true));
         any_pushed |= pushes_held;
+        // Built from the recording alone: an unreadable size over a recorded entry is withheld.
+        let withholds = !stale
+            && input_size(input).is_some_and(unreadable_size)
+            && step.get("entryAfter").expect("entryAfter") != &Json::Null;
+        any_withheld |= withholds;
         let texts_before: Vec<Option<String>> = ["steam_library", "steam_sync", "steam_metadata"]
             .iter()
             .map(|name| fx.file_text(name))
@@ -279,12 +326,29 @@ async fn replay_case(
         );
 
         let after = step.get("entryAfter").expect("entryAfter");
+        let sized_after = if withholds {
+            let mut entry = after.clone();
+            let Some(Json::Obj(install)) = (match &mut entry {
+                Json::Obj(o) => o.get_mut("install"),
+                _ => None,
+            }) else {
+                panic!("{id}: step {n}: the recorded entry has no install object");
+            };
+            assert_eq!(
+                install.remove("install_size"),
+                Some(Json::Str("0 B".to_string())),
+                "{id}: step {n}: the recording held 0 B, so the size delta is not vacuous"
+            );
+            entry
+        } else {
+            after.clone()
+        };
         let want_after = if refused {
             recorded_entries.get(app_id).cloned().unwrap_or(Json::Null)
         } else if truncation {
-            truncated(after)
+            truncated(&sized_after)
         } else {
-            after.clone()
+            sized_after.clone()
         };
         match (owner.get(app_id), &want_after) {
             (None, Json::Null) => {}
@@ -296,7 +360,15 @@ async fn replay_case(
             .into_iter()
             .filter(|_| !refused)
             .filter(|(channel, _)| !TS_ONLY_CHANNELS.contains(&channel.as_str()))
-            .map(|(channel, args)| {
+            .map(|(channel, mut args)| {
+                if withholds && channel == "pushGameToLibrary" {
+                    if let Some(install) = args[0].get_mut("install").and_then(Value::as_object_mut)
+                    {
+                        if let Some(size) = install.remove("install_size") {
+                            assert_eq!(size, "0 B", "{id}: step {n}: the recorded push held 0 B");
+                        }
+                    }
+                }
                 let args = if truncation {
                     args.iter().map(truncated_value).collect()
                 } else {
@@ -373,6 +445,32 @@ async fn replay_case(
                     got, want,
                     "{id}: step {n}: a named delta must differ in bytes"
                 );
+            } else if withholds && name == "steam_library" {
+                let games: Vec<Json> = step
+                    .get("files")
+                    .and_then(|f| f.get("steam_library"))
+                    .and_then(|l| l.get("games"))
+                    .and_then(Json::as_array)
+                    .expect("the recorded steam_library games")
+                    .iter()
+                    .map(|g| {
+                        if jstr(g, "app_name") == app_id {
+                            sized_after.clone()
+                        } else {
+                            g.clone()
+                        }
+                    })
+                    .collect();
+                let expected = sha256_hex(&library_text_after(step, &games));
+                assert_eq!(
+                    got.as_deref(),
+                    Some(expected.as_str()),
+                    "{id}: step {n}: bytes of {name} with the size withheld"
+                );
+                assert_ne!(
+                    got, want,
+                    "{id}: step {n}: a size delta must differ in bytes"
+                );
             } else {
                 assert_eq!(got, want, "{id}: step {n}: bytes of {name}");
             }
@@ -418,6 +516,7 @@ async fn replay_case(
         reply_differs: differs,
         refused: any_refused,
         pushed: any_pushed,
+        withheld: any_withheld,
     }
 }
 
@@ -475,6 +574,11 @@ async fn golden_poll_events_replay_through_the_state_sink() {
             "{id}: a forced-Windows clear pushes the entry exactly when deltas.json names the case as a push delta"
         );
         assert_eq!(
+            replayed.withheld,
+            SIZE_DELTAS.contains(&id.as_str()),
+            "{id}: a size is withheld exactly when deltas.json names the case as a size delta"
+        );
+        assert_eq!(
             replayed.reply_differs,
             REPLY_DELTAS.contains(&id.as_str()),
             "{id}: the expected reply differs from the recording exactly when deltas.json names the case as a reply delta"
@@ -516,6 +620,32 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         TRUNCATION_DELTAS.len() + REPLY_DELTAS.len() + REFUSAL_DELTAS.len() + PUSH_DELTAS.len(),
         "no delta is in two lists"
     );
+    // Quick 261204-qz4: a size delta may also be a truncation delta (edge-02, edge-07), and no other kind.
+    for id in SIZE_DELTAS {
+        assert!(
+            !REPLY_DELTAS.contains(&id)
+                && !REFUSAL_DELTAS.contains(&id)
+                && !PUSH_DELTAS.contains(&id),
+            "{id}: a size delta is in no reply, refusal or push list"
+        );
+    }
+    let size_and_truncation: BTreeSet<&str> = SIZE_DELTAS
+        .iter()
+        .copied()
+        .filter(|id| TRUNCATION_DELTAS.contains(id))
+        .collect();
+    assert_eq!(
+        size_and_truncation,
+        BTreeSet::from([
+            "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
+            "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+        ]),
+        "the size deltas that are truncation deltas too"
+    );
+    let want: BTreeSet<String> = want
+        .into_iter()
+        .chain(SIZE_DELTAS.iter().map(|s| s.to_string()))
+        .collect();
     assert_eq!(delta_ids("poll_events"), want);
     let cases: BTreeSet<String> = slice_cases("poll_events")
         .into_iter()
@@ -529,6 +659,7 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         .chain(REPLY_DELTAS.iter())
         .chain(REFUSAL_DELTAS.iter())
         .chain(PUSH_DELTAS.iter())
+        .chain(SIZE_DELTAS.iter())
     {
         assert!(
             cases.contains(*id),
@@ -536,6 +667,15 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         );
         let reason = deltas[*id].as_str().unwrap_or_default();
         assert!(reason.len() > 100, "{id}: a delta carries its reason");
+    }
+    for id in SIZE_DELTAS {
+        assert!(
+            deltas[id]
+                .as_str()
+                .unwrap_or_default()
+                .contains("261204-qz4"),
+            "{id}: a size delta's reason names quick 261204-qz4"
+        );
     }
 }
 

@@ -608,12 +608,16 @@ async fn golden_reconcile_replays_every_recorded_case() {
 }
 
 #[tokio::test]
-async fn a_non_numeric_size_is_coerced_and_does_not_stop_the_pass() {
-    // The delta `reconcile-coerces-a-non-numeric-size`: the TS threw on the first manifest like this and
-    // skipped every entry after it; the owner formats it as 0 bytes and carries on.
+async fn an_unreadable_size_is_withheld_and_does_not_stop_the_pass() {
+    // The delta `reconcile-withholds-an-unreadable-size`: the TS threw on the first manifest like this and
+    // skipped every entry after it; the owner flips the entry with no install_size and carries on (quick
+    // 261204-qz4). A real `0` is still `0 B`.
     use world::{write_world, Acf, World};
     let fx = Fixture::new(HostPlatform::Mac);
-    fx.seed(&[game("1000"), game("2000")], Some(PINNED_NOW_MS));
+    fx.seed(
+        &[game("1000"), game("2000"), game("3000"), game("4000")],
+        Some(PINNED_NOW_MS),
+    );
     let owner = fx.open(Handle::current());
     let acf = |id: &str, size: &str| Acf {
         app_id: id.to_string(),
@@ -623,7 +627,12 @@ async fn a_non_numeric_size_is_coerced_and_does_not_stop_the_pass() {
         state_flags: 4,
     };
     let world = World {
-        native: vec![acf("1000", "not-a-size"), acf("2000", "2048")],
+        native: vec![
+            acf("1000", "not-a-size"),
+            acf("2000", "2048"),
+            acf("3000", ""),
+            acf("4000", "0"),
+        ],
         bottle: None,
         bridge: None,
         scan_unavailable: false,
@@ -634,15 +643,30 @@ async fn a_non_numeric_size_is_coerced_and_does_not_stop_the_pass() {
         .reconcile(ReconcileInput::new(roots, ReconcileMode::Focus))
         .await;
     assert!(reply.complete && !reply.skipped);
-    assert_eq!(reply.upserts.len(), 2, "both entries are corrected");
+    assert_eq!(reply.upserts.len(), 4, "every entry is corrected");
     let size = |id: &str| {
         owner.get(id).and_then(|e| {
             e.get("install")
                 .and_then(|i| i.get("install_size").cloned())
         })
     };
-    assert_eq!(size("1000"), Some(Json::Str("0 B".to_string())));
+    for id in ["1000", "3000"] {
+        let entry = owner.get(id).expect("the entry");
+        assert_eq!(
+            entry.get("is_installed"),
+            Some(&Json::Bool(true)),
+            "{id}: installed"
+        );
+        let path = entry
+            .get("install")
+            .and_then(|i| i.get("install_path"))
+            .and_then(Json::as_str)
+            .unwrap_or_default();
+        assert!(!path.is_empty(), "{id}: an install path");
+        assert_eq!(size(id), None, "{id}: an unreadable size is withheld");
+    }
     assert_eq!(size("2000"), Some(Json::Str("2 KiB".to_string())));
+    assert_eq!(size("4000"), Some(Json::Str("0 B".to_string())));
 }
 
 #[tokio::test]
@@ -939,7 +963,7 @@ fn the_recorded_deltas_are_the_ones_the_replays_account_for() {
         "boot-runs-install-diff",
         "surface-persists-the-marker",
         "reconcile-coalesces-library-writes",
-        "reconcile-coerces-a-non-numeric-size",
+        "reconcile-withholds-an-unreadable-size",
     ]
     .into_iter()
     .map(str::to_string)
