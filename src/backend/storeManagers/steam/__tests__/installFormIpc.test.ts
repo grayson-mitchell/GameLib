@@ -721,17 +721,20 @@ describe('installFormIpc.ts', () => {
       }
     )
 
-    it('the sidecar channel-list gate: steamAuthFlowRegistration.ts registers both getSteamBridgeRoute and setSteamBridgeUserRoute next to isSteamBottleEligible', () => {
+    // 90.2-22 (2026-12-05): getSteamBridgeRoute and isSteamBottleEligible are native invokes of the Rust
+    // `steamlaunch` slice, so the sidecar keeps only the bridge write, setSteamBridgeUserRoute.
+    it('the sidecar channel-list gate: steamAuthFlowRegistration.ts registers setSteamBridgeUserRoute and neither native verdict read', () => {
       const sidecarSource = readFileSync(
         join(__dirname, '../../../sidecar/steamAuthFlowRegistration.ts'),
         'utf8'
       )
       const stripped = stripSourceComments(sidecarSource)
 
-      expect(stripped).toMatch(/deps\.ipc\.handle\(\s*'getSteamBridgeRoute'/)
       expect(stripped).toMatch(
         /deps\.ipc\.handle\(\s*'setSteamBridgeUserRoute'/
       )
+      expect(stripped).not.toMatch(/'getSteamBridgeRoute'/)
+      expect(stripped).not.toMatch(/'isSteamBottleEligible'/)
     })
   })
 })
@@ -800,21 +803,25 @@ describe('D-02: the shared handler body is never forked', () => {
   })
 
   // NARROWED by Phase 35 Plan 14: this gate used to check main.ts AND
-  // steamAuthFlowRegistration.ts. main.ts is deleted, so only the sidecar half remains --
-  // narrowed rather than removed, because the property it protects (the shared handler body
-  // is referenced, never forked into a second definition) is still live for the surviving
-  // seam and is the whole point of D-02.
-  it('steamAuthFlowRegistration.ts contains the IDENTIFIER but NOT the export async function definition of it', () => {
-    const sidecarSource = readFileSync(
-      join(REPO_ROOT, 'src/backend/sidecar/steamAuthFlowRegistration.ts'),
-      'utf8'
-    )
+  // steamAuthFlowRegistration.ts. main.ts is deleted, so only the sidecar half remained.
+  // CHANGED by 90.2-22 (2026-12-05): the sidecar's two callers (isSteamBottleEligible and the
+  // install form's Steam targets) went native, and their verdict is the Rust
+  // `route::bottle_eligibility_verdict` / `check_bottle_eligibility`. The no-fork property now
+  // reads: neither registration module references the TS verdict or defines a second copy.
+  it.each([
+    'src/backend/sidecar/steamAuthFlowRegistration.ts',
+    'src/backend/sidecar/installFlowRegistration.ts'
+  ])(
+    '%s neither references getSteamBottleEligibilityVerdict nor defines it',
+    (file) => {
+      const sidecarSource = readFileSync(join(REPO_ROOT, file), 'utf8')
 
-    expect(stripSourceComments(sidecarSource)).toMatch(
-      /getSteamBottleEligibilityVerdict/
-    )
-    expect(countHandlerDefinitions(sidecarSource)).toBe(0)
-  })
+      expect(stripSourceComments(sidecarSource)).not.toMatch(
+        /getSteamBottleEligibilityVerdict/
+      )
+      expect(countHandlerDefinitions(sidecarSource)).toBe(0)
+    }
+  )
 
   it('non-vacuity: the matcher counts 2 against a hand-built specimen containing a second definition -- proving the gate bites', () => {
     const specimen = `

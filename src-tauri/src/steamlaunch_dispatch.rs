@@ -719,6 +719,217 @@ fn bridge_route_reply(
     .to_json()
 }
 
+/// The install form's and the delete route's tuple, `[optionalArg(z.string().max(64))]`: absent or `null` is
+/// `None`, else a string of at most 64 UTF-16 units. Whether it is a numeric id is each read's own question.
+fn decode_optional_app_name(args: &[Value]) -> Result<Option<String>, ArgRejection> {
+    match args {
+        [] | [Value::Null] => Ok(None),
+        [Value::String(text)] if utf16_len(text) > 64 => Err(("0", "too_big")),
+        [Value::String(text)] => Ok(Some(text.clone())),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// `app_name` when it is a numeric Steam appId (`/^\d+$/`), the TS handlers' shape check.
+fn numeric_app_name(app_name: Option<&str>) -> Option<&str> {
+    app_name.filter(|name| gamelib_steamlaunch::route::numeric_app_id(name))
+}
+
+/// The registered Steam libraries an install can target (`steaminstall`'s `list_steam_library_targets` over
+/// the install path's `defaultSteamPath`, the discovered root when none is stored): `[{ path, steamappsDir,
+/// isPrimary }]`, primary first. No install context, or a path that does not encode, is no targets, as the TS
+/// read's rejection was.
+fn registered_library_targets() -> Value {
+    op_settings()
+        .and_then(|settings| {
+            serde_json::to_value(gamelib_steaminstall::location::list_steam_library_targets(
+                &settings.default_steam_path,
+            ))
+            .ok()
+        })
+        .unwrap_or_else(|| json!([]))
+}
+
+/// `listSteamLibraryTargets`'s decision (quick 261030-o77): with the native-install opt-in ON every caller gets
+/// the targets; otherwise only a numeric appName whose copy is bottle-eligible does (a bottle-routed title always
+/// uses GameLib's depot installer), and anything else is `[]`, the frontend's one OFF signal. The verdict is asked
+/// only for a numeric appName.
+fn library_targets_answer(
+    native_install: bool,
+    app_name: Option<&str>,
+    eligible: impl FnOnce(&str) -> bool,
+    list: impl FnOnce() -> Value,
+) -> Value {
+    if native_install {
+        return list();
+    }
+    match numeric_app_name(app_name) {
+        Some(app_id) if eligible(app_id) => list(),
+        _ => json!([]),
+    }
+}
+
+/// `getSteamInstallAppTargets`'s closed reply: not the InstallApp route.
+fn closed_install_app_targets() -> Value {
+    json!({ "installAppRoute": false, "libraries": [] })
+}
+
+/// `getSteamInstallAppTargets`'s decision (quick 261105-upw): the InstallApp route only with the experimental
+/// setting on (macOS), the native-install opt-in OFF, a numeric appName and a copy that is NOT bottle-eligible
+/// (a Mac-native title); then the registered libraries. Every other case is the closed reply.
+fn install_app_targets_answer(
+    experimental_install_app: bool,
+    native_install: bool,
+    app_name: Option<&str>,
+    eligible: impl FnOnce(&str) -> bool,
+    list: impl FnOnce() -> Value,
+) -> Value {
+    if !experimental_install_app || native_install {
+        return closed_install_app_targets();
+    }
+    match numeric_app_name(app_name) {
+        Some(app_id) if !eligible(app_id) => {
+            json!({ "installAppRoute": true, "libraries": list() })
+        }
+        _ => closed_install_app_targets(),
+    }
+}
+
+/// The native `listSteamLibraryTargets` handler (the install dialog's library picker): the native-install
+/// setting, the Rust eligibility verdict (`route::check_bottle_eligibility`, the platforms captured first) and
+/// the registered libraries, byte-equal to the TS. Every failure is `[]` (the TS fail-closed catch).
+pub(crate) fn list_steam_library_targets(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "listSteamLibraryTargets";
+        let app_name = decode_optional_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            library_targets_reply(ctx, installed, app_name.as_deref())
+        })
+        .await;
+        Ok(or_closed(out, json!([])))
+    })
+}
+
+fn library_targets_reply(ctx: &LaunchCtx, installed: &Installed, app_name: Option<&str>) -> Value {
+    library_targets_answer(
+        gamelib_steamlaunch::route::native_install_enabled(ctx),
+        app_name,
+        |app_id| {
+            gamelib_steamlaunch::route::check_bottle_eligibility(
+                ctx,
+                &installed.hosts.enricher,
+                app_id,
+            )
+        },
+        registered_library_targets,
+    )
+}
+
+/// The native `getSteamInstallAppTargets` handler (the install modal's InstallApp discriminator): the experimental
+/// InstallApp and native-install settings, the Rust eligibility verdict and the registered libraries, byte-equal
+/// to the TS. Every failure is the closed reply.
+pub(crate) fn get_steam_install_app_targets(
+    _ctx: Arc<NativeCtx>,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamInstallAppTargets";
+        let app_name = decode_optional_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            install_app_targets_reply(ctx, installed, app_name.as_deref())
+        })
+        .await;
+        Ok(or_closed(out, closed_install_app_targets()))
+    })
+}
+
+fn install_app_targets_reply(
+    ctx: &LaunchCtx,
+    installed: &Installed,
+    app_name: Option<&str>,
+) -> Value {
+    install_app_targets_answer(
+        gamelib_steamlaunch::route::experimental_install_app(ctx),
+        gamelib_steamlaunch::route::native_install_enabled(ctx),
+        app_name,
+        |app_id| {
+            gamelib_steamlaunch::route::check_bottle_eligibility(
+                ctx,
+                &installed.hosts.enricher,
+                app_id,
+            )
+        },
+        registered_library_targets,
+    )
+}
+
+/// `getSteamDeleteRoute`'s closed reply: GameLib does not delete and Steam's own dialog does not confirm, so the
+/// renderer shows its modal.
+fn closed_delete_route() -> Value {
+    json!({ "gamelibDelete": false, "delegated": false })
+}
+
+/// `getSteamDeleteRoute`'s decision (quick 261106-s3n + 261112-90h), each fact read only when the earlier ones let
+/// it through: a bridge-bottle copy, or one whose install path is not in a native library (the Steam bottle, or
+/// no known root), is closed; a native copy with the native-delete setting is `gamelibDelete`; a native copy with
+/// a pending adoption record is closed (conservative: GameLib removes it directly); otherwise only Steam's own
+/// `steam://uninstall` dialog confirms (`delegated`).
+fn delete_route_answer(
+    in_bridge_bottle: impl FnOnce() -> bool,
+    install_root: impl FnOnce() -> Option<&'static str>,
+    native_delete: impl FnOnce() -> bool,
+    pending_adoption: impl FnOnce() -> bool,
+) -> Value {
+    if in_bridge_bottle() || install_root() != Some("native") {
+        return closed_delete_route();
+    }
+    if native_delete() {
+        return json!({ "gamelibDelete": true, "delegated": false });
+    }
+    if pending_adoption() {
+        return closed_delete_route();
+    }
+    json!({ "gamelibDelete": false, "delegated": true })
+}
+
+/// The native `getSteamDeleteRoute` handler (how will this Steam uninstall run?): the bridge install bottle, the
+/// install root the library entry's `install_path` resolves inside (`route::install_root_of`), the native-delete
+/// setting and the pending adoption record, byte-equal to the TS. A read-only route query: no Steam pid probe and
+/// no platforms capture. A non-numeric appName and every failure answer the closed reply.
+pub(crate) fn get_steam_delete_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamDeleteRoute";
+        let app_name = decode_optional_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let Some(app_id) = numeric_app_name(app_name.as_deref()).map(str::to_string) else {
+            return Ok(closed_delete_route());
+        };
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            delete_route_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(out, closed_delete_route()))
+    })
+}
+
+fn delete_route_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    delete_route_answer(
+        || {
+            gamelib_steaminstall::bridge_facts::find_bridge_install_bottle(&ctx.paths.home, app_id)
+                .is_some()
+        },
+        || gamelib_steamlaunch::route::install_root_of(ctx, &installed.hosts.route, app_id),
+        || gamelib_steamlaunch::route::native_delete_enabled(ctx),
+        || gamelib_steamlaunch::adoption::read_pending(ctx, app_id).is_some(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,6 +975,10 @@ mod tests {
         pending: Option<Value>,
         /// The `steam_metadata` entry every appId reads.
         meta: Option<Value>,
+        /// The library entry's `install.install_path` every appId reads.
+        install_path: Option<String>,
+        /// The global settings.
+        settings: Option<Value>,
     }
 
     impl Fake {
@@ -774,6 +989,8 @@ mod tests {
                 waiting: None,
                 pending: None,
                 meta: None,
+                install_path: None,
+                settings: None,
             }
         }
     }
@@ -783,7 +1000,11 @@ mod tests {
             Err("fake:owner".to_string())
         }
         fn entry(&self, app_id: &str) -> Option<Value> {
-            Some(json!({ "app_name": app_id, "runner": "steam", "title": "A Game" }))
+            let mut entry = json!({ "app_name": app_id, "runner": "steam", "title": "A Game" });
+            if let Some(path) = &self.install_path {
+                entry["install"] = json!({ "install_path": path });
+            }
+            Some(entry)
         }
         fn metadata(&self, _app_id: &str) -> Option<Value> {
             self.meta.clone()
@@ -914,7 +1135,7 @@ mod tests {
             Vec::new()
         }
         fn global_settings(&self) -> Option<Value> {
-            None
+            self.settings.clone()
         }
         fn game_settings(&self, _app_id: &str) -> Option<Value> {
             None
@@ -1361,6 +1582,8 @@ mod tests {
                 waiting: Some(tx.lock().unwrap_or_else(|e| e.into_inner()).clone()),
                 pending: None,
                 meta: None,
+                install_path: None,
+                settings: None,
             });
             ctx
         });
@@ -1800,5 +2023,322 @@ mod tests {
             "1",
             "invalid_type",
         );
+    }
+
+    /// The tuple the three install-form and delete-route channels took, `[optionalArg(z.string().max(64))]` (the
+    /// ipcSchemas/install vectors).
+    #[test]
+    fn steamlaunch_dispatch_optional_app_name_decodes_as_the_zod_tuple_did() {
+        assert_eq!(decode_optional_app_name(&[]), Ok(None));
+        assert_eq!(decode_optional_app_name(&[Value::Null]), Ok(None));
+        assert_eq!(
+            decode_optional_app_name(&[json!("570")]),
+            Ok(Some("570".into()))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("")]),
+            Ok(Some(String::new()))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("abc")]),
+            Ok(Some("abc".into()))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("1".repeat(65))]),
+            Err(("0", "too_big"))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!(570)]),
+            Err(("0", "invalid_type"))
+        );
+        assert_eq!(
+            decode_optional_app_name(&[json!("570"), Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+    }
+
+    fn fake_target() -> Value {
+        json!([{
+            "path": "/fake/steam/library",
+            "steamappsDir": "/fake/steam/library/steamapps",
+            "isPrimary": true
+        }])
+    }
+
+    /// Moved from installFlows.test.ts (Test 1, 1b and quick 261030-o77): `listSteamLibraryTargets`.
+    #[test]
+    fn steamlaunch_dispatch_library_targets_answer_as_the_ts_handler_did() {
+        let asked = std::cell::Cell::new(false);
+        let ask = |eligible: bool| {
+            let asked = &asked;
+            move |app_id: &str| {
+                assert_eq!(app_id, "570");
+                asked.set(true);
+                eligible
+            }
+        };
+        // Test 1: the opt-in OFF with no appName is [].
+        assert_eq!(
+            library_targets_answer(false, None, ask(true), fake_target),
+            json!([])
+        );
+        assert!(!asked.get());
+        // Test 1b / toggle ON: the registered libraries for any caller, the verdict never asked.
+        for app_name in [None, Some("570"), Some("abc")] {
+            assert_eq!(
+                library_targets_answer(true, app_name, ask(false), fake_target),
+                fake_target()
+            );
+        }
+        assert!(!asked.get());
+        // A bottle-eligible appName gets the targets; a Mac-native one gets [].
+        assert_eq!(
+            library_targets_answer(false, Some("570"), ask(true), fake_target),
+            fake_target()
+        );
+        assert!(asked.replace(false));
+        assert_eq!(
+            library_targets_answer(false, Some("570"), ask(false), fake_target),
+            json!([])
+        );
+        assert!(asked.replace(false));
+        // A malformed appName gets [] without asking the verdict.
+        for bad in ["", "12; rm -rf /", "abc"] {
+            assert_eq!(
+                library_targets_answer(false, Some(bad), ask(true), fake_target),
+                json!([])
+            );
+        }
+        assert!(!asked.get());
+        // A non-string appName is refused at the decode; every failure (a panicking verdict, not ready) is [].
+        assert_refused(
+            native(list_steam_library_targets, vec![json!(123)]),
+            "listSteamLibraryTargets",
+            "0",
+            "invalid_type",
+        );
+        assert_eq!(
+            native(list_steam_library_targets, vec![json!("570")]),
+            Ok(json!([]))
+        );
+        let installed = scripted(Join::Launched);
+        let registry = OpRegistry::new(Shutdown::new());
+        let out = run_native_core(
+            "listSteamLibraryTargets",
+            Some(&installed),
+            &registry,
+            |_, _| library_targets_answer(false, Some("570"), |_| panic!("boom"), fake_target),
+        );
+        assert_eq!(or_closed(out, json!([])), json!([]));
+        // Over the scripted hosts with the opt-in OFF: no metadata entry on a Mac host is not bottle-eligible.
+        let mut fake = Fake::new(Join::Launched);
+        fake.settings = Some(json!({ "enableSteamNativeInstall": false }));
+        let installed = scripted_over(fake);
+        assert_eq!(
+            run_native_core(
+                "listSteamLibraryTargets",
+                Some(&installed),
+                &registry,
+                |ctx, i| { library_targets_reply(ctx, i, Some("570")) }
+            ),
+            Ok(json!([]))
+        );
+        assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// Moved from installFlows.test.ts (quick 261105-upw): `getSteamInstallAppTargets`.
+    #[test]
+    fn steamlaunch_dispatch_install_app_targets_answer_as_the_ts_handler_did() {
+        let closed = closed_install_app_targets();
+        let asked = std::cell::Cell::new(false);
+        let ask = |eligible: bool| {
+            let asked = &asked;
+            move |_: &str| {
+                asked.set(true);
+                eligible
+            }
+        };
+        // Feature ON, native OFF, a Mac-native title: the InstallApp route with the libraries.
+        assert_eq!(
+            install_app_targets_answer(true, false, Some("570"), ask(false), fake_target),
+            json!({ "installAppRoute": true, "libraries": fake_target() })
+        );
+        assert!(asked.replace(false));
+        // No registered libraries: the route with an empty list.
+        assert_eq!(
+            install_app_targets_answer(true, false, Some("570"), ask(false), || json!([])),
+            json!({ "installAppRoute": true, "libraries": [] })
+        );
+        assert!(asked.replace(false));
+        // Feature OFF, or native ON: closed, the verdict not asked.
+        assert_eq!(
+            install_app_targets_answer(false, false, Some("570"), ask(false), fake_target),
+            closed
+        );
+        assert_eq!(
+            install_app_targets_answer(true, true, Some("570"), ask(false), fake_target),
+            closed
+        );
+        assert!(!asked.get());
+        // A bottle-eligible title: closed.
+        assert_eq!(
+            install_app_targets_answer(true, false, Some("570"), ask(true), fake_target),
+            closed
+        );
+        assert!(asked.replace(false));
+        // No appName or a malformed one: closed without asking.
+        for bad in [None, Some(""), Some("12; rm -rf /"), Some("abc")] {
+            assert_eq!(
+                install_app_targets_answer(true, false, bad, ask(false), fake_target),
+                closed
+            );
+        }
+        assert!(!asked.get());
+        assert_refused(
+            native(get_steam_install_app_targets, vec![json!(123)]),
+            "getSteamInstallAppTargets",
+            "0",
+            "invalid_type",
+        );
+        // Not ready (and any other failure): closed.
+        assert_eq!(
+            native(get_steam_install_app_targets, vec![json!("570")]),
+            Ok(closed.clone())
+        );
+        // Over the scripted hosts: the experimental setting on a Mac host, native OFF, no metadata (Mac native).
+        let mut fake = Fake::new(Join::Launched);
+        fake.settings = Some(json!({
+            "enableSteamNativeInstall": false,
+            "steamExperimentalInstallApp": true
+        }));
+        let installed = scripted_over(fake);
+        let registry = OpRegistry::new(Shutdown::new());
+        let reply = run_native_core(
+            "getSteamInstallAppTargets",
+            Some(&installed),
+            &registry,
+            |ctx, i| install_app_targets_reply(ctx, i, Some("570")),
+        )
+        .expect("a reply");
+        assert_eq!(reply["installAppRoute"], true, "{reply}");
+        assert!(reply["libraries"].is_array(), "{reply}");
+        // The experimental setting unset: closed.
+        let installed = scripted(Join::Launched);
+        assert_eq!(
+            run_native_core(
+                "getSteamInstallAppTargets",
+                Some(&installed),
+                &registry,
+                |ctx, i| { install_app_targets_reply(ctx, i, Some("570")) }
+            ),
+            Ok(closed)
+        );
+    }
+
+    /// Moved from installFlows.test.ts (quick 261106-s3n): `getSteamDeleteRoute`'s decision, each fact read only
+    /// when the earlier ones let it through.
+    #[test]
+    fn steamlaunch_dispatch_delete_route_answers_as_the_ts_handler_did() {
+        let closed = closed_delete_route();
+        let delegated = json!({ "gamelibDelete": false, "delegated": true });
+        let gamelib = json!({ "gamelibDelete": true, "delegated": false });
+        // Setting ON + native root + no bridge bottle.
+        assert_eq!(
+            delete_route_answer(|| false, || Some("native"), || true, || panic!()),
+            gamelib
+        );
+        // Setting OFF + native, no pending adoption: delegated.
+        assert_eq!(
+            delete_route_answer(|| false, || Some("native"), || false, || false),
+            delegated
+        );
+        // A bridge bottle copy: closed whatever the setting, nothing else read.
+        assert_eq!(
+            delete_route_answer(|| true, || panic!(), || panic!(), || panic!()),
+            closed
+        );
+        // Setting OFF + native + a pending adoption: closed.
+        assert_eq!(
+            delete_route_answer(|| false, || Some("native"), || false, || true),
+            closed
+        );
+        // The bottle root or no known root: closed.
+        for root in [Some("bottle"), None] {
+            assert_eq!(
+                delete_route_answer(|| false, || root, || panic!(), || panic!()),
+                closed
+            );
+        }
+        // A bad appName, or none: closed before anything is read (no boot needed).
+        for args in [
+            vec![json!("abc")],
+            vec![],
+            vec![json!("5;70")],
+            vec![Value::Null],
+        ] {
+            assert_eq!(native(get_steam_delete_route, args), Ok(closed.clone()));
+        }
+        assert_refused(
+            native(get_steam_delete_route, vec![json!(570)]),
+            "getSteamDeleteRoute",
+            "0",
+            "invalid_type",
+        );
+        // Never rejects: not ready is the closed reply.
+        assert_eq!(
+            native(get_steam_delete_route, vec![json!("570")]),
+            Ok(closed)
+        );
+    }
+
+    /// `getSteamDeleteRoute` over the scripted hosts: the library entry's install path in the system Steam library
+    /// (no `libraryfolders.vdf` under the empty `defaultSteamPath`) resolves native, so the settings and the pending
+    /// record decide; a path outside every root, or none, is closed.
+    #[test]
+    fn steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let run = |fake: Fake| {
+            let installed = scripted_over(fake);
+            run_native_core(
+                "getSteamDeleteRoute",
+                Some(&installed),
+                &registry,
+                |ctx, i| delete_route_reply(ctx, i, "570"),
+            )
+            .expect("a reply")
+        };
+        let native_copy = |settings: Value| {
+            let mut fake = Fake::new(Join::Launched);
+            fake.install_path = Some("/usr/share/steam/steamapps/common/Dota".into());
+            fake.settings = Some(settings);
+            fake
+        };
+        assert_eq!(
+            run(native_copy(json!({ "enableSteamNativeDelete": true }))),
+            json!({ "gamelibDelete": true, "delegated": false })
+        );
+        // Unset follows enableSteamNativeInstall.
+        assert_eq!(
+            run(native_copy(json!({ "enableSteamNativeInstall": true }))),
+            json!({ "gamelibDelete": true, "delegated": false })
+        );
+        assert_eq!(
+            run(native_copy(json!({ "enableSteamNativeInstall": false }))),
+            json!({ "gamelibDelete": false, "delegated": true })
+        );
+        let mut pending = native_copy(json!({ "enableSteamNativeDelete": false }));
+        pending.pending = Some(json!({ "570": {
+            "steamPid": 4242,
+            "manifestPath": "/fake/steamapps/appmanifest_570.acf",
+            "baseline": { "content": "", "mtimeMs": 1 }
+        }}));
+        assert_eq!(run(pending), closed_delete_route());
+        let mut elsewhere = native_copy(json!({ "enableSteamNativeDelete": true }));
+        elsewhere.install_path = Some("/somewhere/else/Dota".into());
+        assert_eq!(run(elsewhere), closed_delete_route());
+        let mut no_path = Fake::new(Join::Launched);
+        no_path.settings = Some(json!({ "enableSteamNativeDelete": true }));
+        assert_eq!(run(no_path), closed_delete_route());
+        assert_eq!(registry.in_flight(), 0);
     }
 }

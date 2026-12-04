@@ -675,6 +675,22 @@ impl NativeRouter {
             "getSteamBridgeRoute",
             steamlaunch_dispatch::get_steam_bridge_route,
         );
+        // The install form's Steam targets (the native-install and experimental InstallApp settings, the Rust
+        // eligibility verdict and `steaminstall`'s registered libraries) and the delete route (the install root and the
+        // pending adoption record), the same slice. Each keeps the TS's closed reply for a non-numeric appName and for
+        // every failure.
+        invoke.insert(
+            "listSteamLibraryTargets",
+            steamlaunch_dispatch::list_steam_library_targets,
+        );
+        invoke.insert(
+            "getSteamInstallAppTargets",
+            steamlaunch_dispatch::get_steam_install_app_targets,
+        );
+        invoke.insert(
+            "getSteamDeleteRoute",
+            steamlaunch_dispatch::get_steam_delete_route,
+        );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -1295,6 +1311,9 @@ mod tests {
         "steamAdoptionOpenSteam",
         "isSteamBottleEligible",
         "getSteamBridgeRoute",
+        "listSteamLibraryTargets",
+        "getSteamInstallAppTargets",
+        "getSteamDeleteRoute",
     ];
 
     #[test]

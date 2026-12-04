@@ -62,18 +62,8 @@ const legendaryWithDlc = legendaryGameInfoFixture({
 
 const table: FixtureTable<typeof installAsyncArgs> = {
   checkGameUpdates: { valid: [[]], invalid: [['extra']] },
-  listSteamLibraryTargets: {
-    valid: [['220'], [undefined], []],
-    invalid: [[42], ['220', 'extra']]
-  },
-  getSteamDeleteRoute: {
-    valid: [['220'], [undefined]],
-    invalid: [[{}], ['220', 'extra']]
-  },
-  getSteamInstallAppTargets: {
-    valid: [['220'], [undefined]],
-    invalid: [[true], ['220', 'extra']]
-  },
+  // 90.2-22: listSteamLibraryTargets, getSteamDeleteRoute and getSteamInstallAppTargets went native (the
+  // `steamlaunch` slice); their vectors live in nativeChannels.json.
   // 90.1-20: getSteamUpdateInfo and getSteamOptInDlc went native (the `steaminstall` slice); their vectors live in
   // nativeChannels.json.
   install: {

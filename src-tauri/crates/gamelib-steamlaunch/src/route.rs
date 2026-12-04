@@ -167,13 +167,15 @@ fn setting(ctx: &LaunchCtx, key: &str) -> Option<Value> {
         .filter(|v| !v.is_null())
 }
 
-/// `isSteamNativeInstallEnabled`: `enableSteamNativeInstall ?? true`.
-fn native_install_enabled(ctx: &LaunchCtx) -> bool {
+/// `isSteamNativeInstallEnabled`: `enableSteamNativeInstall ?? true`. Public for the install form's Steam
+/// target reads (90.2-22).
+pub fn native_install_enabled(ctx: &LaunchCtx) -> bool {
     setting(ctx, "enableSteamNativeInstall").is_none_or(|v| truthy(&v))
 }
 
-/// `isSteamNativeDeleteEnabled`: `enableSteamNativeDelete ?? isSteamNativeInstallEnabled`.
-fn native_delete_enabled(ctx: &LaunchCtx) -> bool {
+/// `isSteamNativeDeleteEnabled`: `enableSteamNativeDelete ?? isSteamNativeInstallEnabled`. Public for the
+/// renderer's delete-route read (90.2-22).
+pub fn native_delete_enabled(ctx: &LaunchCtx) -> bool {
     setting(ctx, "enableSteamNativeDelete")
         .map_or_else(|| native_install_enabled(ctx), |v| truthy(&v))
 }
@@ -1487,6 +1489,21 @@ fn resolve_install_root(
             is_path_contained_in(&common, &resolved)
         })
         .then_some(InstallRoot::Native)
+}
+
+/// The root `app_id`'s recorded `install_path` resolves inside (`resolveInstallRoot` over the library entry's
+/// `install.install_path`, as `getSteamDeleteRoute` read it): `Some("bottle")`, `Some("native")`, or `None` for no
+/// path or one outside every known root. Reads no metadata and captures nothing.
+pub fn install_root_of(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<&'static str> {
+    let install_path = ctx.owner.entry(app_id).and_then(|e| {
+        e.pointer("/install/install_path")?
+            .as_str()
+            .map(str::to_string)
+    });
+    resolve_install_root(ctx, host, install_path.as_deref()).map(|root| match root {
+        InstallRoot::Bottle => "bottle",
+        InstallRoot::Native => "native",
+    })
 }
 
 /// `uninstall()`'s route: the platforms captured, then a bridge install bottle first, the unprovisioned

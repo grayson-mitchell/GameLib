@@ -41,36 +41,9 @@
  *   - `checkGameUpdates` -> the shared `checkGameUpdates` function
  *     (`backend/utils/checkGameUpdates.ts`) reused UNCHANGED, all runners
  *     (D-12, follows D-05b).
- *   - `listSteamLibraryTargets` -> `isSteamNativeInstallEnabled() ||
- *     bottle-eligible(appName) ? listSteamLibraryTargets(deps) : []` (quick
- *     261030-o77: the toggle only scopes mac-native titles; a bottle-routed
- *     title always uses GameLib's depot installer). This is the ACTUAL minimum read-gate the install
- *     button depends on (30-RESEARCH Q6) — NOT any of `DownloadDialog`'s six
- *     channels, which never mount for `runner === 'steam'`. 34.13-08
- *     retired the auto-open trigger model this paragraph originally
- *     described: Steam installs now default to a one-click quick install
- *     (`startSteamQuickInstall`, `frontend/state/InstallGameModal.ts`) and
- *     reach GameLib's install modal only when the user explicitly asks for
- *     install options (or when the quick path's own local check degrades
- *     into it, D-24) — and even then the modal renders a dedicated Steam
- *     sibling dialog that calls none of `DownloadDialog`'s six channels.
- *     The porting decision this paragraph justifies is UNCHANGED and gets
- *     stronger. `startSteamQuickInstall` awaits this channel inside a
- *     `try`/`catch` and falls back to a delegated install on rejection, so
- *     it is no longer a single point of silent failure the way the retired
- *     quick-install predecessor was — but it IS still the read that
- *     decides whether GameLib has a local install target at all, so
- *     leaving it unported would degrade every Tauri Steam install to the
- *     delegated path. The minimum-read-gate conclusion stands.
- *   - `getSteamInstallAppTargets` -> `{ installAppRoute, libraries }` (quick
- *     261105-upw): the install modal's own backend-authoritative
- *     discriminator for the opt-in InstallApp route (feature ON + native
- *     OFF + non-bottle title).
- *   - `getSteamDeleteRoute` -> `{ gamelibDelete, delegated }` (quick
- *     261106-s3n, 261112-90h): `gamelibDelete` is whether the "Delete Steam
- *     games directly in GameLib" setting applies to this native-root install;
- *     `delegated` is true only for steam://uninstall, where Steam's own
- *     dialog confirms (D-05). Anything not delegated needs GameLib's confirm.
+ *   - `listSteamLibraryTargets`, `getSteamInstallAppTargets` and
+ *     `getSteamDeleteRoute`: native Rust since Phase 90.2 (90.2-22), the
+ *     `steamlaunch` slice (`nativeChannels.json`); not registered here.
  *   - `moveInstall` -> ported byte-equivalently from `main.ts:1112-1158`
  *     (Phase 34.6 Plan 06, D-02). Plan 34.6-11 (REQ-34.6-05) originally
  *     hardened it by containing the renderer-supplied `path` against
@@ -148,24 +121,7 @@ import {
   type UninstallerDeps
 } from '../utils/uninstaller'
 import { checkGameUpdates } from '../utils/checkGameUpdates'
-import { steaminstallLibraryTargets } from '../storeManagers/steam/session/installShims'
-import { parseLibraryTargets } from '../storeManagers/steam/session/installReplies'
-import {
-  isSteamNativeDeleteEnabled,
-  isSteamNativeInstallEnabled
-} from '../storeManagers/steam/nativeInstallSetting'
-import { findBridgeInstallBottle } from '../storeManagers/steam/bridgeBottle'
-import {
-  pendingAdoptionStoreFrom,
-  readPendingAdoption
-} from '../storeManagers/steam/macSteamAdoption'
-import { resolveInstallRoot } from '../storeManagers/steam/library/installRoot'
-import { getSteamBottleEligibilityVerdict } from '../storeManagers/steam/installFormIpc'
-import { isSteamExperimentalInstallAppEnabled } from '../storeManagers/steam/experimentalInstallAppSetting'
-import {
-  managerDepsFromServices,
-  type ManagerDepsSource
-} from '../services/managerDeps'
+import type { ManagerDepsSource } from '../services/managerDeps'
 import { resolveGameTitle } from '../downloadmanager/utils'
 // Plan 34.6-06 (REQ-34.6-04): byte-equivalent port of moveInstall/importGame
 // (main.ts:1112-1245, D-02). sendGameStatusUpdate and writeConfig are the same `backend/utils.ts` exports main.ts itself
@@ -212,24 +168,6 @@ export type InstallFlowDeps = ManagerDepsSource & {
   ipc: Pick<IpcRegistry, 'handle'>
 }
 
-/** The deps a Steam library read takes: the boot's deps plus its Rust transport. */
-function withRustInvoke<T extends Pick<InstallFlowDeps, 'host'>>(deps: T) {
-  return { ...deps, requestRustInvoke: deps.host.requestRustInvoke }
-}
-
-/**
- * The registered Steam libraries an install can target, in Rust (`steaminstall_library_targets`, 90.1-25). A malformed
- * reply or a rejection is no targets, the frontend's one OFF signal.
- */
-function listSteamLibraryTargets<T extends Pick<InstallFlowDeps, 'host'>>(
-  deps: T
-) {
-  return steaminstallLibraryTargets(withRustInvoke(deps)).then(
-    parseLibraryTargets,
-    parseLibraryTargets
-  )
-}
-
 /** The renderer push plus the boot's event bus, for the status helpers. */
 function statusDeps(
   deps: Pick<InstallFlowDeps, 'host' | 'appRuntime'>
@@ -241,7 +179,7 @@ function statusDeps(
 }
 
 /**
- * Registers the nine install-slice invoke handlers. Called once from
+ * Registers the six install-slice invoke handlers. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
  * imports above; the caller decides when registration onto the handler
  * registry happens.
@@ -350,118 +288,9 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
     checkGameUpdates({ managers: deps.managers, config: deps.config })
   )
 
-  // quick 261030-o77: the enableSteamNativeInstall toggle only governs
-  // mac-native titles (depot installer vs steam://install). A bottle-routed
-  // title always uses GameLib's depot installer, so it gets library targets
-  // regardless of the toggle. The renderer passes the optional appName; the
-  // verdict is backend-authoritative. An empty list stays the frontend's one
-  // OFF signal (T-o77-01: shape-check the renderer value, fail to []).
-  deps.ipc.handle(
-    'listSteamLibraryTargets',
-    async (_event: unknown, ...args: unknown[]) => {
-      if (isSteamNativeInstallEnabled(deps.config))
-        return listSteamLibraryTargets(deps)
-      const appName = args[0]
-      if (typeof appName !== 'string' || !/^\d+$/.test(appName)) return []
-      try {
-        const verdict = await getSteamBottleEligibilityVerdict(
-          managerDepsFromServices(deps),
-          appName
-        )
-        return verdict.eligible ? listSteamLibraryTargets(deps) : []
-      } catch {
-        return []
-      }
-    }
-  )
-
-  // quick 261105-upw: the install modal's own discriminator for the InstallApp
-  // route. `listSteamLibraryTargets` stays [] there so its list length keeps
-  // meaning only "GameLib's depot installer installs this" (SteamDialog's
-  // sign-in gate and notice-copy signal). The settings read stays in
-  // `isSteamExperimentalInstallAppEnabled()` (RESEARCH Pitfall 4: no renderer
-  // settings read). Never rejects; every failure is the closed reply
-  // (T-upw-01: shape-check the renderer value before the verdict call).
-  const closedInstallAppReply = () => ({
-    installAppRoute: false,
-    libraries: [] as Awaited<ReturnType<typeof listSteamLibraryTargets>>
-  })
-  deps.ipc.handle(
-    'getSteamInstallAppTargets',
-    async (_event: unknown, ...args: unknown[]) => {
-      if (
-        !isSteamExperimentalInstallAppEnabled(deps.config) ||
-        isSteamNativeInstallEnabled(deps.config)
-      ) {
-        return closedInstallAppReply()
-      }
-      const appName = args[0]
-      if (typeof appName !== 'string' || !/^\d+$/.test(appName)) {
-        return closedInstallAppReply()
-      }
-      try {
-        const verdict = await getSteamBottleEligibilityVerdict(
-          managerDepsFromServices(deps),
-          appName
-        )
-        if (verdict.eligible) return closedInstallAppReply()
-        return {
-          installAppRoute: true,
-          libraries: await listSteamLibraryTargets(deps)
-        }
-      } catch {
-        return closedInstallAppReply()
-      }
-    }
-  )
-
-  // quick 261106-s3n + 261112-90h: how will this Steam uninstall run?
-  // `delegated: true` means ONLY the native steam://uninstall route, where
-  // Steam's own dialog confirms (D-05); the renderer skips its modal for that
-  // alone. Every other route (bridge, bottle, setting-ON native, Mac native
-  // with a pending adoption) is deleted by GameLib itself, so `delegated` is
-  // false and the renderer must confirm. Mirrors gameUninstall.ts routing.
-  // The pending-adoption check is deliberately conservative: the
-  // backend's real decision needs a live Steam-pid probe that a read-only
-  // route query must not run. A record that later needs no direct delete costs
-  // one extra confirm; no confirm at all is not acceptable. Reads the raw
-  // library Map entry (no metadata side effect); never rejects, and every
-  // closed reply carries delegated: false so the renderer shows the modal.
-  deps.ipc.handle(
-    'getSteamDeleteRoute',
-    async (_event: unknown, ...args: unknown[]) => {
-      const appName = args[0]
-      if (typeof appName !== 'string' || !/^\d+$/.test(appName)) {
-        return { gamelibDelete: false, delegated: false }
-      }
-      try {
-        if (findBridgeInstallBottle(deps.paths, appName) !== null) {
-          return { gamelibDelete: false, delegated: false }
-        }
-        const root = await resolveInstallRoot(
-          withRustInvoke(deps),
-          deps.steamSession.libraryState.library.get(appName)?.install
-            ?.install_path
-        )
-        if (root !== 'native') return { gamelibDelete: false, delegated: false }
-        if (isSteamNativeDeleteEnabled(deps.config)) {
-          return { gamelibDelete: true, delegated: false }
-        }
-        // Every OS since Phase 81 D-14: a pending record means GameLib removes it directly.
-        if (
-          readPendingAdoption(
-            appName,
-            pendingAdoptionStoreFrom(managerDepsFromServices(deps))
-          )
-        ) {
-          return { gamelibDelete: false, delegated: false }
-        }
-        return { gamelibDelete: false, delegated: true }
-      } catch {
-        return { gamelibDelete: false, delegated: false }
-      }
-    }
-  )
+  // 90.2-22: listSteamLibraryTargets, getSteamInstallAppTargets and getSteamDeleteRoute are native invokes of the
+  // Rust `steamlaunch` slice (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same replies and the same
+  // closed reply on every failure. The sidecar registers none of them, so each channel has one owner (no fallback).
 
   // T-34.5-C6-49-03 (Tampering, mitigate — RE-DISPOSITIONED, gap plan 34.6-18,
   // REQ-34.6-05, 34.6-VERIFICATION.md CR-01): `path` is renderer-supplied and

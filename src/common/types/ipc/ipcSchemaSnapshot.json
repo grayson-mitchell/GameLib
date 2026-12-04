@@ -1775,48 +1775,34 @@
     {
       "channel": "getSteamDeleteRoute",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ gamelibDelete: boolean, delegated: boolean }"
     },
     {
       "channel": "getSteamInstallAppTargets",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and asks no verdict; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ installAppRoute: boolean, libraries: SteamLibraryTarget[] }"
     },
     {
       "channel": "getSteamInstallSize",
@@ -4686,25 +4672,18 @@
     {
       "channel": "listSteamLibraryTargets",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers [] (unless native install is on) and asks no verdict; every failure is []"
+        }
+      ],
+      "returns": "SteamLibraryTarget[]"
     },
     {
       "channel": "lock",

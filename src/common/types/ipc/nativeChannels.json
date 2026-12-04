@@ -2438,6 +2438,75 @@
       "returns": "SteamBridgeRouteVerdict",
       "valid": [["570"], ["570", true], ["570", false], ["570", null]],
       "invalid": [[], ["abc"], [570], ["570", "yes"], ["570", null, null]]
+    },
+    "listSteamLibraryTargets": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers [] (unless native install is on) and asks no verdict; every failure is []"
+        }
+      ],
+      "returns": "SteamLibraryTarget[]",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamInstallAppTargets": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and asks no verdict; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ installAppRoute: boolean, libraries: SteamLibraryTarget[] }",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamDeleteRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string | null",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
+        }
+      ],
+      "returns": "{ gamelibDelete: boolean, delegated: boolean }",
+      "valid": [[], [null], ["570"], ["abc"], [""]],
+      "invalid": [
+        [42],
+        [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
     }
   }
 }

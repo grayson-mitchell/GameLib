@@ -5,7 +5,6 @@ import type { StatusPromise } from '../../types'
 import { gameInfoSchema, installPlatform } from './gameInfoSchema'
 import {
   nonEmptyString,
-  optionalArg,
   plainNameArg,
   runnerArg,
   wineInstallationArg,
@@ -33,17 +32,10 @@ const installFields = {
   size: z.string().max(256).optional()
 }
 
-interface SteamLibraryTarget {
-  path: string
-  steamappsDir: string
-  isPrimary: boolean
-}
-
 export const installAsyncArgs = {
   checkGameUpdates: z.tuple([]),
-  listSteamLibraryTargets: z.tuple([optionalArg(z.string().max(64))]),
-  getSteamDeleteRoute: z.tuple([optionalArg(z.string().max(64))]),
-  getSteamInstallAppTargets: z.tuple([optionalArg(z.string().max(64))]),
+  // listSteamLibraryTargets, getSteamDeleteRoute and getSteamInstallAppTargets are native invokes of the Rust
+  // `steamlaunch` slice since 90.2-22 (native.ts, `nativeChannels.json`).
   install: z.tuple([z.strictObject(installFields)]),
   uninstall: z.tuple([plainNameArg(), runnerArg(), z.boolean(), z.boolean()]),
   // `path` is a bounded string, deliberately NOT absolutePathArg(): the handler's
@@ -79,23 +71,6 @@ export const installAsyncArgs = {
 
 interface InstallAsyncReturns {
   checkGameUpdates: Promise<string[]>
-  // Phase 21 (21-09), D-09: registered Steam libraries for the multi-library
-  // install-location override picker (D-08 — registered folders only, never
-  // an arbitrary filesystem browse). Gated server-side on the D-13 opt-in —
-  // returns [] when native install is OFF, EXCEPT for a bottle-routed title:
-  // pass its `appName` and the backend answers with targets regardless of the
-  // toggle (quick 261030-o77: the toggle only scopes mac-native titles).
-  listSteamLibraryTargets: Promise<SteamLibraryTarget[]>
-  // quick 261105-upw: backend-authoritative InstallApp-route discriminator for
-  // the install modal. installAppRoute is true only for feature ON + native
-  // OFF + non-bottle title on macOS; libraries are then the registered targets.
-  // quick 261106-s3n: true only when "Delete Steam games directly in GameLib"
-  // is ON and this appId is a native-root install (backend-authoritative).
-  getSteamDeleteRoute: Promise<{ gamelibDelete: boolean; delegated: boolean }>
-  getSteamInstallAppTargets: Promise<{
-    installAppRoute: boolean
-    libraries: SteamLibraryTarget[]
-  }>
   install: Promise<void>
   uninstall: Promise<void>
   moveInstall: Promise<void>

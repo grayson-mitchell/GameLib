@@ -34,6 +34,13 @@ import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
 import type { SystemInformation } from '../systemInfo'
 
+/** A registered Steam library an install can target (moved from install.ts with its channels, 90.2-22). */
+interface SteamLibraryTarget {
+  path: string
+  steamappsDir: string
+  isPrimary: boolean
+}
+
 /**
  * The renderer's log text: a string, an array of strings, or an Error-like object. A real `Error`
  * JSON-serialises to `{}` (its fields are non-enumerable), which the object arm accepts. The Rust
@@ -356,6 +363,23 @@ export interface NativeAsync {
     appId: string,
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
+  // The install form's Steam targets and the delete route, the same slice (replies byte-equal to the TypeScript's).
+  // `appName` is absent, `null` or at most 64 UTF-16 units; one that is not all digits answers the closed reply
+  // (`[]`, `{ installAppRoute: false, libraries: [] }`, `{ gamelibDelete: false, delegated: false }`), and so does
+  // every failure. `listSteamLibraryTargets` answers the registered libraries to any caller while native install is
+  // on, and otherwise only for a bottle-eligible title (quick 261030-o77); `getSteamInstallAppTargets` is the
+  // InstallApp route (feature on, native off, a non-bottle title on macOS); `delegated` is true only for Steam's own
+  // `steam://uninstall` dialog (D-05).
+  listSteamLibraryTargets: (
+    appName?: string | null
+  ) => Promise<SteamLibraryTarget[]>
+  getSteamInstallAppTargets: (appName?: string | null) => Promise<{
+    installAppRoute: boolean
+    libraries: SteamLibraryTarget[]
+  }>
+  getSteamDeleteRoute: (
+    appName?: string | null
+  ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
 }
 
 export interface NativeSync {
