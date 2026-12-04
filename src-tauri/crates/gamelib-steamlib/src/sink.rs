@@ -106,7 +106,11 @@ impl Owner {
                 self.bridge_uninstalled(&app_id, class);
             }
             StateEvent::ForcedWindowsViaBottleCleared { .. } => {
-                self.clear_forced_windows(&app_id);
+                // The flag is not in the entry, so the entry is pushed as held; a deferring tick sends this event
+                // with no `uninstalled` one to push after it (quick 261204-nnf).
+                if self.clear_forced_windows(&app_id) {
+                    self.push_held(&app_id);
+                }
             }
             StateEvent::MacArchVerdict { verdict, .. } => match MacArch::parse(&verdict) {
                 Some(verdict) => {

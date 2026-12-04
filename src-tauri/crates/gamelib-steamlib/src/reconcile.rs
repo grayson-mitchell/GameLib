@@ -886,22 +886,37 @@ impl Owner {
     }
 
     /// `clearForcedWindowsViaBottle`: the flag goes to `false` when it is exactly `true`; an absent entry
-    /// or any other value is left alone.
-    pub(crate) fn clear_forced_windows(&self, app_id: &str) {
+    /// or any other value is left alone. Answers whether it wrote. The flag is not in the library entry, so
+    /// nothing here pushes: a caller that wrote pushes the entry as held with `push_held` (quick 261204-nnf).
+    pub(crate) fn clear_forced_windows(&self, app_id: &str) -> bool {
         let set = self
             .metadata_entry(app_id)
             .is_some_and(|m| m.get("forcedWindowsViaBottle") == Some(&Json::Bool(true)));
         if !set {
-            return;
+            return false;
         }
         match self.set_metadata_subkey(app_id, "forcedWindowsViaBottle", Json::Bool(false)) {
-            Ok(_) => self.inner.host.log(&format!(
-                "app {app_id}: cleared the forced Windows-via-bottle verdict (manifest confirmed absent)"
-            )),
-            Err(e) => self.inner.host.log(&format!(
-                "app {app_id}: could not clear the forced Windows-via-bottle verdict ({:?})",
-                e.kind()
-            )),
+            Ok(wrote) => {
+                self.inner.host.log(&format!(
+                    "app {app_id}: cleared the forced Windows-via-bottle verdict (manifest confirmed absent)"
+                ));
+                wrote
+            }
+            Err(e) => {
+                self.inner.host.log(&format!(
+                    "app {app_id}: could not clear the forced Windows-via-bottle verdict ({:?})",
+                    e.kind()
+                ));
+                false
+            }
+        }
+    }
+
+    /// Re-pushes the entry as held when the owner holds one, and does nothing otherwise. Nothing in the entry
+    /// changed, so `rev`, the mirror and `steam_library` are untouched (quick 261204-nnf).
+    pub(crate) fn push_held(&self, app_id: &str) {
+        if let Some(entry) = self.get(app_id) {
+            self.emit("pushGameToLibrary", vec![entry.to_value()]);
         }
     }
 
