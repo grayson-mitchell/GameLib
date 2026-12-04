@@ -31,6 +31,7 @@ import {
 } from './windowsElevation'
 import { endEngineLaunch } from 'backend/enginewine/launch'
 import { notify } from 'backend/dialog/dialog'
+import { whileAwaitingUser } from 'backend/downloadmanager/installStallWatchdog'
 import {
   launchSettingsFor,
   runLaunchEngineStep
@@ -341,6 +342,7 @@ function sendPermissionNotice(
  * before an early return or a throw still run, as they did when each step ran at once. A
  * notification naming the game goes out just before the flush (quick 261204-bjw), and its banner
  * gets a few seconds on screen before the first prompt, once, not again on Try again (261205-arm).
+ * The flush pauses the install stall watchdog, since it waits on the user (261205-cdu).
  * Resolves how many elevated launches failed; 0 when nothing was elevated or every launch exited 0.
  */
 async function runGogSetup(
@@ -364,22 +366,19 @@ async function runGogSetup(
   } finally {
     if (elevated.length > 0) {
       // The per-redist labels were sent while collecting; show one label for the single prompt.
-      // Then say the prompt is for this game, and give the banner a few seconds on screen before
-      // the first prompt: once, not again on Try again, which runs inside the runner (261205-arm).
+      // Then flush, with the install stall watchdog paused while it waits on the user (261205-cdu).
       sendGameStatusUpdate(deps, {
         appName,
         runner: 'gog',
         status: 'redist',
         context: 'GOG'
       })
-      if (announceSetupElevation(deps, gameInfo.title)) {
-        await waitForPermissionNotice(deps)
-      }
-      failed = (
-        await runElevatedStepsWithRetry(deps, elevated, () =>
-          askSetupElevationRetry(deps, gameInfo.title)
-        )
-      ).failed
+      failed = await flushElevatedSetupSteps(
+        deps,
+        appName,
+        gameInfo.title,
+        elevated
+      )
     }
   }
   if (failed > 0) {
@@ -393,6 +392,36 @@ async function runGogSetup(
     )
   }
   return { failedElevatedSteps: failed }
+}
+
+/**
+ * Flushes setup's queued elevated steps (quick 261205-cdu). The whole span waits on the user: the
+ * permission notice and its lead, every UAC prompt with the elevated launch it starts (one
+ * `Start-Process -Wait` spawn, so the two cannot be told apart), and every `Setup didn't finish`
+ * question. It runs inside the stall-watchdog-wrapped `install()`, so it pauses the watchdog for
+ * its span: a question left open past the no-progress window no longer fails the install. The
+ * notice goes out once, not again on Try again, which runs inside the runner (261205-arm).
+ * Resolves how many elevated launches failed.
+ */
+export async function flushElevatedSetupSteps(
+  deps: Pick<
+    SetupDeps,
+    'appRuntime' | 'notifications' | 'clock' | 'spawnAsync' | 'dialogs'
+  >,
+  appName: string,
+  title: string,
+  elevated: readonly ElevatedStep[]
+): Promise<number> {
+  return whileAwaitingUser(deps, appName, async () => {
+    if (announceSetupElevation(deps, title)) {
+      await waitForPermissionNotice(deps)
+    }
+    return (
+      await runElevatedStepsWithRetry(deps, elevated, () =>
+        askSetupElevationRetry(deps, title)
+      )
+    ).failed
+  })
 }
 
 async function collectGogSetupSteps(

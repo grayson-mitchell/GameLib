@@ -40,6 +40,19 @@ import type { GameStatus } from 'common/types'
  * `callAbortController` would emit a false-alarm
  * `[ERROR][Backend] Aborting not possible` log on every sideload/CLI-gap
  * trip.
+ *
+ * 261205-cdu: the window is SUSPENDED while the install waits on a person.
+ * GOG and Nile setup run inside the guarded `install()` and, on Windows, wait
+ * on UAC prompts and a `Setup didn't finish` question. No abort controller is
+ * registered there, so a trip during that wait could only misreport: it told
+ * the user the install failed while GameLib was still asking them about it,
+ * and the install kept running. The suspension is NOT a keepalive: no
+ * `percent` or `bytes` advance is fabricated, and no timer exists at all
+ * while suspended, so nothing can trip. When the last wait ends, the full
+ * window re-arms. Only {@link whileAwaitingUser} emits the
+ * `installAwaitingUser-${appName}` event, and the watchdog must already be
+ * listening when the wait starts, which in the queue it always is, because
+ * `install()` reaches setup only after its download.
  */
 export const INSTALL_NO_PROGRESS_TIMEOUT_MS = 8 * 60 * 1000
 
@@ -64,7 +77,8 @@ export function isStallError(err: unknown): err is StallError {
  * advance (a higher `percent`, or a changed `bytes` string) re-arms the full
  * window. Transparent pass-through otherwise — resolves/rejects exactly as
  * `promise` would if it settles first. Always removes its listener and
- * clears its timer, on BOTH the resolve and the reject path.
+ * clears its timer, on BOTH the resolve and the reject path. A wait reported
+ * by {@link whileAwaitingUser} suspends the window for its span (261205-cdu).
  */
 export async function withStallTimeout<T>(
   deps: {
@@ -76,11 +90,15 @@ export async function withStallTimeout<T>(
   label: string
 ): Promise<T> {
   const eventName = `progressUpdate-${appName}` as const
+  const waitEventName = `installAwaitingUser-${appName}` as const
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastPercent = -1
   let lastBytes: string | undefined
   let armedAt = Date.now()
+  // 261205-cdu: how many waits on the user are open, and when the first began.
+  let awaitingDepth = 0
+  let pausedAt = 0
   let rejectStall: (err: StallError) => void = () => {}
 
   const trip = () => {
@@ -146,12 +164,40 @@ export async function withStallTimeout<T>(
     if (!advanced) return
     if (p.percent !== undefined) lastPercent = p.percent
     if (p.bytes !== undefined) lastBytes = p.bytes
+    // 261205-cdu: an advance during a wait on the user arms nothing; the wait's end re-arms.
+    if (awaitingDepth > 0) return
+    rearm()
+  }
+
+  // 261205-cdu: overlapping waits are counted, and an unmatched end is ignored.
+  const waitListener = (awaiting: boolean) => {
+    if (awaiting) {
+      awaitingDepth++
+      if (awaitingDepth !== 1) return
+      clearTimeout(timer)
+      timer = undefined
+      pausedAt = Date.now()
+      logInfo(
+        `Stall watchdog paused for ${appName}: the install is waiting on the user`,
+        LogPrefix.DownloadManager
+      )
+      return
+    }
+    if (awaitingDepth === 0) return
+    awaitingDepth--
+    if (awaitingDepth !== 0) return
+    const seconds = Math.round((Date.now() - pausedAt) / 1000)
+    logInfo(
+      `Stall watchdog re-armed for ${appName} after ${seconds}s waiting on the user`,
+      LogPrefix.DownloadManager
+    )
     rearm()
   }
 
   const stallPromise = new Promise<never>((_resolve, reject) => {
     rejectStall = reject
     deps.appRuntime.events.on(eventName, listener)
+    deps.appRuntime.events.on(waitEventName, waitListener)
     // Arm the initial timer at call time — a runner that never reports
     // progress (sideload) behaves exactly as the old fixed ceiling.
     rearm()
@@ -162,5 +208,26 @@ export async function withStallTimeout<T>(
   } finally {
     clearTimeout(timer)
     deps.appRuntime.events.off(eventName, listener)
+    deps.appRuntime.events.off(waitEventName, waitListener)
+  }
+}
+
+/**
+ * Runs `wait`, a span in which an install waits on the user (a UAC prompt, a setup question), with
+ * the install's stall watchdog paused (quick 261205-cdu). Emits `installAwaitingUser-${appName}`
+ * true before and false after, in a finally, so a rejecting wait still ends the pause. Creates no
+ * timer and no handle. It is not progress: the watchdog re-arms its full window when the wait ends.
+ */
+export async function whileAwaitingUser<T>(
+  deps: AppRuntimeSlice<'events'>,
+  appName: string,
+  wait: () => Promise<T>
+): Promise<T> {
+  const eventName = `installAwaitingUser-${appName}` as const
+  deps.appRuntime.events.emit(eventName, true)
+  try {
+    return await wait()
+  } finally {
+    deps.appRuntime.events.emit(eventName, false)
   }
 }
