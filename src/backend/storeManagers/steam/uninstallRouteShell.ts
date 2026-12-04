@@ -18,7 +18,8 @@
  *
  * The removal inputs Rust cannot read itself (D-17) travel in the args: the poll roots, whether the bridge copy
  * decides `is_installed`, every other store's installs with their titles (`null` when one could not be read, which
- * Rust refuses as unknown) and the protected roots.
+ * Rust refuses as unknown) and the protected roots. They are gathered by `router/uninstallFacts.ts`
+ * `gatherRemovalFacts` (95, H8; moved out of here by 90.2-19).
  *
  * Exit contract: no timers, no handles, no work at import, no module-level mutable state.
  */
@@ -26,16 +27,8 @@ import { join, resolve } from 'node:path'
 import { ExecResult } from 'common/types'
 import { RemoveArgs } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import {
-  collectKnownInstalls,
-  titleForKnownKey
-} from 'backend/safety/knownInstalls'
-import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import { readAcfState } from './library/acfState'
-import {
-  isBridgeAuthoritativeForInstallState,
-  resolveInstallRoot
-} from './library/installRoot'
+import { resolveInstallRoot } from './library/installRoot'
 import {
   clearPendingAdoption,
   decidePlayAdoption,
@@ -50,13 +43,13 @@ import { hostPlatform } from './playAdoption'
 import { findBridgeInstallBottle } from './bridgeBottle'
 import { isSteamNativeDeleteEnabled } from './nativeInstallSetting'
 import { buildSteamProtocolUrl } from './gameProtocolUrl'
-import { pollRootsFor } from './pollRust/rustSteamPoll'
 import { steaminstallUninstallNative } from './session/installShims'
 import { parseExecReply } from './session/installReplies'
 import type SteamGame from './games'
 import { ensurePlatformsCaptured, isBottleEligible } from './gameEligibility'
 import { uninstallBridgeGame } from './uninstallBridge'
 import { uninstallBottleGameDirectly } from './uninstallBottle'
+import { gatherRemovalFacts } from './router/uninstallFacts'
 
 export async function uninstall(
   steamGame: SteamGame,
@@ -256,26 +249,6 @@ async function uninstallUnadoptedNativeDirectly(
 type NativeUninstallMode = 'gamelib' | 'direct' | 'delegate'
 
 /**
- * The removal inputs only the TS holds (90.1-13): the native poll roots, whether the bridge copy decides
- * `is_installed`, every other store's installs with their titles (`null` when a manager could not be read) and the
- * protected roots from settings and app paths.
- */
-function nativeRemovalInputs(steamGame: SteamGame) {
-  const { deps, appId } = steamGame
-  const known = collectKnownInstalls(deps, { runner: 'steam', appName: appId })
-  return {
-    roots: pollRootsFor(deps, appId, 'native'),
-    bridgeAuthoritative: isBridgeAuthoritativeForInstallState(deps, appId),
-    knownInstalls:
-      known?.map((install) => ({
-        ...install,
-        title: titleForKnownKey(deps, install.key) ?? null
-      })) ?? null,
-    protectedRoots: protectedRootsFor(deps)
-  }
-}
-
-/**
  * The native terminal in `mode`, in Rust. The reply is narrowed by `parseExecReply`, a rejection included (an unknown
  * outcome is `failed`, so the uninstall callback keeps the settings). `clearPendingAdoption` is the shell's half of
  * what `clearAndUnwatchPendingAdoption` did: Rust already stopped the watch, so the record is deleted and the page
@@ -289,7 +262,7 @@ async function uninstallNative(
   const reply = await steaminstallUninstallNative(deps, {
     appId,
     mode,
-    ...nativeRemovalInputs(steamGame)
+    ...gatherRemovalFacts(deps, appId)
   }).then(parseExecReply, parseExecReply)
   const { clearPendingAdoption: clearRecord, ...result } = reply
   if (clearRecord === true) {

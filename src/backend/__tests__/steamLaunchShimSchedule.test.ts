@@ -260,6 +260,18 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the bridge-launched game's per-game bottle stop, helper and bottle process monitor, then a pending bottle or bridge launch monitor",
     usedBy: [`${STEAM_DIR}/games.ts`],
     deletedBy: 96
+  },
+  // H8 (90.2-19): the native uninstall's TS-only facts (poll roots, the bridge-authoritative read, other stores' installs
+  // with titles, protected roots), gathered by one call. The uninstall shell calls it until the router's uninstall
+  // member replaces the shell (90.2-24/25 repoint usedBy); its last input, the bridge-authoritative read, is 95's.
+  {
+    shape: 'relocated',
+    name: 'gatherRemovalFacts',
+    file: `${STEAM_DIR}/router/uninstallFacts.ts`,
+    from: `${STEAM_DIR}/uninstallRouteShell.ts`,
+    why: 'the removal facts only the TS holds, which steaminstallUninstallNative takes beside the appId and mode: the native poll roots, isBridgeAuthoritativeForInstallState, collectKnownInstalls with titles and protectedRootsFor',
+    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
+    deletedBy: 95
   }
 ]
 
