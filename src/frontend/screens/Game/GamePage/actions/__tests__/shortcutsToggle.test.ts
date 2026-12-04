@@ -186,6 +186,20 @@ describe('toggleShortcuts (261012-ca6)', () => {
       expect(setFailed).toHaveBeenLastCalledWith(true)
     })
 
+    // Quick 261204-oyh: after quick 261128-t0m refuses an existing macOS bundle
+    // GameLib did not write, Rust no longer counts that foreign bundle as a
+    // shortcut, so the add answers false and the inline failure agrees with
+    // Rust's ADD_FAILED notice.
+    it('add refused over a foreign macOS bundle (261128-t0m): answered false, so the switch is off and the inline failure shows', async () => {
+      addShortcut.mockResolvedValue(false)
+
+      await runWithFailed(false)
+
+      expect(setHasShortcuts).toHaveBeenCalledTimes(1)
+      expect(setHasShortcuts).toHaveBeenCalledWith(false)
+      expect(setFailed).toHaveBeenLastCalledWith(true)
+    })
+
     it('remove answered false: not a failure', async () => {
       removeShortcut.mockResolvedValue(false)
 
