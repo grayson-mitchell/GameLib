@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-11-PLAN.md
-last_updated: "2026-12-04T12:41:45.137Z"
+stopped_at: Completed 90.2-12-PLAN.md
+last_updated: "2026-12-04T13:07:11.939Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 7af5b8eb40a1361ed5c0abc903588ca82be391ff
+state_head: a544899a64d08214a5502e0a344e9e848466afce
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 11 of 29
+Plan: 12 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -676,6 +676,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P08 | 6 min | 2 tasks | 4 files |
 | Phase 90.2 P09 | 11min | 2 tasks | 3 files |
 | Phase 90.2 P11 | 20min | 3 tasks | 5 files |
+| Phase 90.2 P12 | 16min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -1615,6 +1616,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-09: the capture wait polls Clock every 100 ms against a 15 s Clock deadline (keeps the recorded 14999/15000/15001 boundary); a fetch and the capture poll each hold a steamlaunch-enrich registrant and race the token
 - [Phase 90.2]: 90.2-11: Stop's host facts (Steam libraries, /proc exe, realpath, SystemRoot, tracked-run kill, watch registry) are narrow traits in a per-boot StopHost beside LaunchCtx; stop_native runs in two phases split at the bridge half (before-bridge, after-bridge)
 - [Phase 90.2]: 90.2-11: ProcStampedKill::signal is gamelib_proc::signal_stamped_pid; Term is unix-only, the Windows polite close is the caller's taskkill /PID before TerminateProcess
+- [Phase 90.2]: 90.2-12: the direct-launch run is a DirectGames narrow trait (ProcSpawn::spawn_game cannot register a tracked run or report killedByUs); FunnelDirectGames spawns SpawnClass::Game through the funnel, registers it under steam-direct/appId and waits with no registrant
+- [Phase 90.2]: 90.2-12: a bridge install answers DirectLaunchVerdict::Bridge(BridgeHandoff) after the host/route/install checks and before any cache read (ruling 6); 90.2-20 builds one DirectHost per boot (SteamcmLaunchPics, KnownFixDrmReader, SettingsSteamBottle, FunnelDirectGames, NoticeSeq)
 
 ### Pending Todos
 
@@ -1976,8 +1979,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T12:41:36.426Z
-Stopped at: Completed 90.2-11-PLAN.md
+Last session: 2026-12-04T13:07:03.028Z
+Stopped at: Completed 90.2-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
