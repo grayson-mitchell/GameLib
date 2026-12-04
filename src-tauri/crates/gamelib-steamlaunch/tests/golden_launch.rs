@@ -71,7 +71,11 @@ const FLIGHT_CHANNELS: [&str; 3] = [
 /// The joiner's notice, compared as a list on a multi-press step.
 const NOTICE_CHANNEL: &str = "notification_show";
 /// The ops whose presses run on threads over a real flight table.
-const THREADED_OPS: [&str; 2] = ["play-concurrent", "play-during-restart"];
+const THREADED_OPS: [&str; 3] = [
+    "play-concurrent",
+    "play-during-restart",
+    "play-concurrent-with-once",
+];
 /// How long a press may take to begin, or a lead to see its joiners, before the replay gives up.
 const SETTLE_LIMIT: Duration = Duration::from_secs(10);
 
@@ -504,6 +508,14 @@ impl Replay {
         }
     }
 
+    /// One press of the refused-restart notice's "Launch without Steam".
+    fn press_once(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Value {
+        match play::launch_without_steam_once(ctx, host, app_id) {
+            Ok(answer) => answer.to_json(),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
     /// What the TS bridge branch does with a `{ route, flightId }` answer on a bridge route: the bridge
     /// update gate, `launchBridgeGame` unless it aborted, the recent game after a launch, and the flight
     /// ended by the id the Rust handed on. Answers whether it launched.
@@ -557,6 +569,9 @@ impl Replay {
             "play" => {
                 json!({ "answer": self.press(ctx, &host, &terminals, app_id, problems) })
             }
+            "play-once-without-steam" => {
+                json!({ "answer": Replay::press_once(ctx, &host, app_id) })
+            }
             "play-sequential" => {
                 let presses = input["presses"].as_u64().unwrap_or(1);
                 let answers: Vec<Value> = (0..presses)
@@ -575,7 +590,13 @@ impl Replay {
     /// A multi-press step over a real flight table: every press on its own thread, begun in press order.
     fn run_threaded(&self, step: &GoldenStep, app_id: &str, problems: &mut Vec<String>) -> Value {
         let input = &step.input;
-        let presses = input["presses"].as_u64().unwrap_or(1) as usize;
+        // `play-concurrent-with-once`: a Play press, then the one-shot in the same turn.
+        let once_presses: Vec<bool> = if step.op == "play-concurrent-with-once" {
+            vec![false, true]
+        } else {
+            vec![false; input["presses"].as_u64().unwrap_or(1) as usize]
+        };
+        let presses = once_presses.len();
         let recorded = FlightLog::recorded(&step.rust);
         let flights = RecordingFlights::new();
         let notices = Arc::new(Notices::default());
@@ -606,14 +627,17 @@ impl Replay {
         let mut before_restart_settled = 0;
         let answers: Vec<Value> = std::thread::scope(|scope| {
             let mut handles = Vec::new();
-            for press in 0..presses {
+            for (press, once) in once_presses.iter().copied().enumerate() {
                 let (ctx, host) = (&ctx, &host);
-                handles.push(
-                    scope.spawn(move || match play::play(ctx, host, app_id, None) {
+                handles.push(scope.spawn(move || {
+                    if once {
+                        return Replay::press_once(ctx, host, app_id);
+                    }
+                    match play::play(ctx, host, app_id, None) {
                         Ok(answer) => answer.to_json(),
                         Err(error) => json!({ "error": error }),
-                    }),
-                );
+                    }
+                }));
                 if !flights.wait_for(|log| log.begins.len() > first_begins + press) {
                     problems.push(format!("press {press} never began"));
                 }
@@ -703,9 +727,6 @@ fn replay(case: &GoldenCase) -> Vec<String> {
     }
     problems
 }
-
-/// Ops a later task replays (90.2-17 Task 3: the one-shot without Steam).
-const NOT_YET: [&str; 2] = ["play-once-without-steam", "play-concurrent-with-once"];
 
 fn one(case_id: &str) {
     let (cases, _) = load_family_in(&golden_root(), "launch");
@@ -824,6 +845,28 @@ fn a_fallback_with_a_flight_that_is_not_adopted_runs_nothing() {
     }
 }
 
+/// The one-shot "Launch without Steam" re-derives the verdict: a qualifying game launches once and is
+/// a recent game, one that does not qualify launches nothing.
+#[test]
+fn once_without_steam_launches_only_when_the_verdict_applies() {
+    one("launch--once-without-steam-applies");
+    one("launch--once-without-steam-not-qualified");
+}
+
+/// The one-shot shares the Steam flight with Play: pressed while a Play leads, it joins and is told once.
+#[test]
+fn once_without_steam_joins_a_play_in_flight() {
+    one("launch--once-without-steam-joins-play");
+}
+
+/// The per-game setting's direct launch takes the same flight and writes the recent game only after a
+/// launch that started.
+#[test]
+fn without_steam_setting_launches_direct() {
+    one("launch--without-steam-setting-direct");
+    one("launch--without-steam-setting-direct-fails");
+}
+
 /// Every recorded case, every op.
 #[test]
 fn every_launch_case_does_what_the_typescript_did() {
@@ -831,13 +874,8 @@ fn every_launch_case_does_what_the_typescript_did() {
     let only = std::env::var("GOLDEN_CASE").ok();
     let mut problems = Vec::new();
     let mut compared = 0;
-    let mut deferred = 0;
     for case in &cases {
         if only.as_deref().is_some_and(|c| c != case.case) {
-            continue;
-        }
-        if case.steps.iter().any(|s| NOT_YET.contains(&s.op.as_str())) {
-            deferred += 1;
             continue;
         }
         problems.extend(replay(case));
@@ -845,11 +883,7 @@ fn every_launch_case_does_what_the_typescript_did() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     if only.is_none() {
-        assert_eq!(
-            compared + deferred,
-            manifest.count,
-            "every manifest case ran"
-        );
+        assert_eq!(compared, manifest.count, "every manifest case ran");
     }
     report("launch", compared, manifest.floor);
 }

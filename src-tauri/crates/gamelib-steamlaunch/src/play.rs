@@ -261,6 +261,53 @@ pub fn play(
     }
 }
 
+/// `dispatchSteamLaunchWithoutSteamOnce` (Phase 81 D-05): the refused-restart notice's one-shot "Launch
+/// without Steam". It shares the Steam flight with Play (a second press joins and is told once), and a
+/// press during Restart Steam now waits it out first. The leader re-derives the direct-launch verdict at
+/// click time (T-81-24): a game that does not qualify answers `false` and nothing is launched, with no
+/// Steam fallback. A qualifying one launches once through `direct::launch_without_steam` (the Mac-native
+/// launch), and a bridge install hands the flight to the TS bridge arm (`once: true`). The per-game
+/// setting is never changed here (D-06).
+pub fn launch_without_steam_once(
+    ctx: &LaunchCtx,
+    host: &PlayHost,
+    app_id: &str,
+) -> Result<PlayAnswer, String> {
+    match enter_steam_flight(ctx, app_id)? {
+        Entered::Lead(flight_id) => lead(ctx, host, app_id, &flight_id, once_without_steam),
+        Entered::Answered(answer) => Ok(joined(app_id, answer)),
+    }
+}
+
+/// The one-shot's body: the verdict, the launch, then the recent game after a launch.
+fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    let handoff = |input| Ran::Handoff(Handoff::WithoutSteam { input, once: true });
+    let ran = match host.terminals.direct_verdict(ctx, app_id) {
+        DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
+            log::info!(
+                "dispatchSteamLaunchWithoutSteamOnce: appId {app_id} does not qualify for a direct launch ({}); nothing launched",
+                reason.as_str()
+            );
+            Ran::Done(false)
+        }
+        DirectLaunchVerdict::Bridge(input) => handoff(input),
+        DirectLaunchVerdict::Answered(Verdict::Applies { .. }) => {
+            match host.terminals.launch_without_steam(ctx, app_id) {
+                DirectLaunchOutcome::Started => Ran::Done(true),
+                DirectLaunchOutcome::NotStarted => Ran::Done(false),
+                // The TS `launchWithoutSteam` ran the normal Steam launch when the qualifying verdict
+                // had no launch binary by the time it launched; kept as it was (D-18).
+                DirectLaunchOutcome::ViaSteam { .. } => launch(ctx, host, app_id)?,
+                DirectLaunchOutcome::Bridge(input) => handoff(input),
+            }
+        }
+    };
+    if matches!(ran, Ran::Done(true)) {
+        add_recent(ctx, app_id);
+    }
+    Ok(ran)
+}
+
 /// The late-Steam-DRM fallback: the Steam launch inside a flight the TS bridge arm holds.
 fn play_in_adopted_flight(
     ctx: &LaunchCtx,
