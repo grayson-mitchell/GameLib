@@ -30,6 +30,7 @@ import {
   writeStubExecutable
 } from './helpers/workflowSteps'
 import { defined } from './helpers/defined'
+import { stripSourceComments } from '../testUtils/stripSourceComments'
 
 const TAURI_CONF_PATH = join(
   __dirname,
@@ -288,8 +289,32 @@ describe('tauri.conf.json content security policy (quick task 261008-gf1)', () =
     expect(src).not.toContain('http:')
   })
 
-  test("img-src allows 'self', data:, https: and http: -- store artwork comes from arbitrary CDNs and the login background is a data: URL", () => {
-    expect(sources('img-src')).toEqual(["'self'", 'data:', 'https:', 'http:'])
+  test("img-src allows 'self', data:, https:, http: and gamelib-art: -- store artwork comes from arbitrary CDNs and also arrives through the shell's art cache scheme (quick 261204-pn0), and the login background is a data: URL", () => {
+    expect(sources('img-src')).toEqual([
+      "'self'",
+      'data:',
+      'https:',
+      'http:',
+      'gamelib-art:'
+    ])
+  })
+
+  test('the art cache scheme is one name across the shell module, its registration, CachedImage and img-src (quick 261204-pn0)', () => {
+    const root = join(__dirname, '..', '..', '..')
+    const read = (...parts: string[]) =>
+      stripSourceComments(readFileSync(join(root, ...parts), 'utf-8'))
+    const scheme = read('src-tauri', 'src', 'art_scheme.rs').match(
+      /pub\(crate\) const ART_SCHEME: &str = "([^"]*)";/
+    )?.[1]
+    expect(scheme).toBeTruthy()
+    const name = defined(scheme, 'ART_SCHEME in art_scheme.rs')
+    expect(read('src-tauri', 'src', 'main.rs')).toMatch(
+      /\.register_asynchronous_uri_scheme_protocol\(\s*art_scheme::ART_SCHEME\s*,/
+    )
+    expect(
+      read('src', 'frontend', 'components', 'UI', 'CachedImage', 'index.tsx')
+    ).toContain(`'${name}'`)
+    expect(sources('img-src')).toContain(`${name}:`)
   })
 
   test("object-src, frame-src and worker-src are 'none' -- the renderer uses none of them; embeds are native child webviews", () => {

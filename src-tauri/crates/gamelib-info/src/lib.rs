@@ -9,10 +9,12 @@
 //! through [`dispatch`], which answers `unknown op: <op>` for a name not in [`OPS`].
 //!
 //! Persisted state goes through the Phase 85 StoreHost only (D-18): [`cache_view`] reproduces the TS
-//! `CacheStore` semantics over it. The two documented exceptions, `areweanticheatyet.json` (the
-//! [`anticheat`] slice) and the override image files, are plain files.
+//! `CacheStore` semantics over it. The three documented exceptions, `areweanticheatyet.json` (the
+//! [`anticheat`] slice), the override image files and the library art cache ([`art_cache`], quick
+//! 261204-pn0: art bytes are not StoreHost JSON), are plain files.
 
 pub mod anticheat;
+pub mod art_cache;
 pub mod cache_view;
 pub mod crossover;
 pub mod ctx;
@@ -225,6 +227,75 @@ pub fn spawn_sgdb_migration(
         report(word);
     });
     Ok(())
+}
+
+/// Answers one `gamelib-art` scheme request ([`art_cache::serve`]) on the crate's own runtime and hands
+/// the answer to `reply`. Callable from any thread, and never blocks: the shell calls it from the
+/// webview's protocol handler, which runs on the main thread on macOS.
+///
+/// `reply` runs **exactly once on every path**: a dropped Tauri responder would leave the webview's
+/// image request hanging. A runtime that cannot be built answers 503 synchronously; a shutdown that
+/// has begun answers 503 without starting the serve; a shutdown during the serve answers 503 at once
+/// (the token race is biased toward it); a panic in the serve answers 500; and a task the runtime
+/// drops without running answers 503 from the guard's `Drop`.
+///
+/// The serve holds a `Shutdown` registrant named `info-art` for exactly as long as it is in flight,
+/// and the token race releases it the moment exit begins, so exit never waits on art. Its fetch is
+/// bounded by [`art_cache::ART_FETCH_TIMEOUT`].
+pub fn spawn_art_serve(
+    ctx: std::sync::Arc<InfoCtx>,
+    url: String,
+    reply: impl FnOnce(art_cache::ArtReply) + Send + 'static,
+) {
+    let mut reply = ReplyOnce(Some(Box::new(reply)));
+    let runtime = match runtime() {
+        Ok(runtime) => runtime,
+        Err(_) => {
+            reply.send(art_cache::ArtReply::status_only(503));
+            return;
+        }
+    };
+    runtime.spawn(async move {
+        let token = ctx.shutdown.token();
+        if token.is_cancelled() {
+            reply.send(art_cache::ArtReply::status_only(503));
+            return;
+        }
+        let answer = {
+            let _registrant = ctx.shutdown.register("info-art");
+            let work = std::pin::pin!(art_cache::serve(&ctx, &url));
+            let mut work = CatchUnwind(work);
+            tokio::select! {
+                biased;
+                _ = token.cancelled() => art_cache::ArtReply::status_only(503),
+                done = &mut work => match done {
+                    Ok(answer) => answer,
+                    Err(()) => art_cache::ArtReply::status_only(500),
+                },
+            }
+        };
+        reply.send(answer);
+    });
+}
+
+/// The reply callback of [`spawn_art_serve`], called at most once by [`ReplyOnce::send`] and, when
+/// it was never sent, with a 503 on drop.
+type ArtReplyFn = Box<dyn FnOnce(art_cache::ArtReply) + Send>;
+
+struct ReplyOnce(Option<ArtReplyFn>);
+
+impl ReplyOnce {
+    fn send(&mut self, answer: art_cache::ArtReply) {
+        if let Some(reply) = self.0.take() {
+            reply(answer);
+        }
+    }
+}
+
+impl Drop for ReplyOnce {
+    fn drop(&mut self) {
+        self.send(art_cache::ArtReply::status_only(503));
+    }
 }
 
 /// [`dispatch`] for a plain thread: blocks on the crate's own runtime. Called from inside a tokio

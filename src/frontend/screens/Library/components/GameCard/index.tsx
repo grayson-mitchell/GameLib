@@ -638,6 +638,7 @@ const GameCard = ({
                 }
                 className={imgClasses}
                 alt="cover"
+                offlineCache
               />
             )}
             {(justPlayed || !isStore(runner, 'nile')) && logo && (

@@ -140,7 +140,7 @@ pub async fn set_api_key(ctx: &InfoCtx, args: SetKeyArgs) -> Result<Value, Strin
 }
 
 /// The TS `userAgentFor`: the Heroic-style string the recorded requests carry.
-fn user_agent(ctx: &InfoCtx) -> String {
+pub(crate) fn user_agent(ctx: &InfoCtx) -> String {
     format!(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeroicGamesLauncher/{}",
         ctx.app_version
