@@ -15,7 +15,7 @@
   across the census, the four schedule suites, launchPortComplete and engineWinePortComplete.
 
 - `gamelib-steamlaunch` `tests/gate_tags.rs` fails 1 test at HEAD `70cd22d37` (found by 90.2-20, not caused by it)
-  status: open
+  status: resolved (`d33867aaf`, attributed to 90.2-18)
   **What:** `every_recorded_case_carries_a_vocabulary_tag_and_an_id_under_its_family` panics: golden
   `update_route/update--acf-read-rejects` has an id that is not prefixed `update_route--`. The golden was added by
   90.2-18's `bb329f78f` (the update route recorded from the TS); the gate test is 90.2-05's `02cf1a1ec`. 90.2-20
@@ -23,6 +23,11 @@
   **Found by:** 90.2-20's Task 1 verify (`cargo test -p gamelib-steamlaunch`); the other crate suites pass.
   **Fix (not applied, scope boundary):** rename the case id (and any sibling `update--` ids in that family) to the
   `update_route--` prefix, or record the family under the id prefix the recorder writes.
+  **Resolution:** the second option. All 19 `update_route` ids use `update--` and no other family does, so
+  `case_prefix` in `gate_tags.rs` registers `update--` as update_route's short prefix, beside 90.2-05's `watch--`
+  (launch_watch) and `dl--` (direct_launch). The other families' checks are unchanged, and the foreign-id guard
+  now also proves that an `update--` id outside update_route fails. The goldens and the recorder are untouched.
+  `cargo test -p gamelib-steamlaunch` passes in full (gate_tags 7/7, golden_update_route 1/1).
 - `cargo fmt --check` fails at HEAD on the generated `src-tauri/src/ipc_contract.rs` (found by 90.2-20)
   status: open
   **What:** HEAD `70cd22d37`'s generated contract has 237 rustfmt diffs (checked by `rustfmt --check` on
