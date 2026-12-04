@@ -60,12 +60,12 @@
  *     Phase 90.2 (90.2-22, D-06), the `steamlaunch` slice
  *     (`nativeChannels.json`); not registered here.
  *   - `persistBottleWineVersion` -> `persistInstallFormWineVersion(wineVersion)`
- *     (`main.ts:948-950`), Phase 34.13 Plan 07, D-14 — the shared
+ *     (`bridge/bridgeInstallForm.ts`), Phase 34.13 Plan 07, D-14 — the shared
  *     install-form seam this file imports below.
  *   - The engine state/options/dismiss channels and their push moved to the
  *     store-agnostic engine domain (Phase 61 Plan 13; native `engine` channels and scheduled resolvers since Phase 87).
  *   - `setSteamBridgeUserRoute` -> `handleSetSteamBridgeUserRoute(args[0])`
- *     (`installFormIpc.ts`), Phase 51 Plan 13, D-51-10/11: persists the
+ *     (`bridge/bridgeInstallForm.ts`, moved out of `installFormIpc.ts` by 90.2-25), Phase 51 Plan 13, D-51-10/11: persists the
  *     user's own bridge/bottle override and/or notice acknowledgement.
  *   - `steamRemoveAllCopies` -> `removeAllSteamInstallCopies(appName)`,
  *     quick-260821-le0 Task 3 — sweeps every recorded install root for a
@@ -122,7 +122,7 @@ import { DEFAULT_STEAM_BOTTLE_NAME } from '../storeManagers/steam/constants'
 import {
   persistInstallFormWineVersion,
   handleSetSteamBridgeUserRoute
-} from '../storeManagers/steam/installFormIpc'
+} from '../storeManagers/steam/bridge/bridgeInstallForm'
 import { removeAllSteamInstallCopies } from '../storeManagers/steam/uninstallBottle'
 
 /**
@@ -235,7 +235,7 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   )
 
   // Phase 51 Plan 13 (D-51-09/10/11): the bridge-vs-bottle route pair's write
-  // half -- setSteamBridgeUserRoute delegates to installFormIpc.ts's
+  // half -- setSteamBridgeUserRoute delegates to bridge/bridgeInstallForm.ts's
   // handleSetSteamBridgeUserRoute (the validation core for T-51-30). Its read
   // half, getSteamBridgeRoute, is a native invoke of the Rust `steamlaunch`
   // slice since Phase 90.2 (90.2-22, D-06).

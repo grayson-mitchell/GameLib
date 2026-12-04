@@ -163,14 +163,6 @@ export function parseInstallReply(reply: unknown): InstallReply {
 }
 
 /**
- * Narrows `steaminstall_update_native`, which answers a bare `InstallResult`. A malformed reply or a rejection is the
- * generic install error.
- */
-export function parseInstallResult(reply: unknown): InstallResult {
-  return narrowInstallResult(reply) ?? genericInstallError()
-}
-
-/**
  * Narrows `steaminstall_cancel` (whether anything was cancelled) and `steaminstall_queue_head_installed` (whether the
  * queue head is already a current full install). Anything but `true`, a rejection included, is `false`: nothing known
  * cancelled, and the head is installed again rather than skipped.
@@ -410,34 +402,6 @@ export function parseExecReply(reply: unknown): ExecReply {
   return out
 }
 
-/** What a `steaminstall_helper_request` of kind `install` (InstallApp) answers once narrowed. */
-type InstallAppOutcome =
-  | { kind: 'ok'; folderIndex: number }
-  | { kind: 'unavailable'; reason: string }
-  | { kind: 'error'; code: number }
-
-/**
- * Narrows an InstallApp helper request. A malformed reply or a rejection is `{ kind: 'unavailable', reason:
- * 'unreadable-reply' }`, the outcome a missing helper gives, so the caller takes its no-helper route.
- */
-export function parseInstallAppOutcome(reply: unknown): InstallAppOutcome {
-  const unavailable: InstallAppOutcome = {
-    kind: 'unavailable',
-    reason: 'unreadable-reply'
-  }
-  if (!isRecord(reply)) return unavailable
-  if (reply.kind === 'ok' && isNumber(reply.folderIndex)) {
-    return { kind: 'ok', folderIndex: reply.folderIndex }
-  }
-  if (reply.kind === 'unavailable' && isString(reply.reason)) {
-    return { kind: 'unavailable', reason: reply.reason }
-  }
-  if (reply.kind === 'error' && isNumber(reply.code)) {
-    return { kind: 'error', code: reply.code }
-  }
-  return unavailable
-}
-
 /** What a `steaminstall_helper_request` of kind `move` (MoveApp) answers once narrowed. */
 type MoveAppOutcome =
   | {
@@ -564,14 +528,6 @@ function narrowLibraryTarget(raw: unknown): SteamLibraryTarget | null {
  */
 export function parseLibraryTargets(reply: unknown): SteamLibraryTarget[] {
   return narrowList(reply, narrowLibraryTarget) ?? []
-}
-
-/**
- * Narrows `steaminstall_read_acf_installdir`: the installdir, or null when the ACF has none, the reply is malformed or
- * the read was rejected (the TS read's own "not found").
- */
-export function parseAcfInstalldir(reply: unknown): string | null {
-  return isString(reply) ? reply : null
 }
 
 /** One installed depot of an ACF; every value an exact digit string. */
@@ -761,25 +717,6 @@ export function parseSelectFilesReply(reply: unknown): SelectFilesReply {
     status,
     files,
     ...(reply.error !== undefined ? { error: reply.error as string } : {})
-  }
-}
-
-/** The bridge prescreen's verdict. */
-type PrescreenVerdict = 'none' | 'x86' | 'x64' | 'both' | 'unknown'
-
-/**
- * Narrows `steaminstall_prescreen`. A malformed reply or a rejection is `'unknown'`, the prescreen's own answer when it
- * could not look (a refused lease, a timeout).
- */
-export function parsePrescreenReply(reply: unknown): PrescreenVerdict {
-  switch (reply) {
-    case 'none':
-    case 'x86':
-    case 'x64':
-    case 'both':
-      return reply
-    default:
-      return 'unknown'
   }
 }
 

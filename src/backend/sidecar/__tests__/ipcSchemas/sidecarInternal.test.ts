@@ -340,20 +340,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [libraryFrame({ removed: Array(20001).fill('1') })]
     ]
   },
-  // 89-15 (D-27): the adoption watch's state, ack-less; `signedIn` is null when unknown
-  steamAdoptionState: {
-    valid: [
-      [{ appId: '220', adopted: true, signedIn: null }],
-      [{ appId: '220', adopted: false, signedIn: false }]
-    ],
-    invalid: [
-      [],
-      [{ appId: '220', adopted: true }],
-      [{ appId: 'x', adopted: true, signedIn: null }],
-      [{ appId: '220', adopted: 'yes', signedIn: null }],
-      [{ appId: '220', adopted: true, signedIn: null, extra: 1 }]
-    ]
-  },
   // 89-15 (D-27): the Mach-O arch verdict, ack-less
   steamMacArchVerdict: {
     valid: [
@@ -525,7 +511,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the sixteen channels with the right kind and caller', () => {
+  it('registers the fifteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -535,7 +521,6 @@ describe('sidecarInternal schemas', () => {
       'launchManagerCall',
       'engineSelectionChanged',
       'steamLibraryChanged',
-      'steamAdoptionState',
       'steamMacArchVerdict',
       'steamSignInChanged',
       'steamInstallProgress',
@@ -557,9 +542,10 @@ describe('sidecarInternal schemas', () => {
     }
     // 2026-12-04 (90.1-26): 19 -> 16, the three depot callback channels (depotCdnToken,
     // depotManifestRequestCode, depotJobEvent) are deleted with depotHostRegistration.ts.
+    // 2026-12-05 (90.2-25): 16 -> 15, steamAdoptionState: Rust's steamlaunch slice handles the reading in process.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(16)
+    ).toBe(15)
   })
 })

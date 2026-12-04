@@ -50,7 +50,7 @@ export const DRM_DLLOVERRIDES_CHANNEL: DrmDllOverridesChannel = 'dll-option'
 // lsteamclient loads builtin from the clone.
 const DRM_DLL_OVERRIDES = 'steamclient=n;steamclient64=n;lsteamclient=b'
 
-export const DRM_TRACE_KEEP_PER_APP = 8
+const DRM_TRACE_KEEP_PER_APP = 8
 export const DRM_REGISTRY_TIMEOUT_MS = 30000
 // lsteamclient.so dlopens $STEAM_COMPAT_CLIENT_INSTALL_PATH/steamclient.dylib
 // (spike 043 step 2).

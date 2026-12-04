@@ -46,13 +46,16 @@ const S = 'src/backend/storeManagers/steam/'
 // Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
 // session is Rust's; the one TS face of it is the shim below, and the anonymous PICS view lives in session/anonPics.ts.
 const ANON = `${S}session/anonPics.ts`
-const GAMES = `${S}games.ts`
+// 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24), whose getExtraInfo reads the mirror through
+// router/memberReads.ts's steamExtraInfo.
+const ROUTER = `${S}router/steamRouter.ts`
+const MEMBER_READS = `${S}router/memberReads.ts`
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
 // gameInstall.ts and gameInstallDepot.ts: the native install's lease is Rust's (steaminstall_install).
 const INSTALL_BRIDGE = `${S}gameInstallBridge.ts`
 // 90.1-22: the install route shell kept the bridge prescreen's own `prescreen` lease (user ruling 1); 90.2-19 moved
-// the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts (95).
-const BRIDGE_INSTALL_PRESCREEN = `${S}bridge/bridgeInstallPrescreen.ts`
+// the prescreen, its lease with it, unchanged into bridge/bridgeInstallPrescreen.ts, and 90.2-25 deleted it with the
+// install route shell, its last caller (Rust's route.rs prescreens).
 
 // Every game*.ts module (the 62 split lifted games.ts into these), discovered
 // from the directory so a module dropping out of the walk fails must-scan.
@@ -70,8 +73,7 @@ const ACQUIRE_AUTH_ALLOW = [
   // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and the depotRust/ entry points (install,
   // secondary, updateEstimate, verify) left this list with depot/ and depotRust/: the depot lease is Rust's
   // (gamelib-steaminstall).
-  INSTALL_BRIDGE,
-  BRIDGE_INSTALL_PRESCREEN
+  INSTALL_BRIDGE
 ]
 const ACQUIRE_OPEN_ALLOW = [
   SESSION_SHIM,
@@ -145,15 +147,17 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect(scannedRelPaths.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED)
   })
 
+  // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, gameMetadata.ts and gameProtocolUrl.ts are deleted, leaving 10.
   it('floor: every game*.ts module is discovered (anti-vacuity)', () => {
-    expect(GAME_MODULES).toContain(GAMES)
-    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(13)
+    expect(GAME_MODULES).toContain(INSTALL_BRIDGE)
+    expect(GAME_MODULES.length).toBeGreaterThanOrEqual(10)
   })
 
   it('must-scan: every allow-listed and launch-path file is in the scanned set', () => {
     const must = new Set([
       ANON,
-      GAMES,
+      ROUTER,
+      MEMBER_READS,
       ...GAME_MODULES,
       ...ACQUIRE_AUTH_ALLOW,
       ...ACQUIRE_OPEN_ALLOW,
@@ -222,13 +226,20 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...hits.entries()]).toEqual([[INSTALL_BRIDGE, 1]])
   })
 
-  it('Rule J: getExtraInfo in games.ts calls nothing on SteamUser', () => {
-    const src = stripped.get(GAMES) ?? ''
-    const start = src.indexOf('async getExtraInfo(')
+  it("Rule J: the router's getExtraInfo, and the steamExtraInfo read it makes, call nothing on SteamUser", () => {
+    const router = stripped.get(ROUTER) ?? ''
+    const start = router.indexOf('getExtraInfo(): Promise<ExtraInfo> {')
     expect(start).toBeGreaterThanOrEqual(0)
-    const end = src.indexOf('\n  }\n', start)
+    const end = router.indexOf('\n  }\n', start)
     expect(end).toBeGreaterThan(start)
-    expect(src.slice(start, end)).not.toMatch(/SteamUser\./)
+    expect(router.slice(start, end)).toMatch(/steamExtraInfo\(/)
+    expect(router.slice(start, end)).not.toMatch(/SteamUser\./)
+    const reads = stripped.get(MEMBER_READS) ?? ''
+    const fn = reads.indexOf('export function steamExtraInfo(')
+    expect(fn).toBeGreaterThanOrEqual(0)
+    const fnEnd = reads.indexOf('\n}\n', fn)
+    expect(fnEnd).toBeGreaterThan(fn)
+    expect(reads.slice(fn, fnEnd)).not.toMatch(/SteamUser\./)
   })
 
   it('Rule M: the Rust lease client in session/leaseClient.ts never acquires a session itself (79-23, 90-19)', () => {

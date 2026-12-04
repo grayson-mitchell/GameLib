@@ -94,10 +94,7 @@ import { registerEngineWineResolvers } from './engineWineResolvers'
 import { registerEngineDeadlineFired } from 'backend/enginewine/deadline'
 import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
-import {
-  registerSteamAdoptionStateListener,
-  registerSteamMacArchVerdictListener
-} from 'backend/storeManagers/steam/mirror/oneWayFrames'
+import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
 import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
@@ -424,11 +421,8 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.steamSession.libraryState.library
   )
-  // The two ack-less frames Rust's steam poll sink sends for the state that stays TS-side (89-15, D-27). Built per frame:
-  // ManagerDeps is assembled from services at call time.
-  registerSteamAdoptionStateListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
+  // The ack-less frame Rust's steam poll sink sends for the state that stays TS-side (89-15, D-27); the adoption reading
+  // is Rust's since 90.2-25. Built per frame: ManagerDeps is assembled from services at call time.
   registerSteamMacArchVerdictListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )

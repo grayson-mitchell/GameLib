@@ -23,7 +23,7 @@ import { resolveBridgeLaunchExe } from '../launchTarget'
 import { prefetchBridgeDrmDownloads } from '../drm/drmModeLaunch'
 import { resolveInstallEngineSettings } from '../../gameInstallBridge'
 import { removePerGameBridgeBottle } from '../../bridgeBottleLifecycle'
-import type SteamGame from '../../games'
+import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 jest.mock('backend/logger', () => ({
   logInfo: jest.fn(),
@@ -49,7 +49,7 @@ jest.mock('../../gameInstallBridge', () => ({
   resolveInstallEngineSettings: jest.fn(),
   // The real owner of the logon-permitted redist run, routed to this file's deps mock.
   // A plain function, not jest.fn: resetMocks would wipe a mock implementation.
-  installSharedRedistsWithLogon: (game: SteamGame, settings: unknown) =>
+  installSharedRedistsWithLogon: (game: SteamGameHandle, settings: unknown) =>
     game.deps.bridgeRuntime.sharedRedist.installSteamBridgeSharedRedists(
       game.deps,
       game.appId,
@@ -67,7 +67,7 @@ const installRedists = jest.fn()
 // A follow-up step that failed must not mark the bridge failed: that is a call to the owner's bridge-failed op.
 const requestRustInvoke = jest.fn()
 
-function makeGame(): SteamGame {
+function makeGame(): SteamGameHandle {
   return {
     appId: '123',
     deps: {
@@ -77,7 +77,7 @@ function makeGame(): SteamGame {
         sharedRedist: { installSteamBridgeSharedRedists: installRedists }
       }
     }
-  } as unknown as SteamGame
+  } as unknown as SteamGameHandle
 }
 
 describe('isSteamApiDllPath', () => {

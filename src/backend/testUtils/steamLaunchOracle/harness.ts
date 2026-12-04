@@ -109,7 +109,7 @@ export const GATE_TAGS = [
 export type GateTag = (typeof GATE_TAGS)[number]
 
 /** `GAMELIB_WRITE_STEAMLAUNCH_GOLDEN=1` writes the goldens, anything else compares. */
-export function steamLaunchGoldenMode(): SteamLaunchGoldenMode {
+function steamLaunchGoldenMode(): SteamLaunchGoldenMode {
   return process.env.GAMELIB_WRITE_STEAMLAUNCH_GOLDEN === '1'
     ? 'write'
     : 'compare'
@@ -200,7 +200,7 @@ export interface RecordedBus {
  * The D-19 class of a recorded process run: `helper` for anything GameLib runs for its own purposes,
  * `game` only for what must outlive GameLib.
  */
-export type SpawnClass = 'helper' | 'game'
+type SpawnClass = 'helper' | 'game'
 
 /** @public the shape of a golden step's `spawns` (process runs) */
 export interface RecordedSpawn {

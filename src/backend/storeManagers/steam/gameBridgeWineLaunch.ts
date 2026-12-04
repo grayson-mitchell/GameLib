@@ -46,7 +46,7 @@ import {
   isDirectLaunchEarlyExit,
   pushDirectLaunchNotice,
   reportDirectLaunchEarlyExit
-} from './directLaunch/directLaunchOutcome'
+} from './bridge/bridgeDirectLaunchOutcome'
 import { drmStepError } from './bridge/drm/steamclientLayerMode'
 import { resolveBridgeLaunchWorkingDir } from './bridge/launchTarget'
 import {

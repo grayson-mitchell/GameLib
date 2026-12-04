@@ -101,7 +101,7 @@ import { isMac } from '../constants/environment'
 // `runner === 'steam'` branch's own comment below.
 import type { BootServices } from '../services/types'
 import type LogWriter from '../logger/targetWriter'
-import { toView } from '../storeManagers/steam/directLaunch/directLaunchVerdict'
+import { toView } from '../storeManagers/steam/bridge/directLaunchVerdictCore'
 // Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
 // dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
 import { answerSteamPlayHere } from '../storeManagers/steam/playHere'

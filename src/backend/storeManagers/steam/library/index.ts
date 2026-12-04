@@ -17,19 +17,12 @@ import { steaminstallDetectUpdates } from '../session/installShims'
 import { parseUpdateStates } from '../session/installReplies'
 import type { SteamUpdateState } from '../mirror/updateTypes'
 import { wasAutoUpdateAttempted } from '../autoUpdateAttempts'
-import type { SteamLaunchWatchRegistry } from '../steamLaunchWatch'
 
 /** The collaborators SteamLibraryManager uses; narrowed by its own plan. */
 export type SteamManagerDeps = ManagerDeps
 
 export default class SteamLibraryManager implements LibraryManager {
   constructor(private readonly deps: SteamManagerDeps) {}
-
-  /**
-   * Per-boot holder of the Steam launch watches (261111-9mj). An instance
-   * field by design, not module state (backend-di-ceilings).
-   */
-  readonly launchWatches: SteamLaunchWatchRegistry = new Map()
 
   /**
    * On startup: the owner serves the persisted library at once (it hydrates the mirror at boot), then one bounded boot

@@ -197,14 +197,6 @@ jest.mock('../bridge/launchTarget', () => ({
 jest.mock('../platformCapture', () => ({
   createPlatformCaptureQueue: () => ({})
 }))
-// D-UAT-13: the install poller asks which Steam client PIDs are alive when a
-// native handoff finalizes. A bare jest.fn() resolves undefined = "inconclusive"
-// = fail open (no hold), so every pre-existing test keeps its old behaviour;
-// the D-UAT-13 describe below drives it explicitly. Never a real child spawn.
-// quick 261029-sex: bare jest.fn = undefined = no live signal = ACF behaviour.
-jest.mock('../steamClientProcess', () => ({
-  listSteamClientPids: jest.fn()
-}))
 
 // ── Shared fixtures ───────────────────────────────────────────────────────────
 

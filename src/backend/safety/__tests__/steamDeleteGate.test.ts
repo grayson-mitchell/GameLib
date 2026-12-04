@@ -20,8 +20,9 @@ const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** Repo-relative, so the gate reads the same on every checkout. */
 const GUARDED_FILES = [
-  // 90.1-24: gameUninstall.ts was split into the route shell, the bridge half and the bottle half.
-  'src/backend/storeManagers/steam/uninstallRouteShell.ts',
+  // 90.1-24: gameUninstall.ts was split into the route shell, the bridge half and the bottle half. 90.2-25 deleted the
+  // route shell; the router's uninstall member (Rust's steamlaunch_uninstall, then the bridge or bottle half) replaced it.
+  'src/backend/storeManagers/steam/router/steamRouter.ts',
   'src/backend/storeManagers/steam/uninstallBridge.ts',
   'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',

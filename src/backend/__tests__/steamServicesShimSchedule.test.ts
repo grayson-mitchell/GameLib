@@ -177,34 +177,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseInstallReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts (95) and the install route shell (90.2) read it, and the bridge install's depot leg through installFlight.ts is last",
-    // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off).
-    usedBy: [
-      `${STEAM_DIR}/installFlight.ts`,
-      `${STEAM_DIR}/installRouteShell.ts`
-    ],
+    why: "narrows steaminstall_install and steaminstall_handoff to { result, handoff? }, failing closed to the generic install error; installFlight.ts (95) reads it for the bridge install's depot leg",
+    // 90.1-22: wired (installFlight.ts narrows the install, the route shell the hand-off). 90.2-25: the route shell is
+    // deleted, so installFlight.ts is the one reader.
+    usedBy: [`${STEAM_DIR}/installFlight.ts`],
     deletedBy: 95
   },
-  // 90.1-21 Task 2: the other 21 shims. 90.2 is the phase of the interim route shells (installRouteShell.ts,
-  // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts, gameMaintenance.ts and steamLaunchedDeps.ts.
-  {
-    shape: 'shim',
-    name: 'steaminstallHandoff',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_HANDOFF',
-    why: "the setting-OFF hand-off to Steam (steam://install or InstallApp, then the delegated poll); the install route shell's steam://install branch (installRouteShell.ts, 90.2) is the one caller",
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
-    deletedBy: 90.2
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallResume',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_RESUME',
-    why: "resumes an interrupted native install; the install route shell's resume pre-step (installRouteShell.ts, 90.2) is the one caller (library/resume.ts goes in 90.1)",
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
-    deletedBy: 90.2
-  },
+  // 90.1-21 Task 2: the other 21 shims. 90.2 was the phase of the interim route shells (installRouteShell.ts,
+  // uninstallRouteShell.ts) and of games.ts, gameLaunch.ts and steamLaunchedDeps.ts: 90.2-25 deleted them, and with them
+  // the five shims only they called (handoff, resume, update-native, uninstall-native, read-acf-installdir).
+
   {
     shape: 'shim',
     name: 'steaminstallDeleteCancelled',
@@ -232,15 +214,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
   },
-  {
-    shape: 'shim',
-    name: 'steaminstallUpdateNative',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_UPDATE_NATIVE',
-    why: "a Steam-registered game's update through the native client (S17); games.ts is the one caller (90.2)",
-    usedBy: [`${STEAM_DIR}/games.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'shim',
     name: 'steaminstallUpdatePromptPlan',
@@ -264,15 +238,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
     deletedBy: 96
   },
-  {
-    shape: 'shim',
-    name: 'steaminstallUninstallNative',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
-    why: 'the native uninstall terminals (gamelib, direct, delegate); the uninstall route shell (uninstallRouteShell.ts, 90.2, user ruling 1) is the one caller',
-    usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'shim',
     name: 'steaminstallValidate',
@@ -290,8 +256,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steaminstallHelperRequest',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_HELPER_REQUEST',
-    why: "InstallApp and MoveApp through the helper (S21, S22): the install route shell's adoption tail (kind install, 90.2) and moveNative.ts (kind move)",
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`, `${STEAM_DIR}/moveNative.ts`],
+    why: 'MoveApp through the helper (S22): moveNative.ts (kind move); the install kind went with the route shell (90.2-25)',
+    usedBy: [`${STEAM_DIR}/moveNative.ts`],
     // 90.2-14 (ruling 7, D-07): 90.2 -> 101. The install kind dies with the route shell (the adoption tail is Rust's,
     // 90.2-13); the move kind survives in moveNative.ts, which the router's moveInstall reaches through gameMaintenance.ts
     // (90.2-24) until Phase 101 (Steam Verify & Move install) replaces it. The window now admits 101.
@@ -310,15 +276,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // Phase 101 (Steam Verify & Move install), so it is the last caller.
     deletedBy: 101
   },
-  {
-    shape: 'shim',
-    name: 'steaminstallReadAcfInstalldir',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_READ_ACF_INSTALLDIR',
-    why: "the ACF installdir read (S10); steamLaunchedDeps.ts's readAcfInstalldir dep is the one caller (90.2)",
-    usedBy: [`${STEAM_DIR}/steamLaunchedDeps.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'shim',
     name: 'steaminstallReadAcfInstalledDepots',
@@ -357,17 +315,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   {
     shape: 'shim',
-    name: 'steaminstallPrescreen',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_PRESCREEN',
-    why: 'the bridge steam_api prescreen (S13); its caller is the bridge install prescreen (bridge/bridgeInstallPrescreen.ts, 95), lifted out of the install route shell by 90.2-19',
-    usedBy: [`${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`],
-    // 90.2-14 (D-07): 90.2 -> 95. The route shell dies in 90.2, but 90.2-19 lifts the prescreen with its re-resolve
-    // into bridge/bridgeInstallPrescreen.ts (prescreenBridgeInstall, 95), the surviving caller.
-    deletedBy: 95
-  },
-  {
-    shape: 'shim',
     name: 'steaminstallSharedRedist',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_SHARED_REDIST',
@@ -395,14 +342,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
   // first caller, which then drops `wiredIn` for `usedBy`.
-  {
-    shape: 'survivor',
-    name: 'parseInstallResult',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_native's bare InstallResult, failing closed to the generic install error; games.ts (90.2) reads it",
-    usedBy: [`${STEAM_DIR}/games.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'survivor',
     name: 'parseBooleanReply',
@@ -451,24 +391,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseExecReply',
     file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_uninstall_native (uninstallRouteShell.ts, 90.1-24) and steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed',
+    why: 'narrows steaminstall_validate (gameMaintenance.ts, 90.1-25) to an ExecResult, failing closed to failed; its other reader, the uninstall route shell, went in 90.2-25',
     // 90.1-25: gameMaintenance.ts narrows a validate reply and lets Rust's rejection propagate.
-    usedBy: [
-      `${STEAM_DIR}/uninstallRouteShell.ts`,
-      `${STEAM_DIR}/gameMaintenance.ts`
-    ],
+    usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
     // 90.2-14 (ruling 7, D-07, STM-02-p3c): 90.2 -> 101. uninstallRouteShell.ts dies in 90.2; gameMaintenance.ts's repair
     // survives behind the router (90.2-24) until Phase 101 replaces it, so the survivor's phase wins.
     deletedBy: 101
   },
-  {
-    shape: 'survivor',
-    name: 'parseInstallAppOutcome',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows an InstallApp helper request, failing to unavailable; the install route shell's adoption tail (90.2) reads it",
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'survivor',
     name: 'parseMoveAppOutcome',
@@ -488,14 +418,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 90.2-14 (ruling 7, D-07): 90.2 -> 101, with steaminstallLibraryTargets: moveNative.ts (Phase 101) is the last reader.
     deletedBy: 101
   },
-  {
-    shape: 'survivor',
-    name: 'parseAcfInstalldir',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_read_acf_installdir to a string or null; steamLaunchedDeps.ts (90.2) reads it',
-    usedBy: [`${STEAM_DIR}/steamLaunchedDeps.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'survivor',
     name: 'parseAcfInstalledDepotsReply',
@@ -519,16 +442,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'narrows steaminstall_select_files, failing to an error with no files; bridge/originalRestore.ts (97) reads it',
     usedBy: [`${STEAM_DIR}/bridge/originalRestore.ts`],
     deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'parsePrescreenReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_prescreen's verdict, failing to unknown; the bridge install prescreen (bridge/bridgeInstallPrescreen.ts, 95) reads it",
-    // 90.2-19: the prescreen moved out of installRouteShell.ts into bridge/bridgeInstallPrescreen.ts.
-    usedBy: [`${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`],
-    // 90.2-14 (D-07): 90.2 -> 95, with steaminstallPrescreen: bridge/bridgeInstallPrescreen.ts (90.2-19, 95) is the last reader.
-    deletedBy: 95
   },
   {
     shape: 'survivor',
@@ -556,25 +469,15 @@ const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 90.1-22 (user ruling 1, D-08): the TS that survives the install cut, in two scheduled files outside the session
   // directory, and the engine helper relocated out of the deleted gameInstall.ts.
-  {
-    shape: 'survivor',
-    name: 'install',
-    file: `${STEAM_DIR}/installRouteShell.ts`,
-    // The word `install` is every store manager's Game-interface member, so it is checked as a member (each usedBy file
-    // names it, others may): an exact usedBy over a word that common is not expressible.
-    member: true,
-    why: 'the interim install route shell (user ruling 1): the bridge, bottle and native routing and the Mac Steam adoption tail stay TS until 90.2 (the bottle-or-bridge branch and the prescreen moved to bottleInstallRoute.ts and bridge/bridgeInstallPrescreen.ts in 90.2-19); SteamGame.install() in games.ts delegates to it',
-    usedBy: [`${STEAM_DIR}/games.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'survivor',
     name: 'installDepotDownload',
     file: `${STEAM_DIR}/installFlight.ts`,
     why: "the TS in-flight join (T-23-12) and abort registration in front of steaminstall_install; the install route shell's native terminal (90.2), the bridge install's depot leg (95) and the bottled depot install in bottleInstallRoute.ts (96) call it, and the bottle install (96) is last",
+    // 90.2-25: the install route shell's native terminal is deleted (Rust's steamlaunch_install runs it).
     usedBy: [
       `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/installRouteShell.ts`,
       `${STEAM_DIR}/bottleInstallRoute.ts`
     ],
     // 90.2-19 (D-07 per-last-caller): 95 -> 96. The bottle-native terminal moved out of installRouteShell.ts into
@@ -585,12 +488,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'installResultForRefusal',
     file: `${STEAM_DIR}/installFlight.ts`,
-    why: 'maps a refused lease to the not-signed-in install error; the bridge install prescreen (its prescreen lease, bridge/bridgeInstallPrescreen.ts, 95) and the bridge install (its user-install lease, 95) call it',
-    // 90.2-19: the prescreen lease moved out of installRouteShell.ts into bridge/bridgeInstallPrescreen.ts.
-    usedBy: [
-      `${STEAM_DIR}/gameInstallBridge.ts`,
-      `${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`
-    ],
+    why: 'maps a refused lease to the not-signed-in install error; the bridge install (its user-install lease, 95) calls it',
+    // 90.2-25: the bridge install prescreen (bridge/bridgeInstallPrescreen.ts) lost its caller with the install route
+    // shell and was deleted; Rust's route.rs prescreens.
+    usedBy: [`${STEAM_DIR}/gameInstallBridge.ts`],
     deletedBy: 95
   },
   {
@@ -598,31 +499,19 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'ensureBuiltInEngineForInstall',
     file: `${STEAM_DIR}/gameInstallBridge.ts`,
     from: `${STEAM_DIR}/gameInstall.ts`,
-    why: 'the built-in engine an install or launch needs, through Rust; games.ts, gameLaunch.ts and the bridge install call it, and it goes with the bridge install (95)',
+    why: 'the built-in engine an install or launch needs, through Rust; the router (restorePinEngine), the bridge launch engine choice and the bridge install call it, and it goes with the bridge install (95)',
     deletedBy: 95
   },
   // 90.1-24 (user ruling 1, D-08): the TS that survives the uninstall cut. gameUninstall.ts, removeAllCopies.ts and
   // nativeDelete.ts are deleted; the native terminals are Rust's (steaminstall_uninstall_native).
-  {
-    shape: 'survivor',
-    name: 'uninstall',
-    file: `${STEAM_DIR}/uninstallRouteShell.ts`,
-    // Like `install`: `uninstall` is every store manager's Game-interface member, so it is checked as a member.
-    member: true,
-    why: 'the interim uninstall route shell (user ruling 1): the bridge, bottle and native routing and the pending-adoption read that picks the native mode stay TS until 90.2; SteamGame.uninstall() in games.ts delegates to it',
-    usedBy: [`${STEAM_DIR}/games.ts`],
-    deletedBy: 90.2
-  },
+
   {
     shape: 'survivor',
     name: 'uninstallBridgeGame',
     file: `${STEAM_DIR}/uninstallBridge.ts`,
     why: "the bridge half of the uninstall (the per-game bridge bottle or the legacy shared bottle's install root and manifest), moved unchanged; the route shell calls it, and it goes with the bridge (95)",
-    // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; the shell goes in 90.2-25.
-    usedBy: [
-      `${STEAM_DIR}/router/steamRouter.ts`,
-      `${STEAM_DIR}/uninstallRouteShell.ts`
-    ],
+    // 90.2-24: the router's uninstall calls it on Rust's `bridge` answer; 90.2-25 deleted the shell.
+    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
     deletedBy: 95
   },
   {
@@ -630,11 +519,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'uninstallBottleGameDirectly',
     file: `${STEAM_DIR}/uninstallBottle.ts`,
     why: 'the bottle half of the uninstall (the direct removal from the CrossOver GameLibSteam bottle), moved unchanged; the route shell calls it, and it goes with the bottle (96)',
-    // 90.2-24: the router's uninstall calls it on Rust's `bottle` answer; the shell goes in 90.2-25.
-    usedBy: [
-      `${STEAM_DIR}/router/steamRouter.ts`,
-      `${STEAM_DIR}/uninstallRouteShell.ts`
-    ],
+    // 90.2-24: the router's uninstall calls it on Rust's `bottle` answer; 90.2-25 deleted the shell.
+    usedBy: [`${STEAM_DIR}/router/steamRouter.ts`],
     deletedBy: 96
   },
   // 90.2-24: the router's `bottle-unprovisioned` uninstall answer, lifted unchanged from the route shell's branch.
@@ -702,14 +588,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'acquireAuthenticated',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'one steamsvc_session_acquire, then the lease-bound client; callers are the bridge install prescreen (bridge/bridgeInstallPrescreen.ts, 95) and the bridge install (gameInstallBridge.ts, 95)',
+    why: 'one steamsvc_session_acquire, then the lease-bound client; the bridge install (gameInstallBridge.ts, 95) is the caller',
     usedBy: [
       // 90.1-26 (2026-12-04): depot/plan.ts, depot/sharedRedist.ts and depotRust/{install,secondary,updateEstimate,verify}.ts
-      // are deleted with depot/ and depotRust/.
-      `${STEAM_DIR}/gameInstallBridge.ts`,
-      // 90.1-22: the route shell's prescreen lease (gameInstall.ts and gameInstallDepot.ts are deleted). 90.2-19 moved
-      // the prescreen, its lease with it, out of installRouteShell.ts into bridge/bridgeInstallPrescreen.ts.
-      `${STEAM_DIR}/bridge/bridgeInstallPrescreen.ts`
+      // are deleted with depot/ and depotRust/. 90.2-25: the bridge install prescreen (bridge/bridgeInstallPrescreen.ts,
+      // the route shell's prescreen lease) is deleted.
+      `${STEAM_DIR}/gameInstallBridge.ts`
     ],
     deletedBy: 95
   },
@@ -801,11 +685,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/authTriggerShim.ts`,
     member: true,
     why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it; the install and play files port in 90.1 and 90.2, the library manager (startup) in the shell cutover (98)',
+    // 90.2-25: gameLaunch.ts, games.ts and installRouteShell.ts are deleted (Rust notes user-play and user-install); the
+    // game page's note moved with findSteamGameInfo into router/memberReads.ts (90.2-23).
     usedBy: [
-      `${STEAM_DIR}/gameLaunch.ts`,
-      `${STEAM_DIR}/games.ts`,
-      `${STEAM_DIR}/installRouteShell.ts`,
-      `${STEAM_DIR}/library/index.ts`
+      `${STEAM_DIR}/library/index.ts`,
+      `${STEAM_DIR}/router/memberReads.ts`
     ],
     // 90.1-03 (D-07): 90.2 -> 98. The deciding caller is `library/index.ts` (the manager class, ported in 98), which
     // notes 'startup' at init; gameInstall.ts (90.1) and gameLaunch.ts and games.ts (90.2) leave first.
@@ -898,7 +782,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'a PICS entry carrying only public data; moved here from anonymousClient.ts, deleted in 90-17 (its callers import it from anonPics.ts). The bridge launch target is the last reader (97)',
     usedBy: [
       `${STEAM_DIR}/bridge/launchTarget.ts`,
-      `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`
+      // 90.2-25: the PICS launch-entry read moved out of directLaunch/directLaunchProbes.ts.
+      `${STEAM_DIR}/bridge/directLaunchBridge.ts`
       // 90.1-26 (2026-12-04): installLocation.ts and optInDlc.ts are deleted.
     ],
     deletedBy: 97
@@ -1411,27 +1296,20 @@ describe('steamServicesShimSchedule', () => {
       steaminstallInstall: 95,
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       steaminstallCancel: 97,
-      steaminstallHandoff: 90.2,
-      steaminstallResume: 90.2,
       steaminstallDeleteCancelled: 93,
       steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,
-      steaminstallUpdateNative: 90.2,
       // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
       steaminstallUpdatePromptPlan: 96,
       steaminstallUpdatePromptAnswer: 96,
-      steaminstallUninstallNative: 90.2,
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,
       steaminstallLibraryTargets: 101,
-      steaminstallReadAcfInstalldir: 90.2,
       steaminstallReadAcfInstalledDepots: 95,
       steaminstallDownloadDepots: 95,
       steaminstallVerify: 95,
       steaminstallSelectFiles: 97,
-      // 90.2-14: lifted into bridge/bridgeInstallPrescreen.ts (90.2-19).
-      steaminstallPrescreen: 95,
       steaminstallSharedRedist: 95,
       steaminstallEstimateUpdate: 95,
       steaminstallBridgeUpdateContext: 95

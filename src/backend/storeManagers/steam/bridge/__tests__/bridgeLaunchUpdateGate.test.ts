@@ -9,7 +9,7 @@
  */
 import * as dialog from 'backend/dialog/dialog'
 import { gateBridgeLaunchOnUpdate } from '../bridgeLaunchUpdateGate'
-import type SteamGame from '../../games'
+import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 const APP = '1603180'
 
@@ -96,7 +96,7 @@ function setup(
     deps,
     findGameInfo: () =>
       opts.gameInfo === undefined ? GAME_INFO : opts.gameInfo
-  } as unknown as SteamGame
+  } as unknown as SteamGameHandle
   const sent = (channel: string) =>
     calls.filter((c) => c.channel === channel).map((c) => c.arg)
   return { game, showMessageBox, addToQueue, sent }

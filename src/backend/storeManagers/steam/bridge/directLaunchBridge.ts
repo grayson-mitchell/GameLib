@@ -1,16 +1,24 @@
 /**
- * The bridge arm of the "Launch without Steam" verdict (ruling 6, 90.2-16): `computeBridge` and the probes only it reads
- * (the bridge launch exe, its SteamStub/CEG DRM, its steam_api imports and its runtime-loaded steam_api DLLs), moved
- * unchanged out of `directLaunch/directLaunchVerdict.ts` and `directLaunch/directLaunchProbes.ts`. 90.2 ports only the
- * Mac-native arm to Rust (90.2-12), which answers a bridge install with a hand-off; this file stays the bridge's answer
- * until Phase 97 ports the bridge DRM slice. Everything here only READS (DRM boundary).
+ * The bridge arm of the "Launch without Steam" verdict and launch (ruling 6, 90.2-16, 90.2-24, 90.2-25): the probes only
+ * the bridge reads (the bridge launch exe, its SteamStub/CEG DRM, its steam_api imports and its runtime-loaded steam_api
+ * DLLs), the shared known-fix and PICS launch-entry reads, and the launch itself. The probes and the PICS read moved
+ * unchanged out of `directLaunch/directLaunchProbes.ts`, which 90.2-25 deleted (D-08); the verdict core and its cache
+ * record are `directLaunchVerdictCore.ts`. 90.2 ports only the Mac-native arm to Rust (90.2-12), which answers a bridge
+ * install with a hand-off; this file stays the bridge's answer until Phase 97 ports the bridge DRM slice. Everything here
+ * only READS (DRM boundary).
  */
 import { dirname } from 'node:path'
 import { getBottleDir } from 'backend/enginewine/twin'
-import type { SteamDirectLaunchWarning } from 'common/types/steam'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
 import { resolveBridgeGameInstallRoot } from '../bridgeInstallState'
+import { knownFixSaysCeg } from '../drmKnownFix'
+import { isPublicOnlyEntry } from '../session/anonPics'
+import {
+  STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS,
+  STEAM_PICS_TIMEOUT_MS,
+  withTimeout
+} from '../withTimeout'
 import { resolveBridgeLaunchExe } from './launchTarget'
 import { scanSteamApiImports } from './importScan'
 import { detectLaunchDrmWrapper } from './drm/drmScanExe'
@@ -22,59 +30,18 @@ import {
 } from './bridgeScan'
 import { isGameLibShimBytes } from './shimOriginals'
 import {
-  splitLaunchArguments,
-  type DirectLaunchInput,
+  getBridgeDirectLaunchVerdict,
+  type BridgeDirectLaunchInput,
+  type DirectLaunchBridgeProbes,
   type DirectLaunchVerdict,
   type LaunchEntry
-} from '../directLaunch/directLaunchVerdict'
-import { directLaunchVerdictOver } from '../directLaunch/directLaunchProbes'
+} from './directLaunchVerdictCore'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { launchBridgeGame } from '../gameBridgeLaunchGate'
 import { steamlaunchPlay } from '../session/launchShims'
 import type { PlayHandoff } from './bridgeLaunchRoute'
 
-/** The probes the bridge arm reads: the shared known-fix and launch-entry reads, and the bridge-only PE probes. */
-export interface DirectLaunchBridgeProbes {
-  knownFixCeg(): boolean
-  readLaunchEntry(os: 'macos' | 'windows'): Promise<LaunchEntry | undefined>
-  // bridge
-  resolveBridgeExe(): Promise<string | undefined>
-  peDrm(exePath: string): Promise<'steamstub' | 'ceg' | 'none' | undefined>
-  peImports(exePath: string): Promise<'none' | 'steam-api' | 'error'>
-  peSteamApiDlls(exePath: string): Promise<number>
-}
-
-// The one unavailable reason the bridge arm answers (directLaunchVerdict.ts's `no`, narrowed).
-const no = (reason: 'steam-drm'): DirectLaunchVerdict => ({
-  applies: false,
-  reason
-})
-
-export async function computeBridge(
-  probes: DirectLaunchBridgeProbes
-): Promise<DirectLaunchVerdict> {
-  if (probes.knownFixCeg()) return no('steam-drm')
-  const entry = await probes.readLaunchEntry('windows')
-  const launch = { args: splitLaunchArguments(entry?.arguments ?? '') }
-  const yes = (warning: SteamDirectLaunchWarning): DirectLaunchVerdict => ({
-    applies: true,
-    kind: 'bridge',
-    warning,
-    launch
-  })
-  const exe = await probes.resolveBridgeExe()
-  if (!exe) return yes('unknown')
-  const drm = await probes.peDrm(exe)
-  if (drm === undefined) return yes('unknown')
-  if (drm !== 'none') return no('steam-drm')
-  const imports = await probes.peImports(exe)
-  if (imports === 'error') return yes('unknown')
-  if (imports === 'steam-api') return yes('steam-api')
-  if ((await probes.peSteamApiDlls(exe)) > 0) return yes('steam-api')
-  return yes('none')
-}
-
-export function isSteamGameOffline(steamGame: SteamGameHandle): boolean {
+function isSteamGameOffline(steamGame: SteamGameHandle): boolean {
   try {
     return steamGame.deps.onlineMonitor.getConnectivityStatus() === 'offline'
   } catch {
@@ -82,13 +49,79 @@ export function isSteamGameOffline(steamGame: SteamGameHandle): boolean {
   }
 }
 
-/** The bridge-only probes over this game's bridge bottle; the verdict's probe set spreads them in. */
-export function buildDirectLaunchBridgeProbes(
+interface PicsLaunchEntry {
+  executable?: unknown
+  arguments?: unknown
+  workingdir?: unknown
+  config?: { oslist?: unknown }
+}
+
+function pickLaunchEntry(
+  appinfo: unknown,
+  os: 'macos' | 'windows'
+): LaunchEntry | undefined {
+  const launch = (
+    appinfo as { config?: { launch?: Record<string, PicsLaunchEntry> } }
+  )?.config?.launch
+  const entries = Object.values(launch ?? {}).filter(
+    (e): e is PicsLaunchEntry & { executable: string } =>
+      typeof e?.executable === 'string' && e.executable.length > 0
+  )
+  const tags = (e: PicsLaunchEntry): string[] =>
+    typeof e.config?.oslist === 'string' && e.config.oslist.length > 0
+      ? e.config.oslist.split(',').map((t) => t.trim())
+      : []
+  const picked =
+    entries.find((e) => tags(e).includes(os)) ??
+    entries.find(
+      (e) =>
+        tags(e).length === 0 &&
+        (os === 'windows' || e.executable.endsWith('.app'))
+    )
+  if (!picked) return undefined
+  return {
+    executable: picked.executable,
+    arguments: typeof picked.arguments === 'string' ? picked.arguments : '',
+    ...(typeof picked.workingdir === 'string' && picked.workingdir.length > 0
+      ? { workingdir: picked.workingdir }
+      : {})
+  }
+}
+
+async function readPicsLaunchEntry(
+  steamGame: SteamGameHandle,
+  os: 'macos' | 'windows'
+): Promise<LaunchEntry | undefined> {
+  if (isSteamGameOffline(steamGame)) return undefined
+  try {
+    const client = await withTimeout(
+      steamGame.deps.anonymousClient.get('launch-target'),
+      STEAM_INSTALLDIR_CONNECT_TIMEOUT_MS,
+      'directLaunch anonymous connect'
+    )
+    if (!client) return undefined
+    const n = Number(steamGame.appId)
+    const { apps } = await withTimeout(
+      client.getProductInfo([n], [], true),
+      STEAM_PICS_TIMEOUT_MS,
+      'directLaunch getProductInfo'
+    )
+    const entry = apps?.[n] as { appinfo?: unknown } | undefined
+    if (!entry || isPublicOnlyEntry(entry)) return undefined
+    return pickLaunchEntry(entry.appinfo, os)
+  } catch (err) {
+    logWarning(
+      `direct-launch: PICS launch read failed for appId ${steamGame.appId}: ${String(err)}`,
+      LogPrefix.Steam
+    )
+    return undefined
+  }
+}
+
+/** The bridge probes over this game's bridge bottle, with the shared known-fix and PICS launch-entry reads. */
+function buildDirectLaunchBridgeProbes(
   steamGame: SteamGameHandle
-): Pick<
-  DirectLaunchBridgeProbes,
-  'resolveBridgeExe' | 'peDrm' | 'peImports' | 'peSteamApiDlls'
-> {
+): DirectLaunchBridgeProbes {
   const { appId, deps } = steamGame
   const bottleName = () =>
     getBridgeBottleSettings(deps, appId).wineCrossoverBottle
@@ -98,6 +131,8 @@ export function buildDirectLaunchBridgeProbes(
       offline: isSteamGameOffline(steamGame)
     }))
   return {
+    knownFixCeg: () => knownFixSaysCeg(deps, appId),
+    readLaunchEntry: (os) => readPicsLaunchEntry(steamGame, os),
     resolveBridgeExe: resolveExe,
     peDrm: async (exePath) => {
       const { drmWrapper, drmExe } = await detectLaunchDrmWrapper(
@@ -142,14 +177,27 @@ export function buildDirectLaunchBridgeProbes(
 
 /**
  * The "Launch without Steam" verdict for a bridge install, over the input Rust handed the router (90.2-12's
- * `DirectLaunchOutcome::Bridge`, `steamlaunch_direct_launch_verdict`'s `bridge` answer): the TS bridge arm
- * (`computeBridge`) with the shared probes and verdict cache, until Phase 97 ports the bridge DRM slice.
+ * `DirectLaunchOutcome::Bridge`, `steamlaunch_direct_launch_verdict`'s `bridge` answer): the bridge arm with the real
+ * probes and the `steam_direct_launch_verdict` cache record, until Phase 97 ports the bridge DRM slice.
  */
 export function bridgeDirectLaunchVerdict(
   steamGame: SteamGameHandle,
-  input: DirectLaunchInput
+  input: BridgeDirectLaunchInput
 ): Promise<DirectLaunchVerdict> {
-  return directLaunchVerdictOver(steamGame, input)
+  return getBridgeDirectLaunchVerdict(
+    {
+      store: steamGame.deps.stores.steam
+        .steamDirectLaunchVerdictStore as unknown as {
+        get(k: string): unknown
+        set(k: string, v: unknown): void
+      },
+      probes: buildDirectLaunchBridgeProbes(steamGame),
+      now: () => Date.now(),
+      warn: (m) => logWarning(m, LogPrefix.Steam),
+      info: (m) => logInfo(m, LogPrefix.Steam)
+    },
+    input
+  )
 }
 
 /**

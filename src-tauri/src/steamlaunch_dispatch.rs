@@ -354,11 +354,10 @@ pub(crate) fn start_steamlaunch_boot_pass() {
 }
 
 /// The steampoll adoption watch's event (`{appId, adopted, signedIn}`), handled in process over the boot's
-/// one `AdoptionHost` (`adoption::on_adoption_state`). The TS `steamAdoptionState` listener still handles
-/// the frame until 90.2-25 retires it and points the sink here: handling it here as well would answer every
-/// adoption twice and push two notice sequences, so this has no production caller yet (the allow below goes with
-/// 90.2-25's cutover).
-#[allow(dead_code)]
+/// one `AdoptionHost` (`adoption::on_adoption_state`). The steamlib owner's sink queues it as its adoption frame
+/// (`gamelib_steamlib::sink::ADOPTION_STATE_FRAME`), and the shell's owner host hands it here instead of to the
+/// sidecar (90.2-25 retired the TS `steamAdoptionState` listener in the same change, so every reading is handled
+/// exactly once).
 pub(crate) fn on_steamlaunch_adoption_event(payload: &Value) {
     let Some(installed) = gamelib_steamlaunch::ctx::current() else {
         return;

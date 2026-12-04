@@ -157,15 +157,10 @@ const steamLibraryChanged = z.strictObject({
     .max(steamLibraryMax)
     .optional()
 })
-// Phase 89 (89-15, D-27): the two one-way frames the Rust steam poll sink sends the sidecar for the state that stays TS-side
-// (the Steam adoption page status and the i386 recovery prompt). No ack and no reply: the owner has already applied the
-// state, so a frame lost or dropped here costs a status push or a prompt, never a state. Keep in lockstep with
-// `gamelib-steamlib` `sink.rs` (`ADOPTION_STATE_FRAME`) and `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
-const steamAdoptionState = z.strictObject({
-  appId: steamLibraryAppId,
-  adopted: z.boolean(),
-  signedIn: z.boolean().nullable()
-})
+// Phase 89 (89-15, D-27): the one-way frame the Rust steam poll sink sends the sidecar for the state that stays TS-side
+// (the i386 recovery prompt). No ack and no reply: the owner has already applied the state, so a frame lost or dropped
+// here costs a prompt, never a state. Keep in lockstep with `gamelib-steamlib` `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
+// The adoption reading (`ADOPTION_STATE_FRAME`) is handled in process by Rust's steamlaunch slice since 90.2-25.
 const steamMacArchVerdict = z.strictObject({
   appId: steamLibraryAppId,
   verdict: z.enum(['32', '64'])
@@ -409,8 +404,7 @@ export const sidecarInternalSendArgs = {
   engineSelectionChanged: z.tuple([engineSelectionChanged]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
-  // Shell-originated, ack-less (89-15, D-27): the adoption watch's state and the Mach-O arch verdict. Never renderer-reachable.
-  steamAdoptionState: z.tuple([steamAdoptionState]),
+  // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
   steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
@@ -434,7 +428,6 @@ export const sidecarInternalCallers = {
   launchManagerCall: 'shell',
   engineSelectionChanged: 'shell',
   steamLibraryChanged: 'shell',
-  steamAdoptionState: 'shell',
   steamMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   steamInstallProgress: 'shell',

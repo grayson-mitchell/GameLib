@@ -71,23 +71,7 @@ const CASES: ReadonlyArray<{
     channel: 'steaminstall_cancel',
     args: [{ appId: '100' }]
   },
-  {
-    name: 'steaminstallHandoff',
-    call: (rust) =>
-      shims.steaminstallHandoff(rust, {
-        appId: '100',
-        experimentalInstallApp: true,
-        path: '/Steam'
-      }),
-    channel: 'steaminstall_handoff',
-    args: [{ appId: '100', experimentalInstallApp: true, path: '/Steam' }]
-  },
-  {
-    name: 'steaminstallResume',
-    call: (rust) => shims.steaminstallResume(rust, '100'),
-    channel: 'steaminstall_resume',
-    args: [{ appId: '100' }]
-  },
+
   {
     name: 'steaminstallDeleteCancelled',
     call: (rust) =>
@@ -126,16 +110,7 @@ const CASES: ReadonlyArray<{
     channel: 'steaminstall_detect_updates',
     args: [{ appIds: ['440'], force: true, timeoutMs: 3000 }]
   },
-  {
-    name: 'steaminstallUpdateNative',
-    call: (rust) =>
-      shims.steaminstallUpdateNative(rust, {
-        appId: '730',
-        experimentalInstallApp: false
-      }),
-    channel: 'steaminstall_update_native',
-    args: [{ appId: '730', experimentalInstallApp: false }]
-  },
+
   {
     name: 'steaminstallUpdatePromptPlan',
     call: (rust) =>
@@ -161,37 +136,7 @@ const CASES: ReadonlyArray<{
     channel: 'steaminstall_update_prompt_answer',
     args: [{ appId: '440', targetBuild: '200', answer: 'dont-ask-again' }]
   },
-  {
-    name: 'steaminstallUninstallNative',
-    call: (rust) =>
-      shims.steaminstallUninstallNative(rust, {
-        appId: '730',
-        mode: 'delegate',
-        roots: {
-          steamRoot: '/Steam',
-          bottleSteamappsRoot: null,
-          bridgeSteamappsRoot: null
-        },
-        bridgeAuthoritative: false,
-        knownInstalls: null,
-        protectedRoots: []
-      }),
-    channel: 'steaminstall_uninstall_native',
-    args: [
-      {
-        appId: '730',
-        mode: 'delegate',
-        roots: {
-          steamRoot: '/Steam',
-          bottleSteamappsRoot: null,
-          bridgeSteamappsRoot: null
-        },
-        bridgeAuthoritative: false,
-        knownInstalls: null,
-        protectedRoots: []
-      }
-    ]
-  },
+
   {
     name: 'steaminstallValidate',
     call: (rust) => shims.steaminstallValidate(rust, '730'),
@@ -225,13 +170,7 @@ const CASES: ReadonlyArray<{
     channel: 'steaminstall_library_targets',
     args: []
   },
-  {
-    name: 'steaminstallReadAcfInstalldir',
-    call: (rust) =>
-      shims.steaminstallReadAcfInstalldir(rust, '/Steam/steamapps', '440'),
-    channel: 'steaminstall_read_acf_installdir',
-    args: [{ steamappsDir: '/Steam/steamapps', appId: '440' }]
-  },
+
   {
     name: 'steaminstallReadAcfInstalledDepots',
     call: (rust) =>
@@ -287,13 +226,6 @@ const CASES: ReadonlyArray<{
     ]
   },
   {
-    name: 'steaminstallPrescreen',
-    call: (rust) =>
-      shims.steaminstallPrescreen(rust, { appId: '440', opts: depotOpts }),
-    channel: 'steaminstall_prescreen',
-    args: [{ appId: '440', opts: depotOpts }]
-  },
-  {
     name: 'steaminstallSharedRedist',
     call: (rust) =>
       shims.steaminstallSharedRedist(rust, {
@@ -338,7 +270,9 @@ describe('steaminstall shims', () => {
         .filter((k) => k.startsWith('steaminstall'))
         .sort()
     )
-    expect(CASES).toHaveLength(23)
+    // 90.2-25: 23 -> 17, the prescreen and the five route-shell shims (handoff, resume, update-native, uninstall-native,
+    // read-acf-installdir) lost their callers with the route shells, games.ts and the launch watch.
+    expect(CASES).toHaveLength(17)
   })
 
   for (const c of CASES) {

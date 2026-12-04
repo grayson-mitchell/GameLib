@@ -297,7 +297,6 @@ function createTestSteamProcesses(
   overrides: Partial<ManagerDeps['steamProcesses']> = {}
 ): ManagerDeps['steamProcesses'] {
   return {
-    macSteam: overrides.macSteam ?? createInertSteamProcesses().macSteam,
     drm: unscriptedMembers<ManagerDeps['steamProcesses']['drm']>(
       'steam drm',
       overrides.drm ?? {}
@@ -314,10 +313,6 @@ export function createInertSteamProcesses(
   overrides: Partial<ManagerDeps['steamProcesses']> = {}
 ): ManagerDeps['steamProcesses'] {
   return {
-    macSteam: overrides.macSteam ?? {
-      isSteamRunning: () => Promise.resolve(false),
-      openUrlDetached: () => undefined
-    },
     drm:
       overrides.drm ??
       unscriptedMembers<ManagerDeps['steamProcesses']['drm']>('steam drm', {})

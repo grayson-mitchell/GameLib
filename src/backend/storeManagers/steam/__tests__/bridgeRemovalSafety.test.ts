@@ -1,7 +1,8 @@
 /**
  * Phase 82 (FND-02; D-10, D-11, D-12, D-13, D-15, D-16): the Steam bridge's destructive paths ask
- * the Rust guard before anything is deleted. These suites drive the real `uninstall` entry
- * (uninstallRouteShell.ts, into uninstallBridge.ts since 90.1-24) and the real `removePerGameBridgeBottle` over real tmp bottle trees, with
+ * the Rust guard before anything is deleted. These suites drive the real bridge uninstall (`uninstallBridgeGame`, the
+ * route the router's uninstall takes when Rust answers `bridge`; the TS route shell went in 90.2-25) and the real
+ * `removePerGameBridgeBottle` over real tmp bottle trees, with
  * `fakeSafetyRustInvoke` answering the two safety channels. No module is mocked.
  */
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
@@ -42,10 +43,10 @@ import { createTestEngineTransport } from 'backend/testUtils/testEngineTransport
 import { getBottleDir } from 'backend/enginewine/twin'
 import { setBridgeLaunchTarget } from '../bridge/bridgeVerdict'
 import { DEFAULT_BRIDGE_BOTTLE_NAME, getBottleSteamappsDir } from '../bottle'
-import { uninstall } from '../uninstallRouteShell'
+import { uninstallBridgeGame } from '../uninstallBridge'
 import { removePerGameBridgeBottle } from '../bridgeBottleLifecycle'
 import * as uninstallPollingModule from '../library/uninstallPolling'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import type { SteamGameInfo } from 'common/types/steam'
 
 const APP_ID = '206040'
@@ -67,7 +68,7 @@ type Sent = [string, unknown]
 interface Harness {
   root: string
   deps: ManagerDeps
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
   sent: Sent[]
   safetyCalls: { channel: string }[]
   spawned: { bin: string; args: string[] }[]
@@ -187,7 +188,7 @@ function makeHarness(
     deps,
     getGameInfo: () => deps.steamSession.libraryState.library.get(APP_ID),
     findGameInfo: () => undefined
-  } as unknown as SteamGame
+  } as unknown as SteamGameHandle
   return {
     root,
     deps,
@@ -260,7 +261,7 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
   it('removes the install root and the manifest when the guard says yes, and completes through the poll', async () => {
     seedSharedInstall()
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBridgeGame(h.steamGame)
 
     expect(result).toEqual({ stdout: '', stderr: '' })
     expect(existsSync(installDir)).toBe(false)
@@ -277,7 +278,7 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
   it('D-12 rejection: a failed safety check keeps the install root and manifest, notices once and settles the tile', async () => {
     seedSharedInstall({ rejectCheck: true })
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBridgeGame(h.steamGame)
 
     expect(result.refused).toBe(true)
     expect(result.failed).toBeUndefined()
@@ -308,7 +309,7 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
   it('D-12 rejection: a remove that rejects after a yes check is reported as failed and keeps the manifest for a retry', async () => {
     seedSharedInstall({ rejectRemove: true })
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBridgeGame(h.steamGame)
 
     expect(result.failed).toBe(true)
     expect(result.refused).toBeUndefined()
@@ -345,7 +346,7 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
       install: { install_path: join(installDir, 'nested') }
     } as unknown as GameInfo)
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBridgeGame(h.steamGame)
 
     expect(result.refused).toBe(true)
     expect(existsSync(installDir)).toBe(true)
@@ -380,7 +381,7 @@ describe('bridge shared-bottle uninstall (D-10, D-12, D-13, D-16)', () => {
       '"AppState"\n{\n"installdir" "../../../.."\n}\n'
     )
 
-    await uninstall(h.steamGame, {})
+    await uninstallBridgeGame(h.steamGame)
 
     const calls = h.safetyCalls as unknown as {
       channel: string
@@ -554,7 +555,7 @@ describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
     it('a refused bottle pushes the generic notice, settles the tile and keeps the bottle', async () => {
       seedPerGame({ rejectCheck: true })
 
-      const result = await uninstall(h.steamGame, {})
+      const result = await uninstallBridgeGame(h.steamGame)
 
       expect(result.refused).toBe(true)
       expect(result.failed).toBeUndefined()
@@ -578,7 +579,7 @@ describe('per-game bridge bottle removal (D-11, D-12, D-15, D-16)', () => {
     it('a yes removes the bottle and completes through the poll with no refusal notice', async () => {
       seedPerGame()
 
-      const result = await uninstall(h.steamGame, {})
+      const result = await uninstallBridgeGame(h.steamGame)
 
       expect(result).toEqual({ stdout: '', stderr: '' })
       expect(existsSync(bottleDir)).toBe(false)

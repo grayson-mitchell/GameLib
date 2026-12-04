@@ -233,7 +233,7 @@ export async function installBridgeGame(
  * run under the install lease. Returns the engine that owns the new bottle,
  * or the InstallResult to stop with.
  */
-export async function provisionBridgeBottleForInstall(
+async function provisionBridgeBottleForInstall(
   steamGame: SteamGameHandle,
   bridgeBottleName: string,
   signal?: AbortSignal,
@@ -485,7 +485,7 @@ export function installSharedRedistsWithLogon(
 }
 
 /** The lease-held part of installBridgeGame: download, shim, redists. */
-export async function installBridgeGameLeased(
+async function installBridgeGameLeased(
   steamGame: SteamGameHandle,
   args: InstallArgs,
   bridgeBottleName: string,

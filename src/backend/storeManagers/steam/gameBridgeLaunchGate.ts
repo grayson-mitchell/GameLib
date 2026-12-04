@@ -79,7 +79,7 @@ export function launchBridgeGame(
  * must not outlive a launch that did not start. A started launch keeps it
  * until the process monitor's onStopped clears it.
  */
-export async function runBridgeLaunch(
+async function runBridgeLaunch(
   steamGame: SteamGameHandle,
   opts?: BridgeLaunchOptions
 ): Promise<boolean> {

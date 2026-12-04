@@ -1,7 +1,8 @@
 /**
  * The process-wide Steam instances built once at boot (66.2 D-05/D-15) and handed out through
- * `ManagerDeps.steamProcesses`: the Steam DRM spawners and the Mac Steam client helper. The
- * running-game poll and the download monitor live in Rust since Phase 80.
+ * `ManagerDeps.steamProcesses`: the Steam DRM spawners. The running-game poll and the download monitor live in Rust
+ * since Phase 80; the Mac Steam client helper (its running probe and detached open) went with the TS Mac Steam
+ * adoption in 90.2-25, which Rust's steamlaunch slice owns.
  *
  * Sidecar exit contract: building the instances starts nothing (no timer, child or watcher).
  */
@@ -12,7 +13,6 @@ import type { Clock, ProcessRunner } from '../../process/types'
 import type { AppPaths } from '../../process/context'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import { createSteamDrm } from './bridge/drm/drmLaunchSetup'
-import { createMacSteamClient } from './macSteamClient'
 
 export function createSteamProcesses(deps: {
   runner: Pick<ProcessRunner, 'run' | 'spawnLongLived' | 'openDetached'>
@@ -28,9 +28,6 @@ export function createSteamProcesses(deps: {
 }) {
   const { runner, aborts } = deps
   return {
-    // Mac Steam's running probe and detached open (the Rust CM session owns the
-    // wrap and the owed record).
-    macSteam: createMacSteamClient({ runner }),
     // The Steam DRM spawners (pgrep, codesign, unzip) and their three single-flight Maps.
     drm: createSteamDrm({
       runner,

@@ -3,7 +3,6 @@ import type { SteamGameInfo } from 'common/types/steam'
 import { steamGameInfoSchema } from 'common/types/ipc/gameInfoSchema'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
@@ -128,21 +127,6 @@ export async function steamlibUninstallObserve(
   const bridgeAuthoritative = isBridgeAuthoritativeForInstallState(deps, appId)
   return callAndApply(deps, RUST_STEAMLIB_UNINSTALL_OBSERVE, appId, [
     { appId, source, roots, bridgeAuthoritative }
-  ])
-}
-
-/**
- * The enrichment apply (D-10, RESEARCH Pitfall 3): the owner merges an enriched game's owner_meta keys into the entry
- * it holds now and pushes it. The game was built before the fetch, so it is never written whole over the live entry,
- * and an install that landed meanwhile is never reverted. The `steam_metadata` write stays with the caller until 90.
- */
-export async function steamlibApplyEnrichment(
-  deps: ShimDeps,
-  appId: string,
-  game: SteamGameInfo
-): Promise<SteamGameInfo | null> {
-  return callAndApply(deps, RUST_STEAMLIB_APPLY_ENRICHMENT, appId, [
-    { appId, game }
   ])
 }
 

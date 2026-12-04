@@ -153,17 +153,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 89-15 (D-27): the two ack-less shell frames for the state that stays TS-side (the adoption page status and the i386
   // recovery prompt). Each listener is deleted with the TS it feeds: 90.2 for both (90-03, D-07: `adoptionStatus.ts` and
   // `adoptionWatch.ts` for the adoption status, `promptI386Recovery` in `library/macArch.ts` for the verdict).
-  {
-    name: 'registerSteamAdoptionStateListener',
-    file: `${MIRROR_DIR}/oneWayFrames.ts`,
-    shape: 'listener',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 90.2
-  },
+
   // 90.2-14 (H7, D-07): the Mac arch verdict listener 90.2 -> 96. Its consumer, promptI386Recovery in library/macArch.ts,
   // re-enters install (forceUninstall then install) once the router owns install, and the reinstall can route to the
   // bottle (96), so the listener lives with the bottle install. The adoption state listener stays 90.2: its consumers
-  // (adoptionStatus.ts, adoptionWatch.ts) die and 90.2-25 retires the frame.
+  // (adoptionStatus.ts, adoptionWatch.ts) die and 90.2-25 retires the frame: Rust's steamlaunch slice handles the reading in
+  // process (`adoption::on_adoption_state`), and the listener and its row are deleted.
   {
     name: 'registerSteamMacArchVerdictListener',
     file: `${MIRROR_DIR}/oneWayFrames.ts`,
@@ -182,10 +177,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: LIBRARY_SHIMS,
     shape: 'apply-shim',
     channel: 'RUST_STEAMLIB_INSTALL_CLEAR',
-    usedBy: [
-      'src/backend/storeManagers/steam/games.ts',
-      'src/backend/storeManagers/steam/router/steamRouter.ts'
-    ],
+    usedBy: ['src/backend/storeManagers/steam/router/steamRouter.ts'],
     // 90.2-14 (ruling 4, D-07): 90.2 -> 98. games.ts dies in 90.2, but the router's non-routed forceUninstall member calls
     // it (90.2-24, "steamlibInstallClear and its log"), and ruling 4 schedules those members for 98.
     deletedBy: 98
@@ -221,17 +213,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 89-17 (D-10, D-13): the last library writers outside the Mac arch group. The enrichment hands the owner what Rust
   // assembled and it merges by field group; the reconcile is the boot, focus, after-Refresh and restore-local
   // install-state diff, and answers entries applied as one frame (`callAndApplyFrame`). 90-03 (D-07): the enrichment is
-  // 90.2 (`gameMetadata.ts`) and the reconcile is 90.2 (`library/index.ts` and `installReconcile.ts`). 90-18: the Refresh
+  // 90.2 (`gameMetadata.ts`; 90.2-25 deleted it with its one caller, the Rust enrichment applies in process) and the
+  // reconcile is 90.2 (`library/index.ts` and `installReconcile.ts`). 90-18: the Refresh
   // apply shim (`steamlibApplyRefresh`) and the `rustRefresh.ts` leg of the reconcile are gone; the Rust Refresh calls the
   // owner itself.
-  {
-    name: 'steamlibApplyEnrichment',
-    file: LIBRARY_SHIMS,
-    shape: 'apply-shim',
-    channel: 'RUST_STEAMLIB_APPLY_ENRICHMENT',
-    usedBy: ['src/backend/storeManagers/steam/gameMetadata.ts'],
-    deletedBy: 90.2
-  },
+
   {
     name: 'steamlibReconcile',
     file: LIBRARY_SHIMS,
@@ -388,15 +374,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 90.2-14 (H7, D-07): `startInstallPolling` is split from `isDelegatedInstallPolling`. The start's one caller left is
   // installRouteShell.ts (the downloadmanager mentions are comments), which dies in 90.2, so it stays 90.2;
   // `isDelegatedInstallPolling`, same file, is called by the cross-store dispatcher gamedetails/dispatch.ts (kill()),
-  // which ports with the shell cutover (98), so it is its own row at 98 and the file outlives 90.2.
+  // which ports with the shell cutover (98), so it is its own row at 98 and the file outlives 90.2. 90.2-25 deleted
+  // `startInstallPolling` with installRouteShell.ts, and its row.
   // `readRunningAppId` 90.2 -> 101 (ruling 7): moveNative.ts (Phase 101) reads it; its other callers die in 90.2.
-  {
-    name: 'startInstallPolling',
-    file: 'src/backend/storeManagers/steam/library/installPolling.ts',
-    shape: 'survivor',
-    why: D30,
-    deletedBy: 90.2
-  },
+
   {
     name: 'isDelegatedInstallPolling',
     file: 'src/backend/storeManagers/steam/library/installPolling.ts',
@@ -795,15 +776,17 @@ describe('steamLibShimSchedule', () => {
   // 90.1-24 (2026-12-04): 89-15 scheduled four poll controls; `startUninstallPolling` is deleted with its last caller, so
   // three remain and the floor is nine. 90.2-14 (H7): `isDelegatedInstallPolling` is split out of `startInstallPolling`'s
   // file as its own row, so four.
-  it('holds the rows 89-15 schedules: the mirror, two listeners, three join tables and the four surviving poll controls', () => {
+  // 90.2-25: the adoption-state listener and startInstallPolling are deleted with their consumers, so one listener and
+  // three poll controls are left.
+  it('holds the rows 89-15 schedules: the mirror, one listener, three join tables and the three surviving poll controls', () => {
     const count = (shape: Shape) =>
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
-    expect(count('listener')).toBe(2)
+    expect(count('listener')).toBe(1)
     expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
-    ).toHaveLength(4)
+    ).toHaveLength(3)
     expect(SCHEDULE.length).toBeGreaterThanOrEqual(9)
   })
 
@@ -861,10 +844,10 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it("holds the twelve apply-shims 89-16 to 89-19 schedule, each deleted by its last caller's phase (re-scheduled 90-03 and 90.1-03, D-07)", () => {
+  it("holds the apply-shims 89-16 to 89-19 schedule, each deleted by its last caller's phase (re-scheduled 90-03 and 90.1-03, D-07)", () => {
     const rows = SCHEDULE.filter(isApplyShim)
+    // 90.2-25: steamlibApplyEnrichment is deleted with gameMetadata.ts (the Rust enrichment applies in process).
     expect(rows.map((r) => r.name).sort()).toEqual([
-      'steamlibApplyEnrichment',
       'steamlibBridgeFailed',
       'steamlibBridgeInstalled',
       'steamlibBridgeUninstalled',
@@ -875,7 +858,6 @@ describe('steamLibShimSchedule', () => {
       'steamlibUpdateInvalidate'
     ])
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
-      steamlibApplyEnrichment: 90.2,
       steamlibBridgeFailed: 96,
       steamlibBridgeInstalled: 95,
       steamlibBridgeUninstalled: 95,
@@ -918,13 +900,12 @@ describe('steamLibShimSchedule', () => {
     }
   })
 
-  it('the four surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24)', () => {
+  it('the three surviving poll controls keep the phase of their last TS caller (re-scheduled 90-03, re-checked 90.1-03 and 90.2-14, D-07; startUninstallPolling deleted 90.1-24, startInstallPolling 90.2-25)', () => {
     const rows = SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     expect(Object.fromEntries(rows.map((r) => [r.name, r.deletedBy]))).toEqual({
       invokeSteamPoll: 95,
       // 90.2-14: moveNative.ts (ruling 7, Phase 101).
       readRunningAppId: 101,
-      startInstallPolling: 90.2,
       // 90.2-14 (H7): gamedetails/dispatch.ts kill() (98).
       isDelegatedInstallPolling: 98
     })

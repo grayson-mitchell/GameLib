@@ -661,11 +661,14 @@ fn route_read(
 // Boot and the adoption event
 // ---------------------------------------------------------------------------------------------
 
-/// The one bounded boot pass (D-19): re-watches the stored pending adoptions (`adoption::boot_rewatch`,
-/// which never waits on Steam), tracked like an op. Answers how many it watched.
+/// The one bounded boot pass (D-19), tracked like an op: first the restart holds an older build persisted become
+/// watched pending-adoption records (`adoption::boot_migrate`, D-12, D-13), then every stored record is re-watched
+/// (`adoption::boot_rewatch`); neither waits on Steam. The sidecar's `steam-adoption-resume` boot step ran the same
+/// two in the same order until 90.2-25 deleted it. Answers how many records it re-watched.
 pub fn boot(installed: &Installed, registry: &OpRegistry) -> Result<usize, String> {
     let tracked = registry.begin(BOOT_OP)?;
     let ctx = installed.bind(tracked.session());
+    crate::adoption::boot_migrate(&ctx, &installed.hosts.adoption);
     Ok(crate::adoption::boot_rewatch(
         &ctx,
         &installed.hosts.adoption,

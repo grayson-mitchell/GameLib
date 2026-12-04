@@ -34,7 +34,7 @@ type MetadataMirrorDeps = Pick<ManagerDeps, 'stores'>
  * the D-17 forced verdict (see `isBottleEligibleFromMirror()`'s own doc comment for
  * why). Body is byte-identical to the pre-34.13-14 `isBottleEligible()`.
  */
-export function isBottleEligibleFromPlatforms(
+function isBottleEligibleFromPlatforms(
   deps: MetadataMirrorDeps,
   appId: string
 ): boolean {
@@ -68,7 +68,7 @@ export function isBottleEligibleFromPlatforms(
  * below, and D-18 means a renderer-era flag must never resurrect a bottle
  * path on a host with no bottle at all.
  */
-export function isForcedWindowsViaBottleFromMirror(
+function isForcedWindowsViaBottleFromMirror(
   deps: MetadataMirrorDeps,
   appId: string
 ): boolean {

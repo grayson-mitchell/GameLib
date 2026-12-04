@@ -116,14 +116,13 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
 // storeManagers/steam/__tests__/). This suite proves registration and
 // transport, not bottle or client-setup logic ────────────────────────────────
 jest.mock('../../storeManagers/steam/provisionBottle')
-jest.mock('../../storeManagers/steam/games')
 jest.mock('../../storeManagers/steam/gameRequirements')
 
 // ── Phase 34.13 Plan 07 addition — the shared install-form seam mocked at
 // the module boundary (its own logic is covered by
-// storeManagers/steam/__tests__/installFormIpc.test.ts). This suite proves
+// storeManagers/steam/bridge/__tests__/bridgeInstallForm.test.ts). This suite proves
 // registration and transport only ─────────────────────────────────────────
-jest.mock('../../storeManagers/steam/installFormIpc')
+jest.mock('../../storeManagers/steam/bridge/bridgeInstallForm')
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import { defined } from 'backend/testUtils/indexed'
@@ -149,7 +148,7 @@ let steamBottleConfigStore: ReturnType<
 const isSteamBottleProvisioned = jest.fn()
 let provisionBottle: typeof import('../../storeManagers/steam/provisionBottle').provisionBottle
 let getSteamInstallSize: typeof import('../../storeManagers/steam/gameRequirements').getSteamInstallSize
-let persistInstallFormWineVersion: typeof import('../../storeManagers/steam/installFormIpc').persistInstallFormWineVersion
+let persistInstallFormWineVersion: typeof import('../../storeManagers/steam/bridge/bridgeInstallForm').persistInstallFormWineVersion
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -168,7 +167,7 @@ function freshRegistry(): void {
   } = require('../../storeManagers/steam/gameRequirements'))
   ;({
     persistInstallFormWineVersion
-  } = require('../../storeManagers/steam/installFormIpc'))
+  } = require('../../storeManagers/steam/bridge/bridgeInstallForm'))
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
 

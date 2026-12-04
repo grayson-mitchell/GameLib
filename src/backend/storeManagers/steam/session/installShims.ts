@@ -6,19 +6,13 @@ import {
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
   RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-  RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
-  RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
   RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
-  RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
   RUST_STEAMINSTALL_SHARED_REDIST,
-  RUST_STEAMINSTALL_UNINSTALL_NATIVE,
-  RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
@@ -71,22 +65,6 @@ export async function steaminstallCancel(
   return rust.requestRustInvoke(RUST_STEAMINSTALL_CANCEL, [{ appId }])
 }
 
-/** The setting-OFF hand-off to Steam (client gate, InstallApp or `steam://install`, the delegated poll). Answers `{ result }`. */
-export async function steaminstallHandoff(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_HANDOFF>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_HANDOFF, [args])
-}
-
-/** Resumes an interrupted native install (verify or finalize, then the install poll). Answers `null`, always. */
-export async function steaminstallResume(
-  rust: RustInvokeDeps,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_RESUME, [{ appId }])
-}
-
 /**
  * Deletes the partial native install a cancelled download left, against every store's known installs and the
  * protected roots. Answers `{ status: 'deleted' }` or `{ status: 'refused', reason }`.
@@ -117,14 +95,6 @@ export async function steaminstallDetectUpdates(
   return rust.requestRustInvoke(RUST_STEAMINSTALL_DETECT_UPDATES, [args])
 }
 
-/** Updates a Steam-registered game through the native client. Answers the `InstallResult`. */
-export async function steaminstallUpdateNative(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_UPDATE_NATIVE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_UPDATE_NATIVE, [args])
-}
-
 /**
  * The pre-launch update prompt's decision for a bridge launch, from the queue facts only TS holds. Answers
  * `{ kind: 'launch' | 'ask' | 'abort-notice' | 'invalid-args', ... }`; never touches the queue (D-04).
@@ -142,14 +112,6 @@ export async function steaminstallUpdatePromptAnswer(
   args: OpArgs<typeof RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER, [args])
-}
-
-/** One native-root uninstall in the route shell's mode (`gamelib`, `direct` or `delegate`). Answers an `ExecResult`. */
-export async function steaminstallUninstallNative(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_UNINSTALL_NATIVE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_UNINSTALL_NATIVE, [args])
 }
 
 /**
@@ -179,17 +141,6 @@ export async function steaminstallLibraryTargets(
   rust: RustInvokeDeps
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_LIBRARY_TARGETS, [])
-}
-
-/** The ACF's `installdir` for an app in `steamappsDir`. Answers a string or `null`. */
-export async function steaminstallReadAcfInstalldir(
-  rust: RustInvokeDeps,
-  steamappsDir: string,
-  appId: string
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_READ_ACF_INSTALLDIR, [
-    { steamappsDir, appId }
-  ])
 }
 
 /** The ACF's buildid and installed depots for an app in `steamappsDir`. Answers `{ buildid?, installedDepots }` or `null`. */
@@ -225,14 +176,6 @@ export async function steaminstallSelectFiles(
   args: OpArgs<typeof RUST_STEAMINSTALL_SELECT_FILES>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_SELECT_FILES, [args])
-}
-
-/** The bridge's steam_api prescreen. Answers `'none' | 'x86' | 'x64' | 'both' | 'unknown'`. */
-export async function steaminstallPrescreen(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_PRESCREEN>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_PRESCREEN, [args])
 }
 
 /**

@@ -25,7 +25,7 @@ import {
  * own bookkeeping layer on top of createAbortController/deleteAbortController's
  * create-call-delete lifecycle.
  */
-export interface NativeInstallEntry {
+interface NativeInstallEntry {
   promise: Promise<InstallResult>
   aborted: boolean
 }
@@ -99,7 +99,7 @@ export interface SteamGameSessionState {
  *
  * The read API is a plain Map's, so the set and delete call sites keep their shape.
  */
-export class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
+class TokenedInFlightMap extends Map<string, NativeInstallEntry> {
   private nextToken = 1
   /** The run token each app's current entry carries, kept beside the entries so no caller-owned object is edited. */
   private readonly tokens = new Map<string, number>()
@@ -360,39 +360,6 @@ export function markForcedWindowsViaBottle(
   })
   logInfo(
     `SteamGame: appId ${appId} — persisted forced Windows-via-bottle verdict after a committed install`,
-    LogPrefix.Steam
-  )
-}
-
-/**
- * The reversibility half of the pair above — cleared only on an
- * ACF-CONFIRMED bottle or bridge-bottle uninstall (library.ts's
- * pollUninstallOnce, Task 3; bridge added by quick 261107-lum),
- * never at dispatch time. Early-returns when no metadata entry exists at
- * all: without that guard, every native uninstall of a never-forced game
- * would fabricate a metadata entry purely to record `false`.
- *
- * 34.13 review A-09 / A-14: it ALSO early-returns when the flag was never
- * set. The previous shape computed `wasForced` and then used it only to gate
- * the LOG LINE — the `steamMetadataStore.set` ran regardless. Since `.set()`
- * REPLACES the whole entry (T-18-02-04), every confirmed-absent bottle tick
- * performed a full read-rewrite of a game's metadata to write a value it
- * already had. A-09 noted this was moot until A-01 landed, because nothing
- * ever set the flag; A-01 landed in 996c192d1, so it is live.
- */
-export function clearForcedWindowsViaBottle(
-  deps: SteamStoresDeps,
-  appId: string
-): void {
-  const { steamMetadataStore } = deps.stores.steam
-  const existing = steamMetadataStore.get(appId)
-  if (!existing || existing.forcedWindowsViaBottle !== true) return
-  steamMetadataStore.set(appId, {
-    ...existing,
-    forcedWindowsViaBottle: false
-  })
-  logInfo(
-    `SteamGame: appId ${appId} — cleared forced Windows-via-bottle verdict (bottle ACF confirmed absent)`,
     LogPrefix.Steam
   )
 }

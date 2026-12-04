@@ -1,32 +1,27 @@
 /**
- * quick 261117-q1t (reworks p38): the "Launch without Steam" per-game setting verdict.
+ * The bridge arm of the "Launch without Steam" verdict, over injected probes (quick 261117-q1t, ruling 6). Moved
+ * unchanged out of `directLaunch/directLaunchVerdict.ts`, which 90.2-25 deleted (D-08): the verdict types the router
+ * and the reply parsers name, the quote-aware argument split, `computeBridge` (from `bridge/directLaunchBridge.ts`) and
+ * the v4 verdict cache record in `steam_direct_launch_verdict`. The Mac-native arm is Rust's (90.2-12), which answers a
+ * bridge install with this arm's input, so only the bridge kind is computed here. `bridge/directLaunchBridge.ts` builds
+ * the real probes; Phase 97 ports the bridge DRM slice and deletes this file.
  *
- * Steam DRM (a PE SteamStub wrapper, CEG markers, a curated `drm: "ceg"` known fix) is the
- * only probe result that makes the setting not apply. A Steam-API game, or one the probes
- * could not read, still applies, carrying a warning the renderer shows (it may quit, run
- * without Steam features, or reopen Steam).
+ * Steam DRM (a PE SteamStub wrapper, CEG markers, a curated `drm: "ceg"` known fix) is the only probe result that makes
+ * the setting not apply. A Steam-API game, or one the probes could not read, still applies, carrying a warning the
+ * renderer shows. Verdicts are cached per appId and keyed on buildid + install path + install kind. Detection only
+ * reads; nothing here writes or emulates steam_api (DRM boundary).
  *
- * The decision is pure over injected probes (the real ones live in
- * directLaunchProbes.ts), so it is unit-testable without a filesystem or Rust.
- * Verdicts are cached per appId and keyed on buildid + install path + install
- * kind. Detection only reads; nothing here writes or emulates steam_api.
+ * Exit contract: no timers, no handles, no work at import, no module-level mutable state.
  */
 import type {
   SteamDirectLaunchUnavailableReason,
   SteamDirectLaunchView,
   SteamDirectLaunchWarning
 } from 'common/types/steam'
-import {
-  computeBridge,
-  type DirectLaunchBridgeProbes
-} from '../bridge/directLaunchBridge'
-
-/** The ProcessRunner track label a Mac-native direct launch is spawned and stopped with. */
-export const STEAM_DIRECT_TRACK_RUNNER = 'steam-direct'
 
 export type DirectLaunchKind = 'mac-native' | 'bridge'
 
-export interface DirectLaunchPlan {
+interface DirectLaunchPlan {
   binaryPath?: string
   args: string[]
   workingDir?: string
@@ -52,14 +47,15 @@ export interface LaunchEntry {
   workingdir?: string
 }
 
-// 90.2-16 (ruling 6): the bridge probes (and the shared knownFixCeg and readLaunchEntry the bridge arm also reads) are
-// declared with computeBridge in bridge/directLaunchBridge.ts.
-export interface DirectLaunchProbes extends DirectLaunchBridgeProbes {
-  // mac-native
-  locateMacBinary(installPath: string, executable?: string): string | null
-  macSteamApiFiles(installPath: string): Promise<string[]>
-  macLinks(binaryPath: string): Promise<'links' | 'clean' | 'unreadable'>
-  macRunnable(binaryPath: string): Promise<'yes' | 'no' | 'unreadable'>
+/** The probes the bridge arm reads: the shared known-fix and launch-entry reads, and the bridge-only PE probes. */
+export interface DirectLaunchBridgeProbes {
+  knownFixCeg(): boolean
+  readLaunchEntry(os: 'macos' | 'windows'): Promise<LaunchEntry | undefined>
+  // bridge
+  resolveBridgeExe(): Promise<string | undefined>
+  peDrm(exePath: string): Promise<'steamstub' | 'ceg' | 'none' | undefined>
+  peImports(exePath: string): Promise<'none' | 'steam-api' | 'error'>
+  peSteamApiDlls(exePath: string): Promise<number>
 }
 
 interface VerdictStore {
@@ -69,7 +65,7 @@ interface VerdictStore {
 
 export interface DirectLaunchDeps {
   store: VerdictStore
-  probes: DirectLaunchProbes
+  probes: DirectLaunchBridgeProbes
   now(): number
   warn?(message: string): void
   info?(message: string): void
@@ -83,6 +79,9 @@ export interface DirectLaunchInput {
   buildid: string
 }
 
+/** The bridge input Rust hands the router (`direct.rs` `BridgeHandoff::to_json`, parsed by `launchReplies.ts`). */
+export type BridgeDirectLaunchInput = DirectLaunchInput & { kind: 'bridge' }
+
 export function toView(verdict: DirectLaunchVerdict): SteamDirectLaunchView {
   return verdict.applies
     ? { applies: true, kind: verdict.kind, warning: verdict.warning }
@@ -90,7 +89,7 @@ export function toView(verdict: DirectLaunchVerdict): SteamDirectLaunchView {
 }
 
 /** Whitespace split that honours double quotes. No shell semantics. */
-export function splitLaunchArguments(raw: string): string[] {
+function splitLaunchArguments(raw: string): string[] {
   const out: string[] = []
   let cur = ''
   let inQuote = false
@@ -118,41 +117,28 @@ const no = (reason: VerdictUnavailableReason): DirectLaunchVerdict => ({
   reason
 })
 
-async function computeMacNative(
-  probes: DirectLaunchProbes,
-  installPath: string
+async function computeBridge(
+  probes: DirectLaunchBridgeProbes
 ): Promise<DirectLaunchVerdict> {
   if (probes.knownFixCeg()) return no('steam-drm')
-  const entry = await probes.readLaunchEntry('macos')
-  const binaryPath = probes.locateMacBinary(installPath, entry?.executable)
-  const args = splitLaunchArguments(entry?.arguments ?? '')
-  const workingDir = entry?.workingdir ? { workingDir: entry.workingdir } : {}
-  if (!binaryPath) {
-    return {
-      applies: true,
-      kind: 'mac-native',
-      warning: 'unknown',
-      launch: { args, ...workingDir }
-    }
-  }
-  // A binary this Mac cannot execute (i386/PPC only) can't be launched directly at all.
-  if ((await probes.macRunnable(binaryPath)) === 'no') {
-    return no('mac-arch-unsupported')
-  }
-  let warning: SteamDirectLaunchWarning = 'none'
-  const files = await probes.macSteamApiFiles(installPath)
-  if (files.length > 0) warning = 'steam-api'
-  else {
-    const links = await probes.macLinks(binaryPath)
-    if (links === 'links') warning = 'steam-api'
-    else if (links === 'unreadable') warning = 'unknown'
-  }
-  return {
+  const entry = await probes.readLaunchEntry('windows')
+  const launch = { args: splitLaunchArguments(entry?.arguments ?? '') }
+  const yes = (warning: SteamDirectLaunchWarning): DirectLaunchVerdict => ({
     applies: true,
-    kind: 'mac-native',
+    kind: 'bridge',
     warning,
-    launch: { binaryPath, args, ...workingDir }
-  }
+    launch
+  })
+  const exe = await probes.resolveBridgeExe()
+  if (!exe) return yes('unknown')
+  const drm = await probes.peDrm(exe)
+  if (drm === undefined) return yes('unknown')
+  if (drm !== 'none') return no('steam-drm')
+  const imports = await probes.peImports(exe)
+  if (imports === 'error') return yes('unknown')
+  if (imports === 'steam-api') return yes('steam-api')
+  if ((await probes.peSteamApiDlls(exe)) > 0) return yes('steam-api')
+  return yes('none')
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -212,12 +198,15 @@ function readCached(
   }
 }
 
-export async function getDirectLaunchVerdict(
+/**
+ * The bridge verdict over `input` (`directLaunchVerdict.ts`'s `getDirectLaunchVerdict` with only its bridge arm): the
+ * host and install gates, the cached record, else `computeBridge`, stored when it is worth keeping.
+ */
+export async function getBridgeDirectLaunchVerdict(
   deps: DirectLaunchDeps,
-  input: DirectLaunchInput
+  input: BridgeDirectLaunchInput
 ): Promise<DirectLaunchVerdict> {
   if (input.host !== 'darwin') return no('host-unsupported')
-  if (input.kind === null) return no('route-unsupported')
   if (!input.installPath) return no('not-installed')
   const { kind, installPath } = input
 
@@ -226,10 +215,7 @@ export async function getDirectLaunchVerdict(
 
   let verdict: DirectLaunchVerdict
   try {
-    verdict =
-      kind === 'mac-native'
-        ? await computeMacNative(deps.probes, installPath)
-        : await computeBridge(deps.probes)
+    verdict = await computeBridge(deps.probes)
   } catch (err) {
     deps.warn?.(
       `direct-launch verdict for appId ${input.appId} failed: ${String(err)}`

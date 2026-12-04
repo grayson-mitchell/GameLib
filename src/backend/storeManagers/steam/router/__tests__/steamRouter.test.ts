@@ -40,7 +40,7 @@ import {
   noteAutoUpdateAttempt
 } from '../../autoUpdateAttempts'
 import { stopBridgeSession } from '../../bridge/bridgeStopProbe'
-import { directLaunchVerdictOver } from '../../directLaunch/directLaunchProbes'
+import { getBridgeDirectLaunchVerdict } from '../../bridge/directLaunchVerdictCore'
 
 jest.mock('backend/logger', () => ({
   ...jest.requireActual<object>('backend/logger'),
@@ -79,9 +79,11 @@ jest.mock('../../autoUpdateAttempts', () => ({
 jest.mock('../../bridge/bridgeStopProbe', () => ({
   stopBridgeSession: jest.fn()
 }))
-jest.mock('../../directLaunch/directLaunchProbes', () => ({
-  ...jest.requireActual<object>('../../directLaunch/directLaunchProbes'),
-  directLaunchVerdictOver: jest.fn()
+// 90.2-25: the bridge verdict core (moved out of the deleted directLaunch/); the probes over the game stay real, and
+// building them does no I/O.
+jest.mock('../../bridge/directLaunchVerdictCore', () => ({
+  ...jest.requireActual<object>('../../bridge/directLaunchVerdictCore'),
+  getBridgeDirectLaunchVerdict: jest.fn()
 }))
 jest.mock('../../bridge/bridgeLaunchUpdateGate', () => ({
   gateBridgeLaunchOnUpdate: jest.fn()
@@ -605,17 +607,22 @@ describe('SteamRouterGame direct launch (Launch without Steam)', () => {
     await expect(
       new SteamRouterGame(APP, r.deps).getDirectLaunchVerdict()
     ).resolves.toEqual(verdict)
-    expect(directLaunchVerdictOver).not.toHaveBeenCalled()
+    expect(getBridgeDirectLaunchVerdict).not.toHaveBeenCalled()
   })
 
   it('getDirectLaunchVerdict asks the TS bridge arm over the input Rust handed back', async () => {
-    jest.mocked(directLaunchVerdictOver).mockResolvedValue(APPLIES as never)
+    jest
+      .mocked(getBridgeDirectLaunchVerdict)
+      .mockResolvedValue(APPLIES as never)
     const r = scripted({
       [RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT]: { kind: 'bridge', input: INPUT }
     })
     const game = new SteamRouterGame(APP, r.deps)
     await expect(game.getDirectLaunchVerdict()).resolves.toEqual(APPLIES)
-    expect(directLaunchVerdictOver).toHaveBeenCalledWith(game, INPUT)
+    expect(getBridgeDirectLaunchVerdict).toHaveBeenCalledWith(
+      expect.objectContaining({ probes: expect.any(Object) }),
+      INPUT
+    )
   })
 
   it("the one-shot's boolean answer is the launch", async () => {
@@ -632,7 +639,9 @@ describe('SteamRouterGame direct launch (Launch without Steam)', () => {
   })
 
   it('a one-shot bridge hand-off launches the bridge without Steam and ends the flight once', async () => {
-    jest.mocked(directLaunchVerdictOver).mockResolvedValue(APPLIES as never)
+    jest
+      .mocked(getBridgeDirectLaunchVerdict)
+      .mockResolvedValue(APPLIES as never)
     const r = scripted({
       [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: withoutSteam(true),
       [RUST_LAUNCH_FLIGHT_END]: true
@@ -652,7 +661,7 @@ describe('SteamRouterGame direct launch (Launch without Steam)', () => {
 
   it('a one-shot whose bridge verdict does not apply launches nothing and never falls back to Steam (T-81-24)', async () => {
     jest
-      .mocked(directLaunchVerdictOver)
+      .mocked(getBridgeDirectLaunchVerdict)
       .mockResolvedValue({ applies: false, reason: 'steam-drm' } as never)
     const r = scripted({
       [RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE]: withoutSteam(true),
@@ -670,7 +679,7 @@ describe('SteamRouterGame direct launch (Launch without Steam)', () => {
 
   it('Play with the setting on falls back to the Steam launch inside the adopted flight when the verdict does not apply', async () => {
     jest
-      .mocked(directLaunchVerdictOver)
+      .mocked(getBridgeDirectLaunchVerdict)
       .mockResolvedValue({ applies: false, reason: 'steam-drm' } as never)
     const r = scripted({
       [RUST_STEAMLAUNCH_PLAY]: (args: unknown[]) =>
@@ -690,7 +699,9 @@ describe('SteamRouterGame direct launch (Launch without Steam)', () => {
   })
 
   it('a late Steam DRM falls back through steamlaunchPlay with the adopted flightId, and a handed bridge route runs in the same flight', async () => {
-    jest.mocked(directLaunchVerdictOver).mockResolvedValue(APPLIES as never)
+    jest
+      .mocked(getBridgeDirectLaunchVerdict)
+      .mockResolvedValue(APPLIES as never)
     jest
       .mocked(launchBridgeGame)
       .mockImplementationOnce((_game, opts) => {

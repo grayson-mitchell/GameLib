@@ -7,7 +7,6 @@ import {
   titleFor
 } from '../pollRust/rustSteamPoll'
 import {
-  startInstallPolling,
   isDelegatedInstallPolling,
   cancelDelegatedInstall
 } from '../library/installPolling'
@@ -73,33 +72,6 @@ describe('rust branch', () => {
   })
   afterEach(() => {
     jest.useRealTimers()
-  })
-
-  it('start sends steampoll_install_start and creates no TS timer', async () => {
-    const { deps, calls } = makeDeps()
-    await startInstallPolling(deps, '10', { delegatedToSteamClient: true })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.channel).toBe('steampoll_install_start')
-    expect(calls[0]?.args[0]).toMatchObject({
-      appId: '10',
-      title: 'Ten',
-      roots: { steamRoot: '/steam' },
-      options: { delegatedToSteamClient: true }
-    })
-    expect(jest.getTimerCount()).toBe(0)
-  })
-
-  it('C-WR-03 start resolves the Rust awaitingUpdate answer', async () => {
-    expect(await startInstallPolling(makeDeps(true).deps, '10')).toBe(true)
-    expect(await startInstallPolling(makeDeps(false).deps, '10')).toBe(false)
-    // An older shell that still answers null is read as "not update-aware".
-    expect(await startInstallPolling(makeDeps(null).deps, '10')).toBe(false)
-  })
-
-  it('a bare number option sends empty options', async () => {
-    const { deps, calls } = makeDeps()
-    await startInstallPolling(deps, '10', 1000)
-    expect((calls[0]?.args[0] as { options: unknown }).options).toEqual({})
   })
 
   it('stop sends steampoll_install_stop', async () => {

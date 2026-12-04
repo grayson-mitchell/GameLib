@@ -1,14 +1,11 @@
 /**
- * The enrichment and reconcile shims (Phase 89-17, D-10, D-13; the Refresh apply shim left in 90-18): each is typed calls to the owner, a reply is in
+ * The reconcile shim (Phase 89-17, D-10, D-13; the Refresh apply shim left in 90-18, the enrichment apply in 90.2-25): each is typed calls to the owner, a reply is in
  * the mirror before the promise resolves, and what Rust does with the entries is pinned by the owner's goldens, not here.
  * What lives here is what the TS adds: the roots and the bridge allowlist it gathers, the grouping of titles by the
  * bridge bottle that can hold them, the merge of several calls, and the boot bound.
  */
 import type { SteamGameInfo } from 'common/types/steam'
-import {
-  RUST_STEAMLIB_APPLY_ENRICHMENT,
-  RUST_STEAMLIB_RECONCILE
-} from 'common/types/sidecarTransport'
+import { RUST_STEAMLIB_RECONCILE } from 'common/types/sidecarTransport'
 import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { nextSteamLibraryTestRev } from 'backend/testUtils/steamLibrarySeed'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
@@ -19,7 +16,7 @@ import * as environment from 'backend/constants/environment'
 import * as bridgeBottle from '../../bridgeBottle'
 import { bridgeAllowlist } from '../../bridge/allowlist'
 import * as installRoot from '../../library/installRoot'
-import { steamlibApplyEnrichment, steamlibReconcile } from '../libraryShims'
+import { steamlibReconcile } from '../libraryShims'
 
 const game = (appId: string, over: Partial<SteamGameInfo> = {}) =>
   steamGameInfoFixture({ app_name: appId, title: `Game ${appId}`, ...over })
@@ -69,29 +66,6 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks()
-})
-
-describe('steamlibApplyEnrichment', () => {
-  test('sends the game, and the mirror holds what the owner left', async () => {
-    const { fake, mirror, deps } = setup(['10'])
-    const merged = game('10', { art_cover: 'merged' })
-    fake.reply(RUST_STEAMLIB_APPLY_ENRICHMENT, () => ({
-      rev: nextSteamLibraryTestRev(),
-      entry: merged
-    }))
-    const enriched = game('10', { art_cover: 'fetched' })
-
-    const answered = await steamlibApplyEnrichment(deps, '10', enriched)
-
-    expect(fake.calls).toEqual([
-      {
-        channel: RUST_STEAMLIB_APPLY_ENRICHMENT,
-        args: [{ appId: '10', game: enriched }]
-      }
-    ])
-    expect(answered).toEqual(merged)
-    expect(mirror.get('10')).toEqual(merged)
-  })
 })
 
 describe('steamlibReconcile', () => {

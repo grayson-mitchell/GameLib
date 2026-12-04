@@ -29,7 +29,7 @@
  * leans on a type error surfacing as a jest failure. Every assertion is a
  * runtime assertion or a comment-stripped source-text match.
  */
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { depotSignalCaptured } from '../metadataCapture'
@@ -149,24 +149,14 @@ describe('depotSignalCaptured: non-vacuity — it discriminates against the raw 
 const readStripped = (relPath: string): string =>
   stripSourceComments(readFileSync(join(__dirname, relPath), 'utf8'))
 
-const gamesSource = readStripped('../games.ts')
-// 62-06: the eligibility cluster (isBottleEligibleFromPlatforms, assembleBridgeRouteInput,
-// ensurePlatformsCaptured) was lifted out of the class into gameEligibility.ts.
-const eligibilitySource = readStripped('../gameEligibility.ts')
+// 90.2-25: games.ts, gameEligibility.ts and installFormIpc.ts are deleted. The install form's verdict, the bridge route
+// input and the platforms capture are Rust's (`gamelib-steamlaunch` `route.rs`, `enrich.rs`); their gates went with them.
 // 90.2-23: findGameInfo's self-heal trigger and the sync bottle-eligibility rule (isBottleEligibleFromPlatforms) moved
 // into router/memberReads.ts, so the gates on them read it.
 const memberReadsSource = readStripped('../router/memberReads.ts')
+const routerSource = readStripped('../router/steamRouter.ts')
 const IMPORTS_HELPER_FROM_ROUTER =
   /import\s*\{\s*depotSignalCaptured\s*\}\s*from\s*'\.\.\/metadataCapture'/
-// Every game*.ts module, discovered from the directory so a lifted module is
-// never invisible to a negative/count scan. Floor: 13 exist today.
-const gameModuleNames = readdirSync(join(__dirname, '..')).filter((f) =>
-  /^game.*\.ts$/.test(f)
-)
-const allGameModulesSource = gameModuleNames
-  .map((f) => readStripped(`../${f}`))
-  .join('\n')
-
 // 79-41: the Refresh assembly and the enrichment merge live in Rust; these gates read the
 // Rust modules that now carry the rules (Rust tests there carry the behaviour).
 const CM_REFRESH_DIR = join(
@@ -178,13 +168,9 @@ const readRust = (name: string): string =>
 const assembleRs = readRust('assemble.rs')
 const enrichRs = readRust('enrich.rs')
 const installRootSource = readStripped('../library/installRoot.ts')
-const installFormIpcSource = readStripped('../installFormIpc.ts')
 const steamPlatformRowSource = readStripped(
   '../../../../frontend/screens/Library/components/InstallModal/steamPlatformRow.ts'
 )
-
-const IMPORTS_HELPER =
-  /import\s*\{\s*depotSignalCaptured\s*\}\s*from\s*'\.\/metadataCapture'/
 
 describe('source gate: the three depot-signal reads are normalized', () => {
   it('refresh/assemble.rs seeds GameInfo.steamPlatformsCaptured through depot_signal_captured', () => {
@@ -196,19 +182,9 @@ describe('source gate: the three depot-signal reads are normalized', () => {
     expect(assembleRs).toMatch(/use super::meta_entry::\{depot_signal_captured/)
   })
 
-  it('installFormIpc.ts builds SteamBottleEligibilityVerdict.platformsCaptured through the helper', () => {
-    expect(installFormIpcSource).toMatch(
-      /platformsCaptured\s*=\s*depotSignalCaptured\(cached\)/
-    )
-  })
-
-  it('installFormIpc.ts imports depotSignalCaptured from ./metadataCapture', () => {
-    expect(installFormIpcSource).toMatch(IMPORTS_HELPER)
-  })
-
   it("router/memberReads.ts gates getGameInfo's self-heal refetch on the helper (findSteamGameInfo, 90.2-23)", () => {
     expect(memberReadsSource).toMatch(/!\s*depotSignalCaptured\(cached\)/)
-    expect(gamesSource).toMatch(/findSteamGameInfo\(this\.deps, this\.appId\)/)
+    expect(routerSource).toMatch(/findSteamGameInfo\(this\.deps, this\.appId\)/)
   })
 
   it('router/memberReads.ts imports depotSignalCaptured from ../metadataCapture', () => {
@@ -222,7 +198,7 @@ describe('source gate: the deliberate non-changes stay raw', () => {
 
   it('router/memberReads.ts isBottleEligibleFromPlatforms still reads the raw flag for the MAC question', () => {
     expect(memberReadsSource).toMatch(
-      /export function isBottleEligibleFromPlatforms\(/
+      /function isBottleEligibleFromPlatforms\(/
     )
     expect(memberReadsSource).toMatch(MAC_GATE)
   })
@@ -235,12 +211,6 @@ describe('source gate: the deliberate non-changes stay raw', () => {
     )
     expect(installRootSource).toMatch(MAC_GATE)
   })
-
-  it("gameEligibility.ts ensurePlatformsCaptured's alreadyCaptured (the fourth site) still reads the raw flag", () => {
-    expect(eligibilitySource).toMatch(
-      /steamMetadataStore\.get\(steamGame\.appId\)\?\.platformsCaptured === true/
-    )
-  })
 })
 
 describe('source gate: Phase 51 Plan 09 bridge verdict carry-forward (D-51-07)', () => {
@@ -248,22 +218,6 @@ describe('source gate: Phase 51 Plan 09 bridge verdict carry-forward (D-51-07)',
     expect(enrichRs).toMatch(
       /entry\.bridge\s*=\s*cached\s*\.and_then\(\|c\| c\.bridge\.clone\(\)\)/
     )
-  })
-
-  it('bridgeAllowlist.has( appears exactly once across every game*.ts module — assembleBridgeRouteInput is the sole caller (assumption_delta_decision)', () => {
-    expect(gameModuleNames).toContain('games.ts')
-    expect(gameModuleNames.length).toBeGreaterThanOrEqual(13)
-    const occurrences =
-      allGameModulesSource.match(/bridgeAllowlist\.has\(/g) ?? []
-    expect(occurrences.length).toBe(1)
-  })
-
-  it('assembleBridgeRouteInput never reads forcedWindowsViaBottle (D-17 pin — composes isBottleEligibleFromPlatforms only)', () => {
-    const fnMatch = eligibilitySource.match(
-      /function assembleBridgeRouteInput\([^)]*\)[^{]*\{[\s\S]*?\n\}/
-    )
-    expect(fnMatch).not.toBeNull()
-    expect(fnMatch![0]).not.toMatch(/forcedWindowsViaBottle/)
   })
 })
 

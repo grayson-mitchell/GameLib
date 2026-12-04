@@ -1,49 +1,28 @@
 /**
- * Phase 34.13 Plan 07 — the single shared handler body for the phase's only
- * new IPC surface: `isSteamBottleEligible` (D-09 + D-15's exposure half) and
- * `persistBottleWineVersion` (D-14). Imported by BOTH `src/backend/main.ts`
- * (Electron) and `src/backend/sidecar/steamAuthFlowRegistration.ts` (Tauri)
- * so the two runtimes are physically incapable of drifting — deliberately
- * NOT the `redeemSteamKey` "port the guard verbatim into both files"
- * precedent, which produced two copies of one trust boundary.
+ * The install form's two bridge-and-bottle writes (D-14, D-51-10/11), moved unchanged out of `installFormIpc.ts`, which
+ * 90.2-25 deleted (D-08): `persistInstallFormWineVersion` (the `persistBottleWineVersion` channel: the bottle engine,
+ * validated and provenance-checked before `bottle.ts` persists it) and `handleSetSteamBridgeUserRoute` (the
+ * `setSteamBridgeUserRoute` channel: the user's bridge/bottle override and the notice acknowledgement). Both are
+ * registered by `sidecar/steamAuthFlowRegistration.ts`. The install form's read, `isSteamBottleEligible`, is Rust's
+ * (90.2-22). Scheduled: `deletedBy: 96`, with the bottle helper whose store they write.
  *
- * Phase 34.14 (D-02/D-03) widened `getSteamBottleEligibilityVerdict`'s return
- * with the `hasWindowsDepot` / `platformsCaptured` pair, read from
- * `steamMetadataStore` immediately after `checkBottleEligibility()` has
- * already forced and awaited `ensurePlatformsCaptured()`. Because this file
- * is never forked, the widening reaches both runtimes at once with no
- * further edit to either registration site.
+ * Exit contract: no timers, no handles, no work at import, no module-level mutable state.
  */
-import type { SendFrontendMessage } from '../../host/frontendMessage'
+import type { SendFrontendMessage } from '../../../host/frontendMessage'
 import type { WineInstallation } from 'common/types'
-import type {
-  SteamBottleEligibilityVerdict,
-  SteamBridgeRouteReason
-} from 'common/types/steam'
+import type { SteamBridgeRouteReason } from 'common/types/steam'
 import type { GlobalConfigSlice } from 'backend/config'
 import { logWarning, LogPrefix } from 'backend/logger'
-import SteamGame from './games'
-import { checkBottleEligibility } from './gameEligibility'
-import { getBridgeRouteVerdict } from './bridgeRouteVerdict'
-import type { ManagerDeps } from 'backend/services/types'
 import type { ProcessRunner } from 'backend/process/types'
 import type { AppPaths } from 'backend/process/context'
-import type { SteamStoresDeps } from './library/installRoot'
-import type { SteamBottle } from './bottle'
-import { depotSignalCaptured } from './metadataCapture'
-import { DEFAULT_STEAM_BOTTLE_NAME } from './constants'
-import { NOTICE_REASONS } from './bridge/bridgeRoute'
+import type { SteamStoresDeps } from '../library/installRoot'
+import type { SteamBottle } from '../bottle'
+import { NOTICE_REASONS } from './bridgeRoute'
 import {
   setBridgeUserRoute,
   setBridgeNoticeAcknowledged
-} from './bridge/bridgeVerdict'
-import { NUMERIC_APP_ID } from './gameConstants'
-
-// T-21-05 pattern, reused a fourth time in this directory (depot.ts,
-// installLocation.ts, clientSetup.ts). This is the ONE seam both the
-// isSteamBottleEligible handler AND any future internal caller pass through,
-// so guarding here covers the untrusted-IPC-input case at its true entry
-// point without a second, duplicated guard in main.ts.
+} from './bridgeVerdict'
+import { NUMERIC_APP_ID } from '../gameConstants'
 
 const WINE_INSTALLATION_TYPES = [
   'wine',
@@ -52,127 +31,6 @@ const WINE_INSTALLATION_TYPES = [
   'toolkit'
 ] as const
 type WineInstallationType = (typeof WINE_INSTALLATION_TYPES)[number]
-
-/**
- * D-09 + D-15 (exposure half): resolves the backend-authoritative bottle
- * eligibility verdict for `appName`, plus the PERSISTED wine engine and
- * bottle name already sitting in `steamBottleConfigStore`. One round-trip
- * closes both — 34.13-11 reads `eligible`, 34.13-09 reads `wineVersion` /
- * `bottleName`.
- *
- * `appName` is rejected BEFORE `new SteamGame(...)` when it fails the
- * T-34.13-07-01 numeric guard: the eligibility path can reach an outbound
- * `appdetails` request built from the id, and its `string` type contract is
- * a compile-time claim the renderer cannot be held to at runtime. Fails
- * closed with `{ eligible: false }` — no `wineVersion`/`bottleName` are
- * computed on this path, since a rejected id never proves anything about
- * the (unrelated) bottle store.
- *
- * `checkBottleEligibility()` is awaited — never re-derived here — so a cold
- * metadata cache is forced to capture platform data first (D-09's whole
- * point: the frontend asks the backend, it never re-derives the answer).
- *
- * Deliberately reads `steamBottleConfigStore` DIRECTLY instead of calling
- * `getSteamBottleSettings()`: that helper's `wineVersion: storedWineVersion
- * ?? globalSettings.wineVersion` fallback means its `wineVersion` is NEVER
- * `undefined`, which would silently seed 34.13-09's engine-selection with
- * the user's GLOBAL wine engine (often GPTK on macOS) instead of leaving
- * `wineVersion` unset so `resolveSteamBottleEngine`'s CrossOver-preferring
- * derivation runs — re-opening the exact 17-06 UAT finding that derivation
- * exists to prevent. `bottleName` is read from the `wineCrossoverBottle` key
- * specifically (NOT the sibling `bottleName` key `steamBottleStatus` reads)
- * because that is the key the settings object the install actually runs
- * against is built from — the two agree in practice (`provisionBottle`
- * writes both to the same value) but are not interchangeable sources.
- */
-export async function getSteamBottleEligibilityVerdict(
-  deps: ManagerDeps,
-  appName: unknown
-): Promise<SteamBottleEligibilityVerdict> {
-  // Takes `unknown`, not `string` (34.13 review WR-10) — the same reason
-  // `persistInstallFormWineVersion` below does. The Tauri registration used
-  // to cast (`args[0] as string`) while the file's own block comment claimed
-  // the payload was "passed through UNCAST", which made the comment false
-  // AND left a real hole: `NUMERIC_APP_ID.test(123)` coerces the number to
-  // `'123'` and PASSES, after which `new SteamGame(123 as unknown as string)`
-  // carries a number as `this.appId` through every downstream
-  // `steamMetadataStore.get(this.appId)` and template-literal path. One
-  // typeof guard here covers BOTH runtimes, so neither registration needs a
-  // cast.
-  if (typeof appName !== 'string' || !NUMERIC_APP_ID.test(appName)) {
-    logWarning(
-      'getSteamBottleEligibilityVerdict: rejected non-string or non-numeric appName (T-34.13-07-01)',
-      LogPrefix.Steam
-    )
-    // An invalid appName is a REJECTED REQUEST, not an "unknown depot" state
-    // — eligible: false short-circuits routing before the depot question is
-    // ever asked, so this platformsCaptured: false must NOT be read as a
-    // D-04 fail-open trigger. Without this note a future reader will assume
-    // every platformsCaptured: false return means "offer Windows". The same
-    // reading applies to hasMacDepot: false below (34.15 D-12) — it is
-    // paired with platformsCaptured: false and must NOT be read as a
-    // confirmed absent mac depot.
-    return {
-      eligible: false,
-      hasWindowsDepot: false,
-      hasMacDepot: false,
-      platformsCaptured: false
-    }
-  }
-
-  const eligible = await checkBottleEligibility(new SteamGame(appName, deps))
-
-  // No new fetch and no new await occur here: the checkBottleEligibility()
-  // call above has ALREADY driven ensurePlatformsCaptured() to completion or
-  // to its METADATA_FETCH_TIMEOUT_MS deadline (D-02's entire mechanism), so
-  // this is a read of an already-paid-for result.
-  //
-  // The two reads below are no longer symmetric (quick task 260816-hdg
-  // corrected the older "both comparisons are `=== true`" note). hasWindowsDepot
-  // stays a strict equality against the depot field: undefined means "never
-  // captured" and must never coerce to available. platformsCaptured is now
-  // resolved by depotSignalCaptured, because a pre-D-17 residue entry flags the
-  // platforms fetch complete while the depot field it was obliged to write is
-  // absent — reporting that as captured is what suppresses Phase 34.14's D-04
-  // fail-open and makes the install form withhold Windows with false
-  // confidence. Reporting it as not-captured is what lets the fail-open engage.
-  const { steamBottleConfigStore, steamMetadataStore } = deps.stores.steam
-  const cached = steamMetadataStore.get(appName)
-  const hasWindowsDepot = cached?.is_windows_native === true
-  // 34.15 D-12: the mac sibling of hasWindowsDepot, read from the SAME
-  // cache entry on the SAME round trip. Strict `=== true` — never
-  // `!== false` — so an absent `is_mac_native` (never captured) does not
-  // coerce to "mac depot available". This is `resolveDepotAvailability`'s
-  // (Plan 04) `probeHasMacDepot` input.
-  const hasMacDepot = cached?.is_mac_native === true
-  const platformsCaptured = depotSignalCaptured(cached)
-
-  const wineVersion = steamBottleConfigStore.get_nodefault('wineVersion')
-  const bottleName =
-    steamBottleConfigStore.get_nodefault('wineCrossoverBottle') ??
-    DEFAULT_STEAM_BOTTLE_NAME
-
-  // D-51-09 (Plan 13): the composed bridge-vs-bottle route verdict, carried
-  // on the SAME round trip so the install dialog's wine section can render
-  // the route line without a second IPC call (SteamBridgeRouteVerdict's own
-  // doc comment, common/types/steam.ts). Only computed when eligible --
-  // getBridgeRouteVerdict() re-validates appName itself (same numeric guard
-  // as this function), so this call is never reached on the rejected-request
-  // path above.
-  const bridgeRoute = eligible
-    ? await getBridgeRouteVerdict(deps, appName)
-    : undefined
-
-  return {
-    eligible,
-    hasWindowsDepot,
-    hasMacDepot,
-    platformsCaptured,
-    wineVersion,
-    bottleName,
-    ...(bridgeRoute ? { bridgeRoute } : {})
-  }
-}
 
 /**
  * D-14: validates an untrusted renderer payload and, only when it

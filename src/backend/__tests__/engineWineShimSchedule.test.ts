@@ -244,7 +244,8 @@ const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
 const DECISION_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/enginewine/state.ts',
   'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
-  'src/backend/storeManagers/steam/bridge/bridgeLaunchRoute.ts',
+  // 90.2-25: bridge/bridgeLaunchRoute.ts left the list with launchBridgeRoute (its bottled-Steam CrossOver pre-flight);
+  // Rust's steamlaunch_play answers crossover-required itself.
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts',
   'src/backend/storeManagers/steam/engine/engineDecisionReply.ts',
   'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',

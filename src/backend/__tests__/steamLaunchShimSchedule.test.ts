@@ -90,8 +90,7 @@ const NOTICE_USERS = {
   ],
   sendLaunchDone: [
     `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
-    `${STEAM_DIR}/gameBridgeLaunch.ts`,
-    `${STEAM_DIR}/games.ts`
+    `${STEAM_DIR}/gameBridgeLaunch.ts`
   ],
   notifyCrossoverRequired: [
     `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
@@ -131,35 +130,20 @@ const ROUTER = `${STEAM_DIR}/router/steamRouter.ts`
 
 /** The files that name each member read (90.2-23). */
 const MEMBER_READ_USERS = {
-  isBottleEligibleFromPlatforms: [`${STEAM_DIR}/gameEligibility.ts`],
-  isForcedWindowsViaBottleFromMirror: [`${STEAM_DIR}/bridgeRouteVerdict.ts`],
-  isBottleEligibleFromMirror: [
-    `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
-    `${STEAM_DIR}/gameEligibility.ts`,
-    `${STEAM_DIR}/gameLaunch.ts`,
-    `${STEAM_DIR}/games.ts`,
-    `${STEAM_DIR}/installRouteShell.ts`,
-    ROUTER,
-    `${STEAM_DIR}/uninstallRouteShell.ts`
-  ],
-  isNativeFromMirror: [`${STEAM_DIR}/games.ts`, ROUTER],
-  // gameEligibility.ts: ensurePlatformsCaptured, the recorded TS capture twin, passes its own TS fetch as the trigger.
+  // 90.2-25: games.ts, gameLaunch.ts, gameEligibility.ts, the route shells and directLaunch/ are deleted; the router is
+  // the last reader of the eligibility rule (its two halves are private to memberReads.ts now, nothing else names them).
+  isBottleEligibleFromMirror: [ROUTER],
+  isNativeFromMirror: [ROUTER],
   // library/index.ts: LibraryManager.getGameInfo, the same mirror read (90.2-24, no SteamGame built for it).
-  findSteamGameInfo: [
-    `${STEAM_DIR}/gameEligibility.ts`,
-    `${STEAM_DIR}/games.ts`,
-    `${STEAM_DIR}/library/index.ts`,
-    ROUTER
-  ],
-  steamExtraInfo: [`${STEAM_DIR}/games.ts`, ROUTER],
-  isSteamGameAvailable: [`${STEAM_DIR}/games.ts`, ROUTER]
+  findSteamGameInfo: [`${STEAM_DIR}/library/index.ts`, ROUTER],
+  steamExtraInfo: [ROUTER],
+  isSteamGameAvailable: [ROUTER]
 } satisfies Record<string, readonly string[]>
 
 const HANDLE_USERS = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
   // 90.2-23: getSettings' bottle arm (96) and update's bridge arm (95).
   `${BRIDGE_DIR}/bottleGameSettings.ts`,
-  `${BRIDGE_DIR}/bridgeInstallPrescreen.ts`,
   `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
   `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
   `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
@@ -171,19 +155,15 @@ const HANDLE_USERS = [
   `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
   `${STEAM_DIR}/bridgeInstallState.ts`,
   `${STEAM_DIR}/bridgeWaitNotice.ts`,
-  // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair, and (90.2-24) the
-  // probes the bridge arm of the verdict reads over Rust's handed input.
-  `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
-  `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
+  // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair (90.2-25 moved it out
+  // of directLaunch/).
+  `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
   `${STEAM_DIR}/gameBridgeLaunch.ts`,
   `${STEAM_DIR}/gameBridgeLaunchGate.ts`,
   `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
-  // A callee the bridge passes the handle to, widened (types only): bridgeRoute and its input assembler.
-  `${STEAM_DIR}/gameEligibility.ts`,
   `${STEAM_DIR}/gameEngineDialogs.ts`,
   `${STEAM_DIR}/gameInstallBridge.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
-  `${STEAM_DIR}/games.ts`,
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
   `${STEAM_DIR}/noticeSeq.ts`,
@@ -276,8 +256,11 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       name: 'steamlaunchRoute',
       channel: 'RUST_STEAMLAUNCH_ROUTE',
       why: 'the route reads the router branches on (launch, install, uninstall, the bridge-install reads, bridge-route, bottle-eligible, is-native)',
-      // The router branches on the answers instead; installFormIpc's reads are its first caller (90.2-25).
-      wiredIn: '90.2-25'
+      // The router branches on the answers instead. 90.2-25 was to wire installFormIpc's reads as its first caller, but
+      // 90.2-22 had already made those reads native (`isSteamBottleEligible`, `getSteamBridgeRoute`) and 90.2-25 deleted
+      // installFormIpc.ts, so no TS read is left to route through it. Rescheduled: the bridge install port (95), whose
+      // bridge-install reads come from Rust in place of the TS prescreen (90.2-25 SUMMARY).
+      wiredIn: '95'
     },
     {
       name: 'steamlaunchDirectLaunchVerdict',
@@ -342,17 +325,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the bridge pre-launch update gate's TS half (the notice, the three-button dialog and the queue add); the bridge launch branch calls it before launchBridgeGame until 96 ports that branch",
     // 90.2-16: gameLaunch.ts's bottle-eligible branch moved into bridgeLaunchRoute.ts, which calls it now.
     usedBy: [`${BRIDGE_DIR}/bridgeLaunchRoute.ts`],
-    deletedBy: 96
-  },
-  // D-04 (90.2-16): the bottle-eligible branch of gameLaunch.ts's launch(), lifted whole. gameLaunch.ts calls it until
-  // the router's launch branch replaces gameLaunch.ts (90.2); the bridge launch and bottle lifecycle port in 96.
-  {
-    shape: 'relocated',
-    name: 'launchBridgeRoute',
-    file: `${BRIDGE_DIR}/bridgeLaunchRoute.ts`,
-    from: `${STEAM_DIR}/gameLaunch.ts`,
-    why: 'the bridge and bottle launch sequence after the route answer (live monitor, update gate then launchBridgeGame, bottle setup, CrossOver pre-flight then tellBottledSteamToLaunch), one function the router launch branch calls',
-    usedBy: [`${STEAM_DIR}/gameLaunch.ts`],
     deletedBy: 96
   },
   // H6 (90.2-16): the bridge launch notices and the TCP engine choice, moved unchanged out of gameLaunch.ts. Their callers
@@ -457,35 +429,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       deletedBy: 97
     })
   ),
-  // Ruling 6 (90.2-16): the bridge arm of the direct-launch verdict. 90.2-12 ports only the Mac-native arm; a bridge
-  // install is handed to these until the bridge DRM slice ports (97).
-  {
-    shape: 'relocated',
-    name: 'computeBridge',
-    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
-    from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
-    why: "the bridge arm of the Launch-without-Steam verdict: CEG known fix, the Windows launch entry, the bridge exe's DRM, steam_api imports and runtime-loaded steam_api DLLs",
-    usedBy: [`${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`],
-    deletedBy: 97
-  },
-  {
-    shape: 'relocated',
-    name: 'buildDirectLaunchBridgeProbes',
-    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
-    from: `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
-    why: "the bridge-only probes computeBridge reads (the bridge launch exe, its PE DRM, its steam_api imports and DLLs), over the game's bridge bottle",
-    usedBy: [`${STEAM_DIR}/directLaunch/directLaunchProbes.ts`],
-    deletedBy: 97
-  },
-  {
-    shape: 'relocated',
-    name: 'isSteamGameOffline',
-    file: `${BRIDGE_DIR}/directLaunchBridge.ts`,
-    from: `${STEAM_DIR}/directLaunch/directLaunchProbes.ts`,
-    why: 'the connectivity read the bridge launch-exe probe and the PICS launch-entry read take; offline skips the network',
-    usedBy: [`${STEAM_DIR}/directLaunch/directLaunchProbes.ts`],
-    deletedBy: 97
-  },
   // D-04 (90.2-16): the bridge half of SteamGame.stop(); the router's stop calls it between Rust's before-bridge and
   // after-bridge halves (90.2-24) until the bridge launch and bottle lifecycle port (96).
   {
@@ -495,7 +438,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/games.ts`,
     why: "the bridge-launched game's per-game bottle stop, helper and bottle process monitor, then a pending bottle or bridge launch monitor",
     // 90.2-24: the router's stop, between Rust's before-bridge and after-bridge phases.
-    usedBy: [`${STEAM_DIR}/games.ts`, ROUTER],
+    usedBy: [ROUTER],
     deletedBy: 96
   },
   // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The
@@ -508,7 +451,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/installRouteShell.ts`,
     why: 'the bridge and bottle install after the route answer (the CrossOver probe, removeDemotedNativeOrphan, the route notice, installBridgeGame, the bottle setup request, the bottled depot install and the forced mark), one function the router install member calls with the Rust answer',
     // 90.2-24: the router's install, on Rust's bridge or bottle answer.
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`, ROUTER],
+    usedBy: [ROUTER],
     deletedBy: 96
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
@@ -521,29 +464,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER],
     deletedBy: 96
   },
-  // 90.2-19: the TS route answer the install shell hands installBottleOrBridge (the bridge verdict, the WR-08 keep-bottled
-  // check, the prescreen, the notice). Rust's install_route (90.2-15/18) answers the same for the router, so it goes with
-  // the shell (90.2-25), and hasBottledSteamCopy with it.
-  {
-    shape: 'relocated',
-    name: 'bottleOrBridgeRouteAnswer',
-    file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    from: `${STEAM_DIR}/installRouteShell.ts`,
-    why: "the bottle-or-bridge route answer from the TS reads (bridgeRoute, the WR-08 keep-bottled check, prescreenBridgeInstall, the notice payload) until the router passes Rust's install_route answer",
-    usedBy: [`${STEAM_DIR}/installRouteShell.ts`],
-    deletedBy: 90.2
-  },
-  // D-04 (90.2-19): the bridge prescreen and its re-resolve, on its own prescreen lease, moved unchanged out of
-  // installRouteShell.ts. Its shim and narrower are scheduled 95 for it (90.2-14, H7).
-  {
-    shape: 'relocated',
-    name: 'prescreenBridgeInstall',
-    file: `${BRIDGE_DIR}/bridgeInstallPrescreen.ts`,
-    from: `${STEAM_DIR}/installRouteShell.ts`,
-    why: 'the bridge steam_api prescreen for a pending-scan bridge route with no steamApi screened yet, on its own prescreen lease, then the route re-resolved over the screened value',
-    usedBy: [`${STEAM_DIR}/bottleInstallRoute.ts`],
-    deletedBy: 95
-  },
   // H8 (90.2-19): the native uninstall's TS-only facts (poll roots, the bridge-authoritative read, other stores' installs
   // with titles, protected roots), gathered by one call. The uninstall shell calls it until the router's uninstall
   // member replaces the shell (90.2-24/25 repoint usedBy); its last input, the bridge-authoritative read, is 95's.
@@ -555,7 +475,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the removal facts only the TS holds, which steaminstallUninstallNative takes beside the appId and mode: the native poll roots, isBridgeAuthoritativeForInstallState, collectKnownInstalls with titles and protectedRootsFor',
     // 90.2-23: steamlaunchUninstall takes its facts (a type import).
     // 90.2-24: the router's uninstall gathers them for steamlaunchUninstall.
-    usedBy: [LAUNCH_SHIMS, ROUTER, `${STEAM_DIR}/uninstallRouteShell.ts`],
+    usedBy: [LAUNCH_SHIMS, ROUTER],
     deletedBy: 95
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
@@ -578,14 +498,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // memberReads.test.ts holds it to Rust's rule. It goes with the metadata mirror (97).
   ...(
     [
-      [
-        'isBottleEligibleFromPlatforms',
-        'the platform half (confirmed not-native, or a confirmed 32-bit build), which the bridge route input composes alone'
-      ],
-      [
-        'isForcedWindowsViaBottleFromMirror',
-        'the persisted forced-Windows half, read alone by the bridge-route verdict and the oracle'
-      ],
       [
         'isBottleEligibleFromMirror',
         'the bottle-eligibility verdict the launch, install, uninstall, settings and direct-launch reads branch on'
@@ -639,19 +551,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
     from: `${STEAM_DIR}/games.ts`,
     why: "getSettings' bottle arm: the bottle's GameSettings with the title's engine and overlay overrides merged",
-    usedBy: [`${STEAM_DIR}/games.ts`, ROUTER],
+    usedBy: [ROUTER],
     deletedBy: 96
   },
-  {
-    shape: 'relocated',
-    name: 'updateBridgeRoute',
-    file: `${BRIDGE_DIR}/bridgeUpdateRoute.ts`,
-    from: `${STEAM_DIR}/games.ts`,
-    why: "update's bridge arm: the opt-in DLC, unattended or user bridge update, or undefined when no bridge bottle holds it",
-    usedBy: [`${STEAM_DIR}/games.ts`],
-    deletedBy: 95
-  },
-  // 90.2-24: the same three bridge update runs, read from Rust's `bridge` update answer (the router's update member).
+  // 90.2-24: the three bridge update runs, read from Rust's `bridge` update answer (the router's update member).
   {
     shape: 'relocated',
     name: 'updateBridgeAnswer',
@@ -691,6 +594,79 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the router getDirectLaunchVerdict member's bridge arm: the verdict over the bridge input Rust handed back",
     usedBy: [ROUTER],
     deletedBy: 97
+  },
+  // 90.2-25 (D-08): the bridge arm's verdict core, moved unchanged out of directLaunch/directLaunchVerdict.ts (with
+  // `computeBridge`, the argument split and the v4 cache record, now private to it) when directLaunch/ was deleted. The
+  // bridge DRM slice ports it (97).
+  {
+    shape: 'relocated',
+    name: 'getBridgeDirectLaunchVerdict',
+    file: `${BRIDGE_DIR}/directLaunchVerdictCore.ts`,
+    from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
+    why: "getDirectLaunchVerdict's bridge arm over injected probes: the host and install gates, the v4 cache record in steam_direct_launch_verdict, else computeBridge",
+    usedBy: [`${BRIDGE_DIR}/directLaunchBridge.ts`],
+    deletedBy: 97
+  },
+  {
+    shape: 'relocated',
+    name: 'toView',
+    file: `${BRIDGE_DIR}/directLaunchVerdictCore.ts`,
+    from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
+    why: "the renderer's view of a bridge verdict (the launch plan dropped), for the sidecar's getSteamDirectLaunchVerdict answer",
+    usedBy: [`src/backend/sidecar/steamFlowRegistration.ts`],
+    deletedBy: 97
+  },
+  // 90.2-25 (D-08): the direct-launch outcome reporting, moved unchanged out of directLaunch/directLaunchOutcome.ts. The
+  // bridge's wine launch is the one route left that reports through it (the Mac-native route is Rust's, 90.2-12).
+  ...(
+    [
+      [
+        'isDirectLaunchEarlyExit',
+        'whether a without-Steam launch ended inside the early-exit window'
+      ],
+      [
+        'formatDirectLaunchStartedLine',
+        'the started log line of a without-Steam launch'
+      ],
+      [
+        'pushDirectLaunchNotice',
+        'the closed-kind direct-launch notice push (T-pvk-01)'
+      ],
+      [
+        'reportDirectLaunchEarlyExit',
+        'the early-exit log line and notice of a without-Steam launch'
+      ]
+    ] as const
+  ).map(
+    ([name, why]): ScheduleRow => ({
+      shape: 'relocated',
+      name,
+      file: `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
+      from: `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
+      why,
+      usedBy: [`${STEAM_DIR}/gameBridgeWineLaunch.ts`],
+      deletedBy: 97
+    })
+  ),
+  // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
+  // isSteamBottleEligible, is Rust's since 90.2-22). They go with the bottle store they write (96).
+  {
+    shape: 'relocated',
+    name: 'persistInstallFormWineVersion',
+    file: `${BRIDGE_DIR}/bridgeInstallForm.ts`,
+    from: `${STEAM_DIR}/installFormIpc.ts`,
+    why: 'the persistBottleWineVersion channel: the bottle engine, validated and provenance-checked against the detected engines before bottle.ts persists it (D-14)',
+    usedBy: [`src/backend/sidecar/steamAuthFlowRegistration.ts`],
+    deletedBy: 96
+  },
+  {
+    shape: 'relocated',
+    name: 'handleSetSteamBridgeUserRoute',
+    file: `${BRIDGE_DIR}/bridgeInstallForm.ts`,
+    from: `${STEAM_DIR}/installFormIpc.ts`,
+    why: "the setSteamBridgeUserRoute channel: the user's bridge or bottle override and the notice acknowledgement, validated (T-51-30)",
+    usedBy: [`src/backend/sidecar/steamAuthFlowRegistration.ts`],
+    deletedBy: 96
   },
   // 90.2-24 (SC3, D-04): the Steam Game itself. LibraryManager.getGame answers it; it goes with getGame (98). The D-04
   // source gate below holds it thin.

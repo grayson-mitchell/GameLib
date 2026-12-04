@@ -114,7 +114,8 @@ const CONVERTED_FILES = [
   // are deleted (D-08; the resume breadcrumb, the cancel-delete, the queue-head check and the detection pass are Rust's).
   // 90.1-22 (2026-12-03): library/resume.ts, gameInstallDepot.ts and gameInstall.ts are deleted (the install terminal and
   // the resume are Rust's); their survivors, installRouteShell.ts and installFlight.ts, write no library either.
-  'src/backend/storeManagers/steam/installRouteShell.ts',
+  // 90.2-25 (2026-12-05): installRouteShell.ts, uninstallRouteShell.ts, gameMetadata.ts and games.ts are deleted (the
+  // install and uninstall routes, the enrichment and the Steam Game are Rust's and the router's).
   'src/backend/storeManagers/steam/installFlight.ts',
   'src/backend/storeManagers/steam/library/uninstallPolling.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
@@ -122,15 +123,13 @@ const CONVERTED_FILES = [
   // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
   // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
   // no library either.
-  'src/backend/storeManagers/steam/uninstallRouteShell.ts',
   'src/backend/storeManagers/steam/uninstallBridge.ts',
   'src/backend/storeManagers/steam/uninstallBottle.ts',
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/installReconcile.ts',
   'src/backend/storeManagers/steam/library/index.ts',
-  'src/backend/storeManagers/steam/gameMetadata.ts',
-  'src/backend/storeManagers/steam/games.ts',
+  'src/backend/storeManagers/steam/router/steamRouter.ts',
   'src/backend/storeManagers/steam/moveNative.ts',
   'src/backend/sidecar/steamFlowRegistration.ts',
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
@@ -536,10 +535,11 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   [`${LIB}/refresh.ts`]: { disposition: 'deleted' },
   // D-30 poll controls: the polls run in Rust; these start, stop and read them for Phase 90 TS callers.
   // 90.2-14 (H7): `isDelegatedInstallPolling` is split out of this file's `startInstallPolling` row into its own row
-  // (gamedetails/dispatch.ts kill(), 98), so the file carries two rows.
+  // (gamedetails/dispatch.ts kill(), 98). 90.2-25: `startInstallPolling` is deleted with its last caller, the install
+  // route shell, so the file carries one row.
   [`${LIB}/installPolling.ts`]: {
     disposition: 'survivor',
-    rows: ['startInstallPolling', 'isDelegatedInstallPolling']
+    rows: ['isDelegatedInstallPolling']
   },
   // 90.1-24 (2026-12-04): `startUninstallPolling` is deleted with its last caller (`gameUninstall.ts`); what is left is
   // `pollUninstallOnce`, one tick through the owner's `steamlibUninstallObserve` shim (its row, 96, is the shim's).
@@ -633,14 +633,13 @@ const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
  * The poll controls D-30 keeps for TS callers: schedule row -> its file and the phase that deletes it. D-30 named
  * Phase 90; Phase 90's D-07 re-scheduled each row to the phase of its last TS caller (90-03, P-12).
  * `startUninstallPolling` (90.1) is deleted with its last caller (90.1-24, 2026-12-04). 90.2-14's census (D-07)
- * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2);
- * `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
+ * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2; 90.2-25
+ * deleted both); `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
  * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` stays 95 (gameInstallBridge.ts).
  */
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { file: string; deletedBy: number }>
 > = {
-  startInstallPolling: { file: `${LIB}/installPolling.ts`, deletedBy: 90.2 },
   isDelegatedInstallPolling: {
     file: `${LIB}/installPolling.ts`,
     deletedBy: 98
@@ -836,8 +835,9 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     }
   })
 
-  it("D-30: each of the four surviving poll controls (three files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
-    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(4)
+  it("D-30: each of the three surviving poll controls (three files) is a survivor whose schedule row is deleted by the phase of its last TS caller (Phase 90's D-07, re-checked 90.2-14)", () => {
+    // 90.2-25: 4 -> 3, startInstallPolling deleted with the install route shell.
+    expect(Object.keys(D30_POLL_CONTROLS)).toHaveLength(3)
     const files = new Set(Object.values(D30_POLL_CONTROLS).map((c) => c.file))
     expect(files.size).toBe(3)
     for (const [name, { file, deletedBy }] of Object.entries(

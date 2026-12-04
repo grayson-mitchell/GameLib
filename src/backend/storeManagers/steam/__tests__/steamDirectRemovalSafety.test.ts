@@ -1,7 +1,8 @@
 /**
  * Phase 82 (FND-02; D-09, D-12, D-13, D-16): the Steam direct removal routes ask the Rust guard
- * before anything is deleted. This suite drives the real `uninstall` entry down the bottle-direct
- * route (`uninstallBottleGameDirectly`) over a real tmp bottle tree, with `fakeSafetyRustInvoke`
+ * before anything is deleted. This suite drives the real bottle-direct uninstall (`uninstallBottleGameDirectly`, the
+ * route the router's uninstall takes when Rust answers `bottle`; the TS route shell went in 90.2-25) over a real tmp
+ * bottle tree, with `fakeSafetyRustInvoke`
  * answering the two safety channels. No module is mocked.
  *
  * Plan 82-09 task 2 extends it with the copy-removal pre-check (`removeCopyViaRust`).
@@ -35,12 +36,12 @@ import type { SteamGameInfo } from 'common/types/steam'
 import type { RemovalRefusalPayload } from 'common/types/removalRefusal'
 import type { SafetyItem, SafetyRequest } from 'common/types/safety'
 import { getBottleSteamappsDir } from '../bottle'
-import { uninstall } from '../uninstallRouteShell'
+import { uninstallBottleGameDirectly } from '../uninstallBottle'
 import { removeAllSteamInstallCopies } from '../uninstallBottle'
 import { removeSteamInstallCopy } from '../library/acfState'
 import * as acfState from '../library/acfState'
 import * as uninstallPollingModule from '../library/uninstallPolling'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 
 // Not a curated known-fix id (Hoard's 63000 is seeded as 32-bit, which would route it to guided setup).
 const APP_ID = '4242001'
@@ -51,7 +52,7 @@ type Sent = [string, unknown]
 interface Harness {
   root: string
   deps: ManagerDeps
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
   sent: Sent[]
   safetyCalls: { channel: string; args: unknown[] }[]
   /** The bottle's steamapps dir (real, under the tmp root). */
@@ -170,7 +171,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
     deps,
     getGameInfo: () => deps.steamSession.libraryState.library.get(APP_ID),
     findGameInfo: () => undefined
-  } as unknown as SteamGame
+  } as unknown as SteamGameHandle
   return { root, deps, steamGame, sent, safetyCalls: safety.calls, steamapps }
 }
 
@@ -231,7 +232,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
   it('yes: removes the install root and the manifest, and completes through the poll', async () => {
     seed()
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBottleGameDirectly(h.steamGame)
 
     expect(result).toEqual({ stdout: '', stderr: '' })
     expect(existsSync(installDir)).toBe(false)
@@ -243,7 +244,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
   it('hands the guard the install root with the bottle common dir as its trust root', async () => {
     seed()
 
-    await uninstall(h.steamGame, {})
+    await uninstallBottleGameDirectly(h.steamGame)
 
     const request = h.safetyCalls.find(
       (c) => c.channel === 'safety_remove_tree'
@@ -262,7 +263,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
   it('D-12 rejection: a failed safety check keeps the install root and manifest, notices once and settles the tile', async () => {
     seed({ rejectCheck: true })
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBottleGameDirectly(h.steamGame)
 
     expect(result.refused).toBe(true)
     expect(result.failed).toBeUndefined()
@@ -287,7 +288,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
   it('D-12 rejection: a remove that rejects after a yes check is reported as failed and keeps the manifest', async () => {
     seed({ rejectRemove: true })
 
-    const result = await uninstall(h.steamGame, {})
+    const result = await uninstallBottleGameDirectly(h.steamGame)
 
     expect(result.failed).toBe(true)
     expect(result.refused).toBeUndefined()
@@ -336,7 +337,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
       writeFileSync(join(gameB, 'GameB.exe'), 'other-store-stub')
       others.push(...otherGameInside(installDir))
 
-      const result = await uninstall(h.steamGame, {})
+      const result = await uninstallBottleGameDirectly(h.steamGame)
 
       expect(result.refused).toBe(true)
       expect(existsSync(join(gameB, 'GameB.exe'))).toBe(true)
@@ -357,7 +358,7 @@ describe('bottle-direct uninstall (D-09, D-12, D-13)', () => {
       writeFileSync(join(gameB, 'GameB.exe'), 'other-store-stub')
       others.push(...otherGameInside(installDir))
 
-      const result = await uninstall(h.steamGame, {})
+      const result = await uninstallBottleGameDirectly(h.steamGame)
 
       const request = h.safetyCalls.find(
         (c) => c.channel === 'safety_check_removal'

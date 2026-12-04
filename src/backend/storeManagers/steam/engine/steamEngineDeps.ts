@@ -67,7 +67,7 @@ export function steamEngineFacts(
  * The wine binaries the bottled Steam config persisted, which the CrossOver lookup starts from. The pre-flight and the
  * missing check of a title with no engine key of its own (the bottled Steam client) take only these.
  */
-export function steamWineBinHints(services: {
+function steamWineBinHints(services: {
   steamBottle: Pick<SteamEngineBottle['steamBottle'], 'persistedWineBins'>
 }): string[] {
   return services.steamBottle.persistedWineBins()

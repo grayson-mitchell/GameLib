@@ -33,3 +33,11 @@
   **What:** HEAD `70cd22d37`'s generated contract has 237 rustfmt diffs (checked by `rustfmt --check` on
   `git show HEAD:src-tauri/src/ipc_contract.rs`); every hand-written file is fmt-clean. `pnpm gen:ipc-contract` does not
   run rustfmt over its output, so every plan that regenerates the contract inherits the failure.
+- `pnpm backend-di-ceilings` fails on the router's two test files (found by 90.2-25)
+  status: open
+  **What:** `router/__tests__/memberReads.test.ts` (3 `jest.mock`) and `router/__tests__/steamRouter.test.ts` (16) were
+  created by 90.2-24 with no ceiling entry, and the ratchet refuses a new entry ("remove it instead"). The gate was
+  already red at 90.2-24's HEAD on these two and on two shrinks (`protocol.test.ts` 6 -> 5, `installFlows.test.ts`
+  12 -> 7); 90.2-25 lowered the two shrinks with its own ceiling edits. `pnpm backend-di-ceilings` is in `.husky/pre-push`.
+  **Fix (not applied, scope boundary):** convert the router tests' module mocks to `jest.spyOn` over the real modules
+  (the 90.2-25 `bridgeInstallForm.test.ts` pattern for the logger), or rule that router tests take a baseline entry.

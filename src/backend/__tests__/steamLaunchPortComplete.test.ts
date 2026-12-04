@@ -40,7 +40,82 @@ const DELETED: readonly Deleted[] = [
   {
     source: `${STEAM}/launchDispatch.ts`,
     tests: [`${STEAM_TESTS}/launchDispatch.test.ts`]
-  }
+  },
+  // 90.2-25 Task 2: the SteamGame class and its lifted launch cluster; `getGame` answers the router (90.2-24), and Play,
+  // the launch watch, Stop and the protocol URL are Rust's (90.2-17).
+  {
+    source: `${STEAM}/games.ts`,
+    tests: [
+      `${STEAM_TESTS}/games.test.ts`,
+      `${STEAM_TESTS}/updateDispatch.test.ts`
+    ]
+  },
+  { source: `${STEAM}/gameLaunch.ts`, tests: [] },
+  {
+    source: `${STEAM}/steamLaunchWatch.ts`,
+    tests: [`${STEAM_TESTS}/steamLaunchWatch.test.ts`]
+  },
+  { source: `${STEAM}/steamLaunchedDeps.ts`, tests: [] },
+  {
+    source: `${STEAM}/steamClientProcess.ts`,
+    tests: [`${STEAM_TESTS}/steamClientProcess.test.ts`]
+  },
+  { source: `${STEAM}/gameProtocolUrl.ts`, tests: [] },
+  // The install and uninstall route shells: the router's members call Rust's `steamlaunch_install`/`_uninstall`.
+  {
+    source: `${STEAM}/installRouteShell.ts`,
+    tests: [`${STEAM_TESTS}/installRouteShell.test.ts`]
+  },
+  {
+    source: `${STEAM}/uninstallRouteShell.ts`,
+    tests: [`${STEAM_TESTS}/uninstallRouteShell.test.ts`]
+  },
+  // "Launch without Steam": the Mac-native arm is Rust's (90.2-12); the bridge arm moved to bridge/.
+  {
+    source: `${STEAM}/directLaunch`,
+    tests: [
+      `${STEAM_TESTS}/directLaunchMacho.test.ts`,
+      `${STEAM_TESTS}/directLaunchVerdict.test.ts`,
+      `${STEAM_TESTS}/launchWithoutSteam.test.ts`
+    ]
+  },
+  // Mac Steam adoption (90.2-13, 90.2-25's in-process `steamAdoptionState` cutover).
+  {
+    source: `${STEAM}/macSteamAdoption.ts`,
+    tests: [`${STEAM_TESTS}/macSteamAdoption.test.ts`]
+  },
+  { source: `${STEAM}/macSteamClient.ts`, tests: [] },
+  {
+    source: `${STEAM}/playAdoption.ts`,
+    tests: [`${STEAM_TESTS}/playAdoption.test.ts`]
+  },
+  {
+    source: `${STEAM}/adoptionStatus.ts`,
+    tests: [`${STEAM_TESTS}/adoptionStatus.test.ts`]
+  },
+  {
+    source: `${STEAM}/adoptionWatch.ts`,
+    tests: [`${STEAM_TESTS}/adoptionWatch.test.ts`]
+  },
+  // The TS route verdict and the install form's verdict read (Rust's `route.rs`, 90.2-18/22).
+  {
+    source: `${STEAM}/gameEligibility.ts`,
+    tests: [`${STEAM_TESTS}/macArchKnownFixRouting.test.ts`]
+  },
+  {
+    source: `${STEAM}/gameMetadata.ts`,
+    tests: [`${STEAM_TESTS}/gameMetadata.rust.test.ts`]
+  },
+  {
+    source: `${STEAM}/bridgeRouteVerdict.ts`,
+    tests: [`${STEAM_TESTS}/bridgeRouteVerdict.test.ts`]
+  },
+  {
+    source: `${STEAM}/installFormIpc.ts`,
+    tests: [`${STEAM_TESTS}/installFormIpc.test.ts`]
+  },
+  // The bridge install prescreen lost its caller with the install route shell (Rust's `route.rs` prescreens).
+  { source: `${STEAM}/bridge/bridgeInstallPrescreen.ts`, tests: [] }
 ]
 
 /**
@@ -50,11 +125,25 @@ const DELETED: readonly Deleted[] = [
 const DELETED_RECORDERS: readonly string[] = [
   `${ORACLE}/steamLaunchPlay.oracle.test.ts`,
   `${ORACLE}/steamLaunchWatch.oracle.test.ts`,
-  `${ORACLE}/steamLaunchStop.oracle.test.ts`
+  `${ORACLE}/steamLaunchStop.oracle.test.ts`,
+  `${ORACLE}/steamLaunchAdoption.oracle.test.ts`,
+  `${ORACLE}/steamLaunchDirect.oracle.test.ts`,
+  `${ORACLE}/steamLaunchEnrich.oracle.test.ts`,
+  `${ORACLE}/steamLaunchRoute.oracle.test.ts`,
+  `${ORACLE}/steamLaunchUpdateRoute.oracle.test.ts`
 ]
 
 /** The goldens the deleted recorders wrote: kept, so the Rust replays have their fixtures. */
-const KEPT_GOLDENS: readonly string[] = ['launch', 'launch_watch', 'stop'].map(
+const KEPT_GOLDENS: readonly string[] = [
+  'launch',
+  'launch_watch',
+  'stop',
+  'adoption',
+  'direct_launch',
+  'enrich',
+  'route',
+  'update_route'
+].map(
   (family) =>
     `src-tauri/crates/gamelib-steamlaunch/tests/fixtures/golden/${family}/MANIFEST.json`
 )

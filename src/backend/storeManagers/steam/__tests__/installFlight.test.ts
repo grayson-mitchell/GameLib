@@ -14,7 +14,7 @@ import {
   installResultForRefusal,
   type InstallFlightReply
 } from '../installFlight'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 
 const APP_ID = '100'
 const ARGS = { path: '/Steam', platformToInstall: 'Mac' } as InstallArgs
@@ -53,7 +53,9 @@ function gameOver(rust: ReturnType<typeof scriptedRust>) {
     aborts: createTestAbortRegistry(),
     steamSession: { gameSession: createSteamGameSessionState() }
   }
-  return { appId: APP_ID, deps } as unknown as SteamGame & { deps: typeof deps }
+  return { appId: APP_ID, deps } as unknown as SteamGameHandle & {
+    deps: typeof deps
+  }
 }
 
 const of = (calls: Call[], channel: string) =>
@@ -176,8 +178,8 @@ describe('installFlight.installDepotDownload', () => {
       aborts: createTestAbortRegistry(),
       steamSession: { gameSession: createSteamGameSessionState() }
     }
-    const a = { appId: '100', deps } as unknown as SteamGame
-    const b = { appId: '200', deps } as unknown as SteamGame
+    const a = { appId: '100', deps } as unknown as SteamGameHandle
+    const b = { appId: '200', deps } as unknown as SteamGameHandle
     await Promise.all([
       installDepotDownload(a, ARGS, { os: 'macos' }),
       installDepotDownload(b, ARGS, { os: 'macos' })
@@ -207,7 +209,7 @@ describe('installFlight.installDepotDownload', () => {
       aborts: createTestAbortRegistry(),
       steamSession: { gameSession: createSteamGameSessionState() }
     }
-    const game = { appId: APP_ID, deps } as unknown as SteamGame
+    const game = { appId: APP_ID, deps } as unknown as SteamGameHandle
 
     // A rejection is narrowed to the generic install error, not thrown.
     const first = await installDepotDownload(game, ARGS, { os: 'macos' })
@@ -260,7 +262,7 @@ describe('installFlight.installDepotDownload', () => {
       aborts: createTestAbortRegistry(),
       steamSession: { gameSession: createSteamGameSessionState() }
     }
-    const game = { appId: APP_ID, deps } as unknown as SteamGame
+    const game = { appId: APP_ID, deps } as unknown as SteamGameHandle
 
     const first = installDepotDownload(game, ARGS, { os: 'macos' })
     deps.steamSession.gameSession.nativeInstallsInFlight.markAborted(APP_ID)
@@ -300,7 +302,7 @@ describe('installFlight.installDepotDownload', () => {
 
 describe('installFlight.installResultForRefusal', () => {
   it('maps a refused lease to the not-signed-in install error', () => {
-    const game = { appId: APP_ID } as unknown as SteamGame
+    const game = { appId: APP_ID } as unknown as SteamGameHandle
     const result = installResultForRefusal(game, 'not-signed-in')
     expect(result.status).toBe('error')
     expect(typeof result.error).toBe('string')

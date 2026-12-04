@@ -9,7 +9,7 @@ import type {
 import type {
   DirectLaunchInput,
   DirectLaunchVerdict
-} from '../directLaunch/directLaunchVerdict'
+} from '../bridge/directLaunchVerdictCore'
 
 /**
  * The strict parsers for what the `steamlaunch_*` ops answer (`launchShims.ts`, Phase 90.2, 90.2-23, D-23). Each reads

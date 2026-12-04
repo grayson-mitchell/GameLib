@@ -9,7 +9,6 @@ import { t } from 'i18next'
 import { join } from 'path'
 import * as replies from '../installReplies'
 import {
-  parseAcfInstalldir,
   parseAcfInstalledDepotsReply,
   parseBooleanReply,
   parseBridgeUpdateContext,
@@ -17,12 +16,9 @@ import {
   parseDepotOutcome,
   parseEstimateReply,
   parseExecReply,
-  parseInstallAppOutcome,
   parseInstallReply,
-  parseInstallResult,
   parseLibraryTargets,
   parseMoveAppOutcome,
-  parsePrescreenReply,
   parseSelectFilesReply,
   parseSharedRedistReply,
   parseUpdatePromptAnswer,
@@ -87,7 +83,6 @@ function expectFailsClosed(
 describe('the narrower tests', () => {
   it('cover every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
-      'parseAcfInstalldir',
       'parseAcfInstalledDepotsReply',
       'parseBooleanReply',
       'parseBridgeUpdateContext',
@@ -95,12 +90,9 @@ describe('the narrower tests', () => {
       'parseDepotOutcome',
       'parseEstimateReply',
       'parseExecReply',
-      'parseInstallAppOutcome',
       'parseInstallReply',
-      'parseInstallResult',
       'parseLibraryTargets',
       'parseMoveAppOutcome',
-      'parsePrescreenReply',
       'parseSelectFilesReply',
       'parseSharedRedistReply',
       'parseUpdatePromptAnswer',
@@ -157,36 +149,6 @@ describe('parseInstallReply', () => {
         handoff: { manifestPath: '/a.acf', skippedDepots: [1] }
       }
     ]))
-})
-
-describe('parseInstallResult', () => {
-  it('reads recorded update_native results', () => {
-    for (const kase of [
-      'acf-pending-target-equal-build-uses-pics',
-      'already-current-invalidates',
-      'handoff-poll-not-owned',
-      'installapp-error',
-      'running-refusal'
-    ]) {
-      const reply = goldenMember(
-        'update_native',
-        kase,
-        'updateRegisteredSteamGame',
-        'result'
-      )
-      expect({ kase, parsed: parseInstallResult(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('fails closed to the generic install error', () =>
-    expectFailsClosed(
-      parseInstallResult,
-      { status: 'error', error: GENERIC, errorAction: 'retry' },
-      [{ status: 'later' }, { status: 'done', handedOffToSteam: 1 }]
-    ))
 })
 
 describe('parseBooleanReply', () => {
@@ -384,35 +346,6 @@ describe('parseExecReply', () => {
     ))
 })
 
-describe('parseInstallAppOutcome', () => {
-  it('reads recorded InstallApp outcomes', () => {
-    for (const kase of [
-      'install-ok',
-      'install-error',
-      'install-unavailable',
-      'install-helper-missing'
-    ]) {
-      const outcome = goldenMember(
-        'helper',
-        kase,
-        'requestSteamInstallApp',
-        'outcome'
-      )
-      expect({ kase, parsed: parseInstallAppOutcome(outcome) }).toEqual({
-        kase,
-        parsed: outcome
-      })
-    }
-  })
-
-  it('fails closed to unavailable', () =>
-    expectFailsClosed(
-      parseInstallAppOutcome,
-      { kind: 'unavailable', reason: 'unreadable-reply' },
-      [{ kind: 'ok' }, { kind: 'error', code: '8' }, { kind: 'done' }]
-    ))
-})
-
 describe('parseMoveAppOutcome', () => {
   it('reads recorded MoveApp outcomes', () => {
     for (const kase of [
@@ -485,32 +418,6 @@ describe('parseLibraryTargets', () => {
         ]
       ]
     ))
-})
-
-describe('parseAcfInstalldir', () => {
-  it('reads recorded installdir reads', () => {
-    expect(
-      parseAcfInstalldir(
-        golden(
-          'install_location',
-          'acf-installdir-present',
-          'readAcfInstalldir'
-        )
-      )
-    ).toBe("Len's Island")
-    expect(
-      parseAcfInstalldir(
-        golden('install_location', 'acf-installdir-absent', 'readAcfInstalldir')
-      )
-    ).toBeNull()
-  })
-
-  it('fails closed to null', async () => {
-    for (const bad of [null, undefined, 42, true, [], {}]) {
-      expect(parseAcfInstalldir(bad)).toBeNull()
-    }
-    expect(await rejected(parseAcfInstalldir)).toBeNull()
-  })
 })
 
 describe('parseAcfInstalledDepotsReply', () => {
@@ -605,21 +512,6 @@ describe('parseSelectFilesReply', () => {
         { status: 'later', files: [] }
       ]
     ))
-})
-
-describe('parsePrescreenReply', () => {
-  it('reads recorded prescreen verdicts', () => {
-    for (const kase of ['prescreen-ok-x64', 'prescreen-lease-refused']) {
-      const reply = golden('plan_build', kase, 'prescreen')
-      expect(parsePrescreenReply(reply)).toBe(reply)
-    }
-    for (const v of ['none', 'x86', 'x64', 'both', 'unknown']) {
-      expect(parsePrescreenReply(v)).toBe(v)
-    }
-  })
-
-  it('fails closed to unknown', () =>
-    expectFailsClosed(parsePrescreenReply, 'unknown', ['X64', 'arm64']))
 })
 
 describe('parseSharedRedistReply', () => {

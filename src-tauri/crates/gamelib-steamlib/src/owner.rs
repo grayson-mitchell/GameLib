@@ -87,8 +87,8 @@ pub trait OwnerHost: Send + Sync + 'static {
     fn emit_frontend(&self, channel: &str, args: Vec<Value>);
     /// Show a notification.
     fn notify(&self, n: Notification);
-    /// Send a one-way frame to the sidecar on `channel` (`steamMacArchVerdict`, `steamAdoptionState`): no
-    /// ack, no retry, no outbox (D-27).
+    /// Send a one-way frame on `channel` (`steamMacArchVerdict` to the sidecar; `steamAdoptionState`, which the
+    /// shell's host hands to the steamlaunch slice in process since 90.2-25): no ack, no retry, no outbox (D-27).
     fn send_frame(&self, channel: &str, args: Vec<Value>);
     /// Hand the shell a detected-fix report. Fire and forget: the shell gates it on the user's setting.
     fn report_known_fix(&self, report: KnownFixReport);

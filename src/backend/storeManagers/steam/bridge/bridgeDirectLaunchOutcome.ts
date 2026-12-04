@@ -1,6 +1,8 @@
 /**
- * quick 261120-8hb: outcome reporting for both launch-without-Steam routes
- * (Mac-native spawn and the bridge's wine launch).
+ * quick 261120-8hb: outcome reporting for launch without Steam. Moved unchanged out of
+ * `directLaunch/directLaunchOutcome.ts`, which 90.2-25 deleted (D-08): the Mac-native route is Rust's (90.2-12), so the
+ * bridge's wine launch (`gameBridgeWineLaunch.ts`) is the one route left that reports here. Phase 97 ports the bridge
+ * DRM slice and deletes this file.
  *
  * Nothing here writes, copies or emulates steam_api (DRM boundary). The module
  * creates no timers: early-exit detection compares timestamps when the process
@@ -11,7 +13,7 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamRequestNoticePayload } from 'common/types/steam'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { noticeSeq } from '../noticeSeq'
-import type { DirectLaunchKind } from './directLaunchVerdict'
+import type { DirectLaunchKind } from './directLaunchVerdictCore'
 
 /**
  * A game launched without Steam whose process is gone sooner than this after it
@@ -24,7 +26,7 @@ import type { DirectLaunchKind } from './directLaunchVerdict'
  * A launcher stub that starts the real game and exits inside the window would
  * also trip it, which is why the copy says "probably".
  */
-export const DIRECT_LAUNCH_EARLY_EXIT_MS = 15_000
+const DIRECT_LAUNCH_EARLY_EXIT_MS = 15_000
 
 /** True when the process ended within the early-exit window; non-finite or negative input is false. */
 export function isDirectLaunchEarlyExit(
@@ -47,7 +49,7 @@ export function formatDirectLaunchStartedLine(
   } ${path}`
 }
 
-export type DirectLaunchNoticeKind = Extract<
+type DirectLaunchNoticeKind = Extract<
   SteamRequestNoticePayload['kind'],
   `direct-launch-${string}`
 >

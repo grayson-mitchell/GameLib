@@ -1,16 +1,15 @@
 /**
  * The bottle-or-bridge half of the Steam install (D-04, 90.2-19). Scheduled: `deletedBy: 96`. The bottle-eligible
  * branch of `installRouteShell.ts`'s `install()`, moved unchanged (the 62-06 precedent: no behaviour change) with its
- * helpers `removeDemotedNativeOrphan`, `hasBottledSteamCopy`, `installBottleNative` and `crossoverRequiredError`.
- * `installRouteShell.ts` (deleted in 90.2, D-08) calls it until the router's install member replaces the shell; the
- * bridge install ports in 95 and the bottle in 96.
+ * helpers `removeDemotedNativeOrphan`, `installBottleNative` and `crossoverRequiredError`. The router's install member
+ * (90.2-24) calls it with Rust's answer; the bridge install ports in 95 and the bottle in 96.
  *
  * The route answer. Rust's `install_route` (90.2-18) answers a bridge or bottle install as `{ route,
  * forceWindowsViaBottle, notice }` and runs no install step; `installBottleOrBridge` runs the TS half from that shape.
  * It reads the answer through `routeAnswer()` AFTER the CrossOver probe and the demoted-orphan removal, because those
- * two ran first in `install()` and the route reads after them (the route goldens pin the order). Until the router
- * passes Rust's answer, the shell passes `bottleOrBridgeRouteAnswer`, the TS reads the answer was built from: the
- * route verdict, the WR-08 keep-bottled check and the bridge prescreen (`bridge/bridgeInstallPrescreen.ts`, 95).
+ * two ran first in `install()` and the route reads after them (the route goldens pin the order). The route verdict, the
+ * WR-08 keep-bottled check and the bridge prescreen that built the answer in TS are Rust's (`route.rs`); 90.2-25
+ * deleted their TS twins with the install route shell.
  *
  * One deliberate difference from the shell: the bottled depot install passes no `afterRun`. The shell's was the Mac
  * Steam adoption tail, which returns at once without a `handoff`, and `steaminstall_install` never answers a handoff
@@ -19,7 +18,6 @@
  * Exit contract: no timers, no handles, no work at import, no module-level mutable state.
  */
 import i18next from 'i18next'
-import { resolve } from 'node:path'
 import { InstallArgs } from 'common/types'
 import { InstallResult } from 'common/types/game_manager'
 import type {
@@ -31,11 +29,8 @@ import { isMac, isAppleSiliconMac } from 'backend/constants/environment'
 import { pollUninstallOnce } from './library/uninstallPolling'
 import { readAcfState, removeSteamInstallCopy } from './library/acfState'
 import * as bottle from './bottle'
-import { NOTICE_REASONS } from './bridge/bridgeRoute'
-import { prescreenBridgeInstall } from './bridge/bridgeInstallPrescreen'
 import { markForcedWindowsViaBottle } from './gameSessionState'
 import type { SteamGameHandle } from './router/steamGameHandle'
-import { bridgeRoute as resolveEligibilityBridgeRoute } from './gameEligibility'
 import { installDepotDownload } from './installFlight'
 import { installBridgeGame } from './gameInstallBridge'
 
@@ -65,97 +60,6 @@ export interface BottleOrBridgeRoute {
 export type BottleOrBridgeAnswer =
   | BottleOrBridgeRoute
   | { refusal: InstallResult }
-
-/**
- * The route answer from the TS reads, for the interim install route shell: the bridge verdict, the WR-08 keep-bottled
- * check, the bridge prescreen and its re-resolve, and the notice the final verdict owes.
- */
-export async function bottleOrBridgeRouteAnswer(
-  steamGame: SteamGameHandle,
-  forceWindowsViaBottle: boolean
-): Promise<BottleOrBridgeAnswer> {
-  // Phase 24 Plan 08 (R4/D-01): allowlisted-title bridge routing — the
-  // FIRST check inside this block, BEFORE the Phase 17 isBottleReady()
-  // gate below, because the bridge bottle has its own dedicated
-  // readiness/provisioning path (installBridgeGame -> isBridgeBottleReady
-  // / provisionBridgeBottle, 24-04) that must not be blocked by the
-  // unrelated Phase 17 GameLibSteam bottle's own state (BLOCKER 1).
-  // D-51-08/11/13 (Plan 13): compute the composed route ONCE and act on
-  // it, rather than re-deriving eligibility via isBridgeEligible() alone
-  // -- a route whose noticeRequired is true (bottle: drm-wrapped
-  // known-bad/win64-no-shim; bridge: a non-DRM known-bad title or a
-  // persisted scan-miss, both informational, per the D-51-08 amendments
-  // of 2026-10-23 (og0, oq7); unless already acknowledged for that same
-  // reason) must pause for the user's explicit in-app
-  // choice BEFORE any bottled-Steam dispatch or bridge install below
-  // runs. A bridge-route notice is informational: the bridge is still
-  // attempted once the user proceeds. Mirrors the
-  // steamBottleSetupRequired deferral immediately below so the
-  // DownloadManager clears the transient 'installing' badge the same
-  // way -- nothing is installed and no ACF poller starts on this path.
-  let bridgeRoute = resolveEligibilityBridgeRoute(steamGame, {
-    windowsBuildChosen: forceWindowsViaBottle
-  })
-
-  // 51-REVIEW WR-08: launch() and uninstall() route by LOCATION, but the
-  // widened pending-scan default routes every non-seed bottle-eligible
-  // title to the bridge by ELIGIBILITY. A title whose partial bits
-  // already live in the Phase 17 GameLibSteam bottle (the native-download
-  // breadcrumb of an interrupted pre-upgrade install that the resume
-  // pass above just ran against) would otherwise be downloaded a second
-  // time into a fresh bridge bottle, orphaning the first copy. Keep the
-  // bottled path for it. The user's own "Try the bridge anyway" choice is
-  // the one exception: an explicit choice is honoured.
-  if (
-    bridgeRoute.route === 'bridge' &&
-    bridgeRoute.reason !== 'user-forced-bridge' &&
-    hasBottledSteamCopy(steamGame)
-  ) {
-    logInfo(
-      `SteamGame: appId ${steamGame.appId} already has bits in the GameLibSteam bottle -- keeping the bottled install path instead of starting a second download into a bridge bottle (51-REVIEW WR-08)`,
-      LogPrefix.Steam
-    )
-    bridgeRoute = { ...bridgeRoute, route: 'bottle', noticeRequired: false }
-  }
-
-  const screened = await prescreenBridgeInstall(
-    steamGame,
-    bridgeRoute,
-    forceWindowsViaBottle
-  )
-  if ('refusal' in screened) return screened
-  bridgeRoute = screened.verdict
-
-  let notice: BridgeRouteNotice | null = null
-  if (
-    bridgeRoute.route !== 'not-eligible' &&
-    bridgeRoute.noticeRequired &&
-    bridgeRoute.reason !== null
-  ) {
-    // Bridge rows 8-11 can only owe a known-bad notice; bridge row 7
-    // carries 'scan-miss' (quick 261023-oq7). Anything outside the
-    // notice vocabulary is a known-bad notice.
-    const noticeReason = NOTICE_REASONS.includes(bridgeRoute.reason)
-      ? bridgeRoute.reason
-      : 'known-bad'
-    notice = {
-      appName: steamGame.appId,
-      reason: noticeReason,
-      knownBadReason: bridgeRoute.knownBadReason,
-      missingSymbols: bridgeRoute.missingSymbols,
-      route: bridgeRoute.route,
-      userRoute: bridgeRoute.userRoute,
-      // quick 261107-lum: replay the Windows-build choice on retry.
-      ...(forceWindowsViaBottle ? { forceWindowsViaBottle: true as const } : {})
-    }
-  }
-  return {
-    route: bridgeRoute.route === 'bridge' ? 'bridge' : 'bottle',
-    forceWindowsViaBottle,
-    notice,
-    reason: bridgeRoute.reason
-  }
-}
 
 /**
  * The bottle-eligible (or forced Windows-via-bottle) install: the CrossOver probe, the demoted native orphan, then
@@ -383,30 +287,6 @@ async function removeDemotedNativeOrphan(
       LogPrefix.Steam
     )
   }
-}
-
-/**
- * 51-REVIEW WR-08: true when an interrupted native download for this appId
- * targeted the Phase 17 GameLibSteam bottle -- the install-start breadcrumb
- * (the markStarted resume op, written before the download and cleared only
- * on success) points at that bottle's steamapps dir. The breadcrumb, not an
- * ACF, is the signal: a hard kill runs no JS, so an interrupted download
- * leaves no `appmanifest_*.acf` at all. A COMPLETE GameLibSteam install never
- * reaches install() (it is already installed), so the breadcrumb covers the
- * resume case the review names.
- */
-function hasBottledSteamCopy(steamGame: SteamGameHandle): boolean {
-  const breadcrumb = steamGame.deps.steamSession.libraryState.library.get(
-    steamGame.appId
-  )?.install?.steamResumeTargetSteamappsDir
-  if (typeof breadcrumb !== 'string' || breadcrumb === '') {
-    return false
-  }
-  const steamappsDir = bottle.getBottleSteamappsDir(
-    steamGame.deps.paths,
-    steamGame.deps.steamBottle.getSteamBottleSettings().wineCrossoverBottle
-  )
-  return resolve(breadcrumb) === resolve(steamappsDir)
 }
 
 function crossoverRequiredError(_steamGame: SteamGameHandle): InstallResult {
