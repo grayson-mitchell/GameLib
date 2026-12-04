@@ -32,6 +32,7 @@ import {
 } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import * as ts from 'typescript'
 
 /** Non-test .ts/.tsx files under src and meta, measured 1,300+ at 90.2-16; the floor sits well under that. Never lower it. */
 const SOURCE_FILES_FLOOR = 400
@@ -39,12 +40,16 @@ const STEAM_DIR = 'src/backend/storeManagers/steam'
 const BRIDGE_DIR = `${STEAM_DIR}/bridge`
 
 interface ScheduleRow {
-  shape: 'relocated'
+  /**
+   * `relocated`: a value (function or const) moved unchanged out of a file 90.2 deletes. `type`: an exported interface or
+   * type alias (90.2-21's `SteamGameHandle`), checked against the file's type exports rather than its values.
+   */
+  shape: 'relocated' | 'type'
   /** The exported name. */
   name: string
   /** Repo-relative file holding it now. */
   file: string
-  /** The repo-relative file 90.2 deletes that it moved out of. */
+  /** The repo-relative file 90.2 deletes that it moved out of (a `type` row: the file whose class it narrows). */
   from: string
   /** Why it survives 90.2. */
   why: string
@@ -94,6 +99,27 @@ const OVERLAY_USERS = {
   overlayProbeArg: [`${BRIDGE_DIR}/drm/drmModeLaunch.ts`],
   prepareTcpOverlay: [`${STEAM_DIR}/gameBridgeLaunch.ts`]
 } satisfies Record<string, readonly string[]>
+
+/**
+ * The non-test files naming `SteamGameHandle` (90.2-21): the bridge and bottle modules that take it, and `games.ts`,
+ * whose class implements it until the router class (90.2-24) does.
+ */
+const HANDLE_USERS = [
+  `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
+  `${BRIDGE_DIR}/bridgeUpdateFollowUps.ts`,
+  `${BRIDGE_DIR}/drm/drmModeLaunch.ts`,
+  `${BRIDGE_DIR}/overlay/launchOverlay.ts`,
+  `${STEAM_DIR}/bridgeInstallState.ts`,
+  // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair.
+  `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
+  `${STEAM_DIR}/gameBridgeWineLaunch.ts`,
+  `${STEAM_DIR}/gameEngineDialogs.ts`,
+  `${STEAM_DIR}/gameInstallBridge.ts`,
+  `${STEAM_DIR}/games.ts`,
+  `${STEAM_DIR}/installFlight.ts`,
+  `${STEAM_DIR}/noticeSeq.ts`,
+  `${STEAM_DIR}/updateBridge.ts`
+] as const
 
 const SCHEDULE: readonly ScheduleRow[] = [
   // Ruling 8 (90.2-14): the TS dialog over steaminstallUpdatePromptPlan/Answer. Only the bridge launch branch calls it;
@@ -307,10 +333,38 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the removal facts only the TS holds, which steaminstallUninstallNative takes beside the appId and mode: the native poll roots, isBridgeAuthoritativeForInstallState, collectKnownInstalls with titles and protectedRootsFor',
     usedBy: [`${STEAM_DIR}/uninstallRouteShell.ts`],
     deletedBy: 95
+  },
+  // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
+  // router (90.2-24) hands them a handle and deleting games.ts (90.2-25) changes no bridge file. Its five members are
+  // the reads the bridge makes. It goes with the last bridge module that takes it (97).
+  {
+    shape: 'type',
+    name: 'SteamGameHandle',
+    file: `${STEAM_DIR}/router/steamGameHandle.ts`,
+    from: `${STEAM_DIR}/games.ts`,
+    why: 'the bridge and bottle modules take appId, deps, getGameInfo, findGameInfo and restorePinEngine through it instead of the SteamGame class; SteamGame implements it until the router class does',
+    usedBy: HANDLE_USERS,
+    deletedBy: 97
   }
 ]
 
 const key = (file: string, name: string): string => `${file}#${name}`
+
+/** The exported interfaces and type aliases of a source file (`findExportedValues` skips both). */
+function findExportedTypes(path: string, source: string): string[] {
+  const sf = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+  const names: string[] = []
+  for (const st of sf.statements) {
+    if (
+      (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) &&
+      (ts.getModifiers(st) ?? []).some(
+        (m) => m.kind === ts.SyntaxKind.ExportKeyword
+      )
+    )
+      names.push(st.name.text)
+  }
+  return names
+}
 
 /** Why the schedule as a whole cannot be trusted: an empty schedule checks nothing. */
 function scheduleProblems(schedule: readonly ScheduleRow[]): string[] {
@@ -324,12 +378,16 @@ function existenceProblems(
   row: ScheduleRow,
   base: string = REPO_ROOT
 ): string[] {
-  const label = `${row.name} (relocated)`
+  const label = `${row.name} (${row.shape})`
   const filePath = join(base, row.file)
   if (!existsSync(filePath))
     return [`${label}: file ${row.file} does not exist`]
   const source = readFileSync(filePath, 'utf8')
-  return findExportedValues(row.file, source).includes(row.name)
+  const exported =
+    row.shape === 'type'
+      ? findExportedTypes(row.file, source)
+      : findExportedValues(row.file, source)
+  return exported.includes(row.name)
     ? []
     : [`${label}: ${row.file} does not export '${row.name}'`]
 }
@@ -354,7 +412,7 @@ function unscheduledExports(
 
 /** Why a relocated row is not complete: it says why and names the file it moved out of. */
 function relocatedProblems(row: ScheduleRow): string[] {
-  const label = `${row.name} (relocated)`
+  const label = `${row.name} (${row.shape})`
   const problems: string[] = []
   if (row.from.length === 0) problems.push(`${label}: no from`)
   if (row.from === row.file)
@@ -379,11 +437,11 @@ function usedByProblems(
 ): string[] {
   const usedBy = [...row.usedBy].sort()
   const actual = namedBy(files, row)
-  if (usedBy.length === 0) return [`${row.name} (relocated): no usedBy`]
+  if (usedBy.length === 0) return [`${row.name} (${row.shape}): no usedBy`]
   return usedBy.join('\n') === actual.join('\n')
     ? []
     : [
-        `${row.name} (relocated): usedBy [${usedBy.join(', ')}] but named by [${actual.join(', ')}]`
+        `${row.name} (${row.shape}): usedBy [${usedBy.join(', ')}] but named by [${actual.join(', ')}]`
       ]
 }
 
@@ -502,6 +560,27 @@ describe('steamLaunchShimSchedule detector (planted fixtures)', () => {
   it('an empty schedule fails with one problem and a one-row schedule passes', () => {
     expect(scheduleProblems([])).toHaveLength(1)
     expect(scheduleProblems([row()])).toEqual([])
+  })
+
+  it('a type row is found among the type exports, not the values', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'steam-launch-shim-schedule-'))
+    const typeRow = row({ shape: 'type', name: 'H' })
+    try {
+      mkdirSync(join(dir, BRIDGE_DIR), { recursive: true })
+      writeFileSync(join(dir, BRIDGE_DIR, 'f.ts'), 'export const H = 1\n')
+      expect(existenceProblems(typeRow, dir)).toHaveLength(1)
+      writeFileSync(join(dir, BRIDGE_DIR, 'f.ts'), 'interface H { a: 1 }\n')
+      expect(existenceProblems(typeRow, dir)).toHaveLength(1)
+      writeFileSync(
+        join(dir, BRIDGE_DIR, 'f.ts'),
+        'export interface H { a: 1 }\n'
+      )
+      expect(existenceProblems(typeRow, dir)).toEqual([])
+      writeFileSync(join(dir, BRIDGE_DIR, 'f.ts'), 'export type H = 1\n')
+      expect(existenceProblems(typeRow, dir)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('a missing file, a missing export and a present export are told apart', () => {

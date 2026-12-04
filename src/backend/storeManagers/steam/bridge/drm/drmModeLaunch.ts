@@ -24,7 +24,7 @@ import {
   drmBottleWinPath,
   prepareDrmTraceFile
 } from '../../gameDrmLaunch'
-import type SteamGame from '../../games'
+import type { SteamGameHandle } from '../../router/steamGameHandle'
 import { fireBridgeWineLaunch } from '../../gameBridgeWineLaunch'
 import { maybeNotifyDrmModeFailed } from '../bridgeLaunchNotices'
 import {
@@ -35,7 +35,7 @@ import {
 } from '../overlay/launchOverlay'
 
 export async function prefetchBridgeDrmDownloads(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   bridgeBottleName: string
 ): Promise<void> {
@@ -89,7 +89,7 @@ export async function prefetchBridgeDrmDownloads(
  * the markers are therefore read BEFORE drmLaunchSetup. Never throws.
  */
 export async function readLaunchExeCegMarkers(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   caller: string
 ): Promise<string[]> {
@@ -110,7 +110,7 @@ export async function readLaunchExeCegMarkers(
 }
 
 export async function launchDrmModeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   installRoot: string,
   ready: DrmLaunchReady

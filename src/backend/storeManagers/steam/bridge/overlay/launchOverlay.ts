@@ -44,7 +44,7 @@ import { readKnownFixes } from 'backend/launchrust/knownFixTwins'
 import type { OverlayRunnerReady } from './overlayRunnerClone'
 import { DRM_END_SESSION_TIMEOUT_MS } from '../drm/drmLaunchSetup'
 import { MAC_STEAM_CLIENT_SUBPATH } from '../../gameDrmLaunch'
-import type SteamGame from '../../games'
+import type { SteamGameHandle } from '../../router/steamGameHandle'
 // 60-18 `## G1 experiment verdict`: verdict code and `fix routes:` line. The
 // DRM route is never in the set (D-04: unchanged).
 const OVERLAY_INPUT_FIX_CODE = 'X-RELEASE+BLOCK'
@@ -57,7 +57,7 @@ const OVERLAY_INPUT_FIX_ROUTES: readonly string[] = Object.freeze([
  * Phase 60 (D-01/D-03): whether the overlay is on for this launch, and why.
  * Never throws: a failure here means no overlay, never a blocked launch.
  */
-export function resolveLaunchOverlay(steamGame: SteamGame): {
+export function resolveLaunchOverlay(steamGame: SteamGameHandle): {
   enabled: boolean
   source: string
 } {
@@ -91,7 +91,7 @@ export function resolveLaunchOverlay(steamGame: SteamGame): {
  * enhancement, so the game still launches.
  */
 export async function notifyOverlaySetupFailed(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   step: OverlayStep,
   cause: string
 ): Promise<void> {
@@ -139,7 +139,7 @@ export async function notifyOverlaySetupFailed(
 }
 
 function overlayInputLine(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   applied: boolean,
   reason?: string
 ): string {
@@ -158,7 +158,7 @@ function overlayInputLine(
  * its result is not spread into the launch (D-04).
  */
 export function overlayInputArg(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   route: 'tcp-clone' | 'env' | 'drm'
 ): { inputModulePath: string } | Record<string, never> {
   const line = (applied: boolean, reason?: string) =>
@@ -212,7 +212,7 @@ export function overlayInputArg(
  * builder, a throw) applied=false reason=not-injected. Never throws.
  */
 function logOverlayInputOutcome(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   arg: { inputModulePath: string } | Record<string, never>,
   carried: readonly string[]
 ): void {
@@ -244,7 +244,7 @@ function logOverlayInputOutcome(
  * started with GAMELIB_OVERLAY_INPUT_PROBE=1. Never blocks a launch and never
  * raises a notice: a missing or unusable probe just logs a warning.
  */
-export function overlayProbeArg(steamGame: SteamGame):
+export function overlayProbeArg(steamGame: SteamGameHandle):
   | {
       probe: { dylibPath: string; logPath: string; experiment?: string }
     }
@@ -293,7 +293,7 @@ export function overlayProbeArg(steamGame: SteamGame):
 }
 
 export async function prepareTcpOverlay(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   settings: GameSettings,
   previousRunner: ReturnType<DrmBridgeRunners['getDrmBridgeRunner']>,
   // quick 261117-p38: a without-Steam launch never injects the overlay (it needs

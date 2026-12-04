@@ -1,7 +1,7 @@
 /**
  * Bridge-bottle install lifted out of gameInstall (65-11, D-12 step 4).
- * Imports forward only (bridgeInstallState, installFlight); references
- * SteamGame only via `import type`. 90.1-22: the depot leg runs through
+ * Imports forward only (bridgeInstallState, installFlight); takes a
+ * `SteamGameHandle` (90.2-21, D-04) via `import type`. 90.1-22: the depot leg runs through
  * installFlight.ts (Rust's steaminstall_install), and
  * ensureBuiltInEngineForInstall moved here from the deleted gameInstall.ts
  * (scheduled with this file, deletedBy 95).
@@ -32,7 +32,7 @@ import {
   setBridgeSteamApiPrescreen,
   setBridgeUserRoute
 } from './bridge/bridgeVerdict'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { prefetchBridgeDrmDownloads } from './bridge/drm/drmModeLaunch'
 import {
   persistBridgeDrmSignal,
@@ -61,7 +61,7 @@ const STEAM_BRIDGE_FINISHING_CONTEXT = 'steam-bridge-finishing'
  * status, so losing one write is the cheaper failure.
  */
 async function setBridgeInstallFinalized(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   finalized: boolean
 ): Promise<void> {
   await invokeSteamPoll(steamGame.deps, RUST_STEAMPOLL_BRIDGE_FINALIZED, {
@@ -81,7 +81,7 @@ async function setBridgeInstallFinalized(
  * still runs (80-REVIEW C-WR-02).
  */
 async function stopInstallPollingBestEffort(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<void> {
   await stopInstallPolling(steamGame.deps, steamGame.appId).catch(
     (error: unknown) => {
@@ -109,7 +109,7 @@ function bottleRemovalProblem(
 }
 
 export async function installBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs
 ): Promise<InstallResult> {
   // quick/261016-u1w (D-A): new installs ALWAYS target this game's OWN
@@ -234,7 +234,7 @@ export async function installBridgeGame(
  * or the InstallResult to stop with.
  */
 export async function provisionBridgeBottleForInstall(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bridgeBottleName: string,
   signal?: AbortSignal,
   opts?: { forceWindowsViaBottle?: boolean }
@@ -383,7 +383,7 @@ export async function provisionBridgeBottleForInstall(
  * so the wine steps are skipped (they never fail an install).
  */
 export async function resolveInstallEngineSettings(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null
 ): Promise<{ settings: GameSettings } | { skipped: string }> {
@@ -472,7 +472,7 @@ export async function resolveInstallEngineSettings(
  * Phase 74 bridge update follow-ups); Play passes no allowLogon.
  */
 export function installSharedRedistsWithLogon(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   settings: GameSettings
 ): Promise<void> {
   return steamGame.deps.bridgeRuntime.sharedRedist.installSteamBridgeSharedRedists(
@@ -486,7 +486,7 @@ export function installSharedRedistsWithLogon(
 
 /** The lease-held part of installBridgeGame: download, shim, redists. */
 export async function installBridgeGameLeased(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs,
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null,
@@ -809,7 +809,7 @@ export async function installBridgeGameLeased(
  * deleted `gameInstall.ts` (90.1-22, D-08); `games.ts` and `bridge/bridgeLaunchNotices.ts` import it from here.
  */
 export async function ensureBuiltInEngineForInstall(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   pin: EnginePin,
   signal?: AbortSignal
 ): Promise<NonCrossoverEngine | InstallResult> {

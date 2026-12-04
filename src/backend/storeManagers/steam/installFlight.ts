@@ -23,7 +23,7 @@ import type { AuthSessionRefusal } from './session/sessionTypes'
 import { steaminstallCancel, steaminstallInstall } from './session/installShims'
 import { parseInstallReply } from './session/installReplies'
 import i18next from 'i18next'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
 /** What `steaminstall_install` answers once narrowed: the result, and on a finished native route the `handoff`. */
 export type InstallFlightReply = ReturnType<typeof parseInstallReply>
@@ -49,7 +49,7 @@ export interface InstallDepotOpts {
  * so the prior and the resumed run never overlap.
  */
 export async function installDepotDownload(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs,
   opts: InstallDepotOpts
 ): Promise<InstallResult> {
@@ -86,7 +86,7 @@ export async function installDepotDownload(
  * call, the caller's tail, and the fail-safe cleanup (T-23-13).
  */
 async function runInstallFlight(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   args: InstallArgs,
   opts: InstallDepotOpts
 ): Promise<InstallResult> {
@@ -129,7 +129,7 @@ async function runInstallFlight(
  * copy (the `steam.download.error.notSignedIn` string `depotErrors.ts` classified, inlined when 90.1-26 deleted it).
  */
 export function installResultForRefusal(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   reason: AuthSessionRefusal
 ): InstallResult {
   logWarning(

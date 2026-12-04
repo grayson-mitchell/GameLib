@@ -9,7 +9,7 @@
  */
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamRequestNoticePayload } from 'common/types/steam'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { noticeSeq } from '../noticeSeq'
 import type { DirectLaunchKind } from './directLaunchVerdict'
 
@@ -57,7 +57,7 @@ export type DirectLaunchNoticeKind = Extract<
  * Never rejects and never throws: a notice must not change a launch's result.
  */
 export async function pushDirectLaunchNotice(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   kind: DirectLaunchNoticeKind
 ): Promise<void> {
   try {
@@ -84,7 +84,7 @@ export async function pushDirectLaunchNotice(
 
 /** Logs the early exit and pushes the needs-Steam notice. Never rejects. */
 export async function reportDirectLaunchEarlyExit(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   kind: DirectLaunchKind,
   elapsedMs: number
 ): Promise<void> {

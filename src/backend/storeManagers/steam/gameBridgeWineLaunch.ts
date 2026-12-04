@@ -60,7 +60,7 @@ import {
   relogDrmTrace,
   type DrmWineLaunch
 } from './gameDrmLaunch'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { resolveBridgeGameInstallRoot } from './bridgeInstallState'
 import {
   maybeNotifyDrmModeFailed,
@@ -99,7 +99,7 @@ export function withUserGameEnv(
 }
 
 async function readUserGameEnv(
-  steamGame: SteamGame
+  steamGame: SteamGameHandle
 ): Promise<GameSettings['enviromentOptions'] | undefined> {
   try {
     const gameConfig = steamGame.deps.gameConfigs.get(steamGame.appId)
@@ -115,7 +115,7 @@ async function readUserGameEnv(
 }
 
 export async function fireBridgeWineLaunch(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   exePath: string,
   bridgeBottleSettingsIn: GameSettings,
   drm?: DrmWineLaunch,

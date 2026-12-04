@@ -23,7 +23,7 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { notify } from 'backend/dialog/dialog'
 import { getFileSize, sendGameStatusUpdate } from 'backend/utils'
 import { getDiskInfo } from 'backend/utils/filesystem'
-import type SteamGame from './games'
+import type { SteamGameHandle } from './router/steamGameHandle'
 import { runBridgeUpdateFollowUps } from './bridge/bridgeUpdateFollowUps'
 import {
   steaminstallBridgeUpdateContext,
@@ -51,7 +51,7 @@ const STEAM_UPDATE_PICS_TTL_MS = 600_000
 const STEAM_UPDATE_PLANNING_CONTEXT = 'steam-update-planning'
 
 /** True while the bridge game's bottle runs it or a bridge launch is in flight (one source for update and verify). */
-export function isBridgeGameRunning(steamGame: SteamGame): boolean {
+export function isBridgeGameRunning(steamGame: SteamGameHandle): boolean {
   const { deps, appId } = steamGame
   return (
     deps.steamLaunchRuntime.monitors.getBottleProcessMonitorPhase(appId) !==
@@ -60,7 +60,9 @@ export function isBridgeGameRunning(steamGame: SteamGame): boolean {
 }
 
 /** A cached estimate for the build detection currently sees, if still fresh. */
-function freshCachedEstimate(steamGame: SteamGame): SteamUpdateEstimate | null {
+function freshCachedEstimate(
+  steamGame: SteamGameHandle
+): SteamUpdateEstimate | null {
   const state = getLastKnownSteamUpdateState(steamGame.deps, steamGame.appId)
   const e = state?.estimate
   if (
@@ -74,7 +76,7 @@ function freshCachedEstimate(steamGame: SteamGame): SteamUpdateEstimate | null {
 }
 
 export async function updateBridgeGame(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   opts?: { unattended?: boolean; optInDlc?: ReadonlySet<string> }
 ): Promise<InstallResult> {
   const { deps, appId } = steamGame
@@ -121,7 +123,7 @@ export async function updateBridgeGame(
 }
 
 async function runBridgeUpdate(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   title: string,
   unattended: boolean,
   optInDlc?: ReadonlySet<string>

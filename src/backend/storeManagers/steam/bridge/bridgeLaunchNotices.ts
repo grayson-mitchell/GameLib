@@ -26,7 +26,7 @@ import {
   setBridgeIdentityFallback
 } from './bridgeVerdict'
 import { engineLabelForLog, drmStepNoticeText } from '../gameDrmLaunch'
-import type SteamGame from '../games'
+import type { SteamGameHandle } from '../router/steamGameHandle'
 import { showEngineDialog } from '../gameEngineDialogs'
 import { ensureBuiltInEngineForInstall } from '../gameInstallBridge'
 import { pinnedEngineReader } from '../engine/pinnedEngine'
@@ -49,7 +49,7 @@ import { pinnedEngineReader } from '../engine/pinnedEngine'
  * first time it fires.
  */
 export function maybeNotifyBridgeLimited(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   verdict: SteamBridgeVerdict | undefined,
   identityFallback: boolean
 ): void {
@@ -110,7 +110,7 @@ export function maybeNotifyBridgeLimited(
  * carries the tokenised form.
  */
 export function maybeNotifyDrmModeFailed(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   step: DrmStep,
   cause: string
 ): void {
@@ -156,7 +156,7 @@ export function maybeNotifyDrmModeFailed(
 }
 
 /** Terminal 'done' status for a launch that will not start (idempotent). */
-export function sendLaunchDone(steamGame: SteamGame): void {
+export function sendLaunchDone(steamGame: SteamGameHandle): void {
   sendGameStatusUpdate(steamGame.deps, {
     appName: steamGame.appId,
     runner: 'steam',
@@ -170,7 +170,7 @@ export function sendLaunchDone(steamGame: SteamGame): void {
  * them why it did nothing).
  */
 export function notifyCrossoverRequired(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   kind: 'drm' | 'bottled',
   pre: CrossoverPreflight
 ): void {
@@ -220,7 +220,7 @@ export function notifyCrossoverRequired(
  * re-reads the settings so every later spawn uses the registered engine.
  */
 export async function selectLaunchEngine(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   current: GameSettings,
   connectivity: { offline: boolean }
 ): Promise<{ ok: true; settings: GameSettings } | { ok: false }> {
@@ -528,7 +528,7 @@ export async function selectLaunchEngine(
  * would hide the problem the user needs to see.
  */
 export async function onBridgeLaunchDeadline(
-  steamGame: SteamGame,
+  steamGame: SteamGameHandle,
   clearLaunchRecord: () => void,
   armedSelection: EngineSelection | undefined
 ): Promise<void> {

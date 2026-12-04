@@ -57,8 +57,9 @@ import { steaminstallUpdateNative } from './session/installShims'
 import { parseInstallResult } from './session/installReplies'
 import { steamlibInstallClear } from './mirror/libraryShims'
 import { readAcfUpdateState } from './library/acfUpdateState'
+import type { SteamGameHandle } from './router/steamGameHandle'
 
-export default class SteamGame implements Game {
+export default class SteamGame implements SteamGameHandle, Game {
   readonly appId: string
   /** Read by the install/uninstall/launch entry modules (66.1 R3). */
   readonly deps: ManagerDeps
