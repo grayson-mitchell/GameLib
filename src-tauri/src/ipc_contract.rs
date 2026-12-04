@@ -140,7 +140,6 @@ pub(crate) enum RustInvokeChannel {
     SteamlibUpdateInvalidate,
     SteamlibUpdateNeedsPics,
     SteamlibUpdateObserve,
-    SteamlibUpdateSetEstimate,
     SteamsvcProbeCredential,
     SteamsvcSessionAcquire,
     SteamsvcSessionAcquireOpen,
@@ -399,7 +398,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibUpdateInvalidate,
         RustInvokeChannel::SteamlibUpdateNeedsPics,
         RustInvokeChannel::SteamlibUpdateObserve,
-        RustInvokeChannel::SteamlibUpdateSetEstimate,
         RustInvokeChannel::SteamsvcProbeCredential,
         RustInvokeChannel::SteamsvcSessionAcquire,
         RustInvokeChannel::SteamsvcSessionAcquireOpen,
@@ -658,7 +656,6 @@ impl RustInvokeChannel {
             "steamlib_update_invalidate" => Some(RustInvokeChannel::SteamlibUpdateInvalidate),
             "steamlib_update_needs_pics" => Some(RustInvokeChannel::SteamlibUpdateNeedsPics),
             "steamlib_update_observe" => Some(RustInvokeChannel::SteamlibUpdateObserve),
-            "steamlib_update_set_estimate" => Some(RustInvokeChannel::SteamlibUpdateSetEstimate),
             "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
             "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
             "steamsvc_session_acquire_open" => Some(RustInvokeChannel::SteamsvcSessionAcquireOpen),
@@ -919,7 +916,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibUpdateInvalidate => "steamlib_update_invalidate",
             RustInvokeChannel::SteamlibUpdateNeedsPics => "steamlib_update_needs_pics",
             RustInvokeChannel::SteamlibUpdateObserve => "steamlib_update_observe",
-            RustInvokeChannel::SteamlibUpdateSetEstimate => "steamlib_update_set_estimate",
             RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
             RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
             RustInvokeChannel::SteamsvcSessionAcquireOpen => "steamsvc_session_acquire_open",
@@ -3527,34 +3523,6 @@ impl SteamlibUpdateObserveArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlib_update_observe:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_observe:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateSetEstimateArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) estimate: SteamlibUpdateSetEstimateArgsEstimate,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateSetEstimateArgsEstimate {
-    #[serde(rename = "targetBuild")]
-    pub(crate) target_build: String,
-    #[serde(rename = "downloadBytes")]
-    pub(crate) download_bytes: i64,
-    #[serde(rename = "peakBytes")]
-    pub(crate) peak_bytes: i64,
-    #[serde(rename = "oldManifestAvailable")]
-    pub(crate) old_manifest_available: bool,
-    #[serde(rename = "computedAt")]
-    pub(crate) computed_at: i64,
-}
-
-impl SteamlibUpdateSetEstimateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_update_set_estimate:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_set_estimate:bad-args".to_string())
     }
 }
 

@@ -73,7 +73,6 @@ import {
   RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
-  RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_STEAMSVC_ENSURE_CLIENT_READY,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
@@ -1003,22 +1002,6 @@ export const rustInvokeArgs = {
   [RUST_STEAMLIB_UPDATE_INVALIDATE]: steamlibAppArg,
   [RUST_STEAMLIB_UPDATE_NEEDS_PICS]: z.tuple([steamlibObservation]),
   [RUST_STEAMLIB_UPDATE_OBSERVE]: z.tuple([steamlibObservation]),
-  [RUST_STEAMLIB_UPDATE_SET_ESTIMATE]: z.tuple([
-    z
-      .object({
-        appId: steamlibAppId,
-        estimate: z
-          .object({
-            targetBuild: steamlibText(256),
-            downloadBytes: steamlibCount,
-            peakBytes: steamlibCount,
-            oldManifestAvailable: z.boolean(),
-            computedAt: steamlibCount
-          })
-          .strict()
-      })
-      .strict()
-  ]),
   // ---- Steam services (Phase 90). No channel takes or returns a refresh token (T-90-42).
   [RUST_STEAMSVC_PROBE_CREDENTIAL]: empty,
   [RUST_STEAMSVC_SESSION_ACQUIRE]: z.tuple([

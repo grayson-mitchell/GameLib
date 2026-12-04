@@ -34,7 +34,11 @@ use crate::refresh::{RefreshInput, RefreshReply};
 use crate::session::{bridge_app_id, BridgeFailedOp, BridgeRunningOp, NativeOp, SessionReply};
 use crate::updates::{PicsInput, UpdateEstimate, UpdateKind, UpdateObservation, UpdateReply};
 
-/// Ops reachable from the shell. Keep sorted.
+/// Ops reachable by name, from the shell's rustInvoke arms or an in-process caller. Keep sorted.
+///
+/// Not every op is a rustInvoke channel: `steamlib_apply_refresh` (90-19) and `steamlib_update_set_estimate`
+/// (90.2-26) are reached only in process (`gamelib-steamsvc`, `gamelib-steaminstall`), and
+/// `steamLibChannelParity.test.ts` names them as retired channels.
 pub const OPS: &[&str] = &[
     "steamlib_apply_enrichment",
     "steamlib_apply_refresh",

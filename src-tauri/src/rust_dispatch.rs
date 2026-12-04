@@ -155,7 +155,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteamlibUpdateInvalidate => rpc_steamlib_update_invalidate(args),
         RustInvokeChannel::SteamlibUpdateNeedsPics => rpc_steamlib_update_needs_pics(args),
         RustInvokeChannel::SteamlibUpdateObserve => rpc_steamlib_update_observe(args),
-        RustInvokeChannel::SteamlibUpdateSetEstimate => rpc_steamlib_update_set_estimate(args),
         RustInvokeChannel::SteamsvcProbeCredential => rpc_steamsvc_probe_credential(args),
         RustInvokeChannel::SteamsvcSessionAcquire => rpc_steamsvc_session_acquire(args),
         RustInvokeChannel::SteamsvcSessionAcquireOpen => rpc_steamsvc_session_acquire_open(args),

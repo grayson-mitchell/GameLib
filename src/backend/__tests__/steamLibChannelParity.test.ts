@@ -36,10 +36,14 @@ function snakeToPascal(s: string): string {
 const OPS = extractOps(dispatchRs)
 
 /**
- * The crate op the shell no longer routes (90-19, P-11): the Refresh is applied in-process by `gamelib-steamsvc`, so
- * TypeScript has no channel to hand Rust a Refresh result. The crate keeps the op for that in-process caller.
+ * The crate ops the shell no longer routes. Each keeps its crate op for an in-process caller, so only the rustInvoke
+ * channel retires:
+ * - `steamlib_apply_refresh` (90-19, P-11): the Refresh is applied in-process by `gamelib-steamsvc`, so TypeScript has
+ *   no channel to hand Rust a Refresh result.
+ * - `steamlib_update_set_estimate` (90.2-26, the 90.1 deferred sweep): `gamelib-steaminstall` records an update
+ *   estimate on the owner in process (`update.rs` `record_update_estimate`); its TS shim was deleted in 90.1-26.
  */
-const RETIRED_OPS = ['steamlib_apply_refresh']
+const RETIRED_OPS = ['steamlib_apply_refresh', 'steamlib_update_set_estimate']
 const ROUTED_OPS = OPS.filter((op) => !RETIRED_OPS.includes(op))
 
 describe('steamlib channel parity (plan 89-12)', () => {
@@ -47,7 +51,10 @@ describe('steamlib channel parity (plan 89-12)', () => {
     // The sixteen channels of the plan, plus steamlib_update_needs_pics (89-10's handoff, for 89-19's batched PICS shim),
     // plus steamlib_bridge_running (90.2-07, ruling 5).
     expect(OPS).toHaveLength(18)
-    expect(RETIRED_OPS).toEqual(['steamlib_apply_refresh'])
+    expect(RETIRED_OPS).toEqual([
+      'steamlib_apply_refresh',
+      'steamlib_update_set_estimate'
+    ])
     expect(() => extractOps('nothing here')).toThrow('OPS not found')
   })
 
@@ -67,6 +74,13 @@ describe('steamlib channel parity (plan 89-12)', () => {
   it('every steamlib channel is on the rustInvoke allowlist', () => {
     for (const c of RUST_STEAMLIB_CHANNELS) {
       expect(RUST_INVOKE_CHANNELS as readonly string[]).toContain(c)
+    }
+  })
+
+  it('a retired op is a crate op but on no rustInvoke allowlist (90.2-26)', () => {
+    for (const op of RETIRED_OPS) {
+      expect(OPS).toContain(op)
+      expect(RUST_INVOKE_CHANNELS as readonly string[]).not.toContain(op)
     }
   })
 })

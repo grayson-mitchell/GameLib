@@ -45,7 +45,6 @@ import {
   RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
-  RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_STEAMINSTALL_CHANNELS,
   RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_CANCEL,
@@ -170,7 +169,8 @@ describe('rustInvokeArgs', () => {
     // Phase 90.2 plan 07 (2026-12-05): 245 -> 246, steamlib_bridge_running (ruling 5).
     // Phase 90.2 plan 20 (2026-12-05): 246 -> 247, steamlaunch_play.
     // Phase 90.2 plan 20 task 2 (2026-12-05): 247 -> 255, the other eight steamlaunch_* ops.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(255)
+    // Phase 90.2 plan 26 (2026-12-05): 255 -> 254, steamlib_update_set_estimate (the 90.1 deferred sweep).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(254)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -688,21 +688,6 @@ describe('rustInvokeArgs', () => {
             }
           ]
         ]
-      },
-      [RUST_STEAMLIB_UPDATE_SET_ESTIMATE]: {
-        ok: [
-          {
-            ...app,
-            estimate: {
-              targetBuild: '101',
-              downloadBytes: 1,
-              peakBytes: 2,
-              oldManifestAvailable: true,
-              computedAt: 3
-            }
-          }
-        ],
-        bad: [[{ ...app, estimate: { targetBuild: '101' } }], [{ ...app }]]
       }
     }
 

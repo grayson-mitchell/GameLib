@@ -108,11 +108,6 @@ pub(crate) fn rpc_steamlib_update_observe(args: &[Value]) -> Result<Value, Strin
     gamelib_steamlib::dispatch::dispatch("steamlib_update_observe", args)
 }
 
-pub(crate) fn rpc_steamlib_update_set_estimate(args: &[Value]) -> Result<Value, String> {
-    SteamlibUpdateSetEstimateArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_update_set_estimate", args)
-}
-
 /// The production owner host. Logs counts, appIds and channel names only (T-28-04, T-89-17).
 pub(crate) struct ShellSteamLibHost {
     app: AppHandle,

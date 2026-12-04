@@ -907,9 +907,9 @@ export const RUST_STEAMLIB_UPDATE_NEEDS_PICS =
 /** Rust-side channel name: `steamlib_update_observe`. Decides one candidate of an update detection pass. Args `{ appId, kind, candidate, pics, steamNotRunning, force, nowMs }`; answers `{ rev, appId, state }`. */
 export const RUST_STEAMLIB_UPDATE_OBSERVE = 'steamlib_update_observe' as const
 
-/** Rust-side channel name: `steamlib_update_set_estimate`. Attaches an estimate to an app's update state. Args `{ appId, estimate }`; answers `{ rev, appId, state }`. */
-export const RUST_STEAMLIB_UPDATE_SET_ESTIMATE =
-  'steamlib_update_set_estimate' as const
+// 2026-12-05 (90.2-26, the 90.1 deferred sweep): `steamlib_update_set_estimate` is retired as a rustInvoke channel.
+// `gamelib-steaminstall` records the estimate on the owner in process (`record_update_estimate`), so the crate op stays
+// for that caller and no sidecar call reaches it. `steamLibChannelParity.test.ts` names it as retired.
 
 /**
  * Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or
@@ -2225,7 +2225,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
   RUST_STEAMLIB_UPDATE_OBSERVE,
-  RUST_STEAMLIB_UPDATE_SET_ESTIMATE,
   RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_SESSION_ACQUIRE_OPEN,
@@ -2453,8 +2452,7 @@ export const RUST_STEAMLIB_CHANNELS = [
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMLIB_UPDATE_NEEDS_PICS,
-  RUST_STEAMLIB_UPDATE_OBSERVE,
-  RUST_STEAMLIB_UPDATE_SET_ESTIMATE
+  RUST_STEAMLIB_UPDATE_OBSERVE
 ] as const
 
 export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
