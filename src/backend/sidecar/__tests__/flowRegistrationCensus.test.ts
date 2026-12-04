@@ -175,7 +175,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 90 (90-15): invoke 20 -> 9, send 1 -> 0 -- twelve Steam channels went native (the `steamsvc` slice): eleven
   // invokes (the QR, credential, guard, identity, installed, synced-at, redeem and client-setup channels) and the
   // `logoutSteam` send.
-  'steamAuthFlowRegistration.ts': { invoke: 9, send: 0 },
+  // Phase 90.2 (90.2-22, 2026-12-05): invoke 9 -> 7 -- isSteamBottleEligible and getSteamBridgeRoute went native (the
+  // `steamlaunch` slice).
+  'steamAuthFlowRegistration.ts': { invoke: 7, send: 0 },
   // Quick 260908-ci2 (2026-09-08): send 0 -> 1 -- `shellWindowFocused`, restoring the
   // install-badge reconciliation trigger dropped in the Electron to Tauri cutover
   // (`mainWindow.on('focus', ...)`, `main.ts:272-274`, deleted in `5643c7583`). Shell-originated
@@ -185,7 +187,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 81 Plan 08 task 2 (D-02, D-03): invoke 5 -> 7 -- steamAdoptionRestartNow and steamAdoptionOpenSteam.
   // Debug play-here-other-device (2026-11-30): invoke 7 -> 8 -- steamPlayHere, "Play here" on the Playing-on-another-device dialog.
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 8 -> 7 -- steamAdoptionStatus went native (the `steamlaunch` slice).
-  'steamFlowRegistration.ts': { invoke: 7, send: 1 },
+  // Phase 90.2 (90.2-22, 2026-12-05): invoke 7 -> 5 -- steamAdoptionRestartNow and steamAdoptionOpenSteam went native.
+  'steamFlowRegistration.ts': { invoke: 5, send: 1 },
   // Phase 40 Plan 05 (REQ-40-02/REQ-40-05): new module — the 10 in-app store-embed channels
   // (9 lifecycle/navigation invoke arms, including the takeNavEvents drain implemented by quick
   // task `260905-e61` for GAP-D; 1 send arm for the fire-and-forget bounds courier, D-18/D-29).

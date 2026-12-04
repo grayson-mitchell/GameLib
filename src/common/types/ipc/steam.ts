@@ -2,7 +2,6 @@ import { z } from 'zod'
 
 import type { GameStatus, StatusPromise } from '../../types'
 import type {
-  SteamAdoptionRestartOutcome,
   SteamAdoptionStatusPayload,
   SteamBottleLaunchWaitingCause,
   SteamBridgeKnownBadReason,
@@ -45,9 +44,7 @@ export const steamAsyncArgs = {
   steamLaunchWithoutSteamOnce: z.tuple([z.string().regex(/^\d{1,10}$/)]),
   // Phase 81 D-01..D-03: the game page's pending-adoption read is a native invoke since 90.2-22 (the Rust
   // `steamlaunch` slice, `nativeChannels.json`); it is declared in native.ts.
-  // D-02 / D-03: the note's two actions (same renderer-input appId rule).
-  steamAdoptionRestartNow: z.tuple([z.string().regex(/^\d{1,10}$/)]),
-  steamAdoptionOpenSteam: z.tuple([z.string().regex(/^\d{1,10}$/)]),
+  // D-02 / D-03: the note's two actions are native invokes too since 90.2-22 (native.ts).
   // Debug play-here-other-device: "Play here" on the Playing-on-another-device dialog (appId is
   // the game the user wanted to start; renderer input, same rule).
   steamPlayHere: z.tuple([z.string().regex(/^\d{1,10}$/)])
@@ -58,8 +55,6 @@ interface SteamAsyncReturns {
   launch: StatusPromise
   steamDirectLaunchVerdict: Promise<SteamDirectLaunchView>
   steamLaunchWithoutSteamOnce: Promise<boolean>
-  steamAdoptionRestartNow: Promise<SteamAdoptionRestartOutcome>
-  steamAdoptionOpenSteam: Promise<void>
   /** True when the other device's play claim is gone and the renderer may press Play again. */
   steamPlayHere: Promise<boolean>
 }

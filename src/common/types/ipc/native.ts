@@ -21,7 +21,10 @@ import type {
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
   RedeemKeyResult,
+  SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
+  SteamBottleEligibilityVerdict,
+  SteamBridgeRouteVerdict,
   SteamOptInDlcInfo,
   SteamUpdateInfo,
   SteamUserData
@@ -336,6 +339,23 @@ export interface NativeAsync {
   // `gamelib-steamlaunch`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1 to 10
   // digits (anything else is refused as invalid args, as the zod tuple did); any failure answers "not pending".
   steamAdoptionStatus: (appId: string) => Promise<SteamAdoptionStatus>
+  // The note's two actions, the same slice and the same `appId` rule (D-02, D-03). The crate's adoption gate decides
+  // the restart; any failure answers `'error'`, and Open Steam never rejects once decoded.
+  steamAdoptionRestartNow: (
+    appId: string
+  ) => Promise<SteamAdoptionRestartOutcome>
+  steamAdoptionOpenSteam: (appId: string) => Promise<void>
+  // The install form's bottle-eligibility verdict and the bridge-vs-bottle route verdict, the same slice (replies
+  // byte-equal to the TypeScript's). `appName` is 1 to 64 UTF-16 units and a non-numeric one answers the closed
+  // verdict; `windowsBuildChosen` is absent, `null` or a boolean, and only an absent one lets a forced-Windows copy
+  // route by its location.
+  isSteamBottleEligible: (
+    appName: string
+  ) => Promise<SteamBottleEligibilityVerdict>
+  getSteamBridgeRoute: (
+    appId: string,
+    windowsBuildChosen?: boolean | null
+  ) => Promise<SteamBridgeRouteVerdict>
 }
 
 export interface NativeSync {

@@ -1,11 +1,6 @@
 import { z } from 'zod'
 
-import type {
-  SteamBottleConfig,
-  SteamBottleEligibilityVerdict,
-  SteamBridgeRouteReason,
-  SteamBridgeRouteVerdict
-} from '../steam'
+import type { SteamBottleConfig, SteamBridgeRouteReason } from '../steam'
 
 import {
   nonEmptyString,
@@ -64,10 +59,8 @@ export const steamAuthAsyncArgs = {
   ]),
   isSteamBottleProvisioned: noArgs,
   steamBottleStatus: noArgs,
-  // Phase 34.13 (34.13-07): backend-authoritative bottle-eligibility verdict.
-  isSteamBottleEligible: z.tuple([nonEmptyString(64)]),
-  // Phase 51 Plan 03: composed bridge-vs-bottle route verdict for one game.
-  getSteamBridgeRoute: z.tuple([steamAppIdArg(), optionalArg(z.boolean())]),
+  // Phase 34.13 (34.13-07) / Phase 51 Plan 03: the bottle-eligibility verdict and the bridge-vs-bottle route verdict
+  // are native invokes of the Rust `steamlaunch` slice since 90.2-22 (native.ts, `nativeChannels.json`).
   // Phase 51 Plan 03: persists the user's own bridge/bottle override.
   setSteamBridgeUserRoute: z.tuple([
     z.strictObject({
@@ -93,8 +86,6 @@ interface SteamAuthAsyncReturns {
   steamBottleStatus: Promise<
     Pick<SteamBottleConfig, 'provisioned' | 'bottleName'>
   >
-  isSteamBottleEligible: Promise<SteamBottleEligibilityVerdict>
-  getSteamBridgeRoute: Promise<SteamBridgeRouteVerdict>
   setSteamBridgeUserRoute: Promise<{ ok: boolean; error?: string }>
   steamRemoveAllCopies: Promise<{
     removed: number

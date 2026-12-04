@@ -173,7 +173,9 @@ describe('IPC schema coverage (D-15)', () => {
     const reg = await registered()
     // 90-15: the floor 150 -> 140; eleven Steam invokes went native (157 -> 146 registered), and the floor stays a
     // scan-miss alarm, not an exact count.
-    expect(reg.invoke.size).toBeGreaterThan(140)
+    // 90.2-22 (2026-12-05): the floor 140 -> 125; eight Steam invokes go native on the `steamlaunch` slice (142 -> 134
+    // registered once the plan's three tasks land).
+    expect(reg.invoke.size).toBeGreaterThan(125)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })

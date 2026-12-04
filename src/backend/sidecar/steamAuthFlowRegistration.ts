@@ -56,15 +56,12 @@
  *     `isBottleProvisioned()` — diverging from the store read would be a
  *     behavior change, not a port. Deliberately has NO `loggedIn` field
  *     (removed by 17-17/WR-02; D-04: bottled-Steam auth stays opaque).
- *   - `isSteamBottleEligible` -> `getSteamBottleEligibilityVerdict(appName)`
- *     (`main.ts:945-947`), Phase 34.13 Plan 07, D-09/D-15 exposure half —
- *     both delegate to the shared install-form seam this file imports below.
+ *   - `isSteamBottleEligible` and `getSteamBridgeRoute`: native Rust since
+ *     Phase 90.2 (90.2-22, D-06), the `steamlaunch` slice
+ *     (`nativeChannels.json`); not registered here.
  *   - `persistBottleWineVersion` -> `persistInstallFormWineVersion(wineVersion)`
- *     (`main.ts:948-950`), Phase 34.13 Plan 07, D-14 — same shared seam.
- *     The trio above is now a trio plus these two install-form channels.
- *   - `getSteamBridgeRoute` -> `getBridgeRouteVerdict(appId)` (`bridgeRouteVerdict.ts`),
- *     Phase 51 Plan 09/13, D-51-09: the composed bridge-vs-bottle route
- *     verdict for a single game (SteamBridgeRouteVerdict, common/types/steam.ts).
+ *     (`main.ts:948-950`), Phase 34.13 Plan 07, D-14 — the shared
+ *     install-form seam this file imports below.
  *   - The engine state/options/dismiss channels and their push moved to the
  *     store-agnostic engine domain (Phase 61 Plan 13; native `engine` channels and scheduled resolvers since Phase 87).
  *   - `setSteamBridgeUserRoute` -> `handleSetSteamBridgeUserRoute(args[0])`
@@ -120,11 +117,9 @@ import {
   type ManagerDepsSource
 } from '../services/managerDeps'
 import { provisionBottle } from '../storeManagers/steam/provisionBottle'
-import { getBridgeRouteVerdict } from '../storeManagers/steam/bridgeRouteVerdict'
 import { getSteamInstallSize } from '../storeManagers/steam/gameRequirements'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../storeManagers/steam/constants'
 import {
-  getSteamBottleEligibilityVerdict,
   persistInstallFormWineVersion,
   handleSetSteamBridgeUserRoute
 } from '../storeManagers/steam/installFormIpc'
@@ -188,11 +183,14 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   })
 
   // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15,
-  // main.ts's own mirrored addHandler pair) — both delegate to the shared
+  // main.ts's own mirrored addHandler pair) — both delegated to the shared
   // install-form seam imported below, the SAME import main.ts uses, so the
-  // two runtimes cannot drift. THESE TWO channels' payloads are passed
+  // two runtimes cannot drift. THESE TWO channels' payloads were passed
   // through UNCAST — both seams take `unknown` by design, and casting here
-  // would defeat that guard at the type level. (34.13 review WR-10: the read
+  // would defeat that guard at the type level. Phase 90.2 (90.2-22, D-06)
+  // moved the read, `isSteamBottleEligible`, to the Rust `steamlaunch` slice
+  // (its decode is strict and bounded), so `persistBottleWineVersion` is the
+  // one left here. (34.13 review WR-10: the read
   // channel used to cast `args[0] as string` while this very comment
   // claimed otherwise; the seam now carries the typeof guard so no cast is
   // needed in either runtime.)
@@ -230,35 +228,17 @@ export function registerSteamAuthFlows(deps: SteamAuthFlowDeps): void {
   // only DRIFT between the comment and the code is red.
   // ─────────────────────────────────────────────────────────────────────────
   deps.ipc.handle(
-    'isSteamBottleEligible',
-    async (_event: unknown, ...args: unknown[]) => {
-      return getSteamBottleEligibilityVerdict(managerDeps(), args[0])
-    }
-  )
-
-  deps.ipc.handle(
     'persistBottleWineVersion',
     async (_event: unknown, ...args: unknown[]) => {
       return persistInstallFormWineVersion(managerDeps(), args[0])
     }
   )
 
-  // Phase 51 Plan 13 (D-51-09/10/11): the composed bridge-vs-bottle route
-  // pair -- getSteamBridgeRoute delegates to games.ts's own
-  // getBridgeRouteVerdict (which carries its own typeof/numeric guard, so
-  // this body passes args[0] through UNCAST; quick 261107-lum: args[1] is the
-  // optional Windows-build choice, also passed UNCAST -- the verdict function
-  // honours only a strict `true` under its own triple gate),
-  // setSteamBridgeUserRoute
-  // delegates to installFormIpc.ts's handleSetSteamBridgeUserRoute (the
-  // validation core for T-51-30).
-  deps.ipc.handle(
-    'getSteamBridgeRoute',
-    async (_event: unknown, ...args: unknown[]) => {
-      return getBridgeRouteVerdict(managerDeps(), args[0], args[1])
-    }
-  )
-
+  // Phase 51 Plan 13 (D-51-09/10/11): the bridge-vs-bottle route pair's write
+  // half -- setSteamBridgeUserRoute delegates to installFormIpc.ts's
+  // handleSetSteamBridgeUserRoute (the validation core for T-51-30). Its read
+  // half, getSteamBridgeRoute, is a native invoke of the Rust `steamlaunch`
+  // slice since Phase 90.2 (90.2-22, D-06).
   deps.ipc.handle(
     'setSteamBridgeUserRoute',
     async (_event: unknown, ...args: unknown[]) => {

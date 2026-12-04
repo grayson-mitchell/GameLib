@@ -106,10 +106,6 @@ import {
   dispatchSteamLaunchWithoutSteamOnce
 } from '../storeManagers/steam/launchDispatch'
 import { toView } from '../storeManagers/steam/directLaunch/directLaunchVerdict'
-import {
-  answerSteamAdoptionOpenSteam,
-  answerSteamAdoptionRestartNow
-} from '../storeManagers/steam/adoptionStatus'
 // Debug play-here-other-device: the "Play here" handler body. otherSessionPlaying.ts (its only real
 // dependency) is already in this graph through the SteamGame launch cluster, so this adds one file.
 import { answerSteamPlayHere } from '../storeManagers/steam/playHere'
@@ -515,25 +511,9 @@ export function registerSteamFlows(deps: SteamFlowDeps): void {
     (_event: unknown, ...args: unknown[]) =>
       handleLaunchWithoutSteamOnce(deps, args[0])
   )
-  // Phase 90.2 (90.2-22, D-06): `steamAdoptionStatus` is a native invoke of the Rust `steamlaunch` slice
-  // (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same reply. The sidecar does not register it, so the
-  // channel has one owner (no fallback).
-  deps.ipc.handle(
-    'steamAdoptionRestartNow',
-    (_event: unknown, ...args: unknown[]) =>
-      answerSteamAdoptionRestartNow(
-        (id) => deps.managers.library.steam.getGame(id),
-        args[0]
-      )
-  )
-  deps.ipc.handle(
-    'steamAdoptionOpenSteam',
-    (_event: unknown, ...args: unknown[]) =>
-      answerSteamAdoptionOpenSteam(
-        (id) => deps.managers.library.steam.getGame(id),
-        args[0]
-      )
-  )
+  // Phase 90.2 (90.2-22, D-06): `steamAdoptionStatus`, `steamAdoptionRestartNow` and `steamAdoptionOpenSteam` are
+  // native invokes of the Rust `steamlaunch` slice (`nativeChannels.json`, `steamlaunch_dispatch.rs`), with the same
+  // replies. The sidecar registers none of them, so each channel has one owner (no fallback).
   deps.ipc.handle('steamPlayHere', (_event: unknown, ...args: unknown[]) =>
     answerSteamPlayHere(
       (id) => deps.managers.library.steam.getGame(id),

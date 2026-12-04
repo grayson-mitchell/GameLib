@@ -1756,25 +1756,21 @@
     {
       "channel": "getSteamBridgeRoute",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          },
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$"
+        },
+        {
+          "name": "windowsBuildChosen",
+          "type": "boolean | null",
+          "optional": true,
+          "note": "only an absent choice lets a forced-Windows copy route by its location"
+        }
+      ],
+      "returns": "SteamBridgeRouteVerdict"
     },
     {
       "channel": "getSteamDeleteRoute",
@@ -4484,20 +4480,18 @@
     {
       "channel": "isSteamBottleEligible",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed verdict and reads nothing"
+        }
+      ],
+      "returns": "SteamBottleEligibilityVerdict"
     },
     {
       "channel": "isSteamBottleProvisioned",
@@ -6654,36 +6648,30 @@
     {
       "channel": "steamAdoptionOpenSteam",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; never rejects once decoded"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "steamAdoptionRestartNow",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; the crate's adoption gate decides; any failure answers error"
+        }
+      ],
+      "returns": "SteamAdoptionRestartOutcome"
     },
     {
       "channel": "steamAdoptionStatus",

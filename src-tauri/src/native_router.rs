@@ -655,6 +655,26 @@ impl NativeRouter {
             "steamAdoptionStatus",
             steamlaunch_dispatch::steam_adoption_status,
         );
+        // The note's two actions (D-02, D-03) and the install form's bottle-eligibility and bridge-route verdicts, the
+        // same slice. The crate decides each (a restart refused while a bridged game runs); its spawns are Helper
+        // class with fixed argv. The bridge writes (`setSteamBridgeUserRoute`, `persistBottleWineVersion`) stay on the
+        // sidecar.
+        invoke.insert(
+            "steamAdoptionRestartNow",
+            steamlaunch_dispatch::steam_adoption_restart_now,
+        );
+        invoke.insert(
+            "steamAdoptionOpenSteam",
+            steamlaunch_dispatch::steam_adoption_open_steam,
+        );
+        invoke.insert(
+            "isSteamBottleEligible",
+            steamlaunch_dispatch::is_steam_bottle_eligible,
+        );
+        invoke.insert(
+            "getSteamBridgeRoute",
+            steamlaunch_dispatch::get_steam_bridge_route,
+        );
         invoke.insert("getLogContent", log_dispatch::get_log_content);
         invoke.insert("uploadLogFile", log_upload::upload_log_file);
         invoke.insert("getUploadedLogFiles", log_upload::get_uploaded_log_files);
@@ -1269,7 +1289,13 @@ mod tests {
 
     /// 90.2-22 (D-06): the Steam launch path's renderer reads and adoption actions, invoke-only on the
     /// `steamlaunch` slice.
-    const STEAMLAUNCH_CHANNELS: &[&str] = &["steamAdoptionStatus"];
+    const STEAMLAUNCH_CHANNELS: &[&str] = &[
+        "steamAdoptionStatus",
+        "steamAdoptionRestartNow",
+        "steamAdoptionOpenSteam",
+        "isSteamBottleEligible",
+        "getSteamBridgeRoute",
+    ];
 
     #[test]
     fn native_manifest_steamlaunch_channels_are_registered_in_the_steamlaunch_slice() {

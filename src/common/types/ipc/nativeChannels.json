@@ -2371,6 +2371,73 @@
         [null],
         ["570", null]
       ]
+    },
+    "steamAdoptionRestartNow": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; the crate's adoption gate decides; any failure answers error"
+        }
+      ],
+      "returns": "SteamAdoptionRestartOutcome",
+      "valid": [["570"]],
+      "invalid": [[], [""], ["57a"], ["12345678901"], [570], ["570", null]]
+    },
+    "steamAdoptionOpenSteam": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$",
+          "note": "renderer input; never rejects once decoded"
+        }
+      ],
+      "returns": "void",
+      "valid": [["570"]],
+      "invalid": [[], [""], ["57a"], ["12345678901"], [570], ["570", null]]
+    },
+    "isSteamBottleEligible": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed verdict and reads nothing"
+        }
+      ],
+      "returns": "SteamBottleEligibilityVerdict",
+      "valid": [["570"], ["not-an-app-id"]],
+      "invalid": [[], [""], [570], [null], ["570", "x"]]
+    },
+    "getSteamBridgeRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "pattern": "^\\d{1,10}$"
+        },
+        {
+          "name": "windowsBuildChosen",
+          "type": "boolean | null",
+          "optional": true,
+          "note": "only an absent choice lets a forced-Windows copy route by its location"
+        }
+      ],
+      "returns": "SteamBridgeRouteVerdict",
+      "valid": [["570"], ["570", true], ["570", false], ["570", null]],
+      "invalid": [[], ["abc"], [570], ["570", "yes"], ["570", null, null]]
     }
   }
 }

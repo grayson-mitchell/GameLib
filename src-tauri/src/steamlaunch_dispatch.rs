@@ -29,6 +29,7 @@ use gamelib_steamlaunch::ports::{
     Opener as LaunchOpenerPort, SteamWindow, NOT_READY,
 };
 use gamelib_steamlaunch::route::{AuthLease, BottleMonitors, LeaseRelease};
+use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -562,6 +563,162 @@ fn adoption_status_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -
     gamelib_steamlaunch::adoption::adoption_status(ctx, &installed.hosts.adoption, app_id).to_json()
 }
 
+/// The native `steamAdoptionRestartNow` handler (the note's "Restart Steam now", D-02): `adoption::restart_now`
+/// over the boot's `AdoptionHost`, serialised with Play through the shared Steam flight. The crate decides
+/// (a bridged game running or a bridged launch in flight is refused, replayed as the TS did) and its spawns
+/// are Helper-class with fixed argv. Answers the `SteamAdoptionRestartOutcome` word; any failure answers
+/// `error`, as `answerSteamAdoptionRestartNow`'s catch did.
+pub(crate) fn steam_adoption_restart_now(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamAdoptionRestartNow";
+        let app_id = decode_adoption_app_id(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            restart_now_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(out, json!("error")))
+    })
+}
+
+fn restart_now_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    json!(
+        gamelib_steamlaunch::adoption::restart_now(ctx, &installed.hosts.adoption, app_id).as_str()
+    )
+}
+
+/// The native `steamAdoptionOpenSteam` handler (the note's "Open Steam", D-03): `adoption::open_steam`, which
+/// raises Steam's window on Windows and Linux and opens `steam://open/main` through the vetted opener. It never
+/// rejects and answers nothing, as `answerSteamAdoptionOpenSteam` did.
+pub(crate) fn steam_adoption_open_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "steamAdoptionOpenSteam";
+        let app_id = decode_adoption_app_id(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let out = run_native(CHANNEL, move |ctx, _installed| {
+            gamelib_steamlaunch::adoption::open_steam(ctx, &app_id);
+            Value::Null
+        })
+        .await;
+        Ok(or_closed(out, Value::Null))
+    })
+}
+
+/// zod's string length: UTF-16 code units.
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// The `isSteamBottleEligible` tuple, `[nonEmptyString(64)]`: one string of 1 to 64 UTF-16 units. Whether it
+/// is a numeric id is the read's own question (a non-numeric one answers the closed verdict).
+fn decode_eligibility_app_name(args: &[Value]) -> Result<String, ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [Value::String(text)] if text.is_empty() => Err(("0", "too_small")),
+        [Value::String(text)] if utf16_len(text) > 64 => Err(("0", "too_big")),
+        [Value::String(text)] => Ok(text.clone()),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// The `getSteamBridgeRoute` tuple, `[steamAppIdArg(), optionalArg(z.boolean())]`: the appId and the choice
+/// as given (`None` absent, else `null` or a boolean), because only an absent choice lets a forced-Windows copy
+/// route by its location, as the TS `windowsBuildChosen === undefined` read it.
+fn decode_bridge_route(args: &[Value]) -> Result<(String, Option<Value>), ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [_, _, _, ..] => Err(("(args)", "too_big")),
+        [app_id, rest @ ..] => {
+            let app_id = digit_app_id(app_id, "0")?;
+            let choice = match rest.first() {
+                None => None,
+                Some(value @ (Value::Null | Value::Bool(_))) => Some(value.clone()),
+                Some(_) => return Err(("1", "invalid_type")),
+            };
+            Ok((app_id, choice))
+        }
+    }
+}
+
+/// `getSteamBottleEligibilityVerdict`'s closed verdict for a non-numeric appName: a rejected request, not an
+/// unknown depot state (no depot facts, no bottle name), and nothing read.
+fn closed_eligibility_verdict() -> Value {
+    json!({
+        "eligible": false,
+        "hasWindowsDepot": false,
+        "hasMacDepot": false,
+        "platformsCaptured": false,
+    })
+}
+
+/// The native `isSteamBottleEligible` handler (the install form's verdict): `route::bottle_eligibility_verdict`
+/// over the boot's route host and enricher (the platforms captured first), `{ eligible, hasWindowsDepot,
+/// hasMacDepot, platformsCaptured, wineVersion?, bottleName, bridgeRoute? }`, byte-equal to the TS. A non-numeric
+/// appName answers the closed verdict and reads nothing.
+pub(crate) fn is_steam_bottle_eligible(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "isSteamBottleEligible";
+        let app_name = decode_eligibility_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        if !gamelib_steamlaunch::route::numeric_app_id(&app_name) {
+            shell_log(
+                "getSteamBottleEligibilityVerdict: rejected non-numeric appName (T-34.13-07-01)",
+            );
+            return Ok(closed_eligibility_verdict());
+        }
+        run_native(CHANNEL, move |ctx, installed| {
+            eligibility_reply(ctx, installed, &app_name)
+        })
+        .await
+    })
+}
+
+fn eligibility_reply(ctx: &LaunchCtx, installed: &Installed, app_name: &str) -> Value {
+    gamelib_steamlaunch::route::bottle_eligibility_verdict(
+        ctx,
+        &installed.hosts.route,
+        &installed.hosts.enricher,
+        &json!(app_name),
+    )
+}
+
+/// The native `getSteamBridgeRoute` handler (the install dialog's bridge-vs-bottle verdict):
+/// `route::bridge_route_verdict` with the optional Windows-build choice kept, byte-equal to the TS
+/// `getBridgeRouteVerdict`'s `SteamBridgeRouteVerdict`. `setSteamBridgeUserRoute` (a bridge write) stays on the
+/// sidecar.
+pub(crate) fn get_steam_bridge_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamBridgeRoute";
+        let (app_id, choice) = decode_bridge_route(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        run_native(CHANNEL, move |ctx, installed| {
+            bridge_route_reply(ctx, installed, &app_id, choice.as_ref())
+        })
+        .await
+    })
+}
+
+fn bridge_route_reply(
+    ctx: &LaunchCtx,
+    installed: &Installed,
+    app_id: &str,
+    choice: Option<&Value>,
+) -> Value {
+    gamelib_steamlaunch::route::bridge_route_verdict(
+        ctx,
+        &installed.hosts.route,
+        &installed.hosts.enricher,
+        &json!(app_id),
+        choice,
+    )
+    .to_json()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -605,6 +762,8 @@ mod tests {
         waiting: Option<mpsc::Sender<()>>,
         /// `store_cache/steam_pending_adoption`, appId -> record (a golden case's seed).
         pending: Option<Value>,
+        /// The `steam_metadata` entry every appId reads.
+        meta: Option<Value>,
     }
 
     impl Fake {
@@ -614,6 +773,7 @@ mod tests {
                 session: None,
                 waiting: None,
                 pending: None,
+                meta: None,
             }
         }
     }
@@ -626,7 +786,7 @@ mod tests {
             Some(json!({ "app_name": app_id, "runner": "steam", "title": "A Game" }))
         }
         fn metadata(&self, _app_id: &str) -> Option<Value> {
-            None
+            self.meta.clone()
         }
         fn bridge_failed(&self, _app_id: &str) -> bool {
             false
@@ -1200,6 +1360,7 @@ mod tests {
                 session: Some(session.clone()),
                 waiting: Some(tx.lock().unwrap_or_else(|e| e.into_inner()).clone()),
                 pending: None,
+                meta: None,
             });
             ctx
         });
@@ -1424,5 +1585,220 @@ mod tests {
             |_, _| { Value::Null }
         )
         .is_err());
+    }
+
+    /// The two adoption actions answer their TS closed replies before the boot (the TS catches), refuse a bad id
+    /// at the decode, and run the crate's action over the scripted hosts: the restart joins the shared Steam flight
+    /// the scripted flights always lead elsewhere (`in-progress`), and Open Steam answers nothing.
+    #[test]
+    fn steamlaunch_dispatch_adoption_actions_answer_as_the_ts_handlers_did() {
+        assert_eq!(
+            native(steam_adoption_restart_now, vec![json!("570")]),
+            Ok(json!("error"))
+        );
+        assert_eq!(
+            native(steam_adoption_open_steam, vec![json!("570")]),
+            Ok(Value::Null)
+        );
+        for (channel, handler) in [
+            (
+                "steamAdoptionRestartNow",
+                steam_adoption_restart_now as fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture,
+            ),
+            ("steamAdoptionOpenSteam", steam_adoption_open_steam),
+        ] {
+            assert_refused(
+                native(handler, vec![json!("abc")]),
+                channel,
+                "0",
+                "invalid_format",
+            );
+            assert_refused(
+                native(handler, vec![json!(570)]),
+                channel,
+                "0",
+                "invalid_type",
+            );
+            assert_refused(native(handler, vec![]), channel, "(args)", "too_small");
+        }
+        let registry = OpRegistry::new(Shutdown::new());
+        let installed = scripted(Join::Launched);
+        assert_eq!(
+            run_native_core(
+                "steamAdoptionRestartNow",
+                Some(&installed),
+                &registry,
+                |ctx, i| { restart_now_reply(ctx, i, "570") }
+            ),
+            Ok(json!("in-progress"))
+        );
+        assert_eq!(
+            run_native_core(
+                "steamAdoptionOpenSteam",
+                Some(&installed),
+                &registry,
+                |ctx, _| {
+                    gamelib_steamlaunch::adoption::open_steam(ctx, "570");
+                    Value::Null
+                }
+            ),
+            Ok(Value::Null)
+        );
+        assert_eq!(registry.in_flight(), 0);
+    }
+
+    /// The zod tuples the sidecar took: `isSteamBottleEligible` `[nonEmptyString(64)]` and `getSteamBridgeRoute`
+    /// `[steamAppIdArg(), optionalArg(z.boolean())]` (the ipcSchemas/steamAuth vectors).
+    #[test]
+    fn steamlaunch_dispatch_verdict_reads_decode_as_the_zod_tuples_did() {
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("570")]),
+            Ok("570".into())
+        );
+        // Not numeric, but a valid argument: the read answers the closed verdict.
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("abc")]),
+            Ok("abc".into())
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("")]),
+            Err(("0", "too_small"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("1".repeat(65))]),
+            Err(("0", "too_big"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!(570)]),
+            Err(("0", "invalid_type"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[]),
+            Err(("(args)", "too_small"))
+        );
+        assert_eq!(
+            decode_eligibility_app_name(&[json!("570"), json!("x")]),
+            Err(("(args)", "too_big"))
+        );
+
+        assert_eq!(
+            decode_bridge_route(&[json!("570")]),
+            Ok(("570".into(), None))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), json!(true)]),
+            Ok(("570".into(), Some(json!(true))))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), json!(false)]),
+            Ok(("570".into(), Some(json!(false))))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), Value::Null]),
+            Ok(("570".into(), Some(Value::Null)))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("abc")]),
+            Err(("0", "invalid_format"))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!(570)]),
+            Err(("0", "invalid_type"))
+        );
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), json!("yes")]),
+            Err(("1", "invalid_type"))
+        );
+        assert_eq!(decode_bridge_route(&[]), Err(("(args)", "too_small")));
+        assert_eq!(
+            decode_bridge_route(&[json!("570"), Value::Null, Value::Null]),
+            Err(("(args)", "too_big"))
+        );
+    }
+
+    /// Moved from steamAuthFlows.test.ts (34.13-07): `isSteamBottleEligible` with the bare appName `570` answers
+    /// the verdict object. Over a captured Windows-only entry the copy is bottle-eligible, the bottle name is the
+    /// default, and the bridge route rides along; a non-numeric appName answers the closed verdict before the
+    /// boot (nothing read), and a numeric one before the boot rejects as the TS read did.
+    #[test]
+    fn steamlaunch_dispatch_is_steam_bottle_eligible_answers_the_verdict_object() {
+        let mut fake = Fake::new(Join::Launched);
+        fake.meta = Some(json!({
+            "platformsCaptured": true,
+            "is_mac_native": false,
+            "is_windows_native": true
+        }));
+        let installed = scripted_over(fake);
+        let registry = OpRegistry::new(Shutdown::new());
+        let verdict = run_native_core(
+            "isSteamBottleEligible",
+            Some(&installed),
+            &registry,
+            |ctx, i| eligibility_reply(ctx, i, "570"),
+        )
+        .expect("a verdict");
+        assert_eq!(verdict["eligible"], true, "{verdict}");
+        assert_eq!(verdict["bottleName"], "GameLibSteam", "{verdict}");
+        assert_eq!(verdict["hasWindowsDepot"], true, "{verdict}");
+        assert_eq!(verdict["hasMacDepot"], false, "{verdict}");
+        assert_eq!(verdict["platformsCaptured"], true, "{verdict}");
+        let route = run_native_core(
+            "getSteamBridgeRoute",
+            Some(&installed),
+            &registry,
+            |ctx, i| bridge_route_reply(ctx, i, "570", None),
+        )
+        .expect("a route");
+        assert_eq!(verdict["bridgeRoute"], route, "{verdict}");
+        assert_eq!(registry.in_flight(), 0);
+
+        assert_eq!(
+            native(is_steam_bottle_eligible, vec![json!("abc")]),
+            Ok(closed_eligibility_verdict())
+        );
+        assert_eq!(
+            native(is_steam_bottle_eligible, vec![json!("570")]),
+            Err(NOT_READY.to_string())
+        );
+        assert_refused(
+            native(is_steam_bottle_eligible, vec![json!("")]),
+            "isSteamBottleEligible",
+            "0",
+            "too_small",
+        );
+    }
+
+    /// `getSteamBridgeRoute` over the scripted hosts: no entry on a Mac host is not eligible for a bottle, so the
+    /// verdict is the TS `not-eligible` with no reason; the choice is passed as given.
+    #[test]
+    fn steamlaunch_dispatch_get_steam_bridge_route_answers_the_verdict() {
+        let installed = scripted(Join::Launched);
+        let registry = OpRegistry::new(Shutdown::new());
+        for choice in [
+            None,
+            Some(Value::Null),
+            Some(json!(true)),
+            Some(json!(false)),
+        ] {
+            let verdict = run_native_core(
+                "getSteamBridgeRoute",
+                Some(&installed),
+                &registry,
+                |ctx, i| bridge_route_reply(ctx, i, "570", choice.as_ref()),
+            )
+            .expect("a verdict");
+            assert_eq!(verdict["route"], "not-eligible", "{verdict}");
+            assert_eq!(verdict["installedIn"], Value::Null, "{verdict}");
+        }
+        assert_eq!(
+            native(get_steam_bridge_route, vec![json!("570"), json!(true)]),
+            Err(NOT_READY.to_string())
+        );
+        assert_refused(
+            native(get_steam_bridge_route, vec![json!("570"), json!("yes")]),
+            "getSteamBridgeRoute",
+            "1",
+            "invalid_type",
+        );
     }
 }

@@ -149,7 +149,6 @@ let steamBottleConfigStore: ReturnType<
 const isSteamBottleProvisioned = jest.fn()
 let provisionBottle: typeof import('../../storeManagers/steam/provisionBottle').provisionBottle
 let getSteamInstallSize: typeof import('../../storeManagers/steam/gameRequirements').getSteamInstallSize
-let getSteamBottleEligibilityVerdict: typeof import('../../storeManagers/steam/installFormIpc').getSteamBottleEligibilityVerdict
 let persistInstallFormWineVersion: typeof import('../../storeManagers/steam/installFormIpc').persistInstallFormWineVersion
 
 function freshRegistry(): void {
@@ -168,7 +167,6 @@ function freshRegistry(): void {
     getSteamInstallSize
   } = require('../../storeManagers/steam/gameRequirements'))
   ;({
-    getSteamBottleEligibilityVerdict,
     persistInstallFormWineVersion
   } = require('../../storeManagers/steam/installFormIpc'))
   /* eslint-enable @typescript-eslint/no-require-imports */
@@ -339,35 +337,8 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
 
   // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15) ──────────────
   describe('Phase 34.13 install-form channels (D-09/D-14/D-15)', () => {
-    it('isSteamBottleEligible invoke round-trips the verdict object and delegates the bare appName', async () => {
-      jest.mocked(getSteamBottleEligibilityVerdict).mockResolvedValue({
-        eligible: true,
-        hasWindowsDepot: false,
-        hasMacDepot: false,
-        platformsCaptured: true,
-        bottleName: 'GameLibSteam'
-      })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'install-form-eligible-1', 'isSteamBottleEligible', [
-        '570'
-      ])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'install-form-eligible-1'
-      )
-      expect(response).toMatchObject({
-        id: 'install-form-eligible-1',
-        ok: true,
-        result: { eligible: true, bottleName: 'GameLibSteam' }
-      })
-      expect(getSteamBottleEligibilityVerdict).toHaveBeenCalledTimes(1)
-      expect(getSteamBottleEligibilityVerdict).toHaveBeenCalledWith(
-        expect.anything(),
-        '570'
-      )
-    })
+    // 90.2-22: `isSteamBottleEligible` is a native invoke of the Rust `steamlaunch` slice; its round-trip case moved
+    // to `steamlaunch_dispatch.rs` (`steamlaunch_dispatch_is_steam_bottle_eligible_answers_the_verdict_object`).
 
     it('persistBottleWineVersion invoke round-trips the status object and delegates the payload unchanged', async () => {
       jest
@@ -400,29 +371,17 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
       )
     })
 
-    it('Invariant B guard: neither channel resolves the UNPORTED_CHANNEL_MARKER', async () => {
-      jest.mocked(getSteamBottleEligibilityVerdict).mockResolvedValue({
-        eligible: false,
-        hasWindowsDepot: false,
-        hasMacDepot: false,
-        platformsCaptured: false
-      })
+    it('Invariant B guard: persistBottleWineVersion does not resolve the UNPORTED_CHANNEL_MARKER', async () => {
       jest
         .mocked(persistInstallFormWineVersion)
         .mockResolvedValue({ status: 'error', error: 'invalid-payload' })
 
       const { input, frames } = boot()
-      writeInvoke(input, 'install-form-marker-1', 'isSteamBottleEligible', [
-        '570'
-      ])
       writeInvoke(input, 'install-form-marker-2', 'persistBottleWineVersion', [
         {}
       ])
       await flush()
 
-      const eligibleResponse = frames.find(
-        (frame) => frame.id === 'install-form-marker-1'
-      ) as { ok?: boolean; error?: string } | undefined
       const persistResponse = frames.find(
         (frame) => frame.id === 'install-form-marker-2'
       ) as { ok?: boolean; error?: string } | undefined
@@ -431,10 +390,6 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
       // '${UNPORTED_CHANNEL_MARKER} No handler registered...'`), never in
       // `result` — asserting against `result` would pass vacuously for any
       // unregistered channel, since `result` is simply absent on that path.
-      expect(eligibleResponse?.ok).toBe(true)
-      expect(eligibleResponse?.error ?? '').not.toContain(
-        UNPORTED_CHANNEL_MARKER
-      )
       // Phase 67: the empty payload is rejected at the boundary (ok:false), not by the seam.
       expect(persistResponse?.ok).toBe(false)
       expect(persistResponse?.error ?? '').not.toContain(
@@ -508,6 +463,24 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
       }
     )
   })
+
+  // ── Phase 90.2 (90.2-22, D-06): the install form's two verdict reads have no sidecar owner ─────────────────────────
+  describe('the native steamlaunch verdict reads are not registered in the sidecar', () => {
+    it.each(['isSteamBottleEligible', 'getSteamBridgeRoute'])(
+      '%s driven as an invoke is an unported channel, never a handler',
+      async (channel) => {
+        const { input, frames } = boot()
+        writeInvoke(input, 'native-launch-1', channel, ['570'])
+        await flush()
+
+        const response = frames.find(
+          (frame) => frame.id === 'native-launch-1'
+        ) as { ok?: boolean; error?: string } | undefined
+        expect(response?.ok).toBe(false)
+        expect(response?.error ?? '').toContain(UNPORTED_CHANNEL_MARKER)
+      }
+    )
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -522,8 +495,8 @@ describe('A-05: the uncast-payload claim matches the real registrations', () => 
     readFileSync(join(__dirname, '..', 'steamAuthFlowRegistration.ts'), 'utf8')
   )
 
+  // 90.2-22: `isSteamBottleEligible` left this file (native on the Rust `steamlaunch` slice).
   const ALL_PAYLOAD_CHANNELS = [
-    'isSteamBottleEligible',
     'persistBottleWineVersion',
     'getSteamInstallSize',
     'steamBottleProvision'
