@@ -196,7 +196,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 89: Steam library state** — 21/21 plans in 17 waves; completed 2026-11-29, verified passed 4/4 (STM-01); live checks carried to the Phase 90.2 gate (D-14)
 - [x] **Phase 90: Steam services and TypeScript depot path** — complete 2026-12-03, live gate items deferred to 90.2 (D-03) (session, sign-in and redeem; split 2026-11-24, 90-CONTEXT D-01)
 - [ ] **Phase 90.1: Steam install, update, uninstall and the depot path** — not planned
-- [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — not planned (runs the 90/89 live gate)
+- [ ] **Phase 90.2: Steam launch, Mac Steam adoption and the router** — planned: 29 plans in 13 waves (runs the 90/89 live gate)
 - [ ] **Phase 91: Epic (legendary) runner** — not planned
 - [ ] **Phase 92: GOG runner** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; 92.1 shares the CONTEXT)
 - [ ] **Phase 92.1: Amazon and sideloaded runners** — not planned
@@ -1392,10 +1392,63 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 0 plans
+**Plans:** 29 plans in 13 waves
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 90.2 to break down)
+**Wave 1**
+- [ ] 90.2-01-PLAN.md — W1: 90.1 disposition precondition, the launch oracle harness, the D-12 live gate file, the route golden family
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 90.2-02-PLAN.md — W2: launch and launch_watch goldens (incl. the native no-prompt parity case)
+- [ ] 90.2-03-PLAN.md — W2: stop and direct_launch (Mac-native arm) goldens
+- [ ] 90.2-04-PLAN.md — W2: adoption (mac-steam-managed) and enrich goldens
+- [ ] 90.2-05-PLAN.md — W2: `gamelib-steamlaunch` crate scaffold, ports, prod, loader, CI wiring
+- [ ] 90.2-06-PLAN.md — W2: `gamelib-proc` stamped kill (`terminate_stamped_pids`) and `LaunchFlights::adopt_guard`
+- [ ] 90.2-07-PLAN.md — W2: steamlib `bridge_running` set and its TS write sites (ruling 5)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 90.2-08-PLAN.md — W3: generated `shim_tables.rs` with a parity test (ruling 3)
+- [ ] 90.2-09-PLAN.md — W3: Rust metadata enrichment
+- [ ] 90.2-11-PLAN.md — W3: process scan, stamped stop and the native stop cascade
+- [ ] 90.2-12-PLAN.md — W3: Mach-O probe and the Mac-native direct launch
+- [ ] 90.2-13-PLAN.md — W3: Mac Steam adoption in Rust and the gate-tag floors
+- [ ] 90.2-14-PLAN.md — W3: shim census and the D-07 plan-time reschedules
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 90.2-10-PLAN.md — W4: the launch watch
+- [ ] 90.2-15-PLAN.md — W4: the Rust route verdict and the single isNative copy
+- [ ] 90.2-16-PLAN.md — W4: bridge launch, stop, DRM, overlay, update-gate and direct-launch lifts
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 90.2-17-PLAN.md — W5: the Rust Play op on the one launch flight
+- [ ] 90.2-18-PLAN.md — W5: Rust install, uninstall and update routes
+- [ ] 90.2-19-PLAN.md — W5: uninstall facts and the bottle-or-bridge install lift
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 90.2-20-PLAN.md — W6: shell wiring of nine steamlaunch ops, boot, EOF and exit
+- [ ] 90.2-21-PLAN.md — W6: `SteamGameHandle` for every bridge and bottle module
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 90.2-22-PLAN.md — W7: eight non-bridge renderer channels go native (D-06)
+- [ ] 90.2-23-PLAN.md — W7: steamlaunch TS shims, sync mirror reads with parity, last bridge lifts
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 90.2-24-PLAN.md — W8: the thin TS router and its D-04 gate
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 90.2-25-PLAN.md — W9: SC4 deletions, the adoption-state cutover, the port-complete gate
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 90.2-26-PLAN.md — W10: the 90.1 deferred sweep
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 90.2-27-PLAN.md — W11: README section 16, 90-CONTEXT execution amendments, quirk todos, candidate head
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 90.2-28-PLAN.md — W12: clean-worktree proof, three-OS CI, the signed build above v0.14.0 and its identity check
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 90.2-29-PLAN.md — W13: the operator's six-item live gate on the signed build (D-12)
 
 ### Phase 91: Epic (legendary) runner
 
