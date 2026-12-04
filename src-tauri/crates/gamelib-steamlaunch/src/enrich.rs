@@ -607,3 +607,394 @@ impl Enricher {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Single flight, the slot cap and the shutdown race (Probe STM-02-p3a, D-19), over real threads and
+    //! the production [`SystemClock`]: a held store call blocks until the test lets it answer.
+
+    use std::collections::HashSet;
+    use std::path::PathBuf;
+    use std::time::Instant;
+
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_i18n::Catalog;
+
+    use super::*;
+    use crate::ports::{
+        AuthTrigger, EngineOps, FlightBegin, Flights, Frontend, GameSpawn, GameStarted, InstallOps,
+        LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName, NetworkState, Notifier, OnGameExit,
+        Opener, PollOps, ProcSpawn, Recent, Signal, Signalled, SpawnOutput, SpawnRequest,
+        StampedKill, SteamWindow, StoreEnrich,
+    };
+    use crate::prod::{StdFiles, SystemClock};
+
+    const LIMIT: Duration = Duration::from_secs(5);
+
+    /// Every port the enrich path touches, answered in memory; the store call is held per appId.
+    #[derive(Default)]
+    struct Fake {
+        metadata: Mutex<Map<String, Value>>,
+        store_calls: Mutex<Vec<String>>,
+        released: Mutex<(HashSet<String>, bool)>,
+        release_turn: Condvar,
+        seeds: Mutex<usize>,
+    }
+
+    impl Fake {
+        fn release(&self, app_id: &str) {
+            locked(&self.released).0.insert(app_id.to_string());
+            self.release_turn.notify_all();
+        }
+
+        fn release_all(&self) {
+            locked(&self.released).1 = true;
+            self.release_turn.notify_all();
+        }
+
+        fn calls(&self) -> Vec<String> {
+            locked(&self.store_calls).clone()
+        }
+    }
+
+    impl LaunchOwner for Fake {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            match op {
+                "steamlib_mac_arch" => {
+                    *locked(&self.seeds) += 1;
+                    Ok(json!({ "rev": 1, "entry": null }))
+                }
+                "steamlib_apply_enrichment" => Ok(json!({ "rev": 1, "entry": args["game"] })),
+                _ => Err("fake:unexpected-op".to_string()),
+            }
+        }
+        fn entry(&self, app_id: &str) -> Option<Value> {
+            Some(json!({ "app_name": app_id, "runner": "steam" }))
+        }
+        fn metadata(&self, app_id: &str) -> Option<Value> {
+            locked(&self.metadata).get(app_id).cloned()
+        }
+        fn bridge_failed(&self, _app_id: &str) -> bool {
+            false
+        }
+        fn running_bridged_app_id(&self) -> Result<u32, String> {
+            Ok(0)
+        }
+    }
+
+    impl StoreEnrich for Fake {
+        fn enrich(&self, args: Value, _bound: Duration) -> Result<Value, String> {
+            let app_id = args["appId"].as_str().unwrap_or_default().to_string();
+            locked(&self.store_calls).push(app_id.clone());
+            let mut released = locked(&self.released);
+            while !released.1 && !released.0.contains(&app_id) {
+                released = self
+                    .release_turn
+                    .wait(released)
+                    .unwrap_or_else(|e| e.into_inner());
+            }
+            Ok(json!({
+                "ok": true,
+                "result": {
+                    "kind": "enriched",
+                    "entry": { "platformsCaptured": true, "is_windows_native": true },
+                    "game": { "app_name": app_id },
+                },
+            }))
+        }
+    }
+
+    impl MetadataWrite for Fake {
+        fn set_if_unchanged(
+            &self,
+            app_id: &str,
+            expected: Option<&Value>,
+            entry: Value,
+            _now_ms: u64,
+        ) -> Result<bool, String> {
+            let mut metadata = locked(&self.metadata);
+            if metadata.get(app_id) != expected {
+                return Ok(false);
+            }
+            metadata.insert(app_id.to_string(), entry);
+            Ok(true)
+        }
+    }
+
+    impl KnownFixMacArch for Fake {
+        fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+            Ok(None)
+        }
+    }
+
+    impl PollOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:poll".to_string())
+        }
+    }
+    impl InstallOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:install".to_string())
+        }
+    }
+    impl EngineOps for Fake {
+        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
+            Err("fake:engine".to_string())
+        }
+    }
+    impl AuthTrigger for Fake {
+        fn note(&self, _trigger: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl Flights for Fake {
+        fn begin(&self, _runner: &str, _app_name: &str) -> Result<FlightBegin, String> {
+            Err("fake:flights".to_string())
+        }
+        fn wait(&self, _join_id: &str) -> Result<Value, String> {
+            Err("fake:flights".to_string())
+        }
+        fn end(&self, _flight_id: &str, _result: Value) -> bool {
+            false
+        }
+        fn adopt_guard(&self, _flight_id: &str) -> Result<String, String> {
+            Err("fake:flights".to_string())
+        }
+    }
+    impl Recent for Fake {
+        fn add(&self, _args: Value) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl Notifier for Fake {
+        fn show(&self, _title: &str, _body: &str) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+    impl SteamWindow for Fake {
+        fn raise(&self) -> Result<Value, String> {
+            Ok(Value::Null)
+        }
+    }
+    impl Frontend for Fake {
+        fn emit(&self, _channel: &str, _payload: Value) {}
+        fn bus(&self, _event: &str, _payload: Value) {}
+    }
+    impl Opener for Fake {
+        fn open(&self, _url: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl NetworkState for Fake {
+        fn offline(&self) -> bool {
+            false
+        }
+    }
+    impl ProcSpawn for Fake {
+        fn spawn(&self, _req: SpawnRequest) -> SpawnOutput {
+            SpawnOutput::default()
+        }
+        fn spawn_game(
+            &self,
+            _game: GameSpawn,
+            _on_exit: OnGameExit,
+        ) -> Result<GameStarted, String> {
+            Err("fake:spawn".to_string())
+        }
+    }
+    impl StampedKill for Fake {
+        fn stamp_of(&self, _pid: u32) -> Option<u64> {
+            None
+        }
+        fn signal(&self, _pid: u32, _stamp: u64, _sig: Signal) -> Result<Signalled, String> {
+            Ok(Signalled::Gone)
+        }
+    }
+    impl LaunchStore for Fake {
+        fn get(&self, _store: LaunchStoreName, _key: &str) -> Option<Value> {
+            None
+        }
+        fn set(&self, _store: LaunchStoreName, _key: &str, _value: Value) -> Result<(), String> {
+            Ok(())
+        }
+        fn remove(&self, _store: LaunchStoreName, _key: &str) -> Result<bool, String> {
+            Ok(false)
+        }
+        fn keys(&self, _store: LaunchStoreName) -> Vec<String> {
+            Vec::new()
+        }
+        fn global_settings(&self) -> Option<Value> {
+            None
+        }
+        fn game_settings(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(
+            &self,
+            _app_id: &str,
+            _record: Option<Value>,
+        ) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+
+    /// A macOS arm64 ctx over `fake`, the production clock and a fresh [`Shutdown`].
+    fn ctx(fake: &Arc<Fake>) -> LaunchCtx {
+        let shutdown = Shutdown::new();
+        LaunchCtx {
+            owner: fake.clone(),
+            poll: fake.clone(),
+            install: fake.clone(),
+            enrich: fake.clone(),
+            auth: fake.clone(),
+            engine: fake.clone(),
+            flights: fake.clone(),
+            recent: fake.clone(),
+            notifier: fake.clone(),
+            steam_window: fake.clone(),
+            frontend: fake.clone(),
+            opener: fake.clone(),
+            network: fake.clone(),
+            spawner: fake.clone(),
+            kill: fake.clone(),
+            store: fake.clone(),
+            clock: Arc::new(SystemClock::new(shutdown.clone())),
+            files: Arc::new(StdFiles),
+            paths: LaunchPaths {
+                home: PathBuf::new(),
+                app_folder: PathBuf::new(),
+                user_data: PathBuf::new(),
+                fixes: PathBuf::new(),
+                bundled_fixes: PathBuf::new(),
+                local_fixes: PathBuf::new(),
+                built_bridge_shim64: PathBuf::new(),
+            },
+            catalog: Arc::new(Catalog::default()),
+            platform: "darwin",
+            arch: "arm64",
+            self_pids: Vec::new(),
+            shutdown,
+        }
+    }
+
+    fn enricher(fake: &Arc<Fake>) -> Arc<Enricher> {
+        Arc::new(Enricher::new(fake.clone(), fake.clone()))
+    }
+
+    /// Waits until `done` holds, panicking past [`LIMIT`].
+    fn wait_until(what: &str, done: impl Fn() -> bool) {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < LIMIT, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn enrich_two_threads_capturing_one_app_make_one_store_call_and_both_see_it() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake);
+        let enricher = enricher(&fake);
+        let captures: Vec<_> = (0..2)
+            .map(|_| {
+                let (ctx, enricher) = (ctx.clone(), enricher.clone());
+                std::thread::spawn(move || enricher.ensure_platforms_captured(&ctx, "900300"))
+            })
+            .collect();
+        // Both captures are past the known-fix seed while the one store call is held.
+        wait_until("both captures to start", || *locked(&fake.seeds) == 2);
+        wait_until("the store call", || fake.calls().len() == 1);
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(
+            fake.calls(),
+            vec!["900300"],
+            "a second capture joins the fetch in flight"
+        );
+
+        fake.release("900300");
+        for capture in captures {
+            assert_eq!(capture.join().expect("a capture thread"), Capture::Captured);
+        }
+        assert_eq!(fake.calls().len(), 1, "one store call in all");
+        assert!(enricher.pending_fetches().is_empty());
+    }
+
+    #[test]
+    fn enrich_six_apps_start_five_store_calls_and_the_sixth_waits_for_a_slot() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake);
+        let enricher = enricher(&fake);
+        let ids: Vec<String> = (900301..=900306).map(|id| id.to_string()).collect();
+        let fetches: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let (ctx, enricher, id) = (ctx.clone(), enricher.clone(), id.clone());
+                let current = json!({ "app_name": id });
+                std::thread::spawn(move || enricher.fetch_metadata_if_needed(&ctx, &id, &current))
+            })
+            .collect();
+        wait_until("five store calls and one queued fetch", || {
+            fake.calls().len() == MAX_CONCURRENT_METADATA_FETCHES && enricher.slot_waiters() == 1
+        });
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(
+            fake.calls().len(),
+            5,
+            "the sixth waits while five are in flight"
+        );
+        assert_eq!(enricher.pending_fetches().len(), 6, "all six are pending");
+
+        let first = fake.calls()[0].clone();
+        fake.release(&first);
+        wait_until("the sixth store call", || fake.calls().len() == 6);
+        let sixth = fake.calls()[5].clone();
+        let started: HashSet<_> = fake.calls()[..5].iter().cloned().collect();
+        assert!(
+            !started.contains(&sixth),
+            "the sixth call is the queued app"
+        );
+
+        fake.release_all();
+        for fetch in fetches {
+            assert_eq!(fetch.join().expect("a fetch thread"), Fetch::Settled);
+        }
+        assert!(enricher.pending_fetches().is_empty());
+    }
+
+    #[test]
+    fn enrich_a_capture_in_flight_holds_a_registrant_and_returns_promptly_on_shutdown() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake);
+        let enricher = enricher(&fake);
+        let capture = {
+            let (ctx, enricher) = (ctx.clone(), enricher.clone());
+            std::thread::spawn(move || enricher.ensure_platforms_captured(&ctx, "900300"))
+        };
+        wait_until("the store call", || fake.calls().len() == 1);
+
+        // Exit begins with the store call hung: the capture is named as still running, then lets go.
+        let fired = Instant::now();
+        let held = ctx.shutdown.drain(Duration::ZERO);
+        wait_until("the capture to return", || {
+            capture.is_finished() || fired.elapsed() > Duration::from_secs(2)
+        });
+        let prompt = capture.is_finished();
+        fake.release_all();
+        let answer = capture.join().expect("the capture thread");
+
+        assert_eq!(
+            held,
+            vec!["steamlaunch-enrich"],
+            "an in-flight capture holds a registrant"
+        );
+        assert!(prompt, "the capture returned promptly once the token fired");
+        assert_eq!(answer, Capture::Uncaptured);
+        assert!(
+            ctx.shutdown.drain(Duration::from_millis(500)).is_empty(),
+            "no registrant outlives the capture"
+        );
+    }
+}
