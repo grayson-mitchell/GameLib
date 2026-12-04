@@ -1,0 +1,132 @@
+{
+  "family": "launch",
+  "case": "launch--restart-flight-settles-a-boolean",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "gameSettings": {},
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {
+      "900200": {
+        "app_name": "900200",
+        "art_cover": "https://oracle.invalid/900200/header.jpg",
+        "art_square": "",
+        "install": {
+          "install_path": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+        },
+        "is_installed": true,
+        "title": "Oracle Game 900200",
+        "canRunOffline": true,
+        "runner": "steam"
+      }
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
+    "metadata": {
+      "900200": {
+        "platformsCaptured": true,
+        "is_mac_native": true,
+        "is_windows_native": true
+      }
+    },
+    "bridge": {
+      "bottleReady": true,
+      "updateState": null
+    }
+  },
+  "steps": [
+    {
+      "op": "play-during-restart",
+      "input": {
+        "appId": "900200",
+        "presses": 1,
+        "restartAnswer": false,
+        "handOffs": {}
+      },
+      "result": {
+        "restart": false,
+        "handOffsBeforeRestartSettled": 0,
+        "answers": [
+          false
+        ],
+        "terminals": [],
+        "dialogs": []
+      },
+      "rust": [
+        {
+          "channel": "launch_flight_begin",
+          "args": [
+            {
+              "runner": "steam",
+              "appName": "900200"
+            }
+          ],
+          "reply": {
+            "lead": "00000000000000000000000000000001"
+          }
+        },
+        {
+          "channel": "launch_flight_begin",
+          "args": [
+            {
+              "runner": "steam",
+              "appName": "900200"
+            }
+          ],
+          "reply": {
+            "join": "00000000000000000000000000000002"
+          }
+        },
+        {
+          "channel": "launch_flight_wait",
+          "args": [
+            {
+              "joinId": "00000000000000000000000000000002"
+            }
+          ],
+          "reply": false
+        },
+        {
+          "channel": "notification_show",
+          "args": [
+            {
+              "title": "Oracle Game 900200",
+              "body": "gamelib:steam.bridge.alreadyLaunching"
+            }
+          ],
+          "reply": "plugin"
+        },
+        {
+          "channel": "launch_flight_end",
+          "args": [
+            {
+              "flightId": "00000000000000000000000000000001",
+              "result": false
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

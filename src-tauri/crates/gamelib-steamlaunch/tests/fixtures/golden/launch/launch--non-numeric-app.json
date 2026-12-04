@@ -1,0 +1,99 @@
+{
+  "family": "launch",
+  "case": "launch--non-numeric-app",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "settings": {
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam"
+      },
+      "gameSettings": {},
+      "paths": {
+        "userHome": "<HOME>",
+        "localFixesPath": "<HOME>/Library/Application Support/GameLib/fixes/local"
+      }
+    },
+    "library": {},
+    "stores": {},
+    "files": {
+      "Library/Application Support/Steam/steamapps/libraryfolders.vdf": "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"<HOME>/Library/Application Support/Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t}\n\t}\n}\n"
+    },
+    "metadata": {},
+    "bridge": {
+      "bottleReady": true,
+      "updateState": null
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "not-numeric",
+        "handOffs": {}
+      },
+      "result": {
+        "answer": false,
+        "terminals": [],
+        "dialogs": []
+      },
+      "rust": [
+        {
+          "channel": "launch_flight_begin",
+          "args": [
+            {
+              "runner": "steam",
+              "appName": "not-numeric"
+            }
+          ],
+          "reply": {
+            "lead": "00000000000000000000000000000001"
+          }
+        },
+        {
+          "channel": "steamsvc_note_auth_trigger",
+          "args": [
+            {
+              "trigger": "user-play"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_mac_arch",
+          "args": [
+            {
+              "appId": "not-numeric",
+              "op": "seedKnownFix",
+              "saysMac32": false
+            }
+          ],
+          "reply": {
+            "rev": 101,
+            "entry": null
+          }
+        },
+        {
+          "channel": "launch_flight_end",
+          "args": [
+            {
+              "flightId": "00000000000000000000000000000001",
+              "result": false
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
