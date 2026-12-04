@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-20-PLAN.md
-last_updated: "2026-12-04T17:44:44.557Z"
+stopped_at: Completed 90.2-21-PLAN.md
+last_updated: "2026-12-04T18:07:13.906Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 984def84629f4a197edeb5c6cc623f90d78199af
+state_head: 85145e106cb5cdff56cf153a67147af182eb4680
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 21 of 29
+Plan: 22 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -686,6 +686,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P18 | 23min | 3 tasks | 27 files |
 | Phase 90.2 P19 | 11min | 2 tasks | 10 files |
 | Phase 90.2 P20 | 30min | 3 tasks | 14 files |
+| Phase 90.2 P21 | 35 min | 3 tasks | 32 files |
 
 ## Accumulated Context
 
@@ -1646,6 +1647,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-20: steamlaunch_play and launch_without_steam_once are UNBOUNDED rustInvoke channels; route and direct_launch_verdict join install/uninstall/update on the long ceiling
 - [Phase 90.2]: 90.2-20: the bottle monitors answer none-live from Rust (sidecar state, no Rust source); the 90.2-24 router checks its own monitor phase first
 - [Phase 90.2]: 90.2-20: on_steamlaunch_adoption_event is built but the steampoll sink is not pointed at it; 90.2-25 cuts it over with the TS listener's deletion
+- [Phase 90.2]: 90.2-21: bridge and bottle TS takes SteamGameHandle (appId, deps, getGameInfo, findGameInfo, restorePinEngine); no widening needed. gameEligibility.bridgeRoute and directLaunchOutcome notice pair widened to the handle (types only). steamLaunchShimSchedule gates games.ts imports from bridge/ and 17 bridge/bottle modules.
 
 ### Pending Todos
 
@@ -2007,8 +2009,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T17:44:34.253Z
-Stopped at: Completed 90.2-20-PLAN.md
+Last session: 2026-12-04T18:07:04.131Z
+Stopped at: Completed 90.2-21-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
