@@ -37,12 +37,13 @@ const VOCABULARY: [&str; 7] = [
 /// The oracle harness that declares `GATE_TAGS` for every Phase 90.2 recording.
 const TS_HARNESS: &str = "../../../src/backend/testUtils/steamLaunchOracle/harness.ts";
 
-/// The id prefix of a family's cases: `<family>--`, except the two families the oracle records under a
-/// short prefix (90.2-02 `watch--`, 90.2-03 `dl--`).
+/// The id prefix of a family's cases: `<family>--`, except the three families the oracle records under a
+/// short prefix (90.2-02 `watch--`, 90.2-03 `dl--`, 90.2-18 `update--`).
 fn case_prefix(family: &str) -> String {
     let short = match family {
         "launch_watch" => "watch",
         "direct_launch" => "dl",
+        "update_route" => "update",
         other => other,
     };
     format!("{short}--")
@@ -216,10 +217,15 @@ fn a_case_id_outside_its_family_fails() {
     // The short prefixes are per family: a `dl--` case outside direct_launch is still foreign.
     assert_eq!(case_prefix("direct_launch"), "dl--");
     assert_eq!(case_prefix("launch_watch"), "watch--");
+    assert_eq!(case_prefix("update_route"), "update--");
     let root = tempfile::tempdir().expect("temp root");
     write_family(root.path(), "route", &[("dl--a", "none")]);
     let err = count_tags(root.path(), &["route".to_string()]).expect_err("a dl id in route");
     assert!(err.contains("not prefixed `route--`"), "{err}");
+    // An `update--` case outside update_route is foreign too.
+    write_family(root.path(), "stop", &[("update--a", "none")]);
+    let err = count_tags(root.path(), &["stop".to_string()]).expect_err("an update id in stop");
+    assert!(err.contains("not prefixed `stop--`"), "{err}");
 }
 
 #[test]
