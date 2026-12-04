@@ -1,0 +1,174 @@
+{
+  "family": "stop",
+  "case": "stop--posix-shell-launcher-in-steam-helper-and-sibling-out",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900,
+        901
+      ],
+      "pollMs": 250,
+      "graceMs": 5000
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": "Oracle Game",
+        "exes": {},
+        "procs": {
+          "311": {
+            "where": "steam",
+            "stamp": 1795900000311
+          },
+          "23180": {
+            "where": "folder",
+            "stamp": 1795953500180,
+            "line": "/bin/bash <FOLDER>/Oracle Game.app/Contents/MacOS/run.sh"
+          },
+          "23181": {
+            "where": "other",
+            "stamp": 1795953500181,
+            "line": "<FOLDER>/steamwebhelper"
+          },
+          "23182": {
+            "where": "other",
+            "stamp": 1795953500182,
+            "line": "<FOLDER>2/OracleGame2"
+          },
+          "23183": {
+            "where": "other",
+            "stamp": 1795953500183,
+            "line": "/usr/bin/tail -f <FOLDER>/log.txt"
+          }
+        }
+      },
+      "cascade": {},
+      "spawns": [
+        {
+          "scan": [
+            23180,
+            23181,
+            23182,
+            23183
+          ]
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "stop",
+      "input": {
+        "appId": "900400"
+      },
+      "result": {
+        "outcome": {
+          "kind": "stopped",
+          "folder": "<HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game",
+          "termed": [
+            23180
+          ],
+          "killed": []
+        },
+        "terminals": [
+          {
+            "name": "kill-tracked",
+            "args": {
+              "runner": "steam-direct",
+              "key": "900400"
+            }
+          }
+        ],
+        "log": [
+          [
+            "info",
+            "stopping Steam-launched appId 900400: SIGTERM pids [23180] under <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game"
+          ]
+        ],
+        "probes": 1,
+        "signalErrors": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_install_cancel_delegated",
+          "args": [
+            {
+              "appId": "900400"
+            }
+          ],
+          "reply": false
+        },
+        {
+          "channel": "steaminstall_read_acf_installdir",
+          "args": [
+            {
+              "steamappsDir": "<HOME>/Library/Application Support/Steam/steamapps",
+              "appId": "900400"
+            }
+          ],
+          "reply": "Oracle Game"
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "900400",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "900400",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-A",
+            "-ww",
+            "-o",
+            "pid=,args="
+          ],
+          "class": "helper",
+          "timeoutMs": 2000,
+          "reply": {
+            "code": 0,
+            "stdout": "23180 /bin/bash <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/Oracle Game.app/Contents/MacOS/run.sh\n23181 <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/steamwebhelper\n23182 <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game2/OracleGame2\n23183 /usr/bin/tail -f <HOME>/Library/Application Support/Steam/steamapps/common/Oracle Game/log.txt\n311 <HOME>/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steam_osx\n"
+          }
+        }
+      ],
+      "kills": [
+        {
+          "pid": 23180,
+          "signal": "SIGTERM",
+          "stamp": 1795953500180
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

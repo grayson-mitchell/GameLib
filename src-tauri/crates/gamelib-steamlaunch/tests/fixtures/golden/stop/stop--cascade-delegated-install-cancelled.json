@@ -1,0 +1,75 @@
+{
+  "family": "stop",
+  "case": "stop--cascade-delegated-install-cancelled",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900,
+        901
+      ],
+      "pollMs": 250,
+      "graceMs": 5000
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": "Oracle Game",
+        "exes": {},
+        "procs": {
+          "311": {
+            "where": "steam",
+            "stamp": 1795900000311
+          }
+        }
+      },
+      "cascade": {
+        "delegated": true
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "stop",
+      "input": {
+        "appId": "900400"
+      },
+      "result": {
+        "outcome": null,
+        "terminals": [],
+        "log": [],
+        "probes": 0,
+        "signalErrors": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_install_cancel_delegated",
+          "args": [
+            {
+              "appId": "900400"
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

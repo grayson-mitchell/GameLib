@@ -1,0 +1,89 @@
+{
+  "family": "stop",
+  "case": "stop--cascade-bottle-monitor-phase-handoff",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "selfPids": [
+        900,
+        901
+      ],
+      "pollMs": 250,
+      "graceMs": 5000
+    },
+    "library": null,
+    "stores": {},
+    "files": {},
+    "metadata": {},
+    "bridge": {
+      "world": {
+        "libs": [
+          "<HOME>/Library/Application Support/Steam"
+        ],
+        "installdir": "Oracle Game",
+        "exes": {},
+        "procs": {
+          "311": {
+            "where": "steam",
+            "stamp": 1795900000311
+          }
+        }
+      },
+      "cascade": {
+        "monitorPhase": "launching"
+      },
+      "spawns": []
+    }
+  },
+  "steps": [
+    {
+      "op": "stop",
+      "input": {
+        "appId": "900400"
+      },
+      "result": {
+        "outcome": null,
+        "terminals": [
+          {
+            "name": "kill-tracked",
+            "args": {
+              "runner": "steam-direct",
+              "key": "900400"
+            }
+          },
+          {
+            "name": "bottle-monitor-stop",
+            "args": {
+              "appId": "900400"
+            }
+          }
+        ],
+        "log": [],
+        "probes": 0,
+        "signalErrors": []
+      },
+      "rust": [
+        {
+          "channel": "steampoll_install_cancel_delegated",
+          "args": [
+            {
+              "appId": "900400"
+            }
+          ],
+          "reply": false
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "kills": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
