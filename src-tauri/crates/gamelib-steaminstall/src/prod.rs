@@ -50,6 +50,12 @@ fn call(
     .and_then(|reply| reply)
 }
 
+/// WR-01: the TS bound on one depot key and on the content servers (`withTimeout(STEAM_PICS_TIMEOUT_MS)`
+/// in `depot/plan.ts` and `depot/contentServers.ts`). Without it the only bound left is steamcm's
+/// 120 s command deadline, and a slow key held a plan (and every cancel and the exit drain behind it)
+/// for minutes. The plan already reads [`TIMEOUT`] here as a non-retryable timeout.
+pub const PICS_READ_BOUND: Duration = Duration::from_millis(crate::plan::STEAM_PICS_TIMEOUT_MS);
+
 /// A port's one argument object as the dispatcher's argument list: `Null` is no argument (`[]`), as
 /// `steamlib_snapshot` is called.
 fn wire_args(args: Value) -> Vec<Value> {
@@ -141,7 +147,10 @@ impl InstallCm for ServicesInstallCm {
     }
 
     fn depot_key(&self, lease_id: u32, app_id: u32, depot_id: u32) -> Result<Value, String> {
-        call(asyncapi::depot_key(lease_id, app_id, depot_id), None)
+        call(
+            asyncapi::depot_key(lease_id, app_id, depot_id),
+            Some(PICS_READ_BOUND),
+        )
     }
 
     fn manifest_request_code(
@@ -159,7 +168,10 @@ impl InstallCm for ServicesInstallCm {
     }
 
     fn content_servers(&self, lease_id: u32, app_id: Option<u32>) -> Result<Value, String> {
-        call(asyncapi::content_servers(lease_id, app_id), None)
+        call(
+            asyncapi::content_servers(lease_id, app_id),
+            Some(PICS_READ_BOUND),
+        )
     }
 
     fn anon_product_info(
@@ -350,6 +362,22 @@ mod tests {
             ),
             Err("steamcm:x".to_string())
         );
+    }
+
+    #[test]
+    fn the_depot_key_and_content_server_reads_carry_the_ts_pics_bound() {
+        assert_eq!(PICS_READ_BOUND, Duration::from_millis(25_000));
+        // The wiring: both reads pass the bound to `call` (the source is the only place it shows
+        // without a live CM; a hung read is answered TIMEOUT by `call`, tested above).
+        let src = include_str!("prod.rs");
+        for read in ["asyncapi::depot_key(", "asyncapi::content_servers("] {
+            let at = src.find(read).expect("the read is in prod.rs");
+            let call_site = &src[at..at + 120];
+            assert!(
+                call_site.contains("Some(PICS_READ_BOUND)"),
+                "{read} is not bounded: {call_site}"
+            );
+        }
     }
 
     #[test]

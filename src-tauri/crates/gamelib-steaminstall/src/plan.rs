@@ -284,6 +284,9 @@ fn cm_result(
                 .map(|e| e as i64);
             Err(PlanError {
                 eresult,
+                // WR-01: steamcm's own command deadline ran out. A retry would wait that long again
+                // (three attempts of 120 s each), so it fails fast like the TS bound's timeout did.
+                timeout: kind == "timeout",
                 ..PlanError::error(format!("steamcm {channel} failed: {kind}"))
             })
         }
@@ -1215,5 +1218,33 @@ mod tests {
             ..PlanError::error("x")
         };
         assert!(err.retryable());
+    }
+
+    #[test]
+    fn a_typed_steamcm_timeout_fails_fast_and_other_typed_failures_retry() {
+        let bound = ("label", STEAM_PICS_TIMEOUT_MS);
+        let timed_out = cm_result(
+            "steamcm_depot_key",
+            Ok(json!({ "ok": false, "kind": "timeout" })),
+            bound,
+        )
+        .expect_err("a typed failure");
+        assert!(timed_out.timeout, "{timed_out:?}");
+        assert!(!timed_out.retryable());
+        assert_eq!(
+            timed_out.message,
+            "steamcm steamcm_depot_key failed: timeout"
+        );
+        let network = cm_result(
+            "steamcm_depot_key",
+            Ok(json!({ "ok": false, "kind": "network" })),
+            bound,
+        )
+        .expect_err("a typed failure");
+        assert!(network.retryable());
+        let bounded = cm_result("steamcm_depot_key", Err(TIMEOUT.to_string()), bound)
+            .expect_err("the bound's timeout");
+        assert!(!bounded.retryable());
+        assert_eq!(bounded.message, "label timed out after 25000ms");
     }
 }
