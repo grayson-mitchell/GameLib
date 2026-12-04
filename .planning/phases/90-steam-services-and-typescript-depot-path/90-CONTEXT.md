@@ -271,6 +271,118 @@ releases, the protonfixes import tool and the dead imagecache branch.
 
 </plan_review_decisions>
 
+<execution_amendments_90_1>
+
+## 90.1 execution amendments (dated 2026-12-04)
+
+Recorded at Phase 90.1's close (90.1-28) so 90.2's planner reads them here. The locked decisions above are not edited;
+where 90.1 executed something a decision does not literally say, it is recorded below as an exception with its
+reason. Rulings 1 and 2 are plan-time rulings the user approved; the rest are deviations the planner or an executor
+surfaced. The same list is the decisions table in `src-tauri/crates/README.md` section 15.
+
+### Ruling 1 (user-approved): the interim route shells
+
+- `install()`'s routing (bridge, bottle or native; the bridge prescreen and notice; the native-install setting) and
+  the Mac Steam adoption tail were lifted unchanged into `installRouteShell.ts`; `uninstall()`'s routing and its
+  adoption-dependent native branch (the unadopted direct removal that reads the pending-adoption record) into
+  `uninstallRouteShell.ts`. Both are new scheduled files with `deletedBy: 90.2`, not a renamed `games.ts` (D-08). The
+  native terminals they call are Rust through shims.
+- **Exception to D-22:** 90.1's last plan leaves TS for modules it ported, namely these two route shells, scheduled
+  past it to 90.2. D-22's own exception names only the D-04 router and the D-07 rows; this is a third, user-ruled one.
+- **Exception to D-04:** until 90.2 deletes `games.ts`, the install and uninstall branch between bridge, bottle and
+  native is still made in TS (the route shells) and carries orchestration (the adoption tail), not only the router's
+  bare branch. The D-04 router that replaces `games.ts` is still 90.2's.
+- **Exception to D-05:** the route verdict for install and uninstall stays TS in the route shells through 90.1; Rust
+  takes it in 90.2 as D-05 says. Nothing in 90.1 makes Rust call TS.
+- The bridge half of uninstall moved unchanged into `uninstallBridge.ts` (`deletedBy: 95`), the bottle half and the
+  shared failure notice into `uninstallBottle.ts` (`deletedBy: 96`), and the native depot install in flight into
+  `installFlight.ts` (`deletedBy: 95`, the bridge install's depot leg is its last caller).
+- The ROADMAP Phase 90.1 SC4 says this, and the Phase 90.2 SC4 sentence names the two route shells among what 90.2
+  deletes.
+
+### Ruling 2 (user-approved): the update-prompt split
+
+- Rust decides the pre-launch update prompt (`steaminstall_update_prompt_plan`: abort notice, launch, or ask with the
+  target build) from the queue facts the TS caller passes in (in flight, queued update, queue running), and records
+  the answer (`steaminstall_update_prompt_answer`, the ack written only for "don't ask again"). The dialog and the
+  queue add stay TS. Rust never calls the download queue (D-04).
+- The TS half is `launchUpdateGate.ts`, not inline in `gameLaunch.ts`: `gameLaunch.ts` sits at the steam/ 1,000-line
+  ceiling (it would have gone to 1,041 lines). Its one caller is `gameLaunch.ts`, so it is deleted with it in 90.2.
+- `steam_update_prompt_ack`'s TS mirror was deleted in 90.1, not 90.2 (D-07): its only readers went with the prompt.
+
+### The deletion list as executed
+
+Deleted by name with their sidecar registrations (pinned by `steamInstallPortComplete.test.ts`, measured from the
+phase's deletion commits):
+
+- `depot/` (`appinfoOrder`, `betaBranch`, `contentServers`, `index`, `outcome`, `plan`, `planModel`, `select`,
+  `sharedRedist`) and `depotRust/` (`errorMap`, `install`, `jobBuilder`, `jobRegistry`, `progress`,
+  `progressBridge`, `retire`, `rustDepot`, `secondary`, `types`, `updateEstimate`, `verify`).
+- The flows: `gameInstall`, `gameInstallDepot`, `gameUninstall`, `removeAllCopies`, `nativeDelete`, `updateNative`,
+  `library/resume`, `clientReadyReply`.
+- The named files: `installLocation`, `optInDlc`, `steamInstallApp`, `acfInstalldir`, `acfInstalledDepots`,
+  `queueHeadRevalidation`, `depotErrors`, `depotDecodeErrors`, `depotPaths`, `updateDetection`, `updateInfo`,
+  `updateLaunchPrompt`, `updatePromptAck`, `cancelDelete`, `validateNative`, `library/resumeBreadcrumbs`.
+- `sidecar/depotHostRegistration.ts` (the Node half of the depot callback round trip), the three callback channels,
+  the four `depot_*` job rustInvoke channels, and the shell's `ShellJobHost` with its four `rpc_depot_*` handlers.
+
+### The stragglers, scheduled by last caller (D-07)
+
+| File | `deletedBy` | Why it outlives 90.1 |
+| --- | --- | --- |
+| `installRouteShell.ts`, `uninstallRouteShell.ts` | 90.2 | ruling 1 |
+| `launchUpdateGate.ts` | 90.2 | ruling 2, `gameLaunch.ts`'s one-caller helper |
+| `installFormIpc.ts` | 90.2 | reads the bottle route verdict (D-05) |
+| `installFlight.ts`, `uninstallBridge.ts` | 95 | the bridge install and the bridge uninstall |
+| `uninstallBottle.ts` | 96 | the bottle uninstall and `removeAllSteamInstallCopies` (below) |
+| `setupDownloads.ts` | 96 | `provisionBottle.ts` (90 P-07) |
+| `safeSteamRemove.ts` | 96 | `library/acfState.ts`, `bridgeBottleLifecycle.ts` |
+| `autoUpdateAttempts.ts` | 98 | a sync per-boot map `library/index.ts` reads; no Steam service logic |
+| `steamInstallRuntime.ts` | its highest field user | shrunk to the shared-redist locks, the auto-update marker, the notice seq and the adoption push state |
+
+The 23 `steaminstall*` shims and their reply narrowers are rows in `steamServicesShimSchedule.test.ts`, each at the
+phase of its last caller (90.2 to 101).
+
+### Surfaced deviations
+
+- **`CmPort` not extended.** `gamelib-steamsvc`'s `CmPort` was left as it was; `gamelib-steaminstall` owns a narrow
+  `InstallCm` port (leases through the services' session policy, reads through `gamelib_steamcm::asyncapi`), so the
+  four existing `CmPort` impls are untouched.
+- **The verdict-coupled reads and `steamRemoveAllCopies` kept TS (D-06 exception).** `listSteamLibraryTargets`,
+  `getSteamInstallAppTargets` and `getSteamDeleteRoute` read the bottle verdict that 90.2 ports (D-05), so they stay
+  sidecar-registered until 90.2. `steamRemoveAllCopies` stays TS, relocated unchanged into `uninstallBottle.ts` (96),
+  because its sweep removes the per-game bridge bottle. Only `getSteamUpdateInfo` and `getSteamOptInDlc` became
+  native channels in 90.1.
+- **The D-09 lock kept TS around one call.** The 228980 download is a Rust op (`steaminstall_shared_redist`) reached
+  through a shim, and `bridge/sharedRedistLocks.ts` moved unchanged; the TS `withSharedRedistLock` (keyed on the
+  resolved cache dir) still wraps that one Rust call until 95. The crate takes no cross-call lock (todo filed).
+- **The sync installdir twin.** `sanitizeInstalldir`, `fallbackInstalldirFor` and `UnsafeInstalldirError` are sync,
+  pure and throwing, and `bridge/launchTarget.ts` (95) and `steamLaunchedDeps.ts` (90.2) call them synchronously, so
+  they stay a TS twin in `installdirShape.ts` (the 87 D-24 precedent), parity-tested against every `install_location`
+  sanitize and fallback golden.
+- **The `isNative` second copy.** `getSteamOptInDlc`'s registered copy needs `isNative` (bottle eligibility, still
+  TS); the shell computes it from the steamlib metadata entry with the TS rule until 90.2 ports the verdict (todo
+  filed).
+- **The helper allowlist widened by exact argv.** Beside the guarded bundled helper, the shell's helper port admits
+  only exact fixed probe argvs: `/bin/ps` (empty environment), the two `pgrep` probes, `tasklist`, the PowerShell
+  free-space read and `df -P -k <one absolute dir>`.
+- **The cancellable-op registry.** `ops.rs` tracks the long non-install ops (validate, helper requests, bridge depot
+  jobs, verify, select files, prescreen, estimate, shared redist), so `steaminstall_cancel`, sidecar EOF and exit
+  reach every one, not only the install run (D-19).
+- **Deferred sweep items** (90.1-26, 90.1-27, in `deferred-items.md`): the four steamlib rustInvoke channels whose
+  shims left in 90.1-26 (`steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe`,
+  `steamlib_update_set_estimate`), `steamsvcEnsureClientReady` with no caller, `getClient` re-scheduled to 97, and the
+  dead `no-depot-parent-back-edge` dependency-cruiser rule. 90.2 or 97 picks them up.
+
+### Untouched by 90.1
+
+D-10 and D-11 (sign-in and redeem) are 90's; D-13 and D-16 (the merged 89 items, the launch single-flight) and the
+D-12 live gate are 90.2's; D-24 (Refresh) is 90's shim. 90.1 closed on goldens and the full local gate with no signed
+build, no live gate and no `90.1-HUMAN-UAT.md` (D-03, D-21). The `gamelib-steaminstall` crate doc maps 90.2 gate items
+1 to 4 to its golden families and case ids; items 5 and 6 are 90's (`gamelib-steamsvc`).
+
+</execution_amendments_90_1>
+
 ---
 
 *Phase: 90-steam-services-and-typescript-depot-path*
