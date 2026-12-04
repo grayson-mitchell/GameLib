@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-22-PLAN.md
-last_updated: "2026-12-04T18:44:24.884Z"
+stopped_at: Completed 90.2-23-PLAN.md
+last_updated: "2026-12-04T19:06:40.391Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 22597e183e289bb01f7bdac9383cbb2bef75c943
+state_head: 63308f83e655cae7038d696d39e2392ad2fa3973
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 23 of 29
+Plan: 24 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -688,6 +688,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P20 | 30min | 3 tasks | 14 files |
 | Phase 90.2 P21 | 35 min | 3 tasks | 32 files |
 | Phase 90.2 P22 | ~3h | 3 tasks | 23 files |
+| Phase 90.2 P23 | 19 min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -1651,6 +1652,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-21: bridge and bottle TS takes SteamGameHandle (appId, deps, getGameInfo, findGameInfo, restorePinEngine); no widening needed. gameEligibility.bridgeRoute and directLaunchOutcome notice pair widened to the handle (types only). steamLaunchShimSchedule gates games.ts imports from bridge/ and 17 bridge/bottle modules.
 - [Phase 90.2]: 90.2-22: getSteamDeleteRoute ports the TS route query through route::install_root_of (bridge bottle, install root, native-delete setting, pending adoption), not uninstall_route, which also captures platforms and answers BottleSetupRequired
 - [Phase 90.2]: 90.2-22: steamlaunch native reads map every failure to the TS closed reply only where the TS caught (adoption, install-form targets, delete route); isSteamBottleEligible and getSteamBridgeRoute propagate Err
+- [Phase 90.2]: 90.2-23: the steamlaunch shims throw on a reply that fails its strict parse (never a default); they are rust-shim/reply schedule rows, not 90.1 shims (steamServicesShimSchedule skips launchShims.ts/launchReplies.ts)
+- [Phase 90.2]: 90.2-23: the sync SteamGame members read the mirrors (router/memberReads.ts); the TS bottle-eligibility rule is held to Rust's by a replay of every golden/route is-native and bottle-eligible case
+- [Phase 90.2]: 90.2-23: getGameInfo enriches in Rust (steamlaunchEnrich); ensurePlatformsCaptured keeps its recorded TS fetch until the router replaces it (possible overlapping fetch until 90.2-24)
 
 ### Pending Todos
 
@@ -2012,8 +2016,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T18:44:15.973Z
-Stopped at: Completed 90.2-22-PLAN.md
+Last session: 2026-12-04T19:06:31.352Z
+Stopped at: Completed 90.2-23-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
