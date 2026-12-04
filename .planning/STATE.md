@@ -5,11 +5,11 @@ milestone_name: Node Sidecar Retirement
 current_phase: "90.2"
 current_phase_name: Steam launch, Mac Steam adoption and the router
 status: executing
-stopped_at: Completed 90.2-23-PLAN.md
-last_updated: "2026-12-04T19:06:40.391Z"
+stopped_at: Completed 90.2-24-PLAN.md
+last_updated: "2026-12-04T19:41:24.999Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 90.2 execution started
-state_head: 63308f83e655cae7038d696d39e2392ad2fa3973
+state_head: a7f5b9642e9894d7938231b104b63bf0919b21b3
 progress:
   total_phases: 26
   completed_phases: 23
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 ## Current Position
 
 Phase: 90.2 (Steam launch, Mac Steam adoption and the router) — EXECUTING
-Plan: 24 of 29
+Plan: 25 of 29
 Status: Ready to execute
 Last activity: 2026-12-04 — Phase 90.2 execution started
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
@@ -689,6 +689,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 90.2 P21 | 35 min | 3 tasks | 32 files |
 | Phase 90.2 P22 | ~3h | 3 tasks | 23 files |
 | Phase 90.2 P23 | 19 min | 3 tasks | 22 files |
+| Phase 90.2 P24 | 31min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -1655,6 +1656,10 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 90.2]: 90.2-23: the steamlaunch shims throw on a reply that fails its strict parse (never a default); they are rust-shim/reply schedule rows, not 90.1 shims (steamServicesShimSchedule skips launchShims.ts/launchReplies.ts)
 - [Phase 90.2]: 90.2-23: the sync SteamGame members read the mirrors (router/memberReads.ts); the TS bottle-eligibility rule is held to Rust's by a replay of every golden/route is-native and bottle-eligible case
 - [Phase 90.2]: 90.2-23: getGameInfo enriches in Rust (steamlaunchEnrich); ensurePlatformsCaptured keeps its recorded TS fetch until the router replaces it (possible overlapping fetch until 90.2-24)
+- [Phase 90.2]: 90.2-24: the router drops cancelDelegatedInstall; Rust's before-bridge stop phase cancels the delegated install
+- [Phase 90.2]: 90.2-24: one flight-ending point (launchBridgeRouteInFlight, 97) serves Play and the one-shot; the without-Steam arm runs inside it
+- [Phase 90.2]: 90.2-24: the router's live-monitor check lives in the bridge helper before every handed bottle or bridge route (Rust's NoLiveBottleMonitors sees none)
+- [Phase 90.2]: 90.2-24: handleLaunch maps a rejected Play to { status: 'error' }
 
 ### Pending Todos
 
@@ -2016,8 +2021,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-04T19:06:31.352Z
-Stopped at: Completed 90.2-23-PLAN.md
+Last session: 2026-12-04T19:41:16.225Z
+Stopped at: Completed 90.2-24-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
