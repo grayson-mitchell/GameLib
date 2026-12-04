@@ -2451,9 +2451,13 @@ mod tests {
         services::install_for_test(Arc::clone(&svc));
         assert!(svc.config.get("isLoggedIn").is_some());
         assert_eq!(steam_logout(), Ok(()));
-        // The sign-out runs on the async runtime: wait for it to clear the stored account.
+        // The sign-out runs on the async runtime: wait for it to clear the stored account. It deletes
+        // `isLoggedIn` before `userData`, so wait on both keys: waiting on the first alone raced the
+        // second delete under a loaded full-workspace run.
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while svc.config.get("isLoggedIn").is_some() && std::time::Instant::now() < deadline {
+        while (svc.config.get("isLoggedIn").is_some() || svc.config.get("userData").is_some())
+            && std::time::Instant::now() < deadline
+        {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(svc.config.get("isLoggedIn").is_none());
