@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 Phase: 90 (Steam services and TypeScript depot path) — EXECUTING
 Plan: 20 of 20
 Status: Ready to execute
-Last activity: 2026-12-05 - Completed quick task 261205-0ya: an invalid game wine stops prepare_wine early
+Last activity: 2026-12-05 - Completed quick task 261205-2aj: delete the unread auth-trigger unlock latch
 Progress: [███████████████████░] 334/344 plans ([█████████░] 88%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -1694,6 +1694,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261204-wqi | Fix todo 2026-11-29-steam-interrupted-update-resume-marker-lost-by-the-diff: the install-state diff keeps steamResumePending when it clears a game over an incomplete native manifest (install {} only when none); golden delta reconcile-clear-keeps-the-resume-marker (crash-mid-update-incomplete only) | 2026-12-04 | 04c683ecf | — | [261204-wqi-keep-steamresumepending-when-the-install](./quick/261204-wqi-keep-steamresumepending-when-the-install/) |
 | 261205-01l | engineDialogPlainText test drops its 6 jest.mock calls (backend-di-ceilings new violation from 261204-bjt): the DRM refusal text is an exported pure drmSwitchRefusalText, tested over the real i18next | 2026-12-05 | 1f0280ea0 | — | [261205-01l-enginedialogplaintext-test-drops-jest-mo](./quick/261205-01l-enginedialogplaintext-test-drops-jest-mo/) |
 | 261205-0ya | Fix todo 2026-11-25-prepare-wine-launch-goes-on-with-an-invalid-game-wine-when-the-default-is-valid: an invalid game wine stops prepare_wine begin with the both-invalid answer (fail early, not fallback: the funnel check_wine already offers the default); golden delta game-wine-invalid-stops-early over 23 cases, unix replay not run locally | 2026-12-05 | 6edbcc9a4 | — | [261205-0ya-prepare-wine-falls-back-to-the-valid-def](./quick/261205-0ya-prepare-wine-falls-back-to-the-valid-def/) |
+| 261205-2aj | Fix todo 2026-12-02-steam-keyring-unlock-latch-has-no-reader: delete the unread sticky unlock latch (Inner::unlocked, is_unlocked; note() now returns ()), strip 127 `unlocked` keys from 55 goldens in place (TS original gone since 90-18), rename 12 latch-named trigger cases, label doc says most recent trigger; 7 TS comments corrected | 2026-12-05 | b248fcb30 | — | [261205-2aj-fix-todo-2026-12-02-steam-keyring-unlock](./quick/261205-2aj-fix-todo-2026-12-02-steam-keyring-unlock/) |
 
 ## Deferred Items
 
