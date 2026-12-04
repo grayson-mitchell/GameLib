@@ -46,9 +46,40 @@ pub fn shortcut_files(
     app_name: &str,
     windows_desktop: Option<&Path>,
 ) -> (Option<PathBuf>, Option<PathBuf>) {
-    let Some(title) = shortcut_stem(title, app_name) else {
+    let Some(stem) = shortcut_stem(title, app_name) else {
         return (None, None);
     };
+    files_named(platform, paths, &stem, windows_desktop)
+}
+
+/// The stem-less `(desktop file, menu file)` the code before quick 261129-cn1 wrote for a non-empty `title`
+/// that sanitizes to nothing (`CON`, `NUL.txt`, `...`): `<Desktop>/.desktop`, `<Start Menu>\.lnk`,
+/// `<home>/Applications/.app` and so on, laid out exactly as [`shortcut_files`] lays out a named pair.
+/// `(None, None)` for every other title, including an empty one: only those games ever had a stem-less file.
+///
+/// No writer produces these paths any more ([`shortcut_files`] never returns one). Only `remove` reads them,
+/// and deletes one only after a proof attributes its content to the game being removed (quick 261204-nng):
+/// two such games shared one stem-less file, so the path alone says nothing about whose it is.
+pub fn legacy_stemless_files(
+    platform: Platform,
+    paths: &ShortcutPaths,
+    title: &str,
+    windows_desktop: Option<&Path>,
+) -> (Option<PathBuf>, Option<PathBuf>) {
+    if title.is_empty() || !sanitize_filename(title).is_empty() {
+        return (None, None);
+    }
+    files_named(platform, paths, "", windows_desktop)
+}
+
+/// The per-platform pair for a file `stem`, the one layout [`shortcut_files`] and
+/// [`legacy_stemless_files`] share.
+fn files_named(
+    platform: Platform,
+    paths: &ShortcutPaths,
+    title: &str,
+    windows_desktop: Option<&Path>,
+) -> (Option<PathBuf>, Option<PathBuf>) {
     match platform {
         Platform::Linux => {
             let desktop = format!(
@@ -444,6 +475,59 @@ mod tests {
                 Some(Path::new("D:\\Desktop")),
             );
             assert_eq!(files, (None, None), "{platform:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_title_that_sanitizes_to_nothing_has_a_legacy_stemless_pair() {
+        let registry = Path::new("D:\\OneDrive\\Desktop");
+        for title in ["CON", "...", "NUL.txt", "<>|"] {
+            assert_eq!(
+                legacy_stemless_files(Platform::Linux, &paths(), title, None),
+                (
+                    Some(PathBuf::from("/home/u/Desktop/.desktop")),
+                    Some(PathBuf::from("/home/u/.local/share/applications/.desktop"))
+                ),
+                "{title:?}"
+            );
+            let (desktop, menu) =
+                legacy_stemless_files(Platform::Windows, &paths(), title, Some(registry));
+            assert_eq!(
+                desktop.map(|d| d.to_string_lossy().into_owned()),
+                Some("D:\\OneDrive\\Desktop\\.lnk".to_string()),
+                "{title:?}"
+            );
+            let menu_lnk =
+                "C:\\Users\\u\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\.lnk";
+            assert_eq!(
+                menu.map(|m| m.to_string_lossy().into_owned()),
+                Some(menu_lnk.to_string()),
+                "{title:?}"
+            );
+            let (desktop, menu) = legacy_stemless_files(Platform::Windows, &paths(), title, None);
+            assert_eq!(desktop, None, "{title:?}");
+            assert_eq!(
+                menu.map(|m| m.to_string_lossy().into_owned()),
+                Some(menu_lnk.to_string()),
+                "{title:?}"
+            );
+            assert_eq!(
+                legacy_stemless_files(Platform::Mac, &paths(), title, None),
+                (
+                    Some(PathBuf::from("/home/u/Desktop").join(".app")),
+                    Some(PathBuf::from("/home/u/Applications").join(".app"))
+                ),
+                "{title:?}"
+            );
+        }
+        for title in ["G", ""] {
+            for platform in [Platform::Linux, Platform::Windows, Platform::Mac] {
+                assert_eq!(
+                    legacy_stemless_files(platform, &paths(), title, Some(registry)),
+                    (None, None),
+                    "{platform:?} {title:?}"
+                );
+            }
         }
     }
 }

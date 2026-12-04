@@ -880,3 +880,147 @@ async fn windows_reads_the_registry_desktop_and_removes_only_proven_lnk_files() 
     assert_eq!(runner.spawns().len(), 1, "one registry query");
     assert_eq!(ui.notices()[0].1, notice::REMOVE_FAILED.default);
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Quick 261204-nng: the stem-less files the code before quick 261129-cn1 wrote for a title that sanitizes
+// to nothing, removed only when the proof attributes them to THIS game (app name and runner).
+
+fn remove_args_for(title: &str, app_name: &str, runner: &str, notify: bool) -> Value {
+    json!({
+        "game": {
+            "appName": app_name, "runner": runner, "title": title, "isDlc": false,
+            "canAddSteamShortcut": true
+        },
+        "notify": notify
+    })
+}
+
+fn exist_args(app_name: &str, runner: &str, title: &str) -> Value {
+    json!({ "appName": app_name, "runner": runner, "title": title })
+}
+
+/// The TS's own stem-less tree of a `*-created-both-reserved-con` golden, seeded un-renamed (no stem delta).
+fn seed_stemless(profile: &Profile, id: &str) -> bool {
+    seed(profile, &entries(&remove_cases()[id], "before"))
+}
+
+#[tokio::test]
+async fn a_stemless_desktop_file_of_this_game_is_removed_and_never_counted_by_exists() {
+    let profile = Profile::new();
+    let (ctx, ui) = ctx_for(&profile, Platform::Linux);
+    assert!(seed_stemless(&profile, "linux-created-both-reserved-con"));
+    let desktop = profile.paths.linux_desktop().join(".desktop");
+    let menu = profile
+        .root()
+        .join(".local/share/applications")
+        .join(".desktop");
+    assert!(desktop.exists() && menu.exists());
+
+    // Only legacy files: the renderer never hears that a shortcut exists.
+    let exists = gamelib_shortcuts::dispatch(
+        "shortcuts_exist",
+        &[exist_args("conapp", "legendary", "CON")],
+        &ctx,
+    )
+    .await
+    .expect("exists answers");
+    assert_eq!(exists, json!(false));
+
+    let out = run(&ctx, remove_args_for("CON", "conapp", "legendary", true)).await;
+
+    assert!(
+        snapshot(profile.root()).is_empty(),
+        "both stem-less files are gone"
+    );
+    assert_eq!(out["removed"].as_array().map(Vec::len), Some(2));
+    let removed: BTreeSet<String> = strings(&out["removed"])
+        .into_iter()
+        .map(|p| portable(&p))
+        .collect();
+    assert_eq!(
+        removed,
+        BTreeSet::from([
+            portable(&desktop.to_string_lossy()),
+            portable(&menu.to_string_lossy())
+        ])
+    );
+    assert_eq!(out["refused"], json!([]));
+    assert_eq!(out["existsAfter"], json!(false));
+    assert_eq!(
+        ui.notices(),
+        vec![("Shortcuts".to_string(), notice::REMOVED.default.to_string())]
+    );
+}
+
+#[tokio::test]
+async fn a_stemless_desktop_file_of_another_game_is_left_and_not_refused() {
+    for (app_name, runner) in [("otherapp", "legendary"), ("conapp", "gog")] {
+        let profile = Profile::new();
+        let (ctx, ui) = ctx_for(&profile, Platform::Linux);
+        assert!(seed_stemless(&profile, "linux-created-both-reserved-con"));
+        let before = snapshot(profile.root());
+
+        let out = run(&ctx, remove_args_for("CON", app_name, runner, true)).await;
+
+        assert_eq!(
+            snapshot(profile.root()),
+            before,
+            "{app_name}/{runner}: another game's stem-less files stay byte-for-byte"
+        );
+        assert_eq!(out["removed"], json!([]), "{app_name}/{runner}");
+        assert_eq!(out["refused"], json!([]), "{app_name}/{runner}");
+        assert_eq!(out["existsAfter"], json!(false), "{app_name}/{runner}");
+        // Not this game's shortcut, so not the failure notice.
+        assert_eq!(
+            ui.notices(),
+            vec![("Shortcuts".to_string(), notice::REMOVED.default.to_string())],
+            "{app_name}/{runner}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_title_that_survives_sanitizing_never_looks_at_the_stemless_path() {
+    let profile = Profile::new();
+    let (ctx, _) = ctx_for(&profile, Platform::Linux);
+    let legacy = profile.paths.linux_desktop().join(".desktop");
+    fs::create_dir_all(legacy.parent().expect("a parent")).expect("desktop dir");
+    fs::write(
+        &legacy,
+        "[Desktop Entry]\nName=Plain Game\nExec=xdg-open gamelib://launch?appName=plainapp&runner=legendary\nTerminal=false\nType=Application\nCategories=Game;\n",
+    )
+    .expect("legacy");
+    let before = snapshot(profile.root());
+
+    let out = run(
+        &ctx,
+        remove_args_for("Plain Game", "plainapp", "legendary", true),
+    )
+    .await;
+
+    assert_eq!(snapshot(profile.root()), before);
+    assert_eq!(out["removed"], json!([]));
+    assert_eq!(out["refused"], json!([]));
+}
+
+#[tokio::test]
+async fn the_app_name_file_and_the_legacy_pair_are_removed_together() {
+    use gamelib_shortcuts::linux::write_desktop_file;
+    let profile = Profile::new();
+    let (ctx, _) = ctx_for(&profile, Platform::Linux);
+    assert!(seed_stemless(&profile, "linux-created-both-reserved-con"));
+    let named = plan(Platform::Linux, &profile.paths, "CON", "conapp", None)
+        .desktop
+        .expect("desktop")
+        .path;
+    write_desktop_file(&named, "CON", "conapp", "legendary", None, None).expect("named");
+    assert_eq!(snapshot(profile.root()).len(), 3);
+
+    let out = run(&ctx, remove_args_for("CON", "conapp", "legendary", true)).await;
+
+    assert!(snapshot(profile.root()).is_empty());
+    assert_eq!(out["removed"].as_array().map(Vec::len), Some(3));
+    assert!(strings(&out["removed"]).contains(&named.to_string_lossy().into_owned()));
+    assert_eq!(out["refused"], json!([]));
+    assert_eq!(out["existsAfter"], json!(false));
+}

@@ -141,6 +141,41 @@ pub fn is_gamelib_lnk(path: &Path) -> bool {
     })
 }
 
+/// A game the attribution proofs can name: a non-empty app name and one of the crate's runners.
+/// `shortcuts_remove` does not validate the runner, so each `*_names_game` proof checks it here.
+fn names_a_known_game(app_name: &str, runner: &str) -> bool {
+    !app_name.is_empty() && crate::RUNNERS.contains(&runner)
+}
+
+/// A Linux shortcut GameLib wrote for THIS game: [`is_gamelib_desktop_file`] holds and one line of the file
+/// is exactly an `Exec=` line GameLib wrote for `(app_name, runner)`, in either form it ever wrote:
+/// `Exec=xdg-open <url>` with the raw, unencoded URL (the TypeScript and the Rust before quick 261128-r51),
+/// or `Exec=xdg-open "<url>"` with the encoded URL, every `%` doubled (`linux::desktop_entry` since then).
+///
+/// Whole-line equality bounds both ends, so neither a prefix of the app name nor of the runner can match.
+/// The runner is compared as well as the app name because an app name is unique only within one store (GOG
+/// and Steam both use numeric ids). Quick 261204-nng: `remove` uses this to attribute a stem-less legacy
+/// file, which two games could have shared. It only reads, and follows no link.
+pub fn desktop_file_names_game(path: &Path, app_name: &str, runner: &str) -> bool {
+    if !names_a_known_game(app_name, runner) {
+        return false;
+    }
+    let Some(text) = read_regular_file(path) else {
+        return false;
+    };
+    let lines = [
+        format!(
+            "Exec=xdg-open {}",
+            crate::launch_url::launch_url(app_name, runner, false)
+        ),
+        format!(
+            "Exec=xdg-open {}",
+            crate::linux::exec_launch_arg(app_name, runner)
+        ),
+    ];
+    is_gamelib_desktop_file(path) && text.lines().any(|line| lines.iter().any(|l| l == line))
+}
+
 /// What stands at a path a file writer may go on with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteTarget {
@@ -562,6 +597,65 @@ Exec=xdg-open \"https://example.com\"
             WriteRefused::Failed("access denied".to_string()).to_string(),
             "access denied"
         );
+    }
+
+    /// The stem-less `.desktop` text the TypeScript wrote for `CON` / `conapp` / `legendary`
+    /// (`golden/remove/linux-created-both-reserved-con`).
+    const TS_STEMLESS_DESKTOP: &str = "[Desktop Entry]\nName=CON\nExec=xdg-open gamelib://launch?appName=conapp&runner=legendary\nTerminal=false\nType=Application\nCategories=Game;\n";
+
+    #[test]
+    fn a_desktop_file_names_only_the_game_whose_exact_exec_line_it_holds() {
+        let home = FakeHome::new("gamelib-proof-");
+        let file = home.root().join(".desktop");
+        fs::write(&file, TS_STEMLESS_DESKTOP).expect("file");
+        assert!(desktop_file_names_game(&file, "conapp", "legendary"));
+        for (app, runner) in [
+            ("otherapp", "legendary"),
+            ("conap", "legendary"),
+            ("conapp2", "legendary"),
+            ("conapp", "gog"),
+            ("conapp", "l"),
+            ("", "legendary"),
+            ("conapp", ""),
+        ] {
+            assert!(
+                !desktop_file_names_game(&file, app, runner),
+                "{app:?} {runner:?}"
+            );
+        }
+        // The quoted form `desktop_entry` writes since quick 261128-r51, `%` doubled.
+        for app in ["conapp", "a b%c"] {
+            let text = crate::linux::desktop_entry("CON", app, "legendary", None);
+            fs::write(&file, text).expect("file");
+            assert!(desktop_file_names_game(&file, app, "legendary"), "{app:?}");
+        }
+        assert!(!desktop_file_names_game(&file, "a b%c2", "legendary"));
+        assert!(!desktop_file_names_game(&file, "a b", "legendary"));
+    }
+
+    #[test]
+    fn a_desktop_file_without_the_header_with_a_bent_exec_line_or_behind_a_link_names_no_game() {
+        let home = FakeHome::new("gamelib-proof-");
+        let exec = "Exec=xdg-open gamelib://launch?appName=conapp&runner=legendary";
+        let file = home.root().join(".desktop");
+        for (what, text) in [
+            ("no header", format!("{exec}\n")),
+            ("indented", format!("[Desktop Entry]\n {exec}\n")),
+            ("commented", format!("[Desktop Entry]\n# {exec}\n")),
+        ] {
+            fs::write(&file, text).expect("file");
+            assert!(
+                !desktop_file_names_game(&file, "conapp", "legendary"),
+                "{what}"
+            );
+        }
+        let real = home.root().join("real.desktop");
+        fs::write(&real, TS_STEMLESS_DESKTOP).expect("real");
+        let link_path = home.root().join("linked.desktop");
+        if link(&real, &link_path) {
+            assert!(desktop_file_names_game(&real, "conapp", "legendary"));
+            assert!(!desktop_file_names_game(&link_path, "conapp", "legendary"));
+        }
     }
 
     /// Makes a link; false when this host cannot (a skip locally, a panic on CI).

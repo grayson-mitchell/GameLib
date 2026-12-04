@@ -57,7 +57,7 @@ pub const DESKTOP_COPY_MODE: u32 = 0o777;
 /// expanding field codes" and "Literal percentage characters must be escaped as %%": the encoded URL is
 /// full of `%XX`, which a launcher would read as a field code (GLib drops an unknown one, so `a%20b`
 /// would arrive as `a0b`), so each `%` is written `%%`.
-fn exec_launch_arg(app_name: &str, runner: &str) -> String {
+pub(crate) fn exec_launch_arg(app_name: &str, runner: &str) -> String {
     let url = launch_url(app_name, runner, true).replace('%', "%%");
     format!("\"{url}\"")
 }
