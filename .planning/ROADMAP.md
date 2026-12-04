@@ -1392,14 +1392,14 @@ Plans:
   3. The route verdict is Rust; the thin TS router branches only between bridge TS and Rust shims, and each bridge branch is a schedule row deleted in 95/96/97 (D-04/D-05)
   4. `games.ts`, `gameLaunch`, `steamLaunchWatch`, `directLaunch/`, `macSteam*`, the 90.1 interim route shells (`installRouteShell.ts`, `uninstallRouteShell.ts`) and the remaining non-bridge Steam TS shims and their sidecar registrations are deleted in this phase; no mirror row or shim with only non-bridge callers remains (D-07/D-08)
 
-**Plans:** 1/29 plans executed in 13 waves
+**Plans:** 2/29 plans executed in 13 waves
 
 Plans:
 **Wave 1**
 - [x] 90.2-01-PLAN.md — W1: 90.1 disposition precondition, the launch oracle harness, the D-12 live gate file, the route golden family
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 90.2-02-PLAN.md — W2: launch and launch_watch goldens (incl. the native no-prompt parity case)
+- [x] 90.2-02-PLAN.md — W2: launch and launch_watch goldens (incl. the native no-prompt parity case)
 - [ ] 90.2-03-PLAN.md — W2: stop and direct_launch (Mac-native arm) goldens
 - [ ] 90.2-04-PLAN.md — W2: adoption (mac-steam-managed) and enrich goldens
 - [ ] 90.2-05-PLAN.md — W2: `gamelib-steamlaunch` crate scaffold, ports, prod, loader, CI wiring
