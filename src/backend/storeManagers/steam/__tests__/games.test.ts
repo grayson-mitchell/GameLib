@@ -4419,6 +4419,28 @@ describe('SteamGame.install() — GAME-02', () => {
     expect(startInstallPollingSpy).not.toHaveBeenCalled()
   })
 
+  // quick 261204-vzf: a non-numeric appId has its own status. With or without
+  // an error text it ends the hand-off as an error, never as a deferral.
+  it.each([
+    ['with', { error: 'Invalid appId: "../x"' }, 'Invalid appId: "../x"'],
+    ['without', {}, `Steam client not ready for appId ${APP_ID}`]
+  ] as const)(
+    'quick 261204-vzf: an invalid-app-id client check %s an error text is an install error, not a hand-off or a deferral',
+    async (_label, extra, error) => {
+      ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
+        status: 'invalid-app-id',
+        ready: false,
+        ...extra
+      })
+      const game = new SteamGame(APP_ID, steamTestDeps)
+      const result = await game.install({} as any)
+
+      expect(result).toEqual({ status: 'error', error })
+      expect(shellOpenExternal).not.toHaveBeenCalled()
+      expect(startInstallPollingSpy).not.toHaveBeenCalled()
+    }
+  )
+
   it('D-UAT-19: a ready client still hands off — steamsvcEnsureClientReady runs before openExternal', async () => {
     const game = new SteamGame(APP_ID, steamTestDeps)
     await game.install({} as any)
@@ -4744,7 +4766,7 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
   it('quick 261027-tot: a not-ready result that carries an error (non-numeric appId, T-21-05) is still an error, not a deferral', async () => {
     ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
     ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
-      status: 'needs-install',
+      status: 'invalid-app-id',
       ready: false,
       error: 'Invalid appId: "../x"'
     })
@@ -4755,6 +4777,23 @@ describe('SteamGame.install() — SNI-07 native depot-download opt-in (D-13)', (
     expect(result).toEqual({
       status: 'error',
       error: 'Invalid appId: "../x"'
+    })
+    expect(downloadSteamDepots).not.toHaveBeenCalled()
+  })
+
+  it('quick 261204-vzf: an invalid-app-id result with no error text is still an error, not a deferral', async () => {
+    ;(isSteamNativeInstallEnabled as jest.Mock).mockReturnValue(true)
+    ;(steamsvcEnsureClientReady as jest.Mock).mockResolvedValue({
+      status: 'invalid-app-id',
+      ready: false
+    })
+
+    const game = new SteamGame(APP_ID, steamTestDeps)
+    const result = await game.install({} as any)
+
+    expect(result).toEqual({
+      status: 'error',
+      error: `Steam client not ready for appId ${APP_ID}`
     })
     expect(downloadSteamDepots).not.toHaveBeenCalled()
   })
